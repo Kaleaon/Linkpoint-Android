@@ -27,7 +27,12 @@
     <string name="avatar_render_settings_always_show_friends_title">Всегда показывать друзей обычно</string>
     <string name="avatar_render_settings_clear_all">Очистить все</string>
     <string name="avatar_render_settings_clear_all_confirm">Очистить все</string>
-    <string name="avatar_render_settings_clear_all_message">Удалить все %1$d сохранённых переопределений отрисовки для этого грида?</string>
+    <plurals name="avatar_render_settings_clear_all_message">
+        <item quantity="one">Удалить %1$d сохранённое исключение отрисовки резидента для этой сети?</item>
+        <item quantity="few">Удалить все %1$d сохранённых исключения отрисовки резидентов для этой сети?</item>
+        <item quantity="many">Удалить все %1$d сохранённых исключений отрисовки резидентов для этой сети?</item>
+        <item quantity="other">Удалить все %1$d сохранённых исключений отрисовки резидентов для этой сети?</item>
+    </plurals>
     <string name="avatar_render_settings_clear_all_title">Очистить все переопределения отрисовки аватаров?</string>
     <string name="avatar_render_settings_empty_filtered_subtitle">Попробуйте другое имя, UUID или фильтр.</string>
     <string name="avatar_render_settings_empty_filtered_title">Подходящие резиденты не найдены</string>
@@ -42,7 +47,12 @@
     <string name="avatar_render_settings_open_button">Настройки отрисовки аватаров</string>
     <string name="avatar_render_settings_open_button_with_count">Настройки отрисовки аватаров (%1$d)</string>
     <string name="avatar_render_settings_search_placeholder">Поиск имени резидента или UUID</string>
-    <string name="avatar_render_settings_updated_days_ago">Обновлено %1$d дн. назад</string>
+    <plurals name="avatar_render_settings_updated_days_ago">
+        <item quantity="one">Обновлено %1$d день назад</item>
+        <item quantity="few">Обновлено %1$d дня назад</item>
+        <item quantity="many">Обновлено %1$d дней назад</item>
+        <item quantity="other">Обновлено %1$d дня назад</item>
+    </plurals>
     <string name="avatar_render_settings_updated_last_week">Обновлено на прошлой неделе</string>
     <string name="avatar_render_settings_updated_on">Обновлено %1$s</string>
     <string name="avatar_render_settings_updated_today">Обновлено сегодня</string>
@@ -1639,6 +1649,21 @@
     <string name="settings_lovense_toy_item">• %1$s (%2$s, Батарея: %3$s)</string>
     <string name="settings_lovense_trusted_owners_header">Доверенные владельцы (%1$d)</string>
     <string name="settings_lovense_unreachable">недоступно</string>
+    <string name="settings_lsl_preproc_clear_folder">Очистить папку</string>
+    <string name="settings_lsl_preproc_enable_summary">Раскрывать #include, макросы и синтаксис Firestorm при просмотре, компиляции и массовой перекомпиляции скриптов LSL.</string>
+    <string name="settings_lsl_preproc_enable_title">Включить препроцессор LSL</string>
+    <string name="settings_lsl_preproc_lazy_lists_summary">Преобразовывать чтения и записи list[index] в стандартные вызовы списков LSL.</string>
+    <string name="settings_lsl_preproc_lazy_lists_title">Ленивые списки</string>
+    <string name="settings_lsl_preproc_local_folder_not_set">Не выбрана (поиск только в инвентаре)</string>
+    <string name="settings_lsl_preproc_local_folder_title">Локальная папка #include</string>
+    <string name="settings_lsl_preproc_optimizer_summary">Удалять неиспользуемые глобальные переменные и пользовательские функции перед загрузкой.</string>
+    <string name="settings_lsl_preproc_optimizer_title">Оптимизатор мёртвого кода</string>
+    <string name="settings_lsl_preproc_panel_title">Строительство и препроцессор LSL</string>
+    <string name="settings_lsl_preproc_pick_folder">Выбрать папку</string>
+    <string name="settings_lsl_preproc_subtitle_disabled">Отключён</string>
+    <string name="settings_lsl_preproc_subtitle_enabled">Включён</string>
+    <string name="settings_lsl_preproc_switch_summary">Преобразовывать блоки switch() Firestorm в стандартные условия LSL.</string>
+    <string name="settings_lsl_preproc_switch_title">Оператор switch()</string>
     <string name="settings_manage_auto_replace_lists_button">Управление списками автозамены (%1$d)</string>
     <string name="settings_maturity_desc_adult">Регионы и результаты поиска с рейтингами Общий, Умеренный и Для взрослых.</string>
     <string name="settings_maturity_desc_general">Только регионы, участки и результаты поиска с рейтингом Общий.</string>
@@ -2287,6 +2312,7 @@
     <string name="settings_search_keywords_language">язык локаль перевод регион русский</string>
     <string name="settings_search_keywords_local_region">локальный регион песочница симулятор хост сеть сетка</string>
     <string name="settings_search_keywords_lovense">тактильный игрушка блютуз интенсивность импульс локальная сеть</string>
+    <string name="settings_search_keywords_lsl_preprocessor">строительство скрипт препроцессор включение ленивые списки оптимизатор</string>
     <string name="settings_search_keywords_maturity">возрастной рейтинг общий умеренный взрослый аккаунт телепорт возраст</string>
     <string name="settings_search_keywords_notifications">уведомления оповещения сообщения группа голос пузыри звук радар каналы</string>
     <string name="settings_search_keywords_security">безопасность биометрия отпечаток оплата разблокировка аккаунт</string>

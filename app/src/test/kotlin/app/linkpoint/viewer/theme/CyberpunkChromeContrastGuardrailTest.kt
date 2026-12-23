@@ -7,6 +7,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.ui.components.panelChromeStyle
 import app.linkpoint.viewer.ui.components.resolveCyberpunkSwitchColors
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
+import app.linkpoint.viewer.ui.resolveCyberpunkRadarColors
 import app.linkpoint.viewer.ui.resolveCyberpunkShellChromeColors
 import app.linkpoint.viewer.ui.resolveSoundRadarContrastColors
 import app.linkpoint.viewer.ui.resolveWorldChatBarCyberpunkTickColor
@@ -27,6 +28,8 @@ import org.junit.Test
  * 5. `CardStyle.CHAMFER` tool panel borders (both `LayoutPacks.CYBERPUNK` and `LayoutPacks.STARGATE`)
  * 6. `WorldChatBar` focused, unfocused, and toast-pill Cyberpunk corner ticks against their surface
  * 7. `SoundRadarOverlay` Cyberpunk octagonal perimeter, cardinal ticks, and diagonal ticks against their halos
+ * 8. `RadarPlotCanvas` People radar Cyberpunk crosshair axes, octagonal perimeter, cardinal/diagonal ticks,
+ *    and whisper/chat/shout polar rings against `resolved.tileSurface`
  */
 class CyberpunkChromeContrastGuardrailTest {
 
@@ -133,6 +136,22 @@ class CyberpunkChromeContrastGuardrailTest {
             checkContrast(failures, "$tag sound radar cyberpunk perimeter", radarColors.cyberpunkPerimeter, radarColors.cyberpunkPerimeterHalo)
             checkContrast(failures, "$tag sound radar cyberpunk cardinal tick", radarColors.cyberpunkCardinalTick, radarColors.cyberpunkTickHalo)
             checkContrast(failures, "$tag sound radar cyberpunk diagonal tick", radarColors.cyberpunkDiagonalTick, radarColors.cyberpunkTickHalo)
+
+            // 8. People radar Cyberpunk wireframe strokes vs tileSurface
+            val peopleRadarColors = resolveCyberpunkRadarColors(
+                primary = cs.primary,
+                secondary = cs.secondary,
+                tertiary = cs.tertiary,
+                okColor = extra.ok,
+                radarSurfaceColor = resolved.tileSurface,
+            )
+            checkContrast(failures, "$tag people radar cyberpunk crosshair", peopleRadarColors.crosshair, resolved.tileSurface)
+            checkContrast(failures, "$tag people radar cyberpunk perimeter", peopleRadarColors.perimeter, resolved.tileSurface)
+            checkContrast(failures, "$tag people radar cyberpunk cardinal tick", peopleRadarColors.cardinalTick, resolved.tileSurface)
+            checkContrast(failures, "$tag people radar cyberpunk diagonal tick", peopleRadarColors.diagonalTick, resolved.tileSurface)
+            checkContrast(failures, "$tag people radar cyberpunk whisper ring", peopleRadarColors.whisperRing, resolved.tileSurface)
+            checkContrast(failures, "$tag people radar cyberpunk chat ring", peopleRadarColors.chatRing, resolved.tileSurface)
+            checkContrast(failures, "$tag people radar cyberpunk shout ring", peopleRadarColors.shoutRing, resolved.tileSurface)
         }
 
         assertTrue(
@@ -192,6 +211,7 @@ class CyberpunkChromeContrastGuardrailTest {
             "vaporwave",
             "cyber_ice",
             "aero",
+            "paper",
             "solarpunk",
             "liquid_glass",
         )
@@ -278,6 +298,36 @@ class CyberpunkChromeContrastGuardrailTest {
                 "$paletteKey sound radar cyberpunk diagonal tick contrast must be >= 3.0:1",
                 ColorContrast.contrastRatio(radarColors.cyberpunkDiagonalTick, radarColors.cyberpunkTickHalo.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_CHROME,
             )
+
+            val peopleRadarColors = resolveCyberpunkRadarColors(
+                primary = cs.primary,
+                secondary = cs.secondary,
+                tertiary = cs.tertiary,
+                okColor = extra.ok,
+                radarSurfaceColor = resolved.tileSurface,
+            )
+            val opaqueTileSurface = resolved.tileSurface.copy(alpha = 1f)
+            val peopleRadarStrokes = listOf(
+                "crosshair" to peopleRadarColors.crosshair,
+                "perimeter" to peopleRadarColors.perimeter,
+                "cardinal tick" to peopleRadarColors.cardinalTick,
+                "diagonal tick" to peopleRadarColors.diagonalTick,
+                "whisper ring" to peopleRadarColors.whisperRing,
+                "chat ring" to peopleRadarColors.chatRing,
+                "shout ring" to peopleRadarColors.shoutRing,
+            )
+            for ((strokeName, strokeColor) in peopleRadarStrokes) {
+                assertEquals(
+                    "$paletteKey people radar cyberpunk $strokeName must be opaque",
+                    1f,
+                    strokeColor.alpha,
+                    0f,
+                )
+                assertTrue(
+                    "$paletteKey people radar cyberpunk $strokeName contrast must be >= 3.0:1",
+                    ColorContrast.contrastRatio(strokeColor, opaqueTileSurface) >= ColorContrast.WCAG_AA_CHROME,
+                )
+            }
         }
     }
 

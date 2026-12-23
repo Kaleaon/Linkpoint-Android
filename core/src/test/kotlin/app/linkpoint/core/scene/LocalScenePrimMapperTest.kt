@@ -1,0 +1,208 @@
+package app.linkpoint.core.scene
+
+import app.linkpoint.core.image.MinimalRgbaPngCodec
+import app.linkpoint.core.image.StudioLocalAssetStore
+import app.linkpoint.core.sim.PfsAssetKind
+import app.linkpoint.core.sim.PfsManifest
+import app.linkpoint.core.sim.PrimforgeProject
+import app.linkpoint.core.sim.PrimforgeProjectCodec
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.util.UUID
+
+class LocalScenePrimMapperTest {
+
+    @get:Rule
+    val tempFolder = TemporaryFolder()
+
+    @Test
+    fun simObjectToLocalScenePrimAndBackPreservesAllMappedFields() {
+        val fullId = UUID.fromString("11111111-2222-3333-4444-555555555555")
+        val face0Tex = UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")
+        val matId = UUID.fromString("99999999-8888-7777-6666-555555555555")
+        val sculptId = UUID.fromString("12345678-1234-5678-1234-567812345678")
+
+        val original = SimObject(
+            localId = 1042L,
+            fullId = fullId,
+            parentId = 1001L,
+            pcode = PCode.PRIM,
+            clickAction = ClickAction.SIT,
+            scale = Vec3(1.5f, 2.25f, 0.75f),
+            position = Vec3(128.5f, 64.25f, 30.0f),
+            rotation = Quat(0.1f, 0.2f, 0.3f, 0.92736185f),
+            params = PrimParams(
+                pathCurve = 0x20,
+                profileCurve = 5,
+                pathBegin = 0.1f,
+                pathEnd = 0.9f,
+                profileHollow = 0.35f,
+                twist = 0.25f,
+                taperX = -0.2f,
+                taperY = 0.4f,
+            ),
+            textures = TextureEntry(
+                default = FaceAppearance(
+                    textureId = FaceAppearance.BLANK_ID,
+                    color = floatArrayOf(0.8f, 0.6f, 0.4f, 0.9f),
+                    repeatU = 2.0f,
+                    repeatV = 3.0f,
+                    offsetU = 0.1f,
+                    offsetV = -0.2f,
+                    rotation = 0.5f,
+                    glow = 0.25f,
+                    fullbright = true,
+                    shininess = 2,
+                    bumpiness = 5,
+                    texGen = FaceAppearance.TEX_GEN_PLANAR,
+                ),
+                faces = mapOf(
+                    0 to FaceAppearance(
+                        textureId = face0Tex,
+                        color = floatArrayOf(0.2f, 0.9f, 0.3f, 1.0f),
+                        repeatU = 4.0f,
+                        repeatV = 1.5f,
+                        glow = 0.5f,
+                    ),
+                ),
+            ),
+            materialIds = listOf(matId),
+            light = LightParams(
+                colorR = 1f,
+                colorG = 0.8f,
+                colorB = 0.5f,
+                intensity = 0.9f,
+                radius = 12f,
+                falloff = 0.5f,
+                cutoff = 0.05f,
+            ),
+            sculpt = SculptInfo(assetId = sculptId, type = 1),
+            hasFlexible = true,
+            flexible = FlexibleParams(
+                softness = 2,
+                gravity = 0.3f,
+                drag = 2.0f,
+                wind = 0.5f,
+                tension = 1.2f,
+                force = Vec3(0.1f, 0f, 0f),
+            ),
+            isAnimesh = true,
+            text = "Bench Marker",
+            textColor = 0xFF00FF88.toInt(),
+            updateFlags = 0x00000010L,
+        )
+
+        val mapped = original.toLocalScenePrim(name = "Custom Prim", linkOrder = 2)
+        val restored = mapped.toSimObject()
+
+        assertEquals(original.localId, restored.localId)
+        assertEquals(original.fullId, restored.fullId)
+        assertEquals(original.parentId, restored.parentId)
+        assertEquals(original.pcode, restored.pcode)
+        assertEquals(original.clickAction, restored.clickAction)
+        assertEquals(original.scale, restored.scale)
+        assertEquals(original.position, restored.position)
+        assertEquals(original.rotation, restored.rotation)
+        assertEquals(original.params, restored.params)
+        assertEquals(original.textures, restored.textures)
+        assertEquals(original.materialIds, restored.materialIds)
+        assertEquals(original.light, restored.light)
+        assertEquals(original.sculpt, restored.sculpt)
+        assertEquals(true, restored.hasFlexible)
+        assertEquals(original.flexible, restored.flexible)
+        assertEquals(original.isAnimesh, restored.isAnimesh)
+        assertEquals(original.text, restored.text)
+        assertEquals(original.textColor, restored.textColor)
+        assertEquals(original.updateFlags, restored.updateFlags)
+    }
+
+    @Test
+    fun localTextureAssetsBundleIntoPfsAndReRegisterWithPreservedSyntheticUuid() {
+        val sourceStore = StudioLocalAssetStore(
+            projectDir = tempFolder.newFolder("source-assets"),
+            pngCodec = MinimalRgbaPngCodec,
+            autoLoad = false,
+        )
+        val rgba = ByteArray(4 * 4 * 4) { idx ->
+            when (idx % 4) {
+                0 -> 0xCC.toByte()
+                1 -> 0x44.toByte()
+                2 -> 0x88.toByte()
+                else -> 0xFF.toByte()
+            }
+        }
+        val (registeredEntry, _) = sourceStore.register(
+            displayName = "Brick Swatch",
+            width = 4,
+            height = 4,
+            rgbaBottomUp = rgba,
+            hasAlpha = false,
+        )
+        val expectedPng = sourceStore.readPngBytes(registeredEntry.id)
+        assertNotNull(expectedPng)
+
+        val prim = SimObject(
+            localId = 1001L,
+            fullId = UUID(0L, 1001L),
+            position = Vec3(128f, 128f, 25f),
+            scale = Vec3(1f, 1f, 1f),
+            textures = TextureEntry(
+                default = FaceAppearance(
+                    textureId = registeredEntry.id,
+                    color = floatArrayOf(1f, 1f, 1f, 1f),
+                    repeatU = 1f,
+                    repeatV = 1f,
+                    glow = 0f,
+                ),
+                faces = emptyMap(),
+            ),
+        ).toLocalScenePrim()
+
+        val bundled = LocalScenePrimMapper.collectReferencedLocalTextureAssets(
+            prims = listOf(prim),
+            textureStore = sourceStore,
+        )
+        assertEquals(setOf(registeredEntry.id), bundled.keys)
+        assertEquals(PfsAssetKind.TEXTURE, bundled.getValue(registeredEntry.id).kind)
+        assertEquals("png", bundled.getValue(registeredEntry.id).extension)
+        assertArrayEquals(expectedPng, bundled.getValue(registeredEntry.id).bytes)
+
+        val archiveBytes = ByteArrayOutputStream()
+        val exportResult = PrimforgeProjectCodec.write(
+            project = PrimforgeProject(
+                manifest = PfsManifest(projectName = "Textured Scene"),
+                regionName = "Textured Scene",
+                prims = listOf(prim),
+                assets = bundled,
+            ),
+            output = archiveBytes,
+        )
+        assertEquals(1, exportResult.primCount)
+        assertEquals(1, exportResult.assetCount)
+
+        val imported = PrimforgeProjectCodec.read(ByteArrayInputStream(archiveBytes.toByteArray()))
+        assertEquals(1, imported.project.prims.size)
+        assertTrue(imported.missingAssetIds.isEmpty())
+
+        val targetStore = StudioLocalAssetStore(
+            projectDir = tempFolder.newFolder("target-assets"),
+            pngCodec = MinimalRgbaPngCodec,
+            autoLoad = false,
+        )
+        val restoredCount = LocalScenePrimMapper.restoreBundledLocalTextures(
+            project = imported.project,
+            assetStore = targetStore,
+        )
+        assertEquals(1, restoredCount)
+        assertTrue(targetStore.contains(registeredEntry.id))
+        assertArrayEquals(expectedPng, targetStore.readPngBytes(registeredEntry.id))
+        assertNotNull(targetStore.resolveTextureData(registeredEntry.id))
+    }
+}
