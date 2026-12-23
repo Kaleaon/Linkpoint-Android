@@ -11,15 +11,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.GraphicEq
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
@@ -60,6 +53,7 @@ import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.AsyncLoadState
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -291,7 +285,7 @@ fun WorldAoDrawer(
                             .testTag("ao_rename_set_button"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Edit,
+                            imageVector = LinkpointIcons.Action.Edit,
                             contentDescription = stringResource(R.string.world_ao_rename_set_cd),
                         )
                     }
@@ -332,7 +326,7 @@ fun WorldAoDrawer(
             ) {
                 ThemedHudChip(
                     label = stringResource(R.string.world_ao_new_set_chip),
-                    icon = Icons.Filled.Add,
+                    icon = LinkpointIcons.Action.Add,
                     onClick = {
                         newSetName = ""
                         showCreateSetDialog = true
@@ -341,7 +335,7 @@ fun WorldAoDrawer(
                 )
                 ThemedHudChip(
                     label = stringResource(R.string.world_world_ao_import_notecard),
-                    icon = Icons.Filled.Description,
+                    icon = LinkpointIcons.Inventory.Notecard,
                     onClick = {
                         notecardSearch = ""
                         importError = null
@@ -1081,7 +1075,7 @@ private fun AoSelectedSlotPane(
         )
         ThemedHudChip(
             label = stringResource(R.string.world_ao_add_animation_chip),
-            icon = Icons.Filled.Add,
+            icon = LinkpointIcons.Action.Add,
             onClick = onAddAnimation,
             modifier = Modifier.testTag("ao_add_animation_button"),
         )
@@ -1160,7 +1154,7 @@ private fun AoSelectedSlotPane(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Icon(
-                            imageVector = if (isPlaying) Icons.Filled.PlayCircle else Icons.Filled.PlayArrow,
+                            imageVector = if (isPlaying) Icons.Filled.PlayCircle else LinkpointIcons.Media.Play,
                             contentDescription = null,
                             tint = if (isPlaying) playingColors.content else cs.onSurfaceVariant,
                         )
@@ -1189,7 +1183,7 @@ private fun AoSelectedSlotPane(
                                     .testTag("ao_move_up_anim_${anim.assetId}"),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.KeyboardArrowUp,
+                                    imageVector = LinkpointIcons.Nav.ChevronUp,
                                     contentDescription = stringResource(R.string.world_ao_move_up_cd, anim.name),
                                 )
                             }
@@ -1201,7 +1195,7 @@ private fun AoSelectedSlotPane(
                                     .testTag("ao_move_down_anim_${anim.assetId}"),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.KeyboardArrowDown,
+                                    imageVector = LinkpointIcons.Nav.ChevronDown,
                                     contentDescription = stringResource(R.string.world_ao_move_down_cd, anim.name),
                                 )
                             }
@@ -1213,7 +1207,7 @@ private fun AoSelectedSlotPane(
                                 .testTag("ao_remove_anim_${anim.assetId}"),
                         ) {
                             Icon(
-                                Icons.Filled.Close,
+                                LinkpointIcons.Action.Close,
                                 contentDescription = stringResource(
                                     R.string.world_ao_remove_from_slot_cd,
                                     anim.name,
