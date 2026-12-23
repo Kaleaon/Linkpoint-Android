@@ -23,7 +23,9 @@ import app.linkpoint.core.scene.PARAMS_LIGHT
 import app.linkpoint.core.scene.PARAMS_LIGHT_IMAGE
 import app.linkpoint.core.scene.PARAMS_REFLECTION_PROBE
 import app.linkpoint.core.scene.PARAMS_RENDER_MATERIAL
+import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.TextureAnimParams
+import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.renderMaterialPayload
 import app.linkpoint.core.terrain.BitWriter
 import app.linkpoint.core.terrain.TerrainDecoder
@@ -381,16 +383,14 @@ class LocalGridServer(
      */
     fun replaceSceneObjects(prims: List<LocalScenePrim>) {
         val nextPrims = prims.toList()
-        val newColliders = nextPrims.map {
-            LocalSimPhysics.PrimCollider(it.localId, it.x, it.y, it.z, it.sx, it.sy, it.sz)
-        }
+        val newByLocalId = nextPrims.associateBy { it.localId }
+        val newColliders = nextPrims.map { toPrimCollider(it, newByLocalId) }
         val previousPrims = synchronized(sceneLock) {
             val prev = sceneObjects
             sceneObjects = nextPrims
             sceneColliders = newColliders
             prev
         }
-        val newByLocalId = nextPrims.associateBy { it.localId }
         val newFullIds = nextPrims.mapTo(HashSet(nextPrims.size)) { it.fullId }
         val removedLocalIds = previousPrims
             .mapNotNull { prev -> prev.localId.takeIf { it !in newByLocalId } }
@@ -1140,7 +1140,7 @@ class LocalGridServer(
                 val targetId = r.uuid()
                 val off = r.vec3()
                 val prim = resolveSitTarget(targetId)
-                synchronized(peer) {
+                val avatarYaw = synchronized(peer) {
                     if (prim != null) {
                         peer.pendingSitTargetId = targetId
                         peer.pendingSitOffsetX = off[0]
@@ -1149,8 +1149,9 @@ class LocalGridServer(
                     } else {
                         peer.pendingSitTargetId = null
                     }
+                    peer.physics.yaw
                 }
-                send(peer, avatarSitResponse(prim, targetId, off[0], off[1], off[2]))
+                send(peer, avatarSitResponse(prim, targetId, off[0], off[1], off[2], avatarYaw))
             }
 
             Msg.AgentSit -> {
@@ -1474,12 +1475,28 @@ class LocalGridServer(
 
         synchronized(peer) {
             if (!turning && (!peer.hasPacketYaw || abs(Messages.wrapAngle(packetYaw - peer.lastPacketYaw)) > 1e-4f)) {
-                if (abs(Messages.wrapAngle(packetYaw - peer.physics.yaw)) > 1e-4f) {
-                    peer.yawDirty = true
+                val seatedId = peer.physics.seatedOnLocalId
+                if (seatedId != 0L) {
+                    val prim = sceneColliders.firstOrNull { it.localId == seatedId }
+                    if (prim != null) {
+                        if (abs(Messages.wrapAngle(packetYaw - peer.physics.yaw)) > 1e-4f) {
+                            peer.yawDirty = true
+                        }
+                        peer.physics = peer.physics.copy(
+                            yaw = packetYaw,
+                            sitLocalRotation = LocalSimPhysics.sitLocalRotationFor(prim.rotation, packetYaw),
+                        )
+                        peer.lastPacketYaw = packetYaw
+                        peer.hasPacketYaw = true
+                    }
+                } else {
+                    if (abs(Messages.wrapAngle(packetYaw - peer.physics.yaw)) > 1e-4f) {
+                        peer.yawDirty = true
+                    }
+                    peer.physics = peer.physics.copy(yaw = packetYaw)
+                    peer.lastPacketYaw = packetYaw
+                    peer.hasPacketYaw = true
                 }
-                peer.physics = peer.physics.copy(yaw = packetYaw)
-                peer.lastPacketYaw = packetYaw
-                peer.hasPacketYaw = true
             }
             // Preserve one-shot SIT_ON_GROUND / STAND_UP bits until the next physics tick consumes them.
             val pendingOneShots = peer.input.controlFlags and (AgentControl.STAND_UP or AgentControl.SIT_ON_GROUND)
@@ -1633,7 +1650,11 @@ class LocalGridServer(
     internal fun primitiveUpdate(obj: LocalScenePrim): Outgoing = encodePrimitiveUpdate(obj)
 
     private fun avatarUpdate(peer: Peer, state: LocalSimPhysics.AvatarPhysicsState): Outgoing {
-        val qz = sin(Messages.wrapAngle(state.yaw) / 2f)
+        val rot = if (state.seatedOnLocalId != 0L) {
+            state.sitLocalRotation.toPackedXyz()
+        } else {
+            Quat.aroundZ(Messages.wrapAngle(state.yaw)).toPackedXyz()
+        }
         val accelZ = if (!state.grounded && !state.flying && !state.isSeated) -LocalSimPhysics.GRAVITY else 0f
         val posX = if (state.seatedOnLocalId != 0L) state.sitLocalX else state.x
         val posY = if (state.seatedOnLocalId != 0L) state.sitLocalY else state.y
@@ -1647,7 +1668,7 @@ class LocalGridServer(
                     .vec3(posX, posY, posZ)
                     .vec3(state.vx, state.vy, state.vz)
                     .vec3(0f, 0f, accelZ)
-                    .vec3(0f, 0f, qz)
+                    .vec3(rot.x, rot.y, rot.z)
                     .vec3(0f, 0f, state.angularVelZ).toByteArray(),
             )
             .u32(state.seatedOnLocalId).u32(0)
@@ -1662,8 +1683,22 @@ class LocalGridServer(
 
     private fun resolveSitTarget(targetId: UUID?): LocalSimPhysics.PrimCollider? {
         if (targetId == null || targetId == Messages.NULL_UUID) return null
-        val prim = sceneObjects.firstOrNull { it.fullId == targetId } ?: return null
-        return LocalSimPhysics.PrimCollider(prim.localId, prim.x, prim.y, prim.z, prim.sx, prim.sy, prim.sz)
+        val snapshot = sceneObjects
+        val prim = snapshot.firstOrNull { it.fullId == targetId } ?: return null
+        return if (prim.parentId == 0L) {
+            LocalSimPhysics.PrimCollider(
+                prim.localId,
+                prim.x,
+                prim.y,
+                prim.z,
+                prim.sx,
+                prim.sy,
+                prim.sz,
+                prim.rotation.normalized(),
+            )
+        } else {
+            toPrimCollider(prim, snapshot.associateBy { it.localId })
+        }
     }
 
     private fun killObjects(localIds: List<Long>): List<Outgoing> = localIds.chunked(MAX_KILL_OBJECT_IDS).map { chunk ->
@@ -1680,6 +1715,7 @@ class LocalGridServer(
         offsetX: Float,
         offsetY: Float,
         offsetZ: Float,
+        avatarYaw: Float = 0f,
     ): Outgoing {
         val responseTarget = if (prim != null) targetId else Messages.NULL_UUID
         val hasCustomOffset = prim != null && (offsetX != 0f || offsetY != 0f || offsetZ != 0f)
@@ -1690,11 +1726,16 @@ class LocalGridServer(
             hasCustomOffset -> offsetZ
             else -> LocalSimPhysics.defaultSitOffsetZ(prim)
         }
+        val sitRot = if (prim != null) {
+            LocalSimPhysics.sitLocalRotationFor(prim.rotation, avatarYaw).toPackedXyz()
+        } else {
+            Vec3.ZERO
+        }
         val body = WireWriter()
             .uuid(responseTarget)
             .bool(false) // AutoPilot
             .vec3(sitX, sitY, sitZ) // SitPosition
-            .vec3(0f, 0f, 0f) // SitRotation (packed identity quaternion)
+            .vec3(sitRot.x, sitRot.y, sitRot.z) // SitRotation (packed parent-local quaternion)
             .vec3(0f, 0f, 0f) // CameraEyeOffset
             .vec3(0f, 0f, 0f) // CameraAtOffset
             .bool(false) // ForceMouselook
@@ -1968,6 +2009,7 @@ class LocalGridServer(
                 sitLocalX = 0f,
                 sitLocalY = 0f,
                 sitLocalZ = 0f,
+                sitLocalRotation = Quat.IDENTITY,
                 supportHeight = supportHeight,
             )
             peer.physics = next
@@ -2228,8 +2270,27 @@ class LocalGridServer(
             LocalScenePrim(3, "West Platform", 122f, 128f, TERRAIN_HEIGHT + 1f, 3f, 3f, 2f),
             LocalScenePrim(4, "North Marker", 128f, 134f, TERRAIN_HEIGHT + 1f, 3f, 3f, 2f),
         )
+        private fun toPrimCollider(
+            prim: LocalScenePrim,
+            byLocalId: Map<Long, LocalScenePrim>,
+        ): LocalSimPhysics.PrimCollider {
+            var pos = Vec3(prim.x, prim.y, prim.z)
+            var rot = prim.rotation.normalized()
+            var cur = prim
+            var depth = 0
+            while (cur.parentId != 0L && depth < 8) {
+                val parent = byLocalId[cur.parentId] ?: break
+                val parentRot = parent.rotation.normalized()
+                pos = Vec3(parent.x, parent.y, parent.z) + parentRot.rotate(pos)
+                rot = (parentRot * rot).normalized()
+                cur = parent
+                depth++
+            }
+            return LocalSimPhysics.PrimCollider(prim.localId, pos.x, pos.y, pos.z, prim.sx, prim.sy, prim.sz, rot)
+        }
+
         internal val SCENE_COLLIDERS: List<LocalSimPhysics.PrimCollider> = DEFAULT_SCENE_PRIMS.map {
-            LocalSimPhysics.PrimCollider(it.localId, it.x, it.y, it.z, it.sx, it.sy, it.sz)
+            LocalSimPhysics.PrimCollider(it.localId, it.x, it.y, it.z, it.sx, it.sy, it.sz, it.rotation)
         }
 
         internal fun animationsFor(state: LocalSimPhysics.AvatarPhysicsState): List<UUID> {
