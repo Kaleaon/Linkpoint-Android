@@ -55,6 +55,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
@@ -89,6 +90,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.R
@@ -1009,6 +1011,40 @@ internal fun Modifier.stargateTacticalFrameForSurface(
     )
 }
 
+internal data class StargateChevronSegmentLayout(
+    val logicalIndex: Int,
+    val left: Float,
+    val width: Float,
+) {
+    val right: Float
+        get() = left + width
+}
+
+internal fun resolveStargateChevronSegments(
+    totalWidth: Float,
+    count: Int,
+    preferredGapPx: Float,
+    isRtl: Boolean,
+): List<StargateChevronSegmentLayout> {
+    if (count <= 0 || totalWidth <= 0f) return emptyList()
+    val safePreferredGap = preferredGapPx.coerceAtLeast(0f)
+    val gap = if (count > 1) {
+        minOf(safePreferredGap, (totalWidth * 0.4f) / (count - 1))
+    } else {
+        0f
+    }
+    val segWidth = ((totalWidth - gap * (count - 1)) / count).coerceAtLeast(0f)
+    if (segWidth <= 0f) return emptyList()
+    return List(count) { logicalIndex ->
+        val visualIndex = if (isRtl) (count - 1 - logicalIndex) else logicalIndex
+        StargateChevronSegmentLayout(
+            logicalIndex = logicalIndex,
+            left = visualIndex * (segWidth + gap),
+            width = segWidth,
+        )
+    }
+}
+
 /**
  * Shared Stargate Command angled chevron telemetry accent strip matching `DesignPackShells`.
  * Uses [stargateTacticalColors] so active and idle chevrons satisfy WCAG 2.2 AA contrast.
@@ -1027,13 +1063,20 @@ fun StargateChevronTelemetryAccent(
         accentColor = accentColor,
         surfaceBackground = surfaceBackground,
     )
-    Canvas(modifier = modifier) {
+    Canvas(modifier = modifier.clipToBounds()) {
         if (chevronCount <= 0 || size.width <= 0f || size.height <= 0f) return@Canvas
-        val gap = 4.dp.toPx()
-        val segWidth = ((size.width - gap * (chevronCount - 1)) / chevronCount).coerceAtLeast(4f)
+        val segments = resolveStargateChevronSegments(
+            totalWidth = size.width,
+            count = chevronCount,
+            preferredGapPx = 4.dp.toPx(),
+            isRtl = layoutDirection == LayoutDirection.Rtl,
+        )
+        if (segments.isEmpty()) return@Canvas
         val clampedActive = ((activeIndex % chevronCount) + chevronCount) % chevronCount
-        for (i in 0 until chevronCount) {
-            val left = i * (segWidth + gap)
+        for (segment in segments) {
+            val i = segment.logicalIndex
+            val left = segment.left
+            val segWidth = segment.width
             val color = when {
                 i == clampedActive -> tactical.chevronActive
                 i < clampedActive -> tactical.chevronIdle
