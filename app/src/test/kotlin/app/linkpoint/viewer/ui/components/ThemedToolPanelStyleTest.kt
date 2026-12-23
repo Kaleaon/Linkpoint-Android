@@ -1956,6 +1956,84 @@ class ThemedToolPanelStyleTest {
     }
 
     @Test
+    fun frostedHudSurfaceColorsMeetCompositeEnvelopeWcagAaAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val typo = Typography()
+        val frostedPacks = listOf(
+            LayoutPacks.POLISHED,
+            LayoutPacks.LIQUID_GLASS,
+            LayoutPacks.ORBITAL,
+            LayoutPacks.PSP_XMB,
+        )
+
+        for (pack in frostedPacks) {
+            for (palette in Palettes.ALL) {
+                val tag = "${palette.key} × ${pack.key}"
+                val cs = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack)
+                val look = LookResolver.resolve(pack, cs, extra, palette.effects)
+
+                val (fg, refBg) = hudSurfaceColors(
+                    pack = pack,
+                    accentColor = cs.primary,
+                    colorScheme = cs,
+                    typography = typo,
+                    extra = extra,
+                    resolvedLook = look,
+                    glassEnabled = true,
+                )
+                assertEquals("$tag hudSurfaceColors refBg must stay surfaceContainerHigh", cs.surfaceContainerHigh, refBg)
+
+                val baseWithOverlay = if (look.paletteOverlayEnabled) {
+                    applyLiquidGlassOverlayTint(
+                        tint = refBg,
+                        overlayColor = look.paletteOverlayColor,
+                        overlayOpacity = look.paletteOverlayOpacity,
+                        overlayBlendMode = look.paletteOverlayBlendMode,
+                    )
+                } else {
+                    refBg
+                }
+                val frostedHudTint = ColorContrast.resolveLiquidGlassTint(
+                    baseTint = baseWithOverlay,
+                    alpha = 0.82f,
+                    highlight = extra.specularHighlight,
+                    isLight = extra.isLight,
+                    refractionStrength = 0.95f,
+                )
+                val hudEnvelope = listOf(refBg) + ColorContrast.liquidGlassCompositeEnvelope(
+                    tint = frostedHudTint,
+                    highlight = extra.specularHighlight,
+                    isLight = extra.isLight,
+                    refractionStrength = 0.95f,
+                )
+                for (bg in hudEnvelope) {
+                    val ratio = ColorContrast.contrastRatio(fg, bg)
+                    assertTrue(
+                        "$tag frosted HUD fg contrast ${"%.2f".format(ratio)}:1 < 4.5:1",
+                        ratio >= ColorContrast.WCAG_AA_TEXT - 0.01,
+                    )
+                }
+
+                // Opaque fallback when glassEnabled = false
+                val (opaqueFg, opaqueRefBg) = hudSurfaceColors(
+                    pack = pack,
+                    accentColor = cs.primary,
+                    colorScheme = cs,
+                    typography = typo,
+                    extra = extra,
+                    resolvedLook = look,
+                    glassEnabled = false,
+                )
+                assertTrue(
+                    "$tag opaque HUD fg contrast must meet 4.5:1",
+                    ColorContrast.contrastRatio(opaqueFg, opaqueRefBg) >= ColorContrast.WCAG_AA_TEXT - 0.01,
+                )
+            }
+        }
+    }
+
+    @Test
     fun hudChipFrostedCornerRadiusMatchesResolvedChipGeometryForFrostedPacks() {
         assertEquals(
             "PSP_XMB must use its 8.dp chip corner radius for inactive frosted HUD chips",
