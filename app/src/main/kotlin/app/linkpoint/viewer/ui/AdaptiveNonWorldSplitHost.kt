@@ -544,7 +544,7 @@ internal fun NonWorldSplitHost(
         hingeSpacerModifier = hingeSpacerModifier,
         tabletopHingeCenterContent = tabletopHingeCenter,
         trailingHorizontalRail =
-            if ((useHeaderCollapse && sidePaneVisible) || isPortraitStackedMode) null else sidePaneToggleRail,
+        if ((useHeaderCollapse && sidePaneVisible) || isPortraitStackedMode) null else sidePaneToggleRail,
         trailingTabletopBar = if (useHeaderCollapse && sidePaneVisible) null else sidePaneToggleBar,
         primaryContent = { paneModifier ->
             Box(
