@@ -63,6 +63,11 @@ class MoreHubNavigationComposeRobolectricTest {
         assertEquals(4, moreHubTileColumnsForWidth(1024.dp))
         assertEquals(4, moreHubTileColumnsForWidth(1120.dp))
 
+        assertEquals(2, moreHubTileColumnsForWidth(360.dp, fontScale = 1.49f))
+        assertEquals(1, moreHubTileColumnsForWidth(360.dp, fontScale = 1.5f))
+        assertEquals(1, moreHubTileColumnsForWidth(600.dp, fontScale = 1.5f))
+        assertEquals(1, moreHubTileColumnsForWidth(1024.dp, fontScale = 2.0f))
+
         MoreSection.entries.forEach { section ->
             assertTrue("Expected $section to start expanded by default", defaultMoreSectionExpanded(section))
         }
@@ -286,9 +291,10 @@ class MoreHubNavigationComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag("more_item_teleport"))
         val _ = composeRule.onNodeWithTag("more_item_teleport").performClick()
         composeRule.waitForIdle()
-        assertTrue("Expected tapping more_item_teleport to open PlacesDrawer", host.placesDrawerOpen.value)
-        assertEquals(PlacesTab.LANDMARKS, host.placesDrawerTab.value)
-        composeRule.runOnUiThread { host.closePlacesDrawer() }
+        assertEquals("Expected tapping more_item_teleport to open TELEPORT", "TELEPORT", host.activeMoreSubscreen.value)
+        assertFalse("Expected tapping more_item_teleport not to open PlacesDrawer", host.placesDrawerOpen.value)
+        val _ = composeRule.onNodeWithTag("teleport_screen").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("more_back_button").assertIsDisplayed().performClick()
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag("more_item_destinations"))
@@ -488,7 +494,7 @@ class MoreHubNavigationComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("more_item_teleport").performClick()
         composeRule.waitForIdle()
-        assertTrue("Expected tapping MAC_AQUA teleport tile to open PlacesDrawer", host.placesDrawerOpen.value)
-        assertEquals(PlacesTab.LANDMARKS, host.placesDrawerTab.value)
+        assertEquals("Expected tapping MAC_AQUA teleport tile to open TELEPORT", "TELEPORT", host.activeMoreSubscreen.value)
+        assertFalse("Expected tapping MAC_AQUA teleport tile not to open PlacesDrawer", host.placesDrawerOpen.value)
     }
 }

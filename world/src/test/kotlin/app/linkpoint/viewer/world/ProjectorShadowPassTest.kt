@@ -140,7 +140,7 @@ class ProjectorShadowPassTest {
             near = 0.5f,
             far = 20f,
         )
-        val lightSpace = ProjectorShadowPass.buildLightSpaceMatrix(projector)
+        val lightSpace = ProjectorShadowMathTestSupport.buildLightSpaceMatrix(projector)
 
         // Opaque wall at y = 5m, far-side receiver behind the wall at y = 8m, near-side at y = 3m.
         val nearPoint = Vec3(0f, 3f, 2f)
@@ -148,9 +148,9 @@ class ProjectorShadowPassTest {
         val farPoint = Vec3(0f, 8f, 2f)
         val facingLight = Vec3(0f, -1f, 0f)
 
-        val nearProj = ProjectorShadowPass.projectWorldPoint(lightSpace, nearPoint)
-        val wallProj = ProjectorShadowPass.projectWorldPoint(lightSpace, wallPoint)
-        val farProj = ProjectorShadowPass.projectWorldPoint(lightSpace, farPoint)
+        val nearProj = ProjectorShadowMathTestSupport.projectWorldPoint(lightSpace, nearPoint)
+        val wallProj = ProjectorShadowMathTestSupport.projectWorldPoint(lightSpace, wallPoint)
+        val farProj = ProjectorShadowMathTestSupport.projectWorldPoint(lightSpace, farPoint)
 
         // All three points lie along the projector optical axis -> centered at (0.5, 0.5).
         assertEquals(0.5f, wallProj[0], 1e-4f)
@@ -166,19 +166,19 @@ class ProjectorShadowPassTest {
         assertEquals(
             "Wall front face itself stays lit with reversed-Z bias",
             1f,
-            ProjectorShadowPass.evaluateShadowVisibility(lightSpace, wallPoint, facingLight, projector.origin, wallDepth),
+            ProjectorShadowMathTestSupport.evaluateShadowVisibility(lightSpace, wallPoint, facingLight, projector.origin, wallDepth),
             0f,
         )
         assertEquals(
             "Surface in front of the wall stays lit",
             1f,
-            ProjectorShadowPass.evaluateShadowVisibility(lightSpace, nearPoint, facingLight, projector.origin, wallDepth),
+            ProjectorShadowMathTestSupport.evaluateShadowVisibility(lightSpace, nearPoint, facingLight, projector.origin, wallDepth),
             0f,
         )
         assertEquals(
             "Surface behind the opaque wall is fully shadowed (no light bleed)",
             0f,
-            ProjectorShadowPass.evaluateShadowVisibility(lightSpace, farPoint, facingLight, projector.origin, wallDepth),
+            ProjectorShadowMathTestSupport.evaluateShadowVisibility(lightSpace, farPoint, facingLight, projector.origin, wallDepth),
             0f,
         )
     }
@@ -349,7 +349,7 @@ class ProjectorShadowPassTest {
         val movedProjector = testProjector(origin = Vec3(1f, 0f, 2f))
         val projTexture = "projTex"
         val depthTexture = "depthTex"
-        val lightSpace = ProjectorShadowPass.buildLightSpaceMatrix(projector)
+        val lightSpace = ProjectorShadowMathTestSupport.buildLightSpaceMatrix(projector)
 
         // Initial projector bind applies projector uniforms only.
         assertEquals(
@@ -494,8 +494,8 @@ class ProjectorShadowPassTest {
         val projTex = "projTex"
         val depthTex0 = "depthTex0"
         val depthTex1 = "depthTex1"
-        val lightSpace = ProjectorShadowPass.buildLightSpaceMatrix(projector)
-        val movedLightSpace = ProjectorShadowPass.buildLightSpaceMatrix(movedProjector)
+        val lightSpace = ProjectorShadowMathTestSupport.buildLightSpaceMatrix(projector)
+        val movedLightSpace = ProjectorShadowMathTestSupport.buildLightSpaceMatrix(movedProjector)
 
         // Baseline (before fix): every frame reproject cleared shadow state (17 projector uniforms +
         // 4 hasParameter + 3 shadow unbind = 24 JNI/instance) + unbind/rebind shadow map
@@ -798,8 +798,8 @@ class ProjectorShadowPassTest {
         val state = ProjectorUniformState<String>()
         val projector = testProjector()
         val movedProjector = testProjector(origin = Vec3(3f, 0f, 2f))
-        val matA = ProjectorShadowPass.buildLightSpaceMatrix(projector)
-        val matB = ProjectorShadowPass.buildLightSpaceMatrix(movedProjector)
+        val matA = ProjectorShadowMathTestSupport.buildLightSpaceMatrix(projector)
+        val matB = ProjectorShadowMathTestSupport.buildLightSpaceMatrix(movedProjector)
         val caps = ProjectorShadowBindingLogic.ShadowParamCaps(
             hasUseShadowMap = true,
             hasLightSpaceMatrix = true,
@@ -960,17 +960,17 @@ class ProjectorShadowPassTest {
     @Test
     fun bilinearPcfProducesSmoothEdgeVisibilityAndClampsStrictAtlasTileBounds() {
         val projector = testProjector()
-        val lightSpace = ProjectorShadowPass.buildLightSpaceMatrix(projector)
+        val lightSpace = ProjectorShadowMathTestSupport.buildLightSpaceMatrix(projector)
         val facingLight = Vec3(0f, -1f, 0f)
         val slotSize = 512
 
         // Receiver at y = 8m slightly offset in X so its projected atlas texel straddles a
         // shadow edge between an occluding wall (depth = 1.0) on x >= 0 and open sky (depth = 0.0) on x < 0.
         val receiver = Vec3(0.002f, 8f, 2f)
-        val proj = ProjectorShadowPass.projectWorldPoint(lightSpace, receiver)
-        val splitU = ProjectorShadowPass.mapAndClampAtlasUv(proj[0], proj[1], slotIndex = 0, slotSize = slotSize)[0]
+        val proj = ProjectorShadowMathTestSupport.projectWorldPoint(lightSpace, receiver)
+        val splitU = ProjectorShadowMathTestSupport.mapAndClampAtlasUv(proj[0], proj[1], slotIndex = 0, slotSize = slotSize)[0]
         val sampledSlot0Us = mutableListOf<Float>()
-        val vis = ProjectorShadowPass.evaluateAtlasShadowVisibilityBilinearPcf(
+        val vis = ProjectorShadowMathTestSupport.evaluateAtlasShadowVisibilityBilinearPcf(
             lightSpaceMatrix = lightSpace,
             worldPos = receiver,
             surfaceNormal = facingLight,
@@ -986,13 +986,13 @@ class ProjectorShadowPassTest {
 
         // Verify strict tile clamping at extreme left/right local UVs so slot 0 never samples
         // into slot 1 (>= 0.5) and slot 1 never samples into slot 0 (< 0.5).
-        val bounds0 = ProjectorShadowPass.atlasTileUvBounds(slotIndex = 0, slotSize = slotSize)
-        val bounds1 = ProjectorShadowPass.atlasTileUvBounds(slotIndex = 1, slotSize = slotSize)
+        val bounds0 = ProjectorShadowMathTestSupport.atlasTileUvBounds(slotIndex = 0, slotSize = slotSize)
+        val bounds1 = ProjectorShadowMathTestSupport.atlasTileUvBounds(slotIndex = 1, slotSize = slotSize)
         assertTrue(bounds0.maxU < 0.5f)
         assertTrue(bounds1.minU > 0.5f)
 
-        val edgeRightSlot0 = ProjectorShadowPass.mapAndClampAtlasUv(1.0f, 0.5f, slotIndex = 0, slotSize = slotSize)
-        val edgeLeftSlot1 = ProjectorShadowPass.mapAndClampAtlasUv(0.0f, 0.5f, slotIndex = 1, slotSize = slotSize)
+        val edgeRightSlot0 = ProjectorShadowMathTestSupport.mapAndClampAtlasUv(1.0f, 0.5f, slotIndex = 0, slotSize = slotSize)
+        val edgeLeftSlot1 = ProjectorShadowMathTestSupport.mapAndClampAtlasUv(0.0f, 0.5f, slotIndex = 1, slotSize = slotSize)
         assertTrue("Slot 0 right edge must remain strictly inside [minU, maxU] < 0.5", edgeRightSlot0[0] <= bounds0.maxU && edgeRightSlot0[0] < 0.5f)
         assertTrue("Slot 1 left edge must remain strictly inside [minU, maxU] > 0.5", edgeLeftSlot1[0] >= bounds1.minU && edgeLeftSlot1[0] > 0.5f)
 
@@ -1008,8 +1008,8 @@ class ProjectorShadowPassTest {
         val state = ProjectorUniformState<String>()
         val proj0 = testProjector(origin = Vec3(0f, 0f, 2f))
         val proj1 = testProjector(origin = Vec3(5f, 0f, 2f))
-        val mat0 = ProjectorShadowPass.buildLightSpaceMatrix(proj0)
-        val mat1 = ProjectorShadowPass.buildLightSpaceMatrix(proj1)
+        val mat0 = ProjectorShadowMathTestSupport.buildLightSpaceMatrix(proj0)
+        val mat1 = ProjectorShadowMathTestSupport.buildLightSpaceMatrix(proj1)
 
         assertEquals(
             ProjectorUniformState.ReprojectAction.APPLY_PROJECTOR_ONLY,

@@ -1241,4 +1241,62 @@ class InventoryLinkManagerTest {
         assertTrue("Repository must not be called when replacement target is in Library", fakeAis.createdRequests.isEmpty())
         assertTrue("Old links must not be deleted when replacement target is rejected", fakeAis.deletedIds.isEmpty())
     }
+
+    @Test
+    fun deleteLinksOverUdpHandlesPartialBatchDeleteExceptionAndMarksFolderAffected() = runTest {
+        val link1 = makeLink(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000201"),
+            parentId = outfitSummerId,
+            targetId = sourceBody.id,
+            name = "UDP Link 1",
+        )
+        val link2 = makeLink(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000202"),
+            parentId = outfitSummerId,
+            targetId = sourceBody.id,
+            name = "UDP Link 2",
+        )
+        val state = InventoryState(
+            rootId = rootId,
+            folders = baseFolders(),
+            items = mapOf(outfitSummerId to listOf(link1, link2)),
+            loaded = baseFolders().keys,
+        )
+
+        val partialUdpSender = object : UdpInventoryPacketSender {
+            override fun createFolder(folderId: UUID, parentId: UUID, name: String, folderType: Int) = Unit
+            override fun updateFolder(folderId: UUID, parentId: UUID, name: String, folderType: Int) = Unit
+            override fun moveFolder(folderId: UUID, targetFolderId: UUID) = Unit
+            override fun removeFolder(folderId: UUID) = Unit
+            override fun purgeFolder(folderId: UUID) = Unit
+            override fun moveItem(itemId: UUID, targetFolderId: UUID, newName: String) = Unit
+            override fun removeItem(itemId: UUID) {
+                if (itemId == link2.id) {
+                    throw IllegalStateException("UDP delete failed")
+                }
+            }
+        }
+        val coordinator = InventoryLinkManagerCoordinator(
+            repository = InventoryRepository(
+                aisClient = null,
+                udpDataSource = UdpInventoryDataSource(packetSender = partialUdpSender),
+            ),
+        )
+
+        val result = coordinator.deleteLinks(
+            state = state,
+            links = listOf(link1, link2),
+        )
+
+        assertEquals(1, result.succeededCount)
+        assertEquals(0, result.skippedCount)
+        assertEquals(1, result.failedCount)
+        assertFalse(result.cancelled)
+        assertEquals(setOf(outfitSummerId), result.affectedFolderIds)
+        assertEquals(1, result.errors.size)
+        assertEquals(LinkBulkFailureKind.PARTIAL_DELETE, result.errors[0].kind)
+        assertEquals(outfitSummerId, result.errors[0].folderId)
+        assertEquals("Summer Casual Outfit", result.errors[0].folderName)
+        assertEquals("UDP delete failed", result.errors[0].detail)
+    }
 }

@@ -4,7 +4,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.horizontalScroll
@@ -120,11 +119,14 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.isFinite
 import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
@@ -139,21 +141,24 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.layout.LpPackGeometry
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.DEFAULT_FOCUS_HALO_WIDTH
 import app.linkpoint.viewer.theme.DEFAULT_FOCUS_RING_WIDTH
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
-import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointColorScheme
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointShapes
 import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.PackFontRegistry
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -162,6 +167,7 @@ import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import app.linkpoint.viewer.ui.components.SurfaceCornerRadii
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
+import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.chromeSurfaceUsesShaderBackdrop
 import app.linkpoint.viewer.ui.components.resolveChromeSurfaceContainerColor
@@ -178,6 +184,7 @@ import kotlin.math.roundToInt
 internal const val SHELL_LARGE_FONT_SCALE_THRESHOLD: Float = 1.3f
 internal val SHELL_COMPACT_SCROLL_WIDTH_THRESHOLD: Dp = 360.dp
 internal val SHELL_COMPACT_NARROW_WIDTH_THRESHOLD: Dp = 400.dp
+internal val SHELL_COMPACT_MONOSPACE_SHORT_LABEL_WIDTH_THRESHOLD: Dp = 480.dp
 internal const val SHELL_COMPACT_NARROW_FONT_SCALE_THRESHOLD: Float = 1.15f
 internal val SHELL_ADAPTIVE_RAIL_MAX_WIDTH: Dp = 148.dp
 internal const val SHELL_ADAPTIVE_RAIL_MAX_VIEWPORT_FRACTION: Float = 0.35f
@@ -286,13 +293,11 @@ internal fun rememberWindowHeightDp(): Dp {
 
 @Composable
 internal fun rememberShouldScrollCompactNavBar(): Boolean {
-    val density = LocalDensity.current
-    val largeTypeEnabled = LocalLargeTypeEnabled.current
+    val effectiveScale = currentEffectiveFontScale()
     val windowWidthDp = rememberWindowWidthDp()
     return shouldScrollCompactNavBar(
         windowWidthDp = windowWidthDp,
-        fontScale = density.fontScale,
-        largeTypeEnabled = largeTypeEnabled,
+        fontScale = effectiveScale,
     )
 }
 
@@ -331,16 +336,14 @@ internal fun rememberAdaptiveRailWidth(
     maxWidth: Dp = SHELL_ADAPTIVE_RAIL_MAX_WIDTH,
     maxViewportFraction: Float = SHELL_ADAPTIVE_RAIL_MAX_VIEWPORT_FRACTION,
 ): Dp {
-    val density = LocalDensity.current
-    val largeTypeEnabled = LocalLargeTypeEnabled.current
+    val effectiveScale = currentEffectiveFontScale()
     val windowWidthDp = rememberWindowWidthDp()
     return computeAdaptiveRailWidth(
         baseWidth = baseWidth,
-        fontScale = density.fontScale,
+        fontScale = effectiveScale,
         windowWidthDp = windowWidthDp,
         maxWidth = maxWidth,
         maxViewportFraction = maxViewportFraction,
-        largeTypeEnabled = largeTypeEnabled,
     )
 }
 
@@ -1237,15 +1240,100 @@ internal enum class ShellTabLabelCasing {
 }
 
 /**
+ * Returns `true` when this [LayoutPack] uses monospace or Terminal compact navigation labels that
+ * require abbreviated compact tab labels up to [SHELL_COMPACT_MONOSPACE_SHORT_LABEL_WIDTH_THRESHOLD].
+ */
+internal fun LayoutPack.usesMonospaceCompactNavLabels(): Boolean = navChrome == NavChrome.BOTTOM_TERMINAL ||
+    bodyFontFamily == PackFontRegistry.JETBRAINS_MONO ||
+    bodyFontFamily == PackFontRegistry.SHARE_TECH_MONO ||
+    bodyFontFamily == PackFontRegistry.MONOSPACE
+
+/**
  * Returns `true` when a compact bottom bar tab should render its abbreviated
  * [NavDestination.compactShortLabelRes] instead of full [NavDestination.labelRes]:
- * non-scrollable compact bars on narrow widths (`< 400.dp`), never wide rails or scrollable bars.
+ * non-scrollable compact bars below `400.dp` (or below `480.dp` for monospace/Terminal bars),
+ * never wide rails or scrollable bars.
  */
 internal fun shouldUseCompactShortTabLabel(
     windowWidthDp: Dp,
     isScrollable: Boolean,
     useRailLabel: Boolean = false,
-): Boolean = !useRailLabel && !isScrollable && windowWidthDp < SHELL_COMPACT_NARROW_WIDTH_THRESHOLD
+    useMonospaceShortLabelThreshold: Boolean = false,
+): Boolean {
+    if (useRailLabel || isScrollable) return false
+    val threshold = if (useMonospaceShortLabelThreshold) {
+        SHELL_COMPACT_MONOSPACE_SHORT_LABEL_WIDTH_THRESHOLD
+    } else {
+        SHELL_COMPACT_NARROW_WIDTH_THRESHOLD
+    }
+    return windowWidthDp < threshold
+}
+
+/**
+ * Measures the non-scrollable compact tab labels for [items] against the equal-weight slot text
+ * budget and returns `true` when any tab would still visually overflow (for example at elevated
+ * font scales or in unshortened locales), allowing [AdaptiveCompactNavBar] to fall back to
+ * horizontal scrolling with full unclipped labels.
+ */
+@Composable
+internal fun rememberCompactNavBarNeedsOverflowScroll(
+    items: List<NavDestination>,
+    labelStyle: TextStyle,
+    casing: ShellTabLabelCasing,
+    barHorizontalPadding: Dp,
+    interTabSpacing: Dp,
+    tabHorizontalPadding: Dp,
+    activePrefix: String = "",
+    availableWidthDp: Dp = rememberWindowWidthDp(),
+    useMonospaceShortLabelThreshold: Boolean = LocalLinkpointLayout.current.usesMonospaceCompactNavLabels(),
+): Boolean {
+    if (items.isEmpty() || availableWidthDp <= 0.dp) return false
+    val density = LocalDensity.current
+    val slotWidthDp = (availableWidthDp - barHorizontalPadding * 2 - interTabSpacing * (items.size - 1)) / items.size
+    val textBudgetPx = with(density) { (slotWidthDp - tabHorizontalPadding * 2).coerceAtLeast(0.dp).toPx() }
+    val useCompactShortLabel = shouldUseCompactShortTabLabel(
+        windowWidthDp = availableWidthDp,
+        isScrollable = false,
+        useRailLabel = false,
+        useMonospaceShortLabelThreshold = useMonospaceShortLabelThreshold,
+    )
+    val labels = items.map { dest ->
+        val raw = stringResource(
+            resolveTabLabelRes(
+                destination = dest,
+                useRailLabel = false,
+                useCompactShortLabel = useCompactShortLabel,
+            ),
+        )
+        when (casing) {
+            ShellTabLabelCasing.DEFAULT -> raw
+            ShellTabLabelCasing.UPPERCASE -> raw.uppercase()
+            ShellTabLabelCasing.LOWERCASE -> raw.lowercase()
+        }
+    }
+    val textMeasurer = rememberTextMeasurer()
+    return remember(labels, labelStyle, activePrefix, textBudgetPx, textMeasurer) {
+        val prefixWidthPx = if (activePrefix.isNotEmpty()) {
+            textMeasurer.measure(
+                text = activePrefix,
+                style = labelStyle,
+                maxLines = 1,
+                softWrap = false,
+            ).size.width
+        } else {
+            0
+        }
+        labels.any { label ->
+            val labelWidthPx = textMeasurer.measure(
+                text = label,
+                style = labelStyle,
+                maxLines = 1,
+                softWrap = false,
+            ).size.width
+            prefixWidthPx + labelWidthPx > textBudgetPx
+        }
+    }
+}
 
 /**
  * Resolves the localized string resource for a [NavDestination] tab label.
@@ -1268,29 +1356,39 @@ internal fun resolveTabLabelRes(
 internal fun Modifier.compactTabFullLabelSemantics(
     destination: NavDestination,
     isScrollable: Boolean = LocalCompactNavBarScrollable.current ?: rememberShouldScrollCompactNavBar(),
+    useMonospaceShortLabelThreshold: Boolean = LocalLinkpointLayout.current.usesMonospaceCompactNavLabels(),
 ): Modifier {
     val windowWidthDp = rememberWindowWidthDp()
     if (destination.compactShortLabelRes == destination.labelRes ||
-        !shouldUseCompactShortTabLabel(windowWidthDp = windowWidthDp, isScrollable = isScrollable)
+        !shouldUseCompactShortTabLabel(
+            windowWidthDp = windowWidthDp,
+            isScrollable = isScrollable,
+            useMonospaceShortLabelThreshold = useMonospaceShortLabelThreshold,
+        )
     ) {
         return this
     }
+    val shortLabel = stringResource(destination.compactShortLabelRes)
     val fullLabel = stringResource(destination.labelRes)
+    if (shortLabel.equals(fullLabel, ignoreCase = true)) {
+        return this
+    }
     return semantics { contentDescription = fullLabel }
 }
 
 /**
  * Resolves a [NavDestination]'s localized label from `strings_shell.xml` and applies [casing].
  *
- * Non-scrollable narrow compact bars (`< 400.dp`) resolve [NavDestination.compactShortLabelRes]
- * while preserving full [NavDestination.labelRes] in TalkBack semantics and in scrollable or
- * wide-rail layouts.
+ * Non-scrollable narrow compact bars (`< 400.dp`, or `< 480.dp` for monospace/Terminal bars)
+ * resolve [NavDestination.compactShortLabelRes] while preserving full [NavDestination.labelRes]
+ * in TalkBack semantics and in scrollable or wide-rail layouts.
  */
 @Composable
 internal fun localizedTabLabel(
     destination: NavDestination,
     casing: ShellTabLabelCasing = ShellTabLabelCasing.DEFAULT,
     useRailLabel: Boolean = false,
+    useMonospaceShortLabelThreshold: Boolean = LocalLinkpointLayout.current.usesMonospaceCompactNavLabels(),
 ): String {
     val windowWidthDp = rememberWindowWidthDp()
     val isScrollable = LocalCompactNavBarScrollable.current ?: rememberShouldScrollCompactNavBar()
@@ -1298,6 +1396,7 @@ internal fun localizedTabLabel(
         windowWidthDp = windowWidthDp,
         isScrollable = isScrollable,
         useRailLabel = useRailLabel,
+        useMonospaceShortLabelThreshold = useMonospaceShortLabelThreshold,
     )
     val raw = stringResource(
         resolveTabLabelRes(
@@ -1324,6 +1423,7 @@ internal fun ShellTabBadge(
     destination: NavDestination,
     modifier: Modifier = Modifier,
     active: Boolean = false,
+    testTag: String = "nav_tab_badge_${destination.testTagKey}",
 ) {
     val label = formatShellBadgeCount(count) ?: return
     val cs = MaterialTheme.colorScheme
@@ -1338,7 +1438,7 @@ internal fun ShellTabBadge(
         contentColor = contentColor,
         modifier = modifier
             .defaultMinSize(minWidth = 16.dp, minHeight = 16.dp)
-            .testTag("nav_tab_badge_${destination.testTagKey}")
+            .testTag(testTag)
             .clearAndSetSemantics { contentDescription = unreadSemantics },
     ) {
         Box(
@@ -1859,7 +1959,7 @@ private fun AdaptiveRailOverflowOverlay(
                     .fillMaxWidth()
                     .height(24.dp)
                     .background(Brush.verticalGradient(topColors))
-                    .clickable(role = Role.Button) {
+                    .audioClickable(role = Role.Button) {
                         val _ = scope.launch { scrollState.animateScrollBy(-stepPx) }
                     }
                     .testTag("adaptive_rail_overflow_top"),
@@ -1880,7 +1980,7 @@ private fun AdaptiveRailOverflowOverlay(
                     .fillMaxWidth()
                     .height(24.dp)
                     .background(Brush.verticalGradient(bottomColors))
-                    .clickable(role = Role.Button) {
+                    .audioClickable(role = Role.Button) {
                         val _ = scope.launch { scrollState.animateScrollBy(stepPx) }
                     }
                     .testTag("adaptive_rail_overflow_bottom"),
@@ -1998,6 +2098,7 @@ internal fun ScrollableShellRail(
     baseHeaderHeight: Dp = 0.dp,
     primaryItemMinHeight: Dp = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
     primarySubItemMinHeight: Dp = 44.dp,
+    minHeaderHeight: Dp = SHELL_FIT_RAIL_MIN_HEADER_HEIGHT,
     secondaryItemMinHeight: Dp = primaryItemMinHeight,
     secondarySubItemMinHeight: Dp = primarySubItemMinHeight,
     extraFixedHeight: Dp = 0.dp,
@@ -2049,6 +2150,7 @@ internal fun ScrollableShellRail(
             baseGap = baseGap,
             primaryItemMinHeight = primaryItemMinHeight,
             primarySubItemMinHeight = primarySubItemMinHeight,
+            minHeaderHeight = minHeaderHeight,
             secondaryItemMinHeight = secondaryItemMinHeight,
             secondarySubItemMinHeight = secondarySubItemMinHeight,
             extraFixedHeight = extraFixedHeight,
@@ -2244,6 +2346,8 @@ internal fun AdaptiveShellRailScope.AdaptiveM3NavigationRailItem(
     modifier: Modifier = Modifier,
     colors: NavigationRailItemColors = NavigationRailItemDefaults.colors(),
     indicatorColor: Color = MaterialTheme.colorScheme.secondaryContainer,
+    selectedIndicatorContentColor: Color = MaterialTheme.colorScheme.onSecondaryContainer,
+    indicatorShape: Shape = LocalLinkpointLook.current.navIndicatorShape,
     selectedTextColor: Color = MaterialTheme.colorScheme.onSurface,
     unselectedTextColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
@@ -2259,11 +2363,13 @@ internal fun AdaptiveShellRailScope.AdaptiveM3NavigationRailItem(
             modifier = modifier.railItemModifier(selected = selected, applyMinHeight = false),
         )
     } else {
+        val resolvedContentColor = if (selected) selectedIndicatorContentColor else unselectedTextColor
         ShellTabSurface(
             selected = selected,
             onClick = onClick,
-            shape = LocalLinkpointLook.current.buttonShape,
+            shape = indicatorShape,
             color = if (selected) indicatorColor else Color.Transparent,
+            contentColor = resolvedContentColor,
             modifier = modifier
                 .railItemModifier(selected = selected, minHeight = itemHeight)
                 .heightIn(min = itemHeight)
@@ -2278,7 +2384,7 @@ internal fun AdaptiveShellRailScope.AdaptiveM3NavigationRailItem(
                 icon()
                 ProvideTextStyle(
                     MaterialTheme.typography.labelSmall.copy(
-                        color = if (selected) selectedTextColor else unselectedTextColor,
+                        color = resolvedContentColor,
                     ),
                 ) {
                     label()
@@ -2397,6 +2503,62 @@ internal fun ShellCompactMergedHeaderContent(
         }
     } else {
         content()
+    }
+}
+
+private const val SHELL_STACKED_WORDMARK_LINE_TOP = "LINK"
+private const val SHELL_STACKED_WORDMARK_LINE_BOTTOM = "POINT"
+
+/**
+ * Shared stacked two-line rail monogram ("LINK" / "POINT") used by architectural rail shells.
+ * Renders in [ShellChromeState.layout]'s `displayFontFamily` at `0.2.em` letter spacing, merges
+ * descendants under [R.string.shell_logo_content_description], and enforces WCAG AA contrast
+ * against [surfaceColor].
+ */
+@Composable
+internal fun ShellStackedRailWordmark(
+    state: ShellChromeState,
+    modifier: Modifier = Modifier,
+    foregroundColor: Color = MaterialTheme.colorScheme.onSurface,
+    surfaceColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+) {
+    val wordmarkColor = ColorContrast.ensureMinContrast(
+        fg = foregroundColor,
+        bg = surfaceColor,
+        minRatio = ColorContrast.WCAG_AA_TEXT,
+    )
+    val wordmarkContentDescription = stringResource(R.string.shell_logo_content_description)
+    val wordmarkStyle = MaterialTheme.typography.labelSmall.copy(
+        fontFamily = state.layout.displayFontFamily,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 0.2.em,
+    )
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) {
+                contentDescription = wordmarkContentDescription
+            },
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = SHELL_STACKED_WORDMARK_LINE_TOP,
+            style = wordmarkStyle,
+            color = wordmarkColor,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Clip,
+        )
+        Text(
+            text = SHELL_STACKED_WORDMARK_LINE_BOTTOM,
+            style = wordmarkStyle,
+            color = wordmarkColor,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Clip,
+        )
     }
 }
 

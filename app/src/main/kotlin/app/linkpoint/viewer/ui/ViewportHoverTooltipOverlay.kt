@@ -35,6 +35,7 @@ import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.world.ViewportHoverTarget
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.roundToInt
@@ -200,7 +201,7 @@ internal fun resolveViewportHoverTooltipFrameStyle(
 
     layout.isSharpCorners -> ViewportHoverTooltipFrameStyle(
         cornerStyle = HudOverlayCornerStyle.SHARP,
-        fillColor = colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
+        fillColor = colorScheme.hudOverlaySurface(),
         borderColor = colorScheme.outlineVariant.copy(alpha = 0.65f),
         borderWidthDp = 1.dp,
         cornerSizeDp = 0.dp,
@@ -209,7 +210,7 @@ internal fun resolveViewportHoverTooltipFrameStyle(
 
     else -> ViewportHoverTooltipFrameStyle(
         cornerStyle = HudOverlayCornerStyle.ROUNDED,
-        fillColor = colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
+        fillColor = colorScheme.hudOverlaySurface(),
         borderColor = colorScheme.outlineVariant.copy(alpha = 0.65f),
         borderWidthDp = 1.dp,
         cornerSizeDp = resolveHud2dEditorCornerRadius(layout.cornerSmall, 8.dp),
@@ -259,7 +260,7 @@ internal fun resolveMinimapResidentCalloutChrome(
     containerColor = if (layout.look.card == CardStyle.CHAMFER) {
         look.panelSurface
     } else {
-        colorScheme.surfaceContainerHigh.copy(alpha = 0.90f)
+        colorScheme.hudOverlaySurface()
     },
     border = look.panelBorder ?: look.borderStroke(color = colorScheme.outlineVariant.copy(alpha = 0.65f)),
 )
