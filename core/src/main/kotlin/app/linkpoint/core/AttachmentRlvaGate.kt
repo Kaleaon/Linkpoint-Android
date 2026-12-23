@@ -266,15 +266,17 @@ internal class AttachmentRlvaGate(
 
     /**
      * Evaluate whether detaching a scene attachment by [localId] (resolving linkset children to
-     * their attachment root) is permitted by global `@remattach=n`, per-object `@detach=n`
-     * self-locks, and per-point `@remattach:<point>=n` / `@detach:<point>=n` locks.
+     * their attachment root) is permitted by global `@remattach=n` (unless
+     * [ignoreGlobalRemAttach] is true), per-object `@detach=n` self-locks, and per-point
+     * `@remattach:<point>=n` / `@detach:<point>=n` locks.
      */
     fun canDetachSceneObject(
         localId: Long,
         rawPointName: String = "",
+        ignoreGlobalRemAttach: Boolean = false,
     ): Decision {
         if (!rlva.enabled) return Decision.Allowed
-        if (!rlva.canRemoveAttach()) {
+        if (!ignoreGlobalRemAttach && !rlva.canRemoveAttach()) {
             return Decision.Blocked(
                 reason = "Detaching is restricted by RLVa",
                 typedReason = SessionNoticeReason.RlvaDetachRestricted,

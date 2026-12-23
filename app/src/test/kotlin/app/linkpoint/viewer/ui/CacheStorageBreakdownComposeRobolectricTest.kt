@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.assertContentDescriptionContains
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -16,6 +17,7 @@ import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.cache.CacheOverview
 import app.linkpoint.core.cache.GridCacheSummary
 import app.linkpoint.core.login.Grid
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -95,9 +97,21 @@ class CacheStorageBreakdownComposeRobolectricTest {
             }
             composeRule.waitForIdle()
 
-            // Storage panel subtitle shows active grid (10.0 MB) and all-grids sum (15.0 MB), not inflated by 32 MB shared.
-            val _ = composeRule.onNodeWithText("10.0 MB used of", substring = true).assertIsDisplayed()
-            val _ = composeRule.onNodeWithText("15.0 MB across 2 grids", substring = true).assertIsDisplayed()
+            // Storage panel subtitle shows enforced global total (47.0 MB) against budget while keeping active grid (10.0 MB) clear.
+            val _ = composeRule.onNodeWithText("47.0 MB used of", substring = true).assertIsDisplayed()
+            val _ = composeRule.onNodeWithText("(10.0 MB)", substring = true).assertIsDisplayed()
+            val _ = composeRule.onNodeWithText("(2 grids)", substring = true).assertIsDisplayed()
+
+            // Stacked chart content description reports full enforced global total (47.0 MB) and legend shows inactive + shared.
+            val _ = composeRule.onNodeWithTag("settings_cache_stacked_chart")
+                .assertIsDisplayed()
+                .assertContentDescriptionContains("47.0 MB", substring = true)
+            val _ = composeRule.onNodeWithTag("settings_cache_legend_inactive_grids")
+                .assertIsDisplayed()
+                .assertTextContains("5.0 MB", substring = true)
+            val _ = composeRule.onNodeWithTag("settings_cache_legend_shared_storage")
+                .assertIsDisplayed()
+                .assertTextContains("32.0 MB", substring = true)
 
             // Cached Grids panel lists both active grid and WebView-only inactive grid.
             val cachedGridsPanel = composeRule.onNodeWithTag("settings_cache_cached_grids_panel")
@@ -122,7 +136,7 @@ class CacheStorageBreakdownComposeRobolectricTest {
             val _ = clearCurrentBtn.performScrollTo()
             val _ = clearCurrentBtn.performClick()
             composeRule.waitForIdle()
-            val _ = composeRule.onNodeWithText("(10.0 MB)", substring = true).assertIsDisplayed()
+            val _ = composeRule.onNodeWithText("(10.0 MB).", substring = true).assertIsDisplayed()
             val _ = composeRule.onNodeWithText("Cancel").performClick()
             composeRule.waitForIdle()
 
@@ -152,6 +166,7 @@ class CacheStorageBreakdownComposeRobolectricTest {
             AssetCacheManager.CONTRIBUTOR_BUG_REPORTS to 4L * mib,
             AssetCacheManager.CONTRIBUTOR_CHAT_LOGS to 1L * mib,
             AssetCacheManager.CONTRIBUTOR_APPSEARCH_INDEX to 5L * mib,
+            AssetCacheManager.CONTRIBUTOR_TRACK_JOURNAL to 2L * mib,
             "future_custom_store" to 6L * mib,
         )
         val expectedSharedTotal = sharedContributors.values.sum()
@@ -206,19 +221,23 @@ class CacheStorageBreakdownComposeRobolectricTest {
             val sharedPanel = composeRule.onNodeWithTag("settings_cache_shared_storage_panel")
             val _ = sharedPanel.performScrollTo()
             val _ = sharedPanel.assertIsDisplayed()
-            val _ = composeRule.onNodeWithText("31.0 MB shared across all grids", substring = true).assertIsDisplayed()
+            val _ = composeRule.onNodeWithText("33.0 MB shared across all grids", substring = true).assertIsDisplayed()
+
+            // Zero-byte per-grid-only contributor is filtered out and never renders a 0 B shared row.
+            composeRule.onNodeWithTag("settings_cache_shared_row_${AssetCacheManager.CONTRIBUTOR_OUTFIT_LOOKBOOK}")
+                .assertDoesNotExist()
 
             val expectedLabels = mapOf(
                 AssetCacheManager.CONTRIBUTOR_WEBVIEW_PROFILES to "Shared WebView Overhead",
                 AssetCacheManager.CONTRIBUTOR_TRANSLATION_MODELS to "Offline Translation Language Packs (ML Kit)",
                 AssetCacheManager.CONTRIBUTOR_FILAMAT_CACHE to "Compiled Shader Materials",
-                AssetCacheManager.CONTRIBUTOR_OUTFIT_LOOKBOOK to "Outfit Lookbook Thumbnails",
                 AssetCacheManager.CONTRIBUTOR_BUG_REPORTS to "Diagnostic Bug Reports",
                 AssetCacheManager.CONTRIBUTOR_CHAT_LOGS to "Legacy Chat Transcripts",
                 AssetCacheManager.CONTRIBUTOR_APPSEARCH_INDEX to "Legacy Search Index",
+                AssetCacheManager.CONTRIBUTOR_TRACK_JOURNAL to app.getString(R.string.settings_cache_shared_track_journal_label),
                 "future_custom_store" to "Future Custom Store",
             )
-            for ((contributorId, bytes) in sharedContributors) {
+            for ((contributorId, bytes) in sharedContributors.filterValues { it > 0L }) {
                 val row = composeRule.onNodeWithTag("settings_cache_shared_row_$contributorId")
                 val _ = row.performScrollTo()
                 val _ = row.assertIsDisplayed()
@@ -458,6 +477,86 @@ class CacheStorageBreakdownComposeRobolectricTest {
         } finally {
             host.cacheOverview.value = originalOverview
             host.subViews.reset()
+        }
+    }
+
+    @Test
+    fun sharedStoragePanelHidesWhenAllSharedEntriesAreZeroAndChartShowsActiveGridExternal() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val originalOverview = host.cacheOverview.value
+        val mib = AssetCacheManager.BYTES_PER_MIB
+
+        val bucketBytes = 6L * mib
+        val activeGridExternalBytes = 4L * mib
+        val testOverview = CacheOverview(
+            totalBytesUsed = bucketBytes + activeGridExternalBytes,
+            totalLimitBytes = 2048L * mib,
+            freeDiskBytes = 4L * AssetCacheManager.BYTES_PER_GIB,
+            externalLocation = false,
+            rootPath = "/tmp/cache/grids/agni",
+            buckets = CacheBucket.entries.map { bucket ->
+                BucketStats(
+                    bucket = bucket,
+                    bytesUsed = if (bucket == CacheBucket.TEXTURES) bucketBytes else 0L,
+                    limitBytes = 256L * mib,
+                    entryCount = if (bucket == CacheBucket.TEXTURES) 1 else 0,
+                    hits = 0L,
+                    misses = 0L,
+                    enabled = true,
+                )
+            },
+            activeGridKey = Grid.AGNI.key,
+            allGridsBytesUsed = bucketBytes + activeGridExternalBytes,
+            cachedGridCount = 1,
+            gridEntries = listOf(
+                GridCacheSummary(
+                    gridKey = Grid.AGNI.key,
+                    bytesUsed = bucketBytes + activeGridExternalBytes,
+                    isActive = true,
+                ),
+            ),
+            activeGridBytesUsed = bucketBytes + activeGridExternalBytes,
+            sharedExternalBytesUsed = 0L,
+            sharedExternalContributorBytes = linkedMapOf(
+                AssetCacheManager.CONTRIBUTOR_OUTFIT_LOOKBOOK to 0L,
+                AssetCacheManager.CONTRIBUTOR_SNAPSHOT_JOURNAL_THUMBNAILS to 0L,
+                AssetCacheManager.CONTRIBUTOR_SNAPSHOT_JOURNAL_INDEX to 0L,
+                AssetCacheManager.CONTRIBUTOR_OFFLINE_OUTBOX to 0L,
+                AssetCacheManager.CONTRIBUTOR_TRACK_JOURNAL to 0L,
+            ),
+        )
+
+        try {
+            composeRule.setContent {
+                CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        LazyColumn {
+                            storageAndCacheSettingsItems(host)
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+            composeRule.runOnUiThread {
+                host.setCacheOverviewForTest(testOverview)
+            }
+            composeRule.waitForIdle()
+
+            // Stacked chart includes active-grid external storage (6 + 4 = 10.0 MB).
+            val _ = composeRule.onNodeWithTag("settings_cache_stacked_chart")
+                .assertIsDisplayed()
+                .assertContentDescriptionContains("10.0 MB", substring = true)
+            val _ = composeRule.onNodeWithTag("settings_cache_legend_active_grid_external")
+                .assertIsDisplayed()
+                .assertTextContains("4.0 MB", substring = true)
+            composeRule.onNodeWithTag("settings_cache_legend_inactive_grids").assertDoesNotExist()
+            composeRule.onNodeWithTag("settings_cache_legend_shared_storage").assertDoesNotExist()
+
+            // Shared App Storage panel hides completely when only 0 B per-grid contributors exist.
+            composeRule.onNodeWithTag("settings_cache_shared_storage_panel").assertDoesNotExist()
+        } finally {
+            host.cacheOverview.value = originalOverview
         }
     }
 }

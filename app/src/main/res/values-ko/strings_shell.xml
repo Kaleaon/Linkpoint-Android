@@ -694,6 +694,8 @@
     <string name="privacy_shield_topbar_turn_off_action">개인정보 보호막 끄기</string>
     <string name="qr_action_close">QR 시트 닫기</string>
     <string name="qr_action_scan">QR 스캔</string>
+    <string name="qr_action_scan_pass">패스 스캔</string>
+    <string name="qr_action_share_pass">패스 공유</string>
     <string name="qr_action_show">QR 표시</string>
     <string name="qr_action_write_nfc">NFC 태그에 쓰기</string>
     <string name="qr_code_content_description">%1$s QR 코드</string>
@@ -720,6 +722,19 @@
     <string name="qr_nfc_waiting_body">쓰기 가능한 NFC 태그를 기기 뒷면에 가까이 대세요.</string>
     <string name="qr_nfc_waiting_title">NFC 태그 쓰기 준비 완료</string>
     <string name="qr_nfc_write_success">NFC 태그에 기록되었습니다.</string>
+    <string name="qr_pass_copy_link">링크 복사</string>
+    <string name="qr_pass_mode_request_linden">L$ 요청</string>
+    <string name="qr_pass_mode_resident">주민 패스</string>
+    <string name="qr_pass_summary_amount">금액</string>
+    <string name="qr_pass_summary_group">그룹</string>
+    <string name="qr_pass_summary_link">초대 링크</string>
+    <string name="qr_pass_summary_memo">메모</string>
+    <string name="qr_pass_summary_resident">주민</string>
+    <string name="qr_pass_summary_slurl">프로필 SLurl</string>
+    <string name="qr_pay_amount_custom">직접 입력</string>
+    <string name="qr_pay_custom_amount_label">직접 입력 L$ 금액</string>
+    <string name="qr_pay_guardrail_notice">스캔한 결제는 검토 화면과 생체 인증 확인을 엽니다.</string>
+    <string name="qr_pay_memo_placeholder">메모 추가…</string>
     <string name="qr_places_share_current_cd">현재 위치의 QR 코드 표시</string>
     <string name="qr_scan_confirm_apply">세부 정보 채우기</string>
     <string name="qr_scan_confirm_local_region_body">채우기 전에 LAN 로그인 URL과 8자리 초대 코드를 확인하세요. 신뢰할 수 있는 Wi-Fi 네트워크에서만 연결하세요.</string>
@@ -728,8 +743,10 @@
     <string name="qr_scan_error_non_lan">로컬 리전 QR 코드가 거부되었습니다: 사설 Wi-Fi/LAN 주소만 허용됩니다.</string>
     <string name="qr_scan_error_unrecognized">해당 QR 코드에서 지원되는 Linkpoint SLurl 또는 페어링 코드를 찾을 수 없습니다.</string>
     <string name="qr_screen_capture_blocked">비밀 정보가 표시되는 동안 화면 캡처가 차단됩니다</string>
+    <string name="qr_sheet_title_group_pass">그룹 패스 공유</string>
     <string name="qr_sheet_title_local_region">로컬 리전 공유</string>
     <string name="qr_sheet_title_mcp">MCP 클라이언트 페어링</string>
+    <string name="qr_sheet_title_resident_pass">주민 패스 공유</string>
     <string name="qr_sheet_title_slurl">목적지 공유</string>
     <string name="qr_summary_destination">목적지</string>
     <string name="qr_summary_endpoint">엔드포인트</string>
@@ -1411,7 +1428,10 @@
     <string name="shell_login_password_optional">암호 (선택)</string>
     <string name="shell_login_password_saved_disclosure">저장된 비밀번호와 MFA 해시는 Android Keystore에 암호화되어 저장되며 선택한 그리드로만 전송됩니다.</string>
     <string name="shell_login_qr_destination_set">목적지 설정됨: %1$s</string>
+    <string name="shell_login_qr_group_signin_hint">스캔한 그룹 초대를 열려면 로그인하세요.</string>
     <string name="shell_login_qr_mcp_hint">MCP QR 코드는 외부 AI 클라이언트에서 스캔합니다.</string>
+    <string name="shell_login_qr_pass_signin_hint">스캔한 주민 패스를 열려면 로그인하세요.</string>
+    <string name="shell_login_qr_pay_signin_hint">스캔한 L$ %1$d 결제 요청을 검토하려면 로그인하세요.</string>
     <string name="shell_login_qr_routine_hint">루틴 트리거 태그를 실행하려면 먼저 로그인하세요.</string>
     <string name="shell_login_read_the_terms_of_service">%1$s 서비스 약관 읽기</string>
     <string name="shell_login_region_region_x_y_z">지역, 지역/x/y/z, 또는 SLurl</string>
@@ -1569,6 +1589,9 @@
         <item quantity="other">읽지 않음 %1$d개</item>
     </plurals>
     <string name="shell_notification_web_link_clipboard_label">웹 링크</string>
+    <string name="shell_pipboy_telemetry_cell_cd">%1$s: %2$s</string>
+    <string name="shell_pipboy_telemetry_link_cd">%1$s: %2$s, 신호 세기 %3$d / %4$d</string>
+    <string name="shell_pipboy_telemetry_unavailable">사용 불가</string>
     <string name="shell_reconnecting_action_unavailable">시뮬레이터에 다시 연결하는 중입니다. 연결될 때까지 기다려 주세요.</string>
     <string name="shell_reconnecting_simulator_notice">시뮬레이터에 다시 연결하는 중입니다. 연결될 때까지 시뮬레이터 작업이 일시 중지됩니다.</string>
     <string name="shell_redo_action">다시 실행</string>
@@ -1846,6 +1869,7 @@
     <string name="system_dialog_experience_permission_announcement">%1$s 경험 권한 요청, 소유자 %2$s. %3$s</string>
     <string name="system_dialog_experience_permission_explanation">이 경험을 허용하면 스크립트가 다시 묻지 않고 아바타 애니메이션, 임시 오브젝트 부착, 카메라 제어 및 텔레포트를 수행할 수 있습니다.</string>
     <string name="tab_chat">채팅</string>
+    <string name="tab_chat_compact">채팅</string>
     <string name="tab_friends">친구</string>
     <string name="tab_inventory">인벤토리</string>
     <string name="tab_inventory_rail">보관함</string>
@@ -1857,6 +1881,7 @@
     <string name="tab_outfits">의상</string>
     <string name="tab_parcel">구획</string>
     <string name="tab_people">사람</string>
+    <string name="tab_people_compact">사람</string>
     <string name="tab_radar">레이더</string>
     <string name="tab_transactions">거래 내역</string>
     <string name="tab_world">월드</string>
