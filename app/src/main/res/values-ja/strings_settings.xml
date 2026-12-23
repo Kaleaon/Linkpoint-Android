@@ -600,10 +600,12 @@
     <string name="settings_cache_shared_notecard_drafts_label">ノートカードの下書き</string>
     <string name="settings_cache_shared_offline_outbox_label">オフライン送信キュー</string>
     <string name="settings_cache_shared_outfit_lookbook_label">アウトフィットルックブックサムネイル</string>
+    <string name="settings_cache_shared_rent_leases_label">レンタル契約</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">旅行ジャーナル索引</string>
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">旅行ジャーナルのサムネイル</string>
     <string name="settings_cache_shared_storage_subtitle">すべてのグリッドで %1$s を共有</string>
     <string name="settings_cache_shared_storage_title">共有アプリストレージ</string>
+    <string name="settings_cache_shared_studio_local_textures_label">ビルドスタジオローカルテクスチャ</string>
     <string name="settings_cache_shared_track_journal_label">トラックジャーナル</string>
     <string name="settings_cache_shared_translation_models_label">オフライン翻訳言語パック (ML Kit)</string>
     <string name="settings_cache_shared_unknown_contributor_label">その他のアプリストレージ</string>

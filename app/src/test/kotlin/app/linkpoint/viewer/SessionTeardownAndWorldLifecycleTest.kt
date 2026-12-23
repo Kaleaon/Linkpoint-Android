@@ -320,7 +320,7 @@ class SessionTeardownAndWorldLifecycleTest {
 
         val switchIdx = deleteBody.indexOf("switchActiveGridCacheLocked(Grid.AGNI)")
         val clearIdx = deleteBody.indexOf("caches.clearGrid(removedCacheKey)")
-        val overviewIdx = deleteBody.indexOf("cacheOverview.value = caches.overview()")
+        val overviewIdx = deleteBody.indexOf("publishCacheOverview(caches.overview())")
         assertTrue("deleteCustomGrid must switch active cache to Grid.AGNI", switchIdx >= 0)
         assertTrue("deleteCustomGrid must call caches.clearGrid(removedCacheKey)", clearIdx > switchIdx)
         assertTrue("deleteCustomGrid must refresh cacheOverview after clearing", overviewIdx > clearIdx)
