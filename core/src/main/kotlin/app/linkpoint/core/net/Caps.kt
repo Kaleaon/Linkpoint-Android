@@ -425,9 +425,10 @@ class EventQueue(
                     if (!scope.isActive) return EventQueueExit.CANCELLED
                     failures = 0
                 }
+                var pollStartedAt = clock()
                 try {
                     val req = Llsd.toXml(mapOf("ack" to ack, "done" to false))
-                    val pollStartedAt = clock()
+                    pollStartedAt = clock()
                     backoffState.update { it.copy(inBackoff = false, pollAttemptCount = it.pollAttemptCount + 1L) }
                     val r = app.linkpoint.core.diagnostics.CoreTrace.section("Linkpoint.EventQueuePoll") {
                         http.post(
@@ -443,6 +444,8 @@ class EventQueue(
                     onStatus(r.status)
                     when {
                         r.status == 404 || r.status == 410 -> {
+                            val _ = errorPollCounter.incrementAndGet()
+                            onErrorPoll(elapsedMs, r.status)
                             onError("The event queue is gone (HTTP ${r.status})")
                             return EventQueueExit.GONE_404
                         }
@@ -501,6 +504,11 @@ class EventQueue(
                         failures = 0
                         continue
                     }
+                    if (e !is HttpStatusException) {
+                        val elapsedMs = (clock() - pollStartedAt).coerceAtLeast(0L)
+                        val _ = errorPollCounter.incrementAndGet()
+                        onErrorPoll(elapsedMs, 0)
+                    }
                     failures++
                     val wakeGenBeforeBackoff = backoffWakeGen.value
                     onTransientFailure(failures, e.message)
@@ -517,6 +525,9 @@ class EventQueue(
                         failures = 0
                         continue
                     }
+                    val elapsedMs = (clock() - pollStartedAt).coerceAtLeast(0L)
+                    val _ = errorPollCounter.incrementAndGet()
+                    onErrorPoll(elapsedMs, 0)
                     failures++
                     val wakeGenBeforeBackoff = backoffWakeGen.value
                     val detail = e.message ?: e::class.simpleName
