@@ -1,0 +1,408 @@
+package app.linkpoint.viewer
+
+import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.cache.AssetCacheManager
+import app.linkpoint.core.cache.ExternalStorageClearLifecycle
+import app.linkpoint.core.cache.ExternalStorageContributor
+import app.linkpoint.core.image.StudioLocalAssetStore
+import app.linkpoint.core.scene.LocalScenePrimMapper
+import app.linkpoint.core.scene.toLocalScenePrim
+import app.linkpoint.core.scene.toSimObject
+import app.linkpoint.core.sim.PfsExportResult
+import app.linkpoint.core.sim.PfsImportResult
+import app.linkpoint.core.sim.PfsManifest
+import app.linkpoint.core.sim.PrimforgeProject
+import app.linkpoint.core.sim.PrimforgeProjectCodec
+import app.linkpoint.core.sim.StudioProjectRecoveryResult
+import app.linkpoint.core.sim.StudioProjectRecoveryStatus
+import app.linkpoint.core.sim.StudioProjectStore
+import app.linkpoint.viewer.ui.OfflineBuildStudioState
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.InputStream
+import java.io.OutputStream
+import java.util.concurrent.atomic.AtomicBoolean
+
+internal data class OfflineBuildStudioPersistenceState(
+    val isInitialized: Boolean = false,
+    val isWorking: Boolean = false,
+    val recoveryStatus: StudioProjectRecoveryStatus = StudioProjectRecoveryStatus(
+        hasProjectFile = false,
+        hasBackupFile = false,
+        hasUncommittedTempFile = false,
+        journalEntryCount = 0,
+    ),
+    val showRecoveryBanner: Boolean = false,
+    val recoveredFromBackup: Boolean = false,
+    val discardedTempFile: Boolean = false,
+    val lastAutosaveTimestampMs: Long? = null,
+    val lastErrorMessage: String? = null,
+)
+
+/**
+ * [ViewerHost]-scoped controller for Offline Build Studio state and `.pfs` persistence.
+ *
+ * Hoists [OfflineBuildStudioState] across tab switches and configuration changes, performs
+ * debounced atomic `.pfs` autosaves on [ioDispatcher] into a dedicated subdirectory under
+ * `filesDir` (`offline-studio/active-project`), bundles/restores referenced local textures via
+ * [StudioLocalAssetStore], and supports crash recovery without starting [LocalGridService].
+ */
+internal class OfflineBuildStudioController(
+    private val filesDir: File,
+    private val studioLocalAssetStore: StudioLocalAssetStore,
+    private val tierDefaultsProvider: () -> DeviceTierDefaults,
+    private val scope: CoroutineScope,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val mainDispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
+    private val autosaveDebounceMs: Long = DEFAULT_AUTOSAVE_DEBOUNCE_MS,
+    private val clockMs: () -> Long = System::currentTimeMillis,
+) {
+    val state: OfflineBuildStudioState = OfflineBuildStudioState()
+
+    private val _persistenceState = MutableStateFlow(OfflineBuildStudioPersistenceState())
+    val persistenceState: StateFlow<OfflineBuildStudioPersistenceState> = _persistenceState.asStateFlow()
+
+    private val ioMutex = Mutex()
+    private val dirty = AtomicBoolean(false)
+    private val userEditedBeforeInit = AtomicBoolean(false)
+    private val initialized = AtomicBoolean(false)
+    private val autosaveJobLock = Any()
+    private var debouncedAutosaveJob: Job? = null
+
+    init {
+        state.setOnSceneMutatedListener {
+            userEditedBeforeInit.set(true)
+            dirty.set(true)
+            scheduleDebouncedAutosave()
+        }
+    }
+
+    fun projectStore(): StudioProjectStore = studioProjectStore(filesDir, tierDefaultsProvider())
+
+    /**
+     * Inspects the dedicated offline studio project store on [ioDispatcher] and automatically
+     * restores the latest intact `.pfs` autosave (plus bundled local textures) once per host
+     * lifecycle, surfacing a recovery banner when interrupted temp/backup/journal artifacts exist.
+     */
+    suspend fun ensureLoaded() {
+        if (initialized.get()) return
+        ioMutex.withLock {
+            if (initialized.get()) return
+            withContext(ioDispatcher) {
+                val _ = runCatching { studioLocalAssetStore.loadFromDisk() }
+                val store = projectStore()
+                val statusBefore = runCatching { store.inspectRecovery() }
+                    .getOrDefault(_persistenceState.value.recoveryStatus)
+                var recoveredFromBackup = false
+                var discardedTempFile = false
+                var loadError: String? = null
+
+                if (statusBefore.hasProjectFile || statusBefore.hasBackupFile || statusBefore.hasRecoveryData) {
+                    val limits = tierDefaultsProvider().pfsReadLimits
+                    val recovery = try {
+                        store.openWithRecovery(limits = limits)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        loadError = e.message
+                        null
+                    }
+                    if (recovery != null) {
+                        recoveredFromBackup = recovery.recoveredFromBackup
+                        discardedTempFile = recovery.discardedTempFile
+                        val project = recovery.project
+                        if (project != null && !userEditedBeforeInit.get()) {
+                            val _ = LocalScenePrimMapper.restoreBundledLocalTextures(
+                                project = project,
+                                assetStore = studioLocalAssetStore,
+                            )
+                            val restoredObjects = project.prims.map { it.toSimObject() }
+                            withContext(mainDispatcher) {
+                                if (!userEditedBeforeInit.get()) {
+                                    state.replaceSceneObjects(
+                                        prims = restoredObjects,
+                                        clearHistory = true,
+                                        notifyMutation = false,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                val statusAfter = runCatching { store.inspectRecovery() }.getOrDefault(statusBefore)
+                val shouldShowBanner = statusBefore.hasRecoveryData ||
+                    statusAfter.hasRecoveryData ||
+                    recoveredFromBackup ||
+                    discardedTempFile
+
+                initialized.set(true)
+                _persistenceState.update { current ->
+                    current.copy(
+                        isInitialized = true,
+                        recoveryStatus = statusAfter,
+                        showRecoveryBanner = shouldShowBanner,
+                        recoveredFromBackup = recoveredFromBackup,
+                        discardedTempFile = discardedTempFile,
+                        lastErrorMessage = loadError,
+                    )
+                }
+            }
+        }
+    }
+
+    /** Schedules an asynchronous flush of any pending unsaved scene edits on [ioDispatcher]. */
+    fun flushPendingAutosave() {
+        if (!dirty.get()) return
+        cancelPendingDebounce()
+        val _ = scope.launch(ioDispatcher) {
+            val _ = runCatching { flushPendingAutosaveNow() }
+        }
+    }
+
+    /**
+     * Immediately writes any pending scene edits atomically to the dedicated offline studio
+     * [StudioProjectStore] on [ioDispatcher]. Returns `null` if no edits are pending.
+     */
+    suspend fun flushPendingAutosaveNow(): PfsExportResult? {
+        cancelPendingDebounce()
+        return flushPendingAutosaveInternal()
+    }
+
+    private suspend fun flushPendingAutosaveInternal(): PfsExportResult? {
+        return ioMutex.withLock {
+            if (!dirty.getAndSet(false)) return@withLock null
+            withContext(ioDispatcher) {
+                try {
+                    val project = buildProjectSnapshot(DEFAULT_PROJECT_NAME)
+                    val store = projectStore()
+                    val exported = store.saveAtomic(project, clearJournal = true)
+                    val status = runCatching { store.inspectRecovery() }
+                        .getOrDefault(_persistenceState.value.recoveryStatus)
+                    _persistenceState.update { current ->
+                        current.copy(
+                            recoveryStatus = status,
+                            lastAutosaveTimestampMs = clockMs(),
+                            lastErrorMessage = null,
+                        )
+                    }
+                    exported
+                } catch (e: CancellationException) {
+                    dirty.set(true)
+                    throw e
+                } catch (e: Exception) {
+                    dirty.set(true)
+                    _persistenceState.update { it.copy(lastErrorMessage = e.message) }
+                    throw e
+                }
+            }
+        }
+    }
+
+    /**
+     * Explicitly runs [StudioProjectStore.openWithRecovery] using the active device tier's
+     * [app.linkpoint.core.sim.PfsReadLimits] and restores both scene prims and bundled local
+     * textures into [state] and [studioLocalAssetStore].
+     */
+    suspend fun recoverFromStore(): StudioProjectRecoveryResult {
+        cancelPendingDebounce()
+        return ioMutex.withLock {
+            _persistenceState.update { it.copy(isWorking = true, lastErrorMessage = null) }
+            try {
+                withContext(ioDispatcher) {
+                    val store = projectStore()
+                    val result = store.openWithRecovery(limits = tierDefaultsProvider().pfsReadLimits)
+                    val project = result.project
+                    if (project != null) {
+                        val _ = LocalScenePrimMapper.restoreBundledLocalTextures(
+                            project = project,
+                            assetStore = studioLocalAssetStore,
+                        )
+                        val restoredObjects = project.prims.map { it.toSimObject() }
+                        withContext(mainDispatcher) {
+                            state.replaceSceneObjects(
+                                prims = restoredObjects,
+                                clearHistory = true,
+                                notifyMutation = false,
+                            )
+                        }
+                        dirty.set(false)
+                    }
+                    val statusAfter = runCatching { store.inspectRecovery() }
+                        .getOrDefault(_persistenceState.value.recoveryStatus)
+                    _persistenceState.update { current ->
+                        current.copy(
+                            isInitialized = true,
+                            isWorking = false,
+                            recoveryStatus = statusAfter,
+                            showRecoveryBanner = statusAfter.hasRecoveryData,
+                            recoveredFromBackup = result.recoveredFromBackup,
+                            discardedTempFile = result.discardedTempFile,
+                            lastErrorMessage = null,
+                        )
+                    }
+                    result
+                }
+            } catch (e: CancellationException) {
+                _persistenceState.update { it.copy(isWorking = false) }
+                throw e
+            } catch (e: Exception) {
+                _persistenceState.update { it.copy(isWorking = false, lastErrorMessage = e.message) }
+                throw e
+            }
+        }
+    }
+
+    /**
+     * Serializes the current offline scene and all referenced local texture PNGs to [output] as a
+     * portable `.pfs` archive on [ioDispatcher].
+     */
+    suspend fun exportPfs(
+        output: OutputStream,
+        projectName: String = DEFAULT_PROJECT_NAME,
+    ): PfsExportResult = ioMutex.withLock {
+        _persistenceState.update { it.copy(isWorking = true, lastErrorMessage = null) }
+        try {
+            withContext(ioDispatcher) {
+                val project = buildProjectSnapshot(projectName)
+                PrimforgeProjectCodec.write(project = project, output = output)
+            }
+        } finally {
+            _persistenceState.update { it.copy(isWorking = false) }
+        }
+    }
+
+    /**
+     * Imports a `.pfs` archive from [input] enforcing the active device tier's
+     * [app.linkpoint.core.sim.PfsReadLimits], re-registers extracted local textures into
+     * [studioLocalAssetStore], restores prims into [state], and atomically persists the opened
+     * project as the active studio autosave.
+     */
+    suspend fun importPfs(input: InputStream): PfsImportResult {
+        cancelPendingDebounce()
+        return ioMutex.withLock {
+            _persistenceState.update { it.copy(isWorking = true, lastErrorMessage = null) }
+            try {
+                withContext(ioDispatcher) {
+                    val limits = tierDefaultsProvider().pfsReadLimits
+                    val imported = PrimforgeProjectCodec.read(input = input, limits = limits)
+                    val _ = LocalScenePrimMapper.restoreBundledLocalTextures(
+                        project = imported.project,
+                        assetStore = studioLocalAssetStore,
+                    )
+                    val restoredObjects = imported.project.prims.map { it.toSimObject() }
+                    withContext(mainDispatcher) {
+                        state.replaceSceneObjects(
+                            prims = restoredObjects,
+                            clearHistory = true,
+                            notifyMutation = false,
+                        )
+                    }
+                    dirty.set(false)
+                    val store = projectStore()
+                    val _ = runCatching { store.saveAtomic(imported.project, clearJournal = true) }
+                    val statusAfter = runCatching { store.inspectRecovery() }
+                        .getOrDefault(_persistenceState.value.recoveryStatus)
+                    _persistenceState.update { current ->
+                        current.copy(
+                            isInitialized = true,
+                            isWorking = false,
+                            recoveryStatus = statusAfter,
+                            showRecoveryBanner = false,
+                            recoveredFromBackup = false,
+                            discardedTempFile = false,
+                            lastAutosaveTimestampMs = clockMs(),
+                            lastErrorMessage = null,
+                        )
+                    }
+                    imported
+                }
+            } catch (e: CancellationException) {
+                _persistenceState.update { it.copy(isWorking = false) }
+                throw e
+            } catch (e: Exception) {
+                _persistenceState.update { it.copy(isWorking = false, lastErrorMessage = e.message) }
+                throw e
+            }
+        }
+    }
+
+    fun dismissRecoveryBanner() {
+        _persistenceState.update { it.copy(showRecoveryBanner = false) }
+    }
+
+    private fun scheduleDebouncedAutosave() {
+        synchronized(autosaveJobLock) {
+            debouncedAutosaveJob?.cancel()
+            debouncedAutosaveJob = scope.launch(ioDispatcher) {
+                if (autosaveDebounceMs > 0L) {
+                    delay(autosaveDebounceMs)
+                }
+                val _ = runCatching { flushPendingAutosaveInternal() }
+            }
+        }
+    }
+
+    private fun cancelPendingDebounce() {
+        synchronized(autosaveJobLock) {
+            debouncedAutosaveJob?.cancel()
+            debouncedAutosaveJob = null
+        }
+    }
+
+    private fun buildProjectSnapshot(projectName: String): PrimforgeProject {
+        val prims = state.scene.snapshot()
+            .sortedBy { it.localId }
+            .map { it.toLocalScenePrim() }
+        val assets = LocalScenePrimMapper.collectReferencedLocalTextureAssets(
+            prims = prims,
+            textureStore = studioLocalAssetStore,
+        )
+        return PrimforgeProject(
+            manifest = PfsManifest(projectName = projectName),
+            regionName = projectName,
+            prims = prims,
+            assets = assets,
+        )
+    }
+
+    companion object {
+        const val DEFAULT_AUTOSAVE_DEBOUNCE_MS: Long = 1_500L
+        const val DEFAULT_PROJECT_NAME: String = "Offline Build Studio"
+        const val ACTIVE_PROJECT_SUBDIR: String = "offline-studio/active-project"
+
+        fun projectDir(filesDir: File): File = File(filesDir, ACTIVE_PROJECT_SUBDIR)
+
+        fun studioProjectStore(
+            filesDir: File,
+            tierDefaults: DeviceTierDefaults = DeviceTierDefaults.STANDARD,
+        ): StudioProjectStore = StudioProjectStore.forDeviceTier(
+            projectDir = projectDir(filesDir),
+            tierDefaults = tierDefaults,
+        )
+
+        fun storageContributor(
+            filesDir: File,
+            tierDefaultsProvider: () -> DeviceTierDefaults,
+        ): ExternalStorageContributor = ExternalStorageContributor(
+            id = AssetCacheManager.CONTRIBUTOR_OFFLINE_STUDIO_PROJECT,
+            purgePriority = 14,
+            bytesUsedProvider = { studioProjectStore(filesDir, tierDefaultsProvider()).totalBytesOnDisk() },
+            reclaimer = { bytesToFree -> studioProjectStore(filesDir, tierDefaultsProvider()).reclaimBytes(bytesToFree) },
+            clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+        )
+    }
+}

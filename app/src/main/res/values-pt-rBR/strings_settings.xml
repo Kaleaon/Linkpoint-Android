@@ -26,7 +26,11 @@
     <string name="avatar_render_settings_always_show_friends_title">Sempre mostrar amigos normalmente</string>
     <string name="avatar_render_settings_clear_all">Limpar tudo</string>
     <string name="avatar_render_settings_clear_all_confirm">Limpar tudo</string>
-    <string name="avatar_render_settings_clear_all_message">Remover todas as %1$d substituições de renderização por residente salvas para esta grade?</string>
+    <plurals name="avatar_render_settings_clear_all_message">
+        <item quantity="one">Remover %1$d exceção de renderização por residente salva para esta grade?</item>
+        <item quantity="many">Remover todas as %1$d exceções de renderização por residente salvas para esta grade?</item>
+        <item quantity="other">Remover todas as %1$d exceções de renderização por residente salvas para esta grade?</item>
+    </plurals>
     <string name="avatar_render_settings_clear_all_title">Limpar todas as substituições de renderização de avatar?</string>
     <string name="avatar_render_settings_empty_filtered_subtitle">Tente outro nome, UUID ou filtro.</string>
     <string name="avatar_render_settings_empty_filtered_title">Nenhum residente correspondente</string>
@@ -41,7 +45,11 @@
     <string name="avatar_render_settings_open_button">Configurações de renderização de avatar</string>
     <string name="avatar_render_settings_open_button_with_count">Configurações de renderização de avatar (%1$d)</string>
     <string name="avatar_render_settings_search_placeholder">Pesquisar nome de residente ou UUID</string>
-    <string name="avatar_render_settings_updated_days_ago">Atualizado há %1$d dias</string>
+    <plurals name="avatar_render_settings_updated_days_ago">
+        <item quantity="one">Atualizado há %1$d dia</item>
+        <item quantity="many">Atualizado há %1$d dias</item>
+        <item quantity="other">Atualizado há %1$d dias</item>
+    </plurals>
     <string name="avatar_render_settings_updated_last_week">Atualizado na semana passada</string>
     <string name="avatar_render_settings_updated_on">Atualizado em %1$s</string>
     <string name="avatar_render_settings_updated_today">Atualizado hoje</string>
@@ -1605,6 +1613,21 @@
     <string name="settings_lovense_toy_item">%1$s (%2$s, bateria: %3$s)</string>
     <string name="settings_lovense_trusted_owners_header">Proprietários confiáveis (%1$d)</string>
     <string name="settings_lovense_unreachable">inacessível</string>
+    <string name="settings_lsl_preproc_clear_folder">Limpar pasta</string>
+    <string name="settings_lsl_preproc_enable_summary">Expandir #include, macros e sintaxe do Firestorm ao visualizar, compilar ou recompilar scripts LSL em lote.</string>
+    <string name="settings_lsl_preproc_enable_title">Ativar pré-processador LSL</string>
+    <string name="settings_lsl_preproc_lazy_lists_summary">Converter leituras e atribuições list[index] em chamadas padrão de listas LSL.</string>
+    <string name="settings_lsl_preproc_lazy_lists_title">Listas preguiçosas</string>
+    <string name="settings_lsl_preproc_local_folder_not_set">Não definida (resolvendo apenas do inventário)</string>
+    <string name="settings_lsl_preproc_local_folder_title">Pasta local de #include</string>
+    <string name="settings_lsl_preproc_optimizer_summary">Remover variáveis globais e funções de usuário não utilizadas antes do envio.</string>
+    <string name="settings_lsl_preproc_optimizer_title">Otimizador de código morto</string>
+    <string name="settings_lsl_preproc_panel_title">Construção e pré-processador LSL</string>
+    <string name="settings_lsl_preproc_pick_folder">Escolher pasta</string>
+    <string name="settings_lsl_preproc_subtitle_disabled">Desativado</string>
+    <string name="settings_lsl_preproc_subtitle_enabled">Ativado</string>
+    <string name="settings_lsl_preproc_switch_summary">Converter blocos switch() do Firestorm em condicionais LSL padrão.</string>
+    <string name="settings_lsl_preproc_switch_title">Instrução switch()</string>
     <string name="settings_manage_auto_replace_lists_button">Gerenciar listas de substituição automática (%1$d)</string>
     <string name="settings_maturity_desc_adult">Regiões e resultados de busca Geral, Moderado e Adulto.</string>
     <string name="settings_maturity_desc_general">Apenas regiões, terrenos e resultados de busca com classificação Geral.</string>
@@ -2233,6 +2256,7 @@
     <string name="settings_search_keywords_language">idioma localidade tradução região português</string>
     <string name="settings_search_keywords_local_region">região local ambiente testes simulador servidor rede grade</string>
     <string name="settings_search_keywords_lovense">tátil brinquedo bluetooth intensidade pulso rede local</string>
+    <string name="settings_search_keywords_lsl_preprocessor">construção script pré-processador incluir listas preguiçosas otimizador</string>
     <string name="settings_search_keywords_maturity">maturidade classificação geral moderado adulto conta teleporte idade</string>
     <string name="settings_search_keywords_notifications">notificações alertas mensagens grupo voz bolhas som radar canais</string>
     <string name="settings_search_keywords_security">segurança biometria digital pagamento desbloquear conta</string>

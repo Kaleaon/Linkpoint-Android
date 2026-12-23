@@ -24,7 +24,10 @@
     <string name="avatar_render_settings_always_show_friends_title">Always show Friends normally</string>
     <string name="avatar_render_settings_clear_all">Clear All</string>
     <string name="avatar_render_settings_clear_all_confirm">Clear All</string>
-    <string name="avatar_render_settings_clear_all_message" tools:ignore="PluralsCandidate">Remove all %1$d saved per-resident render overrides for this grid?</string>
+    <plurals name="avatar_render_settings_clear_all_message">
+        <item quantity="one">Remove %1$d saved per-resident render override for this grid?</item>
+        <item quantity="other">Remove all %1$d saved per-resident render overrides for this grid?</item>
+    </plurals>
     <string name="avatar_render_settings_clear_all_title">Clear all avatar render overrides?</string>
     <string name="avatar_render_settings_empty_filtered_subtitle">Try a different name, UUID, or filter.</string>
     <string name="avatar_render_settings_empty_filtered_title">No matching residents</string>
@@ -39,7 +42,10 @@
     <string name="avatar_render_settings_open_button">Avatar Render Settings</string>
     <string name="avatar_render_settings_open_button_with_count">Avatar Render Settings (%1$d)</string>
     <string name="avatar_render_settings_search_placeholder">Search resident name or UUID</string>
-    <string name="avatar_render_settings_updated_days_ago" tools:ignore="PluralsCandidate">Updated %1$d days ago</string>
+    <plurals name="avatar_render_settings_updated_days_ago">
+        <item quantity="one">Updated %1$d day ago</item>
+        <item quantity="other">Updated %1$d days ago</item>
+    </plurals>
     <string name="avatar_render_settings_updated_last_week">Updated last week</string>
     <string name="avatar_render_settings_updated_on">Updated %1$s</string>
     <string name="avatar_render_settings_updated_today">Updated today</string>
@@ -652,6 +658,7 @@
     <string name="settings_cache_shared_linden_ledger_label">L$ Transaction Ledger</string>
     <string name="settings_cache_shared_notecard_drafts_label">Notecard Drafts</string>
     <string name="settings_cache_shared_offline_outbox_label">Offline Outbox Queue</string>
+    <string name="settings_cache_shared_offline_studio_project_label">Offline Studio Project</string>
     <string name="settings_cache_shared_outfit_lookbook_label">Outfit Lookbook Thumbnails</string>
     <string name="settings_cache_shared_rent_leases_label">Rent Leases</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">Travel Journal Index</string>
@@ -1574,6 +1581,21 @@
     <string name="settings_lovense_toy_item">• %1$s (%2$s, Battery: %3$s)</string>
     <string name="settings_lovense_trusted_owners_header">Trusted Owners (%1$d)</string>
     <string name="settings_lovense_unreachable">unreachable</string>
+    <string name="settings_lsl_preproc_clear_folder">Clear folder</string>
+    <string name="settings_lsl_preproc_enable_summary">Expand #include, macros, and Firestorm syntax when previewing, compiling, or bulk-recompiling LSL scripts.</string>
+    <string name="settings_lsl_preproc_enable_title">Enable LSL preprocessor</string>
+    <string name="settings_lsl_preproc_lazy_lists_summary">Lower list[index] reads and assignments into LSL list calls.</string>
+    <string name="settings_lsl_preproc_lazy_lists_title">Lazy lists</string>
+    <string name="settings_lsl_preproc_local_folder_not_set">Not set (resolving from inventory only)</string>
+    <string name="settings_lsl_preproc_local_folder_title">Local #include folder</string>
+    <string name="settings_lsl_preproc_optimizer_summary">Strip unused top-level globals and user functions before upload.</string>
+    <string name="settings_lsl_preproc_optimizer_title">Dead-code optimizer</string>
+    <string name="settings_lsl_preproc_panel_title">Build &amp; LSL preprocessor</string>
+    <string name="settings_lsl_preproc_pick_folder">Choose folder</string>
+    <string name="settings_lsl_preproc_subtitle_disabled">Disabled</string>
+    <string name="settings_lsl_preproc_subtitle_enabled">Enabled</string>
+    <string name="settings_lsl_preproc_switch_summary">Lower Firestorm switch() blocks into standard LSL conditionals.</string>
+    <string name="settings_lsl_preproc_switch_title">switch() statement</string>
     <string name="settings_manage_auto_replace_lists_button">Manage Auto-Replace Lists (%1$d)</string>
     <string name="settings_maturity_desc_adult">General, Moderate, and Adult regions and search results.</string>
     <string name="settings_maturity_desc_general">General-rated regions, parcels, and search results only.</string>
@@ -2184,6 +2206,7 @@
     <string name="settings_search_keywords_language">language locale translation region rtl english</string>
     <string name="settings_search_keywords_local_region">local region sandbox opensim simulator host lan grid</string>
     <string name="settings_search_keywords_lovense">lovense haptic toy bluetooth intensity pulse lan remote</string>
+    <string name="settings_search_keywords_lsl_preprocessor">build lsl script preprocessor include switch lazy lists optimizer firestorm</string>
     <string name="settings_search_keywords_maturity">maturity rating general moderate adult account teleport age</string>
     <string name="settings_search_keywords_notifications">notifications alerts im group voice bubbles sound radar channels</string>
     <string name="settings_search_keywords_security">security biometric fingerprint payment linden unlock account</string>

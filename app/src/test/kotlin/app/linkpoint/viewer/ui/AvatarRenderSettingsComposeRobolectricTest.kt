@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -16,6 +17,8 @@ import app.linkpoint.core.scene.AvatarRenderOverride
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -226,5 +229,41 @@ class AvatarRenderSettingsComposeRobolectricTest {
         composeRule.onNodeWithTag("avatar_render_add_resident").performClick()
         composeRule.onNodeWithText("Maya Friend").assertIsDisplayed()
         composeRule.onNodeWithText("Self Resident").assertDoesNotExist()
+    }
+
+    @Test
+    fun avatarRenderSegmentButtonEmitsSelectionTickOnlyOnStateChange() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.clearAvatarOverrides()
+        val mayaId = UUID.fromString("77777777-7777-4777-8777-777777777777")
+        host.setAvatarOverride(mayaId, AvatarRenderOverride.ALWAYS_RENDER, displayName = "Maya Audio")
+        val capturedSounds = mutableListOf<UiInteractionSound>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("cyber_noir")) {
+                CompositionLocalProvider(LocalUiAudioFeedback provides { capturedSounds += it }) {
+                    AvatarRenderSettingsScreen(host = host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        capturedSounds.clear()
+
+        // Tapping already-selected Always Render segment stays quiet
+        composeRule.onNodeWithTag("avatar_render_row_${mayaId}_always_render").performClick()
+        composeRule.waitForIdle()
+        assertEquals(emptyList<UiInteractionSound>(), capturedSounds)
+
+        // Switching to JellyDoll emits SELECTION_TICK once
+        composeRule.onNodeWithTag("avatar_render_row_${mayaId}_jellydoll").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.SELECTION_TICK), capturedSounds)
+
+        // Re-tapping now-selected JellyDoll stays quiet
+        capturedSounds.clear()
+        composeRule.onNodeWithTag("avatar_render_row_${mayaId}_jellydoll").performClick()
+        composeRule.waitForIdle()
+        assertEquals(emptyList<UiInteractionSound>(), capturedSounds)
     }
 }
