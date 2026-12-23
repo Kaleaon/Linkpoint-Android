@@ -13,6 +13,7 @@ import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.AndroidBackgroundNotificationPoster
+import app.linkpoint.viewer.AsyncBroadcastReceiverRunner
 import app.linkpoint.viewer.BackgroundNotificationChannel
 import app.linkpoint.viewer.BackgroundNotificationManager
 import app.linkpoint.viewer.LinkpointApp
@@ -23,16 +24,9 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.backgroundNotificationChannelConfigProvider
 import app.linkpoint.viewer.data.Prefs
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeout
 import java.util.UUID
-import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.coroutines.coroutineContext
 
 /** Typed conversation destination for an inline direct-reply notification action. */
@@ -851,44 +845,22 @@ class ChatDirectReplyReceiver internal constructor(
         if (markAsReadRequest == null && replyRequest == null) return
 
         val appContext = context.applicationContext ?: context
-        val finishPendingResult = beginAsync(this)
-        try {
-            val job = receiverScope.launch(ioDispatcher, CoroutineStart.LAZY) {
-                try {
-                    withTimeout(timeoutMs) {
-                        workHandler(appContext, markAsReadRequest, replyRequest)
-                    }
-                } catch (_: Throwable) {
-                    // Prevent uncaught exceptions or timeouts from crashing the process;
-                    // pendingResult.finish() still runs in finally below.
-                } finally {
-                    finishPendingResult?.invoke()
-                }
-            }
-            val _ = activeJobs.add(job)
-            val _ = job.invokeOnCompletion {
-                val _ = activeJobs.remove(job)
-            }
-            val _ = job.start()
-        } catch (_: Throwable) {
-            finishPendingResult?.invoke()
+        runner.launchBounded(
+            dispatcher = ioDispatcher,
+            timeoutMs = timeoutMs,
+            finishPendingResult = beginAsync(this),
+        ) {
+            workHandler(appContext, markAsReadRequest, replyRequest)
         }
     }
 
     companion object {
-        internal const val DEFAULT_TIMEOUT_MS = 8_000L
+        internal const val DEFAULT_TIMEOUT_MS = AsyncBroadcastReceiverRunner.DEFAULT_TIMEOUT_MS
 
-        private val receiverScope = CoroutineScope(SupervisorJob())
-        private val activeJobs = CopyOnWriteArrayList<Job>()
+        private val runner = AsyncBroadcastReceiverRunner()
 
         internal suspend fun awaitPendingWorkForTesting() {
-            while (true) {
-                val snapshot = buildList { for (job in activeJobs) add(job) }
-                if (snapshot.isEmpty()) return
-                for (job in snapshot) {
-                    job.join()
-                }
-            }
+            runner.awaitPendingWorkForTesting()
         }
 
         internal suspend fun handleDirectReplyWork(

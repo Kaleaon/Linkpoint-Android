@@ -170,6 +170,8 @@ data class MemoryTrimEvaluation(
     val nativeAndGraphicsPssDeltaKb: Int,
     val totalPssDeltaKb: Int,
     val violations: List<String>,
+    val usedSoftwareGlFallback: Boolean = false,
+    val graphicsPssEvaluationMode: String = MemorySoakEvaluator.EVALUATION_MODE_REAL_GRAPHICS_PSS,
 )
 
 /** Complete structured soak and trim report emitted by instrumentation runs for CI archiving. */
@@ -181,12 +183,18 @@ data class MemorySoakReport(
     val teleportSamples: List<PssMemorySample>,
     val plateauEvaluation: MemoryPlateauEvaluation,
     val trimEvaluations: List<MemoryTrimEvaluation>,
+    val activeGraphicsApi: String = "unknown",
+    val executionProfile: String = "unknown",
+    val usedSoftwareGlFallback: Boolean = trimEvaluations.any { it.usedSoftwareGlFallback },
 ) {
     fun toJson(): String {
         val sb = StringBuilder(4096)
         sb.append("{\n")
         sb.append("  \"suiteName\": ").append(jsonString(suiteName)).append(",\n")
         sb.append("  \"backend\": ").append(jsonString(backend)).append(",\n")
+        sb.append("  \"activeGraphicsApi\": ").append(jsonString(activeGraphicsApi)).append(",\n")
+        sb.append("  \"executionProfile\": ").append(jsonString(executionProfile)).append(",\n")
+        sb.append("  \"usedSoftwareGlFallback\": ").append(usedSoftwareGlFallback).append(",\n")
         sb.append("  \"regionCount\": ").append(regionCount).append(",\n")
         sb.append("  \"budgetCeiling\": {\n")
         sb.append("    \"maxTotalPssKb\": ").append(budgetCeiling.maxTotalPssKb).append(",\n")
@@ -233,6 +241,8 @@ data class MemorySoakReport(
             sb.append("    {\n")
             sb.append("      \"stageName\": ").append(jsonString(eval.stageName)).append(",\n")
             sb.append("      \"passed\": ").append(eval.passed).append(",\n")
+            sb.append("      \"usedSoftwareGlFallback\": ").append(eval.usedSoftwareGlFallback).append(",\n")
+            sb.append("      \"graphicsPssEvaluationMode\": ").append(jsonString(eval.graphicsPssEvaluationMode)).append(",\n")
             sb.append("      \"cacheResidencyDeltaBytes\": ").append(eval.cacheResidencyDeltaBytes).append(",\n")
             sb.append("      \"nativeAndGraphicsPssDeltaKb\": ").append(eval.nativeAndGraphicsPssDeltaKb).append(",\n")
             sb.append("      \"totalPssDeltaKb\": ").append(eval.totalPssDeltaKb).append(",\n")
@@ -318,6 +328,9 @@ object MemorySoakEvaluator {
 
     /** Minimum fractional cache drop required for `onLowMemory` (75%). */
     const val DEFAULT_LOW_MEMORY_MIN_CACHE_DROP_FRACTION: Double = 0.75
+
+    const val EVALUATION_MODE_REAL_GRAPHICS_PSS: String = "real_graphics_pss"
+    const val EVALUATION_MODE_SOFTWARE_GL_FALLBACK: String = "software_gl_fallback"
 
     fun defaultMinCacheDropFraction(stageName: String): Double = when {
         stageName.equals("onLowMemory", ignoreCase = true) -> DEFAULT_LOW_MEMORY_MIN_CACHE_DROP_FRACTION
@@ -486,11 +499,17 @@ object MemorySoakEvaluator {
                 "dropped=${cacheDelta}B / ${actualDropPct.roundToLong()}%, " +
                 "required>=${requiredCacheDropBytes}B / ${(clampedFraction * 100.0).roundToLong()}%)"
         }
+        val isSoftwareGl = preTrimSample.graphicsPssKb == 0 && postTrimSample.graphicsPssKb == 0
+        val graphicsPssEvaluationMode = if (isSoftwareGl) {
+            EVALUATION_MODE_SOFTWARE_GL_FALLBACK
+        } else {
+            EVALUATION_MODE_REAL_GRAPHICS_PSS
+        }
+        var usedSoftwareGlFallback = false
         if (requireNativeOrGraphicsPssDrop) {
             val nativeDropped = postTrimSample.nativePssKb < preTrimSample.nativePssKb
             val graphicsDropped = postTrimSample.graphicsPssKb < preTrimSample.graphicsPssKb
             val combinedDropped = nativeGraphicsDelta > 0
-            val isSoftwareGl = preTrimSample.graphicsPssKb == 0 && postTrimSample.graphicsPssKb == 0
             val hasEvictableCache = preCacheBytes > 0L
             val softwareGlMinFraction = if (clampedFraction > 0.0) {
                 clampedFraction
@@ -517,6 +536,7 @@ object MemorySoakEvaluator {
                 proportionalCacheEvicted &&
                 totalDelta > 0 &&
                 nativeJitterWithinTolerance
+            usedSoftwareGlFallback = !nativeDropped && !graphicsDropped && !combinedDropped && softwareGlReclaimed
             if (!nativeDropped && !graphicsDropped && !combinedDropped && !softwareGlReclaimed) {
                 violations += "$stageName: graphics/native PSS did not decrease " +
                     "(pre native=${preTrimSample.nativePssKb}KB graphics=${preTrimSample.graphicsPssKb}KB total=${preTrimSample.totalPssKb}KB, " +
@@ -534,6 +554,8 @@ object MemorySoakEvaluator {
             nativeAndGraphicsPssDeltaKb = nativeGraphicsDelta,
             totalPssDeltaKb = totalDelta,
             violations = violations,
+            usedSoftwareGlFallback = usedSoftwareGlFallback,
+            graphicsPssEvaluationMode = graphicsPssEvaluationMode,
         )
     }
 

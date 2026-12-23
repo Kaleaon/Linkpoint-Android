@@ -17,8 +17,9 @@ class GlesUniformBuffers {
             .order(ByteOrder.nativeOrder())
     private val boneBuf =
         ByteBuffer
-            .allocateDirect(GlesShaderCatalog.MAX_GPU_BONES_ES3 * 64)
+            .allocateDirect(GlesShaderCatalog.BONE_UBO_BYTES)
             .order(ByteOrder.nativeOrder())
+    private val boneFloatBuf = boneBuf.asFloatBuffer()
     private val instanceArray = FloatArray(GlesShaderCatalog.INSTANCE_UBO_FLOATS)
     private val instanceBuf =
         ByteBuffer
@@ -28,6 +29,7 @@ class GlesUniformBuffers {
 
     val isReady: Boolean get() = frameUbo != 0 && boneUbo != 0
     val isInstanceReady: Boolean get() = instanceUbo != 0
+    internal val boneBufferCapacityBytes: Int get() = boneBuf.capacity()
 
     fun init() {
         if (frameUbo != 0) return
@@ -49,7 +51,7 @@ class GlesUniformBuffers {
             GLES20.glBindBuffer(GLES30.GL_UNIFORM_BUFFER, boneUbo)
             GLES20.glBufferData(
                 GLES30.GL_UNIFORM_BUFFER,
-                GlesShaderCatalog.MAX_GPU_BONES_ES3 * 64,
+                GlesShaderCatalog.BONE_UBO_BYTES,
                 null,
                 GLES30.GL_DYNAMIC_DRAW,
             )
@@ -206,6 +208,20 @@ class GlesUniformBuffers {
             }
             return packedCount
         }
+
+        /**
+         * Computes the exact byte count uploaded to `BoneUniforms` for [boneCount] 4x4 matrices
+         * backed by a [boneMatricesSize]-float array, clamped to [GlesShaderCatalog.MAX_GPU_BONES_ES3].
+         */
+        internal fun computeBoneUploadByteCount(
+            boneCount: Int,
+            boneMatricesSize: Int,
+        ): Int {
+            if (boneCount <= 0 || boneMatricesSize <= 0) return 0
+            val clampedBones = boneCount.coerceAtMost(GlesShaderCatalog.MAX_GPU_BONES_ES3)
+            val floatCount = minOf(clampedBones * 16, boneMatricesSize)
+            return floatCount * 4
+        }
     }
 
     fun uploadInstances(
@@ -234,11 +250,12 @@ class GlesUniformBuffers {
         boneCount: Int,
     ) {
         if (boneUbo == 0 || boneCount <= 0) return
-        val clampedBones = boneCount.coerceAtMost(GlesShaderCatalog.MAX_GPU_BONES_ES3)
-        val floatCount = minOf(clampedBones * 16, boneMatrices.size)
-        val byteCount = floatCount * 4
-        boneBuf.clear()
-        boneBuf.asFloatBuffer().put(boneMatrices, 0, floatCount)
+        val byteCount = computeBoneUploadByteCount(boneCount, boneMatrices.size)
+        if (byteCount <= 0) return
+        val floatCount = byteCount / 4
+        boneFloatBuf.clear()
+        boneFloatBuf.put(boneMatrices, 0, floatCount)
+        boneBuf.position(0)
         boneBuf.limit(byteCount)
         GLES20.glBindBuffer(GLES30.GL_UNIFORM_BUFFER, boneUbo)
         GLES20.glBufferSubData(GLES30.GL_UNIFORM_BUFFER, 0, byteCount, boneBuf)
