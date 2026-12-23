@@ -1,10 +1,12 @@
 package app.linkpoint.core
 
 import app.linkpoint.core.llsd.Llsd
+import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.ParcelFlags
+import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.net.AgentControl
 import app.linkpoint.core.net.BasicNetworkMonitor
 import app.linkpoint.core.net.ErrorRecoveryManager
@@ -39,11 +41,15 @@ class AutoPilotStepTest {
     private suspend fun connectSession(
         sim: FakeSim,
         foregroundIdleUpdateIntervalMs: Long = 1_000L,
+        regionSizeX: Float = RegionInfo.DEFAULT_SIZE_METERS,
+        regionSizeY: Float = RegionInfo.DEFAULT_SIZE_METERS,
+        monotonicClock: () -> Long = { System.nanoTime() / 1_000_000L },
     ): Pair<ViewerSession, CoroutineScope> {
         val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val s = createTestViewerSession(
             noHttp,
             sc,
+            monotonicClock = monotonicClock,
             foregroundIdleUpdateIntervalMs = foregroundIdleUpdateIntervalMs,
         )
         s.connect(
@@ -63,6 +69,8 @@ class AutoPilotStepTest {
                 buddies = emptyList(),
                 inventoryRootId = null,
                 mfaHash = null,
+                regionSizeX = regionSizeX,
+                regionSizeY = regionSizeY,
                 raw = emptyMap(),
             ),
         )
@@ -996,6 +1004,359 @@ class AutoPilotStepTest {
                 assertEquals(-1, s.locomotion.value.forward)
                 assertEquals(0, s.locomotion.value.up)
                 assertEquals(1.25f, s.bodyYawRadians, 1e-4f)
+            } finally {
+                if (s.state.value != ConnectionState.DISCONNECTED) {
+                    s.logout()
+                }
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun varRegionLoginAndHandoffEventsPlumbBoundsForAutoPilotAndWalkToSit() = runBlocking {
+        // 1. LoginClient.parseResult parses region_size_x/region_size_y and sanitizes malformed/out-of-range values.
+        val parsedVar = LoginClient.parseResult(
+            mapOf(
+                "agent_id" to UUID.randomUUID().toString(),
+                "session_id" to UUID.randomUUID().toString(),
+                "secure_session_id" to "",
+                "circuit_code" to 42,
+                "sim_ip" to "127.0.0.1",
+                "sim_port" to 9000,
+                "seed_capability" to "",
+                "first_name" to "Var",
+                "last_name" to "Resident",
+                "region_x" to 256000,
+                "region_y" to 256000,
+                "region_size_x" to 1024,
+                "region_size_y" to 1024,
+            ),
+        )
+        assertEquals(1024f, parsedVar.regionSizeX, 0.01f)
+        assertEquals(1024f, parsedVar.regionSizeY, 0.01f)
+
+        val parsedMalformed = LoginClient.parseResult(
+            mapOf(
+                "agent_id" to UUID.randomUUID().toString(),
+                "session_id" to UUID.randomUUID().toString(),
+                "secure_session_id" to "",
+                "circuit_code" to 42,
+                "sim_ip" to "127.0.0.1",
+                "sim_port" to 9000,
+                "seed_capability" to "",
+                "first_name" to "Bad",
+                "last_name" to "Resident",
+                "region_x" to 256000,
+                "region_y" to 256000,
+                "region_size_x" to -128,
+                "region_size_y" to 99_999,
+            ),
+        )
+        assertEquals(RegionInfo.DEFAULT_SIZE_METERS, parsedMalformed.regionSizeX, 0.01f)
+        assertEquals(RegionInfo.MAX_SIZE_METERS, parsedMalformed.regionSizeY, 0.01f)
+
+        // 2. VarRegion session accepts targets beyond 256m in startAutoPilotTo and walk-to-sit live tracking.
+        FakeSim("VarRegion1024").use { sim1 ->
+            FakeSim("VarRegion512").use { sim2 ->
+                FakeSim("VarRegion768").use { sim3 ->
+                    val (s, sc) = connectSession(sim1, regionSizeX = 1024f, regionSizeY = 1024f)
+                    try {
+                        val region1 = s.region.value!!
+                        assertEquals(1024f, region1.sizeX, 0.01f)
+                        assertEquals(1024f, region1.sizeY, 0.01f)
+
+                        s.setAgentPositionForTest(Vec3(128f, 128f, 30f))
+                        assertTrue(s.startAutoPilotTo(700f, 800f, 30f, label = "Var Plaza"))
+                        val walking = s.autoPilot.value as AutoPilotState.WalkingTo
+                        assertEquals(700f, walking.targetX, 0.01f)
+                        assertEquals(800f, walking.targetY, 0.01f)
+                        s.stopAutoPilot()
+
+                        // Walk-to-sit live target tracking at (710, 820, 30) must not clamp to 256m.
+                        val chairId = UUID.randomUUID()
+                        s.scene.putForTest(
+                            SimObject(
+                                localId = 901L,
+                                fullId = chairId,
+                                parentId = 0L,
+                                pcode = PCode.PRIM,
+                                position = Vec3(710f, 820f, 30f),
+                                rotation = Quat.IDENTITY,
+                            ),
+                        )
+                        assertTrue(s.sitOn(chairId))
+                        sim1.inject(
+                            Outgoing(
+                                Msg.AvatarSitResponse,
+                                WireWriter()
+                                    .uuid(chairId)
+                                    .bool(true)
+                                    .vec3(0f, 0f, 0f)
+                                    .quat(0f, 0f, 0f)
+                                    .vec3(0f, 0f, 0f)
+                                    .vec3(0f, 0f, 0f)
+                                    .bool(false)
+                                    .toByteArray(),
+                                reliable = true,
+                            ),
+                        )
+                        val sitWalk = s.autoPilot.awaitStateValue(what = "varregion walk-to-sit") { it as? AutoPilotState.WalkingTo }
+                        assertEquals(710f, sitWalk.targetX, 0.01f)
+                        assertEquals(820f, sitWalk.targetY, 0.01f)
+                        s.stopAutoPilot()
+
+                        // 3. EnableSimulator + CrossedRegion promotes neighbour's RegionSizeX/RegionSizeY.
+                        s.onEvent(
+                            app.linkpoint.core.net.SimEvent(
+                                "EnableSimulator",
+                                mapOf(
+                                    "SimulatorInfo" to listOf(
+                                        mapOf(
+                                            "IP" to "127.0.0.1",
+                                            "Port" to sim2.socket.localPort,
+                                            "CircuitCode" to 99,
+                                            "Handle" to 2L,
+                                            "RegionSizeX" to 512,
+                                            "RegionSizeY" to 512,
+                                        ),
+                                    ),
+                                ),
+                            ),
+                        )
+                        s.onEvent(
+                            app.linkpoint.core.net.SimEvent(
+                                "CrossedRegion",
+                                mapOf(
+                                    "RegionData" to listOf(
+                                        mapOf(
+                                            "SimIP" to "127.0.0.1",
+                                            "SimPort" to sim2.socket.localPort,
+                                            "SeedCapability" to "",
+                                        ),
+                                    ),
+                                    "Info" to listOf(
+                                        mapOf(
+                                            "Position" to listOf(10.0, 20.0, 25.0),
+                                            "LookAt" to listOf(1.0, 0.0, 0.0),
+                                        ),
+                                    ),
+                                ),
+                            ),
+                        )
+                        val region2 = s.region.awaitStateValue(what = "crossed 512m varregion") {
+                            it?.takeIf { r -> r.name == "VarRegion512" }
+                        }
+                        assertEquals(512f, region2.sizeX, 0.01f)
+                        assertEquals(512f, region2.sizeY, 0.01f)
+
+                        // 4. TeleportFinish carries RegionSizeX/RegionSizeY into the destination region.
+                        s.onEvent(
+                            app.linkpoint.core.net.SimEvent(
+                                "TeleportFinish",
+                                mapOf(
+                                    "Info" to listOf(
+                                        mapOf(
+                                            "SimIP" to "127.0.0.1",
+                                            "SimPort" to sim3.socket.localPort,
+                                            "SeedCapability" to "",
+                                            "CircuitCode" to 99,
+                                            "RegionSizeX" to 768,
+                                            "RegionSizeY" to 768,
+                                        ),
+                                    ),
+                                ),
+                            ),
+                        )
+                        val region3 = s.region.awaitStateValue(what = "teleported 768m varregion") {
+                            it?.takeIf { r -> r.name == "VarRegion768" }
+                        }
+                        assertEquals(768f, region3.sizeX, 0.01f)
+                        assertEquals(768f, region3.sizeY, 0.01f)
+                    } finally {
+                        if (s.state.value != ConnectionState.DISCONNECTED) {
+                            s.logout()
+                        }
+                        sc.cancel()
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun standardRegionStillClampsOutOfBoundsAutoPilotTargetsTo256m() = runBlocking {
+        FakeSim().use { sim ->
+            val (s, sc) = connectSession(sim)
+            try {
+                assertEquals(256f, s.region.value?.sizeX ?: 0f, 0.01f)
+                assertEquals(256f, s.region.value?.sizeY ?: 0f, 0.01f)
+
+                s.setAgentPositionForTest(Vec3(128f, 128f, 25f))
+                assertTrue(s.startAutoPilotTo(700f, -20f, 25f, label = "Edge"))
+                val walking = s.autoPilot.value as AutoPilotState.WalkingTo
+                assertEquals(256f, walking.targetX, 0.01f)
+                assertEquals(0f, walking.targetY, 0.01f)
+            } finally {
+                if (s.state.value != ConnectionState.DISCONNECTED) {
+                    s.logout()
+                }
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun blockedAltitudeStallAndForcedLandingSuppressFlightReengagementAndCompleteCleanly() = runBlocking {
+        FakeSim().use { sim ->
+            val nowMs = java.util.concurrent.atomic.AtomicLong(10_000L)
+            val (s, sc) = connectSession(sim, monotonicClock = nowMs::get)
+            try {
+                // Case 1: Simulator forces landing on a fly-enabled parcel -> stepAutoPilot must not re-enable FLY.
+                s.setAgentPositionForTest(Vec3(100f, 128f, 30f))
+                assertTrue(s.startAutoPilotTo(130f, 128f, 15f, label = "Under Floor"))
+                assertTrue("Initial 3D descent should engage flight", s.isFlying.value)
+                nowMs.addAndGet(4_000L)
+                s.reconcileFlightState(simFlying = false, onlyIfPendingExpired = false)
+                assertFalse("Forced landing must clear isFlying", s.isFlying.value)
+
+                // Subsequent 100ms ticks must keep AgentControl.FLY cleared and walk horizontally.
+                repeat(3) { idx ->
+                    nowMs.addAndGet(100L)
+                    s.setAgentPositionForTest(Vec3(105f + idx * 5f, 128f, 30f))
+                    s.stepAutoPilot()
+                    assertTrue(s.autoPilot.value is AutoPilotState.WalkingTo)
+                    assertFalse("stepAutoPilot must not re-enable flight after forced landing", s.isFlying.value)
+                    assertFalse("AgentControl.FLY must remain cleared", s.flightStateSnapshotForTest().third)
+                }
+
+                // Reaching horizontal stop distance completes cleanly despite remaining 15m vertical gap.
+                nowMs.addAndGet(100L)
+                s.setAgentPositionForTest(Vec3(129.5f, 128f, 30f))
+                s.stepAutoPilot()
+                assertEquals(AutoPilotState.Idle, s.autoPilot.value)
+                assertFalse(s.isFlying.value)
+
+                // Case 2: Blocked altitude with zero vertical progress stalls flight and completes on horizontal arrival.
+                s.setAgentPositionForTest(Vec3(128f, 128f, 30f))
+                assertTrue(s.startAutoPilotTo(128f, 128f, 50f, label = "Above Ceiling"))
+                assertTrue(s.isFlying.value)
+                assertTrue(s.autoPilot.value is AutoPilotState.WalkingTo)
+
+                // No vertical progress across vertical stall window -> completes on horizontal arrival.
+                nowMs.addAndGet(ViewerSession.AUTOPILOT_VERTICAL_STALL_TIMEOUT_MS)
+                s.stepAutoPilot()
+                assertEquals(
+                    "Blocked altitude within horizontal stop distance must complete cleanly",
+                    AutoPilotState.Idle,
+                    s.autoPilot.value,
+                )
+
+                // Case 3: Blocked horizontally (zero overall progress) stops WalkingTo with a clear system notice.
+                s.setAgentPositionForTest(Vec3(100f, 100f, 25f))
+                assertTrue(s.startAutoPilotTo(160f, 100f, z = null, label = "Blocked Wall"))
+                assertTrue(s.autoPilot.value is AutoPilotState.WalkingTo)
+                nowMs.addAndGet(ViewerSession.AUTOPILOT_STALL_TIMEOUT_MS)
+                s.stepAutoPilot()
+                assertEquals(AutoPilotState.Idle, s.autoPilot.value)
+                assertTrue(
+                    "Expected stall notice in chat",
+                    s.chat.value.any { it.text.contains("unable to reach Blocked Wall") },
+                )
+
+                // Case 4: Following a stationary avatar must NOT abort on wall-clock timeout.
+                val friendId = UUID.randomUUID()
+                s.scene.putForTest(
+                    SimObject(
+                        localId = 902L,
+                        fullId = friendId,
+                        parentId = 0L,
+                        pcode = PCode.AVATAR,
+                        position = Vec3(101f, 100f, 25f),
+                        rotation = Quat.IDENTITY,
+                    ),
+                )
+                assertTrue(s.startFollowAvatar(friendId, "Stationary Friend"))
+                assertTrue(s.autoPilot.value is AutoPilotState.Following)
+                nowMs.addAndGet(ViewerSession.AUTOPILOT_STALL_TIMEOUT_MS * 3)
+                s.stepAutoPilot()
+                assertTrue("Following must not abort due to stall timeout", s.autoPilot.value is AutoPilotState.Following)
+                s.stopAutoPilot()
+
+                // Case 5: Manual stopAutoPilot() while airborne preserves hover flight.
+                s.setAgentPositionForTest(Vec3(100f, 100f, 30f))
+                assertTrue(s.startAutoPilotTo(140f, 100f, 50f, label = "Hover Check"))
+                assertTrue(s.isFlying.value)
+                s.stopAutoPilot()
+                assertEquals(AutoPilotState.Idle, s.autoPilot.value)
+                assertTrue("Manual stopAutoPilot while airborne must preserve hover flight", s.isFlying.value)
+            } finally {
+                if (s.state.value != ConnectionState.DISCONNECTED) {
+                    s.logout()
+                }
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun setFlyingFalseDuringAirborneAutoPilotCancelsAutoPilotAndPendingWalkToSit() = runBlocking {
+        FakeSim().use { sim ->
+            val (s, sc) = connectSession(sim)
+            try {
+                // Start airborne walk-to-sit toward an elevated chair.
+                val chairId = UUID.randomUUID()
+                s.scene.putForTest(
+                    SimObject(
+                        localId = 910L,
+                        fullId = chairId,
+                        parentId = 0L,
+                        pcode = PCode.PRIM,
+                        position = Vec3(150f, 128f, 45f),
+                        rotation = Quat.IDENTITY,
+                    ),
+                )
+                s.setAgentPositionForTest(Vec3(128f, 128f, 30f))
+                val beforeSitCount = sim.received.count { it == Msg.AgentSit }
+                assertTrue(s.sitOn(chairId))
+                sim.inject(
+                    Outgoing(
+                        Msg.AvatarSitResponse,
+                        WireWriter()
+                            .uuid(chairId)
+                            .bool(true)
+                            .vec3(0f, 0f, 0f)
+                            .quat(0f, 0f, 0f)
+                            .vec3(0f, 0f, 0f)
+                            .vec3(0f, 0f, 0f)
+                            .bool(false)
+                            .toByteArray(),
+                        reliable = true,
+                    ),
+                )
+                val _ = s.autoPilot.awaitStateValue(what = "airborne walk-to-sit active") { it as? AutoPilotState.WalkingTo }
+                assertTrue(s.isFlying.value)
+                assertEquals(1, s.locomotion.value.forward)
+                assertEquals(1, s.locomotion.value.up)
+
+                // Manual landing must cancel AutoPilot, clear directional flags, and keep avatar grounded on subsequent ticks.
+                s.setFlying(false)
+                assertEquals(AutoPilotState.Idle, s.autoPilot.value)
+                assertFalse(s.isFlying.value)
+                assertFalse(s.locomotion.value.isFlying)
+                assertEquals(0, s.locomotion.value.forward)
+                assertEquals(0, s.locomotion.value.strafe)
+                assertEquals(0, s.locomotion.value.up)
+                assertFalse("AgentControl.FLY must be cleared", s.flightStateSnapshotForTest().third)
+
+                // Subsequent stepAutoPilot ticks must not resurrect flight or sit confirmation.
+                s.setAgentPositionForTest(Vec3(149.5f, 128f, 45f))
+                repeat(3) {
+                    s.stepAutoPilot()
+                    assertEquals(AutoPilotState.Idle, s.autoPilot.value)
+                    assertFalse(s.isFlying.value)
+                }
+                assertEquals("Cancelled walk-to-sit must not send AgentSit", beforeSitCount, sim.received.count { it == Msg.AgentSit })
             } finally {
                 if (s.state.value != ConnectionState.DISCONNECTED) {
                     s.logout()

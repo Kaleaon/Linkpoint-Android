@@ -120,6 +120,7 @@ import app.linkpoint.core.model.NotificationRecord
 import app.linkpoint.core.model.NotificationStatus
 import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.model.OutfitActionResult
+import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.model.TaskInventoryLoadState
@@ -12849,8 +12850,11 @@ class ViewerHost(
     }
 
     fun startWalkToWaypoint(x: Float, y: Float, z: Float? = null, label: String? = null): Boolean {
-        val cx = x.coerceIn(1f, 255f)
-        val cy = y.coerceIn(1f, 255f)
+        val reg = session.region.value
+        val maxX = ((RegionInfo.sanitizeSizeMeters(reg?.sizeX) ?: RegionInfo.DEFAULT_SIZE_METERS) - 1f).coerceAtLeast(1f)
+        val maxY = ((RegionInfo.sanitizeSizeMeters(reg?.sizeY) ?: RegionInfo.DEFAULT_SIZE_METERS) - 1f).coerceAtLeast(1f)
+        val cx = x.coerceIn(1f, maxX)
+        val cy = y.coerceIn(1f, maxY)
         val ok = session.startAutoPilotTo(cx, cy, z, label = label)
         if (ok && session.autoPilot.value !is AutoPilotState.Idle) {
             miniMapState.update { it.copy(activeWaypoint = WaypointTarget(cx, cy, z, label)) }

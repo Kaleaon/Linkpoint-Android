@@ -233,6 +233,10 @@ data class RegionInfo(
     /** Hard simulator limits from `RegionInfo2`. */
     val hardMaxAgents: Int = 0,
     val hardMaxObjects: Int = 0,
+    /** Region width along X in metres (256m on standard regions; up to 8192m on OpenSim VarRegions). */
+    val sizeX: Float = DEFAULT_SIZE_METERS,
+    /** Region depth along Y in metres (256m on standard regions; up to 8192m on OpenSim VarRegions). */
+    val sizeY: Float = DEFAULT_SIZE_METERS,
 ) {
     /** Region grid coordinates (region index, not metres) from the region handle. */
     val gridX: Int get() = ((handle ushr 32) / 256).toInt()
@@ -252,6 +256,23 @@ data class RegionInfo(
     val disableScripts: Boolean get() = (effectiveRegionFlags and RegionFlags.DISABLE_SCRIPTS) != 0L
     val disableCollisions: Boolean get() = (effectiveRegionFlags and RegionFlags.DISABLE_COLLISIONS) != 0L
     val disablePhysics: Boolean get() = (effectiveRegionFlags and RegionFlags.DISABLE_PHYSICS) != 0L
+
+    companion object {
+        const val DEFAULT_SIZE_METERS: Float = 256f
+        const val MIN_SIZE_METERS: Float = 256f
+        const val MAX_SIZE_METERS: Float = 8192f
+
+        /**
+         * Sanitize an optional simulator-reported region dimension (in metres).
+         * Returns `null` when absent or non-positive/non-finite so callers fall back to
+         * [DEFAULT_SIZE_METERS] (256m), and clamps positive finite values to
+         * [MIN_SIZE_METERS]..[MAX_SIZE_METERS].
+         */
+        fun sanitizeSizeMeters(raw: Float?): Float? {
+            if (raw == null || !raw.isFinite() || raw <= 0f) return null
+            return raw.coerceIn(MIN_SIZE_METERS, MAX_SIZE_METERS)
+        }
+    }
 }
 
 /** Reactive estate access lists populated from incoming `EstateOwnerMessage` replies. */
