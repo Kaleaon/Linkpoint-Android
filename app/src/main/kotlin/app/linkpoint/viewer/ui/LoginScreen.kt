@@ -220,7 +220,7 @@ fun LoginScreen(host: ViewerHost) {
     var unlockedAccountKey by remember { mutableStateOf(initialDraft?.unlockedAccountKey) }
     var biometricUnlockError by rememberSaveable { mutableStateOf<String?>(null) }
     var biometricUnlockMessageName by rememberSaveable { mutableStateOf<String?>(null) }
-    var biometricUnlockToken by rememberSaveable { mutableStateOf(0L) }
+    var biometricUnlockToken by rememberSaveable { mutableLongStateOf(0L) }
     val biometricUnlockRestoredToken = remember { biometricUnlockToken }
     val biometricUnlockFeedback = BiometricUnlockFeedbackPolicy.feedbackForMessageName(biometricUnlockMessageName)
     val passwordFocusRequester = remember { FocusRequester() }
