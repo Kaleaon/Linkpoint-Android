@@ -1218,4 +1218,79 @@ class InventoryClipboardTest {
         assertTrue(unloadedProjection.canPasteAsLink)
         assertEquals(1, unloadedProjection.linkCount)
     }
+
+    @Test
+    fun executeBatchedPasteDispatchesSingleBatchAndPrunesStaleFailures() = runBlocking {
+        val base = state()
+        val missingItem = item("10000000-0000-4000-8000-000000000020", nestedId, name = "Deleted On Server")
+        val transientItem = item("10000000-0000-4000-8000-000000000021", nestedId, name = "Transient Fail")
+        val liveState = base.copy(
+            items = base.items + (nestedId to (base.items[nestedId].orEmpty() + transientItem)),
+        )
+        val clipboard = listOf(
+            InventoryClipboardItem.from(missingItem),
+            InventoryClipboardItem.from(notecard),
+            InventoryClipboardItem.from(transientItem),
+            InventoryClipboardItem.from(linkToNotecard).copy(assetId = missingItem.id),
+        )
+
+        var batchCallCount = 0
+        var dispatchedIds: List<UUID> = emptyList()
+        val result = InventoryClipboardPolicy.executeBatchedPaste(
+            items = listOf(clipboard[0], clipboard[1], clipboard[2]),
+            itemIdOf = { it.itemId },
+            clipboard = { clipboard },
+            inventoryState = { liveState },
+        ) { batch ->
+            batchCallCount++
+            dispatchedIds = batch.map { it.itemId }
+            listOf(
+                IllegalArgumentException("Item not found: ${missingItem.id}"),
+                null,
+                IOException("Temporary network error"),
+            )
+        }
+
+        assertEquals(1, batchCallCount)
+        assertEquals(listOf(missingItem.id, notecard.id, transientItem.id), dispatchedIds)
+        assertEquals(listOf(notecard.id), result.succeeded.map { it.itemId })
+        assertEquals(listOf(missingItem.id, transientItem.id), result.failures.map { it.first.itemId })
+        assertEquals(
+            listOf(notecard.id, transientItem.id),
+            result.prunedClipboard.map { it.itemId },
+        )
+    }
+
+    @Test
+    fun executeBatchedPasteHandlesBatchLevelExceptionWithoutDroppingLiveItems() = runBlocking {
+        val liveState = state()
+        val clipboard = listOf(InventoryClipboardItem.from(notecard))
+        val result = InventoryClipboardPolicy.executeBatchedPaste(
+            items = clipboard,
+            itemIdOf = { it.itemId },
+            clipboard = { clipboard },
+            inventoryState = { liveState },
+        ) {
+            throw IllegalStateException("Not connected to Second Life")
+        }
+
+        assertTrue(result.succeeded.isEmpty())
+        assertEquals(1, result.failures.size)
+        assertEquals("Not connected to Second Life", result.failures.single().second.message)
+        assertEquals(listOf(notecard.id), result.prunedClipboard.map { it.itemId })
+    }
+
+    @Test(expected = CancellationException::class)
+    fun executeBatchedPasteRethrowsCancellationException() = runBlocking {
+        val liveState = state()
+        val entry = InventoryClipboardItem.from(notecard)
+        val _ = InventoryClipboardPolicy.executeBatchedPaste(
+            items = listOf(entry),
+            itemIdOf = { it.itemId },
+            clipboard = { listOf(entry) },
+            inventoryState = { liveState },
+        ) {
+            throw CancellationException("Cancelled")
+        }
+    }
 }

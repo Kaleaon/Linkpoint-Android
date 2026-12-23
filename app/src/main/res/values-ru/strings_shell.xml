@@ -829,6 +829,7 @@
     <string name="parcel_prim_usage_label">Примы %1$s / %2$s</string>
     <string name="parcel_prim_usage_meter_cd">Использование примов участка</string>
     <string name="parcel_shared_media_title">Общие медиа</string>
+    <string name="persistent_map_mini_footer">Север сверху · дальность %1$dm</string>
     <string name="privacy_shield_redacted_notification_body">Скрыто при активном Щите приватности</string>
     <string name="privacy_shield_redacted_notification_title">Личное уведомление</string>
     <string name="privacy_shield_redacted_spoken_group_chat">Новое групповое сообщение</string>
@@ -2127,6 +2128,7 @@
     <string name="split_detail_label_distance">Дистанция</string>
     <string name="split_detail_label_flags">Флаги</string>
     <string name="split_detail_label_folders">Папки</string>
+    <string name="split_detail_label_heading">Курс</string>
     <string name="split_detail_label_items">Предметы</string>
     <string name="split_detail_label_nearby_objects">Объекты рядом</string>
     <string name="split_detail_label_position">Позиция</string>
