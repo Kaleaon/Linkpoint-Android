@@ -2113,9 +2113,48 @@ class ReportBenchmarksTest(unittest.TestCase):
                 soft_abs,
                 f"Non-zero entry {key} effectiveNoiseFloor ({eff_floor}) blinds softThreshold ({soft_abs})",
             )
-        self.assertEqual(non_zero_count, 28)
-        self.assertEqual(zero_count, 8)
+        self.assertEqual(non_zero_count, 30)
+        self.assertEqual(zero_count, 10)
         self.assertIn(("bomBakeDurationMs", "ms", "lower_is_better"), report_benchmarks.OPENSIM_WORKLOAD_METRICS)
+        self.assertIn(("materialDecodeTotalMs", "ms", "lower_is_better"), report_benchmarks.OPENSIM_WORKLOAD_METRICS)
+        self.assertGreater(float(baseline["benchmarks"]["crowded-avatars::streamSettleDurationMs"]["median"]), 0.0)
+        self.assertGreater(float(baseline["benchmarks"]["dense-pbr::materialDecodeTotalMs"]["median"]), 0.0)
+
+        # Multi-sample dense-pbr aggregation verifies materialDecodeTotalMs extraction, validation, and regression detection
+        with tempfile.TemporaryDirectory() as tmp:
+            sample_dir = os.path.join(tmp, "dense-pbr-samples")
+            os.makedirs(sample_dir)
+            base_mat = float(baseline["benchmarks"]["dense-pbr::materialDecodeTotalMs"]["median"])
+            for idx, mat_val in enumerate((base_mat * 3.0, base_mat * 3.1, base_mat * 3.2, base_mat * 3.3, base_mat * 3.4), start=1):
+                payload: dict[str, object] = {"profile": "dense-pbr"}
+                for metric, _, _ in report_benchmarks.OPENSIM_WORKLOAD_METRICS:
+                    payload[metric] = (
+                        mat_val
+                        if metric == "materialDecodeTotalMs"
+                        else baseline["benchmarks"][f"dense-pbr::{metric}"]["median"]
+                    )
+                _write_json(os.path.join(sample_dir, f"dense-pbr-sample-{idx}.json"), payload)
+
+            records, parse_errors, file_count = report_benchmarks.parse_benchmark_reports(sample_dir)
+            self.assertEqual(parse_errors, [])
+            self.assertEqual(file_count, 5)
+            mat_rec = records["dense-pbr::materialDecodeTotalMs"]
+            self.assertEqual(mat_rec["sampleCount"], 5)
+            self.assertAlmostEqual(mat_rec["median"], base_mat * 3.2)
+
+            summary_path = os.path.join(tmp, "dense-pbr-summary.md")
+            stdout_buf = io.StringIO()
+            with mock.patch.object(sys, "stdout", stdout_buf):
+                rc = report_benchmarks.main([
+                    "--title", "OpenSim Workload Benchmark (dense-pbr)",
+                    "--results-dir", sample_dir,
+                    "--baseline", opensim_path,
+                    "--suite", "dense-pbr",
+                    "--fail-on-new",
+                    "--summary-file", summary_path,
+                ])
+            self.assertEqual(rc, 1)
+            self.assertIn("dense-pbr::materialDecodeTotalMs", stdout_buf.getvalue())
 
         # Single healthy sparse-baseline PR run with --min-samples 1 and --fail-on-new emits zero warnings
         with tempfile.TemporaryDirectory() as tmp:

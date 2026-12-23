@@ -2748,7 +2748,6 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
 
     def test_opensim_workload_select_step_gates_profiles_by_event(self) -> None:
         all_profiles = ("sparse-baseline", "dense-pbr", "crowded-avatars", "teleport-churn")
-        pr_profiles = {"sparse-baseline", "teleport-churn"}
 
         for event_name in ("pull_request", "merge_group"):
             for profile in all_profiles:
@@ -2757,8 +2756,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
                         "EVENT_NAME": event_name,
                         "MATRIX_PROFILE": profile,
                     })
-                    expected = "true" if profile in pr_profiles else "false"
-                    self.assertEqual(out, {"run_profile": expected})
+                    self.assertEqual(out, {"run_profile": "true"})
 
         for profile in all_profiles:
             with self.subTest(event="schedule", profile=profile):
@@ -2811,6 +2809,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         run_cmd = str(run_step.get("run") or "")
         self.assertIn("python3 tools/opensim/live.py", run_cmd)
         self.assertIn('--profile "${{ matrix.profile }}"', run_cmd)
+        self.assertIn("--samples 5", run_cmd)
         self.assertIn("--report-dir build/opensim-workload-reports", run_cmd)
         self.assertNotIn("REFRESH_BASELINE", run_cmd)
 
@@ -2827,9 +2826,10 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
 
         cmp_cmd = str(cmp_step.get("run") or "")
         self.assertIn("python3 tools/ci/report_benchmarks.py", cmp_cmd)
+        self.assertIn("--results-dir build/opensim-workload-reports", cmp_cmd)
         self.assertIn("--baseline tools/ci/opensim_workload_baseline.json", cmp_cmd)
         self.assertIn('--suite "${{ matrix.profile }}"', cmp_cmd)
-        self.assertIn("--min-samples 1", cmp_cmd)
+        self.assertNotIn("--min-samples 1", cmp_cmd)
         self.assertIn("--fail-on-new", cmp_cmd)
         self.assertNotIn("REFRESH_BASELINE", cmp_cmd)
 

@@ -719,6 +719,201 @@ class SharedReportJunitTest(unittest.TestCase):
                     self.assertEqual(rc, 1)
                     self.assertIn("Latency baseline validation failed", err.getvalue())
 
+    def test_min_delta_rel_cap_caps_large_min_delta_overrides_and_flags_fast_op_regressions(self):
+        baseline_doc = {
+            "schemaVersion": 1,
+            "defaults": {
+                "softThresholdPct": 50.0,
+                "hardThresholdPct": 150.0,
+                "minDeltaMs": 250.0,
+                "minDeltaRelCap": 0.25,
+            },
+            "metrics": {
+                "OpenSimLiveTest.logsInAndStreamsTheRegion::login": {
+                    "elapsedMs": 78.0,
+                    "minDeltaMs": 1000.0,
+                },
+                "OpenSimLiveTest.logsInAndStreamsTheRegion::chat_echo": {
+                    "elapsedMs": 4.0,
+                    "minDeltaMs": 1000.0,
+                },
+                "OpenSimLiveSessionTest.canLogOutAndInAgain::relogin": {
+                    "elapsedMs": 82.0,
+                    "minDeltaMs": 3500.0,
+                },
+                "OpenSimLiveTest.logsInAndStreamsTheRegion::region_handshake": {
+                    "elapsedMs": 0.0,
+                    "minDeltaMs": 250.0,
+                    "allowUncappedNoiseFloor": True,
+                },
+            },
+        }
+        report_junit.validate_latency_baseline_document(baseline_doc)
+
+        reports = [
+            {
+                "suite": "OpenSimLiveTest",
+                "testName": "logsInAndStreamsTheRegion",
+                "operations": [
+                    {"name": "login", "elapsedMs": 156.0},
+                    {"name": "chat_echo", "elapsedMs": 8.0},
+                    {"name": "region_handshake", "elapsedMs": 100.0},
+                ],
+            },
+            {
+                "suite": "OpenSimLiveSessionTest",
+                "testName": "canLogOutAndInAgain",
+                "operations": [
+                    {"name": "relogin", "elapsedMs": 220.0},
+                ],
+            },
+        ]
+        rows = {row["key"]: row for row in report_junit.compare_latency_against_baseline(reports, baseline_doc)}
+        self.assertEqual(rows["OpenSimLiveTest.logsInAndStreamsTheRegion::login"]["status"], "WARN")
+        self.assertAlmostEqual(rows["OpenSimLiveTest.logsInAndStreamsTheRegion::login"]["minDeltaMs"], 19.5)
+        self.assertEqual(rows["OpenSimLiveTest.logsInAndStreamsTheRegion::chat_echo"]["status"], "WARN")
+        self.assertAlmostEqual(rows["OpenSimLiveTest.logsInAndStreamsTheRegion::chat_echo"]["minDeltaMs"], 1.0)
+        self.assertEqual(rows["OpenSimLiveSessionTest.canLogOutAndInAgain::relogin"]["status"], "FAIL")
+        self.assertAlmostEqual(rows["OpenSimLiveSessionTest.canLogOutAndInAgain::relogin"]["minDeltaMs"], 20.5)
+        # Zero-baseline entry retains its 250ms floor so 100ms does not false-positive.
+        self.assertEqual(rows["OpenSimLiveTest.logsInAndStreamsTheRegion::region_handshake"]["status"], "PASS")
+        self.assertAlmostEqual(rows["OpenSimLiveTest.logsInAndStreamsTheRegion::region_handshake"]["minDeltaMs"], 250.0)
+
+        # Validation rejects blinding effective noise floor when minDeltaRelCap >= softThresholdPct/100 without opt-out.
+        blinding_doc = {
+            "schemaVersion": 1,
+            "defaults": {
+                "softThresholdPct": 50.0,
+                "hardThresholdPct": 150.0,
+                "minDeltaMs": 1000.0,
+                "minDeltaRelCap": 0.6,
+            },
+            "metrics": {"Suite.test::op": {"elapsedMs": 100.0}},
+        }
+        with self.assertRaisesRegex(ValueError, "blinding effective noise floor"):
+            report_junit.validate_latency_baseline_document(blinding_doc)
+
+    def test_percentiles_ping_packet_loss_and_asset_completion_emit_warn_and_fail_annotations(self):
+        baseline_doc = {
+            "schemaVersion": 1,
+            "defaults": {
+                "softThresholdPct": 50.0,
+                "hardThresholdPct": 150.0,
+                "minDeltaMs": 250.0,
+                "minDeltaRelCap": 0.25,
+                "pingRttMinDeltaMs": 25.0,
+                "packetLossWarnDelta": 0.005,
+                "packetLossFailDelta": 0.01,
+                "assetCompletionWarnDelta": 0.02,
+                "assetCompletionFailDelta": 0.10,
+            },
+            "metrics": {
+                "OpenSimLiveTest.streamsAndDecodesRegionContent::get_texture": {
+                    "elapsedMs": 115.0,
+                    "p50Ms": 80.0,
+                    "p95Ms": 115.0,
+                },
+            },
+            "telemetry": {
+                "OpenSimLiveTest.streamsAndDecodesRegionContent": {
+                    "lastPingRttMs": 20.0,
+                    "packetLossRatio": 0.0,
+                    "assetCompletionRatio": 1.0,
+                },
+            },
+        }
+        report_junit.validate_latency_baseline_document(baseline_doc)
+
+        warn_reports = [
+            {
+                "suite": "OpenSimLiveTest",
+                "testName": "streamsAndDecodesRegionContent",
+                "lastPingRttMs": 36.0,
+                "packetLossRatio": 0.006,
+                "operations": [
+                    {"name": "get_texture", "elapsedMs": 120.0, "p50Ms": 140.0, "p95Ms": 200.0},
+                ],
+                "assets": {"requested": 100, "decoded": 95, "failed": 5, "pending": 0, "completionRatio": 0.95},
+            }
+        ]
+        warn_rows = report_junit.compare_latency_against_baseline(warn_reports, baseline_doc)
+        warn_by_key = {row["key"]: row for row in warn_rows}
+        self.assertEqual(warn_by_key["OpenSimLiveTest.streamsAndDecodesRegionContent::get_texture"]["status"], "PASS")
+        self.assertEqual(warn_by_key["OpenSimLiveTest.streamsAndDecodesRegionContent::get_texture::p50Ms"]["status"], "WARN")
+        self.assertEqual(warn_by_key["OpenSimLiveTest.streamsAndDecodesRegionContent::get_texture::p95Ms"]["status"], "WARN")
+        self.assertEqual(warn_by_key["OpenSimLiveTest.streamsAndDecodesRegionContent::lastPingRttMs"]["status"], "WARN")
+        self.assertEqual(warn_by_key["OpenSimLiveTest.streamsAndDecodesRegionContent::packetLossRatio"]["status"], "WARN")
+        self.assertEqual(warn_by_key["OpenSimLiveTest.streamsAndDecodesRegionContent::assets.completionRatio"]["status"], "WARN")
+
+        warn_buf = io.StringIO()
+        report_junit.emit_latency_baseline_annotations(warn_rows, stream=warn_buf)
+        warn_out = warn_buf.getvalue()
+        for suffix in ("get_texture%3A%3Ap50Ms", "get_texture%3A%3Ap95Ms", "lastPingRttMs", "packetLossRatio", "assets.completionRatio"):
+            self.assertIn(f"::warning title=Live Latency Regression%3A OpenSimLiveTest.streamsAndDecodesRegionContent%3A%3A{suffix}::", warn_out)
+
+        fail_reports = [
+            {
+                "suite": "OpenSimLiveTest",
+                "testName": "streamsAndDecodesRegionContent",
+                "lastPingRttMs": 60.0,
+                "packetLossRatio": 0.02,
+                "operations": [
+                    {"name": "get_texture", "elapsedMs": 120.0, "p50Ms": 240.0, "p95Ms": 320.0},
+                ],
+                "assets": {"requested": 100, "decoded": 85, "failed": 15, "pending": 0, "completionRatio": 0.85},
+            }
+        ]
+        fail_rows = report_junit.compare_latency_against_baseline(fail_reports, baseline_doc)
+        fail_by_key = {row["key"]: row for row in fail_rows}
+        self.assertEqual(fail_by_key["OpenSimLiveTest.streamsAndDecodesRegionContent::get_texture::p50Ms"]["status"], "FAIL")
+        self.assertEqual(fail_by_key["OpenSimLiveTest.streamsAndDecodesRegionContent::get_texture::p95Ms"]["status"], "FAIL")
+        self.assertEqual(fail_by_key["OpenSimLiveTest.streamsAndDecodesRegionContent::lastPingRttMs"]["status"], "FAIL")
+        self.assertEqual(fail_by_key["OpenSimLiveTest.streamsAndDecodesRegionContent::packetLossRatio"]["status"], "FAIL")
+        self.assertEqual(fail_by_key["OpenSimLiveTest.streamsAndDecodesRegionContent::assets.completionRatio"]["status"], "FAIL")
+
+        fail_buf = io.StringIO()
+        report_junit.emit_latency_baseline_annotations(fail_rows, stream=fail_buf)
+        fail_out = fail_buf.getvalue()
+        for suffix in ("get_texture%3A%3Ap50Ms", "get_texture%3A%3Ap95Ms", "lastPingRttMs", "packetLossRatio", "assets.completionRatio"):
+            self.assertIn(f"::error title=Live Latency Regression%3A OpenSimLiveTest.streamsAndDecodesRegionContent%3A%3A{suffix}::", fail_out)
+
+        md = report_junit.render_markdown(
+            totals={"files": 1, "tests": 1, "passed": 1, "failures": 0, "errors": 0, "skipped": 0},
+            failures=[],
+            latency_comparison=fail_rows,
+        )
+        self.assertIn("`OpenSimLiveTest.streamsAndDecodesRegionContent::packetLossRatio` | 2.00% | 0.00% | +2.00pp | `FAIL`", md)
+        self.assertIn("`OpenSimLiveTest.streamsAndDecodesRegionContent::assets.completionRatio` | 85.00% | 100.00% | -15.00pp | `FAIL`", md)
+
+    def test_committed_live_latency_baseline_catches_2x_regression_on_fast_ops(self):
+        committed_path = os.path.join(os.path.dirname(__file__), "opensim_live_latency_baseline.json")
+        baseline = report_junit.load_latency_baseline(committed_path)
+        assert baseline is not None
+        self.assertIn("minDeltaRelCap", baseline["defaults"])
+        self.assertIn("telemetry", baseline)
+
+        reports = [
+            {
+                "suite": "OpenSimLiveTest",
+                "testName": "logsInAndStreamsTheRegion",
+                "operations": [
+                    {"name": "login", "elapsedMs": 156.0},
+                    {"name": "chat_echo", "elapsedMs": 8.0},
+                ],
+            },
+            {
+                "suite": "OpenSimLiveSessionTest",
+                "testName": "canLogOutAndInAgain",
+                "operations": [
+                    {"name": "relogin", "elapsedMs": 164.0},
+                ],
+            },
+        ]
+        by_key = {row["key"]: row for row in report_junit.compare_latency_against_baseline(reports, baseline)}
+        self.assertIn(by_key["OpenSimLiveTest.logsInAndStreamsTheRegion::login"]["status"], ("WARN", "FAIL"))
+        self.assertIn(by_key["OpenSimLiveTest.logsInAndStreamsTheRegion::chat_echo"]["status"], ("WARN", "FAIL"))
+        self.assertIn(by_key["OpenSimLiveSessionTest.canLogOutAndInAgain::relogin"]["status"], ("WARN", "FAIL"))
+
 
 if __name__ == "__main__":
     unittest.main()

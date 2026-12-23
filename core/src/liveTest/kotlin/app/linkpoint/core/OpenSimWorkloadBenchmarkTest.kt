@@ -96,6 +96,7 @@ class OpenSimWorkloadBenchmarkTest {
         val materialsDecoded: Int,
         val materialsFailed: Int,
         val material404Count: Int,
+        val materialDecodeTotalMs: Long = 0L,
         val teleportCyclesCompleted: Int,
         val teleportCount: Int,
         val teleportTotalDurationMs: Long,
@@ -316,6 +317,7 @@ class OpenSimWorkloadBenchmarkTest {
                 eventually(what = "capabilities") { s.capabilities.value.takeIf { "GetTexture" in it } }
             }
 
+            val streamSettleStartMs = System.currentTimeMillis()
             if (profile == "crowded-avatars") {
                 // Wait until the primary observer sees all connected avatars in the scene.
                 val _ =
@@ -325,7 +327,8 @@ class OpenSimWorkloadBenchmarkTest {
                     }
             }
 
-            val streamSettleMs = settleScene(s)
+            val avatarWaitMs = (System.currentTimeMillis() - streamSettleStartMs).coerceAtLeast(0L)
+            val streamSettleMs = avatarWaitMs + settleScene(s)
             recorder.recordOperation(
                 "object_streaming",
                 streamSettleMs,
@@ -688,6 +691,7 @@ class OpenSimWorkloadBenchmarkTest {
                     materialsDecoded = matDecoded,
                     materialsFailed = matFailed,
                     material404Count = mat404,
+                    materialDecodeTotalMs = matDecodeMs,
                     teleportCyclesCompleted = teleportCyclesCompleted,
                     teleportCount = teleportCount,
                     teleportTotalDurationMs = teleportTotalDurationMs,

@@ -46,6 +46,16 @@
       "median": 2806.0,
       "p95": 2979.6
     },
+    "crowded-avatars::materialDecodeTotalMs": {
+      "suite": "crowded-avatars",
+      "metric": "materialDecodeTotalMs",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 5,
+      "median": 0.0,
+      "p95": 0.0,
+      "minDeltaAbs": 250.0
+    },
     "crowded-avatars::meshDecodeTotalMs": {
       "suite": "crowded-avatars",
       "metric": "meshDecodeTotalMs",
@@ -79,9 +89,8 @@
       "unit": "ms",
       "direction": "lower_is_better",
       "sampleCount": 5,
-      "median": 0.0,
-      "p95": 0.0,
-      "minDeltaAbs": 250.0
+      "median": 1200.0,
+      "p95": 1500.0
     },
     "crowded-avatars::teleportAvgDurationMs": {
       "suite": "crowded-avatars",
@@ -129,6 +138,15 @@
       "sampleCount": 5,
       "median": 1488.0,
       "p95": 1580.8
+    },
+    "dense-pbr::materialDecodeTotalMs": {
+      "suite": "dense-pbr",
+      "metric": "materialDecodeTotalMs",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 5,
+      "median": 120.0,
+      "p95": 160.0
     },
     "dense-pbr::meshDecodeTotalMs": {
       "suite": "dense-pbr",
@@ -213,6 +231,16 @@
       "median": 1476.0,
       "p95": 1577.6
     },
+    "sparse-baseline::materialDecodeTotalMs": {
+      "suite": "sparse-baseline",
+      "metric": "materialDecodeTotalMs",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 5,
+      "median": 0.0,
+      "p95": 0.0,
+      "minDeltaAbs": 250.0
+    },
     "sparse-baseline::meshDecodeTotalMs": {
       "suite": "sparse-baseline",
       "metric": "meshDecodeTotalMs",
@@ -296,6 +324,16 @@
       "sampleCount": 5,
       "median": 1535.0,
       "p95": 1557.8
+    },
+    "teleport-churn::materialDecodeTotalMs": {
+      "suite": "teleport-churn",
+      "metric": "materialDecodeTotalMs",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 5,
+      "median": 0.0,
+      "p95": 0.0,
+      "minDeltaAbs": 250.0
     },
     "teleport-churn::meshDecodeTotalMs": {
       "suite": "teleport-churn",

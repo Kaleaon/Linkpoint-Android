@@ -21,8 +21,9 @@ name: OpenSim Live Tests
 #   `tools/ci/detect_ci_changes.py`, Gradle build configs, or this workflow file).
 # - Qualifying non-draft pull requests (when `run_opensim` is `true` or the
 #   `run-opensim-benchmarks` label is applied) and `merge_group` runs execute
-#   the lightweight `sparse-baseline` and `teleport-churn` OAR workload profiles
-#   via `opensim-workload-benchmarks`.
+#   all four deterministic OAR workload profiles (`sparse-baseline`, `dense-pbr`,
+#   `crowded-avatars`, `teleport-churn`) with multi-sample aggregation via
+#   `opensim-workload-benchmarks`.
 # - Multi-sample OpenSim workload baseline refreshes are owned solely by
 #   `.github/workflows/benchmark-baseline-refresh.yml`.
 # - Nightly schedules and manual dispatches run all four deterministic self-contained
@@ -322,17 +323,7 @@ jobs:
           INPUT_PROFILE: ${{ inputs.workload_profile }}
           MATRIX_PROFILE: ${{ matrix.profile }}
         run: |
-          if [ "$EVENT_NAME" = "pull_request" ] || [ "$EVENT_NAME" = "merge_group" ]; then
-            case "$MATRIX_PROFILE" in
-              sparse-baseline|teleport-churn)
-                echo "run_profile=true" >> "$GITHUB_OUTPUT"
-                ;;
-              *)
-                echo "Skipping profile ${MATRIX_PROFILE} on ${EVENT_NAME} (PR/merge_group gate runs sparse-baseline and teleport-churn only)."
-                echo "run_profile=false" >> "$GITHUB_OUTPUT"
-                ;;
-            esac
-          elif [ "$EVENT_NAME" = "schedule" ] || [ -z "$INPUT_PROFILE" ] || [ "$INPUT_PROFILE" = "all" ] || [ "$INPUT_PROFILE" = "$MATRIX_PROFILE" ]; then
+          if [ "$EVENT_NAME" = "pull_request" ] || [ "$EVENT_NAME" = "merge_group" ] || [ "$EVENT_NAME" = "schedule" ] || [ -z "$INPUT_PROFILE" ] || [ "$INPUT_PROFILE" = "all" ] || [ "$INPUT_PROFILE" = "$MATRIX_PROFILE" ]; then
             echo "run_profile=true" >> "$GITHUB_OUTPUT"
           else
             echo "Skipping profile ${MATRIX_PROFILE} (requested ${INPUT_PROFILE})."
@@ -386,8 +377,10 @@ jobs:
           if [ "$OPENSIM_BUDGET_MODE" = "strict" ]; then
             BUDGET_FLAGS+=(--strict-budgets)
           fi
+          rm -rf build/opensim-workload-reports
           python3 tools/opensim/live.py \
             --profile "${{ matrix.profile }}" \
+            --samples 5 \
             --report-dir build/opensim-workload-reports \
             "${BUDGET_FLAGS[@]}"
 
@@ -405,10 +398,9 @@ jobs:
           set -euo pipefail
           python3 tools/ci/report_benchmarks.py \
             --title "OpenSim Workload Benchmark (${{ matrix.profile }})" \
-            --results-dir "build/opensim-workload-reports/${{ matrix.profile }}.json" \
+            --results-dir build/opensim-workload-reports \
             --baseline tools/ci/opensim_workload_baseline.json \
             --suite "${{ matrix.profile }}" \
-            --min-samples 1 \
             --fail-on-new
 
       - name: Upload workload benchmark JSON report

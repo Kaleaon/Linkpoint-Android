@@ -751,6 +751,56 @@ class WorkloadProfileHarnessTest(unittest.TestCase):
         )
         self.assertIn("capabilities=15, get_texture=120 (p50=40, p95=95), ais3_cof=UNSUPPORTED", md)
 
+    def test_run_workload_profile_multi_sample_reuses_single_opensim_boot(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            report_dir = os.path.join(tmp, "reports")
+            args = live.build_arg_parser().parse_args([
+                "--profile", "dense-pbr",
+                "--samples", "3",
+                "--report-dir", report_dir,
+            ])
+            self.assertEqual(args.samples, 3)
+
+            gradle_calls = []
+
+            def fake_gradle(*gargs, env=None):
+                gradle_calls.append((gargs, env))
+                if env and "OPENSIM_WORKLOAD_REPORT" in env:
+                    idx = len([c for c in gradle_calls if c[1] and "OPENSIM_WORKLOAD_REPORT" in c[1]])
+                    with open(env["OPENSIM_WORKLOAD_REPORT"], "w", encoding="utf-8") as fh:
+                        fh.write(f'{{"profile":"dense-pbr","materialDecodeTotalMs":{100 + idx * 10}}}\n')
+                return 0
+
+            fake_sim = mock.MagicMock()
+            fake_sim.logfile = os.path.join(tmp, "opensim.log")
+            with mock.patch.object(live, "WORK", os.path.join(tmp, "work")), \
+                 mock.patch.object(live, "gradle", side_effect=fake_gradle), \
+                 mock.patch.object(live, "OpenSim", return_value=fake_sim) as mock_sim_cls:
+                rc, report_path, report_data = live.run_workload_profile("dense-pbr", args)
+
+            self.assertEqual(rc, 0)
+            mock_sim_cls.assert_called_once()
+            fake_sim.boot.assert_called_once()
+            fake_sim.load_oar.assert_called_once()
+            fake_sim.stop.assert_called_once()
+
+            live_test_calls = [c for c in gradle_calls if c[1] and "OPENSIM_WORKLOAD_REPORT" in c[1]]
+            self.assertEqual(len(live_test_calls), 3)
+            expected_paths = [
+                os.path.abspath(os.path.join(report_dir, f"dense-pbr-sample-{idx}.json"))
+                for idx in range(1, 4)
+            ]
+            self.assertEqual([c[1]["OPENSIM_WORKLOAD_REPORT"] for c in live_test_calls], expected_paths)
+            for path in expected_paths:
+                self.assertTrue(os.path.isfile(path))
+            self.assertEqual(report_path, expected_paths[-1])
+            self.assertEqual(report_data["materialDecodeTotalMs"], 130)
+
+        invalid_args = live.build_arg_parser().parse_args(["--profile", "dense-pbr", "--samples", "0"])
+        with self.assertRaises(SystemExit) as ctx:
+            live.run_workload_profile("dense-pbr", invalid_args)
+        self.assertIn("--samples must be a positive integer", str(ctx.exception))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -256,6 +256,42 @@ LATENCY_BASELINE_SCHEMA_VERSION = 1
 DEFAULT_LATENCY_SOFT_THRESHOLD_PCT = 50.0
 DEFAULT_LATENCY_HARD_THRESHOLD_PCT = 150.0
 DEFAULT_LATENCY_MIN_DELTA_MS = 250.0
+DEFAULT_LATENCY_MIN_DELTA_REL_CAP = 0.15
+MAX_UNCAPPED_NOISE_FLOOR_REL_CAP = 3.0
+DEFAULT_PING_RTT_MIN_DELTA_MS = 25.0
+DEFAULT_PACKET_LOSS_WARN_DELTA = 0.005
+DEFAULT_PACKET_LOSS_FAIL_DELTA = 0.01
+DEFAULT_ASSET_COMPLETION_WARN_DELTA = 0.02
+DEFAULT_ASSET_COMPLETION_FAIL_DELTA = 0.10
+
+
+def resolve_latency_noise_floor(
+    base_value,
+    min_delta_ms,
+    *,
+    min_delta_rel_cap=DEFAULT_LATENCY_MIN_DELTA_REL_CAP,
+    allow_uncapped=False,
+):
+    """Resolve the effective absolute noise floor (ms) for a latency metric.
+
+    Matches `resolve_noise_floor` in `tools/ci/report_benchmarks.py`: for
+    non-zero `base_value` when `min_delta_rel_cap > 0` and `allow_uncapped` is
+    `False`, the floor is capped by `abs(base_value) * min_delta_rel_cap` so
+    large `minDeltaMs` overrides cannot blind regression gates. Zero-baseline
+    metrics, baselines with `minDeltaRelCap == 0`, and explicit
+    `allowUncappedNoiseFloor` entries retain their uncapped floor (with
+    non-zero `allowUncappedNoiseFloor` entries still bounded by
+    `MAX_UNCAPPED_NOISE_FLOOR_REL_CAP`).
+    """
+    base_floor = max(0.0, float(min_delta_ms))
+    base_num = float(base_value)
+    rel_cap = float(min_delta_rel_cap)
+    if base_num != 0.0:
+        if not allow_uncapped and rel_cap > 0.0:
+            return min(base_floor, abs(base_num) * rel_cap)
+        if allow_uncapped and MAX_UNCAPPED_NOISE_FLOOR_REL_CAP > 0.0:
+            return min(base_floor, abs(base_num) * MAX_UNCAPPED_NOISE_FLOOR_REL_CAP)
+    return base_floor
 
 
 def _require_finite_number(value, label, *, non_negative=False):
@@ -310,15 +346,129 @@ def validate_latency_baseline_document(data, source="<latency-baseline>"):
         f"Latency baseline file {source!r} defaults.hardThresholdPct",
         non_negative=True,
     )
-    _require_finite_number(
+    default_min_delta = _require_finite_number(
         defaults.get("minDeltaMs"),
         f"Latency baseline file {source!r} defaults.minDeltaMs",
         non_negative=True,
     )
+    default_min_delta_rel_cap = DEFAULT_LATENCY_MIN_DELTA_REL_CAP
+    if "minDeltaRelCap" in defaults:
+        default_min_delta_rel_cap = _require_finite_number(
+            defaults["minDeltaRelCap"],
+            f"Latency baseline file {source!r} defaults.minDeltaRelCap",
+            non_negative=True,
+        )
     if default_soft > default_hard:
         raise ValueError(
             f"Latency baseline file {source!r} defaults.softThresholdPct ({default_soft}) "
             f"must be <= defaults.hardThresholdPct ({default_hard})"
+        )
+
+    default_p50_soft = default_soft
+    if "p50SoftThresholdPct" in defaults:
+        default_p50_soft = _require_finite_number(
+            defaults["p50SoftThresholdPct"],
+            f"Latency baseline file {source!r} defaults.p50SoftThresholdPct",
+            non_negative=True,
+        )
+    default_p50_hard = default_hard
+    if "p50HardThresholdPct" in defaults:
+        default_p50_hard = _require_finite_number(
+            defaults["p50HardThresholdPct"],
+            f"Latency baseline file {source!r} defaults.p50HardThresholdPct",
+            non_negative=True,
+        )
+    if default_p50_soft > default_p50_hard:
+        raise ValueError(
+            f"Latency baseline file {source!r} defaults.p50SoftThresholdPct ({default_p50_soft}) "
+            f"must be <= defaults.p50HardThresholdPct ({default_p50_hard})"
+        )
+
+    default_p95_soft = default_soft
+    if "p95SoftThresholdPct" in defaults:
+        default_p95_soft = _require_finite_number(
+            defaults["p95SoftThresholdPct"],
+            f"Latency baseline file {source!r} defaults.p95SoftThresholdPct",
+            non_negative=True,
+        )
+    default_p95_hard = default_hard
+    if "p95HardThresholdPct" in defaults:
+        default_p95_hard = _require_finite_number(
+            defaults["p95HardThresholdPct"],
+            f"Latency baseline file {source!r} defaults.p95HardThresholdPct",
+            non_negative=True,
+        )
+    if default_p95_soft > default_p95_hard:
+        raise ValueError(
+            f"Latency baseline file {source!r} defaults.p95SoftThresholdPct ({default_p95_soft}) "
+            f"must be <= defaults.p95HardThresholdPct ({default_p95_hard})"
+        )
+
+    default_ping_soft = default_soft
+    if "pingRttSoftThresholdPct" in defaults:
+        default_ping_soft = _require_finite_number(
+            defaults["pingRttSoftThresholdPct"],
+            f"Latency baseline file {source!r} defaults.pingRttSoftThresholdPct",
+            non_negative=True,
+        )
+    default_ping_hard = default_hard
+    if "pingRttHardThresholdPct" in defaults:
+        default_ping_hard = _require_finite_number(
+            defaults["pingRttHardThresholdPct"],
+            f"Latency baseline file {source!r} defaults.pingRttHardThresholdPct",
+            non_negative=True,
+        )
+    if default_ping_soft > default_ping_hard:
+        raise ValueError(
+            f"Latency baseline file {source!r} defaults.pingRttSoftThresholdPct ({default_ping_soft}) "
+            f"must be <= defaults.pingRttHardThresholdPct ({default_ping_hard})"
+        )
+    default_ping_min_delta = DEFAULT_PING_RTT_MIN_DELTA_MS
+    if "pingRttMinDeltaMs" in defaults:
+        default_ping_min_delta = _require_finite_number(
+            defaults["pingRttMinDeltaMs"],
+            f"Latency baseline file {source!r} defaults.pingRttMinDeltaMs",
+            non_negative=True,
+        )
+
+    default_loss_warn = DEFAULT_PACKET_LOSS_WARN_DELTA
+    if "packetLossWarnDelta" in defaults:
+        default_loss_warn = _require_finite_number(
+            defaults["packetLossWarnDelta"],
+            f"Latency baseline file {source!r} defaults.packetLossWarnDelta",
+            non_negative=True,
+        )
+    default_loss_fail = DEFAULT_PACKET_LOSS_FAIL_DELTA
+    if "packetLossFailDelta" in defaults:
+        default_loss_fail = _require_finite_number(
+            defaults["packetLossFailDelta"],
+            f"Latency baseline file {source!r} defaults.packetLossFailDelta",
+            non_negative=True,
+        )
+    if default_loss_warn > default_loss_fail:
+        raise ValueError(
+            f"Latency baseline file {source!r} defaults.packetLossWarnDelta ({default_loss_warn}) "
+            f"must be <= defaults.packetLossFailDelta ({default_loss_fail})"
+        )
+
+    default_asset_warn = DEFAULT_ASSET_COMPLETION_WARN_DELTA
+    if "assetCompletionWarnDelta" in defaults:
+        default_asset_warn = _require_finite_number(
+            defaults["assetCompletionWarnDelta"],
+            f"Latency baseline file {source!r} defaults.assetCompletionWarnDelta",
+            non_negative=True,
+        )
+    default_asset_fail = DEFAULT_ASSET_COMPLETION_FAIL_DELTA
+    if "assetCompletionFailDelta" in defaults:
+        default_asset_fail = _require_finite_number(
+            defaults["assetCompletionFailDelta"],
+            f"Latency baseline file {source!r} defaults.assetCompletionFailDelta",
+            non_negative=True,
+        )
+    if default_asset_warn > default_asset_fail:
+        raise ValueError(
+            f"Latency baseline file {source!r} defaults.assetCompletionWarnDelta ({default_asset_warn}) "
+            f"must be <= defaults.assetCompletionFailDelta ({default_asset_fail})"
         )
 
     metrics = data.get("metrics")
@@ -337,7 +487,7 @@ def validate_latency_baseline_document(data, source="<latency-baseline>"):
                 f"Latency baseline entry {key!r} in {source!r} must be a JSON object"
             )
 
-        _require_finite_number(
+        entry_elapsed = _require_finite_number(
             entry.get("elapsedMs"),
             f"Latency baseline entry {key!r} elapsedMs",
             non_negative=True,
@@ -357,17 +507,182 @@ def validate_latency_baseline_document(data, source="<latency-baseline>"):
                 f"Latency baseline entry {key!r} hardThresholdPct",
                 non_negative=True,
             )
+        entry_min_delta = default_min_delta
         if "minDeltaMs" in entry:
-            _require_finite_number(
+            entry_min_delta = _require_finite_number(
                 entry["minDeltaMs"],
                 f"Latency baseline entry {key!r} minDeltaMs",
                 non_negative=True,
             )
+        entry_rel_cap = default_min_delta_rel_cap
+        if "minDeltaRelCap" in entry:
+            entry_rel_cap = _require_finite_number(
+                entry["minDeltaRelCap"],
+                f"Latency baseline entry {key!r} minDeltaRelCap",
+                non_negative=True,
+            )
+        allow_uncapped = False
+        if "allowUncappedNoiseFloor" in entry:
+            raw_allow = entry["allowUncappedNoiseFloor"]
+            if not isinstance(raw_allow, bool):
+                raise ValueError(
+                    f"Latency baseline entry {key!r} allowUncappedNoiseFloor must be a boolean "
+                    f"(got {raw_allow!r})"
+                )
+            allow_uncapped = raw_allow
         if entry_soft > entry_hard:
             raise ValueError(
                 f"Latency baseline entry {key!r} softThresholdPct ({entry_soft}) "
                 f"must be <= hardThresholdPct ({entry_hard})"
             )
+
+        if entry_elapsed > 0.0 and not allow_uncapped:
+            soft_abs = entry_elapsed * (entry_soft / 100.0)
+            eff_floor = resolve_latency_noise_floor(
+                entry_elapsed,
+                entry_min_delta,
+                min_delta_rel_cap=entry_rel_cap,
+                allow_uncapped=False,
+            )
+            if eff_floor > 0.0 and eff_floor >= soft_abs:
+                raise ValueError(
+                    f"Latency baseline entry {key!r} has blinding effective noise floor ({eff_floor:.6g}ms) "
+                    f">= soft threshold delta ({soft_abs:.6g}ms, {entry_soft:.1f}% of {entry_elapsed}ms); "
+                    f"lower minDeltaRelCap/minDeltaMs or set 'allowUncappedNoiseFloor': true."
+                )
+
+        for pct_field, soft_field, hard_field, def_s, def_h in (
+            ("p50Ms", "p50SoftThresholdPct", "p50HardThresholdPct", default_p50_soft, default_p50_hard),
+            ("p95Ms", "p95SoftThresholdPct", "p95HardThresholdPct", default_p95_soft, default_p95_hard),
+        ):
+            pct_soft = def_s
+            if soft_field in entry:
+                pct_soft = _require_finite_number(
+                    entry[soft_field],
+                    f"Latency baseline entry {key!r} {soft_field}",
+                    non_negative=True,
+                )
+            pct_hard = def_h
+            if hard_field in entry:
+                pct_hard = _require_finite_number(
+                    entry[hard_field],
+                    f"Latency baseline entry {key!r} {hard_field}",
+                    non_negative=True,
+                )
+            if pct_soft > pct_hard:
+                raise ValueError(
+                    f"Latency baseline entry {key!r} {soft_field} ({pct_soft}) "
+                    f"must be <= {hard_field} ({pct_hard})"
+                )
+            if pct_field in entry:
+                _require_finite_number(
+                    entry[pct_field],
+                    f"Latency baseline entry {key!r} {pct_field}",
+                    non_negative=True,
+                )
+
+    if "telemetry" in data:
+        telemetry = data.get("telemetry")
+        if not isinstance(telemetry, dict):
+            raise ValueError(f"Latency baseline file {source!r} 'telemetry' must be a JSON object")
+        for label, t_entry in telemetry.items():
+            if not isinstance(label, str) or not label.strip():
+                raise ValueError(
+                    f"Latency baseline file {source!r} contains an invalid telemetry key {label!r}"
+                )
+            if not isinstance(t_entry, dict):
+                raise ValueError(
+                    f"Latency baseline telemetry entry {label!r} in {source!r} must be a JSON object"
+                )
+            if "lastPingRttMs" in t_entry:
+                _require_finite_number(
+                    t_entry["lastPingRttMs"],
+                    f"Latency baseline telemetry {label!r} lastPingRttMs",
+                    non_negative=True,
+                )
+            if "pingRttMinDeltaMs" in t_entry:
+                _require_finite_number(
+                    t_entry["pingRttMinDeltaMs"],
+                    f"Latency baseline telemetry {label!r} pingRttMinDeltaMs",
+                    non_negative=True,
+                )
+            t_ping_soft = default_ping_soft
+            if "pingRttSoftThresholdPct" in t_entry:
+                t_ping_soft = _require_finite_number(
+                    t_entry["pingRttSoftThresholdPct"],
+                    f"Latency baseline telemetry {label!r} pingRttSoftThresholdPct",
+                    non_negative=True,
+                )
+            t_ping_hard = default_ping_hard
+            if "pingRttHardThresholdPct" in t_entry:
+                t_ping_hard = _require_finite_number(
+                    t_entry["pingRttHardThresholdPct"],
+                    f"Latency baseline telemetry {label!r} pingRttHardThresholdPct",
+                    non_negative=True,
+                )
+            if t_ping_soft > t_ping_hard:
+                raise ValueError(
+                    f"Latency baseline telemetry {label!r} pingRttSoftThresholdPct ({t_ping_soft}) "
+                    f"must be <= pingRttHardThresholdPct ({t_ping_hard})"
+                )
+            if "packetLossRatio" in t_entry:
+                ratio = _require_finite_number(
+                    t_entry["packetLossRatio"],
+                    f"Latency baseline telemetry {label!r} packetLossRatio",
+                    non_negative=True,
+                )
+                if ratio > 1.0:
+                    raise ValueError(
+                        f"Latency baseline telemetry {label!r} packetLossRatio must be <= 1.0 (got {ratio})"
+                    )
+            t_loss_warn = default_loss_warn
+            if "packetLossWarnDelta" in t_entry:
+                t_loss_warn = _require_finite_number(
+                    t_entry["packetLossWarnDelta"],
+                    f"Latency baseline telemetry {label!r} packetLossWarnDelta",
+                    non_negative=True,
+                )
+            t_loss_fail = default_loss_fail
+            if "packetLossFailDelta" in t_entry:
+                t_loss_fail = _require_finite_number(
+                    t_entry["packetLossFailDelta"],
+                    f"Latency baseline telemetry {label!r} packetLossFailDelta",
+                    non_negative=True,
+                )
+            if t_loss_warn > t_loss_fail:
+                raise ValueError(
+                    f"Latency baseline telemetry {label!r} packetLossWarnDelta ({t_loss_warn}) "
+                    f"must be <= packetLossFailDelta ({t_loss_fail})"
+                )
+            if "assetCompletionRatio" in t_entry:
+                ratio = _require_finite_number(
+                    t_entry["assetCompletionRatio"],
+                    f"Latency baseline telemetry {label!r} assetCompletionRatio",
+                    non_negative=True,
+                )
+                if ratio > 1.0:
+                    raise ValueError(
+                        f"Latency baseline telemetry {label!r} assetCompletionRatio must be <= 1.0 (got {ratio})"
+                    )
+            t_asset_warn = default_asset_warn
+            if "assetCompletionWarnDelta" in t_entry:
+                t_asset_warn = _require_finite_number(
+                    t_entry["assetCompletionWarnDelta"],
+                    f"Latency baseline telemetry {label!r} assetCompletionWarnDelta",
+                    non_negative=True,
+                )
+            t_asset_fail = default_asset_fail
+            if "assetCompletionFailDelta" in t_entry:
+                t_asset_fail = _require_finite_number(
+                    t_entry["assetCompletionFailDelta"],
+                    f"Latency baseline telemetry {label!r} assetCompletionFailDelta",
+                    non_negative=True,
+                )
+            if t_asset_warn > t_asset_fail:
+                raise ValueError(
+                    f"Latency baseline telemetry {label!r} assetCompletionWarnDelta ({t_asset_warn}) "
+                    f"must be <= assetCompletionFailDelta ({t_asset_fail})"
+                )
 
     return data
 
@@ -381,15 +696,79 @@ def load_latency_baseline(baseline_path):
     return validate_latency_baseline_document(data, source=baseline_path)
 
 
+def _compare_ms_metric(
+    key,
+    label,
+    operation,
+    current_ms,
+    base_ms,
+    *,
+    soft_pct,
+    hard_pct,
+    min_delta_ms,
+    min_delta_rel_cap,
+    allow_uncapped,
+):
+    effective_min_delta = resolve_latency_noise_floor(
+        base_ms,
+        min_delta_ms,
+        min_delta_rel_cap=min_delta_rel_cap,
+        allow_uncapped=allow_uncapped,
+    )
+    delta_ms = float(current_ms) - float(base_ms)
+    if base_ms > 0:
+        delta_pct = (delta_ms / float(base_ms)) * 100.0
+    else:
+        delta_pct = 0.0 if delta_ms <= 0 else float("inf")
+
+    status = "PASS"
+    if delta_ms >= effective_min_delta and delta_pct >= hard_pct:
+        status = "FAIL"
+    elif delta_ms >= effective_min_delta and delta_pct >= soft_pct:
+        status = "WARN"
+
+    return {
+        "key": key,
+        "label": label,
+        "operation": operation,
+        "unit": "ms",
+        "currentMs": float(current_ms),
+        "baselineMs": float(base_ms),
+        "deltaMs": delta_ms,
+        "deltaPct": delta_pct,
+        "softThresholdPct": soft_pct,
+        "hardThresholdPct": hard_pct,
+        "minDeltaMs": effective_min_delta,
+        "rawMinDeltaMs": float(min_delta_ms),
+        "minDeltaRelCap": float(min_delta_rel_cap),
+        "allowUncappedNoiseFloor": bool(allow_uncapped),
+        "status": status,
+    }
+
+
 def compare_latency_against_baseline(latency_reports, baseline_doc):
-    """Compare live-latency operation timings against a committed latency baseline JSON."""
+    """Compare live-latency operation timings, percentiles, and telemetry against a committed baseline JSON."""
     if not isinstance(baseline_doc, dict):
         return []
     defaults = baseline_doc.get("defaults") if isinstance(baseline_doc.get("defaults"), dict) else {}
     default_soft = float(defaults.get("softThresholdPct", DEFAULT_LATENCY_SOFT_THRESHOLD_PCT))
     default_hard = float(defaults.get("hardThresholdPct", DEFAULT_LATENCY_HARD_THRESHOLD_PCT))
     default_min_delta = float(defaults.get("minDeltaMs", DEFAULT_LATENCY_MIN_DELTA_MS))
+    default_rel_cap = float(defaults.get("minDeltaRelCap", DEFAULT_LATENCY_MIN_DELTA_REL_CAP))
+    default_p50_soft = float(defaults.get("p50SoftThresholdPct", default_soft))
+    default_p50_hard = float(defaults.get("p50HardThresholdPct", default_hard))
+    default_p95_soft = float(defaults.get("p95SoftThresholdPct", default_soft))
+    default_p95_hard = float(defaults.get("p95HardThresholdPct", default_hard))
+    default_ping_soft = float(defaults.get("pingRttSoftThresholdPct", default_soft))
+    default_ping_hard = float(defaults.get("pingRttHardThresholdPct", default_hard))
+    default_ping_min_delta = float(defaults.get("pingRttMinDeltaMs", DEFAULT_PING_RTT_MIN_DELTA_MS))
+    default_loss_warn = float(defaults.get("packetLossWarnDelta", DEFAULT_PACKET_LOSS_WARN_DELTA))
+    default_loss_fail = float(defaults.get("packetLossFailDelta", DEFAULT_PACKET_LOSS_FAIL_DELTA))
+    default_asset_warn = float(defaults.get("assetCompletionWarnDelta", DEFAULT_ASSET_COMPLETION_WARN_DELTA))
+    default_asset_fail = float(defaults.get("assetCompletionFailDelta", DEFAULT_ASSET_COMPLETION_FAIL_DELTA))
+
     metrics_map = baseline_doc.get("metrics") if isinstance(baseline_doc.get("metrics"), dict) else {}
+    telemetry_map = baseline_doc.get("telemetry") if isinstance(baseline_doc.get("telemetry"), dict) else {}
 
     rows = []
     seen_keys = set()
@@ -417,6 +796,7 @@ def compare_latency_against_baseline(latency_reports, baseline_doc):
                     "key": key,
                     "label": label,
                     "operation": op_name,
+                    "unit": "ms",
                     "currentMs": float(elapsed),
                     "baselineMs": None,
                     "deltaMs": None,
@@ -430,32 +810,149 @@ def compare_latency_against_baseline(latency_reports, baseline_doc):
             soft_pct = float(base_entry.get("softThresholdPct", default_soft))
             hard_pct = float(base_entry.get("hardThresholdPct", default_hard))
             min_delta = float(base_entry.get("minDeltaMs", default_min_delta))
+            rel_cap = float(base_entry.get("minDeltaRelCap", default_rel_cap))
+            allow_uncapped = bool(base_entry.get("allowUncappedNoiseFloor", False))
 
-            delta_ms = float(elapsed) - float(base_ms)
-            if base_ms > 0:
-                delta_pct = (delta_ms / float(base_ms)) * 100.0
-            else:
-                delta_pct = 0.0 if delta_ms <= 0 else float("inf")
+            rows.append(
+                _compare_ms_metric(
+                    key,
+                    label,
+                    op_name,
+                    elapsed,
+                    base_ms,
+                    soft_pct=soft_pct,
+                    hard_pct=hard_pct,
+                    min_delta_ms=min_delta,
+                    min_delta_rel_cap=rel_cap,
+                    allow_uncapped=allow_uncapped,
+                )
+            )
 
-            status = "PASS"
-            if delta_ms >= min_delta and delta_pct >= hard_pct:
-                status = "FAIL"
-            elif delta_ms >= min_delta and delta_pct >= soft_pct:
-                status = "WARN"
+            for pct_field, soft_field, hard_field, def_s, def_h in (
+                ("p50Ms", "p50SoftThresholdPct", "p50HardThresholdPct", default_p50_soft, default_p50_hard),
+                ("p95Ms", "p95SoftThresholdPct", "p95HardThresholdPct", default_p95_soft, default_p95_hard),
+            ):
+                base_pct_val = base_entry.get(pct_field)
+                cur_pct_val = op.get(pct_field)
+                if (
+                    isinstance(base_pct_val, (int, float))
+                    and not isinstance(base_pct_val, bool)
+                    and isinstance(cur_pct_val, (int, float))
+                    and not isinstance(cur_pct_val, bool)
+                ):
+                    rows.append(
+                        _compare_ms_metric(
+                            f"{key}::{pct_field}",
+                            label,
+                            f"{op_name}.{pct_field}",
+                            cur_pct_val,
+                            base_pct_val,
+                            soft_pct=float(base_entry.get(soft_field, def_s)),
+                            hard_pct=float(base_entry.get(hard_field, def_h)),
+                            min_delta_ms=min_delta,
+                            min_delta_rel_cap=rel_cap,
+                            allow_uncapped=allow_uncapped,
+                        )
+                    )
 
-            rows.append({
-                "key": key,
-                "label": label,
-                "operation": op_name,
-                "currentMs": float(elapsed),
-                "baselineMs": float(base_ms),
-                "deltaMs": delta_ms,
-                "deltaPct": delta_pct,
-                "softThresholdPct": soft_pct,
-                "hardThresholdPct": hard_pct,
-                "minDeltaMs": min_delta,
-                "status": status,
-            })
+        t_base = telemetry_map.get(label)
+        if isinstance(t_base, dict):
+            ping_base = t_base.get("lastPingRttMs")
+            ping_cur = report.get("lastPingRttMs")
+            if (
+                isinstance(ping_base, (int, float))
+                and not isinstance(ping_base, bool)
+                and isinstance(ping_cur, (int, float))
+                and not isinstance(ping_cur, bool)
+                and float(ping_cur) >= 0.0
+            ):
+                rows.append(
+                    _compare_ms_metric(
+                        f"{label}::lastPingRttMs",
+                        label,
+                        "lastPingRttMs",
+                        ping_cur,
+                        ping_base,
+                        soft_pct=float(t_base.get("pingRttSoftThresholdPct", default_ping_soft)),
+                        hard_pct=float(t_base.get("pingRttHardThresholdPct", default_ping_hard)),
+                        min_delta_ms=float(t_base.get("pingRttMinDeltaMs", default_ping_min_delta)),
+                        min_delta_rel_cap=float(t_base.get("minDeltaRelCap", default_rel_cap)),
+                        allow_uncapped=bool(t_base.get("allowUncappedNoiseFloor", False)),
+                    )
+                )
+
+            loss_base = t_base.get("packetLossRatio")
+            loss_cur = report.get("packetLossRatio")
+            if (
+                isinstance(loss_base, (int, float))
+                and not isinstance(loss_base, bool)
+                and isinstance(loss_cur, (int, float))
+                and not isinstance(loss_cur, bool)
+                and float(loss_cur) >= 0.0
+            ):
+                loss_warn = float(t_base.get("packetLossWarnDelta", default_loss_warn))
+                loss_fail = float(t_base.get("packetLossFailDelta", default_loss_fail))
+                delta_ratio = float(loss_cur) - float(loss_base)
+                status = "PASS"
+                if delta_ratio >= loss_fail:
+                    status = "FAIL"
+                elif delta_ratio >= loss_warn:
+                    status = "WARN"
+                rows.append({
+                    "key": f"{label}::packetLossRatio",
+                    "label": label,
+                    "operation": "packetLossRatio",
+                    "unit": "ratio",
+                    "direction": "lower_is_better",
+                    "currentValue": float(loss_cur),
+                    "baselineValue": float(loss_base),
+                    "deltaValue": delta_ratio,
+                    "warnDelta": loss_warn,
+                    "failDelta": loss_fail,
+                    "currentMs": None,
+                    "baselineMs": None,
+                    "deltaMs": None,
+                    "deltaPct": None,
+                    "status": status,
+                })
+
+            asset_base = t_base.get("assetCompletionRatio")
+            assets_obj = report.get("assets")
+            asset_cur = assets_obj.get("completionRatio") if isinstance(assets_obj, dict) else None
+            requested = assets_obj.get("requested") if isinstance(assets_obj, dict) else None
+            if (
+                isinstance(asset_base, (int, float))
+                and not isinstance(asset_base, bool)
+                and isinstance(asset_cur, (int, float))
+                and not isinstance(asset_cur, bool)
+                and (requested is None or (isinstance(requested, (int, float)) and requested > 0))
+            ):
+                asset_warn = float(t_base.get("assetCompletionWarnDelta", default_asset_warn))
+                asset_fail = float(t_base.get("assetCompletionFailDelta", default_asset_fail))
+                delta_ratio = float(asset_cur) - float(asset_base)
+                drop = float(asset_base) - float(asset_cur)
+                status = "PASS"
+                if drop >= asset_fail:
+                    status = "FAIL"
+                elif drop >= asset_warn:
+                    status = "WARN"
+                rows.append({
+                    "key": f"{label}::assets.completionRatio",
+                    "label": label,
+                    "operation": "assets.completionRatio",
+                    "unit": "ratio",
+                    "direction": "higher_is_better",
+                    "currentValue": float(asset_cur),
+                    "baselineValue": float(asset_base),
+                    "deltaValue": delta_ratio,
+                    "warnDelta": asset_warn,
+                    "failDelta": asset_fail,
+                    "currentMs": None,
+                    "baselineMs": None,
+                    "deltaMs": None,
+                    "deltaPct": None,
+                    "status": status,
+                })
 
     for expected_key in sorted(metrics_map.keys()):
         if expected_key in seen_keys:
@@ -477,6 +974,7 @@ def compare_latency_against_baseline(latency_reports, baseline_doc):
             "key": expected_key,
             "label": label,
             "operation": op_name,
+            "unit": "ms",
             "currentMs": None,
             "baselineMs": float(base_ms),
             "deltaMs": None,
@@ -505,6 +1003,22 @@ def emit_latency_baseline_annotations(latency_comparison, stream=None):
             continue
         level = "error" if status == "FAIL" else "warning"
         title = escape_annotation_property(f"Live Latency Regression: {row['key']}")
+        if row.get("unit") == "ratio":
+            cur_pct = row["currentValue"] * 100.0
+            base_pct = row["baselineValue"] * 100.0
+            delta_pp = row["deltaValue"] * 100.0
+            warn_pp = row["warnDelta"] * 100.0
+            fail_pp = row["failDelta"] * 100.0
+            if row.get("direction") == "higher_is_better":
+                thresh_str = f"thresholds warn<=-{warn_pp:.2f}pp fail<=-{fail_pp:.2f}pp"
+            else:
+                thresh_str = f"thresholds warn>=+{warn_pp:.2f}pp fail>=+{fail_pp:.2f}pp"
+            body = escape_annotation_value(
+                f"{row['key']} measured {cur_pct:.2f}% vs baseline {base_pct:.2f}% "
+                f"({delta_pp:+.2f}pp, {thresh_str})"
+            )
+            print(f"::{level} title={title}::{body}", file=out)
+            continue
         pct_str = f"{row['deltaPct']:+.1f}%" if math.isfinite(row["deltaPct"]) else "+inf%"
         body = escape_annotation_value(
             f"{row['key']} measured {row['currentMs']:.0f}ms vs baseline {row['baselineMs']:.0f}ms "
@@ -700,13 +1214,18 @@ def render_markdown(
             "| :--- | ---: | ---: | ---: | :--- |",
         ])
         for row in latency_comparison:
-            current_str = f"{row['currentMs']:.0f}" if row.get("currentMs") is not None else "—"
-            base_str = f"{row['baselineMs']:.0f}" if row.get("baselineMs") is not None else "—"
-            if row.get("deltaMs") is not None and row.get("deltaPct") is not None:
-                pct_str = f"{row['deltaPct']:+.1f}%" if math.isfinite(row["deltaPct"]) else "+inf%"
-                delta_str = f"{row['deltaMs']:+.0f}ms ({pct_str})"
+            if row.get("unit") == "ratio":
+                current_str = f"{row['currentValue'] * 100.0:.2f}%" if row.get("currentValue") is not None else "—"
+                base_str = f"{row['baselineValue'] * 100.0:.2f}%" if row.get("baselineValue") is not None else "—"
+                delta_str = f"{row['deltaValue'] * 100.0:+.2f}pp" if row.get("deltaValue") is not None else "—"
             else:
-                delta_str = "—"
+                current_str = f"{row['currentMs']:.0f}" if row.get("currentMs") is not None else "—"
+                base_str = f"{row['baselineMs']:.0f}" if row.get("baselineMs") is not None else "—"
+                if row.get("deltaMs") is not None and row.get("deltaPct") is not None:
+                    pct_str = f"{row['deltaPct']:+.1f}%" if math.isfinite(row["deltaPct"]) else "+inf%"
+                    delta_str = f"{row['deltaMs']:+.0f}ms ({pct_str})"
+                else:
+                    delta_str = "—"
             lines.append(
                 f"| `{_escape_md_cell(row['key'])}` | {current_str} | "
                 f"{base_str} | {delta_str} | `{row['status']}` |"
