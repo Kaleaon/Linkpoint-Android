@@ -21,10 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.VolumeOff
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.BluetoothAudio
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CallEnd
@@ -32,7 +29,6 @@ import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Headset
 import androidx.compose.material.icons.filled.Hearing
-import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Tune
@@ -83,6 +79,7 @@ import app.linkpoint.viewer.audio.HeadTrackingStatus
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -253,10 +250,10 @@ fun VoiceCockpitPill(
     }
     val icon = when (voiceState) {
         VoiceSessionState.CONNECTED -> when {
-            audioFocusSuspended -> Icons.AutoMirrored.Filled.VolumeOff
+            audioFocusSuspended -> LinkpointIcons.Media.VolumeMuted
             !activeCallLabel.isNullOrBlank() -> Icons.Filled.Call
             micMuted || listenOnly || moderatorMuted -> Icons.Filled.MicOff
-            else -> Icons.Filled.Mic
+            else -> LinkpointIcons.Media.VoiceMic
         }
 
         VoiceSessionState.CONNECTING -> Icons.Filled.GraphicEq
@@ -352,7 +349,7 @@ fun VoiceCockpitPill(
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing, Alignment.CenterHorizontally),
                 ) {
                     Icon(
-                        imageVector = if (pttActive) Icons.Filled.Mic else Icons.Filled.MicOff,
+                        imageVector = if (pttActive) LinkpointIcons.Media.VoiceMic else Icons.Filled.MicOff,
                         contentDescription = null,
                         tint = fg,
                         modifier = Modifier.size(16.dp),
@@ -634,7 +631,7 @@ fun IncomingVoiceCallBanner(
                             .testTag("voice_incoming_silence_button"),
                     ) {
                         Icon(
-                            Icons.AutoMirrored.Filled.VolumeOff,
+                            LinkpointIcons.Media.VolumeMuted,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
@@ -817,7 +814,7 @@ internal fun VoiceAudioFocusSuspendedBanner(
                 modifier = Modifier.linkpointPoliteStatus(),
             ) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.VolumeOff,
+                    imageVector = LinkpointIcons.Media.VolumeMuted,
                     contentDescription = null,
                     tint = cs.tertiary,
                     modifier = Modifier.size(20.dp),
@@ -850,7 +847,7 @@ internal fun VoiceAudioFocusSuspendedBanner(
                     .testTag("voice_resume_audio_button"),
             ) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.VolumeUp,
+                    imageVector = LinkpointIcons.Media.VolumeOn,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
@@ -960,7 +957,7 @@ internal fun VoiceSpatialModerationSection(
         )
         ThemedHudChip(
             label = stringResource(R.string.social_voice_moderation_unmute_all),
-            icon = Icons.Filled.Mic,
+            icon = LinkpointIcons.Media.VoiceMic,
             enabled = !busy,
             onClick = onUnmuteAll,
             modifier = Modifier
@@ -1294,7 +1291,7 @@ fun VoiceControlsSheet(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
-                            imageVector = if (pttActive) Icons.Filled.Mic else Icons.Filled.MicOff,
+                            imageVector = if (pttActive) LinkpointIcons.Media.VoiceMic else Icons.Filled.MicOff,
                             contentDescription = null,
                             modifier = Modifier.size(20.dp),
                         )
@@ -1325,7 +1322,7 @@ fun VoiceControlsSheet(
                         .testTag("voice_ptt_toggle_button"),
                 ) {
                     Icon(
-                        imageVector = if (pttActive) Icons.Filled.Mic else Icons.Filled.MicOff,
+                        imageVector = if (pttActive) LinkpointIcons.Media.VoiceMic else Icons.Filled.MicOff,
                         contentDescription = null,
                         modifier = Modifier.size(20.dp),
                     )
@@ -1371,7 +1368,7 @@ fun VoiceControlsSheet(
                         .testTag("voice_toggle_mic_button"),
                 ) {
                     Icon(
-                        imageVector = if (micMuted || listenOnly || moderatorMuted) Icons.Filled.MicOff else Icons.Filled.Mic,
+                        imageVector = if (micMuted || listenOnly || moderatorMuted) Icons.Filled.MicOff else LinkpointIcons.Media.VoiceMic,
                         contentDescription = null,
                         modifier = Modifier.size(20.dp),
                     )
@@ -1774,7 +1771,7 @@ private fun ParticipantMixerRow(
                             val mutedLabel = stringResource(R.string.social_voice_badge_muted)
                             ThemedStatusBadge(
                                 label = mutedLabel,
-                                icon = Icons.AutoMirrored.Filled.VolumeOff,
+                                icon = LinkpointIcons.Media.VolumeMuted,
                                 tone = StatusBadgeTone.ERROR,
                                 stateDescriptionText = mutedLabel,
                             )
@@ -1789,7 +1786,7 @@ private fun ParticipantMixerRow(
                     )
                 }
                 ThemedEntityIconButton(
-                    icon = if (muted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                    icon = if (muted) LinkpointIcons.Media.VolumeMuted else LinkpointIcons.Media.VolumeOn,
                     actionLabel = muteDesc,
                     entityName = displayName,
                     onClick = {
@@ -1972,11 +1969,12 @@ fun VoiceActivityMeter(
             } else {
                 cs.outlineVariant
             }
+            val progressTrackShape = LocalLinkpointLook.current.progressTrackShape
             Box(
                 modifier = Modifier
                     .width(2.5.dp)
                     .height(maxBarHeight * fraction.coerceIn(0.18f, 1f))
-                    .clip(CircleShape)
+                    .clip(progressTrackShape)
                     .background(barColor),
             )
         }
@@ -2180,7 +2178,7 @@ fun ChatVoiceBar(
     }
     val modeIcon = when {
         moderatorMuted || listenOnly || mode == ChatVoiceMode.MUTED -> Icons.Filled.MicOff
-        else -> Icons.Filled.Mic
+        else -> LinkpointIcons.Media.VoiceMic
     }
     val modeCd = stringResource(R.string.social_voice_chat_bar_mode_cd, rawModeLabel)
 
@@ -2553,7 +2551,7 @@ internal fun VoiceAudioOutputAndHeadTrackingSection(
                             ?: stringResource(R.string.social_voice_route_usb_headset)
                 }
                 val icon = when (route.kind) {
-                    VoiceAudioRouteKind.SPEAKER -> Icons.AutoMirrored.Filled.VolumeUp
+                    VoiceAudioRouteKind.SPEAKER -> LinkpointIcons.Media.VolumeOn
 
                     VoiceAudioRouteKind.EARPIECE -> Icons.Filled.Call
 

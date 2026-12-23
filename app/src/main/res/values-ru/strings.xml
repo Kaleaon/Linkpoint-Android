@@ -194,6 +194,8 @@
     <string name="core_login_xmlrpc_fault">Ошибка XML-RPC сервера входа: %1$s</string>
     <string name="core_notice_ancestor_contains_protected_folder">Папка %1$s содержит защищённую папку %2$s и не может быть изменена.</string>
     <string name="core_notice_ancestor_contains_worn_item">Папка %1$s содержит надетый предмет %2$s и не может быть перемещена в Корзину. Сначала снимите или открепите его.</string>
+    <string name="core_notice_ancestor_contains_worn_item_delete">Папка %1$s содержит надетый предмет %2$s и не может быть удалена. Сначала снимите или открепите его.</string>
+    <string name="core_notice_ancestor_contains_worn_item_empty">Папка %1$s содержит надетый предмет %2$s и не может быть очищена. Сначала снимите или открепите его.</string>
     <plurals name="core_notice_broken_outfit_links_skipped">
         <item quantity="one">Пропущена %1$d повреждённая ссылка в наряде.</item>
         <item quantity="few">Пропущены %1$d повреждённые ссылки в наряде.</item>
@@ -428,6 +430,8 @@
     <string name="core_notice_user_folder_cannot_empty">Защищённую папку %1$s нельзя очистить. Сначала снимите защиту.</string>
     <string name="core_notice_user_folder_protected">Защищённую папку %1$s нельзя изменить. Сначала снимите защиту.</string>
     <string name="core_notice_wearables_syncing">Одежда ещё синхронизируется с сервером. Повторите попытку через мгновение.</string>
+    <string name="core_notice_worn_item_cannot_delete">Предмет %1$s сейчас надет и не может быть удалён. Сначала снимите или открепите его.</string>
+    <string name="core_notice_worn_item_cannot_delete_generic">Надетые предметы нельзя удалить. Сначала снимите или открепите их.</string>
     <string name="core_notice_worn_item_cannot_trash">Предмет %1$s сейчас надет и не может быть перемещён в Корзину. Сначала снимите или открепите его.</string>
     <string name="core_notice_worn_item_cannot_trash_generic">Надетые предметы нельзя переместить в Корзину. Сначала снимите или открепите их.</string>
     <string name="core_recovery_attempts_progress">Попытка %1$d из %2$d</string>
