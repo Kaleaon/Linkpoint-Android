@@ -422,6 +422,7 @@ class DpadFocusAndCaptureComposeRobolectricTest {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 ThemedModalDialog(
                     onDismissRequest = { dismissCount++ },
+                    paneTitle = "Capture Test Modal",
                 ) { _ ->
                     Box(
                         modifier = Modifier

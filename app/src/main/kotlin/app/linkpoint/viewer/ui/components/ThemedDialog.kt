@@ -268,6 +268,7 @@ internal fun modalChromeTokens(
 @Composable
 fun ThemedModalDialog(
     onDismissRequest: () -> Unit,
+    paneTitle: String,
     properties: DialogProperties = DialogProperties(decorFitsSystemWindows = false),
     playTransitionSound: Boolean = true,
     canDismiss: Boolean = true,
@@ -359,8 +360,15 @@ fun ThemedModalDialog(
                         false
                     }
                 }
+                val rootModifier = if (paneTitle.isNotBlank()) {
+                    Modifier
+                        .accessibleOverlayPane(paneTitle)
+                        .then(keyDispatchModifier)
+                } else {
+                    keyDispatchModifier
+                }
                 if (renderSoftKeyBar) {
-                    Column(modifier = keyDispatchModifier) {
+                    Column(modifier = rootModifier) {
                         Box(modifier = Modifier.weight(1f, fill = false)) {
                             content(handleDismiss)
                         }
@@ -369,7 +377,7 @@ fun ThemedModalDialog(
                         )
                     }
                 } else {
-                    Box(modifier = keyDispatchModifier) {
+                    Box(modifier = rootModifier) {
                         content(handleDismiss)
                     }
                 }

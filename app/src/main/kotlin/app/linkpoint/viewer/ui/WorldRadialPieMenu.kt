@@ -95,6 +95,7 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.accessibleOverlayPane
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.liquidGlassSurface
@@ -709,6 +710,7 @@ internal fun WorldRadialPieMenuContent(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
+            .accessibleOverlayPane(menuCd)
             .focusRequester(containerFocusRequester)
             .linkpointFocusable()
             .onKeyEvent { event ->

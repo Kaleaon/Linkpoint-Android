@@ -253,6 +253,8 @@ internal fun WorldPerformanceMonitorOverlay(
             .testTag("world_performance_monitor_overlay"),
         accentColor = fpsColor,
         showTopStrip = true,
+        paneTitle = stringResource(R.string.shell_dev_perf_overlay_title),
+        onDismissRequest = onDisableOverlay,
     ) {
         Column(
             modifier = Modifier
