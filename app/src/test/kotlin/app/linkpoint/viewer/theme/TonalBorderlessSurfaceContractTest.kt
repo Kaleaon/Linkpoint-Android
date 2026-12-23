@@ -117,6 +117,7 @@ class TonalBorderlessSurfaceContractTest {
 
             val expectNullBorder = pack.navChrome == NavChrome.WINAMP_CLASSIC ||
                 pack.navChrome == NavChrome.WIN95_CLASSIC ||
+                pack.navChrome == NavChrome.STARGATE_COMMAND ||
                 LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED ||
                 LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.GLOSS ||
                 pack.look.card == CardStyle.TONAL
@@ -229,14 +230,22 @@ class TonalBorderlessSurfaceContractTest {
                 assertTrue("M3_EXPRESSIVE cardElevation must be positive", resolved.cardElevation > 0.dp)
                 assertNull("M3_EXPRESSIVE NearbyChatOverlayStrip toast pills must be borderless", toastBorder)
             } else {
-                assertNotNull("${pack.key} WorldChatBar unfocused border must be preserved", unfocusedBorder)
-                assertNotNull("${pack.key} WorldChatBar focused border must be preserved", focusedBorder)
                 if (pack.navChrome == NavChrome.STARGATE_COMMAND) {
+                    assertNull(
+                        "STARGATE_COMMAND WorldChatBar unfocused border must be null (framed by stargateTacticalFrame)",
+                        unfocusedBorder,
+                    )
+                    assertNull(
+                        "STARGATE_COMMAND WorldChatBar focused border must be null (framed by stargateTacticalFrame)",
+                        focusedBorder,
+                    )
                     assertNull(
                         "STARGATE_COMMAND NearbyChatOverlayStrip toast pills must be borderless (framed by stargateTacticalFrame)",
                         toastBorder,
                     )
                 } else {
+                    assertNotNull("${pack.key} WorldChatBar unfocused border must be preserved", unfocusedBorder)
+                    assertNotNull("${pack.key} WorldChatBar focused border must be preserved", focusedBorder)
                     assertNotNull("${pack.key} NearbyChatOverlayStrip toast pill border must be preserved", toastBorder)
                 }
                 val expectedTonal = if (

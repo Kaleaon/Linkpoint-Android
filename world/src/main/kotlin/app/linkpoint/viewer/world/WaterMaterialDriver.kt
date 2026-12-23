@@ -130,6 +130,9 @@ class WaterMaterialDriver(
     private var appliedRippleStrength: Float = 0f
     private var appliedMeniscusFactor: Float = -1f
 
+    /** Dedicated planar water reflection binding state (identity-gated). */
+    private val planarReflectionState = WaterPlanarReflectionBindingState<Texture>()
+
     init {
         // Wave tables from the web renderer (WATER_WAVES in sky.ts).
         waterMi.setParameter("uFrequency", 17.951958f, 12.566371f, 8.975979f, 15.707963f)
@@ -170,6 +173,10 @@ class WaterMaterialDriver(
         waterMi.setParameter("uShoreFadeDepth", DEFAULT_SHORE_FADE_DEPTH_METERS)
         waterMi.setParameter("uShoreFoamDepth", DEFAULT_SHORE_FOAM_DEPTH_METERS)
         waterMi.setParameter("uShoreFoamStrength", DEFAULT_SHORE_FOAM_STRENGTH)
+        waterMi.setParameter("uPlanarReflectionMap", materials.white, materials.clampLinearSampler)
+        waterMi.setParameter("uUsePlanarReflection", 0f)
+        waterMi.setParameter("uPlanarReflectionMaxLod", 0f)
+        waterMi.setParameter("uPlanarReflectionMatrix", MaterialInstance.FloatElement.MAT4, IDENTITY_MATRIX_4X4, 0, 1)
         waterLitMi?.let { initSurfaceDefaults(it) }
         underwaterMi.setParameter("uLightDir", 0f, 0f, 1f)
         underwaterMi.setParameter("uVolumetric", 0f)
@@ -241,6 +248,50 @@ class WaterMaterialDriver(
             waterMi.setParameter("uUseRefractionDepth", useDepthFlag)
             waterLitMi?.setParameter("uUseRefractionDepth", useDepthFlag)
             appliedRefractionDepthMap = bind.depthTexture
+        }
+    }
+
+    /**
+     * Identity-gated planar water reflection bind (`uPlanarReflectionMap`, `uUsePlanarReflection`,
+     * `uPlanarReflectionMatrix`, `uPlanarReflectionMaxLod`). Passing `texture = null` or
+     * `reflectionMatrix = null` restores [Materials.white] and sets `uUsePlanarReflection = 0f`
+     * so `water.mat` and `water_lit.mat` fall back smoothly to sky cubemap reflections.
+     */
+    fun bindPlanarReflectionMap(
+        texture: Texture?,
+        reflectionMatrix: FloatArray?,
+        maxLod: Float = 0f,
+    ) {
+        val validTexture = texture?.takeIf { safeTextureNativeObject(it) != 0L }
+        val changed = planarReflectionState.update(
+            texture = validTexture,
+            reflectionMatrix = reflectionMatrix,
+            maxLod = maxLod,
+        )
+        if (!changed) return
+        applyPlanarReflectionToInstance(waterMi)
+        waterLitMi?.let { applyPlanarReflectionToInstance(it) }
+    }
+
+    private fun applyPlanarReflectionToInstance(mi: MaterialInstance) {
+        val effectiveTexture = planarReflectionState.currentTexture
+        val safeMaxLod = planarReflectionState.currentMaxLod
+        if (effectiveTexture != null && planarReflectionState.hasCurrentMatrix) {
+            val sampler = if (safeMaxLod > 0f) materials.cubemapClampSampler else materials.clampLinearSampler
+            mi.setParameter("uPlanarReflectionMap", effectiveTexture, sampler)
+            mi.setParameter("uUsePlanarReflection", 1f)
+            mi.setParameter("uPlanarReflectionMaxLod", safeMaxLod)
+            mi.setParameter(
+                "uPlanarReflectionMatrix",
+                MaterialInstance.FloatElement.MAT4,
+                planarReflectionState.currentMatrix,
+                0,
+                1,
+            )
+        } else {
+            mi.setParameter("uPlanarReflectionMap", materials.white, materials.clampLinearSampler)
+            mi.setParameter("uUsePlanarReflection", 0f)
+            mi.setParameter("uPlanarReflectionMaxLod", 0f)
         }
     }
 
@@ -351,6 +402,24 @@ class WaterMaterialDriver(
         }
         if (appliedMeniscusFactor >= 0f) {
             litMi.setParameter("uMeniscusFactor", appliedMeniscusFactor)
+        }
+        val planarTex = planarReflectionState.currentTexture?.takeIf { safeTextureNativeObject(it) != 0L }
+        if (planarTex != null && planarReflectionState.hasCurrentMatrix) {
+            val sampler = if (planarReflectionState.currentMaxLod > 0f) {
+                materials.cubemapClampSampler
+            } else {
+                materials.clampLinearSampler
+            }
+            litMi.setParameter("uPlanarReflectionMap", planarTex, sampler)
+            litMi.setParameter("uUsePlanarReflection", 1f)
+            litMi.setParameter("uPlanarReflectionMaxLod", planarReflectionState.currentMaxLod)
+            litMi.setParameter(
+                "uPlanarReflectionMatrix",
+                MaterialInstance.FloatElement.MAT4,
+                planarReflectionState.currentMatrix,
+                0,
+                1,
+            )
         }
 
         val decision = shadowState.updateLitMaterialAvailability(
@@ -639,6 +708,10 @@ class WaterMaterialDriver(
         mi.setParameter("uShoreFadeDepth", DEFAULT_SHORE_FADE_DEPTH_METERS)
         mi.setParameter("uShoreFoamDepth", DEFAULT_SHORE_FOAM_DEPTH_METERS)
         mi.setParameter("uShoreFoamStrength", DEFAULT_SHORE_FOAM_STRENGTH)
+        mi.setParameter("uPlanarReflectionMap", materials.white, materials.clampLinearSampler)
+        mi.setParameter("uUsePlanarReflection", 0f)
+        mi.setParameter("uPlanarReflectionMaxLod", 0f)
+        mi.setParameter("uPlanarReflectionMatrix", MaterialInstance.FloatElement.MAT4, IDENTITY_MATRIX_4X4, 0, 1)
     }
 
     /** Readiness-gated normal-map bind via [resolveWaterNormalBind] (supports both cross-fades and single-map prims). */
@@ -757,6 +830,72 @@ class WaterMaterialDriver(
 
         /** Default intensity scalar `[0..1]` for procedural shallow-water shoreline foam. */
         const val DEFAULT_SHORE_FOAM_STRENGTH: Float = 0.55f
+
+        private val IDENTITY_MATRIX_4X4: FloatArray = floatArrayOf(
+            1f, 0f, 0f, 0f,
+            0f, 1f, 0f, 0f,
+            0f, 0f, 1f, 0f,
+            0f, 0f, 0f, 1f,
+        )
+    }
+}
+
+/**
+ * Pure-Kotlin identity-gated binding state for planar water reflection parameters
+ * (`uPlanarReflectionMap`, `uUsePlanarReflection`, `uPlanarReflectionMatrix`,
+ * `uPlanarReflectionMaxLod`), generic over [T] so pure-JVM unit tests can verify change detection,
+ * matrix updates, `maxLod` clamping, and null unbinding without Filament JNI.
+ */
+internal class WaterPlanarReflectionBindingState<T : Any> {
+    var currentTexture: T? = null
+        private set
+    val currentMatrix: FloatArray = FloatArray(16)
+    var hasCurrentMatrix: Boolean = false
+        private set
+    var currentMaxLod: Float = 0f
+        private set
+
+    /** True when a valid planar water reflection texture and 4x4 projection-view matrix are bound. */
+    val hasBoundReflection: Boolean
+        get() = currentTexture != null && hasCurrentMatrix
+
+    /**
+     * Update the planar reflection binding state.
+     * Returns `true` when the effective binding changed and live water material instances must be
+     * updated; returns `false` on a redundant no-op bind.
+     */
+    fun update(
+        texture: T?,
+        reflectionMatrix: FloatArray?,
+        maxLod: Float = 0f,
+    ): Boolean {
+        val valid = texture != null && reflectionMatrix != null && reflectionMatrix.size >= 16
+        val effectiveTexture = if (valid) texture else null
+        val effectiveMatrix = if (valid) reflectionMatrix else null
+        val safeMaxLod = if (valid && maxLod.isFinite()) maxLod.coerceAtLeast(0f) else 0f
+
+        val unchanged = effectiveTexture === currentTexture &&
+            (effectiveMatrix != null) == hasCurrentMatrix &&
+            kotlin.math.abs(safeMaxLod - currentMaxLod) < 1e-4f &&
+            (effectiveMatrix == null || matricesClose(currentMatrix, effectiveMatrix))
+        if (unchanged) return false
+
+        currentTexture = effectiveTexture
+        currentMaxLod = safeMaxLod
+        if (effectiveMatrix != null) {
+            effectiveMatrix.copyInto(currentMatrix, destinationOffset = 0, startIndex = 0, endIndex = 16)
+            hasCurrentMatrix = true
+        } else {
+            hasCurrentMatrix = false
+        }
+        return true
+    }
+
+    private fun matricesClose(a: FloatArray, b: FloatArray): Boolean {
+        for (i in 0 until 16) {
+            if (kotlin.math.abs(a[i] - b[i]) > 1e-5f) return false
+        }
+        return true
     }
 }
 
