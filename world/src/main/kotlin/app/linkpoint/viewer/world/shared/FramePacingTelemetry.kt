@@ -95,12 +95,11 @@ class FramePacingTelemetry(
     // Primary 3D viewport ring buffer populated by SharedFramePacingCoordinator on the render loop.
     private val loopDurationsNs = LongArray(capacity)
     private val loopCpuDurationsNs = LongArray(capacity)
-    private val loopGpuWaitNs = LongArray(capacity)
+    private val loopGpuDurationsNs = LongArray(capacity)
+    private val loopGpuMeasured = BooleanArray(capacity)
     private val loopJankFlags = BooleanArray(capacity)
     private var loopHead: Int = 0
     private var loopCount: Int = 0
-    private var loopGpuHead: Int = 0
-    private var loopGpuCount: Int = 0
 
     // Subsystem phase ring buffers populated by render-loop System.nanoTime() probes.
     private val syncPhaseNs = LongArray(capacity)
@@ -190,6 +189,8 @@ class FramePacingTelemetry(
     ) {
         val safeDuration = frameDurationNanos.coerceAtLeast(0L)
         val safeCpu = cpuWorkNanos.coerceAtLeast(0L)
+        val hasMeasuredGpu = gpuWaitNanos > 0L
+        val safeGpu = if (hasMeasuredGpu) gpuWaitNanos else 0L
         val safeSync = syncNanos.coerceAtLeast(0L)
         val safeSkin = avatarSkinNanos.coerceAtLeast(0L)
         val safeUi = uiNanos.coerceAtLeast(0L)
@@ -198,17 +199,12 @@ class FramePacingTelemetry(
             if (safeDuration > 0L) {
                 loopDurationsNs[loopHead] = safeDuration
                 loopCpuDurationsNs[loopHead] = safeCpu
+                loopGpuDurationsNs[loopHead] = safeGpu
+                loopGpuMeasured[loopHead] = hasMeasuredGpu
                 loopJankFlags[loopHead] = deadlineMissed
                 loopHead = (loopHead + 1) % capacity
                 if (loopCount < capacity) {
                     loopCount++
-                }
-            }
-            if (gpuWaitNanos > 0L) {
-                loopGpuWaitNs[loopGpuHead] = gpuWaitNanos
-                loopGpuHead = (loopGpuHead + 1) % capacity
-                if (loopGpuCount < capacity) {
-                    loopGpuCount++
                 }
             }
             syncPhaseNs[phaseHead] = safeSync
@@ -256,6 +252,8 @@ class FramePacingTelemetry(
         synchronized(lock) {
             loopDurationsNs[loopHead] = duration
             loopCpuDurationsNs[loopHead] = safeWork
+            loopGpuDurationsNs[loopHead] = 0L
+            loopGpuMeasured[loopHead] = false
             loopJankFlags[loopHead] = true
             loopHead = (loopHead + 1) % capacity
             if (loopCount < capacity) {
@@ -292,8 +290,6 @@ class FramePacingTelemetry(
             fmGpuCount = 0
             loopHead = 0
             loopCount = 0
-            loopGpuHead = 0
-            loopGpuCount = 0
             phaseHead = 0
             phaseCount = 0
             latestDrawCalls = 0
@@ -332,25 +328,37 @@ class FramePacingTelemetry(
         }
         val jankPercent = if (count > 0) (jankCount * 100f) / count else 0f
 
-        val gpuCount = loopGpuCount
+        var measuredLoopGpuSumNs = 0L
+        var gpuCount = 0
+        for (i in 0 until count) {
+            if (loopGpuMeasured[i]) {
+                val gNs = loopGpuDurationsNs[i]
+                measuredLoopGpuSumNs += gNs
+                sortScratchNs[gpuCount] = gNs
+                gpuCount++
+            }
+        }
+        val gpuFrameMs: Float
         val gpuSource: String?
         val gpuMeanMs: Float?
         val gpuP50Ms: Float?
         val gpuP95Ms: Float?
         if (gpuCount > 0) {
+            gpuFrameMs = (measuredLoopGpuSumNs.toDouble() / (gpuCount.toDouble() * NANOS_PER_MS))
+                .toFloat()
+                .coerceAtLeast(0f)
             gpuSource = FramePerformanceTelemetry.GPU_SOURCE_SURFACE_VIEW_RENDER_LOOP
-            gpuMeanMs = meanMs(loopGpuWaitNs, gpuCount)
-            System.arraycopy(loopGpuWaitNs, 0, sortScratchNs, 0, gpuCount)
+            gpuMeanMs = gpuFrameMs
             Arrays.sort(sortScratchNs, 0, gpuCount)
             gpuP50Ms = percentileMs(sortScratchNs, gpuCount, 0.50)
             gpuP95Ms = percentileMs(sortScratchNs, gpuCount, 0.95)
         } else {
+            gpuFrameMs = 0f
             gpuSource = null
             gpuMeanMs = null
             gpuP50Ms = null
             gpuP95Ms = null
         }
-        val gpuFrameMs = gpuMeanMs ?: 0f
 
         val uiSnap: UiFrameSnapshot? = if (fmCount > 0) {
             System.arraycopy(fmDurationsNs, 0, sortScratchNs, 0, fmCount)
@@ -435,7 +443,7 @@ class FramePacingTelemetry(
             jankFrames = jankCount,
             sampleCount = count,
             jankPercent = jankPercent,
-            uiToSwapMs = uiSnap?.uiToSwapMs ?: 0f,
+            uiToSwapMs = 0f,
             frameMetricsActive = uiSnap != null,
             uiFrameTelemetry = uiSnap,
             syncPhaseMs = meanMs(syncPhaseNs, phaseCount),

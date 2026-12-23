@@ -31,17 +31,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.AudioFile
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.CloudOff
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.Icon
@@ -86,6 +80,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.AndroidVorbisAudioTranscoder
 import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
@@ -2019,7 +2014,7 @@ private fun UploadGridCapabilityPill(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Icon(
-                imageVector = if (hasUploadCap) Icons.Filled.CheckCircle else Icons.Filled.CloudOff,
+                imageVector = if (hasUploadCap) Icons.Filled.CheckCircle else LinkpointIcons.Status.CloudOffline,
                 contentDescription = null,
                 tint = colors.iconTint,
                 modifier = Modifier.size(16.dp),
@@ -2091,7 +2086,7 @@ private fun AssetUploadFilePickerControls(
                         .testTag("upload_pick_file_btn"),
                     variant = ThemedButtonVariant.OUTLINED,
                 ) {
-                    Icon(Icons.Filled.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(LinkpointIcons.Inventory.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.commerce_mesh_upload_files_tga_j2k))
                 }
@@ -2110,7 +2105,7 @@ private fun AssetUploadFilePickerControls(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("upload_record_mic_btn"),
                 ) {
-                    Icon(Icons.Filled.Mic, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(LinkpointIcons.Media.VoiceMic, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.upload_record_mic))
                 }
@@ -2122,7 +2117,7 @@ private fun AssetUploadFilePickerControls(
                         .testTag("upload_pick_file_btn"),
                     variant = ThemedButtonVariant.OUTLINED,
                 ) {
-                    Icon(Icons.Filled.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(LinkpointIcons.Inventory.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(
                         text = if (fileName.isBlank()) {
@@ -2153,7 +2148,7 @@ private fun AssetUploadFilePickerControls(
                     .testTag("upload_pick_file_btn"),
                 variant = ThemedButtonVariant.OUTLINED,
             ) {
-                Icon(Icons.Filled.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(LinkpointIcons.Inventory.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(
                     text = if (fileName.isBlank()) {
@@ -2221,7 +2216,7 @@ private fun UploadStudioHeaderBalancePill(
         shape = MaterialTheme.shapes.small,
         leadingIcon = {
             Icon(
-                imageVector = Icons.Filled.AccountBalanceWallet,
+                imageVector = LinkpointIcons.System.Wallet,
                 contentDescription = stringResource(R.string.commerce_refresh_linden_balance_cd),
                 tint = cs.primary,
                 modifier = Modifier.size(15.dp),
@@ -2266,7 +2261,7 @@ private fun LocalTexturePromotionBanner(localName: String) {
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Icon(
-                imageVector = Icons.Filled.Image,
+                imageVector = LinkpointIcons.Inventory.Texture,
                 contentDescription = null,
                 tint = cs.tertiary,
                 modifier = Modifier.size(18.dp),
@@ -2310,9 +2305,9 @@ private fun UploadStudioSharedSourceBanner(
         ) {
             Icon(
                 imageVector = if (bannerKind == UploadAssetKind.TEXT) {
-                    Icons.Filled.Description
+                    LinkpointIcons.Inventory.Notecard
                 } else {
-                    Icons.Filled.Image
+                    LinkpointIcons.Inventory.Texture
                 },
                 contentDescription = null,
                 tint = cs.primary,
@@ -2578,11 +2573,11 @@ private fun UploadStudioResponsivePanes(
 
 private fun iconForKind(kind: UploadAssetKind): ImageVector = when (kind) {
     UploadAssetKind.MESH -> Icons.Filled.ViewInAr
-    UploadAssetKind.IMAGE -> Icons.Filled.Image
+    UploadAssetKind.IMAGE -> LinkpointIcons.Inventory.Texture
     UploadAssetKind.ANIMATION -> Icons.Filled.Animation
     UploadAssetKind.SOUND -> Icons.Filled.AudioFile
     UploadAssetKind.MATERIAL -> Icons.Filled.AutoAwesome
-    UploadAssetKind.TEXT -> Icons.Filled.Description
+    UploadAssetKind.TEXT -> LinkpointIcons.Inventory.Notecard
 }
 
 private fun mimeFilterForKind(kind: UploadAssetKind): Array<String> = when (kind) {

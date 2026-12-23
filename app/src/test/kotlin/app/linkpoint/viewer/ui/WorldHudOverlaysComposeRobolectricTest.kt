@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
@@ -24,6 +25,8 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
@@ -40,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.diagnostics.AssetFetcherTelemetry
 import app.linkpoint.core.diagnostics.AssetPipelineTelemetry
 import app.linkpoint.core.diagnostics.NetworkTelemetry
@@ -49,16 +53,24 @@ import app.linkpoint.core.mcp.McpApprovalChoice
 import app.linkpoint.core.mcp.McpPendingApproval
 import app.linkpoint.core.mcp.McpToolCategory
 import app.linkpoint.core.model.AutoPilotState
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.model.SimTelemetry
+import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.CameraFocusTarget
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.MiniMapState
+import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PredictivePreloadTelemetry
+import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WaypointTarget
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
@@ -67,6 +79,7 @@ import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
@@ -389,9 +402,15 @@ class WorldHudOverlaysComposeRobolectricTest {
             .assertIsDisplayed()
             .assertTextContains("6.2", substring = true)
             .assertTextContains("9.7", substring = true)
-            .assertTextContains("HUD UI→Swap", substring = true)
-            .assertTextContains("11.4", substring = true)
             .assertTextContains("Render Loop", substring = true)
+        val cpuGpuRowText = composeRule.onNodeWithTag("world_perf_overlay_cpu_gpu_row")
+            .fetchSemanticsNode()
+            .config[androidx.compose.ui.semantics.SemanticsProperties.Text]
+            .joinToString(" ") { it.text }
+        org.junit.Assert.assertFalse(
+            "3D render-loop row must not display HWUI UI→Swap timing: $cpuGpuRowText",
+            cpuGpuRowText.contains("UI→Swap") || cpuGpuRowText.contains("11.4"),
+        )
 
         val _ = composeRule.onNodeWithTag("world_perf_overlay_phases_row")
             .assertIsDisplayed()
@@ -455,7 +474,6 @@ class WorldHudOverlaysComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("world_perf_overlay_cpu_gpu_row")
             .assertIsDisplayed()
             .assertTextContains("—", substring = true)
-            .assertTextContains("HUD UI→Swap", substring = true)
             .assertTextContains("Render Loop", substring = true)
 
         val _ = composeRule.onNodeWithTag("world_perf_overlay_phases_row")
@@ -531,6 +549,7 @@ class WorldHudOverlaysComposeRobolectricTest {
                             ramHits = 80,
                             diskHits = 10,
                             misses = 10,
+                            coalescedJoins = 6,
                             httpErrors = 1,
                             activeHttpRequests = 2,
                             decodeCount = 10,
@@ -565,6 +584,13 @@ class WorldHudOverlaysComposeRobolectricTest {
                             httpFetchAvgMs = 12.1f,
                             httpFetchMaxMs = 14.0f,
                             httpFetchLastMs = 10.2f,
+                        ),
+                        sculpts = AssetFetcherTelemetry(
+                            coalescedJoins = 3,
+                            httpFetchCount = 4,
+                            httpFetchAvgMs = 15.7f,
+                            httpFetchMaxMs = 22.0f,
+                            httpFetchLastMs = 13.0f,
                         ),
                     ),
                     streamerStats = TextureStreamerTelemetry(
@@ -633,9 +659,11 @@ class WorldHudOverlaysComposeRobolectricTest {
             .assertTextContains("38.4", substring = true)
             .assertTextContains("19.5", substring = true)
             .assertTextContains("12.1", substring = true)
+            .assertTextContains("15.7", substring = true)
         val _ = composeRule.onNodeWithTag("world_perf_overlay_asset_cache_row")
             .assertIsDisplayed()
             .assertTextContains("15", substring = true)
+            .assertTextContains("9", substring = true)
             .assertTextContains("2", substring = true)
         val _ = composeRule.onNodeWithTag("world_perf_overlay_asset_streamer_row")
             .assertIsDisplayed()
@@ -1903,5 +1931,234 @@ class WorldHudOverlaysComposeRobolectricTest {
             .performScrollTo()
             .assertIsDisplayed()
             .assertTextContains("4.5%", substring = true)
+    }
+
+    @Test
+    fun wornHudPanelDetachAllButtonRespectsEnablementAndRequiresConfirmation() {
+        val hudAlpha = HudOption(
+            localId = 201L,
+            pointId = AttachmentPoint.HUD_CENTER,
+            pointName = "HUD Center",
+            label = "Alpha HUD",
+        )
+        val hudBeta = HudOption(
+            localId = 202L,
+            pointId = AttachmentPoint.HUD_TOP_RIGHT,
+            pointName = "HUD Top Right",
+            label = "Beta HUD",
+        )
+        var wornHuds by mutableStateOf(listOf(hudAlpha, hudBeta))
+        var canMutateAttachments by mutableStateOf(true)
+        var detachAllClicks = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WornHudPanel(
+                    wornHuds = wornHuds,
+                    visibleHudIds = wornHuds.map { it.localId },
+                    detachedHuds = emptyList(),
+                    viewportHeightPx = 1000,
+                    hudScaleFor = { 1f },
+                    canReattach = { false },
+                    hasSharedMedia = { false },
+                    statusMessage = null,
+                    statusIsError = false,
+                    canMutateAttachments = canMutateAttachments,
+                    onShowAll = {},
+                    onHideAll = {},
+                    onOpenScaleAndPadding = {},
+                    onToggleHudVisibility = {},
+                    onOpenHudMedia = {},
+                    onAdjustHud = {},
+                    onDetachHud = {},
+                    onDetachAllHuds = { detachAllClicks++ },
+                    onReattachHud = {},
+                    onClose = {},
+                )
+            }
+        }
+
+        val detachAllBtn = composeRule.onNodeWithTag("world_hud_detach_all")
+        val _ = detachAllBtn
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+
+        // Tapping Detach All opens confirmation dialog; Cancel dismisses without invoking callback.
+        val _ = detachAllBtn.performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_hud_detach_all_confirm")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("world_hud_detach_all_cancel")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(0, detachAllClicks)
+        composeRule.onNodeWithTag("world_hud_detach_all_confirm").assertDoesNotExist()
+
+        // Confirming invokes onDetachAllHuds once and closes the dialog.
+        val _ = detachAllBtn.performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_hud_detach_all_confirm").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, detachAllClicks)
+        composeRule.onNodeWithTag("world_hud_detach_all_confirm").assertDoesNotExist()
+
+        // Disabled when attachment mutation is blocked or no HUDs are worn.
+        composeRule.runOnUiThread { canMutateAttachments = false }
+        composeRule.waitForIdle()
+        val _ = detachAllBtn.assertIsNotEnabled()
+
+        composeRule.runOnUiThread {
+            canMutateAttachments = true
+            wornHuds = emptyList()
+        }
+        composeRule.waitForIdle()
+        val _ = detachAllBtn.assertIsNotEnabled()
+    }
+
+    @Test
+    fun outfitsDetachAllDialogPreChecksHudToggleWhenOnlyHudsWornAndAllowsToggling() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val rootId = UUID.fromString("00000000-0000-4000-8000-000000000501")
+        val cofId = UUID.fromString("00000000-0000-4000-8000-000000000502")
+        val myOutfitsId = UUID.fromString("00000000-0000-4000-8000-000000000503")
+        val selfUuid = UUID.fromString("00000000-0000-4000-8000-000000000504")
+        val hudItemId = UUID.fromString("00000000-0000-4000-8000-000000000505")
+        val hudLinkId = UUID.fromString("00000000-0000-4000-8000-000000000506")
+        val bodyItemId = UUID.fromString("00000000-0000-4000-8000-000000000507")
+
+        val stateField = ViewerSession::class.java.getDeclaredField("_state").apply { isAccessible = true }
+        val invField = ViewerSession::class.java.getDeclaredField("_inventory").apply { isAccessible = true }
+        val agentField = ViewerSession::class.java.getDeclaredField("agentIdBacking").apply { isAccessible = true }
+        val reconcilerField = ViewerSession::class.java.getDeclaredField("attachmentStateReconciler").apply { isAccessible = true }
+        val reconciler = reconcilerField.get(host.session)
+        val wornField = reconciler.javaClass.getDeclaredField("_wornAttachmentIds").apply { isAccessible = true }
+
+        @Suppress("UNCHECKED_CAST")
+        val stateFlow = stateField.get(host.session) as MutableStateFlow<ConnectionState>
+
+        @Suppress("UNCHECKED_CAST")
+        val invFlow = invField.get(host.session) as MutableStateFlow<InventoryState>
+
+        @Suppress("UNCHECKED_CAST")
+        val wornFlow = wornField.get(reconciler) as MutableStateFlow<Set<UUID>>
+
+        val prevState = stateFlow.value
+        val prevInv = invFlow.value
+        val prevAgent = agentField.get(host.session) as UUID?
+        val prevWorn = wornFlow.value
+
+        try {
+            stateFlow.value = ConnectionState.CONNECTED
+            agentField.set(host.session, selfUuid)
+            invFlow.value = InventoryState(
+                rootId = rootId,
+                folders = mapOf(
+                    rootId to InventoryFolder(rootId, UUID(0, 0), "My Inventory", 8, 1),
+                    cofId to InventoryFolder(cofId, rootId, "Current Outfit", 46, 1),
+                    myOutfitsId to InventoryFolder(myOutfitsId, rootId, "My Outfits", 48, 1),
+                ),
+                items = mapOf(
+                    cofId to listOf(
+                        InventoryItem(
+                            id = hudLinkId,
+                            parentId = cofId,
+                            name = "AO HUD",
+                            description = "",
+                            assetType = InventoryActionLogic.ASSET_LINK,
+                            invType = 6,
+                            flags = 0,
+                            assetId = hudItemId,
+                        ),
+                    ),
+                ),
+                loaded = setOf(rootId, cofId, myOutfitsId),
+            )
+            wornFlow.value = setOf(hudItemId)
+            host.session.scene.clear()
+            host.session.scene.putForTest(SimObject(localId = 100L, fullId = selfUuid, pcode = PCode.AVATAR))
+            host.session.scene.putForTest(
+                SimObject(
+                    localId = 505L,
+                    fullId = UUID.randomUUID(),
+                    parentId = 100L,
+                    pcode = PCode.PRIM,
+                    attachItemId = hudItemId,
+                    attachmentPoint = AttachmentPoint.HUD_TOP_RIGHT,
+                ),
+            )
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "outfits")
+
+            composeRule.setContent {
+                CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        Box(modifier = Modifier.size(width = 360.dp, height = 800.dp)) {
+                            OutfitsAppearanceScreen(host = host)
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            // When only HUDs are worn, Detach All is enabled and pre-checks the HUD toggle.
+            val _ = composeRule.onNodeWithTag("outfits_detach_all_button")
+                .assertIsDisplayed()
+                .assertIsEnabled()
+                .performClick()
+            composeRule.waitForIdle()
+
+            val hudToggle = composeRule.onNodeWithTag("outfits_detach_all_include_huds_checkbox")
+            val _ = hudToggle
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+                .assertIsOn()
+
+            // Unchecking toggles it off cleanly.
+            val _ = hudToggle.performClick()
+            composeRule.waitForIdle()
+            val _ = hudToggle.assertIsOff()
+
+            // Cancel dialog, add a body attachment, and re-open -> toggle defaults to unchecked.
+            val _ = composeRule.onNode(
+                SemanticsMatcher.expectValue(SemanticsProperties.Text, listOf(androidx.compose.ui.text.AnnotatedString(app.getString(R.string.settings_cache_settings_cancel)))),
+            ).performClick()
+            composeRule.waitForIdle()
+
+            composeRule.runOnUiThread {
+                host.session.scene.putForTest(
+                    SimObject(
+                        localId = 506L,
+                        fullId = UUID.randomUUID(),
+                        parentId = 100L,
+                        pcode = PCode.PRIM,
+                        attachItemId = bodyItemId,
+                        attachmentPoint = 2, // Skull
+                    ),
+                )
+                wornFlow.value = setOf(hudItemId, bodyItemId)
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("outfits_detach_all_button").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("outfits_detach_all_include_huds_checkbox")
+                .assertIsDisplayed()
+                .assertIsOff()
+                .performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("outfits_detach_all_include_huds_checkbox").assertIsOn()
+        } finally {
+            host.session.scene.clear()
+            stateFlow.value = prevState
+            invFlow.value = prevInv
+            agentField.set(host.session, prevAgent)
+            wornFlow.value = prevWorn
+        }
     }
 }
