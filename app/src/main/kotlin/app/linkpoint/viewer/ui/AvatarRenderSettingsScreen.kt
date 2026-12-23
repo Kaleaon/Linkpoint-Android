@@ -44,6 +44,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.AvatarOverrideCodec
 import app.linkpoint.viewer.data.AvatarOverrideRecord
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
@@ -172,14 +173,14 @@ internal fun AvatarRenderSettingsScreen(
     ResponsiveScreenContainer(
         modifier = modifier.fillMaxSize(),
         contentModifier = Modifier.testTag("avatar_render_settings_screen"),
-        contentPadding = PaddingValues(0.dp),
+        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: header and LazyColumn apply their own horizontal/vertical insets
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -303,7 +304,7 @@ internal fun AvatarRenderSettingsScreen(
                         .weight(1f)
                         .fillMaxWidth(),
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
                 ) {
                     items(
                         items = filteredRows,
@@ -461,8 +462,9 @@ private fun AvatarRenderOverrideCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
         ) {
+            // guardrail-allow-literal-spacing: tight micro-gap between title and metadata
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = displayName,
@@ -484,7 +486,7 @@ private fun AvatarRenderOverrideCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 AvatarRenderSegmentButton(
                     label = stringResource(R.string.world_action_render_override_auto),

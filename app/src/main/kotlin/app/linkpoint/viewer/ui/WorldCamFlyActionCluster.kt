@@ -60,6 +60,7 @@ import app.linkpoint.core.model.ScriptControlState
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
@@ -93,7 +94,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
     onHudScalePercentChange: (Int) -> Unit,
     isNarrowActionStack: Boolean,
     actionChipMinHeight: Dp,
-    actionSpacing: Dp,
+    actionSpacing: Dp = LocalLinkpointLook.current.densityTokens.listSpacing,
     isSeated: Boolean,
     isFlying: Boolean,
     isConnected: Boolean,
