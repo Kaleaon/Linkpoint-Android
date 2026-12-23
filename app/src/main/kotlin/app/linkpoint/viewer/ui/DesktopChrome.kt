@@ -546,14 +546,13 @@ internal fun DesktopMenuButtonsRow(
                                         false
                                     }
                                 } else {
-                                    val shortcut = resolveDesktopShortcutAction(
+                                    val shortcut = resolveDesktopChromeFallbackShortcutAction(
+                                        desktopChrome = desktopChrome,
                                         key = keyEvent.key,
                                         type = keyEvent.type,
                                         isCtrlPressed = keyEvent.isCtrlPressed,
                                         isShiftPressed = keyEvent.isShiftPressed,
                                         isAltPressed = keyEvent.isAltPressed,
-                                        textInputFocused = false,
-                                        hasOpenModal = false,
                                     )
                                     if (shortcut != null) {
                                         navState = DesktopMenuNavigationReducer.closeMenu(
@@ -1356,6 +1355,10 @@ internal fun executeDesktopMenuAction(
             } else {
                 val _ = host.requestAppNavigation(tab = "MORE", moreScreen = "SETTINGS")
             }
+        }
+
+        DesktopMenuAction.OpenCommandPalette -> {
+            val _ = host.requestAppNavigation(tab = "WORLD", worldTool = "COMMAND_PALETTE")
         }
 
         DesktopMenuAction.OpenAbout -> {

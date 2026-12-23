@@ -418,6 +418,7 @@ internal class MeshSliceDownloader(
                 if (!bypassDisk) {
                     val dc = diskCache?.takeIf { it.enabled }
                     if (dc != null) {
+                        val probeDirGen = dc.dirGeneration()
                         val diskHeaderBytes = withContext(ioDispatcher) { dc.get(headerDiskKey(id)) }
                         if (diskHeaderBytes != null) {
                             val parsed = runCatching { LlMesh.parseHeader(diskHeaderBytes) }.getOrNull()
@@ -432,7 +433,16 @@ internal class MeshSliceDownloader(
                                 )
                             } else {
                                 // Corrupted disk header: evict immediately and refetch from network.
-                                withContext(ioDispatcher) { dc.removeKeys(listOf(headerDiskKey(id))) }
+                                withContext(ioDispatcher) {
+                                    dc.removeKeys(listOf(headerDiskKey(id)), expectedDirGeneration = probeDirGen)
+                                }
+                            }
+                        } else if (allowOpaqueBody) {
+                            val legacyBytes = withContext(ioDispatcher) { dc.get(legacyDiskKey(id)) }
+                            if (legacyBytes != null) {
+                                telemetry.recordDiskHit()
+                                putRamOpaque(id, legacyBytes, reqGen)
+                                return@runCatching HeaderFetchResult.Opaque(legacyBytes)
                             }
                         }
                     }
@@ -1240,12 +1250,13 @@ internal class MeshSliceDownloader(
         val dc = diskCache?.takeIf { it.enabled } ?: return
         val dirGen = expectedDirGeneration ?: dc.dirGeneration()
         val keys = if (lod != null) {
-            listOf(lodSliceDiskKey(id, lod))
+            listOf(lodSliceDiskKey(id, lod), legacyDiskKey(id))
         } else {
             buildList {
                 add(headerDiskKey(id))
                 for (l in LlMesh.LODS) add(lodSliceDiskKey(id, l))
                 add(skinSliceDiskKey(id))
+                add(legacyDiskKey(id))
             }
         }
         scope.launch(ioDispatcher) {
@@ -1443,6 +1454,7 @@ internal class MeshSliceDownloader(
         internal fun headerDiskKey(id: UUID): String = "mesh_hdr_$id"
         internal fun lodSliceDiskKey(id: UUID, lod: String): String = "mesh_slice_${id}_$lod"
         internal fun skinSliceDiskKey(id: UUID): String = "mesh_slice_${id}_skin"
+        internal fun legacyDiskKey(id: UUID): String = "mesh_$id"
 
         private fun headerRamKey(id: UUID): String = "hdr:$id"
         private fun sliceRamKey(id: UUID, sliceName: String): String = "slice:$id:$sliceName"

@@ -191,7 +191,7 @@ object LlMesh {
     /**
      * Attempts to parse the LLSD header from a potentially partial prefix [data] (e.g. an initial
      * `Range: bytes=0-4095` HTTP 206 response). Returns [HeaderParseResult.Truncated] when the
-     * buffer ends before the LLSD header terminates, or throws [IllegalArgumentException] when the
+     * buffer ends before the LLSD header terminated, or throws [IllegalArgumentException] when the
      * bytes are definitively malformed.
      */
     fun tryParseHeader(data: ByteArray): HeaderParseResult {
@@ -224,7 +224,7 @@ object LlMesh {
         require(lodSliceBytes.isNotEmpty()) { "Mesh LOD slice is empty" }
         val inflater = Inflater()
         val scratch = ByteArray(INFLATE_SCRATCH_BYTES)
-        return try {
+        try {
             val block = LlsdBinary.parse(inflate(lodSliceBytes, 0, lodSliceBytes.size, safeMaxInflated, inflater, scratch))
             val skin = if (skinSliceBytes != null && skinSliceBytes.isNotEmpty()) {
                 decodeSkinSlice(skinSliceBytes, safeMaxInflated, inflater, scratch)
@@ -235,7 +235,7 @@ object LlMesh {
                 block.value.asLlsdList() ?: throw IllegalArgumentException("Mesh block is not an array"),
                 skin?.jointNames?.size ?: 0,
             )
-            Decoded(lod, faces, declaredSkin, skin)
+            return Decoded(lod, faces, declaredSkin, skin)
         } finally {
             inflater.end()
         }
