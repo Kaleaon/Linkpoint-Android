@@ -850,6 +850,7 @@
     <string name="hop_itinerary_new_tour">جولة جديدة</string>
     <string name="hop_itinerary_no_stops_hint">أضف محطات من المفضلة أو المعالم أو السجل أو إدخال SLURL أو تذكيرات التقويم.</string>
     <string name="hop_itinerary_progress_summary">المزارة: %1$d/%2$d · المؤجلة: %3$d</string>
+    <string name="hop_itinerary_queued_for_login_status">تمت إضافة الجولة %1$s إلى قائمة الانتظار لتسجيل الدخول التالي (المحطات: %2$d)</string>
     <string name="hop_itinerary_rename_dialog_title">إعادة تسمية الجولة</string>
     <string name="hop_itinerary_share_sheet_title">مشاركة %1$s</string>
     <string name="hop_itinerary_share_summary_preview">معاينة المحطات</string>

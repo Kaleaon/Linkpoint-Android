@@ -613,6 +613,7 @@
     <string name="settings_cache_shared_build_studio_projects_label">Build-Studio-Projekte</string>
     <string name="settings_cache_shared_chat_logs_label">Ältere Chat-Protokolle</string>
     <string name="settings_cache_shared_filamat_cache_label">Kompilierte Shader-Materialien</string>
+    <string name="settings_cache_shared_hop_itineraries_label">Hop-Routen</string>
     <string name="settings_cache_shared_linden_ledger_label">L$-Transaktionsbuch</string>
     <string name="settings_cache_shared_notecard_drafts_label">Notizkarten-Entwürfe</string>
     <string name="settings_cache_shared_offline_outbox_label">Offline-Postausgangswarteschlange</string>

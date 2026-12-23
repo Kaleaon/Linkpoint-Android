@@ -25,7 +25,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -39,6 +38,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.Friend
@@ -152,17 +152,17 @@ internal fun buildInboundShareConversations(
 
 @Composable
 internal fun InboundShareDestinationSheet(host: ViewerHost) {
-    val pendingShare by host.pendingInboundTextShare.collectAsState()
+    val pendingShare by host.pendingInboundTextShare.collectAsStateWithLifecycle()
     val share = pendingShare?.takeIf { it.directShareTarget == null } ?: return
 
-    val chat by host.session.chat.collectAsState()
-    val offers by host.session.offers.collectAsState()
-    val knownNames by host.session.knownNames.collectAsState()
-    val friends by host.session.friends.collectAsState()
-    val mutedIds by host.session.mutedIds.collectAsState()
-    val groups by host.session.groups.collectAsState()
-    val groupChat by host.session.groupChat.collectAsState()
-    val activeGroupSessions by host.session.activeGroupSessions.collectAsState()
+    val chat by host.session.chat.collectAsStateWithLifecycle()
+    val offers by host.session.offers.collectAsStateWithLifecycle()
+    val knownNames by host.session.knownNames.collectAsStateWithLifecycle()
+    val friends by host.session.friends.collectAsStateWithLifecycle()
+    val mutedIds by host.session.mutedIds.collectAsStateWithLifecycle()
+    val groups by host.session.groups.collectAsStateWithLifecycle()
+    val groupChat by host.session.groupChat.collectAsStateWithLifecycle()
+    val activeGroupSessions by host.session.activeGroupSessions.collectAsStateWithLifecycle()
     val selfId = host.session.selfId
 
     val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
