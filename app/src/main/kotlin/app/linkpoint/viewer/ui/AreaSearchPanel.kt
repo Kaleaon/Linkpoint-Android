@@ -1559,7 +1559,7 @@ fun AreaSearchPanel(
             paneTitleText = stringResource(R.string.world_area_search_build_studio_title),
             delegateHeaderFocus = true,
             modifier = Modifier.testTag("area_search_build_studio_sheet"),
-            archetype = AdaptiveSheetArchetype.CONTENT_READER,
+            archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
         ) {
             BuildStudioSheet(
                 host = host,
@@ -1568,16 +1568,9 @@ fun AreaSearchPanel(
                 multiSelectEnabled = ids.size > 1,
                 selectedLocalIds = ids,
                 onLinkSelected = {
-                    if (ids.size >= 2) {
-                        // Last selected prim is root; ObjectLink expects root prim first.
-                        val rootId = ids.last()
-                        val ordered = listOf(rootId) + ids.dropLast(1)
-                        if (runConnectedSessionAction(session, disconnectedMsg, { bulkActionStatus = it }) {
-                                session.linkObjects(ordered)
-                            }
-                        ) {
-                            editStudioLocalIds = listOf(rootId)
-                        }
+                    val distinct = ids.distinct()
+                    if (distinct.size >= 2) {
+                        editStudioLocalIds = listOf(distinct.last())
                     }
                 },
                 onClearMultiSelect = { editStudioLocalIds = ids.take(1) },
