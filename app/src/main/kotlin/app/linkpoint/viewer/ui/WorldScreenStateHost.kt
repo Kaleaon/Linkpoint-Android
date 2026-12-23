@@ -663,11 +663,13 @@ internal class WorldScreenState(
         quickBuyTarget != null ||
         activeTool.presentationMode == WorldToolPresentationMode.MODAL_SHEET ||
         hudMenuOpen ||
+        hudLoupeActive ||
         hudEditLayoutMode ||
         hud2dEditLayoutMode ||
         chatMiniFeedExpanded ||
         showSnapshotPreview ||
         capturing360 ||
+        pendingMacroDraftHit != null ||
         pendingTeleportPrompt != null ||
         pendingChatCommandPrompt != null ||
         pendingRoutineTrigger != null ||
