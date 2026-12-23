@@ -1369,6 +1369,7 @@
     <string name="world_build_rez_studio_plan_blocker_create_denied">Questa parcella non consente di creare oggetti qui.</string>
     <string name="world_build_rez_studio_plan_blocker_disconnected">Riconnettiti a una regione prima di rezzare un piano studio.</string>
     <string name="world_build_rez_studio_plan_blocker_empty">Questo piano studio non contiene prim da rezzare.</string>
+    <string name="world_build_rez_studio_plan_blocker_linkset_limit">Il numero di prim del linkset (%1$d) supera il massimo consentito (%2$d).</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">In attesa dei dettagli della parcella attiva dal simulatore.</string>
     <string name="world_build_rez_studio_plan_blocker_rlva">La creazione di oggetti è attualmente limitata da RLVa.</string>
     <string name="world_build_rez_studio_plan_budget_label">Budget target: %1$d LI (%2$d rimanenti)</string>
@@ -2572,6 +2573,8 @@
     </plurals>
     <string name="world_hud_stats_shadows_suffix"> · ombre</string>
     <string name="world_hud_status_drop_requested">Richiesta di rilascio inviata per %1$s.</string>
+    <string name="world_hud_targets_chip">Bersagli</string>
+    <string name="world_hud_targets_chip_cd">Apri selettore bersagli</string>
     <string name="world_hud_toggle_cd">Attiva o disattiva la visibilità di %1$s</string>
     <string name="world_inline_cam_front">FRONTE</string>
     <string name="world_inline_cam_front_cd">Allinea la fotocamera alla vista frontale</string>
@@ -2689,6 +2692,7 @@
     <string name="world_live_face_camera_denied">Autorizzazione fotocamera richiesta per il volto live. La sincronizzazione labiale vocale resta attiva.</string>
     <string name="world_live_face_camera_error">Fotocamera volto live in pausa per un errore della fotocamera. La sincronizzazione labiale vocale resta attiva.</string>
     <string name="world_live_face_paused_battery">Fotocamera volto live in pausa con il risparmio energetico attivo. La sincronizzazione labiale vocale resta attiva.</string>
+    <string name="world_live_face_paused_low_memory">Fotocamera volto live in pausa per memoria del dispositivo insufficiente. La sincronizzazione labiale vocale resta attiva.</string>
     <string name="world_live_face_paused_privacy">Fotocamera volto live in pausa con lo scudo privacy attivo. La sincronizzazione labiale vocale resta attiva.</string>
     <string name="world_live_face_paused_thermal">Fotocamera volto live in pausa per surriscaldamento del dispositivo. La sincronizzazione labiale vocale resta attiva.</string>
     <string name="world_lsl_preproc_button">Preprocessore</string>
@@ -3573,6 +3577,7 @@
     <string name="world_poser_capture_mode_face">Volto</string>
     <string name="world_poser_capture_no_face">Nessuna espressione facciale rilevata. Prova con una luce migliore guardando la fotocamera.</string>
     <string name="world_poser_capture_no_pose">Nessuna posa corporea chiara rilevata. Prova con una luce migliore o un\'inquadratura più completa del soggetto.</string>
+    <string name="world_poser_capture_paused_low_memory">Acquisizione fotocamera live in pausa per memoria del dispositivo insufficiente.</string>
     <string name="world_poser_capture_pick_photo">Scegli foto</string>
     <string name="world_poser_capture_pose_action">Acquisisci posa</string>
     <string name="world_poser_capture_processing">Rilevamento punti posa 3D…</string>
@@ -4026,6 +4031,17 @@
     <string name="world_sound_world_master_note">Silenzia audio 3D, musica del lotto e media del lotto. I segnali UI restano indipendenti.</string>
     <string name="world_sound_world_master_percent">Master mondo %1$d%%</string>
     <string name="world_sound_world_master_volume">Volume principale del mondo</string>
+    <string name="world_target_picker_close_cd">Chiudi selettore bersagli</string>
+    <string name="world_target_picker_empty_all">Nessun avatar o oggetto vicino entro %1$s.</string>
+    <string name="world_target_picker_empty_avatars">Nessun avatar vicino entro %1$s.</string>
+    <string name="world_target_picker_empty_objects">Nessun oggetto vicino entro %1$s.</string>
+    <string name="world_target_picker_meta_friend">Amico</string>
+    <string name="world_target_picker_meta_scripted">Con script</string>
+    <string name="world_target_picker_open_area_search">Apri ricerca area completa</string>
+    <string name="world_target_picker_subtitle">Tocca, siediti o invia un IM a ciò che selezioni</string>
+    <string name="world_target_picker_title">Scegli un bersaglio</string>
+    <string name="world_target_picker_type_avatar">Avatar</string>
+    <string name="world_target_picker_type_object">Oggetto</string>
     <string name="world_teleport_destination_fallback">Destinazione</string>
     <string name="world_teleport_failed_destination">Teletrasporto non riuscito · %1$s</string>
     <string name="world_teleport_history_collapse_cd">Comprimi elenco delle posizioni di teletrasporto recenti</string>

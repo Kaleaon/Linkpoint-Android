@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -29,7 +28,6 @@ import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -37,10 +35,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -60,10 +56,9 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AudioMuteHudChip
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.MasterAudioMuteButton
-import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
-import app.linkpoint.viewer.ui.components.resolveHudFloatingButtonBorderColor
+import app.linkpoint.viewer.ui.components.ThemedHudIconButton
 import app.linkpoint.viewer.ui.poser.LiveFaceHudChip
 
 private val SECONDARY_WORLD_TOOLS: Set<ActiveWorldTool> = setOf(
@@ -84,25 +79,6 @@ private val SECONDARY_WORLD_TOOLS: Set<ActiveWorldTool> = setOf(
 )
 
 @Composable
-private fun Modifier.hudFloatingButtonBorder(
-    active: Boolean,
-    accent: Color,
-): Modifier {
-    val look = LocalLinkpointLook.current
-    val cs = MaterialTheme.colorScheme
-    return border(
-        look.hudOverlayBorderWidth,
-        resolveHudFloatingButtonBorderColor(
-            active = active,
-            accent = accent,
-            navChrome = look.navChrome,
-            colorScheme = cs,
-        ),
-        look.buttonShape,
-    )
-}
-
-@Composable
 internal fun WorldHudRestoreControls(
     quickPrefsOpen: Boolean,
     quickPrefsTriggerFocusRequester: FocusRequester,
@@ -110,22 +86,13 @@ internal fun WorldHudRestoreControls(
     onRestoreAllHud: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val look = LocalLinkpointLook.current
     val quickPrefsRestoreCd = stringResource(R.string.world_hud_quick_prefs_restore_cd)
     val restoreHudCd = stringResource(R.string.world_hud_restore_chip_cd)
-    ThemedFilledTonalIconButton(
+    ThemedHudIconButton(
         onClick = onToggleQuickPrefs,
-        shape = look.buttonShape,
-        colors = IconButtonDefaults.filledTonalIconButtonColors(
-            containerColor = cs.surface.copy(alpha = look.hudOverlaySurfaceAlpha),
-            contentColor = cs.onSurface,
-        ),
+        active = quickPrefsOpen,
+        accent = cs.primary,
         modifier = Modifier
-            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-            .hudFloatingButtonBorder(
-                active = quickPrefsOpen,
-                accent = cs.primary,
-            )
             .focusRequester(quickPrefsTriggerFocusRequester)
             .semantics { contentDescription = quickPrefsRestoreCd }
             .testTag("world_hud_quick_prefs_restore_button"),
@@ -227,6 +194,25 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                     .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = topEssentialsChipMinHeight)
                     .focusRequester(toolsMenuTriggerFocusRequester)
                     .testTag("world_tools_menu_chip"),
+            )
+            val targetsChipCd = stringResource(R.string.world_hud_targets_chip_cd)
+            ThemedHudChip(
+                label = stringResource(R.string.world_hud_targets_chip),
+                icon = LinkpointIcons.World.TargetCrosshair,
+                checked = activeTool == ActiveWorldTool.TARGET_PICKER,
+                accent = cs.primary,
+                playInteractionSound = false,
+                onClick = {
+                    selectedPick = null
+                    camControlsExpanded = false
+                    lastToolTriggerFocus = targetPickerTriggerFocusRequester
+                    activeTool = if (activeTool == ActiveWorldTool.TARGET_PICKER) ActiveWorldTool.NONE else ActiveWorldTool.TARGET_PICKER
+                },
+                modifier = Modifier
+                    .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = topEssentialsChipMinHeight)
+                    .focusRequester(targetPickerTriggerFocusRequester)
+                    .semantics { contentDescription = targetsChipCd }
+                    .testTag("world_target_picker_chip"),
             )
             WorldScriptDebugHudChip(
                 host = host,
@@ -752,23 +738,15 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                             onToggleZen = onToggleZen,
                             modifier = Modifier.testTag("world_zen_toggle"),
                         )
-                        ThemedFilledTonalIconButton(
+                        ThemedHudIconButton(
                             onClick = {
                                 performHaptic(HapticEffect.CHIP_TAP)
                                 host.swapHudOneHandedSide()
                             },
-                            shape = look.buttonShape,
-                            colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                containerColor = cs.surface.copy(alpha = look.hudOverlaySurfaceAlpha),
-                                contentColor = cs.onSurface,
-                            ),
+                            active = false,
+                            accent = cs.primary,
                             modifier = Modifier
                                 .size(HUD_MIN_TOUCH_TARGET)
-                                .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
-                                .hudFloatingButtonBorder(
-                                    active = false,
-                                    accent = cs.primary,
-                                )
                                 .semantics { contentDescription = swapCd }
                                 .testTag("world_one_handed_swap_button"),
                         ) {
