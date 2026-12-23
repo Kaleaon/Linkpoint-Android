@@ -359,8 +359,8 @@ class MobileDailyDriverTest {
             InventoryPrimaryTapDecision.OPEN_TEXTURE_PREVIEW,
             InventoryActionLogic.primaryTapDecision(texItem),
         )
-        assertEquals("Texture", InventoryActionLogic.assetTypeLabel(InventoryActionLogic.ASSET_TEXTURE))
-        assertEquals("Animation", InventoryActionLogic.assetTypeLabel(InventoryActionLogic.ASSET_ANIMATION))
+        assertEquals("Texture", InventoryActionLogic.assetTypeLabelEnglish(InventoryActionLogic.ASSET_TEXTURE))
+        assertEquals("Animation", InventoryActionLogic.assetTypeLabelEnglish(InventoryActionLogic.ASSET_ANIMATION))
     }
 
     @Test
