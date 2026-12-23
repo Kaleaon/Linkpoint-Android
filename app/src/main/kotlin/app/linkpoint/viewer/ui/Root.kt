@@ -632,12 +632,16 @@ internal fun Main(
     val layout = LocalLinkpointLayout.current
     val windowClass = currentLinkpointWindowClass()
     val desktopFloatersEnabled by host.desktopFloatersEnabled.collectAsStateWithLifecycle()
+    val keypadActive = LocalKeypadMode.current.isKeypadActive
     val initialSplitMode =
         resolveSplitCockpitMode(
             windowClass = windowClass,
             desktopFloatersEnabled = desktopFloatersEnabled,
         )
     val initialSplitEligible = initialSplitMode != SplitCockpitMode.NONE
+    val initialDesktopTaskbarActive = !keypadActive &&
+        windowClass.useWideRail &&
+        initialSplitMode == SplitCockpitMode.DESKTOP_FLOATERS
     var destination by rememberSaveable { mutableStateOf(NavDestination.CHAT) }
     var returnDestination by rememberSaveable { mutableStateOf<NavDestination?>(null) }
     var zenMode by rememberSaveable { mutableStateOf(host.layoutState.value.zen) }
@@ -649,6 +653,7 @@ internal fun Main(
     var desktopFloatersModeActive by remember {
         mutableStateOf(initialSplitMode == SplitCockpitMode.DESKTOP_FLOATERS)
     }
+    var desktopTaskbarActive by remember { mutableStateOf(initialDesktopTaskbarActive) }
     var splitCockpitFocusNonce by remember { mutableIntStateOf(0) }
     var viewportFocusReturnNonce by remember { mutableIntStateOf(0) }
     val rootFocusManager = LocalFocusManager.current
@@ -889,6 +894,7 @@ internal fun Main(
                         viewportFocusReturnNonce = viewportFocusReturnNonce,
                         onFirstViewportFrameReady = onFirstViewportFrameReady,
                         desktopCameraHudVisible = desktopCameraHudVisible,
+                        hasDesktopTaskbar = !isZen && desktopTaskbarActive,
                         onToggleDesktopCameraHud = host::toggleDesktopCameraHudVisible,
                         onDismissDesktopCameraHud = { host.setDesktopCameraHudVisible(false) },
                     )
@@ -929,7 +935,6 @@ internal fun Main(
         }
     }
 
-    var desktopCamHudActive by rememberSaveable { mutableStateOf(false) }
     var activeShellWindowClass by remember { mutableStateOf(windowClass) }
     SideEffect {
         if (zenMode && destination == NavDestination.WORLD) {
@@ -1007,7 +1012,6 @@ internal fun Main(
             cyclePersistentSidePane(destination, reverse)
         }
     }
-
     val isDesktopFloatersMode: () -> Boolean = {
         resolveSplitCockpitMode(
             windowClass = windowClass,
@@ -1506,6 +1510,8 @@ internal fun Main(
                     val isSeatedNow by session.isSeated.collectAsStateWithLifecycle()
                     val isGroundSittingNow by session.isGroundSitting.collectAsStateWithLifecycle()
                     val aoProfileNow by host.aoProfile.collectAsStateWithLifecycle()
+                    val shellHasDesktopTaskbar = !keypadActive && isWide && desktopModeEnabled
+                    SideEffect { desktopTaskbarActive = shellHasDesktopTaskbar }
                     val miniMapStateNow by host.miniMapState.collectAsStateWithLifecycle()
                     val buildUndoRedoNow by host.buildUndoRedoAvailability.collectAsStateWithLifecycle()
                     var desktopClockText by remember {
@@ -1549,7 +1555,7 @@ internal fun Main(
                         enabled = desktopModeEnabled,
                         floaters = desktopFloaters,
                         dockButtons = desktopDockButtons,
-                        camHudActive = desktopCamHudActive,
+                        camHudActive = desktopCameraHudVisible,
                         canUndoBuild = buildUndoRedoNow.canUndo,
                         canRedoBuild = buildUndoRedoNow.canRedo,
                         clockText = desktopClockText,
@@ -1564,8 +1570,8 @@ internal fun Main(
                             }
                         },
                         onToggleCamHud = {
-                            desktopCamHudActive = !desktopCamHudActive
-                            if (desktopCamHudActive) {
+                            host.toggleDesktopCameraHudVisible()
+                            if (host.desktopCameraHudVisible.value) {
                                 val _ = host.requestAppNavigation(tab = "WORLD")
                             }
                         },
@@ -1612,15 +1618,6 @@ internal fun Main(
                             desktopChrome = desktopChrome,
                             splitMode = if (isSplitCockpitOpen || desktopModeEnabled) shellSplitMode else SplitCockpitMode.NONE,
                             viewportWidthDp = maxWidth,
-                            desktopCameraHudVisible = desktopCameraHudVisible,
-                            onToggleDesktopCameraHud = if (
-                                destination == NavDestination.WORLD &&
-                                isDesktopHudViewport(maxWidth, shellHeight)
-                            ) {
-                                host::toggleDesktopCameraHudVisible
-                            } else {
-                                null
-                            },
                             subscreenHeader = if (hostMoreHeaderInShell && destination == NavDestination.MORE) {
                                 moreSubscreenHeader
                             } else {
