@@ -1270,7 +1270,8 @@
     <string name="shell_desktop_shortcut_build_move">移动</string>
     <string name="shell_desktop_shortcut_build_rotate">旋转</string>
     <string name="shell_desktop_shortcut_build_stretch">拉伸</string>
-    <string name="shell_desktop_shortcut_cycle_side_pane">切换侧边窗格</string>
+    <string name="shell_desktop_shortcut_cycle_side_pane">切换窗口与窗格</string>
+    <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">反向切换窗口与窗格</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">诊断与统计</string>
     <string name="shell_desktop_shortcut_friends">好友</string>
     <string name="shell_desktop_shortcut_group_build_mode">建造模式</string>
