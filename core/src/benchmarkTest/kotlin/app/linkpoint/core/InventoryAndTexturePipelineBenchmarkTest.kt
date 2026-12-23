@@ -1,5 +1,6 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.benchmark.BenchmarkBlackhole
 import app.linkpoint.core.benchmark.BenchmarkReporter
 import app.linkpoint.core.image.CompressedTextureCacheCodec
 import app.linkpoint.core.image.PbrMaterialSynthesizer
@@ -142,21 +143,28 @@ class InventoryAndTexturePipelineBenchmarkTest {
         val sampleCount = 40
         val parseSamplesNs = LongArray(sampleCount)
         var checksum = 0L
+        val blackhole = BenchmarkBlackhole()
+        val initialBlackholeState = blackhole.flush()
 
         for (s in 0 until sampleCount) {
             val t0 = System.nanoTime()
             repeat(parsesPerSample) {
                 val parsed = client.parseEmbeddedPayload(payload)
                 val embedded = parsed._embedded
-                checksum += (embedded?.items?.size ?: 0) +
+                val sampleSum = (embedded?.items?.size ?: 0) +
                     (embedded?.categories?.size ?: 0) +
                     (embedded?.links?.size ?: 0) +
                     (parsed.version ?: 0)
+                checksum += sampleSum
+                blackhole.consume(sampleSum)
             }
             parseSamplesNs[s] = System.nanoTime() - t0
         }
 
+        val flushedBlackhole = blackhole.flush()
         assertTrue("Expected positive AIS parse checksum", checksum > 0L)
+        assertTrue("Expected blackhole to consume AIS parse results", blackhole.consumedCount > 0L)
+        assertTrue("Expected blackhole accumulator to diverge from initial seed", flushedBlackhole != initialBlackholeState)
 
         BenchmarkReporter.recordNanos(
             suite = SUITE,
@@ -224,6 +232,8 @@ class InventoryAndTexturePipelineBenchmarkTest {
         val pbrSamplesNs = LongArray(sampleCount)
         var codecChecksum = 0L
         var pbrChecksum = 0L
+        val blackhole = BenchmarkBlackhole()
+        val initialBlackholeState = blackhole.flush()
 
         for (s in 0 until sampleCount) {
             val t0 = System.nanoTime()
@@ -232,7 +242,9 @@ class InventoryAndTexturePipelineBenchmarkTest {
                 val d1 = CompressedTextureCacheCodec.decode(e1, targetMaxDimension = 512)!!
                 val e2 = CompressedTextureCacheCodec.encode(normalTexture)!!
                 val d2 = CompressedTextureCacheCodec.decode(e2, targetMaxDimension = 256)!!
-                codecChecksum += e1.size + e2.size + d1.levels.size + d2.levels.size
+                val sum = e1.size + e2.size + d1.levels.size + d2.levels.size
+                codecChecksum += sum
+                blackhole.consume(sum)
             }
             codecSamplesNs[s] = System.nanoTime() - t0
         }
@@ -240,14 +252,19 @@ class InventoryAndTexturePipelineBenchmarkTest {
         for (s in 0 until sampleCount) {
             val t1 = System.nanoTime()
             val maps = PbrMaterialSynthesizer.synthesize(pbrSize, diffuseRgba, pbrParams)
-            pbrChecksum += (maps.baseColorRgbaBottomUp[0].toInt() and 0xFF) +
+            val sum = (maps.baseColorRgbaBottomUp[0].toInt() and 0xFF) +
                 (maps.normalRgbaBottomUp[0].toInt() and 0xFF) +
                 (maps.ormRgbaBottomUp[0].toInt() and 0xFF)
+            pbrChecksum += sum
+            blackhole.consume(sum)
             pbrSamplesNs[s] = System.nanoTime() - t1
         }
 
+        val flushedBlackhole = blackhole.flush()
         assertTrue("Expected positive texture codec checksum", codecChecksum > 0L)
         assertTrue("Expected positive PBR synthesis checksum", pbrChecksum > 0L)
+        assertTrue("Expected blackhole to consume texture pipeline results", blackhole.consumedCount > 0L)
+        assertTrue("Expected blackhole accumulator to diverge from initial seed", flushedBlackhole != initialBlackholeState)
 
         BenchmarkReporter.recordNanos(
             suite = SUITE,
