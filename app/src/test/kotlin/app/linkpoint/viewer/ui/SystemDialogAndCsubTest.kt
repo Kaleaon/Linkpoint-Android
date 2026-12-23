@@ -831,8 +831,18 @@ class SystemDialogAndCsubTest {
             export = { throw IOException("No space left on device") },
             formatSuccess = { path -> "Exported logs to $path" },
             formatFailure = { reason -> "Failed to export logs: $reason" },
+            unknownError = "Storage error",
         )
-        assertEquals("Failed to export logs: No space left on device", failureNotice)
+        assertEquals("Failed to export logs: Storage error", failureNotice)
+
+        val mappedFailureNotice = GridConsoleLogic.runDownloadExport(
+            ioDispatcher = Dispatchers.Unconfined,
+            export = { throw IOException("No space left on device") },
+            formatSuccess = { path -> "Exported logs to $path" },
+            formatFailure = { reason -> "Failed to export logs: $reason" },
+            mapError = { "Localized export failure" },
+        )
+        assertEquals("Failed to export logs: Localized export failure", mappedFailureNotice)
 
         try {
             val _ = GridConsoleLogic.runDownloadExport(
