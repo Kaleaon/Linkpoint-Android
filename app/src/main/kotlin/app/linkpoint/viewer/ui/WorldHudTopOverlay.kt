@@ -439,6 +439,7 @@ internal fun WorldScreenState.resolveActiveTopBanner(
 ): TopCenterBannerKind? {
     // Slot 3 (Top-Center): Single-item priority banner queue (only highest-priority banner renders at a time; MCP approval stays visible in Zen mode)
     val hopItineraryState by host.hopItineraryController.state.collectAsStateWithLifecycle()
+    val tryOnSession by host.tryOnSession.collectAsStateWithLifecycle()
     return WorldHudBannerQueue.selectHighestPriority(
         hudAdjustActive = !zenMode && effectiveCanShowHuds && hudEditLayoutMode && displayedHud != null,
         hud2dLayoutEditActive = !zenMode && hud2dEditLayoutMode,
@@ -451,6 +452,7 @@ internal fun WorldScreenState.resolveActiveTopBanner(
         autopilotActive = !zenMode && (miniMapState.activeWaypoint != null || autoPilotState !is AutoPilotState.Idle),
         captureStatusVisible = !zenMode && !captureStatus.isNullOrBlank(),
         worldFrozen = freezeFrameEnabled && !capturingPhoto && !capturing360 && !retakingSnapshotPreview,
+        tryOnSandboxActive = !zenMode && tryOnSession != null,
         hopItineraryActive = !zenMode && hopItineraryState.isHudVisible,
         cameraDecoupled = !zenMode && isCameraDecoupled,
     )

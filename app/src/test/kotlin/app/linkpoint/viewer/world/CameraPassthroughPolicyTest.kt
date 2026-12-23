@@ -331,6 +331,69 @@ class CameraPassthroughPolicyTest {
     }
 
     @Test
+    fun stereoPreviewAndVulkanRendererFallBackToCameraX2dWithTransparentSwapChain() {
+        // Vulkan (or missing shared EGL context) reports rendererSupportsArCore = false -> CAMERAX_2D.
+        val vulkanFallback = CameraPassthroughPolicy.resolveState(
+            backdrop = StudioBackdropMode.CAMERA_PASSTHROUGH,
+            rendererSupportsPassthrough = true,
+            hasCameraHardware = true,
+            hasCameraPermission = true,
+            permissionDenied = false,
+            isWorldResumed = true,
+            isSevereThermal = false,
+            isInPip = false,
+            externalDisplayOnlyMode = false,
+            lens = CameraPassthroughLens.REAR,
+            arCoreAvailability = ArCoreAvailabilityStatus.SUPPORTED_INSTALLED,
+            rendererSupportsArCore = false,
+            stereoPreviewEnabled = false,
+        )
+        assertTrue(vulkanFallback.active)
+        assertTrue(vulkanFallback.isCameraXActive)
+        assertFalse(vulkanFallback.isArCoreActive)
+        assertFalse(vulkanFallback.liveLightMatchEnabled)
+        assertEquals(CameraPassthroughBackend.CAMERAX_2D, vulkanFallback.backend)
+        assertEquals(ArCoreFallbackReason.ARCORE_UNSUPPORTED, vulkanFallback.arCoreFallbackReason)
+        assertEquals(
+            SwapChainFlags.CONFIG_TRANSPARENT,
+            CameraPassthroughPolicy.resolveSwapChainFlagsForBackend(
+                backend = vulkanFallback.backend,
+                translucentBlendSupported = true,
+            ),
+        )
+
+        // Stereo preview falls back to CAMERAX_2D with translucent swapchain even when ARCore is supported.
+        val stereoFallback = CameraPassthroughPolicy.resolveState(
+            backdrop = StudioBackdropMode.CAMERA_PASSTHROUGH,
+            rendererSupportsPassthrough = true,
+            hasCameraHardware = true,
+            hasCameraPermission = true,
+            permissionDenied = false,
+            isWorldResumed = true,
+            isSevereThermal = false,
+            isInPip = false,
+            externalDisplayOnlyMode = false,
+            lens = CameraPassthroughLens.REAR,
+            arCoreAvailability = ArCoreAvailabilityStatus.SUPPORTED_INSTALLED,
+            rendererSupportsArCore = true,
+            stereoPreviewEnabled = true,
+        )
+        assertTrue(stereoFallback.active)
+        assertTrue(stereoFallback.isCameraXActive)
+        assertFalse(stereoFallback.isArCoreActive)
+        assertFalse(stereoFallback.liveLightMatchEnabled)
+        assertEquals(CameraPassthroughBackend.CAMERAX_2D, stereoFallback.backend)
+        assertEquals(ArCoreFallbackReason.ARCORE_UNSUPPORTED, stereoFallback.arCoreFallbackReason)
+        assertEquals(
+            SwapChainFlags.CONFIG_TRANSPARENT,
+            CameraPassthroughPolicy.resolveSwapChainFlagsForBackend(
+                backend = stereoFallback.backend,
+                translucentBlendSupported = true,
+            ),
+        )
+    }
+
+    @Test
     fun viewportTouchControllerDeliversTapCoordinatesForArCoreHitTest() {
         val rig = CameraRig()
         var tappedX = -1f
