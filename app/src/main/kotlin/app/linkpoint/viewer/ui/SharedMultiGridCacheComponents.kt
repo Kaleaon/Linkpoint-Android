@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -66,9 +65,9 @@ internal fun SharedCachePurgeActionRow(
         colorScheme = cs,
         stateTokens = stateTokens,
     )
-    val destructiveBorder = BorderStroke(
-        look.controlBorderWidth,
-        if (enabled) cs.error else stateTokens.buttonOutlinedDisabledBorderColor,
+    val destructiveBorder = look.borderStroke(
+        color = if (enabled) cs.error else stateTokens.buttonOutlinedDisabledBorderColor,
+        width = look.controlBorderWidth,
     )
     Row(
         modifier = modifier.fillMaxWidth(),
