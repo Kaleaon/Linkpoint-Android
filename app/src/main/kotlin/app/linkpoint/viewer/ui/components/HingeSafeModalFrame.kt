@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.ui.COMPACT_HEIGHT_MIN_DP
 import app.linkpoint.viewer.ui.DEFAULT_MIN_CREASE_GAP_DP
 import app.linkpoint.viewer.ui.DEFAULT_MIN_PANE_SIZE_DP
 import app.linkpoint.viewer.ui.DEFAULT_MIN_TABLETOP_IME_PANE_HEIGHT_DP
@@ -123,6 +124,66 @@ internal fun rememberHingeSafeModalPaneMetrics(
 }
 
 /**
+ * Resolved responsive bounds for centered tablet/desktop modal containers hosted inside
+ * [HingeSafeModalFrame].
+ *
+ * Phone viewports (`< 600.dp`) and compact-height viewports (`< 480.dp`) set [isBoundedTabletModal]
+ * to `false` so callers preserve their existing full-width or full-screen dialog framing.
+ */
+data class TabletModalBounds(
+    val isBoundedTabletModal: Boolean,
+    val maxWidth: Dp,
+    val maxHeight: Dp,
+)
+
+/**
+ * Pure, JVM-testable resolver computing bounded tablet/desktop modal dimensions while honoring
+ * compact-height phone viewports and foldable safe-pane clamping.
+ */
+internal fun resolveTabletModalBounds(
+    windowWidthDp: Dp,
+    windowHeightDp: Dp,
+    safePaneWidthDp: Dp = Dp.Unspecified,
+    safePaneHeightDp: Dp = Dp.Unspecified,
+    tabletMaxWidthDp: Dp = 680.dp,
+    desktopMaxWidthDp: Dp = 760.dp,
+    tabletMaxHeightDp: Dp = Dp.Unspecified,
+    phoneMaxHeightDp: Dp = Dp.Unspecified,
+): TabletModalBounds {
+    val isBounded = windowWidthDp >= ADAPTIVE_SHEET_TABLET_MIN_WIDTH_DP &&
+        windowHeightDp >= COMPACT_HEIGHT_MIN_DP.dp
+    val baseMaxWidth = when {
+        !isBounded -> Dp.Unspecified
+        windowWidthDp >= ADAPTIVE_SHEET_DESKTOP_MIN_WIDTH_DP -> desktopMaxWidthDp
+        else -> tabletMaxWidthDp
+    }
+    val resolvedMaxWidth = if (safePaneWidthDp != Dp.Unspecified && safePaneWidthDp > 0.dp) {
+        if (baseMaxWidth != Dp.Unspecified) {
+            baseMaxWidth.coerceAtMost(safePaneWidthDp)
+        } else {
+            safePaneWidthDp
+        }
+    } else {
+        baseMaxWidth
+    }
+    val baseMaxHeight = if (isBounded) tabletMaxHeightDp else phoneMaxHeightDp
+    val resolvedMaxHeight = if (safePaneHeightDp != Dp.Unspecified && safePaneHeightDp > 0.dp) {
+        if (baseMaxHeight != Dp.Unspecified) {
+            baseMaxHeight.coerceAtMost(safePaneHeightDp)
+        } else {
+            safePaneHeightDp
+        }
+    } else {
+        baseMaxHeight
+    }
+    return TabletModalBounds(
+        isBoundedTabletModal = isBounded,
+        maxWidth = resolvedMaxWidth,
+        maxHeight = resolvedMaxHeight,
+    )
+}
+
+/**
  * Shared hinge-safe placement container for modal dialogs, adaptive sheets, and system dialog
  * sheets.
  *
@@ -161,6 +222,7 @@ fun HingeSafeModalFrame(
 
     val currentContent by rememberUpdatedState(content)
     val currentAlignment by rememberUpdatedState(paneContentAlignment)
+    val currentFillWindowWhenUnconstrained by rememberUpdatedState(fillWindowWhenUnconstrained)
     val currentPaneTestTag by rememberUpdatedState(paneTestTag)
     val currentOnScrimClick by rememberUpdatedState(onScrimClick)
 
@@ -168,7 +230,13 @@ fun HingeSafeModalFrame(
         movableContentOf<HingeSafeModalPaneMetrics> { activeMetrics ->
             Box(
                 modifier = Modifier
-                    .then(if (activeMetrics.isConstrained) Modifier.fillMaxSize() else Modifier)
+                    .then(
+                        if (activeMetrics.isConstrained || currentFillWindowWhenUnconstrained) {
+                            Modifier.fillMaxSize()
+                        } else {
+                            Modifier
+                        },
+                    )
                     .then(
                         if (activeMetrics.isRelocatedAboveHinge && activeMetrics.consumedBottomInsetPx > 0) {
                             Modifier.consumeWindowInsets(

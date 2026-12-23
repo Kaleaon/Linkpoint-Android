@@ -85,8 +85,8 @@ class ParticlesBenchmarkTest {
             return spriteChecksum
         }
 
-        val warmupRounds = 4
-        val sampleCount = 15
+        val warmupRounds = 8
+        val sampleCount = 30
 
         repeat(warmupRounds) {
             assertTrue(simulatePass() > 0.0)
