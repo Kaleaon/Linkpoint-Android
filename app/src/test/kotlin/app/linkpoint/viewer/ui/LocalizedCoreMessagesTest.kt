@@ -915,4 +915,97 @@ class LocalizedCoreMessagesTest {
             }
         }
     }
+
+    @Test
+    fun inventoryAndAnimationExplorerLocalizationResolvesAcrossAllTenNonEnglishLocales() {
+        val locales = listOf(
+            Locale.GERMAN,
+            Locale.FRENCH,
+            Locale.forLanguageTag("es"),
+            Locale.forLanguageTag("ar"),
+            Locale.forLanguageTag("ru"),
+            Locale.JAPANESE,
+            Locale.KOREAN,
+            Locale.SIMPLIFIED_CHINESE,
+            Locale.ITALIAN,
+            Locale.forLanguageTag("pt-BR"),
+        )
+        val localizedContexts = locales.map { locale ->
+            locale to context.createConfigurationContext(
+                Configuration(context.resources.configuration).apply { setLocale(locale) },
+            )
+        }
+
+        // Verify InventoryActionLogic.formatRelativeAge and AnimationExplorerLogic.formatRelativeAge
+        val nowSec = 1_765_100_000L
+        val nowMs = nowSec * 1_000L
+        assertNull(InventoryActionLogic.formatRelativeAge(0, nowSec, context, Locale.ENGLISH))
+        assertEquals("—", AnimationExplorerLogic.formatRelativeAge(0L, nowMs, context, Locale.ENGLISH))
+        assertEquals("Just now", InventoryActionLogic.formatRelativeAge((nowSec - 30L).toInt(), nowSec, context, Locale.ENGLISH))
+        assertEquals("15m ago", InventoryActionLogic.formatRelativeAge((nowSec - 900L).toInt(), nowSec, context, Locale.ENGLISH))
+        assertEquals("2h ago", InventoryActionLogic.formatRelativeAge((nowSec - 7_200L).toInt(), nowSec, context, Locale.ENGLISH))
+        assertEquals("3d ago", InventoryActionLogic.formatRelativeAge((nowSec - 3L * 86_400L).toInt(), nowSec, context, Locale.ENGLISH))
+        assertEquals("2mo ago", InventoryActionLogic.formatRelativeAge((nowSec - 65L * 86_400L).toInt(), nowSec, context, Locale.ENGLISH))
+        assertEquals("65d ago", AnimationExplorerLogic.formatRelativeAge(nowMs - 65L * 86_400_000L, nowMs, context, Locale.ENGLISH))
+
+        val enAges = listOf(30L, 900L, 7_200L, 3L * 86_400L, 65L * 86_400L).map { delta ->
+            delta to InventoryActionLogic.formatRelativeAge((nowSec - delta).toInt(), nowSec, context, Locale.ENGLISH)!!
+        }
+        val enFolderAndItemMeta = listOf(
+            R.string.inventory_item_subtitle_worn_layer to context.getString(R.string.inventory_item_subtitle_worn_layer, "Shirt"),
+            R.string.inventory_item_subtitle_attached to context.getString(R.string.inventory_item_subtitle_attached, "Object"),
+            R.string.inventory_folder_meta_library_readonly to context.getString(R.string.inventory_folder_meta_library_readonly, "Library"),
+            R.string.inventory_folder_meta_system to context.getString(R.string.inventory_folder_meta_system, "My Inventory"),
+            R.string.inventory_folder_meta_folder to context.getString(R.string.inventory_folder_meta_folder, "My Inventory"),
+        )
+
+        for ((locale, locCtx) in localizedContexts) {
+            val tag = locale.toLanguageTag()
+            for ((delta, enAge) in enAges) {
+                val localizedAge = InventoryActionLogic.formatRelativeAge((nowSec - delta).toInt(), nowSec, locCtx, locale)!!
+                assertTrue("Expected non-blank $tag age for delta=$delta", localizedAge.isNotBlank())
+                assertFalse("Unformatted placeholder in $tag age: $localizedAge", localizedAge.contains("%1$"))
+                assertNotEquals("Expected $tag age to differ from EN for delta=$delta", enAge, localizedAge)
+            }
+            val animLocalizedAge = AnimationExplorerLogic.formatRelativeAge(nowMs - 900_000L, nowMs, locCtx, locale)
+            assertNotEquals("Expected $tag animation age to differ from EN", "15m ago", animLocalizedAge)
+            if (locale.language == "ar") {
+                assertTrue(
+                    "Arabic relative age must include LRI/PDI BiDi isolation: $animLocalizedAge",
+                    animLocalizedAge.contains(app.linkpoint.viewer.ui.components.LocaleFormatters.LRI) &&
+                        animLocalizedAge.contains(app.linkpoint.viewer.ui.components.LocaleFormatters.PDI),
+                )
+            }
+
+            // Verify AssetTypeFilterChip labelRes and assetTypeLabel(type, context)
+            for (chip in InventoryActionLogic.ASSET_TYPE_FILTER_CHIPS) {
+                val chipLabel = locCtx.getString(chip.labelRes)
+                assertTrue("Expected non-blank $tag chip label for ${chip.label}", chipLabel.isNotBlank())
+                assertEquals(
+                    "Chip labelRes should match assetTypeLabel for ${chip.label} in $tag",
+                    InventoryActionLogic.assetTypeLabel(chip.assetType, locCtx),
+                    chipLabel,
+                )
+            }
+            assertNotEquals(
+                "Expected $tag Clothing asset type to differ from EN",
+                InventoryActionLogic.assetTypeLabel(InventoryActionLogic.ASSET_CLOTHING, context),
+                InventoryActionLogic.assetTypeLabel(InventoryActionLogic.ASSET_CLOTHING, locCtx),
+            )
+
+            // Verify new worn/attached/folder metadata resources
+            for ((resId, enValue) in enFolderAndItemMeta) {
+                val arg = when (resId) {
+                    R.string.inventory_item_subtitle_worn_layer -> "Shirt"
+                    R.string.inventory_item_subtitle_attached -> "Object"
+                    R.string.inventory_folder_meta_library_readonly -> "Library"
+                    else -> "My Inventory"
+                }
+                val translated = locCtx.getString(resId, arg)
+                assertTrue("Expected non-blank $tag text for resId=$resId", translated.isNotBlank())
+                assertFalse("Unformatted placeholder in $tag for resId=$resId -> $translated", translated.contains("%1$"))
+                assertNotEquals("Expected $tag metadata to differ from EN for resId=$resId", enValue, translated)
+            }
+        }
+    }
 }
