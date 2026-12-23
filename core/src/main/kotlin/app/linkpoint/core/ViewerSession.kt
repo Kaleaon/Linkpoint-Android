@@ -6645,6 +6645,7 @@ class ViewerSession(
             resetNavigationAndSitState(clearFlight = clearFlight, clearSeatedState = clearFlight)
             keepFollowCamIds to keepPromptIds
         }
+        resetAppearanceEditingDirty()
         if (releasedRlvaOnRegionChange) {
             _rlvaRestrictions.value = rlva.activeRestrictions()
             _rlvaVisionSphere.value = rlva.visionSphereState()
@@ -23760,7 +23761,10 @@ class ViewerSession(
     ): ByteArray {
         val dirtyState = currentAppearanceDirtyState()
         return when {
-            dirtyState.allSlotsLegacy -> ByteArray(0)
+            dirtyState.allSlotsLegacy -> {
+                val local = scene.avatarAppearance(avatarId)?.visualParams
+                if (local != null && local.isNotEmpty()) ByteArray(0) else incoming
+            }
 
             dirtyState.slots.isNotEmpty() -> mergeIncomingVisualParamsForDirtySlots(
                 incoming = incoming,
