@@ -14,14 +14,18 @@ internal data class GlesShadowDepthTarget(
 )
 
 /**
- * Allocates a square [targetSize]x[targetSize] OpenGL ES 3.0 depth-only shadow texture (probing
+ * Allocates a [targetWidth]x[targetHeight] OpenGL ES 3.0 depth-only shadow texture (probing
  * 24-bit depth storage with 16-bit fallback) and attaches it to a newly created framebuffer with
  * `GL_NONE` draw/read buffers. Cleans up all partially allocated GL objects and restores `0`
  * texture/framebuffer bindings on any failure path.
  *
  * Must be called while an ES 3.0 EGL context is current.
  */
-internal fun createGlesShadowDepthTarget(targetSize: Int): GlesShadowDepthTarget? {
+internal fun createGlesShadowDepthTarget(
+    targetWidth: Int,
+    targetHeight: Int = targetWidth,
+): GlesShadowDepthTarget? {
+    if (targetWidth <= 0 || targetHeight <= 0) return null
     val texIds = IntArray(1)
     GLES20.glGenTextures(1, texIds, 0)
     val texId = texIds[0]
@@ -35,8 +39,8 @@ internal fun createGlesShadowDepthTarget(targetSize: Int): GlesShadowDepthTarget
                 GLES20.GL_TEXTURE_2D,
                 0,
                 GLES30.GL_DEPTH_COMPONENT24,
-                targetSize,
-                targetSize,
+                targetWidth,
+                targetHeight,
                 0,
                 GLES20.GL_DEPTH_COMPONENT,
                 GLES20.GL_UNSIGNED_INT,
@@ -47,9 +51,9 @@ internal fun createGlesShadowDepthTarget(targetSize: Int): GlesShadowDepthTarget
             GLES20.glTexImage2D(
                 GLES20.GL_TEXTURE_2D,
                 0,
-                GLES20.GL_DEPTH_COMPONENT16,
-                targetSize,
-                targetSize,
+                GLES30.GL_DEPTH_COMPONENT16,
+                targetWidth,
+                targetHeight,
                 0,
                 GLES20.GL_DEPTH_COMPONENT,
                 GLES20.GL_UNSIGNED_SHORT,

@@ -312,8 +312,6 @@
     <string name="more_outfits_subtitle">Outfits, Anhänge &amp; Form</string>
     <string name="more_parcel_label">Land- und Paketadministrator</string>
     <string name="more_parcel_subtitle">Paket-Infos, Medien &amp; Access Tools</string>
-    <string name="more_places_label">Orte</string>
-    <string name="more_places_subtitle">Favoriten, Landmarken, Verlauf, SLurl &amp; Reiseziele</string>
     <string name="more_report_abuse_label">Missbrauch melden</string>
     <string name="more_report_abuse_subtitle">Melden Sie Belästigung, Trauer und TOS-Verstöße</string>
     <string name="more_section_social_and_grid">Soziales und Grid</string>
@@ -343,7 +341,10 @@
     <string name="offline_build_studio_delete">Löschen</string>
     <string name="offline_build_studio_empty_scene">Noch keine Prims in der lokalen Szene. Tippe auf Prim erstellen, um zu beginnen.</string>
     <string name="offline_build_studio_position_section">Position (m)</string>
-    <string name="offline_build_studio_prim_count">%1$d Prims · %2$d ausgewählt</string>
+    <plurals name="offline_build_studio_prim_count">
+        <item quantity="one">%1$d Prim · %2$d ausgewählt</item>
+        <item quantity="other">%1$d Prims · %2$d ausgewählt</item>
+    </plurals>
     <string name="offline_build_studio_select_all">Alle auswählen</string>
     <string name="offline_build_studio_subtitle">Lokaler Prim-Arbeitsbereich · Kein Konto oder Netzwerk nötig</string>
     <string name="offline_build_studio_title">Offline-Baustudio</string>
@@ -852,7 +853,10 @@ Region: %4$s · Design: %5$s/%6$s · Materialien: %7$d</string>
     <string name="shell_bug_report_inverted_repeat_faces">Flächen mit invertierter TextureEntry-Wiederholung: %1$s</string>
     <string name="shell_bug_report_last_upload_error">Letzter Upload-Fehler: %1$s</string>
     <string name="shell_bug_report_linkpoint_crashed_during_your_previous">Linkpoint stürzte während Ihrer vorherigen Sitzung ab. Passwörter, Auth-Token, Session-IDs, Fähigkeits-URLs und öffentliche IPs wurden automatisch geändert.</string>
-    <string name="shell_bug_report_lod_face_s_v_t">%1$s · LOD %2$s · %3$s Gesicht(en) · %4$sv / %5$st</string>
+    <plurals name="shell_bug_report_lod_face_s_v_t">
+        <item quantity="one">%1$s · LOD %2$s · %3$d Fläche · %4$sv / %5$st</item>
+        <item quantity="other">%1$s · LOD %2$s · %3$d Flächen · %4$sv / %5$st</item>
+    </plurals>
     <string name="shell_bug_report_long_stack_trace_will_be">Lange Stack-Traces werden so getrimmt, dass sie den URL-Grenzwerten von GitHub entsprechen; der vollständige desinfizierte Bericht wird auch automatisch in Ihre Zwischenablage kopiert.</string>
     <string name="shell_bug_report_manual_general">Allgemein</string>
     <string name="shell_bug_report_manual_notes_title">Manueller Fehlerbericht (%1$s)</string>
@@ -867,10 +871,12 @@ Region: %4$s · Design: %5$s/%6$s · Materialien: %7$d</string>
 • Negative Skalierung / Bind-Shape-Determinante: %3$d</string>
     <string name="shell_bug_report_mesh_asset_detail">Asset-ID: %1$s
 Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
+    <string name="shell_bug_report_mesh_bind_shape_det">Bind-Shape-Det.: %1$s</string>
     <plurals name="shell_bug_report_mesh_face_detail">
         <item quantity="one">%1$sFläche %2$d: %3$dv/%4$dt (degen=%5$d) · invNorm=%6$s (Abw=%7$d, innen=%8$d) · invUV=%9$s (%10$d Tri) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
         <item quantity="other">%1$sFläche %2$d: %3$dv/%4$dt (degen=%5$d) · invNorm=%6$s (Abw=%7$d, innen=%8$d) · invUV=%9$s (%10$d Tris) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
     </plurals>
+    <string name="shell_bug_report_mesh_negative_inv_bind_joints">Negative Inv-Bind-Gelenke: %1$s</string>
     <string name="shell_bug_report_mesh_scan_clipboard_label">Linkpoint 3D-Mesh-Integritätsprüfung</string>
     <string name="shell_bug_report_mesh_scan_copied">3D-Mesh-Diagnosebericht in Zwischenablage kopiert.</string>
     <string name="shell_bug_report_mesh_scan_github_opened">Vorausgefülltes GitHub-Issue mit 3D-Mesh-Metadaten-Scan geöffnet.</string>
@@ -884,6 +890,18 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="other">%1$d geprüft · %2$d markiert · Normalen: %3$d · UVs: %4$d · Skalierung: %5$d</item>
     </plurals>
     <string name="shell_bug_report_mesh_scanner_title">3D-Asset-Metadaten- &amp; Mesh-Integritätsscanner</string>
+    <string name="shell_bug_report_mesh_scanning">3D-Assets werden gescannt…</string>
+    <string name="shell_bug_report_mesh_show_all">Alle anzeigen (%1$d)</string>
+    <plurals name="shell_bug_report_mesh_show_more">
+        <item quantity="one">%1$d weiteres Asset anzeigen</item>
+        <item quantity="other">%1$d weitere Assets anzeigen</item>
+    </plurals>
+    <plurals name="shell_bug_report_mesh_showing_count">
+        <item quantity="one">%1$d von %2$d passendem Asset angezeigt</item>
+        <item quantity="other">%1$d von %2$d passenden Assets angezeigt</item>
+    </plurals>
+    <string name="shell_bug_report_mesh_upload_error_unknown">Unbekannter Fehler</string>
+    <string name="shell_bug_report_mesh_upload_failed_fallback">3D-Mesh-Bericht konnte nicht gesendet werden: %1$s</string>
     <string name="shell_bug_report_meshes_only">Nur Meshes</string>
     <string name="shell_bug_report_metadata">Metadaten</string>
     <string name="shell_bug_report_mobile_shaders_subtitle">filamat-android %1$s · Cache %2$d KB</string>
@@ -1602,6 +1620,8 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_subview_build_texture_short">TEXT</string>
     <string name="shell_subview_cache">Zwischenspeicher</string>
     <string name="shell_subview_chat_local_short">LOK</string>
+    <string name="shell_subview_contacts_blocked_short">BLK</string>
+    <string name="shell_subview_contacts_friends_short">FRD</string>
     <string name="shell_subview_grid_console_errors">Fehler</string>
     <string name="shell_subview_groups_short">GRUP</string>
     <string name="shell_subview_inventory_library_short">BIBL</string>
@@ -1658,10 +1678,19 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_update_checking">Nach Updates suchen…</string>
     <string name="shell_update_dismiss">Entlassung</string>
     <string name="shell_update_download_detail_checksum">Der Download hat die SHA-256-Prüfsummenprüfung nicht bestanden</string>
-    <string name="shell_update_download_detail_exceeded">Der Download hat die maximal zulässige Größe von %1$d Bytes überschritten</string>
-    <string name="shell_update_download_detail_exceeds">Der Download überschreitet die maximal zulässige Größe von %1$d Bytes</string>
+    <plurals name="shell_update_download_detail_exceeded">
+        <item quantity="one">Der Download hat die maximal zulässige Größe von %1$d Byte überschritten</item>
+        <item quantity="other">Der Download hat die maximal zulässige Größe von %1$d Bytes überschritten</item>
+    </plurals>
+    <plurals name="shell_update_download_detail_exceeds">
+        <item quantity="one">Der Download überschreitet die maximal zulässige Größe von %1$d Byte</item>
+        <item quantity="other">Der Download überschreitet die maximal zulässige Größe von %1$d Bytes</item>
+    </plurals>
     <string name="shell_update_download_detail_http">Download fehlgeschlagen (HTTP %1$d)</string>
-    <string name="shell_update_download_detail_incomplete">Download unvollständig: %1$d von %2$d Bytes erhalten</string>
+    <plurals name="shell_update_download_detail_incomplete">
+        <item quantity="one">Download unvollständig: %1$d von %2$d Byte erhalten</item>
+        <item quantity="other">Download unvollständig: %1$d von %2$d Bytes erhalten</item>
+    </plurals>
     <string name="shell_update_downloading_indeterminate">Linkpoint %1$s herunterladen…</string>
     <string name="shell_update_downloading_progress">%1$d%% von Linkpoint %2$s</string>
     <string name="shell_update_downloading_title">Download Update</string>
@@ -1703,6 +1732,16 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="split_detail_empty_outfits">Wähle ein gespeichertes Outfit aus, um Inhalte und Anziehoptionen zu prüfen.</string>
     <string name="split_detail_empty_parcel">Noch keine Parzellendetails geladen.</string>
     <string name="split_detail_empty_transactions">Wähle eine Transaktion aus, um Beleg und Aktionen zu prüfen.</string>
+    <string name="split_detail_inventory_rename_failed">„%1$s“ konnte nicht umbenannt werden</string>
+    <string name="split_detail_inventory_renamed_notice">Umbenannt in „%1$s“</string>
+    <string name="split_detail_inventory_restore_failed">„%1$s“ konnte nicht wiederhergestellt werden</string>
+    <string name="split_detail_inventory_restored_notice">„%1$s“ wiederhergestellt</string>
+    <string name="split_detail_inventory_rez_failed">„%1$s“ konnte nicht gerezzt werden</string>
+    <string name="split_detail_inventory_rezzed_notice">„%1$s“ gerezzt</string>
+    <string name="split_detail_inventory_trash_confirm_body">„%1$s“ in den Papierkorb verschieben?</string>
+    <string name="split_detail_inventory_trash_failed">„%1$s“ konnte nicht in den Papierkorb verschoben werden</string>
+    <string name="split_detail_inventory_trashed_notice">„%1$s“ in den Papierkorb verschoben</string>
+    <string name="split_detail_inventory_wear_failed">„%1$s“ konnte nicht getragen werden</string>
     <string name="split_detail_label_area">Fläche</string>
     <string name="split_detail_label_balance">Guthaben</string>
     <string name="split_detail_label_blocked_objects">Objekte</string>
@@ -1719,6 +1758,23 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="split_detail_label_transactions">Transaktionen</string>
     <string name="split_detail_label_type">Typ</string>
     <string name="split_detail_label_worn">Getragen</string>
+    <string name="split_detail_mute_restore_failed">Sperre für „%1$s“ konnte nicht wiederhergestellt werden</string>
+    <string name="split_detail_mute_restored_notice">Sperre für „%1$s“ wiederhergestellt</string>
+    <string name="split_detail_mute_unblock_failed">„%1$s“ konnte nicht entsperrt werden</string>
+    <string name="split_detail_mute_unblocked_notice">„%1$s“ entsperrt</string>
+    <string name="split_detail_object_mute_failed">„%1$s“ konnte nicht stummgeschaltet werden</string>
+    <string name="split_detail_object_muted_notice">„%1$s“ stummgeschaltet</string>
+    <string name="split_detail_object_sat_notice">Sitzt auf „%1$s“</string>
+    <string name="split_detail_object_sit_failed">Konnte nicht auf „%1$s“ sitzen</string>
+    <string name="split_detail_object_take_failed">„%1$s“ konnte nicht genommen werden</string>
+    <string name="split_detail_object_taken_notice">„%1$s“ ins Inventar genommen</string>
+    <string name="split_detail_object_touch_failed">„%1$s“ konnte nicht berührt werden</string>
+    <string name="split_detail_object_touched_notice">„%1$s“ berührt</string>
+    <string name="split_detail_object_unmute_failed">Stummschaltung für „%1$s“ konnte nicht aufgehoben werden</string>
+    <string name="split_detail_object_unmuted_notice">Stummschaltung für „%1$s“ aufgehoben</string>
+    <string name="split_detail_outfit_action_add">Zum Outfit hinzufügen</string>
+    <string name="split_detail_outfit_action_remove">Outfit ablegen</string>
+    <string name="split_detail_outfit_action_wear">Outfit tragen</string>
     <string name="split_detail_rename_label">Neuer Name</string>
     <string name="state_block_loading_progress_cd">Ladefortschritt</string>
     <string name="system_dialog_experience_allow">Zulassen</string>

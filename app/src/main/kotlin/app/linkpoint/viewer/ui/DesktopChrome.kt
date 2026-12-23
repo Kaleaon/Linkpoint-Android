@@ -2,29 +2,24 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Videocam
@@ -46,11 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -58,12 +49,8 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -71,13 +58,20 @@ import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.CornerProfile
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointShapes
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.ui.components.DesktopDropdownMenuItemRow
+import app.linkpoint.viewer.ui.components.DesktopInlineChatInput
+import app.linkpoint.viewer.ui.components.DesktopMenuBarTrigger
+import app.linkpoint.viewer.ui.components.DesktopStatusActionButton
+import app.linkpoint.viewer.ui.components.DesktopTaskbarToggleButton
+import app.linkpoint.viewer.ui.components.DesktopTaskbarWindowPill
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.bevel3DFrame
-import app.linkpoint.viewer.ui.components.retroInputWell
 
 internal fun formatDesktopClockTime(timestampMs: Long = System.currentTimeMillis()): String = LocaleFormatters.formatLocalizedShortTime(timestampMs)
 
@@ -123,14 +117,22 @@ internal fun DesktopMenuBar(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val isBevel = state.look.surfaceTreatment == SurfaceTreatment.BEVEL
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .height(DESKTOP_MENU_BAR_HEIGHT)
+            .then(
+                if (isBevel) {
+                    Modifier.bevel3DFrame(sunken = false, doubleBevel = false)
+                } else {
+                    Modifier
+                },
+            )
             .testTag("desktop_menu_bar"),
         color = cs.surfaceContainer,
         contentColor = cs.onSurface,
-        border = BorderStroke(1.dp, cs.outlineVariant),
+        border = if (isBevel) null else BorderStroke(1.dp, cs.outlineVariant),
     ) {
         Row(
             modifier = Modifier
@@ -161,7 +163,10 @@ internal fun DesktopMenuButtonsRow(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val layout = LocalLinkpointLayout.current
     val isBevel = look.surfaceTreatment == SurfaceTreatment.BEVEL
+    val isSharpBevel = isBevel && look.cornerProfile == CornerProfile.SHARP
+    val bevelRadius = if (isSharpBevel) 0.dp else layout.cornerSmall
     val menus = DesktopMenuId.entries
     var navState by remember { mutableStateOf(DesktopMenuNavigationState()) }
     val headerFocusRequesters = remember(menus.size) { List(menus.size) { FocusRequester() } }
@@ -215,63 +220,48 @@ internal fun DesktopMenuButtonsRow(
                 modifier = Modifier.fillMaxHeight(),
                 contentAlignment = Alignment.Center,
             ) {
-                val controlShape = if (isBevel) RectangleShape else LocalLinkpointShapes.current.extraSmall
-                val headerInteractionSource = remember(menuId) { MutableInteractionSource() }
-                Box(
+                val controlShape = if (isSharpBevel) RectangleShape else LocalLinkpointShapes.current.extraSmall
+                DesktopMenuBarTrigger(
+                    label = stringResource(menuId.labelRes),
+                    expanded = isOpen,
+                    emphasized = isOpen || isFocusedHeader,
+                    shape = controlShape,
+                    containerColor = when {
+                        isBevel && isOpen -> cs.surfaceContainerHigh
+                        isBevel -> cs.surface
+                        isOpen -> cs.primaryContainer
+                        else -> cs.surfaceContainer.copy(alpha = 0f)
+                    },
+                    contentColor = if (isOpen && !isBevel) cs.onPrimaryContainer else cs.onSurface,
+                    frameModifier = if (isBevel) {
+                        Modifier.bevel3DFrame(
+                            sunken = isOpen,
+                            doubleBevel = false,
+                            cornerRadius = bevelRadius,
+                        )
+                    } else {
+                        Modifier
+                    },
+                    focusRequester = headerFocusRequesters[index],
+                    onFocused = {
+                        if (navState.focusedMenuIndex != index) {
+                            navState = navState.copy(focusedMenuIndex = index)
+                        }
+                    },
+                    onClick = {
+                        navState = if (isOpen) {
+                            DesktopMenuNavigationReducer.closeMenu(navState, restoreFocus = true)
+                        } else {
+                            DesktopMenuNavigationReducer.openMenu(
+                                menuIndex = index,
+                                floaters = desktopChrome.floaters,
+                            )
+                        }
+                    },
                     modifier = Modifier
                         .fillMaxHeight()
-                        .clip(controlShape)
-                        .background(
-                            when {
-                                isBevel && isOpen -> cs.surfaceContainerHigh
-                                isBevel -> cs.surface
-                                isOpen -> cs.primaryContainer
-                                else -> cs.surfaceContainer.copy(alpha = 0f)
-                            },
-                        )
-                        .then(
-                            if (isBevel) {
-                                Modifier
-                                    .bevel3DFrame(sunken = isOpen, doubleBevel = false)
-                                    .shellTabFocusRing(headerInteractionSource, controlShape)
-                            } else {
-                                Modifier
-                            },
-                        )
-                        .focusRequester(headerFocusRequesters[index])
-                        .onFocusChanged { focusState ->
-                            if (focusState.isFocused && navState.focusedMenuIndex != index) {
-                                navState = navState.copy(focusedMenuIndex = index)
-                            }
-                        }
-                        .clickable(
-                            interactionSource = headerInteractionSource,
-                            indication = ripple(),
-                            role = Role.Button,
-                            onClick = {
-                                navState = if (isOpen) {
-                                    DesktopMenuNavigationReducer.closeMenu(navState, restoreFocus = true)
-                                } else {
-                                    DesktopMenuNavigationReducer.openMenu(
-                                        menuIndex = index,
-                                        floaters = desktopChrome.floaters,
-                                    )
-                                }
-                            },
-                        )
-                        .padding(horizontal = 8.dp)
                         .testTag("desktop_menu_header_${menuId.testTagKey}"),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = stringResource(menuId.labelRes),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = if (isOpen || isFocusedHeader) FontWeight.SemiBold else FontWeight.Medium,
-                        color = if (isOpen && !isBevel) cs.onPrimaryContainer else cs.onSurface,
-                        maxLines = 1,
-                        softWrap = false,
-                    )
-                }
+                )
 
                 val items = remember(menuId, desktopChrome.floaters) {
                     buildDesktopMenuItems(menuId, desktopChrome.floaters)
@@ -303,6 +293,13 @@ internal fun DesktopMenuButtonsRow(
                         }
                         .testTag("desktop_menu_dropdown_${menuId.testTagKey}"),
                 ) {
+                    val itemFocusRequesters = remember(items.size) { List(items.size) { FocusRequester() } }
+                    LaunchedEffect(isOpen, navState.activeItemIndex, items.size) {
+                        val targetIdx = navState.activeItemIndex
+                        if (isOpen && targetIdx in itemFocusRequesters.indices && items[targetIdx].isInteractive) {
+                            val _ = runCatching { itemFocusRequesters[targetIdx].requestFocus() }
+                        }
+                    }
                     items.forEachIndexed { itemIdx, item ->
                         if (item.isSeparator) {
                             HorizontalDivider(
@@ -312,64 +309,29 @@ internal fun DesktopMenuButtonsRow(
                         } else {
                             val isActive = navState.activeItemIndex == itemIdx
                             val itemLabel = item.labelRes?.let { stringResource(it) } ?: item.dynamicLabel
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = DESKTOP_DROPDOWN_ITEM_MIN_HEIGHT)
-                                    .background(
-                                        if (isActive) cs.secondaryContainer else cs.surface.copy(alpha = 0f),
-                                    )
-                                    .clickable(enabled = item.isInteractive) {
-                                        navState = DesktopMenuNavigationReducer.closeMenu(
-                                            navState,
-                                            restoreFocus = true,
-                                        )
-                                        item.action?.let(dispatchAction)
+                            DesktopDropdownMenuItemRow(
+                                id = item.id,
+                                label = itemLabel,
+                                shortcutLabel = item.shortcutLabel,
+                                checked = item.checked,
+                                isActive = isActive,
+                                enabled = item.isInteractive,
+                                minHeight = DESKTOP_DROPDOWN_ITEM_MIN_HEIGHT,
+                                focusRequester = itemFocusRequesters[itemIdx],
+                                onFocused = {
+                                    if (navState.activeItemIndex != itemIdx) {
+                                        navState = navState.copy(activeItemIndex = itemIdx)
                                     }
-                                    .padding(horizontal = 10.dp, vertical = 4.dp)
-                                    .testTag("desktop_menu_item_${item.id}"),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                if (item.checked != null) {
-                                    Box(
-                                        modifier = Modifier.size(16.dp),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        if (item.checked) {
-                                            Icon(
-                                                imageVector = Icons.Filled.Check,
-                                                contentDescription = stringResource(R.string.shell_desktop_floater_open),
-                                                tint = cs.primary,
-                                                modifier = Modifier
-                                                    .size(14.dp)
-                                                    .testTag("desktop_menu_check_${item.id}"),
-                                            )
-                                        }
-                                    }
-                                }
-                                Text(
-                                    text = itemLabel,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = if (isActive) cs.onSecondaryContainer else cs.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                val shortcut = item.shortcutLabel
-                                if (!shortcut.isNullOrBlank()) {
-                                    Text(
-                                        text = shortcut,
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            fontFamily = FontFamily.Monospace,
-                                            fontSize = 10.sp,
-                                        ),
-                                        color = cs.onSurfaceVariant,
-                                        maxLines = 1,
-                                        softWrap = false,
+                                },
+                                onClick = {
+                                    navState = DesktopMenuNavigationReducer.closeMenu(
+                                        navState,
+                                        restoreFocus = true,
                                     )
-                                }
-                            }
+                                    item.action?.let(dispatchAction)
+                                },
+                                modifier = Modifier.testTag("desktop_menu_item_${item.id}"),
+                            )
                         }
                     }
                 }
@@ -379,7 +341,7 @@ internal fun DesktopMenuButtonsRow(
 }
 
 @Composable
-private fun DesktopMenuTelemetryStrip(
+internal fun DesktopMenuTelemetryStrip(
     state: ShellChromeState,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -401,19 +363,20 @@ private fun DesktopMenuTelemetryStrip(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(
-            text = balanceLabel,
-            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-            fontWeight = FontWeight.SemiBold,
-            color = cs.primary,
-            maxLines = 1,
-            softWrap = false,
-            modifier = Modifier
-                .clip(controlShape)
-                .clickable(role = Role.Button, onClick = state.onOpenBalance)
-                .padding(horizontal = 4.dp, vertical = 2.dp)
-                .testTag("desktop_status_balance"),
-        )
+        DesktopStatusActionButton(
+            onClick = state.onOpenBalance,
+            shape = controlShape,
+            modifier = Modifier.testTag("desktop_status_balance"),
+        ) {
+            Text(
+                text = balanceLabel,
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                fontWeight = FontWeight.SemiBold,
+                color = cs.primary,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
         Text(
             text = regionText,
             style = MaterialTheme.typography.labelSmall,
@@ -440,13 +403,10 @@ private fun DesktopMenuTelemetryStrip(
             softWrap = false,
             modifier = Modifier.testTag("desktop_status_clock"),
         )
-        Box(
-            modifier = Modifier
-                .clip(controlShape)
-                .clickable(role = Role.Button, onClick = state.onOpenAppearance)
-                .padding(horizontal = 4.dp, vertical = 2.dp)
-                .testTag("desktop_status_theme_trigger"),
-            contentAlignment = Alignment.Center,
+        DesktopStatusActionButton(
+            onClick = state.onOpenAppearance,
+            shape = controlShape,
+            modifier = Modifier.testTag("desktop_status_theme_trigger"),
         ) {
             Icon(
                 imageVector = Icons.Filled.Palette,
@@ -477,6 +437,8 @@ internal fun DesktopTaskbar(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val isBevel = look.surfaceTreatment == SurfaceTreatment.BEVEL
+    val isSharpBevel = isBevel && look.cornerProfile == CornerProfile.SHARP
+    val bevelCornerRadius = if (isSharpBevel) 0.dp else state.layout.cornerSmall
     val desktop = state.desktopChrome
     var chatDraft by rememberSaveable { mutableStateOf("") }
 
@@ -505,7 +467,7 @@ internal fun DesktopTaskbar(
         contentColor = cs.onSurface,
         border = if (isBevel) null else BorderStroke(1.dp, cs.outlineVariant),
     ) {
-        val controlShape = if (isBevel) RectangleShape else LocalLinkpointShapes.current.extraSmall
+        val controlShape = if (isSharpBevel) RectangleShape else LocalLinkpointShapes.current.extraSmall
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -559,107 +521,36 @@ internal fun DesktopTaskbar(
             }
 
             // 1. Inline Nearby Chat form (260dp to 340dp wide, 26dp input height, SAY submit)
-            val sayInteractionSource = remember { MutableInteractionSource() }
-            Row(
-                modifier = Modifier
-                    .widthIn(min = DESKTOP_CHAT_INPUT_MIN_WIDTH, max = DESKTOP_CHAT_INPUT_MAX_WIDTH)
-                    .height(if (isBevel) 28.dp else DESKTOP_CHAT_INPUT_HEIGHT)
-                    .then(
-                        if (isBevel) {
-                            Modifier
-                        } else {
-                            Modifier
-                                .clip(controlShape)
-                                .background(cs.surface)
-                                .border(1.dp, cs.outlineVariant, controlShape)
-                        },
+            DesktopInlineChatInput(
+                value = chatDraft,
+                onValueChange = { chatDraft = it },
+                onSubmit = submitNearbyChat,
+                onFocusChanged = { focused ->
+                    state.host.worldInput.textInputFocused = focused
+                },
+                minWidth = DESKTOP_CHAT_INPUT_MIN_WIDTH,
+                maxWidth = DESKTOP_CHAT_INPUT_MAX_WIDTH,
+                height = DESKTOP_CHAT_INPUT_HEIGHT,
+                shape = controlShape,
+                frameModifier = if (isBevel) {
+                    Modifier.bevel3DFrame(
+                        sunken = true,
+                        doubleBevel = false,
+                        cornerRadius = bevelCornerRadius,
                     )
-                    .testTag("desktop_taskbar_chat_form"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(if (isBevel) 2.dp else 0.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .then(
-                            if (isBevel) {
-                                Modifier.retroInputWell(look)
-                            } else {
-                                Modifier.padding(horizontal = 8.dp)
-                            },
-                        ),
-                    contentAlignment = Alignment.CenterStart,
-                ) {
-                    if (chatDraft.isEmpty()) {
-                        Text(
-                            text = stringResource(R.string.shell_desktop_nearby_chat_placeholder),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    BasicTextField(
-                        value = chatDraft,
-                        onValueChange = { chatDraft = it },
-                        singleLine = true,
-                        textStyle = MaterialTheme.typography.labelSmall.copy(color = cs.onSurface),
-                        cursorBrush = SolidColor(cs.primary),
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                        keyboardActions = KeyboardActions(onSend = { submitNearbyChat() }),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .onFocusChanged { focusState ->
-                                state.host.worldInput.textInputFocused = focusState.isFocused
-                            }
-                            .onPreviewKeyEvent { keyEvent ->
-                                if (keyEvent.type == KeyEventType.KeyDown &&
-                                    (keyEvent.key == Key.Enter || keyEvent.key == Key.NumPadEnter)
-                                ) {
-                                    submitNearbyChat()
-                                    true
-                                } else {
-                                    false
-                                }
-                            }
-                            .testTag("desktop_taskbar_chat_input"),
+                } else {
+                    null
+                },
+                submitFrameModifier = if (isBevel) {
+                    Modifier.bevel3DFrame(
+                        sunken = false,
+                        doubleBevel = false,
+                        cornerRadius = bevelCornerRadius,
                     )
-                }
-                Box(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .clip(controlShape)
-                        .background(if (isBevel) cs.surface else cs.primary)
-                        .then(
-                            if (isBevel) {
-                                Modifier
-                                    .bevel3DFrame(sunken = false, doubleBevel = false)
-                                    .shellTabFocusRing(sayInteractionSource, controlShape)
-                            } else {
-                                Modifier
-                            },
-                        )
-                        .clickable(
-                            interactionSource = sayInteractionSource,
-                            indication = ripple(),
-                            role = Role.Button,
-                            onClick = submitNearbyChat,
-                        )
-                        .padding(horizontal = 10.dp)
-                        .testTag("desktop_taskbar_chat_say"),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = stringResource(R.string.shell_desktop_say_button),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = if (isBevel) cs.onSurface else cs.onPrimary,
-                        maxLines = 1,
-                        softWrap = false,
-                    )
-                }
-            }
+                } else {
+                    Modifier
+                },
+            )
 
             // 2. Open & minimized floater window pills
             val openFloaters = remember(desktop.floaters) {
@@ -675,125 +566,62 @@ internal fun DesktopTaskbar(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 openFloaters.forEach { floater ->
-                    val pillInteractionSource = remember(floater.id) { MutableInteractionSource() }
-                    val pillContainerColor = when {
-                        isBevel && floater.isFocused -> cs.surfaceContainerHigh
-                        isBevel -> cs.surface
-                        floater.isFocused -> cs.primaryContainer
-                        floater.isMinimized -> cs.surfaceContainerLow
-                        else -> cs.surfaceContainerHigh
-                    }
-                    val pillContentColor = when {
-                        isBevel && floater.isMinimized -> cs.onSurfaceVariant
-                        isBevel -> cs.onSurface
-                        floater.isFocused -> cs.onPrimaryContainer
-                        floater.isMinimized -> cs.onSurfaceVariant
-                        else -> cs.onSurface
-                    }
-                    val pillBorderColor = when {
-                        floater.isFocused -> cs.primary
-                        floater.isMinimized -> cs.outlineVariant.copy(alpha = 0.6f)
-                        else -> cs.outlineVariant
-                    }
                     val stateKey = when {
                         floater.isFocused -> "active"
                         floater.isMinimized -> "minimized"
                         else -> "unfocused"
                     }
-                    Row(
-                        modifier = Modifier
-                            .height(26.dp)
-                            .clip(controlShape)
-                            .background(pillContainerColor)
-                            .then(
-                                if (isBevel) {
-                                    Modifier
-                                        .bevel3DFrame(sunken = floater.isFocused, doubleBevel = false)
-                                        .shellTabFocusRing(pillInteractionSource, controlShape)
-                                } else {
-                                    Modifier.border(1.dp, pillBorderColor, controlShape)
-                                },
+                    DesktopTaskbarWindowPill(
+                        title = floater.title,
+                        isFocused = floater.isFocused,
+                        isMinimized = floater.isMinimized,
+                        onClick = { desktop.onFloaterPillClick(floater.id) },
+                        shape = controlShape,
+                        frameModifier = if (isBevel) {
+                            Modifier.bevel3DFrame(
+                                sunken = floater.isFocused,
+                                doubleBevel = false,
+                                cornerRadius = bevelCornerRadius,
                             )
-                            .clickable(
-                                interactionSource = pillInteractionSource,
-                                indication = ripple(),
-                                role = Role.Button,
-                            ) {
-                                desktop.onFloaterPillClick(floater.id)
-                            }
-                            .padding(horizontal = 8.dp)
-                            .testTag("desktop_floater_pill_${floater.id}_$stateKey"),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Text(
-                            text = if (floater.isMinimized) "▪ ${floater.title}" else floater.title,
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontStyle = if (floater.isMinimized) FontStyle.Italic else FontStyle.Normal,
-                            ),
-                            fontWeight = if (floater.isFocused) FontWeight.SemiBold else FontWeight.Normal,
-                            color = pillContentColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+                        } else {
+                            null
+                        },
+                        modifier = Modifier.testTag("desktop_floater_pill_${floater.id}_$stateKey"),
+                    )
                 }
             }
 
             // 3. CAM HUD toggle
-            val camHudInteractionSource = remember { MutableInteractionSource() }
-            Row(
-                modifier = Modifier
-                    .height(26.dp)
-                    .clip(controlShape)
-                    .background(
-                        when {
-                            isBevel && desktop.camHudActive -> cs.surfaceContainerHigh
-                            isBevel -> cs.surface
-                            desktop.camHudActive -> cs.primaryContainer
-                            else -> cs.surfaceContainerHigh
-                        },
+            DesktopTaskbarToggleButton(
+                accessibleLabel = stringResource(R.string.shell_desktop_cam_hud_cd),
+                active = desktop.camHudActive,
+                enabled = true,
+                onClick = desktop.onToggleCamHud,
+                shape = controlShape,
+                contentPadding = PaddingValues(horizontal = 8.dp),
+                activeIndicatorTestTag = "desktop_taskbar_cam_hud_active_indicator",
+                frameModifier = if (isBevel) {
+                    Modifier.bevel3DFrame(
+                        sunken = desktop.camHudActive,
+                        doubleBevel = false,
+                        cornerRadius = bevelCornerRadius,
                     )
-                    .then(
-                        if (isBevel) {
-                            Modifier
-                                .bevel3DFrame(sunken = desktop.camHudActive, doubleBevel = false)
-                                .shellTabFocusRing(camHudInteractionSource, controlShape)
-                        } else {
-                            Modifier.border(
-                                1.dp,
-                                if (desktop.camHudActive) cs.primary else cs.outlineVariant,
-                                controlShape,
-                            )
-                        },
-                    )
-                    .clickable(
-                        interactionSource = camHudInteractionSource,
-                        indication = ripple(),
-                        role = Role.Button,
-                        onClick = desktop.onToggleCamHud,
-                    )
-                    .padding(horizontal = 8.dp)
-                    .testTag("desktop_taskbar_cam_hud_toggle"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
+                } else {
+                    null
+                },
+                modifier = Modifier.testTag("desktop_taskbar_cam_hud_toggle"),
+            ) { contentColor ->
                 Icon(
                     imageVector = Icons.Filled.Videocam,
                     contentDescription = null,
-                    tint = when {
-                        isBevel && desktop.camHudActive -> cs.primary
-                        isBevel -> cs.onSurfaceVariant
-                        desktop.camHudActive -> cs.onPrimaryContainer
-                        else -> cs.onSurfaceVariant
-                    },
+                    tint = if (desktop.camHudActive) contentColor else cs.onSurfaceVariant,
                     modifier = Modifier.size(14.dp),
                 )
                 Text(
                     text = stringResource(R.string.shell_desktop_cam_hud),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (desktop.camHudActive && !isBevel) cs.onPrimaryContainer else cs.onSurface,
+                    color = contentColor,
                     maxLines = 1,
                     softWrap = false,
                 )
@@ -809,46 +637,24 @@ internal fun DesktopTaskbar(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 desktop.dockButtons.forEach { btn ->
-                    val dockInteractionSource = remember(btn.id) { MutableInteractionSource() }
-                    val dockContentDescription = stringResource(btn.id.contentDescriptionRes)
-                    Box(
-                        modifier = Modifier
-                            .height(26.dp)
-                            .clip(controlShape)
-                            .background(
-                                when {
-                                    isBevel && btn.active -> cs.surfaceContainerHigh
-                                    isBevel -> cs.surface
-                                    btn.active -> cs.primaryContainer
-                                    else -> cs.surfaceContainerHigh
-                                },
+                    DesktopTaskbarToggleButton(
+                        accessibleLabel = stringResource(btn.id.contentDescriptionRes),
+                        active = btn.active,
+                        enabled = btn.enabled,
+                        onClick = { desktop.onDockButtonClick(btn.id) },
+                        shape = controlShape,
+                        activeIndicatorTestTag = "desktop_dock_active_${btn.id.id}",
+                        frameModifier = if (isBevel) {
+                            Modifier.bevel3DFrame(
+                                sunken = btn.active,
+                                doubleBevel = false,
+                                cornerRadius = bevelCornerRadius,
                             )
-                            .then(
-                                if (isBevel) {
-                                    Modifier
-                                        .bevel3DFrame(sunken = btn.active, doubleBevel = false)
-                                        .shellTabFocusRing(dockInteractionSource, controlShape)
-                                } else {
-                                    Modifier.border(
-                                        1.dp,
-                                        if (btn.active) cs.primary else cs.outlineVariant,
-                                        controlShape,
-                                    )
-                                },
-                            )
-                            .semantics { contentDescription = dockContentDescription }
-                            .clickable(
-                                interactionSource = dockInteractionSource,
-                                indication = ripple(),
-                                enabled = btn.enabled,
-                                role = Role.Button,
-                            ) {
-                                desktop.onDockButtonClick(btn.id)
-                            }
-                            .padding(horizontal = 7.dp)
-                            .testTag("desktop_dock_btn_${btn.id.id}"),
-                        contentAlignment = Alignment.Center,
-                    ) {
+                        } else {
+                            null
+                        },
+                        modifier = Modifier.testTag("desktop_dock_btn_${btn.id.id}"),
+                    ) { contentColor ->
                         Text(
                             text = stringResource(btn.id.labelRes),
                             style = MaterialTheme.typography.labelSmall.copy(
@@ -856,12 +662,7 @@ internal fun DesktopTaskbar(
                                 fontSize = 10.sp,
                             ),
                             fontWeight = if (btn.active) FontWeight.Bold else FontWeight.Medium,
-                            color = when {
-                                isBevel && btn.active -> cs.primary
-                                isBevel -> cs.onSurface
-                                btn.active -> cs.onPrimaryContainer
-                                else -> cs.onSurface
-                            },
+                            color = contentColor,
                             maxLines = 1,
                             softWrap = false,
                         )

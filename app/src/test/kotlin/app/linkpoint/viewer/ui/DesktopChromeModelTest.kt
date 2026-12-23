@@ -308,7 +308,8 @@ class DesktopChromeModelTest {
                 hasOpenModal = false,
             ),
         )
-        assertNotNull(
+        assertEquals(
+            DesktopMenuAction.ToggleSit,
             resolveDesktopShortcutAction(
                 key = Key.S,
                 type = KeyEventType.KeyDown,
@@ -318,6 +319,52 @@ class DesktopChromeModelTest {
                 textInputFocused = false,
                 hasOpenModal = false,
             ),
+        )
+        assertEquals(
+            DesktopMenuAction.ToggleFloater("search"),
+            resolveDesktopShortcutAction(
+                key = Key.F,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = true,
+                isShiftPressed = false,
+                isAltPressed = false,
+                textInputFocused = false,
+                hasOpenModal = false,
+            ),
+        )
+    }
+
+    @Test
+    fun desktopShortcutCatalogDrivesMenusFloatersAndConflictDetection() {
+        val floaters = defaultDesktopFloaters()
+        val fileItems = buildDesktopMenuItems(DesktopMenuId.FILE, floaters).associateBy { it.id }
+        val worldItems = buildDesktopMenuItems(DesktopMenuId.WORLD, floaters).associateBy { it.id }
+        val viewItems = buildDesktopMenuItems(DesktopMenuId.VIEW, floaters).associateBy { it.id }
+
+        assertEquals("Ctrl+Shift+S", fileItems["file_snapshot"]?.shortcutLabel)
+        assertEquals("Alt+Shift+S", worldItems["world_sit"]?.shortcutLabel)
+        assertEquals("Home", worldItems["world_fly"]?.shortcutLabel)
+        assertEquals("Ctrl+F", viewItems["view_floater_search"]?.shortcutLabel)
+
+        val sitStandChord = DesktopShortcutCatalog.SIT_OR_STAND_CHORD
+        assertNull(DesktopShortcutCatalog.findConflict(app.linkpoint.viewer.input.WorldAction.SIT_OR_STAND, sitStandChord))
+        assertEquals(
+            "Sit / Stand",
+            DesktopShortcutCatalog.findConflict(app.linkpoint.viewer.input.WorldAction.SIT_ON_GROUND, sitStandChord)?.label,
+        )
+        assertEquals(
+            "Take Snapshot",
+            DesktopShortcutCatalog.findConflict(
+                app.linkpoint.viewer.input.WorldAction.SIT_OR_STAND,
+                app.linkpoint.viewer.input.KeyChord(android.view.KeyEvent.KEYCODE_S, shift = true, ctrl = true),
+            )?.label,
+        )
+        assertEquals(
+            "Search",
+            DesktopShortcutCatalog.findConflict(
+                app.linkpoint.viewer.input.WorldAction.OPEN_QUICK_MENU,
+                app.linkpoint.viewer.input.KeyChord(android.view.KeyEvent.KEYCODE_F, ctrl = true),
+            )?.label,
         )
     }
 }

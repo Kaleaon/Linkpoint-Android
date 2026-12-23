@@ -38,6 +38,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -114,11 +115,13 @@ internal fun modalChromeTokens(
     )
     val (headerFg, headerBgRef) = LookResolver.headerColorsFor(pack, accentColor, colorScheme, extra)
 
-    val isGloss = LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.GLOSS
+    val surfaceTreatment = LookResolver.surfaceTreatmentFor(pack)
+    val isFrosted = surfaceTreatment == SurfaceTreatment.FROSTED
+    val isGloss = surfaceTreatment == SurfaceTreatment.GLOSS
     val glossHighlight = ColorContrast.specularHighlightFor(colorScheme, extra)
     val baseSurfaceRef = when {
         resolved.chromeProfile == ChromeProfile.TERMINAL_CRT -> colorScheme.background
-        pack.navChrome == NavChrome.LIQUID_GLASS || pack.navChrome == NavChrome.ORBITAL_HUD || isGloss -> colorScheme.surfaceContainerHigh
+        isFrosted || isGloss -> colorScheme.surfaceContainerHigh
         else -> resolved.panelSurface.copy(alpha = 1f)
     }
     val opaqueSurfaceRef = if (isGloss) {
@@ -178,7 +181,6 @@ internal fun modalChromeTokens(
         CardStyle.FROSTED, CardStyle.RULE, CardStyle.QUIET, CardStyle.CAP, CardStyle.TONAL,
         -> pack.borderWidth.coerceAtLeast(1.dp)
     }
-    val isFrosted = LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED
     val border: BorderStroke? = when {
         (isFrosted && glassEnabled) || pack.look.card == CardStyle.GLOSS -> null
         pack.look.card == CardStyle.BEVEL -> resolved.panelBorder
@@ -608,6 +610,18 @@ internal fun ThemedDialog(
                         }
 
                         if (dismissButton != null || confirmButton != null) {
+                            if (pack.look.head == HeadStyle.EDITORIAL) {
+                                val footerRule = resolveThemedDividerStyle(
+                                    look = resolvedLook,
+                                    style = ThemedDividerStyle.SINGLE,
+                                    surfaceColor = tokens.opaqueSurfaceRef,
+                                )
+                                ThemedHorizontalDivider(
+                                    modifier = Modifier.testTag("themed_dialog_editorial_footer_divider"),
+                                    thickness = footerRule.thickness,
+                                    color = footerRule.color,
+                                )
+                            }
                             val footerSpacing = if (equalWidthButtons) 10.dp else 8.dp
                             ThemedFlowActionRow(
                                 modifier = Modifier

@@ -1,7 +1,15 @@
 package app.linkpoint.viewer.ui.components
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.buildLinkpointColorScheme
+import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -114,5 +122,158 @@ class MacAquaGelTest {
             assertTrue(palette.specularStops.isEmpty())
             assertTrue(palette.bottomBounceStops.isEmpty())
         }
+    }
+
+    @Test
+    fun resolveMacAquaButtonGelStyleAttenuatesLightContainersAndDeepensWhenPressedAcrossAllPalettes() {
+        val aqua = LayoutPacks.MAC_AQUA
+        var sawLightContainer = false
+        var sawDarkContainer = false
+
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, aqua)
+            val lp = buildLinkpointExtraColors(palette, aqua)
+            val look = LookResolver.resolve(aqua, cs, lp)
+
+            val variants = listOf(
+                Triple("PRIMARY", look.primaryButtonContainer, look.primaryButtonContent),
+                Triple("TONAL", look.tonalButtonContainer, look.tonalButtonContent),
+            )
+
+            for ((label, containerColor, contentColor) in variants) {
+                val unpressed = resolveMacAquaButtonGelStyle(
+                    containerColor = containerColor,
+                    primary = cs.primary,
+                    scrim = cs.scrim,
+                    specularHighlight = lp.specularHighlight,
+                    pressed = false,
+                )
+                val pressed = resolveMacAquaButtonGelStyle(
+                    containerColor = containerColor,
+                    primary = cs.primary,
+                    scrim = cs.scrim,
+                    specularHighlight = lp.specularHighlight,
+                    pressed = true,
+                )
+
+                assertEquals(
+                    "Default Aqua button gel corner radius must be 999.dp (${palette.key} $label)",
+                    999.dp,
+                    unpressed.cornerRadius,
+                )
+                assertEquals(
+                    "Pressed Aqua button gel corner radius must match 999.dp (${palette.key} $label)",
+                    999.dp,
+                    pressed.cornerRadius,
+                )
+
+                val containerLum = ColorContrast.relativeLuminance(containerColor)
+                if (containerLum >= 0.45) {
+                    sawLightContainer = true
+                    assertTrue(
+                        "Light $label container (${palette.key}) must attenuate specular highlight alpha",
+                        unpressed.highlight.alpha < lp.specularHighlight.alpha,
+                    )
+                    assertNotEquals(
+                        "Light $label container (${palette.key}) must ground gel base",
+                        containerColor,
+                        unpressed.base,
+                    )
+                    assertTrue(
+                        "Grounded light $label container (${palette.key}) must lower luminance",
+                        ColorContrast.relativeLuminance(unpressed.base) < containerLum,
+                    )
+                } else {
+                    sawDarkContainer = true
+                    assertEquals(
+                        "Non-light $label container (${palette.key}) preserves unpressed specular highlight",
+                        lp.specularHighlight.alpha,
+                        unpressed.highlight.alpha,
+                        alphaTolerance,
+                    )
+                    assertEquals(
+                        "Non-light $label container (${palette.key}) preserves unpressed gel base",
+                        containerColor,
+                        unpressed.base,
+                    )
+                }
+
+                // Pressed feedback deepens gel base and softens specular highlight.
+                assertTrue(
+                    "Pressed $label (${palette.key}) must soften specular highlight alpha",
+                    pressed.highlight.alpha < unpressed.highlight.alpha,
+                )
+                if (ColorContrast.relativeLuminance(unpressed.base) > 0.001) {
+                    assertTrue(
+                        "Pressed $label (${palette.key}) must deepen gel base luminance",
+                        ColorContrast.relativeLuminance(pressed.base) < ColorContrast.relativeLuminance(unpressed.base),
+                    )
+                }
+
+                // WCAG 2.2 AA contrast check against resolved content color (mirroring ThemedButton).
+                val unpressedFg = ColorContrast.bestOnColor(
+                    container = unpressed.base.copy(alpha = 1f),
+                    preferred = contentColor,
+                    alternate = cs.onSurface,
+                    minRatio = ColorContrast.WCAG_AA_TEXT,
+                )
+                val pressedFg = ColorContrast.bestOnColor(
+                    container = pressed.base.copy(alpha = 1f),
+                    preferred = contentColor,
+                    alternate = cs.onSurface,
+                    minRatio = ColorContrast.WCAG_AA_TEXT,
+                )
+                assertTrue(
+                    "Unpressed $label (${palette.key}) must meet WCAG 2.2 AA contrast",
+                    ColorContrast.contrastRatio(unpressedFg, unpressed.base) >= ColorContrast.WCAG_AA_TEXT,
+                )
+                assertTrue(
+                    "Pressed $label (${palette.key}) must meet WCAG 2.2 AA contrast",
+                    ColorContrast.contrastRatio(pressedFg, pressed.base) >= ColorContrast.WCAG_AA_TEXT,
+                )
+
+                // Reduced glass effects fallback produces a flat fill matching the resolved gel base.
+                val flatPalette = macAquaGelColorStops(
+                    base = unpressed.base,
+                    highlight = unpressed.highlight,
+                    glassEnabled = false,
+                )
+                assertEquals(unpressed.base, flatPalette.flatFillColor)
+                assertTrue(flatPalette.specularStops.isEmpty())
+            }
+        }
+
+        assertTrue("Expected at least one light button container in Palettes.ALL", sawLightContainer)
+        assertTrue("Expected at least one dark button container in Palettes.ALL", sawDarkContainer)
+    }
+
+    @Test
+    fun resolveMacAquaButtonGelStyleHonorsCustomColorHueAndTranslucentAlpha() {
+        val destructiveRed = Color(red = 0.78f, green = 0.16f, blue = 0.18f, alpha = 0.85f)
+        val primaryBlue = Color(red = 0.16f, green = 0.48f, blue = 0.92f, alpha = 1.0f)
+        val scrim = Color(red = 0f, green = 0f, blue = 0f, alpha = 1f)
+
+        val unpressed = resolveMacAquaButtonGelStyle(
+            containerColor = destructiveRed,
+            primary = primaryBlue,
+            scrim = scrim,
+            specularHighlight = highlight,
+            pressed = false,
+            cornerRadius = 12.dp,
+        )
+        val pressed = resolveMacAquaButtonGelStyle(
+            containerColor = destructiveRed,
+            primary = primaryBlue,
+            scrim = scrim,
+            specularHighlight = highlight,
+            pressed = true,
+            cornerRadius = 12.dp,
+        )
+
+        assertEquals(destructiveRed, unpressed.base)
+        assertEquals(12.dp, unpressed.cornerRadius)
+        assertEquals(destructiveRed.alpha, pressed.base.alpha, alphaTolerance)
+        assertTrue(ColorContrast.relativeLuminance(pressed.base) < ColorContrast.relativeLuminance(unpressed.base))
+        assertTrue(pressed.highlight.alpha < unpressed.highlight.alpha)
     }
 }
