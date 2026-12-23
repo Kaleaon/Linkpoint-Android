@@ -1,6 +1,7 @@
 import com.sun.management.OperatingSystemMXBean
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.gradle.api.tasks.testing.logging.TestLogEvent
+import org.gradle.jvm.tasks.Jar
 import org.gradle.language.base.plugins.LifecycleBasePlugin
 import org.gradle.process.CommandLineArgumentProvider
 import java.lang.management.ManagementFactory
@@ -46,11 +47,70 @@ kotlin {
     }
 }
 
+val mcpSchema = sourceSets.create("mcpSchema")
+
+sourceSets.named("main") {
+    compileClasspath += mcpSchema.output
+    runtimeClasspath += mcpSchema.output
+}
+
+if (hasUnitTestSources) {
+    sourceSets.named("test") {
+        compileClasspath += mcpSchema.output
+        runtimeClasspath += mcpSchema.output
+    }
+}
+
+if (hasTestFixtures) {
+    sourceSets.named("testFixtures") {
+        compileClasspath += mcpSchema.output
+        runtimeClasspath += mcpSchema.output
+    }
+}
+
+kotlin.target.compilations.getByName("main").associateWith(
+    kotlin.target.compilations.getByName("mcpSchema"),
+)
+
+if (hasUnitTestSources) {
+    kotlin.target.compilations.getByName("test").associateWith(
+        kotlin.target.compilations.getByName("mcpSchema"),
+    )
+}
+
+tasks.named<Jar>("jar") {
+    from(mcpSchema.output)
+}
+
+configurations.named("apiElements") {
+    outgoing.variants.matching { it.name == "classes" }.configureEach {
+        mcpSchema.output.classesDirs.forEach { classesDir ->
+            artifact(classesDir) {
+                builtBy(mcpSchema.classesTaskName)
+            }
+        }
+    }
+}
+
+val mcpSchemaJar =
+    tasks.register<Jar>("mcpSchemaJar") {
+        archiveClassifier.set("mcp-schema")
+        from(mcpSchema.output)
+    }
+
+configurations.create("mcpSchemaRuntimeElements") {
+    isCanBeConsumed = true
+    isCanBeResolved = false
+    extendsFrom(configurations.getByName(mcpSchema.implementationConfigurationName))
+    extendsFrom(configurations.getByName(mcpSchema.runtimeOnlyConfigurationName))
+    outgoing.artifact(mcpSchemaJar)
+}
+
 val liveTest =
     if (hasLiveTestSources) {
         sourceSets.create("liveTest") {
-            compileClasspath += sourceSets.main.get().output
-            runtimeClasspath += sourceSets.main.get().output
+            compileClasspath += sourceSets.main.get().output + mcpSchema.output
+            runtimeClasspath += sourceSets.main.get().output + mcpSchema.output
         }
     } else {
         null
@@ -59,8 +119,8 @@ val liveTest =
 val benchmarkTest =
     if (hasBenchmarkTestSources) {
         sourceSets.create("benchmarkTest") {
-            compileClasspath += sourceSets.main.get().output
-            runtimeClasspath += sourceSets.main.get().output
+            compileClasspath += sourceSets.main.get().output + mcpSchema.output
+            runtimeClasspath += sourceSets.main.get().output + mcpSchema.output
         }
     } else {
         null
@@ -69,8 +129,8 @@ val benchmarkTest =
 val settingsTest =
     if (hasSettingsTestSources) {
         sourceSets.create("settingsTest") {
-            compileClasspath += sourceSets.main.get().output
-            runtimeClasspath += sourceSets.main.get().output
+            compileClasspath += sourceSets.main.get().output + mcpSchema.output
+            runtimeClasspath += sourceSets.main.get().output + mcpSchema.output
         }
     } else {
         null
@@ -115,6 +175,7 @@ if (settingsTest != null) {
 tasks.withType<JavaCompile> { options.release.set(17) }
 
 dependencies {
+    "mcpSchemaImplementation"(libs.kotlinx.serialization.json)
     api(libs.kotlinx.coroutines.core)
     api(libs.kotlinx.serialization.json)
     if (hasUnitTestSources) {
