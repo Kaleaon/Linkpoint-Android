@@ -2067,6 +2067,7 @@
     <string name="system_dialog_experience_permission_announcement">Запрос разрешения опыта для %1$s, владелец %2$s. %3$s</string>
     <string name="system_dialog_experience_permission_explanation">Разрешение этого опыта позволяет его скриптам анимировать ваш аватар, прикреплять временные объекты, управлять камерой и телепортировать вас без повторного запроса.</string>
     <string name="tab_chat">Чат</string>
+    <string name="tab_chat_compact">Чат</string>
     <string name="tab_friends">Друзья</string>
     <string name="tab_inventory">Инвентарь</string>
     <string name="tab_inventory_rail">Инв.</string>
@@ -2078,6 +2079,7 @@
     <string name="tab_outfits">Наряды</string>
     <string name="tab_parcel">Участок</string>
     <string name="tab_people">Люди</string>
+    <string name="tab_people_compact">Люди</string>
     <string name="tab_radar">Радар</string>
     <string name="tab_transactions">Транзакции</string>
     <string name="tab_world">Мир</string>
