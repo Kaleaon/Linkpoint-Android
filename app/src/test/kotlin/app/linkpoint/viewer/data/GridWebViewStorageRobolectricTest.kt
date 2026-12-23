@@ -742,56 +742,78 @@ class GridWebViewStorageRobolectricTest {
         )
     }
 
-    private fun stripKotlinCommentsAndStrings(src: String): String {
-        val sb = StringBuilder(src.length)
+    /**
+     * Linear-time, non-backtracking scanner that strips Kotlin line comments, (nested) block
+     * comments, triple-quoted raw strings, double-quoted strings, and character literals.
+     */
+    private fun stripKotlinCommentsAndStrings(source: String): String {
+        val out = StringBuilder(source.length)
+        val n = source.length
         var i = 0
-        val n = src.length
         while (i < n) {
-            val c = src[i]
-            if (c == '/' && i + 1 < n && src[i + 1] == '/') {
+            val c = source[i]
+            if (c == '/' && i + 1 < n && source[i + 1] == '/') {
                 i += 2
-                while (i < n && src[i] != '\n') i++
-            } else if (c == '/' && i + 1 < n && src[i + 1] == '*') {
-                i += 2
+                while (i < n && source[i] != '\n') i++
+                continue
+            }
+            if (c == '/' && i + 1 < n && source[i + 1] == '*') {
                 var depth = 1
+                i += 2
                 while (i < n && depth > 0) {
-                    if (src[i] == '/' && i + 1 < n && src[i + 1] == '*') {
+                    if (source[i] == '/' && i + 1 < n && source[i + 1] == '*') {
                         depth++
                         i += 2
-                    } else if (src[i] == '*' && i + 1 < n && src[i + 1] == '/') {
+                    } else if (source[i] == '*' && i + 1 < n && source[i + 1] == '/') {
                         depth--
                         i += 2
                     } else {
                         i++
                     }
                 }
-            } else if (c == '"' && i + 2 < n && src[i + 1] == '"' && src[i + 2] == '"') {
+                continue
+            }
+            if (c == '"' && i + 2 < n && source[i + 1] == '"' && source[i + 2] == '"') {
                 i += 3
                 while (i < n) {
-                    if (src[i] == '"' && i + 2 < n && src[i + 1] == '"' && src[i + 2] == '"') {
+                    if (source[i] == '"' && i + 2 < n && source[i + 1] == '"' && source[i + 2] == '"') {
                         i += 3
                         break
                     }
                     i++
                 }
-            } else if (c == '"') {
+                continue
+            }
+            if (c == '"') {
                 i++
                 while (i < n) {
-                    if (src[i] == '\\' && i + 1 < n) {
+                    val ch = source[i]
+                    if (ch == '\\' && i + 1 < n) {
                         i += 2
-                    } else if (src[i] == '"') {
-                        i++
-                        break
-                    } else {
-                        i++
+                        continue
                     }
+                    i++
+                    if (ch == '"') break
                 }
-            } else {
-                sb.append(c)
-                i++
+                continue
             }
+            if (c == '\'') {
+                i++
+                while (i < n) {
+                    val ch = source[i]
+                    if (ch == '\\' && i + 1 < n) {
+                        i += 2
+                        continue
+                    }
+                    i++
+                    if (ch == '\'') break
+                }
+                continue
+            }
+            out.append(c)
+            i++
         }
-        return sb.toString()
+        return out.toString()
     }
 
     private fun locateRepoDir(relPath: String): File {

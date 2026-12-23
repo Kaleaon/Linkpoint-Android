@@ -1,13 +1,30 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.layout.LpViewport
+import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.buildLinkpointColorScheme
+import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.resolveDesktopBarForegroundColors
+import app.linkpoint.viewer.ui.components.resolveDesktopSurfaceForegroundColor
+import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarControlBorderWidth
+import app.linkpoint.viewer.ui.components.resolveThemedSurfacePolicy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -676,6 +693,544 @@ class DesktopChromeModelTest {
         assertEquals(PersistentSidePaneMode.MAP, PersistentSidePaneMode.BOTH.previous())
         assertEquals(PersistentSidePaneMode.BOTH, PersistentSidePaneMode.RADAR.previous())
         assertEquals(PersistentSidePaneMode.RADAR, PersistentSidePaneMode.MAP.previous())
+    }
+
+    @Test
+    fun menuNavigationReducerEmitsSemanticSoundsAndStaysSilentOnNoOpKeys() {
+        val floaters = defaultDesktopFloaters()
+        var nav = DesktopMenuNavigationState()
+
+        // No-op keys on header: MoveHome at index 0 and Escape when no menu is open
+        val homeNoOp = DesktopMenuNavigationReducer.onKeyDown(nav, Key.MoveHome, floaters)
+        assertTrue(homeNoOp.consumed)
+        assertNull(homeNoOp.sound)
+
+        val escapeClosed = DesktopMenuNavigationReducer.onKeyDown(nav, Key.Escape, floaters)
+        assertTrue(escapeClosed.consumed)
+        assertNull(escapeClosed.sound)
+
+        // Header Right / End / MoveEnd no-op / Left / Home
+        var res = DesktopMenuNavigationReducer.onKeyDown(nav, Key.DirectionRight, floaters)
+        assertEquals(UiInteractionSound.SELECTION_TICK, res.sound)
+        nav = res.state
+
+        res = DesktopMenuNavigationReducer.onKeyDown(nav, Key.MoveEnd, floaters)
+        assertEquals(UiInteractionSound.SELECTION_TICK, res.sound)
+        nav = res.state
+
+        val endNoOp = DesktopMenuNavigationReducer.onKeyDown(nav, Key.MoveEnd, floaters)
+        assertTrue(endNoOp.consumed)
+        assertNull(endNoOp.sound)
+
+        res = DesktopMenuNavigationReducer.onKeyDown(nav, Key.DirectionLeft, floaters)
+        assertEquals(UiInteractionSound.SELECTION_TICK, res.sound)
+        nav = res.state
+
+        res = DesktopMenuNavigationReducer.onKeyDown(nav, Key.MoveHome, floaters)
+        assertEquals(UiInteractionSound.SELECTION_TICK, res.sound)
+        nav = res.state
+
+        // Opening a dropdown menu via Down / Up / Enter / NumPadEnter / Spacebar emits BUTTON_TAP
+        listOf(Key.DirectionDown, Key.DirectionUp, Key.Enter, Key.NumPadEnter, Key.Spacebar).forEach { openKey ->
+            val opened = DesktopMenuNavigationReducer.onKeyDown(nav, openKey, floaters)
+            assertTrue("Expected $openKey to be consumed", opened.consumed)
+            assertEquals("Expected BUTTON_TAP for $openKey", UiInteractionSound.BUTTON_TAP, opened.sound)
+            assertEquals(DesktopMenuId.FILE, opened.state.openMenu)
+        }
+
+        // Open File dropdown (active item 0 = first interactive item)
+        res = DesktopMenuNavigationReducer.onKeyDown(nav, Key.DirectionDown, floaters)
+        assertEquals(UiInteractionSound.BUTTON_TAP, res.sound)
+        nav = res.state
+
+        // MoveHome on first item is a no-op -> silent
+        val dropdownHomeNoOp = DesktopMenuNavigationReducer.onKeyDown(nav, Key.MoveHome, floaters)
+        assertTrue(dropdownHomeNoOp.consumed)
+        assertNull(dropdownHomeNoOp.sound)
+
+        // Down / Up / End / End no-op / Home inside dropdown
+        res = DesktopMenuNavigationReducer.onKeyDown(nav, Key.DirectionDown, floaters)
+        assertEquals(UiInteractionSound.SELECTION_TICK, res.sound)
+        nav = res.state
+
+        res = DesktopMenuNavigationReducer.onKeyDown(nav, Key.DirectionUp, floaters)
+        assertEquals(UiInteractionSound.SELECTION_TICK, res.sound)
+        nav = res.state
+
+        res = DesktopMenuNavigationReducer.onKeyDown(nav, Key.MoveEnd, floaters)
+        assertEquals(UiInteractionSound.SELECTION_TICK, res.sound)
+        nav = res.state
+
+        val dropdownEndNoOp = DesktopMenuNavigationReducer.onKeyDown(nav, Key.MoveEnd, floaters)
+        assertTrue(dropdownEndNoOp.consumed)
+        assertNull(dropdownEndNoOp.sound)
+
+        res = DesktopMenuNavigationReducer.onKeyDown(nav, Key.MoveHome, floaters)
+        assertEquals(UiInteractionSound.SELECTION_TICK, res.sound)
+        nav = res.state
+
+        // Switching open dropdown menu with Right / Left emits BUTTON_TAP
+        res = DesktopMenuNavigationReducer.onKeyDown(nav, Key.DirectionRight, floaters)
+        assertEquals(DesktopMenuId.EDIT, res.state.openMenu)
+        assertEquals(UiInteractionSound.BUTTON_TAP, res.sound)
+        nav = res.state
+
+        res = DesktopMenuNavigationReducer.onKeyDown(nav, Key.DirectionLeft, floaters)
+        assertEquals(DesktopMenuId.FILE, res.state.openMenu)
+        assertEquals(UiInteractionSound.BUTTON_TAP, res.sound)
+        nav = res.state
+
+        // Enter / Spacebar on an interactive item leaves sound null (resolved via resolveDesktopMenuActionSound)
+        val activated = DesktopMenuNavigationReducer.onKeyDown(nav, Key.Enter, floaters)
+        assertEquals(DesktopMenuAction.UploadAsset, activated.invokedAction)
+        assertNull(activated.sound)
+
+        // Escape on an open dropdown emits DRAWER_CLOSE
+        val escaped = DesktopMenuNavigationReducer.onKeyDown(nav, Key.Escape, floaters)
+        assertNull(escaped.state.openMenu)
+        assertEquals(UiInteractionSound.DRAWER_CLOSE, escaped.sound)
+
+        // Single-item View menu: Down/Up cause no activeItemIndex change -> silent
+        val singleFloater = listOf(floaters.first())
+        val viewOpen = DesktopMenuNavigationReducer.openMenu(DesktopMenuId.VIEW.ordinal, singleFloater)
+        assertNull(DesktopMenuNavigationReducer.onKeyDown(viewOpen, Key.DirectionDown, singleFloater).sound)
+        assertNull(DesktopMenuNavigationReducer.onKeyDown(viewOpen, Key.DirectionUp, singleFloater).sound)
+    }
+
+    @Test
+    fun resolveDesktopMenuActionSoundCoversAllActionsAndDeduplicationRules() {
+        val floaters = defaultDesktopFloaters().map { floater ->
+            when (floater.id) {
+                "inventory" -> floater.copy(isOpen = true, isMinimized = false)
+                "chat" -> floater.copy(isOpen = true, isMinimized = true)
+                "settings" -> floater.copy(isOpen = true, isMinimized = false)
+                "profile" -> floater.copy(isOpen = false, isMinimized = false)
+                else -> floater.copy(isOpen = false, isMinimized = false)
+            }
+        }
+
+        // Destination-backed direct actions suppress audio because handleSelectDestination emits TAB_SWITCH
+        val destinationActions = listOf(
+            DesktopMenuAction.OpenOutfits,
+            DesktopMenuAction.ToggleWorldMap,
+            DesktopMenuAction.OpenParcel,
+        )
+        for (action in destinationActions) {
+            assertNull(resolveDesktopMenuActionSound(action, floaters, isDesktopFloatersMode = false))
+            assertNull(resolveDesktopMenuActionSound(action, floaters, isDesktopFloatersMode = true))
+        }
+
+        // All other non-ToggleFloater actions emit BUTTON_TAP in both modes
+        val standardActions = listOf(
+            DesktopMenuAction.UploadAsset,
+            DesktopMenuAction.TakeSnapshot,
+            DesktopMenuAction.OpenPreferences,
+            DesktopMenuAction.OpenAppearance,
+            DesktopMenuAction.Logout,
+            DesktopMenuAction.Undo,
+            DesktopMenuAction.Redo,
+            DesktopMenuAction.OpenMyProfile,
+            DesktopMenuAction.OpenAo,
+            DesktopMenuAction.OpenGestures,
+            DesktopMenuAction.TeleportHome,
+            DesktopMenuAction.ToggleMiniMap,
+            DesktopMenuAction.OpenPlaces,
+            DesktopMenuAction.ToggleFly,
+            DesktopMenuAction.ToggleSit,
+            DesktopMenuAction.OpenEnvironment,
+            DesktopMenuAction.OpenVoice,
+            DesktopMenuAction.ToggleBuildTools,
+            DesktopMenuAction.BuildModeFocus,
+            DesktopMenuAction.BuildModeMove,
+            DesktopMenuAction.BuildModeRotate,
+            DesktopMenuAction.BuildModeStretch,
+            DesktopMenuAction.OpenScriptDebug,
+            DesktopMenuAction.OpenAreaSearch,
+            DesktopMenuAction.ShowKeyboardShortcuts,
+            DesktopMenuAction.OpenDiagnostics,
+            DesktopMenuAction.OpenAvatarHealth,
+            DesktopMenuAction.OpenCache,
+            DesktopMenuAction.OpenAbout,
+        )
+        for (action in standardActions) {
+            assertEquals(
+                "Expected BUTTON_TAP for $action outside desktop floaters mode",
+                UiInteractionSound.BUTTON_TAP,
+                resolveDesktopMenuActionSound(action, floaters, isDesktopFloatersMode = false),
+            )
+            assertEquals(
+                "Expected BUTTON_TAP for $action in desktop floaters mode",
+                UiInteractionSound.BUTTON_TAP,
+                resolveDesktopMenuActionSound(action, floaters, isDesktopFloatersMode = true),
+            )
+        }
+
+        // ToggleFloater: closing an open visible floater always emits TOGGLE_OFF
+        assertEquals(
+            UiInteractionSound.TOGGLE_OFF,
+            resolveDesktopMenuActionSound(DesktopMenuAction.ToggleFloater("inventory"), floaters, isDesktopFloatersMode = false),
+        )
+        assertEquals(
+            UiInteractionSound.TOGGLE_OFF,
+            resolveDesktopMenuActionSound(DesktopMenuAction.ToggleFloater("inventory"), floaters, isDesktopFloatersMode = true),
+        )
+        assertEquals(
+            UiInteractionSound.TOGGLE_OFF,
+            resolveDesktopMenuActionSound(DesktopMenuAction.ToggleFloater("settings"), floaters, isDesktopFloatersMode = false),
+        )
+        assertEquals(
+            UiInteractionSound.TOGGLE_OFF,
+            resolveDesktopMenuActionSound(DesktopMenuAction.ToggleFloater("settings"), floaters, isDesktopFloatersMode = true),
+        )
+
+        // ToggleFloater: opening a destination-backed floater (closed or minimized) is null outside desktop floaters mode, TOGGLE_ON in desktop floaters mode
+        assertNull(
+            resolveDesktopMenuActionSound(DesktopMenuAction.ToggleFloater("radar"), floaters, isDesktopFloatersMode = false),
+        )
+        assertEquals(
+            UiInteractionSound.TOGGLE_ON,
+            resolveDesktopMenuActionSound(DesktopMenuAction.ToggleFloater("radar"), floaters, isDesktopFloatersMode = true),
+        )
+        assertNull(
+            resolveDesktopMenuActionSound(DesktopMenuAction.ToggleFloater("chat"), floaters, isDesktopFloatersMode = false),
+        )
+        assertEquals(
+            UiInteractionSound.TOGGLE_ON,
+            resolveDesktopMenuActionSound(DesktopMenuAction.ToggleFloater("chat"), floaters, isDesktopFloatersMode = true),
+        )
+
+        // ToggleFloater: opening a non-destination-backed floater emits TOGGLE_ON in both modes
+        assertEquals(
+            UiInteractionSound.TOGGLE_ON,
+            resolveDesktopMenuActionSound(DesktopMenuAction.ToggleFloater("profile"), floaters, isDesktopFloatersMode = false),
+        )
+        assertEquals(
+            UiInteractionSound.TOGGLE_ON,
+            resolveDesktopMenuActionSound(DesktopMenuAction.ToggleFloater("profile"), floaters, isDesktopFloatersMode = true),
+        )
+    }
+
+    @Test
+    fun dispatchRootPreviewKeyEventEmitsAudioForPaneCycleAndShortcutsAndRespectsGuards() {
+        val floaters = defaultDesktopFloaters().map { floater ->
+            when (floater.id) {
+                "inventory" -> floater.copy(isOpen = true, isMinimized = false)
+                else -> floater.copy(isOpen = false, isMinimized = false)
+            }
+        }
+        val events = mutableListOf<String>()
+
+        // 1. Ctrl+K cycles persistent side pane and emits TAB_SWITCH
+        val cycled = dispatchRootPreviewKeyEvent(
+            key = Key.K,
+            type = KeyEventType.KeyDown,
+            isCtrlPressed = true,
+            isShiftPressed = false,
+            isAltPressed = false,
+            textInputFocused = false,
+            hasOpenModal = false,
+            isPersistentRadarMapVisible = true,
+            floaters = floaters,
+            isDesktopFloatersMode = false,
+            performUiAudio = { events += "sound:$it" },
+            onCyclePersistentPane = { events += "cycle" },
+            onDispatchDesktopMenuAction = { events += "action:$it" },
+        )
+        assertTrue(cycled)
+        assertEquals(listOf("sound:TAB_SWITCH", "cycle"), events)
+
+        // 2. Non-destination global shortcut (Ctrl+B -> ToggleBuildTools) emits BUTTON_TAP before dispatch
+        events.clear()
+        val buildHandled = dispatchRootPreviewKeyEvent(
+            key = Key.B,
+            type = KeyEventType.KeyDown,
+            isCtrlPressed = true,
+            isShiftPressed = false,
+            isAltPressed = false,
+            textInputFocused = false,
+            hasOpenModal = false,
+            isPersistentRadarMapVisible = false,
+            floaters = floaters,
+            isDesktopFloatersMode = true,
+            performUiAudio = { events += "sound:$it" },
+            onCyclePersistentPane = { events += "cycle" },
+            onDispatchDesktopMenuAction = { events += "action:$it" },
+        )
+        assertTrue(buildHandled)
+        assertEquals(listOf("sound:BUTTON_TAP", "action:${DesktopMenuAction.ToggleBuildTools}"), events)
+
+        // 3. Destination-backed global shortcut (Ctrl+M -> ToggleWorldMap) does not emit duplicate audio
+        events.clear()
+        val mapHandled = dispatchRootPreviewKeyEvent(
+            key = Key.M,
+            type = KeyEventType.KeyDown,
+            isCtrlPressed = true,
+            isShiftPressed = false,
+            isAltPressed = false,
+            textInputFocused = false,
+            hasOpenModal = false,
+            isPersistentRadarMapVisible = false,
+            floaters = floaters,
+            isDesktopFloatersMode = false,
+            performUiAudio = { events += "sound:$it" },
+            onCyclePersistentPane = { events += "cycle" },
+            onDispatchDesktopMenuAction = { events += "action:$it" },
+        )
+        assertTrue(mapHandled)
+        assertEquals(listOf("action:${DesktopMenuAction.ToggleWorldMap}"), events)
+
+        // 4. Floater toggle shortcut (Ctrl+I -> close open inventory) emits TOGGLE_OFF
+        events.clear()
+        val invHandled = dispatchRootPreviewKeyEvent(
+            key = Key.I,
+            type = KeyEventType.KeyDown,
+            isCtrlPressed = true,
+            isShiftPressed = false,
+            isAltPressed = false,
+            textInputFocused = false,
+            hasOpenModal = false,
+            isPersistentRadarMapVisible = false,
+            floaters = floaters,
+            isDesktopFloatersMode = true,
+            performUiAudio = { events += "sound:$it" },
+            onCyclePersistentPane = { events += "cycle" },
+            onDispatchDesktopMenuAction = { events += "action:$it" },
+        )
+        assertTrue(invHandled)
+        assertEquals(listOf("sound:TOGGLE_OFF", "action:${DesktopMenuAction.ToggleFloater("inventory")}"), events)
+
+        // 5. Guards: textInputFocused and hasOpenModal keep Ctrl+K and shortcuts silent
+        events.clear()
+        assertFalse(
+            dispatchRootPreviewKeyEvent(
+                key = Key.K,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = true,
+                isShiftPressed = false,
+                isAltPressed = false,
+                textInputFocused = true,
+                hasOpenModal = false,
+                isPersistentRadarMapVisible = true,
+                floaters = floaters,
+                isDesktopFloatersMode = true,
+                performUiAudio = { events += "sound:$it" },
+                onCyclePersistentPane = { events += "cycle" },
+                onDispatchDesktopMenuAction = { events += "action:$it" },
+            ),
+        )
+        assertFalse(
+            dispatchRootPreviewKeyEvent(
+                key = Key.B,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = true,
+                isShiftPressed = false,
+                isAltPressed = false,
+                textInputFocused = false,
+                hasOpenModal = true,
+                isPersistentRadarMapVisible = true,
+                floaters = floaters,
+                isDesktopFloatersMode = true,
+                performUiAudio = { events += "sound:$it" },
+                onCyclePersistentPane = { events += "cycle" },
+                onDispatchDesktopMenuAction = { events += "action:$it" },
+            ),
+        )
+        assertTrue(events.isEmpty())
+    }
+
+    @Test
+    fun allTwentyOneLayoutPacksApplySurfaceTreatmentPolicyAcrossBarsAndBarControls() {
+        assertEquals(21, LayoutPacks.ALL.size)
+
+        val frostedKeys = setOf("liquid_glass", "polished", "orbital", "psp_xmb")
+        val aquaKeys = setOf("mac_aqua")
+        val glossKeys = setOf("frutiger_aero")
+        val bevelKeys = setOf("win95", "winamp", "skeuomorph")
+
+        val palette = Palettes.ALL.first()
+        for (pack in LayoutPacks.ALL) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val lp = buildLinkpointExtraColors(palette, pack, cs)
+            val look = LookResolver.resolve(pack, cs, lp, palette.effects, palette.desktopAdaptation)
+            val treatment = LookResolver.surfaceTreatmentFor(pack)
+            assertEquals("Pack ${pack.key} look treatment must match LookResolver", treatment, look.surfaceTreatment)
+
+            when (pack.key) {
+                in frostedKeys -> assertEquals("Pack ${pack.key} must be FROSTED", SurfaceTreatment.FROSTED, treatment)
+                in aquaKeys -> assertEquals("Pack ${pack.key} must be AQUA_PORCELAIN", SurfaceTreatment.AQUA_PORCELAIN, treatment)
+                in glossKeys -> assertEquals("Pack ${pack.key} must be GLOSS", SurfaceTreatment.GLOSS, treatment)
+                in bevelKeys -> assertEquals("Pack ${pack.key} must be BEVEL", SurfaceTreatment.BEVEL, treatment)
+                else -> assertEquals("Pack ${pack.key} must be STANDARD", SurfaceTreatment.STANDARD, treatment)
+            }
+
+            val isSharpBevel = LookResolver.isSharpBevel(pack)
+            val isBevel = treatment == SurfaceTreatment.BEVEL
+
+            for (glassEnabled in listOf(true, false)) {
+                val isGlossGlass = treatment == SurfaceTreatment.GLOSS && glassEnabled
+                val barBorder = if (isGlossGlass) {
+                    null
+                } else {
+                    resolveDesktopBarBorder(look, cs.outlineVariant, isSharpBevel = isSharpBevel)
+                }
+                val menuBarContainer = if (treatment == SurfaceTreatment.GLOSS) cs.surfaceContainerHigh else cs.surfaceContainer
+                val taskbarContainer = when {
+                    isSharpBevel -> cs.surface
+                    treatment == SurfaceTreatment.GLOSS -> cs.surfaceContainerHigh
+                    else -> cs.surfaceContainer
+                }
+
+                // 1 & 2. DesktopMenuBar and DesktopTaskbar
+                for ((barName, barContainer) in listOf("DesktopMenuBar" to menuBarContainer, "DesktopTaskbar" to taskbarContainer)) {
+                    val (_, policy) = resolveThemedSurfacePolicy(
+                        look = look,
+                        colorScheme = cs,
+                        glassEnabled = glassEnabled,
+                        shape = RectangleShape,
+                        containerColor = barContainer,
+                        border = barBorder,
+                        useDefaultBorder = false,
+                        tonalElevation = 0.dp,
+                        shadowElevation = 0.dp,
+                        allowSurfaceTreatment = true,
+                    )
+                    when {
+                        treatment == SurfaceTreatment.FROSTED && glassEnabled -> {
+                            assertTrue("$barName/${pack.key} must use shader backdrop when glass is on", policy.useShaderBackdrop)
+                            assertEquals("$barName/${pack.key} surfaceColor must be Transparent for shader backdrop", Color.Transparent, policy.surfaceColor)
+                            assertNull("$barName/${pack.key} must route border to frosted rim to avoid double borders", policy.surfaceBorder)
+                        }
+
+                        treatment == SurfaceTreatment.GLOSS && glassEnabled -> {
+                            assertTrue("$barName/${pack.key} must use gloss shader backdrop when glass is on", policy.useShaderBackdrop)
+                            assertEquals("$barName/${pack.key} surfaceColor must be Transparent for gloss shader", Color.Transparent, policy.surfaceColor)
+                            assertNull("$barName/${pack.key} gloss bar must omit duplicate surface border", policy.surfaceBorder)
+                        }
+
+                        (treatment == SurfaceTreatment.FROSTED || treatment == SurfaceTreatment.GLOSS) && !glassEnabled -> {
+                            assertFalse("$barName/${pack.key} must disable shader backdrop when glass is off", policy.useShaderBackdrop)
+                            assertEquals("$barName/${pack.key} must fall back to opaque surface when glass is off", 1f, policy.surfaceColor.alpha, 0.001f)
+                            assertNotNull("$barName/${pack.key} must retain hairline border when glass is off", policy.surfaceBorder)
+                        }
+
+                        treatment == SurfaceTreatment.AQUA_PORCELAIN -> {
+                            assertFalse("$barName/${pack.key} Aqua porcelain must keep native opaque fill", policy.useShaderBackdrop)
+                            assertEquals("$barName/${pack.key} Aqua porcelain surface must be opaque", 1f, policy.surfaceColor.alpha, 0.001f)
+                            assertNotNull("$barName/${pack.key} Aqua porcelain must keep bar border", policy.surfaceBorder)
+                        }
+
+                        isSharpBevel -> {
+                            assertFalse("$barName/${pack.key} sharp bevel must not use shader backdrop", policy.useShaderBackdrop)
+                            assertNull("$barName/${pack.key} sharp bevel must omit flat border", policy.surfaceBorder)
+                        }
+
+                        else -> {
+                            assertFalse("$barName/${pack.key} must not use shader backdrop", policy.useShaderBackdrop)
+                            assertNotNull("$barName/${pack.key} must retain bar border", policy.surfaceBorder)
+                        }
+                    }
+
+                    // Verify WCAG 2.2 AA (>= 4.5:1) contrast for resolved bar foreground tokens
+                    val fgColors = resolveDesktopBarForegroundColors(
+                        surfaceTreatment = treatment,
+                        barContainerColor = barContainer,
+                        colorScheme = cs,
+                        specularHighlight = lp.specularHighlight,
+                        isLight = lp.isLight,
+                        glassEnabled = glassEnabled,
+                    )
+                    val opaqueBar = barContainer.copy(alpha = 1f)
+                    assertTrue(
+                        "$barName/${pack.key} (glass=$glassEnabled) primaryText contrast must be >= 4.5:1",
+                        ColorContrast.contrastRatio(fgColors.primaryText, opaqueBar) >= ColorContrast.WCAG_AA_TEXT,
+                    )
+                    assertTrue(
+                        "$barName/${pack.key} (glass=$glassEnabled) secondaryText contrast must be >= 4.5:1",
+                        ColorContrast.contrastRatio(fgColors.secondaryText, opaqueBar) >= ColorContrast.WCAG_AA_TEXT,
+                    )
+                    assertTrue(
+                        "$barName/${pack.key} (glass=$glassEnabled) accentText contrast must be >= 4.5:1",
+                        ColorContrast.contrastRatio(fgColors.accentText, opaqueBar) >= ColorContrast.WCAG_AA_TEXT,
+                    )
+                    assertTrue(
+                        "$barName/${pack.key} (glass=$glassEnabled) expandedContent contrast must be >= 4.5:1",
+                        ColorContrast.contrastRatio(fgColors.expandedContent, cs.primaryContainer.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_TEXT,
+                    )
+                }
+
+                // 3. DesktopMenuBarTrigger (idle transparent on non-bevel + expanded opaque on all packs)
+                val idleTriggerContainer = if (isBevel) cs.surface else Color.Transparent
+                val (_, idleTriggerPolicy) = resolveThemedSurfacePolicy(
+                    look = look,
+                    colorScheme = cs,
+                    glassEnabled = glassEnabled,
+                    role = ThemedSurfaceRole.BADGE,
+                    containerColor = idleTriggerContainer,
+                    border = if (isSharpBevel || !isBevel) null else look.borderStroke(cs.outlineVariant, width = look.controlBorderWidth),
+                    useDefaultBorder = false,
+                    tonalElevation = 0.dp,
+                    shadowElevation = 0.dp,
+                    allowSurfaceTreatment = true,
+                )
+                if (!isBevel) {
+                    assertFalse("Idle non-bevel trigger (${pack.key}) must not paint shader backdrop", idleTriggerPolicy.useShaderBackdrop)
+                    assertEquals("Idle non-bevel trigger (${pack.key}) must stay Transparent", Color.Transparent, idleTriggerPolicy.surfaceColor)
+                    assertNull("Idle non-bevel trigger (${pack.key}) must not draw border", idleTriggerPolicy.surfaceBorder)
+                }
+
+                // 4, 5, 6. Expanded trigger, DesktopInlineChatInput, DesktopTaskbarWindowPill, DesktopTaskbarToggleButton
+                val controlCases = listOf(
+                    "DesktopMenuBarTrigger(expanded)" to (cs.primaryContainer to look.borderStroke(cs.primary, width = look.controlBorderWidth)),
+                    "DesktopInlineChatInput" to (cs.surface to look.borderStroke(cs.outlineVariant)),
+                    "DesktopTaskbarWindowPill(active)" to (cs.primaryContainer to look.borderStroke(cs.primary, width = resolveDesktopTaskbarControlBorderWidth(look, isActive = true))),
+                    "DesktopTaskbarWindowPill(unfocused)" to (cs.surfaceContainerHigh to look.borderStroke(cs.outlineVariant, width = resolveDesktopTaskbarControlBorderWidth(look, isActive = false))),
+                    "DesktopTaskbarToggleButton(active)" to (cs.primaryContainer to look.borderStroke(cs.primary, width = resolveDesktopTaskbarControlBorderWidth(look, isActive = true))),
+                    "DesktopTaskbarToggleButton(inactive)" to (cs.surfaceContainerHigh to look.borderStroke(cs.outlineVariant, width = resolveDesktopTaskbarControlBorderWidth(look, isActive = false))),
+                )
+                for ((controlName, pair) in controlCases) {
+                    val (container, border) = pair
+                    val (_, controlPolicy) = resolveThemedSurfacePolicy(
+                        look = look,
+                        colorScheme = cs,
+                        glassEnabled = glassEnabled,
+                        role = ThemedSurfaceRole.BADGE,
+                        containerColor = container,
+                        border = if (isSharpBevel) null else border,
+                        useDefaultBorder = false,
+                        tonalElevation = 0.dp,
+                        shadowElevation = 0.dp,
+                        allowSurfaceTreatment = true,
+                    )
+                    val expectsShader = (treatment == SurfaceTreatment.FROSTED || treatment == SurfaceTreatment.GLOSS) && glassEnabled
+                    assertEquals(
+                        "$controlName/${pack.key} (glass=$glassEnabled) shader backdrop parity mismatch",
+                        expectsShader,
+                        controlPolicy.useShaderBackdrop,
+                    )
+                    if (treatment == SurfaceTreatment.FROSTED && glassEnabled) {
+                        assertNull("$controlName/${pack.key} frosted control must not double-draw border", controlPolicy.surfaceBorder)
+                    } else if ((treatment == SurfaceTreatment.FROSTED || treatment == SurfaceTreatment.GLOSS) && !glassEnabled) {
+                        assertEquals("$controlName/${pack.key} must fall back to opaque when glass is off", 1f, controlPolicy.surfaceColor.alpha, 0.001f)
+                        assertNotNull("$controlName/${pack.key} must keep hairline border when glass is off", controlPolicy.surfaceBorder)
+                    }
+
+                    val controlFg = resolveDesktopSurfaceForegroundColor(
+                        surfaceTreatment = treatment,
+                        containerColor = container,
+                        colorScheme = cs,
+                        specularHighlight = lp.specularHighlight,
+                        isLight = lp.isLight,
+                        glassEnabled = glassEnabled,
+                        preferred = if (container == cs.primaryContainer) cs.onPrimaryContainer else cs.onSurface,
+                        alternate = cs.onSurface,
+                    )
+                    assertTrue(
+                        "$controlName/${pack.key} (glass=$glassEnabled) foreground contrast must be >= 4.5:1",
+                        ColorContrast.contrastRatio(controlFg, container.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_TEXT,
+                    )
+                }
+            }
+        }
     }
 
     @Test
