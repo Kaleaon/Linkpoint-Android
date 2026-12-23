@@ -727,4 +727,103 @@ class AssetUploadLogicTest {
             ),
         )
     }
+
+    @Test
+    fun stripEncodedBytesClearsPayloadArraysWhilePreservingInspectionMetadata() {
+        val image = AssetInspection.Image(
+            formatLabel = "PNG",
+            widthPx = 640,
+            heightPx = 480,
+            byteSize = 1024,
+            isPowerOfTwo = false,
+            encodedJ2cBytes = byteArrayOf(0xFF.toByte(), 0x4F, 0x01, 0x02),
+            encodedWidthPx = 512,
+            encodedHeightPx = 512,
+            hasAlpha = true,
+            wasResizedForPot = true,
+        )
+        val strippedImage = AssetUploadLogic.stripEncodedBytes(image) as AssetInspection.Image
+        assertNull(strippedImage.encodedJ2cBytes)
+        assertEquals(512, strippedImage.encodedWidthPx)
+        assertEquals(512, strippedImage.encodedHeightPx)
+        assertTrue(strippedImage.hasAlpha)
+        assertTrue(strippedImage.wasResizedForPot)
+
+        val anim = AssetInspection.Animation(
+            formatLabel = "BVH",
+            jointCount = 12,
+            frameCount = 60,
+            durationSec = 2.0f,
+            priority = 4,
+            warning = null,
+            byteSize = 2048,
+            isBvhSource = true,
+            loop = true,
+            encodedAnimBytes = byteArrayOf(1, 0, 0, 0),
+        )
+        val strippedAnim = AssetUploadLogic.stripEncodedBytes(anim) as AssetInspection.Animation
+        assertNull(strippedAnim.encodedAnimBytes)
+        assertEquals(2.0f, strippedAnim.durationSec)
+        assertEquals(12, strippedAnim.jointCount)
+        assertTrue(strippedAnim.loop)
+
+        val sound = AssetInspection.Sound(
+            formatLabel = "OGG",
+            channels = 1,
+            sampleRateHz = 44_100,
+            bitsPerSample = 16,
+            durationSec = 3.5f,
+            warning = null,
+            byteSize = 4096,
+            encodedVorbisBytes = byteArrayOf(0x4F, 0x67, 0x67, 0x53),
+            wasTranscoded = true,
+            isGridUploadable = true,
+        )
+        val strippedSound = AssetUploadLogic.stripEncodedBytes(sound) as AssetInspection.Sound
+        assertNull(strippedSound.encodedVorbisBytes)
+        assertEquals(3.5f, strippedSound.durationSec)
+        assertTrue(strippedSound.isGridUploadable)
+        assertTrue(strippedSound.wasTranscoded)
+
+        val text = AssetInspection.Text(
+            isLslScript = true,
+            isSluaScript = false,
+            lineCount = 5,
+            charCount = 80,
+            previewSnippet = "default {}",
+            byteSize = 80,
+        )
+        assertEquals(text, AssetUploadLogic.stripEncodedBytes(text))
+    }
+
+    @Test
+    fun bulkUploadItemIsCompatibleWithSpooledPayloadWithoutHeapBytes() {
+        val spooled = BulkUploadItem(
+            id = 1,
+            sourceUri = "content://test/brick.png",
+            spooledPayloadPath = "/tmp/spool/item_1.bin",
+            encodedByteSize = 512L,
+            fileName = "brick.png",
+            assetName = "brick",
+            kind = UploadAssetKind.IMAGE,
+            status = BulkUploadItemStatus.READY,
+            payloadBytes = null,
+        )
+        assertTrue(spooled.hasPayload)
+        assertTrue(spooled.isCompatible)
+        assertTrue(spooled.isUploadableNow)
+
+        val uploadedAndCleared = spooled.copy(
+            status = BulkUploadItemStatus.UPLOADED,
+            spooledPayloadPath = null,
+            encodedByteSize = 0L,
+            payloadBytes = null,
+        )
+        assertFalse(uploadedAndCleared.hasPayload)
+        assertFalse(uploadedAndCleared.isUploadableNow)
+        val summary = AssetUploadLogic.summarizeBulkQueue(listOf(uploadedAndCleared))
+        assertEquals(1, summary.uploadedCount)
+        assertEquals(0, summary.compatibleCount)
+        assertEquals(0, summary.skippedCount)
+    }
 }
