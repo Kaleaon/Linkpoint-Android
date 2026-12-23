@@ -2986,6 +2986,7 @@ class ViewerSession(
     private val activeTaskInvXfers = java.util.concurrent.ConcurrentHashMap<Long, PendingTaskInvXfer>()
     private val scriptRunningQueryJobs = ConcurrentHashMap<UUID, Job>()
     private val taskInventoryRefreshJobs = ConcurrentHashMap<Long, Job>()
+    private val taskDropFolderRefreshJobs = ConcurrentHashMap<UUID, Job>()
 
     private class PendingTerrainDownload(
         val filename: String,
@@ -3086,6 +3087,14 @@ class ViewerSession(
         }
     }
 
+    private fun cancelTaskDropFolderRefreshJobs() {
+        val jobs = taskDropFolderRefreshJobs.values.toList()
+        taskDropFolderRefreshJobs.clear()
+        for (job in jobs) {
+            job.cancel()
+        }
+    }
+
     private fun clearTaskInventoryXfers() {
         val entries = activeTaskInvXfers.values.toList()
         activeTaskInvXfers.clear()
@@ -3094,6 +3103,7 @@ class ViewerSession(
         }
         cancelScriptRunningQueryJobs()
         cancelTaskInventoryRefreshJobs()
+        cancelTaskDropFolderRefreshJobs()
     }
 
     /**
@@ -15074,6 +15084,10 @@ class ViewerSession(
                     requestSitInternal(eff.targetId, Vec3.ZERO, rlvaForced = true)
                 }
 
+                RlvaEffect.ForceSitGround -> {
+                    val _ = sitOnGroundInternal(rlvaForced = true)
+                }
+
                 RlvaEffect.ForceUnsit -> {
                     val _ = standUpInternal()
                 }
@@ -16266,7 +16280,10 @@ class ViewerSession(
         val c = circuit ?: return
         stopAutoPilot()
         pendingSitRequest = null
-        pendingGroundSitAfterStand = false
+        synchronized(sitStateLock) {
+            pendingGroundSitAfterStand = false
+            pendingGroundSitAfterStandRlvaForced = false
+        }
         setStandUpLatchUntilMs(0L)
         val now = monotonicClock()
         pendingSitRequest = PendingSitRequest(
@@ -16376,6 +16393,7 @@ class ViewerSession(
             recordPreSitOriginLocked(self)
             pendingSitRequest = null
             pendingGroundSitAfterStand = false
+            pendingGroundSitAfterStandRlvaForced = false
             stopAutoPilot()
             setStandUpLatchUntilMs(0L)
             sitOnGroundLatchUntilMs = 0L
@@ -16440,6 +16458,7 @@ class ViewerSession(
             wasObjectSeated = false
             cancelPendingSit(stopWalkToSitAutoPilot = true)
             pendingGroundSitAfterStand = false
+            pendingGroundSitAfterStandRlvaForced = false
             _sitCamera.value = null
             val now = monotonicClock()
             pendingSitTarget = PendingSitTarget.STAND
@@ -16574,6 +16593,7 @@ class ViewerSession(
     private fun beginGroundSitLatch(queuedForArrival: Boolean = false) {
         synchronized(sitStateLock) {
             pendingGroundSitAfterStand = false
+            pendingGroundSitAfterStandRlvaForced = false
             // Only a ground sit asked for while a teleport/handoff is already in flight
             // is a request to sit at the destination. The queued re-sit latch itself is
             // not a new request, so it must not re-arm this for a later arrival reset.
@@ -16624,25 +16644,30 @@ class ViewerSession(
     }
 
     /** Request to sit on the ground. Respects RLVa `@sit=n`, `@sitground=n`, and `@unsit=n` while seated. */
-    fun sitOnGround(): Boolean {
+    fun sitOnGround(): Boolean = sitOnGroundInternal(rlvaForced = false)
+
+    private fun sitOnGroundInternal(rlvaForced: Boolean): Boolean {
         if (_state.value != ConnectionState.CONNECTED) return false
-        if (!rlva.canSit()) {
+        if (!rlvaForced && !rlva.canSit()) {
             _notices.tryEmit(ViewerNotice.Error("Sitting is restricted by RLVa", typedReason = SessionNoticeReason.RlvaSittingRestricted))
             return false
         }
-        if (!rlva.canSitGround()) {
+        if (!rlvaForced && !rlva.canSitGround()) {
             _notices.tryEmit(ViewerNotice.Error("Ground sitting is restricted by RLVa", typedReason = SessionNoticeReason.RlvaGroundSittingRestricted))
             return false
         }
         val parented = scene.findByFullId(agentId)?.let { it.parentId != 0L } == true
-        if ((_isSeated.value || parented || pendingGroundSitAfterStand) && !rlva.canUnsit()) {
+        if (!rlvaForced && (_isSeated.value || parented || pendingGroundSitAfterStand) && !rlva.canUnsit()) {
             _notices.tryEmit(ViewerNotice.Error("Standing up is restricted by RLVa", typedReason = SessionNoticeReason.RlvaStandingUpRestricted))
             return false
         }
         if ((_isSeated.value && !_isGroundSitting.value) || parented || pendingGroundSitAfterStand) {
             val triggeredStandTeleport = standUpInternal()
             if (!triggeredStandTeleport) {
-                pendingGroundSitAfterStand = true
+                synchronized(sitStateLock) {
+                    pendingGroundSitAfterStand = true
+                    pendingGroundSitAfterStandRlvaForced = rlvaForced
+                }
             }
             return true
         }
@@ -23297,7 +23322,7 @@ class ViewerSession(
      * [appearanceSyncState] without re-uploading a Shape asset.
      */
     private suspend fun syncWearableAppearanceToGrid(
-        visualParams: ByteArray,
+        visualParams: ByteArray?,
         successOutcome: AppearanceSyncSuccessReason,
         editedWearableType: WearableType? = null,
         parsedWearablesSeed: Map<UUID, LLWearable> = emptyMap(),
@@ -23523,8 +23548,26 @@ class ViewerSession(
      * parameter baseline in [scene], commit that result as the new persisted baseline, and update
      * only [savedWearable]'s bytes in the live preview array so other dirty slots remain visible
      * locally without leaking to the simulator.
+     *
+     * For multi-layer stackable wearables ([WearableType.allowsMultipleLayers]), when [savedItemId]
+     * does not match the outermost worn layer with a non-null `assetId` (such as an inner stacked
+     * clothing layer or a layer concurrently detached before commit), leaves [scene] untouched and
+     * returns `null` so non-SSA bakes defer to bottom-to-top stack recomputation in
+     * [performLegacyBake].
      */
-    private fun commitSavedWearableVisualParams(savedWearable: LLWearable): ByteArray {
+    private fun commitSavedWearableVisualParams(
+        savedWearable: LLWearable,
+        savedItemId: UUID? = null,
+    ): ByteArray? {
+        val wearableType = savedWearable.wearableType
+        if (wearableType != null && wearableType.allowsMultipleLayers && savedItemId != null) {
+            val outermostLayer = wornWearables.value[wearableType]
+                .orEmpty()
+                .lastOrNull { it.assetId != Messages.NULL_UUID }
+            if (outermostLayer?.itemId != savedItemId) {
+                return null
+            }
+        }
         val myId = selfId
         val prev = scene.avatarAppearance(myId)
         val persistedBase = prev?.persistedVisualParams?.takeIf { it.isNotEmpty() }
@@ -23930,7 +23973,10 @@ class ViewerSession(
             updatedWearables
         }
 
-        val effectiveVisualParams = commitSavedWearableVisualParams(preparedWearable)
+        val effectiveVisualParams = commitSavedWearableVisualParams(
+            savedWearable = preparedWearable,
+            savedItemId = targetItemId,
+        )
         syncWearableAppearanceToGrid(
             visualParams = effectiveVisualParams,
             successOutcome = AppearanceSyncSuccessReason.SavedWearable(wearableType, updatedWorn.name),
@@ -24075,7 +24121,10 @@ class ViewerSession(
             }
         }
 
-        val effectiveVisualParams = commitSavedWearableVisualParams(prepared)
+        val effectiveVisualParams = commitSavedWearableVisualParams(
+            savedWearable = prepared,
+            savedItemId = newItem.id,
+        )
         syncWearableAppearanceToGrid(
             visualParams = effectiveVisualParams,
             successOutcome = AppearanceSyncSuccessReason.SavedWearableCopyBaked(cleanName),
@@ -31309,30 +31358,60 @@ class ViewerSession(
         system("Created script \"$name\" in object #$localId")
     }
 
+    private fun scheduleTaskDropFolderRefresh(
+        folderId: UUID,
+        expectedCircuit: Circuit,
+        delayMs: Long = TASK_INVENTORY_REFRESH_DELAY_MS,
+    ) {
+        val refreshJob = scope.launch(start = CoroutineStart.LAZY) {
+            delay(delayMs)
+            if (_state.value == ConnectionState.CONNECTED && circuit === expectedCircuit) {
+                try {
+                    fetchInventoryFolder(folderId, force = true)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    // Best-effort reconciliation; source folder remains marked stale for manual retry.
+                }
+            }
+        }
+        taskDropFolderRefreshJobs.put(folderId, refreshJob)?.cancel()
+        val _ = refreshJob.invokeOnCompletion {
+            val _ = taskDropFolderRefreshJobs.remove(folderId, refreshJob)
+        }
+        val _ = refreshJob.start()
+    }
+
     /** Copy an inventory item into an in-world prim's contents (`UpdateTaskInventory`, Low 286) and refresh its contents. */
     fun copyInventoryToTask(localId: Long, item: InventoryItem) {
         requireConnected()
         requireNotLibraryItem(item, "Library items are read-only and cannot be added to objects.", SessionNoticeReason.LibraryItemReadOnly(LibraryItemAction.ADD_TO_OBJECT))
+        require(!item.isLink) { "Inventory links cannot be added to objects." }
+        val invState = _inventory.value
+        require(!invState.isItemInTrash(item)) { "Move this item out of Trash before adding it to an object." }
+        require(InventoryItem.isTaskDroppableAssetType(item.assetType)) {
+            "This item type cannot be added to objects."
+        }
         requireCanModifyTaskObject(localId)
-        circuit!!.send(Messages.updateTaskInventory(agentId, sessionId, localId, item))
+        val expectedCircuit = circuit!!
+        val reqAgentId = agentId
+        val reqSessionId = sessionId
+        expectedCircuit.send(Messages.updateTaskInventory(reqAgentId, reqSessionId, localId, item))
         val shouldRefreshSourceFolder = !item.canOwnerCopy && item.parentId != Messages.NULL_UUID
         if (shouldRefreshSourceFolder) {
             markInventoryFolderStale(item.parentId)
         }
-        scope.launch {
-            delay(TASK_INVENTORY_REFRESH_DELAY_MS)
-            if (state.value == ConnectionState.CONNECTED) {
-                circuit?.send(Messages.requestTaskInventory(agentId, sessionId, localId))
-                if (shouldRefreshSourceFolder) {
-                    try {
-                        fetchInventoryFolder(item.parentId, force = true)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Throwable) {
-                        // Best-effort reconciliation; source folder remains marked stale for manual retry.
-                    }
-                }
-            }
+        scheduleTaskInventoryRefresh(
+            localId = localId,
+            expectedCircuit = expectedCircuit,
+            reqAgentId = reqAgentId,
+            reqSessionId = reqSessionId,
+        )
+        if (shouldRefreshSourceFolder) {
+            scheduleTaskDropFolderRefresh(
+                folderId = item.parentId,
+                expectedCircuit = expectedCircuit,
+            )
         }
         system(
             if (item.canOwnerCopy) {
@@ -38065,7 +38144,10 @@ class ViewerSession(
         resetNavigationAndSitState(clearFlight = true, clearSeatedState = true)
         // Session reset is not a teleport arrival: a queued ground sit must not
         // survive into the next session.
-        pendingGroundSitAfterStand = false
+        synchronized(sitStateLock) {
+            pendingGroundSitAfterStand = false
+            pendingGroundSitAfterStandRlvaForced = false
+        }
         _activeGroupId.value = null
         synchronized(groupProfilesLock) {
             groupProfilesBacking.clear()
@@ -38377,6 +38459,8 @@ class ViewerSession(
 
     @Volatile private var pendingGroundSitAfterStand = false
 
+    @Volatile private var pendingGroundSitAfterStandRlvaForced = false
+
     /**
      * True only while the still-unconfirmed pending ground sit was requested after a
      * teleport/handoff was already in flight. Arrival resets queue the destination
@@ -38646,6 +38730,7 @@ class ViewerSession(
                 clearSeatedState &&
                 pendingSitTarget == PendingSitTarget.GROUND &&
                 groundSitRequestedDuringTeleport
+            pendingGroundSitAfterStandRlvaForced = false
             groundSitRequestedDuringTeleport = false
             setStandUpLatchUntilMs(0L)
             sitOnGroundLatchUntilMs = 0L
@@ -38960,7 +39045,10 @@ class ViewerSession(
                     _autoPilot.value = AutoPilotState.Idle
                 }
             }
-            pendingGroundSitAfterStand = false
+            synchronized(sitStateLock) {
+                pendingGroundSitAfterStand = false
+                pendingGroundSitAfterStandRlvaForced = false
+            }
             cancelPendingSit()
         }
         val scriptCtrl = _scriptControls.value
@@ -39218,6 +39306,7 @@ class ViewerSession(
             cancelPendingSit(stopWalkToSitAutoPilot = true)
         }
         var shouldStartGroundSit = false
+        var shouldStartGroundSitRlvaForced = false
         var standTpEffect: RlvaEffect.ForceTeleport? = null
         val me = synchronized(sitStateLock) {
             val self = scene.findByFullId(selfId)
@@ -39272,6 +39361,7 @@ class ViewerSession(
                     pendingSitUntilMs = 0L
                     pendingObjectSit = null
                     pendingGroundSitAfterStand = false
+                    pendingGroundSitAfterStandRlvaForced = false
                     setStandUpLatchUntilMs(0L)
                     sitOnGroundLatchUntilMs = 0L
                     if (!parented) {
@@ -39328,6 +39418,7 @@ class ViewerSession(
                 standTpEffect = rlva.consumeStandTeleportEffect()
                 if (standTpEffect != null) {
                     pendingGroundSitAfterStand = false
+                    pendingGroundSitAfterStandRlvaForced = false
                 }
             }
             if (
@@ -39335,7 +39426,9 @@ class ViewerSession(
                 !simSeated &&
                 regionHandoffCoordinator.inFlightDestination() == null
             ) {
+                shouldStartGroundSitRlvaForced = pendingGroundSitAfterStandRlvaForced
                 pendingGroundSitAfterStand = false
+                pendingGroundSitAfterStandRlvaForced = false
                 shouldStartGroundSit = true
             }
             self
@@ -39343,10 +39436,10 @@ class ViewerSession(
         if (standTpEffect != null) {
             dispatchRlvaEffects(listOf(standTpEffect))
         } else if (shouldStartGroundSit) {
+            val canSitGround = shouldStartGroundSitRlvaForced || (rlva.canSit() && rlva.canSitGround())
             if (
                 _state.value == ConnectionState.CONNECTED &&
-                rlva.canSit() &&
-                rlva.canSitGround() &&
+                canSitGround &&
                 !isAirborneForGroundSit()
             ) {
                 beginGroundSitLatch(queuedForArrival = true)
