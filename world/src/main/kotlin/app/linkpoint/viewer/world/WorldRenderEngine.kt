@@ -380,6 +380,22 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     val visibleHudIds: List<Long>
     val displayedHudId: Long?
     var hudEditLayoutMode: Boolean
+    var hudLoupeModeEnabled: Boolean
+        get() = false
+        set(_) {}
+    var onHudLoupeStart: ((xPx: Float, yPx: Float) -> Boolean)?
+        get() = null
+        set(_) {}
+    var onHudLoupeMove: ((xPx: Float, yPx: Float) -> Unit)?
+        get() = null
+        set(_) {}
+    var onHudLoupeCommit: ((xPx: Float, yPx: Float) -> Unit)?
+        get() = null
+        set(_) {}
+    var onHudLoupeCancel: (() -> Unit)?
+        get() = null
+        set(_) {}
+    fun commitHudLoupeTap(xPx: Float, yPx: Float): HudPickHit? = null
     var showHudsInMouselook: Boolean
     val hudScaleFactor: Float
     val hudOffsetX: Float

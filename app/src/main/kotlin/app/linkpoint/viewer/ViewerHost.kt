@@ -392,6 +392,9 @@ import app.linkpoint.viewer.world.FilamentGraphicsApi
 import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.GraphicsQualitySnapshot
+import app.linkpoint.viewer.world.HudTapMacro
+import app.linkpoint.viewer.world.HudTapMacroResolution
+import app.linkpoint.viewer.world.HudTapMacroResolver
 import app.linkpoint.viewer.world.MobileMaterialCompiler
 import app.linkpoint.viewer.world.MultiHudPersistenceController
 import app.linkpoint.viewer.world.MultiHudState
@@ -2781,7 +2784,13 @@ class ViewerHost(
         loadPersisted = { avatarId, gridScope -> prefs.loadMultiHudState(avatarId, gridScope) },
         savePersisted = { avatarId, entries, gridScope -> prefs.saveMultiHudState(avatarId, entries, gridScope) },
         scope = scope,
+        loadMacros = { avatarId, gridScope -> prefs.loadHudTapMacros(avatarId, gridScope) },
+        saveMacros = { avatarId, macros, gridScope -> prefs.saveHudTapMacros(avatarId, macros, gridScope) },
     )
+    private val _hudTapMacros = MutableStateFlow<List<HudTapMacro>>(emptyList())
+    val hudTapMacros: StateFlow<List<HudTapMacro>> = _hudTapMacros.asStateFlow()
+    private val _hudMacroStripVisible = MutableStateFlow(prefs.hudMacroStripVisible)
+    val hudMacroStripVisible: StateFlow<Boolean> = _hudMacroStripVisible.asStateFlow()
     val chatLogsEnabled = MutableStateFlow(prefs.chatLogsEnabled)
     val serverDmHistorySyncEnabled = MutableStateFlow(prefs.serverDmHistorySyncEnabled).also {
         session.setServerDmSyncEnabled(it.value)
@@ -5739,6 +5748,7 @@ class ViewerHost(
                                 avatarId = selfId,
                                 gridScope = prefs.activeGridCacheKey,
                             )
+                            _hudTapMacros.value = multiHudState.hudTapMacros
                             val savedHover = prefs.avatarHoverHeight(selfId)
                             if (kotlin.math.abs(savedHover) > 0.005f) {
                                 localHoverHeight.value = savedHover
@@ -7923,6 +7933,7 @@ class ViewerHost(
 
     private fun clearAccountScopedState() {
         multiHudPersistence.onSessionDisconnected(clearOverrides = true)
+        _hudTapMacros.value = emptyList()
         val _ = scope.launch(Dispatchers.IO) {
             val _ = offlineOutboxStore.flushPendingPeers()
         }
@@ -13684,6 +13695,147 @@ class ViewerHost(
 
     fun onMultiHudStateMutated(immediate: Boolean) {
         multiHudPersistence.onMutation(immediate)
+        _hudTapMacros.value = multiHudState.hudTapMacros
+    }
+
+    fun setHudMacroStripVisible(visible: Boolean) {
+        prefs.hudMacroStripVisible = visible
+        _hudMacroStripVisible.value = visible
+    }
+
+    fun addHudTapMacro(macro: HudTapMacro): Boolean {
+        val added = multiHudState.addHudTapMacro(macro)
+        if (added) {
+            _hudTapMacros.value = multiHudState.hudTapMacros
+            multiHudPersistence.onMutation(immediate = true)
+        }
+        return added
+    }
+
+    fun renameHudTapMacro(macroId: String, newLabel: String): Boolean {
+        val renamed = multiHudState.renameHudTapMacro(macroId, newLabel)
+        if (renamed) {
+            _hudTapMacros.value = multiHudState.hudTapMacros
+            multiHudPersistence.onMutation(immediate = true)
+        }
+        return renamed
+    }
+
+    fun reorderHudTapMacro(macroId: String, delta: Int): Boolean {
+        val moved = multiHudState.reorderHudTapMacro(macroId, delta)
+        if (moved) {
+            _hudTapMacros.value = multiHudState.hudTapMacros
+            multiHudPersistence.onMutation(immediate = true)
+        }
+        return moved
+    }
+
+    fun deleteHudTapMacro(macroId: String): Boolean {
+        val deleted = multiHudState.deleteHudTapMacro(macroId)
+        if (deleted) {
+            _hudTapMacros.value = multiHudState.hudTapMacros
+            multiHudPersistence.onMutation(immediate = true)
+        }
+        return deleted
+    }
+
+    fun triggerHudTapMacroById(macroId: String): HudTapMacroExecutionResult {
+        val cleanId = macroId.trim()
+        val macro = _hudTapMacros.value.firstOrNull { it.id == cleanId }
+            ?: return HudTapMacroExecutionResult(
+                succeeded = false,
+                message = "HUD macro '$cleanId' was not found.",
+            )
+        return triggerHudTapMacro(macro)
+    }
+
+    fun triggerHudTapMacroByName(macroName: String): HudTapMacroExecutionResult {
+        val cleanName = macroName.trim()
+        val macro = _hudTapMacros.value.firstOrNull { it.label.equals(cleanName, ignoreCase = true) }
+            ?: return HudTapMacroExecutionResult(
+                succeeded = false,
+                message = "HUD macro '$cleanName' was not found.",
+            )
+        return triggerHudTapMacro(macro)
+    }
+
+    fun triggerHudTapMacro(macro: HudTapMacro): HudTapMacroExecutionResult {
+        if (session.state.value != ConnectionState.CONNECTED) {
+            return HudTapMacroExecutionResult(
+                succeeded = false,
+                message = "Not connected to a region.",
+            )
+        }
+        val ownLocalId = session.selfId?.let { session.scene.findByFullId(it)?.localId }
+            ?: return HudTapMacroExecutionResult(
+                succeeded = false,
+                message = "Avatar is not rezzed in the current region yet.",
+            )
+        val rlvaOn = rlvaEnabled.value
+        val resolution = HudTapMacroResolver.resolve(
+            macro = macro,
+            scene = session.scene,
+            ownLocalId = ownLocalId,
+            knownName = session::knownName,
+            canShowHud = { !rlvaOn || session.rlva.canShowHud() },
+            canTouchHud = { hudFullId -> !rlvaOn || session.rlva.canTouchHud(hudFullId) },
+        )
+        return when (resolution) {
+            is HudTapMacroResolution.BlockedByRlva -> HudTapMacroExecutionResult(
+                succeeded = false,
+                message = if (resolution.hudHidden) {
+                    "HUD taps are blocked by active RLVa @showhud restriction."
+                } else {
+                    "HUD touch is blocked by active RLVa @touchhud restriction."
+                },
+                isRlvaBlocked = true,
+            )
+
+            is HudTapMacroResolution.HudNotWorn -> HudTapMacroExecutionResult(
+                succeeded = false,
+                message = "Target HUD '${resolution.hudLabel}' is not currently worn.",
+            )
+
+            is HudTapMacroResolution.ChildPrimNotFound -> HudTapMacroExecutionResult(
+                succeeded = false,
+                message = "Target button for macro '${resolution.macroLabel}' was not found on the worn HUD.",
+            )
+
+            is HudTapMacroResolution.Resolved -> {
+                val started = runCatching {
+                    session.beginTouchObject(
+                        localId = resolution.targetLocalId,
+                        faceIndex = resolution.faceIndex,
+                        position = resolution.hitPosition,
+                        uv = resolution.uv,
+                        st = resolution.st,
+                        normal = resolution.normal,
+                        binormal = resolution.binormal,
+                    )
+                }.getOrDefault(false)
+                if (!started) {
+                    return HudTapMacroExecutionResult(
+                        succeeded = false,
+                        message = "Failed to send touch event for macro '${macro.label}'.",
+                    )
+                }
+                val _ = runCatching {
+                    session.endTouchObject(
+                        localId = resolution.targetLocalId,
+                        faceIndex = resolution.faceIndex,
+                        position = resolution.hitPosition,
+                        uv = resolution.uv,
+                        st = resolution.st,
+                        normal = resolution.normal,
+                        binormal = resolution.binormal,
+                    )
+                }
+                HudTapMacroExecutionResult(
+                    succeeded = true,
+                    message = "Triggered HUD macro '${macro.label}'.",
+                )
+            }
+        }
     }
 
     fun updateHudOverlayLayoutSettings(
@@ -16332,3 +16484,10 @@ internal suspend fun runMeteredTrafficPollingScheduler(
             }
         }
 }
+
+/** Result of executing a saved [HudTapMacro] against the active worn HUDs and RLVa guards. */
+data class HudTapMacroExecutionResult(
+    val succeeded: Boolean,
+    val message: String,
+    val isRlvaBlocked: Boolean = false,
+)
