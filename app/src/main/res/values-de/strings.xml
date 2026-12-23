@@ -129,7 +129,7 @@
     <string name="automation_match_bt_device_label">Bluetooth-Gerätenamenfilter (optional)</string>
     <string name="automation_match_parcel_label">Parzellenfilter (leer für alle)</string>
     <string name="automation_match_region_label">Regionsfilter (leer für alle)</string>
-    <string name="automation_maturity_adult">Adult</string>
+    <string name="automation_maturity_adult">Erwachsene</string>
     <string name="automation_maturity_general">Allgemein</string>
     <string name="automation_maturity_moderate">Moderat</string>
     <string name="automation_maturity_tiers_label">Regions-Einstufungen</string>
@@ -240,6 +240,33 @@
     <string name="automation_update_step_button">Schritt aktualisieren</string>
     <string name="autopilot_following_status">Folge %1$s · %2$s</string>
     <string name="autopilot_walking_status">Gehe zu %1$s · %2$s</string>
+    <string name="avatar_render_settings_add_resident">+ Bewohner hinzufügen</string>
+    <string name="avatar_render_settings_add_resident_dialog_title">Avatar-Render-Ausnahme hinzufügen</string>
+    <string name="avatar_render_settings_always_show_friends_summary">Freunde auch über dem ARC-Limit von %1$s vollständig darstellen</string>
+    <string name="avatar_render_settings_always_show_friends_summary_unlimited">Freunde auch bei aktivem globalem ARC-Limit vollständig darstellen</string>
+    <string name="avatar_render_settings_always_show_friends_title">Freunde immer normal anzeigen</string>
+    <string name="avatar_render_settings_clear_all">Alle löschen</string>
+    <string name="avatar_render_settings_clear_all_confirm">Alle löschen</string>
+    <string name="avatar_render_settings_clear_all_message">Alle %1$d gespeicherten Render-Ausnahmen pro Bewohner für dieses Grid entfernen?</string>
+    <string name="avatar_render_settings_clear_all_title">Alle Avatar-Render-Ausnahmen löschen?</string>
+    <string name="avatar_render_settings_empty_filtered_subtitle">Versuche einen anderen Namen, eine UUID oder einen Filter.</string>
+    <string name="avatar_render_settings_empty_filtered_title">Keine passenden Bewohner</string>
+    <string name="avatar_render_settings_empty_subtitle">Füge einen Bewohner hinzu oder wähle Immer rendern / JellyDoll in 3D-Welt oder Radar.</string>
+    <string name="avatar_render_settings_empty_title">Keine Avatar-Render-Ausnahmen</string>
+    <string name="avatar_render_settings_filter_all">Alle (%1$d)</string>
+    <string name="avatar_render_settings_filter_always_render">Immer rendern (%1$d)</string>
+    <string name="avatar_render_settings_filter_jellydoll">JellyDoll (%1$d)</string>
+    <string name="avatar_render_settings_footer_count">%1$d von %2$d Ausnahmen verwendet</string>
+    <string name="avatar_render_settings_friend_label">Freund</string>
+    <string name="avatar_render_settings_meta_friend_and_updated">Freund · %1$s</string>
+    <string name="avatar_render_settings_open_button">Avatar-Render-Einstellungen</string>
+    <string name="avatar_render_settings_open_button_with_count">Avatar-Render-Einstellungen (%1$d)</string>
+    <string name="avatar_render_settings_search_placeholder">Bewohnername oder UUID suchen</string>
+    <string name="avatar_render_settings_updated_days_ago">Vor %1$d Tagen aktualisiert</string>
+    <string name="avatar_render_settings_updated_last_week">Letzte Woche aktualisiert</string>
+    <string name="avatar_render_settings_updated_on">Aktualisiert am %1$s</string>
+    <string name="avatar_render_settings_updated_today">Heute aktualisiert</string>
+    <string name="avatar_render_settings_updated_yesterday">Gestern aktualisiert</string>
     <string name="blacklist_clear_temporary">Klar vorübergehend</string>
     <string name="blacklist_empty">Keine Objekte, Avatare oder Assets werden auf die schwarze Liste gesetzt.</string>
     <string name="blacklist_empty_filtered">Keine Einträge auf der schwarzen Liste stimmen mit dem aktuellen Filter überein.</string>
@@ -2596,6 +2623,7 @@
     <string name="inventory_bulk_past_deleted">Dauerhaft gelöscht</string>
     <string name="inventory_bulk_past_detached">Abgeschieden</string>
     <string name="inventory_bulk_past_moved">Bewegt</string>
+    <string name="inventory_bulk_past_permissions">Aktualisiert</string>
     <string name="inventory_bulk_past_restored">Wiederhergestellt</string>
     <string name="inventory_bulk_past_shared">Geteilt</string>
     <string name="inventory_bulk_past_trashed">Umzug nach Trash</string>
@@ -2606,6 +2634,56 @@
     </plurals>
     <string name="inventory_bulk_permanent_delete_confirm">Dauerhaft löschen</string>
     <string name="inventory_bulk_permanent_delete_title">Dauerhaft löschen?</string>
+    <string name="inventory_bulk_permissions">Berechtigungen</string>
+    <plurals name="inventory_bulk_permissions_apply">
+        <item quantity="one">Auf %1$d Element anwenden</item>
+        <item quantity="other">Auf %1$d Elemente anwenden</item>
+    </plurals>
+    <string name="inventory_bulk_permissions_apply_none">Keine passenden Elemente</string>
+    <string name="inventory_bulk_permissions_asset_all">Alle</string>
+    <string name="inventory_bulk_permissions_asset_animations">Animationen</string>
+    <string name="inventory_bulk_permissions_asset_body_parts">Körperteile</string>
+    <string name="inventory_bulk_permissions_asset_clothing">Kleidung</string>
+    <string name="inventory_bulk_permissions_asset_gestures">Gesten</string>
+    <string name="inventory_bulk_permissions_asset_materials">Materialien</string>
+    <string name="inventory_bulk_permissions_asset_notecards">Notizkarten</string>
+    <string name="inventory_bulk_permissions_asset_objects">Objekte</string>
+    <string name="inventory_bulk_permissions_asset_scripts">Skripte</string>
+    <string name="inventory_bulk_permissions_asset_settings">Einstellungen</string>
+    <string name="inventory_bulk_permissions_asset_sounds">Klänge</string>
+    <string name="inventory_bulk_permissions_asset_textures">Texturen</string>
+    <string name="inventory_bulk_permissions_asset_types">Elementtypen</string>
+    <plurals name="inventory_bulk_permissions_cancelled">
+        <item quantity="one">Abgebrochen nach Aktualisierung von %1$d von %2$d Element</item>
+        <item quantity="other">Abgebrochen nach Aktualisierung von %1$d von %2$d Elementen</item>
+    </plurals>
+    <string name="inventory_bulk_permissions_cancelled_zero">Abgebrochen, bevor Elemente aktualisiert wurden</string>
+    <string name="inventory_bulk_permissions_copy_or_transfer_hint">Kopieren oder Übertragen muss aktiviert bleiben</string>
+    <string name="inventory_bulk_permissions_everyone_copy">Jeder darf kopieren</string>
+    <string name="inventory_bulk_permissions_failed">Berechtigungen konnten nicht aktualisiert werden. Bitte erneut versuchen.</string>
+    <plurals name="inventory_bulk_permissions_folders_count">
+        <item quantity="one">%1$d Ordner</item>
+        <item quantity="other">%1$d Ordner</item>
+    </plurals>
+    <string name="inventory_bulk_permissions_group_everyone">Gruppe &amp; Jeder</string>
+    <plurals name="inventory_bulk_permissions_items_found">
+        <item quantity="one">%1$d Element gefunden</item>
+        <item quantity="other">%1$d Elemente gefunden</item>
+    </plurals>
+    <plurals name="inventory_bulk_permissions_items_matched">
+        <item quantity="one">%1$d passendes Element</item>
+        <item quantity="other">%1$d passende Elemente</item>
+    </plurals>
+    <string name="inventory_bulk_permissions_loading_subfolders">Unterordner werden geladen…</string>
+    <string name="inventory_bulk_permissions_next_owner">Nächster Eigentümer</string>
+    <string name="inventory_bulk_permissions_progress">Berechtigungen werden aktualisiert (%1$d/%2$d)…</string>
+    <plurals name="inventory_bulk_permissions_readonly_skipped">
+        <item quantity="one">%1$d schreibgeschütztes übersprungen</item>
+        <item quantity="other">%1$d schreibgeschützte übersprungen</item>
+    </plurals>
+    <string name="inventory_bulk_permissions_share_with_group">Mit Gruppe teilen</string>
+    <string name="inventory_bulk_permissions_subtree_load_failed">Unterordner konnten zur Berechtigungsprüfung nicht geladen werden.</string>
+    <string name="inventory_bulk_permissions_title">Massenberechtigungen</string>
     <string name="inventory_bulk_progress">%1$s (%2$d/%3$d)…</string>
     <string name="inventory_bulk_protected_hint">Systemordner können nicht verschoben oder gelöscht werden.</string>
     <string name="inventory_bulk_restore">Wiederherstellen</string>
@@ -2621,6 +2699,7 @@
     <string name="inventory_bulk_verb_deleting">Umzug nach Trash</string>
     <string name="inventory_bulk_verb_detaching">Lösen</string>
     <string name="inventory_bulk_verb_moving">Umzug</string>
+    <string name="inventory_bulk_verb_permissions">Berechtigungen werden aktualisiert</string>
     <string name="inventory_bulk_verb_purging">Wird dauerhaft gelöscht</string>
     <string name="inventory_bulk_verb_restoring">Wiederherstellung läuft</string>
     <string name="inventory_bulk_verb_sharing">Teilung</string>
@@ -2796,10 +2875,10 @@
     <string name="inventory_pipboy_action_more">MEHR</string>
     <string name="inventory_pipboy_action_open">ÖFFNEN</string>
     <string name="inventory_pipboy_action_remove">ENTFERNEN</string>
-    <string name="inventory_pipboy_action_teleport">TELEPORT</string>
+    <string name="inventory_pipboy_action_teleport">TELEPORTIEREN</string>
     <string name="inventory_pipboy_action_wear">TRAGEN</string>
-    <string name="inventory_pipboy_cmd_filter">FILTER</string>
-    <string name="inventory_pipboy_cmd_filter_active">FILTER(%1$d)</string>
+    <string name="inventory_pipboy_cmd_filter">FILTERN</string>
+    <string name="inventory_pipboy_cmd_filter_active">FILTERN(%1$d)</string>
     <string name="inventory_pipboy_cmd_find">SUCHE</string>
     <string name="inventory_pipboy_cmd_sort_alpha">A-Z</string>
     <string name="inventory_pipboy_cmd_sort_newest">NEU</string>
@@ -2816,7 +2895,7 @@
     <string name="inventory_pipboy_state_attached">ANGEHÄNGT</string>
     <string name="inventory_pipboy_state_attached_point">ANGEHÄNGT (%1$s)</string>
     <string name="inventory_pipboy_state_folder">ORDNER</string>
-    <string name="inventory_pipboy_state_link">LINK</string>
+    <string name="inventory_pipboy_state_link">VERKNÜPFUNG</string>
     <string name="inventory_pipboy_state_stored">GELAGERT</string>
     <string name="inventory_pipboy_state_unequipped">%1$s (NICHT GETRAGEN)</string>
     <string name="inventory_pipboy_state_worn">GETRAGEN (%1$s)</string>
@@ -3239,6 +3318,8 @@
     <string name="more_asset_blacklist_subtitle">Inspizieren und Wiederherstellen von deendered Objekten &amp; Avataren</string>
     <string name="more_asset_upload_label">Lokale Assets hochladen</string>
     <string name="more_asset_upload_subtitle">Importieren Sie Texturen, Sounds &amp; Animationen</string>
+    <string name="more_avatar_render_settings_label">Avatar-Render-Einstellungen</string>
+    <string name="more_avatar_render_settings_subtitle">Ausnahmen für Immer rendern und JellyDoll pro Bewohner</string>
     <string name="more_blocked_label">Blockiert &amp; stumm</string>
     <string name="more_blocked_subtitle">Verwalten Sie gedämpfte Bewohner &amp; Objekte</string>
     <string name="more_cache_label">Cache &amp; Speicher</string>
@@ -3539,6 +3620,18 @@
     <string name="offline_build_studio_select_all">Alle auswählen</string>
     <string name="offline_build_studio_subtitle">Lokaler Prim-Arbeitsbereich · Kein Konto oder Netzwerk nötig</string>
     <string name="offline_build_studio_title">Offline-Baustudio</string>
+    <string name="offline_build_studio_viewport_cd">3D-Ansicht des Offline-Baustudios</string>
+    <string name="offline_build_studio_viewport_fallback_body">Die 3D-Vorschau ist auf diesem Gerät pausiert oder nicht verfügbar. Numerische Objekt-, Textur- und Ausrichtungssteuerungen bleiben vollständig aktiv.</string>
+    <string name="offline_build_studio_viewport_fallback_title">2D-Inspektormodus</string>
+    <string name="offline_build_studio_viewport_focus">Fokus</string>
+    <string name="offline_build_studio_viewport_focus_cd">Kamera auf ausgewählte Prims fokussieren</string>
+    <string name="offline_build_studio_viewport_lighting_cd">Studio-Beleuchtungsvoreinstellung wählen</string>
+    <string name="offline_build_studio_viewport_mode_2d">2D</string>
+    <string name="offline_build_studio_viewport_mode_2d_cd">Ansicht in den 2D-Inspektormodus wechseln</string>
+    <string name="offline_build_studio_viewport_mode_3d">3D</string>
+    <string name="offline_build_studio_viewport_mode_3d_cd">Ansicht in den 3D-Vorschaumodus wechseln</string>
+    <string name="offline_build_studio_viewport_reset">Ansicht zurücksetzen</string>
+    <string name="offline_build_studio_viewport_reset_cd">Kamera der 3D-Ansicht zurücksetzen</string>
     <string name="offline_dressing_room_backend_fallback_banner">Die 3D-Vorschau ist auf diesem Grafik-Backend nicht verfügbar; stattdessen wird das 2D-Vorschaubild angezeigt.</string>
     <string name="offline_dressing_room_close_cd">Ankleide schließen</string>
     <string name="offline_dressing_room_light_neutral_daylight">Tageslicht</string>
@@ -4424,6 +4517,9 @@
     <string name="radar_alerts_section_delivery">Zustellung</string>
     <string name="radar_alerts_section_zones">Hinweiszonen</string>
     <string name="radar_alerts_sheet_title">Radar-Präsenzhinweise</string>
+    <string name="radar_always_render_toggle_enable">Immer rendern</string>
+    <string name="radar_always_render_toggle_enable_cd">%1$s immer vollständig darstellen</string>
+    <string name="radar_always_render_toggle_restore_cd">Automatisches Rendern für %1$s wiederherstellen</string>
     <string name="radar_arc_badge_jellydoll_label">ARC %1$s · JD</string>
     <string name="radar_arc_badge_label">ARC %1$s</string>
     <plurals name="radar_avatar_census">
@@ -5770,7 +5866,7 @@
         <item quantity="one">%1$d Spielzeug gefunden: %2$s</item>
         <item quantity="other">%1$d Spielzeuge gefunden: %2$s</item>
     </plurals>
-    <string name="settings_lovense_hide_control_sheet">Hide Control und Panic Stop</string>
+    <string name="settings_lovense_hide_control_sheet">Steuerung und Not-Aus ausblenden</string>
     <string name="settings_lovense_host_label">Companion Host (127.0.0.1 oder LAN IP)</string>
     <string name="settings_lovense_http_port_label">HTTP-Port</string>
     <string name="settings_lovense_https_port_label">HTTPS-Port</string>
@@ -5780,12 +5876,12 @@
     <string name="settings_lovense_intensity_cap_summary">Clamps alle Scripted Funktion und Pattern Motor Ebenen an dieser Decke</string>
     <string name="settings_lovense_last_status">Letzter Status: %1$s</string>
     <string name="settings_lovense_no_toys_yet">Noch kein Spielzeug entdeckt. Verwenden Sie Einstellungen → Lovense Haptics → Entdecken Sie Spielzeug (GetToys).</string>
-    <string name="settings_lovense_open_control_sheet">Offene Steuerung &amp; Panic Stop Sheet</string>
+    <string name="settings_lovense_open_control_sheet">Steuerung &amp; Not-Aus-Bereich öffnen</string>
     <string name="settings_lovense_paired_toy_item">%1$s · %2$s · Batterie: %3$s</string>
     <string name="settings_lovense_paired_toys_header">Gepaartes Spielzeug (%1$d)</string>
     <string name="settings_lovense_panel_title">Lovense Haptics (Standard-API)</string>
     <string name="settings_lovense_panic_stop_action">1-Tipp NOT-AUS für alle Geräte</string>
-    <string name="settings_lovense_panic_stop_engaged">PANIC STOP ENGAGED (Tap zum Re-Stop)</string>
+    <string name="settings_lovense_panic_stop_engaged">NOT-AUS AKTIV (Tippen zum erneuten Stoppen)</string>
     <string name="settings_lovense_pulse_error">Testimpuls-Fehler: %1$s</string>
     <string name="settings_lovense_resume_action">Lebenslauf Haptische Ausgabe</string>
     <string name="settings_lovense_revoke">Widerruf</string>
@@ -6993,13 +7089,14 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_design_pack_pip_os">[ PIP-OS ]</string>
     <string name="shell_design_pack_sgc">SGC</string>
     <string name="shell_desktop_cam_hud">KAM-HUD</string>
+    <string name="shell_desktop_cam_hud_cd">Kamera-HUD-Steuerung</string>
     <string name="shell_desktop_dock_ao">AO</string>
     <string name="shell_desktop_dock_ao_cd">Animations-Override umschalten</string>
     <string name="shell_desktop_dock_build">BAUEN</string>
     <string name="shell_desktop_dock_build_cd">Bauwerkzeuge öffnen</string>
     <string name="shell_desktop_dock_fly">FLUG</string>
     <string name="shell_desktop_dock_fly_cd">Fliegen umschalten</string>
-    <string name="shell_desktop_dock_home">HOME</string>
+    <string name="shell_desktop_dock_home">HEIM</string>
     <string name="shell_desktop_dock_home_cd">Nach Hause teleportieren</string>
     <string name="shell_desktop_dock_inv">INV</string>
     <string name="shell_desktop_dock_inv_cd">Inventar umschalten</string>
@@ -7015,7 +7112,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_dock_snap_cd">Schnappschuss aufnehmen</string>
     <string name="shell_desktop_dock_sun">SONNE</string>
     <string name="shell_desktop_dock_sun_cd">Umgebungseinstellungen öffnen</string>
-    <string name="shell_desktop_dock_voice">VOICE</string>
+    <string name="shell_desktop_dock_voice">SPRACHE</string>
     <string name="shell_desktop_dock_voice_cd">Sprachsteuerung umschalten</string>
     <string name="shell_desktop_floater_cache">Zwischenspeicher</string>
     <string name="shell_desktop_floater_chat">Chat</string>
@@ -7029,7 +7126,6 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_floater_notices">Hinweise</string>
     <string name="shell_desktop_floater_objects">Objekte</string>
     <string name="shell_desktop_floater_offline_grid">Offline-Netz</string>
-    <string name="shell_desktop_floater_open">Öffnen</string>
     <string name="shell_desktop_floater_outfits">Outfits</string>
     <string name="shell_desktop_floater_parcel">Parzelle</string>
     <string name="shell_desktop_floater_profile">Profil</string>
@@ -7055,11 +7151,11 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_menu_item_edit_profile">Mein Profil</string>
     <string name="shell_desktop_menu_item_edit_redo">Wiederholen</string>
     <string name="shell_desktop_menu_item_edit_undo">Rückgängig</string>
-    <string name="shell_desktop_menu_item_file_appearance">Design-Studio...</string>
+    <string name="shell_desktop_menu_item_file_appearance">Design-Studio…</string>
     <string name="shell_desktop_menu_item_file_logout">Abmelden</string>
-    <string name="shell_desktop_menu_item_file_preferences">Einstellungen...</string>
+    <string name="shell_desktop_menu_item_file_preferences">Einstellungen…</string>
     <string name="shell_desktop_menu_item_file_snapshot">Schnappschuss aufnehmen</string>
-    <string name="shell_desktop_menu_item_file_upload">Asset hochladen...</string>
+    <string name="shell_desktop_menu_item_file_upload">Asset hochladen…</string>
     <string name="shell_desktop_menu_item_help_about">Über Linkpoint</string>
     <string name="shell_desktop_menu_item_help_avatar_health">Avatar-Gesundheit</string>
     <string name="shell_desktop_menu_item_help_cache">Cache &amp; Speicher</string>
@@ -7075,8 +7171,10 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_menu_item_world_teleport_home">Nach Hause teleportieren</string>
     <string name="shell_desktop_menu_view">Ansicht</string>
     <string name="shell_desktop_menu_world">Welt</string>
+    <string name="shell_desktop_nearby_chat_label">Nachricht im Umgebungs-Chat</string>
     <string name="shell_desktop_nearby_chat_placeholder">Chat in der Nähe…</string>
     <string name="shell_desktop_say_button">SAGEN</string>
+    <string name="shell_desktop_send_nearby_chat_cd">Umgebungs-Chat senden</string>
     <string name="shell_desktop_shortcut_build_focus">Fokussieren / Auswählen</string>
     <string name="shell_desktop_shortcut_build_move">Verschieben</string>
     <string name="shell_desktop_shortcut_build_rotate">Drehen</string>
@@ -7107,6 +7205,9 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_shortcut_upload_asset">Asset hochladen</string>
     <string name="shell_desktop_shortcut_world_map">Weltkarte</string>
     <string name="shell_desktop_theme_studio">Design-Studio</string>
+    <string name="shell_desktop_window_state_active">Aktives Fenster</string>
+    <string name="shell_desktop_window_state_minimized">Minimiert</string>
+    <string name="shell_desktop_window_state_open">Geöffnet</string>
     <string name="shell_dest_account_create_failed">Konto konnte nicht erstellt werden: %1$s</string>
     <string name="shell_dest_account_saved">Lokales Konto %1$s gespeichert.</string>
     <string name="shell_dest_invalid_input">ungültige Eingabe</string>
@@ -7617,8 +7718,8 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_subview_build_texture_short">TEXT</string>
     <string name="shell_subview_cache">Zwischenspeicher</string>
     <string name="shell_subview_chat_local_short">LOK</string>
-    <string name="shell_subview_contacts_blocked_short">BLK</string>
-    <string name="shell_subview_contacts_friends_short">FRD</string>
+    <string name="shell_subview_contacts_blocked_short">GSP</string>
+    <string name="shell_subview_contacts_friends_short">FRE</string>
     <string name="shell_subview_grid_console_errors">Fehler</string>
     <string name="shell_subview_groups_short">GRUP</string>
     <string name="shell_subview_inventory_library_short">BIBL</string>
@@ -7726,10 +7827,14 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shortcut_upload_texture_short">Textur hochladen</string>
     <string name="sketchpad_brush_size_label">Größe: %1$d px</string>
     <string name="sketchpad_clear_cd">Skizzenblock-Leinwand leeren</string>
+    <string name="sketchpad_clear_undo_action">Rückgängig</string>
+    <string name="sketchpad_cleared_undo_banner">Leinwand geleert</string>
     <string name="sketchpad_color_swatch_cd">Pinselfarbe %1$d auswählen</string>
     <string name="sketchpad_opacity_label">Deckkraft: %1$d%%</string>
     <string name="sketchpad_promote_action">Hochladen</string>
     <string name="sketchpad_redo_cd">Strich wiederholen</string>
+    <string name="sketchpad_reload_error">Live-Texturvorschau konnte nicht aktualisiert werden. Deine Striche sind sicher — versuche es erneut.</string>
+    <string name="sketchpad_reload_retry_action">Erneut versuchen</string>
     <string name="sketchpad_reset_view_cd">Zoom und Ansicht zurücksetzen</string>
     <string name="sketchpad_resolution_status">Leinwand: %1$d×%2$d px (Stufenlimit %3$d px) · L$0 Live-Reload</string>
     <string name="sketchpad_status_finger_fallback">Tippen zeichnet · 2 Finger schwenken/zoomen · Live-Reloads: %1$d</string>
@@ -9294,7 +9399,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="teleport_recovery_retry_transfer">Transfer wiederholen</string>
     <string name="teleport_recovery_target_label">ZIEL: %1$s</string>
     <string name="teleport_recovery_timed_out_title">Teleport-Zeitüberschreitung</string>
-    <string name="teleport_screen_agents_in_region">%1$d in Region</string>
+    <string name="teleport_screen_agents_in_region">%1$d in der Region</string>
     <string name="teleport_screen_current_region_label">Aktuelle Region: %1$s</string>
     <string name="teleport_screen_filter_all">Alle</string>
     <string name="teleport_screen_filter_favorites">Favoriten</string>
@@ -12523,7 +12628,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_planet_leave_confirm_message">%1$s verlassen und zum Anmeldebildschirm zurückkehren?</string>
     <string name="world_planet_leave_confirm_title">Welt verlassen?</string>
     <string name="world_pose_stand_ao_paused">AO pausiert</string>
-    <string name="world_pose_stand_auto_stand">Auto-Stand</string>
+    <string name="world_pose_stand_auto_stand">Auto-Standpose</string>
     <string name="world_pose_stand_hud_ao_default_name">HUD-AO</string>
     <string name="world_pose_stand_hud_ao_hint">Ein geskripteter HUD-AO (%1$s) kann den Posierständer überschreiben, bis er pausiert wird.</string>
     <string name="world_pose_stand_local_preview">Lokale Vorschau · %1$s</string>
@@ -12535,7 +12640,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_pose_stand_stance_arms_upward">Arme oben</string>
     <string name="world_pose_stand_stance_neutral_sit">Sitzen</string>
     <string name="world_pose_stand_stance_neutral_stand">Stehen</string>
-    <string name="world_pose_stand_stance_t_pose">T-Pose</string>
+    <string name="world_pose_stand_stance_t_pose">T-Haltung</string>
     <string name="world_pose_stand_title">Posierständer</string>
     <plurals name="world_poser_bones_posed_locally">
         <item quantity="one">%1$d Knochen lokal posiert</item>
@@ -12575,8 +12680,8 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_poser_capture_pose_action">Pose erfassen</string>
     <string name="world_poser_capture_processing">3D-Posenpunkte werden erkannt…</string>
     <plurals name="world_poser_capture_record_frames">
-        <item quantity="one">%1$d Frame</item>
-        <item quantity="other">%1$d Frames</item>
+        <item quantity="one">%1$d Einzelbild</item>
+        <item quantity="other">%1$d Einzelbilder</item>
     </plurals>
     <string name="world_poser_capture_record_limit_reached">Das 60-Sekunden-Animationslimit von Second Life wurde erreicht.</string>
     <string name="world_poser_capture_record_seamless_loop">Nahtloser Schleifenschluss</string>

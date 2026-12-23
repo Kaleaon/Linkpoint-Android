@@ -238,6 +238,33 @@
     <string name="automation_update_step_button">단계 업데이트</string>
     <string name="autopilot_following_status">%1$s 따라가는 중 · %2$s</string>
     <string name="autopilot_walking_status">%1$s(으)로 이동 중 · %2$s</string>
+    <string name="avatar_render_settings_add_resident">+ 거주자 추가</string>
+    <string name="avatar_render_settings_add_resident_dialog_title">아바타 렌더링 예외 추가</string>
+    <string name="avatar_render_settings_always_show_friends_summary">%1$s ARC 한도를 초과해도 친구를 전체 디테일로 렌더링</string>
+    <string name="avatar_render_settings_always_show_friends_summary_unlimited">전역 ARC 한도가 활성화되어도 친구를 전체 디테일로 렌더링</string>
+    <string name="avatar_render_settings_always_show_friends_title">항상 친구를 정상 표시</string>
+    <string name="avatar_render_settings_clear_all">모두 지우기</string>
+    <string name="avatar_render_settings_clear_all_confirm">모두 지우기</string>
+    <string name="avatar_render_settings_clear_all_message">이 그리드에 저장된 거주자별 렌더링 재정의 %1$d개를 모두 삭제할까요?</string>
+    <string name="avatar_render_settings_clear_all_title">모든 아바타 렌더링 재정의를 지울까요?</string>
+    <string name="avatar_render_settings_empty_filtered_subtitle">다른 이름, UUID 또는 필터를 시도해 보세요.</string>
+    <string name="avatar_render_settings_empty_filtered_title">일치하는 거주자가 없습니다</string>
+    <string name="avatar_render_settings_empty_subtitle">거주자를 추가하거나 3D 월드 또는 주변 레이더에서 항상 렌더링 / JellyDoll을 설정하세요.</string>
+    <string name="avatar_render_settings_empty_title">아바타 렌더링 예외가 없습니다</string>
+    <string name="avatar_render_settings_filter_all">전체 (%1$d)</string>
+    <string name="avatar_render_settings_filter_always_render">항상 렌더링 (%1$d)</string>
+    <string name="avatar_render_settings_filter_jellydoll">JellyDoll (%1$d)</string>
+    <string name="avatar_render_settings_footer_count">%2$d개 중 %1$d개 재정의 사용 중</string>
+    <string name="avatar_render_settings_friend_label">친구</string>
+    <string name="avatar_render_settings_meta_friend_and_updated">친구 · %1$s</string>
+    <string name="avatar_render_settings_open_button">아바타 렌더링 설정</string>
+    <string name="avatar_render_settings_open_button_with_count">아바타 렌더링 설정 (%1$d)</string>
+    <string name="avatar_render_settings_search_placeholder">거주자 이름 또는 UUID 검색</string>
+    <string name="avatar_render_settings_updated_days_ago">%1$d일 전 업데이트됨</string>
+    <string name="avatar_render_settings_updated_last_week">지난주 업데이트됨</string>
+    <string name="avatar_render_settings_updated_on">%1$s에 업데이트됨</string>
+    <string name="avatar_render_settings_updated_today">오늘 업데이트됨</string>
+    <string name="avatar_render_settings_updated_yesterday">어제 업데이트됨</string>
     <string name="blacklist_clear_temporary">임시 항목 지우기</string>
     <string name="blacklist_empty">물체, 아바타, 또는 자산은 블랙리스트입니다.</string>
     <string name="blacklist_empty_filtered">blacklisted 항목이 현재 필터에 일치하지 않습니다.</string>
@@ -2540,6 +2567,7 @@
     <string name="inventory_bulk_past_deleted">영구 삭제됨</string>
     <string name="inventory_bulk_past_detached">(주)디지</string>
     <string name="inventory_bulk_past_moved">이동됨</string>
+    <string name="inventory_bulk_past_permissions">업데이트됨</string>
     <string name="inventory_bulk_past_restored">복원됨</string>
     <string name="inventory_bulk_past_shared">으로:</string>
     <string name="inventory_bulk_past_trashed">Trash로 이동</string>
@@ -2549,6 +2577,50 @@
     </plurals>
     <string name="inventory_bulk_permanent_delete_confirm">영구 삭제</string>
     <string name="inventory_bulk_permanent_delete_title">영구 삭제하시겠습니까?</string>
+    <string name="inventory_bulk_permissions">권한</string>
+    <plurals name="inventory_bulk_permissions_apply">
+        <item quantity="other">항목 %1$d개에 적용</item>
+    </plurals>
+    <string name="inventory_bulk_permissions_apply_none">일치하는 항목 없음</string>
+    <string name="inventory_bulk_permissions_asset_all">전체</string>
+    <string name="inventory_bulk_permissions_asset_animations">애니메이션</string>
+    <string name="inventory_bulk_permissions_asset_body_parts">신체 부위</string>
+    <string name="inventory_bulk_permissions_asset_clothing">의상</string>
+    <string name="inventory_bulk_permissions_asset_gestures">제스처</string>
+    <string name="inventory_bulk_permissions_asset_materials">재질</string>
+    <string name="inventory_bulk_permissions_asset_notecards">노트카드</string>
+    <string name="inventory_bulk_permissions_asset_objects">오브젝트</string>
+    <string name="inventory_bulk_permissions_asset_scripts">스크립트</string>
+    <string name="inventory_bulk_permissions_asset_settings">설정</string>
+    <string name="inventory_bulk_permissions_asset_sounds">사운드</string>
+    <string name="inventory_bulk_permissions_asset_textures">텍스처</string>
+    <string name="inventory_bulk_permissions_asset_types">에셋 유형</string>
+    <plurals name="inventory_bulk_permissions_cancelled">
+        <item quantity="other">%2$d개 중 %1$d개 항목 업데이트 후 취소됨</item>
+    </plurals>
+    <string name="inventory_bulk_permissions_cancelled_zero">항목을 업데이트하기 전에 취소되었습니다</string>
+    <string name="inventory_bulk_permissions_copy_or_transfer_hint">복사 또는 양도 중 하나는 활성화되어야 합니다</string>
+    <string name="inventory_bulk_permissions_everyone_copy">모두 복사 허용</string>
+    <string name="inventory_bulk_permissions_failed">권한을 업데이트할 수 없습니다. 다시 시도해 주세요.</string>
+    <plurals name="inventory_bulk_permissions_folders_count">
+        <item quantity="other">폴더 %1$d개</item>
+    </plurals>
+    <string name="inventory_bulk_permissions_group_everyone">그룹 및 전체</string>
+    <plurals name="inventory_bulk_permissions_items_found">
+        <item quantity="other">항목 %1$d개 발견됨</item>
+    </plurals>
+    <plurals name="inventory_bulk_permissions_items_matched">
+        <item quantity="other">일치하는 항목 %1$d개</item>
+    </plurals>
+    <string name="inventory_bulk_permissions_loading_subfolders">하위 폴더 불러오는 중…</string>
+    <string name="inventory_bulk_permissions_next_owner">다음 소유자</string>
+    <string name="inventory_bulk_permissions_progress">권한 업데이트 중 (%1$d/%2$d)…</string>
+    <plurals name="inventory_bulk_permissions_readonly_skipped">
+        <item quantity="other">읽기 전용 %1$d개 건너뜀</item>
+    </plurals>
+    <string name="inventory_bulk_permissions_share_with_group">그룹과 공유</string>
+    <string name="inventory_bulk_permissions_subtree_load_failed">권한을 확인할 하위 폴더를 불러올 수 없습니다.</string>
+    <string name="inventory_bulk_permissions_title">일괄 권한 설정</string>
     <string name="inventory_bulk_progress">%1$s (%2$d/%3$d)…</string>
     <string name="inventory_bulk_protected_hint">시스템 폴더는 이동하거나 삭제할 수 없습니다.</string>
     <string name="inventory_bulk_restore">복원</string>
@@ -2562,6 +2634,7 @@
     <string name="inventory_bulk_verb_deleting">Trash로 이동</string>
     <string name="inventory_bulk_verb_detaching">분리 중</string>
     <string name="inventory_bulk_verb_moving">이동 중</string>
+    <string name="inventory_bulk_verb_permissions">권한 업데이트 중</string>
     <string name="inventory_bulk_verb_purging">영구 삭제 중</string>
     <string name="inventory_bulk_verb_restoring">복원 중</string>
     <string name="inventory_bulk_verb_sharing">공유하기</string>
@@ -2682,7 +2755,7 @@
     <string name="inventory_marketplace_error_missing_capability">이 지역에서는 Direct Delivery를 사용할 수 없습니다.</string>
     <string name="inventory_marketplace_error_missing_stock_folder">이 등록 항목에는 동기화할 재고 폴더가 없습니다.</string>
     <string name="inventory_marketplace_error_stock_folder_fetch_failed">등록 항목의 재고 폴더를 가져올 수 없습니다. 다시 시도해 주세요.</string>
-    <string name="inventory_marketplace_error_unsupported_grid">이 그리드에서는 Direct Delivery Marketplace를 지원하지 않습니다.</string>
+    <string name="inventory_marketplace_error_unsupported_grid">이 그리드에서는 마켓플레이스 직접 배송을 지원하지 않습니다.</string>
     <string name="inventory_marketplace_fallback_listing_title">항목 #%1$d</string>
     <string name="inventory_marketplace_filter_active">활성</string>
     <string name="inventory_marketplace_filter_all">전체</string>
@@ -3150,6 +3223,8 @@
     <string name="more_asset_blacklist_subtitle">검사 및 복원 탈취 개체 및 avatars</string>
     <string name="more_asset_upload_label">지역 자산을 업로드</string>
     <string name="more_asset_upload_subtitle">수입 질감, 소리 &amp; 생기</string>
+    <string name="more_avatar_render_settings_label">아바타 렌더링 설정</string>
+    <string name="more_avatar_render_settings_subtitle">거주자별 항상 렌더링 및 JellyDoll 예외</string>
     <string name="more_blocked_label">블록 및 뮤트</string>
     <string name="more_blocked_subtitle">뮤트 주민 및 물건 관리</string>
     <string name="more_cache_label">캐시 및 저장공간</string>
@@ -3436,6 +3511,18 @@
     <string name="offline_build_studio_select_all">모두 선택</string>
     <string name="offline_build_studio_subtitle">로컬 프림 작업 공간 · 계정 또는 네트워크 불필요</string>
     <string name="offline_build_studio_title">오프라인 빌드 스튜디오</string>
+    <string name="offline_build_studio_viewport_cd">오프라인 빌드 스튜디오 3D 뷰포트</string>
+    <string name="offline_build_studio_viewport_fallback_body">이 기기에서 3D 미리보기가 일시 중지되었거나 사용할 수 없습니다. 오브젝트, 텍스처 및 정렬 수치 제어는 계속 완전히 활성화됩니다.</string>
+    <string name="offline_build_studio_viewport_fallback_title">2D 인스펙터 모드</string>
+    <string name="offline_build_studio_viewport_focus">초점</string>
+    <string name="offline_build_studio_viewport_focus_cd">선택한 프림에 카메라 초점 맞추기</string>
+    <string name="offline_build_studio_viewport_lighting_cd">스튜디오 조명 프리셋 선택</string>
+    <string name="offline_build_studio_viewport_mode_2d">2D</string>
+    <string name="offline_build_studio_viewport_mode_2d_cd">뷰포트를 2D 인스펙터 모드로 전환</string>
+    <string name="offline_build_studio_viewport_mode_3d">3D</string>
+    <string name="offline_build_studio_viewport_mode_3d_cd">뷰포트를 3D 미리보기 모드로 전환</string>
+    <string name="offline_build_studio_viewport_reset">보기 초기화</string>
+    <string name="offline_build_studio_viewport_reset_cd">3D 뷰포트 카메라 초기화</string>
     <string name="offline_dressing_room_backend_fallback_banner">이 그래픽 백엔드에서는 3D 미리보기를 사용할 수 없어 2D 룩북 썸네일을 표시합니다.</string>
     <string name="offline_dressing_room_close_cd">드레싱 룸 닫기</string>
     <string name="offline_dressing_room_light_neutral_daylight">주광</string>
@@ -4299,6 +4386,9 @@
     <string name="radar_alerts_section_delivery">전달 방식</string>
     <string name="radar_alerts_section_zones">알림 구역</string>
     <string name="radar_alerts_sheet_title">레이더 감지 알림</string>
+    <string name="radar_always_render_toggle_enable">항상 렌더링</string>
+    <string name="radar_always_render_toggle_enable_cd">%1$s을(를) 항상 전체 디테일로 렌더링</string>
+    <string name="radar_always_render_toggle_restore_cd">%1$s의 자동 렌더링 복원</string>
     <string name="radar_arc_badge_jellydoll_label">ARC %1$s · JD</string>
     <string name="radar_arc_badge_label">ARC %1$s</string>
     <plurals name="radar_avatar_census">
@@ -6791,6 +6881,7 @@
     <string name="shell_design_pack_pip_os">[ PIP-OS ] _ (주)피에스</string>
     <string name="shell_design_pack_sgc">SGC</string>
     <string name="shell_desktop_cam_hud">카메라 HUD</string>
+    <string name="shell_desktop_cam_hud_cd">카메라 HUD 컨트롤</string>
     <string name="shell_desktop_dock_ao">AO</string>
     <string name="shell_desktop_dock_ao_cd">애니메이션 오버라이드 토글</string>
     <string name="shell_desktop_dock_build">빌드</string>
@@ -6827,7 +6918,6 @@
     <string name="shell_desktop_floater_notices">알림</string>
     <string name="shell_desktop_floater_objects">오브젝트</string>
     <string name="shell_desktop_floater_offline_grid">Offline 그리드</string>
-    <string name="shell_desktop_floater_open">열기</string>
     <string name="shell_desktop_floater_outfits">의상</string>
     <string name="shell_desktop_floater_parcel">구획</string>
     <string name="shell_desktop_floater_profile">프로필</string>
@@ -6853,11 +6943,11 @@
     <string name="shell_desktop_menu_item_edit_profile">내 프로필</string>
     <string name="shell_desktop_menu_item_edit_redo">다시 실행</string>
     <string name="shell_desktop_menu_item_edit_undo">실행 취소</string>
-    <string name="shell_desktop_menu_item_file_appearance">테마 스튜디오...</string>
+    <string name="shell_desktop_menu_item_file_appearance">테마 스튜디오…</string>
     <string name="shell_desktop_menu_item_file_logout">로그아웃</string>
-    <string name="shell_desktop_menu_item_file_preferences">환경 설정...</string>
+    <string name="shell_desktop_menu_item_file_preferences">환경 설정…</string>
     <string name="shell_desktop_menu_item_file_snapshot">스냅샷 찍기</string>
-    <string name="shell_desktop_menu_item_file_upload">에셋 업로드...</string>
+    <string name="shell_desktop_menu_item_file_upload">에셋 업로드…</string>
     <string name="shell_desktop_menu_item_help_about">Linkpoint 정보</string>
     <string name="shell_desktop_menu_item_help_avatar_health">아바타 상태</string>
     <string name="shell_desktop_menu_item_help_cache">캐시 및 저장소</string>
@@ -6873,8 +6963,10 @@
     <string name="shell_desktop_menu_item_world_teleport_home">홈으로 텔레포트</string>
     <string name="shell_desktop_menu_view">보기</string>
     <string name="shell_desktop_menu_world">월드</string>
+    <string name="shell_desktop_nearby_chat_label">근처 채팅 메시지</string>
     <string name="shell_desktop_nearby_chat_placeholder">근처 채팅…</string>
     <string name="shell_desktop_say_button">말하기</string>
+    <string name="shell_desktop_send_nearby_chat_cd">근처 채팅 보내기</string>
     <string name="shell_desktop_shortcut_build_focus">포커스 / 선택</string>
     <string name="shell_desktop_shortcut_build_move">이동</string>
     <string name="shell_desktop_shortcut_build_rotate">회전</string>
@@ -6905,6 +6997,9 @@
     <string name="shell_desktop_shortcut_upload_asset">에셋 업로드</string>
     <string name="shell_desktop_shortcut_world_map">월드 맵</string>
     <string name="shell_desktop_theme_studio">테마 스튜디오</string>
+    <string name="shell_desktop_window_state_active">활성 창</string>
+    <string name="shell_desktop_window_state_minimized">최소화됨</string>
+    <string name="shell_desktop_window_state_open">열림</string>
     <string name="shell_dest_account_create_failed">계정을 생성할 수 없습니다: %1$s</string>
     <string name="shell_dest_account_saved">로컬 계정 %1$s 저장됨.</string>
     <string name="shell_dest_invalid_input">잘못된 입력</string>
@@ -7507,10 +7602,14 @@
     <string name="shortcut_upload_texture_short">텍스처 업로드</string>
     <string name="sketchpad_brush_size_label">크기: %1$dpx</string>
     <string name="sketchpad_clear_cd">스케치패드 캔버스 지우기</string>
+    <string name="sketchpad_clear_undo_action">실행 취소</string>
+    <string name="sketchpad_cleared_undo_banner">캔버스를 지웠습니다</string>
     <string name="sketchpad_color_swatch_cd">브러시 색상 %1$d 선택</string>
     <string name="sketchpad_opacity_label">불투명도: %1$d%%</string>
     <string name="sketchpad_promote_action">승격</string>
     <string name="sketchpad_redo_cd">획 다시 실행</string>
+    <string name="sketchpad_reload_error">실시간 텍스처 미리 보기를 업데이트할 수 없습니다. 그린 선은 안전하게 보존되어 있습니다 — 다시 시도하세요.</string>
+    <string name="sketchpad_reload_retry_action">다시 시도</string>
     <string name="sketchpad_reset_view_cd">확대/축소 및 이동 재설정</string>
     <string name="sketchpad_resolution_status">캔버스: %1$d×%2$d px (등급 한도 %3$d px) · L$0 실시간 새로고침</string>
     <string name="sketchpad_status_finger_fallback">터치로 그리기 · 두 손가락 이동/확대 · 실시간 새로고침: %1$d</string>
@@ -12144,7 +12243,7 @@
     <string name="world_planet_leave_confirm_title">월드를 나가시겠습니까?</string>
     <string name="world_pose_stand_ao_paused">AO 일시정지됨</string>
     <string name="world_pose_stand_auto_stand">자동 스탠드</string>
-    <string name="world_pose_stand_hud_ao_default_name">HUD AO</string>
+    <string name="world_pose_stand_hud_ao_default_name">HUD용 AO</string>
     <string name="world_pose_stand_hud_ao_hint">스크립트된 HUD AO(%1$s)는 일시정지할 때까지 포즈 스탠드를 덮어쓸 수 있습니다.</string>
     <string name="world_pose_stand_local_preview">로컬 미리보기 · %1$s</string>
     <string name="world_pose_stand_off">포즈 스탠드: 끔</string>

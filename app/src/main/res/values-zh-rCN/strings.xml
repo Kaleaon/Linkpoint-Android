@@ -238,6 +238,33 @@
     <string name="automation_update_step_button">更新步骤</string>
     <string name="autopilot_following_status">正在跟随 %1$s · %2$s</string>
     <string name="autopilot_walking_status">正在走向 %1$s · %2$s</string>
+    <string name="avatar_render_settings_add_resident">+ 添加居民</string>
+    <string name="avatar_render_settings_add_resident_dialog_title">添加化身渲染例外</string>
+    <string name="avatar_render_settings_always_show_friends_summary">即使超过 %1$s ARC 上限也以完整细节渲染好友</string>
+    <string name="avatar_render_settings_always_show_friends_summary_unlimited">即使全局 ARC 上限生效也以完整细节渲染好友</string>
+    <string name="avatar_render_settings_always_show_friends_title">始终正常显示好友</string>
+    <string name="avatar_render_settings_clear_all">全部清除</string>
+    <string name="avatar_render_settings_clear_all_confirm">全部清除</string>
+    <string name="avatar_render_settings_clear_all_message">要移除此网格中已保存的全部 %1$d 条居民渲染覆盖设置吗？</string>
+    <string name="avatar_render_settings_clear_all_title">清除所有化身渲染覆盖设置？</string>
+    <string name="avatar_render_settings_empty_filtered_subtitle">请尝试其他名称、UUID 或筛选条件。</string>
+    <string name="avatar_render_settings_empty_filtered_title">没有匹配的居民</string>
+    <string name="avatar_render_settings_empty_subtitle">请添加居民，或在 3D 世界 / 附近雷达中设置“始终渲染”或 JellyDoll。</string>
+    <string name="avatar_render_settings_empty_title">暂无化身渲染例外</string>
+    <string name="avatar_render_settings_filter_all">全部（%1$d）</string>
+    <string name="avatar_render_settings_filter_always_render">始终渲染（%1$d）</string>
+    <string name="avatar_render_settings_filter_jellydoll">JellyDoll（%1$d）</string>
+    <string name="avatar_render_settings_footer_count">已使用 %1$d / %2$d 条覆盖设置</string>
+    <string name="avatar_render_settings_friend_label">好友</string>
+    <string name="avatar_render_settings_meta_friend_and_updated">好友 · %1$s</string>
+    <string name="avatar_render_settings_open_button">化身渲染设置</string>
+    <string name="avatar_render_settings_open_button_with_count">化身渲染设置（%1$d）</string>
+    <string name="avatar_render_settings_search_placeholder">搜索居民名称或 UUID</string>
+    <string name="avatar_render_settings_updated_days_ago">%1$d 天前更新</string>
+    <string name="avatar_render_settings_updated_last_week">上周更新</string>
+    <string name="avatar_render_settings_updated_on">更新于 %1$s</string>
+    <string name="avatar_render_settings_updated_today">今天更新</string>
+    <string name="avatar_render_settings_updated_yesterday">昨天更新</string>
     <string name="blacklist_clear_temporary">清除临时</string>
     <string name="blacklist_empty">任何物品、相机或资产均不列入黑名单。</string>
     <string name="blacklist_empty_filtered">无法匹配当前过滤器的黑名单条目 。</string>
@@ -2540,6 +2567,7 @@
     <string name="inventory_bulk_past_deleted">已永久删除</string>
     <string name="inventory_bulk_past_detached">已调试</string>
     <string name="inventory_bulk_past_moved">已移动</string>
+    <string name="inventory_bulk_past_permissions">已更新</string>
     <string name="inventory_bulk_past_restored">已恢复</string>
     <string name="inventory_bulk_past_shared">共享</string>
     <string name="inventory_bulk_past_trashed">已移至回收站</string>
@@ -2549,6 +2577,50 @@
     </plurals>
     <string name="inventory_bulk_permanent_delete_confirm">永久删除</string>
     <string name="inventory_bulk_permanent_delete_title">永久删除？</string>
+    <string name="inventory_bulk_permissions">权限</string>
+    <plurals name="inventory_bulk_permissions_apply">
+        <item quantity="other">应用到 %1$d 个项目</item>
+    </plurals>
+    <string name="inventory_bulk_permissions_apply_none">无匹配项目</string>
+    <string name="inventory_bulk_permissions_asset_all">全部</string>
+    <string name="inventory_bulk_permissions_asset_animations">动画</string>
+    <string name="inventory_bulk_permissions_asset_body_parts">身体部位</string>
+    <string name="inventory_bulk_permissions_asset_clothing">服装</string>
+    <string name="inventory_bulk_permissions_asset_gestures">手势</string>
+    <string name="inventory_bulk_permissions_asset_materials">材质</string>
+    <string name="inventory_bulk_permissions_asset_notecards">记事卡</string>
+    <string name="inventory_bulk_permissions_asset_objects">物体</string>
+    <string name="inventory_bulk_permissions_asset_scripts">脚本</string>
+    <string name="inventory_bulk_permissions_asset_settings">设置</string>
+    <string name="inventory_bulk_permissions_asset_sounds">音效</string>
+    <string name="inventory_bulk_permissions_asset_textures">贴图</string>
+    <string name="inventory_bulk_permissions_asset_types">资源类型</string>
+    <plurals name="inventory_bulk_permissions_cancelled">
+        <item quantity="other">在更新 %1$d/%2$d 个项目后已取消</item>
+    </plurals>
+    <string name="inventory_bulk_permissions_cancelled_zero">在更新任何项目前已取消</string>
+    <string name="inventory_bulk_permissions_copy_or_transfer_hint">复制或转移必须至少保持一项启用</string>
+    <string name="inventory_bulk_permissions_everyone_copy">所有人可复制</string>
+    <string name="inventory_bulk_permissions_failed">无法更新权限，请重试。</string>
+    <plurals name="inventory_bulk_permissions_folders_count">
+        <item quantity="other">%1$d 个文件夹</item>
+    </plurals>
+    <string name="inventory_bulk_permissions_group_everyone">群组与所有人</string>
+    <plurals name="inventory_bulk_permissions_items_found">
+        <item quantity="other">找到 %1$d 个项目</item>
+    </plurals>
+    <plurals name="inventory_bulk_permissions_items_matched">
+        <item quantity="other">%1$d 个匹配项目</item>
+    </plurals>
+    <string name="inventory_bulk_permissions_loading_subfolders">正在加载子文件夹…</string>
+    <string name="inventory_bulk_permissions_next_owner">下一位所有者</string>
+    <string name="inventory_bulk_permissions_progress">正在更新权限 (%1$d/%2$d)…</string>
+    <plurals name="inventory_bulk_permissions_readonly_skipped">
+        <item quantity="other">已跳过 %1$d 个只读项目</item>
+    </plurals>
+    <string name="inventory_bulk_permissions_share_with_group">与群组共享</string>
+    <string name="inventory_bulk_permissions_subtree_load_failed">无法加载子文件夹以检查权限。</string>
+    <string name="inventory_bulk_permissions_title">批量权限</string>
     <string name="inventory_bulk_progress">%1$s (%2$d/%3$d)…</string>
     <string name="inventory_bulk_protected_hint">系统文件夹无法移动或删除 。</string>
     <string name="inventory_bulk_restore">恢复</string>
@@ -2562,6 +2634,7 @@
     <string name="inventory_bulk_verb_deleting">移动到回收站</string>
     <string name="inventory_bulk_verb_detaching">调试</string>
     <string name="inventory_bulk_verb_moving">移动</string>
+    <string name="inventory_bulk_verb_permissions">正在更新权限</string>
     <string name="inventory_bulk_verb_purging">正在永久删除</string>
     <string name="inventory_bulk_verb_restoring">正在恢复</string>
     <string name="inventory_bulk_verb_sharing">共享</string>
@@ -2682,7 +2755,7 @@
     <string name="inventory_marketplace_error_missing_capability">此区域不支持 Direct Delivery。</string>
     <string name="inventory_marketplace_error_missing_stock_folder">此商品没有可同步的库存文件夹。</string>
     <string name="inventory_marketplace_error_stock_folder_fetch_failed">无法获取此商品的库存文件夹。请重试。</string>
-    <string name="inventory_marketplace_error_unsupported_grid">此网格不支持 Direct Delivery Marketplace。</string>
+    <string name="inventory_marketplace_error_unsupported_grid">此网格不支持市场直接交付。</string>
     <string name="inventory_marketplace_fallback_listing_title">商品 #%1$d</string>
     <string name="inventory_marketplace_filter_active">已上架</string>
     <string name="inventory_marketplace_filter_all">全部</string>
@@ -3150,6 +3223,8 @@
     <string name="more_asset_blacklist_subtitle">检查并恢复已开发对象( A)</string>
     <string name="more_asset_upload_label">上传本地资产</string>
     <string name="more_asset_upload_subtitle">导入纹理、 声音和动画</string>
+    <string name="more_avatar_render_settings_label">化身渲染设置</string>
+    <string name="more_avatar_render_settings_subtitle">按居民设置始终渲染与 JellyDoll 例外</string>
     <string name="more_blocked_label">被屏蔽并变音( M)</string>
     <string name="more_blocked_subtitle">管理已变音的居民对象( O)</string>
     <string name="more_cache_label">缓存与存储</string>
@@ -3436,6 +3511,18 @@
     <string name="offline_build_studio_select_all">全选</string>
     <string name="offline_build_studio_subtitle">本地图元工作区 · 无需账号或网络</string>
     <string name="offline_build_studio_title">离线建造工作室</string>
+    <string name="offline_build_studio_viewport_cd">离线建造工作室 3D 视口</string>
+    <string name="offline_build_studio_viewport_fallback_body">此设备上的 3D 预览已暂停或不可用。对象、纹理和对齐数值控件仍完全可用。</string>
+    <string name="offline_build_studio_viewport_fallback_title">2D 检查器模式</string>
+    <string name="offline_build_studio_viewport_focus">聚焦</string>
+    <string name="offline_build_studio_viewport_focus_cd">将相机聚焦到所选基本体</string>
+    <string name="offline_build_studio_viewport_lighting_cd">选择工作室照明预设</string>
+    <string name="offline_build_studio_viewport_mode_2d">2D</string>
+    <string name="offline_build_studio_viewport_mode_2d_cd">将视口切换至 2D 检查器模式</string>
+    <string name="offline_build_studio_viewport_mode_3d">3D</string>
+    <string name="offline_build_studio_viewport_mode_3d_cd">将视口切换至 3D 预览模式</string>
+    <string name="offline_build_studio_viewport_reset">重置视图</string>
+    <string name="offline_build_studio_viewport_reset_cd">重置 3D 视口相机</string>
     <string name="offline_dressing_room_backend_fallback_banner">当前图形后端不支持 3D 预览，改为显示 2D 造型缩略图。</string>
     <string name="offline_dressing_room_close_cd">关闭试衣间</string>
     <string name="offline_dressing_room_light_neutral_daylight">日光</string>
@@ -4299,6 +4386,9 @@
     <string name="radar_alerts_section_delivery">推送方式</string>
     <string name="radar_alerts_section_zones">提醒区域</string>
     <string name="radar_alerts_sheet_title">雷达出现提醒</string>
+    <string name="radar_always_render_toggle_enable">始终渲染</string>
+    <string name="radar_always_render_toggle_enable_cd">始终以完整细节渲染 %1$s</string>
+    <string name="radar_always_render_toggle_restore_cd">恢复 %1$s 的自动渲染</string>
     <string name="radar_arc_badge_jellydoll_label">ARC %1$s · JD</string>
     <string name="radar_arc_badge_label">ARC %1$s</string>
     <plurals name="radar_avatar_census">
@@ -6791,6 +6881,7 @@
     <string name="shell_design_pack_pip_os">[PIP-OS] (英语).</string>
     <string name="shell_design_pack_sgc">SGC</string>
     <string name="shell_desktop_cam_hud">相机 HUD</string>
+    <string name="shell_desktop_cam_hud_cd">镜头 HUD 控制</string>
     <string name="shell_desktop_dock_ao">AO</string>
     <string name="shell_desktop_dock_ao_cd">切换动画覆盖</string>
     <string name="shell_desktop_dock_build">建造</string>
@@ -6827,7 +6918,6 @@
     <string name="shell_desktop_floater_notices">通知</string>
     <string name="shell_desktop_floater_objects">物体</string>
     <string name="shell_desktop_floater_offline_grid">离线网格</string>
-    <string name="shell_desktop_floater_open">打开</string>
     <string name="shell_desktop_floater_outfits">装扮</string>
     <string name="shell_desktop_floater_parcel">地块</string>
     <string name="shell_desktop_floater_profile">个人资料</string>
@@ -6853,11 +6943,11 @@
     <string name="shell_desktop_menu_item_edit_profile">我的个人资料</string>
     <string name="shell_desktop_menu_item_edit_redo">重做</string>
     <string name="shell_desktop_menu_item_edit_undo">撤销</string>
-    <string name="shell_desktop_menu_item_file_appearance">主题工作室...</string>
+    <string name="shell_desktop_menu_item_file_appearance">主题工作室…</string>
     <string name="shell_desktop_menu_item_file_logout">注销</string>
-    <string name="shell_desktop_menu_item_file_preferences">偏好设置...</string>
+    <string name="shell_desktop_menu_item_file_preferences">偏好设置…</string>
     <string name="shell_desktop_menu_item_file_snapshot">拍摄快照</string>
-    <string name="shell_desktop_menu_item_file_upload">上传资产...</string>
+    <string name="shell_desktop_menu_item_file_upload">上传资产…</string>
     <string name="shell_desktop_menu_item_help_about">关于 Linkpoint</string>
     <string name="shell_desktop_menu_item_help_avatar_health">化身健康</string>
     <string name="shell_desktop_menu_item_help_cache">缓存与存储</string>
@@ -6873,8 +6963,10 @@
     <string name="shell_desktop_menu_item_world_teleport_home">传送回家</string>
     <string name="shell_desktop_menu_view">视图</string>
     <string name="shell_desktop_menu_world">世界</string>
+    <string name="shell_desktop_nearby_chat_label">附近聊天消息</string>
     <string name="shell_desktop_nearby_chat_placeholder">附近聊天…</string>
     <string name="shell_desktop_say_button">发送</string>
+    <string name="shell_desktop_send_nearby_chat_cd">发送附近聊天</string>
     <string name="shell_desktop_shortcut_build_focus">聚焦 / 选择</string>
     <string name="shell_desktop_shortcut_build_move">移动</string>
     <string name="shell_desktop_shortcut_build_rotate">旋转</string>
@@ -6905,6 +6997,9 @@
     <string name="shell_desktop_shortcut_upload_asset">上传资产</string>
     <string name="shell_desktop_shortcut_world_map">世界地图</string>
     <string name="shell_desktop_theme_studio">主题工作室</string>
+    <string name="shell_desktop_window_state_active">当前活动窗口</string>
+    <string name="shell_desktop_window_state_minimized">已最小化</string>
+    <string name="shell_desktop_window_state_open">已打开</string>
     <string name="shell_dest_account_create_failed">无法创建账户：%1$s</string>
     <string name="shell_dest_account_saved">已保存本地账户 %1$s。</string>
     <string name="shell_dest_invalid_input">无效输入</string>
@@ -7507,10 +7602,14 @@
     <string name="shortcut_upload_texture_short">上传贴图</string>
     <string name="sketchpad_brush_size_label">大小：%1$dpx</string>
     <string name="sketchpad_clear_cd">清空画板画布</string>
+    <string name="sketchpad_clear_undo_action">撤销</string>
+    <string name="sketchpad_cleared_undo_banner">画布已清空</string>
     <string name="sketchpad_color_swatch_cd">选择画笔颜色 %1$d</string>
     <string name="sketchpad_opacity_label">不透明度：%1$d%%</string>
     <string name="sketchpad_promote_action">提升</string>
     <string name="sketchpad_redo_cd">重做笔划</string>
+    <string name="sketchpad_reload_error">无法更新实时纹理预览。您的笔触已安全保留 — 请重试。</string>
+    <string name="sketchpad_reload_retry_action">重试</string>
     <string name="sketchpad_reset_view_cd">重置缩放和平移</string>
     <string name="sketchpad_resolution_status">画布：%1$d×%2$d 像素（等级上限 %3$d 像素）· L$0 实时重载</string>
     <string name="sketchpad_status_finger_fallback">触控绘制 · 双指平移/缩放 · 实时重载：%1$d</string>
@@ -12144,7 +12243,7 @@
     <string name="world_planet_leave_confirm_title">离开世界？</string>
     <string name="world_pose_stand_ao_paused">AO 已暂停</string>
     <string name="world_pose_stand_auto_stand">自动站姿</string>
-    <string name="world_pose_stand_hud_ao_default_name">HUD AO</string>
+    <string name="world_pose_stand_hud_ao_default_name">HUD 动画覆盖 (AO)</string>
     <string name="world_pose_stand_hud_ao_hint">脚本化的 HUD AO（%1$s）在暂停前可能会覆盖姿势架。</string>
     <string name="world_pose_stand_local_preview">本地预览 · %1$s</string>
     <string name="world_pose_stand_off">姿势架：关</string>
