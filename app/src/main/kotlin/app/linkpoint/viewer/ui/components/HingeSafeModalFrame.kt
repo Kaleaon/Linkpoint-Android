@@ -222,6 +222,7 @@ fun HingeSafeModalFrame(
 
     val currentContent by rememberUpdatedState(content)
     val currentAlignment by rememberUpdatedState(paneContentAlignment)
+    val currentFillWindowWhenUnconstrained by rememberUpdatedState(fillWindowWhenUnconstrained)
     val currentPaneTestTag by rememberUpdatedState(paneTestTag)
     val currentOnScrimClick by rememberUpdatedState(onScrimClick)
 
@@ -229,7 +230,13 @@ fun HingeSafeModalFrame(
         movableContentOf<HingeSafeModalPaneMetrics> { activeMetrics ->
             Box(
                 modifier = Modifier
-                    .then(if (activeMetrics.isConstrained) Modifier.fillMaxSize() else Modifier)
+                    .then(
+                        if (activeMetrics.isConstrained || currentFillWindowWhenUnconstrained) {
+                            Modifier.fillMaxSize()
+                        } else {
+                            Modifier
+                        },
+                    )
                     .then(
                         if (activeMetrics.isRelocatedAboveHinge && activeMetrics.consumedBottomInsetPx > 0) {
                             Modifier.consumeWindowInsets(

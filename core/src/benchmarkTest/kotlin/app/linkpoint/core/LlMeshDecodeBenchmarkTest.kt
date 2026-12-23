@@ -175,8 +175,8 @@ class LlMeshDecodeBenchmarkTest {
         assertNotNull(sanity.skin)
         assertEquals(16, sanity.skin!!.jointNames.size)
 
-        val warmupIters = 10
-        val samples = 15
+        val warmupIters = 15
+        val samples = 30
         val decodesPerSample = 5
 
         repeat(warmupIters) {

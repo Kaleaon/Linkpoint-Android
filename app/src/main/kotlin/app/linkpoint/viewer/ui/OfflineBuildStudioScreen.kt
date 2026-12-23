@@ -9,12 +9,10 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -26,11 +24,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.Build
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -38,8 +32,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,8 +45,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -60,6 +63,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.DeviceTier
@@ -784,7 +788,7 @@ internal fun OfflineBuildStudioScreen(
                             modifier = Modifier.weight(1f),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Build,
+                                imageVector = LinkpointIcons.World.BuildTools,
                                 contentDescription = null,
                                 tint = cs.primary,
                                 modifier = Modifier.size(20.dp),
@@ -1054,6 +1058,7 @@ internal fun OfflineBuildStudioScreen(
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                     modifier = Modifier
                                         .weight(1f)
+                                        .preserveBuildStudioFocus()
                                         .testTag("offline_build_budget_custom_input"),
                                 )
                                 val parsedCustomBudget = customBudgetInput.toIntOrNull()?.takeIf { it > 0 }
@@ -1126,7 +1131,7 @@ internal fun OfflineBuildStudioScreen(
                                 .testTag("offline_build_create_prim_button"),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Add,
+                                imageVector = LinkpointIcons.Action.Add,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )
@@ -1337,7 +1342,7 @@ internal fun OfflineBuildStudioScreen(
                                 .testTag("offline_build_delete_prim_button"),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Delete,
+                                imageVector = LinkpointIcons.Action.Trash,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )
@@ -1580,49 +1585,81 @@ internal fun OfflineBuildStudioScreen(
         }
     }
 
+    val posture = LocalWindowPosture.current
     val windowLayoutClass = LocalWindowLayoutClass.current
     val splitSelection = LocalNonWorldSplitSelection.current
+    val composeDensity = LocalDensity.current
+    val windowContainerSize = LocalWindowInfo.current.containerSize
+    var containerOriginInWindow by remember { mutableStateOf(Offset.Zero) }
+    var containerSizePx by remember { mutableStateOf(IntSize.Zero) }
+
+    val effectiveWidthPx = if (containerSizePx.width > 0) {
+        containerSizePx.width.toFloat()
+    } else {
+        windowContainerSize.width.toFloat()
+    }
+    val effectiveHeightPx = if (containerSizePx.height > 0) {
+        containerSizePx.height.toFloat()
+    } else {
+        windowContainerSize.height.toFloat()
+    }
+    val maxWidthDp = with(composeDensity) { effectiveWidthPx.toDp().value }
+    val splitMode = resolveOfflineBuildStudioSplitMode(
+        maxWidthDp = maxWidthDp,
+        posture = posture,
+        windowLayoutClass = windowLayoutClass,
+        splitSelection = splitSelection,
+    )
+    val fillViewportHeight = splitMode != SplitCockpitMode.NONE
+    val focusCoordinator = remember { BuildStudioFocusCoordinator() }
+    var lastSettledSplitMode by remember { mutableStateOf(splitMode) }
+    if (lastSettledSplitMode != splitMode) {
+        focusCoordinator.isLayoutTransitioning = true
+    }
+    LaunchedEffect(splitMode) {
+        if (lastSettledSplitMode != splitMode) {
+            val _ = runCatching { focusCoordinator.activeFocusRequester?.requestFocus() }
+            lastSettledSplitMode = splitMode
+            focusCoordinator.isLayoutTransitioning = false
+        }
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
-            .testTag("offline_build_studio_screen"),
-    ) {
-        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-            val useExpandedSplit = windowLayoutClass.canUseInternalTwoPaneSplit(maxWidth, splitSelection)
-            if (useExpandedSplit) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .testTag("offline_build_split_expanded"),
-                    horizontalArrangement = Arrangement.spacedBy(density.sectionSpacing),
-                ) {
-                    viewportPane(
-                        Modifier
-                            .weight(1.05f)
-                            .fillMaxHeight(),
-                        true,
-                    )
-                    inspectorPane(
-                        Modifier
-                            .weight(0.95f)
-                            .fillMaxHeight(),
-                    )
-                }
-            } else {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .testTag("offline_build_split_compact"),
-                    verticalArrangement = Arrangement.spacedBy(density.listSpacing),
-                ) {
-                    viewportPane(Modifier.fillMaxWidth(), false)
-                    inspectorPane(
-                        Modifier
-                            .fillMaxWidth()
-                            .weight(1f),
-                    )
+            .onGloballyPositioned { coords ->
+                containerOriginInWindow = coords.positionInWindow()
+                if (containerSizePx != coords.size) {
+                    containerSizePx = coords.size
                 }
             }
+            .testTag("offline_build_studio_screen"),
+    ) {
+        CompositionLocalProvider(LocalBuildStudioFocusCoordinator provides focusCoordinator) {
+            FoldableTwoPaneScaffold(
+                splitMode = splitMode,
+                posture = posture,
+                containerOriginInWindow = containerOriginInWindow,
+                containerWidthPx = effectiveWidthPx,
+                containerHeightPx = effectiveHeightPx,
+                modifier = Modifier.testTag(
+                    if (splitMode == SplitCockpitMode.NONE) {
+                        "offline_build_split_compact"
+                    } else {
+                        "offline_build_split_expanded"
+                    },
+                ),
+                primaryWeight = 1.05f,
+                secondaryWeight = 0.95f,
+                stackVerticallyWhenCompact = true,
+                compactVerticalSpacing = density.listSpacing,
+                primaryContent = { paneModifier ->
+                    viewportPane(paneModifier, fillViewportHeight)
+                },
+                secondaryContent = { paneModifier ->
+                    inspectorPane(paneModifier)
+                },
+            )
         }
         if (hostSnack == null) {
             LinkpointSnackbarHost(
@@ -1631,6 +1668,48 @@ internal fun OfflineBuildStudioScreen(
             )
         }
     }
+}
+
+internal fun resolveOfflineBuildStudioSplitMode(
+    maxWidthDp: Float,
+    posture: WindowPostureState,
+    windowLayoutClass: WindowLayoutClass = WindowLayoutClass.DEFAULT,
+    splitSelection: NonWorldSplitSelectionState? = null,
+): SplitCockpitMode = when {
+    splitSelection?.isSplitDetailPaneActive == true -> SplitCockpitMode.NONE
+    posture.isTabletop -> SplitCockpitMode.TABLETOP
+    posture.isBook -> SplitCockpitMode.BOOK
+    windowLayoutClass.canUseInternalTwoPaneSplit(maxWidthDp.dp, splitSelection) -> SplitCockpitMode.WIDE_HORIZONTAL
+    else -> SplitCockpitMode.NONE
+}
+
+private class BuildStudioFocusCoordinator {
+    var activeFocusRequester: FocusRequester? = null
+    var isLayoutTransitioning: Boolean = false
+}
+
+private val LocalBuildStudioFocusCoordinator = compositionLocalOf<BuildStudioFocusCoordinator?> { null }
+
+@Composable
+private fun Modifier.preserveBuildStudioFocus(): Modifier {
+    val coordinator = LocalBuildStudioFocusCoordinator.current ?: return this
+    val requester = remember { FocusRequester() }
+    DisposableEffect(coordinator, requester) {
+        onDispose {
+            if (coordinator.activeFocusRequester === requester) {
+                coordinator.activeFocusRequester = null
+            }
+        }
+    }
+    return this
+        .focusRequester(requester)
+        .onFocusChanged { focusState ->
+            if (focusState.isFocused) {
+                coordinator.activeFocusRequester = requester
+            } else if (coordinator.activeFocusRequester === requester && !coordinator.isLayoutTransitioning) {
+                coordinator.activeFocusRequester = null
+            }
+        }
 }
 
 private fun buildStudioLightingPresetLabelRes(preset: DressingRoomLightingPreset): Int = when (preset) {
@@ -2144,6 +2223,7 @@ private fun OfflineVec3TransformSection(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier
                         .weight(1f)
+                        .preserveBuildStudioFocus()
                         .testTag("${tagPrefix}_x"),
                 )
                 ThemedTextField(
@@ -2154,6 +2234,7 @@ private fun OfflineVec3TransformSection(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier
                         .weight(1f)
+                        .preserveBuildStudioFocus()
                         .testTag("${tagPrefix}_y"),
                 )
                 ThemedTextField(
@@ -2164,6 +2245,7 @@ private fun OfflineVec3TransformSection(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier
                         .weight(1f)
+                        .preserveBuildStudioFocus()
                         .testTag("${tagPrefix}_z"),
                 )
             }
@@ -2186,7 +2268,7 @@ private fun OfflineVec3TransformSection(
                                     .testTag("${tagPrefix}_nudge_${axis.name.lowercase()}_minus"),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.Remove,
+                                    imageVector = LinkpointIcons.Action.Decrease,
                                     contentDescription = "-${axis.name}",
                                 )
                             }
@@ -2197,7 +2279,7 @@ private fun OfflineVec3TransformSection(
                                     .testTag("${tagPrefix}_nudge_${axis.name.lowercase()}_plus"),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.Add,
+                                    imageVector = LinkpointIcons.Action.Add,
                                     contentDescription = "+${axis.name}",
                                 )
                             }
@@ -2534,6 +2616,7 @@ private fun OfflineBuildTexturePanel(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier
                             .weight(1f)
+                            .preserveBuildStudioFocus()
                             .testTag("offline_build_repeat_u"),
                     )
                     ThemedTextField(
@@ -2544,6 +2627,7 @@ private fun OfflineBuildTexturePanel(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier
                             .weight(1f)
+                            .preserveBuildStudioFocus()
                             .testTag("offline_build_repeat_v"),
                     )
                 }
@@ -2559,6 +2643,7 @@ private fun OfflineBuildTexturePanel(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier
                             .weight(1f)
+                            .preserveBuildStudioFocus()
                             .testTag("offline_build_offset_u"),
                     )
                     ThemedTextField(
@@ -2569,6 +2654,7 @@ private fun OfflineBuildTexturePanel(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier
                             .weight(1f)
+                            .preserveBuildStudioFocus()
                             .testTag("offline_build_offset_v"),
                     )
                 }

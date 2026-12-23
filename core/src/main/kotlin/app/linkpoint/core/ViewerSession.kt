@@ -97,6 +97,8 @@ import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.ReflectionProbeParams
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.SculptInfo
+import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.TextureTransform
@@ -8981,6 +8983,8 @@ class ViewerSession(
                         productName = it?.productName.orEmpty(),
                         hardMaxAgents = it?.hardMaxAgents ?: 0,
                         hardMaxObjects = it?.hardMaxObjects ?: 0,
+                        regionSizeX = it?.regionSizeX ?: loginRegionSizeMeters("region_size_x"),
+                        regionSizeY = it?.regionSizeY ?: loginRegionSizeMeters("region_size_y"),
                     )
                 }
                 maybeClearRegionRestartOnHandshake(
@@ -8998,7 +9002,13 @@ class ViewerSession(
 
             is Incoming.AgentMovementComplete -> {
                 _region.update {
-                    it?.copy(handle = m.regionHandle) ?: RegionInfo(null, null, m.regionHandle)
+                    it?.copy(handle = m.regionHandle) ?: RegionInfo(
+                        name = null,
+                        access = null,
+                        handle = m.regionHandle,
+                        regionSizeX = loginRegionSizeMeters("region_size_x"),
+                        regionSizeY = loginRegionSizeMeters("region_size_y"),
+                    )
                 }
                 if (m.position.size >= 3) {
                     _agentPosition.value = Vec3(m.position[0], m.position[1], m.position[2])
@@ -9313,7 +9323,9 @@ class ViewerSession(
                 if (isSelf && m.cofVersion < lastAppliedSelfCofVersion.get()) {
                     // Drop stale out-of-order AvatarAppearance packet so local textures never roll back.
                 } else {
-                    val effectiveHover = if (isSelf) {
+                    val effectiveHover = if (!m.hasHoverHeight) {
+                        null
+                    } else if (isSelf) {
                         synchronized(hoverOverrideLock) {
                             val pendingOverride = localHoverHeightOverride
                             if (pendingOverride != null) {
@@ -9346,27 +9358,29 @@ class ViewerSession(
                         cofVersion = m.cofVersion,
                         hoverHeight = effectiveHover,
                         enforceMonotonicCofVersion = isSelf,
-                        attachments = m.attachments,
+                        attachments = if (m.hasAttachmentBlock) m.attachments else null,
                         persistedVisualParams = m.visualParams,
                     )
                     if (isSelf && applied) {
                         lastAppliedSelfCofVersion.updateAndGet { prev ->
                             if (m.cofVersion > prev) m.cofVersion else prev
                         }
-                        if (localHoverHeightOverride == null) {
+                        if (m.hasHoverHeight && effectiveHover != null && localHoverHeightOverride == null) {
                             val serverHoverZ = effectiveHover.z
                                 .takeIf { it.isFinite() }
                                 ?.coerceIn(MIN_HOVER_HEIGHT, MAX_HOVER_HEIGHT)
                                 ?: 0f
                             _authoritativeSelfHoverHeight.value = authoritativeHoverSeq.incrementAndGet() to serverHoverZ
                         }
-                        val transitionOutcome = attachmentStateReconciler.onAvatarAppearanceAttachments(
-                            attachments = m.attachments,
-                            scene = scene,
-                            selfId = selfId,
-                            expandIds = ::expandAttachmentItemIds,
-                        )
-                        applyTransitionReconcileOutcome(transitionOutcome)
+                        if (m.hasAttachmentBlock) {
+                            val transitionOutcome = attachmentStateReconciler.onAvatarAppearanceAttachments(
+                                attachments = m.attachments,
+                                scene = scene,
+                                selfId = selfId,
+                                expandIds = ::expandAttachmentItemIds,
+                            )
+                            applyTransitionReconcileOutcome(transitionOutcome)
+                        }
                     }
                 }
             }
@@ -9686,6 +9700,8 @@ class ViewerSession(
                         productName = m.productName,
                         hardMaxAgents = m.hardMaxAgents,
                         hardMaxObjects = m.hardMaxObjects,
+                        regionSizeX = existing?.regionSizeX ?: loginRegionSizeMeters("region_size_x"),
+                        regionSizeY = existing?.regionSizeY ?: loginRegionSizeMeters("region_size_y"),
                     )
                 }
             }
@@ -30503,6 +30519,29 @@ class ViewerSession(
     }
 
     /**
+     * Reconcile session face and Bakes on Mesh bindings after automatic disk eviction permanently
+     * deletes persisted studio local textures from [studioLocalAssets].
+     *
+     * Restores affected prim faces back to their original server texture UUIDs locally and
+     * notifies appearance revision if any BoM bindings were cleared, without re-entering
+     * [StudioLocalAssetStore.removeTexture].
+     */
+    fun handleStudioLocalTexturesEvicted(evictedIds: Collection<UUID>) {
+        if (evictedIds.isEmpty()) return
+        var hadAnyBom = false
+        for (evictedId in evictedIds) {
+            if (localTextures.bomBindingsForTexture(evictedId).isNotEmpty()) {
+                hadAnyBom = true
+            }
+            val restores = localTextures.removeTexture(evictedId)
+            restoreLocalTextureFaces(restores)
+        }
+        if (hadAnyBom) {
+            scene.notifyAppearanceRevision()
+        }
+    }
+
+    /**
      * Trim session-scoped Local Textures under OS memory pressure and restore any affected prim
      * faces back to their original server texture UUIDs locally (no simulator packets sent).
      *
@@ -30731,6 +30770,30 @@ class ViewerSession(
             ),
         )
         scene.updateObjectLocal(localId) { it.copy(lightImage = active) }
+    }
+
+    /**
+     * Enable, update, or clear an object's sculpted prim parameters (`ObjectExtraParams`, Low 99,
+     * `PARAMS_SCULPT = 0x30`) and optimistically update [SceneStore].
+     */
+    fun updateObjectSculpt(localId: Long, sculpt: SculptInfo?) {
+        requireConnected()
+        val active = sculpt?.takeIf {
+            it.kind == SculptKind.SCULPT &&
+                (it.assetId.mostSignificantBits != 0L || it.assetId.leastSignificantBits != 0L)
+        }
+        val payload = active?.encode() ?: ByteArray(0)
+        circuit!!.send(
+            Messages.objectExtraParams(
+                agentId = agentId,
+                sessionId = sessionId,
+                localId = localId,
+                paramType = SculptInfo.EXTRA_PARAM_SCULPT,
+                paramInUse = active != null,
+                paramData = payload,
+            ),
+        )
+        scene.updateObjectLocal(localId) { it.copy(sculpt = active) }
     }
 
     /**
@@ -39023,6 +39086,16 @@ class ViewerSession(
     }
 
     private fun currentRootRegionHandle(): Long = _region.value?.handle ?: 0L
+
+    private fun loginRegionSizeMeters(key: String): Float {
+        val rawValue = login?.raw?.get(key)
+        val parsed = when (rawValue) {
+            is Number -> rawValue.toFloat()
+            is String -> rawValue.trim().toFloatOrNull()
+            else -> null
+        }
+        return parsed?.takeIf { it.isFinite() && it > 0f } ?: RegionInfo.DEFAULT_REGION_SIZE_METERS
+    }
 
     private fun buildChildAgentUpdate(
         identity: SessionIdentity,

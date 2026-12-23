@@ -1412,6 +1412,10 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="many">Importados %1$d prims (%2$d entradas de archivo) desde %3$s.</item>
         <item quantity="other">Importados %1$d prims (%2$d entradas de archivo) desde %3$s.</item>
     </plurals>
+    <string name="shell_dest_oar_limit_entries">El archivo supera el límite de %1$s entradas de este dispositivo.</string>
+    <string name="shell_dest_oar_limit_entry_size">Una entrada del archivo supera el límite de tamaño de archivo de %1$s de este dispositivo.</string>
+    <string name="shell_dest_oar_limit_prims">El archivo supera el límite de %1$s prims de este dispositivo.</string>
+    <string name="shell_dest_oar_limit_total_size">El archivo supera el límite de tamaño descomprimido de %1$s de este dispositivo.</string>
     <string name="shell_dest_oar_open_failed">No se pudo abrir el archivo OAR de destino</string>
     <string name="shell_dest_password_reset_failed">Error al restablecer la contraseña: %1$s</string>
     <string name="shell_dest_password_updated">Contraseña actualizada para %1$s.</string>
@@ -1793,8 +1797,12 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     </plurals>
     <string name="shell_notification_web_link_clipboard_label">Enlace web</string>
     <string name="shell_pipboy_telemetry_cell_cd">%1$s: %2$s</string>
+    <string name="shell_pipboy_telemetry_hide">Ocultar telemetría</string>
     <string name="shell_pipboy_telemetry_link_cd">%1$s: %2$s, intensidad de señal %3$d de %4$d</string>
+    <string name="shell_pipboy_telemetry_show">Mostrar telemetría</string>
     <string name="shell_pipboy_telemetry_unavailable">No disponible</string>
+    <string name="shell_rail_scroll_down">Desplazar la barra de navegación hacia abajo</string>
+    <string name="shell_rail_scroll_up">Desplazar la barra de navegación hacia arriba</string>
     <string name="shell_reconnecting_action_unavailable">Reconectarse al simulador. Por favor, espere hasta que esté conectado.</string>
     <string name="shell_reconnecting_simulator_notice">Reconectarse al simulador. Las acciones del simulador pausan hasta que se conectan.</string>
     <string name="shell_redo_action">Rehacer</string>

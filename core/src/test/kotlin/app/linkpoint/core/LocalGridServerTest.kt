@@ -4274,6 +4274,131 @@ class LocalGridServerTest {
         }
     }
 
+    @Test
+    fun localGridServerHonorsConfiguredWorkerQueueBodyAndUdpBudgets(): Unit = runBlocking {
+        val dir = Files.createTempDirectory("linkpoint-local-config").toFile()
+        val customConfig = app.linkpoint.core.sim.LocalGridServerConfig(
+            maxHttpWorkers = 3,
+            maxHttpQueueCapacity = 6,
+            maxHttpBodyBytes = 128,
+            udpSocketBufferBytes = 128 * 1024,
+        )
+        val server = LocalGridServer(
+            storageFile = dir.resolve("residents.properties"),
+            advertisedHost = "127.0.0.1",
+            httpPort = 0,
+            udpPort = 0,
+            config = customConfig,
+        ).start()
+        val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        try {
+            assertEquals(3, server.httpWorkerMaxPoolSize)
+            assertEquals(6, server.httpQueueCapacity)
+            assertEquals(128, server.maxHttpBodyBytes)
+            assertEquals(128 * 1024, server.targetUdpBufferBytes)
+
+            val oversizedBody = ByteArray(256) { 'a'.code.toByte() }
+            val response = http.post(
+                url = server.endpoint.loginUrl,
+                body = oversizedBody,
+                contentType = "text/xml",
+            )
+            assertEquals("Bodies exceeding configured maxHttpBodyBytes must return 413", 413, response.status)
+        } finally {
+            server.close()
+            val _ = dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun localGridServerTrimMemoryClearsMapTilePrunesStaleAuthTightensWorkersAndPreservesConnectedPeers(): Unit = runBlocking {
+        val dir = Files.createTempDirectory("linkpoint-local-trim").toFile()
+        var nowMs = 100_000L
+        val server = LocalGridServer(
+            storageFile = dir.resolve("residents.properties"),
+            advertisedHost = "127.0.0.1",
+            httpPort = 0,
+            udpPort = 0,
+            inviteCode = "secret123",
+            clock = { nowMs },
+        ).start()
+        val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        try {
+            val grid = Grid("local", "Local Region", server.endpoint.loginUrl)
+
+            // 1. Populate the cached map tile.
+            assertFalse(server.hasCachedMapTile)
+            val mapUrl = "http://127.0.0.1:${server.endpoint.httpPort}/map/map-1-1000-1000-objects.jpg"
+            val tileBefore = http.get(mapUrl)
+            assertEquals(200, tileBefore.status)
+            assertTrue("Expected map tile cache to be populated", server.hasCachedMapTile)
+
+            // 2. Connect a resident peer over UDP (UseCircuitCode) so we can verify trimMemory never disconnects active peers.
+            val login = LoginClient.login(http, LoginRequest(grid, "Trim Resident", "secret123", deviceId = "trim-peer"))
+            val aid = UUID.fromString(login.agentId)
+            val sid = UUID.fromString(login.sessionId)
+            val target = InetAddress.getByName(login.simIp)
+            DatagramSocket().use { socket ->
+                socket.soTimeout = 3_000
+                val msg = Messages.useCircuitCode(login.circuitCode, sid, aid)
+                val bytes = PacketCodec.encode(1, PacketFlags.RELIABLE, msg.id, msg.body)
+                socket.send(DatagramPacket(bytes, bytes.size, target, login.simPort))
+                val buf = ByteArray(65_507)
+                val deadline = System.currentTimeMillis() + 3_000L
+                var acked = false
+                while (System.currentTimeMillis() < deadline && !acked) {
+                    val dp = DatagramPacket(buf, buf.size)
+                    socket.receive(dp)
+                    val packet = PacketCodec.decode(buf, dp.length)
+                    if (packet.messageId == Msg.PacketAck) {
+                        acked = true
+                    }
+                }
+                assertTrue("Expected PacketAck for UseCircuitCode", acked)
+            }
+            assertEquals(1, server.connectedPeerCount)
+
+            // 3. Record a single failed login attempt (not locked out) and let it expire.
+            val _ = runCatching {
+                LoginClient.login(http, LoginRequest(grid, "Wrong Resident", "bad-code", deviceId = "bad-peer"))
+            }
+            assertEquals(1, server.trackedLoginFailureCount)
+
+            // Advance past lockout window so the stale auth failure bucket becomes expired.
+            nowMs += LocalGridServer.LOGIN_LOCKOUT_MS + 1_000L
+
+            // MODERATE trim clears cached map tile and expired auth failure without disconnecting peers.
+            server.trimMemory(MemoryTrimTier.MODERATE)
+            assertFalse("MODERATE trim must clear cached map tile", server.hasCachedMapTile)
+            assertEquals("MODERATE trim must prune expired auth failures", 0, server.trackedLoginFailureCount)
+            assertEquals("MODERATE trim must not disconnect active peers", 1, server.connectedPeerCount)
+
+            // Map tile regenerates cleanly after trim.
+            val tileAfter = http.get(mapUrl)
+            assertEquals(200, tileAfter.status)
+            assertTrue(server.hasCachedMapTile)
+
+            // NORMAL trim clears map tile and tightens HTTP worker keep-alive time.
+            server.trimMemory(MemoryTrimTier.NORMAL)
+            assertFalse(server.hasCachedMapTile)
+            assertEquals(1_000L, server.currentHttpKeepAliveMs)
+            assertEquals(1, server.connectedPeerCount)
+
+            // AGGRESSIVE trim clears non-locked-out failures, tightens keep-alive to 1ms, and still preserves active peer.
+            val _ = runCatching {
+                LoginClient.login(http, LoginRequest(grid, "Wrong Resident", "bad-code", deviceId = "bad-peer-2"))
+            }
+            assertEquals(1, server.trackedLoginFailureCount)
+            server.trimMemory(MemoryTrimTier.AGGRESSIVE)
+            assertEquals("AGGRESSIVE trim must shed non-locked-out auth buckets", 0, server.trackedLoginFailureCount)
+            assertEquals(1L, server.currentHttpKeepAliveMs)
+            assertEquals("LocalGridServer.trimMemory must not disconnect active peers", 1, server.connectedPeerCount)
+        } finally {
+            server.close()
+            val _ = dir.deleteRecursively()
+        }
+    }
+
     private fun assertQuatRotationEquals(expected: Quat, actual: Quat, tol: Float = 1e-3f) {
         val e = expected.normalized()
         val a = actual.normalized()
