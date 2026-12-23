@@ -1502,13 +1502,15 @@ internal fun OfflineBuildStudioScreen(
         }
     }
 
+    val windowLayoutClass = LocalWindowLayoutClass.current
+    val splitSelection = LocalNonWorldSplitSelection.current
     Box(
         modifier = modifier
             .fillMaxSize()
             .testTag("offline_build_studio_screen"),
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-            val useExpandedSplit = maxWidth >= EXPANDED_SPLIT_BREAKPOINT_DP.dp
+            val useExpandedSplit = windowLayoutClass.canUseInternalTwoPaneSplit(maxWidth, splitSelection)
             if (useExpandedSplit) {
                 Row(
                     modifier = Modifier
@@ -1552,8 +1554,6 @@ internal fun OfflineBuildStudioScreen(
         }
     }
 }
-
-private const val EXPANDED_SPLIT_BREAKPOINT_DP = 600
 
 private fun buildStudioLightingPresetLabelRes(preset: DressingRoomLightingPreset): Int = when (preset) {
     DressingRoomLightingPreset.SOFT_STUDIO -> R.string.offline_dressing_room_light_soft_studio
