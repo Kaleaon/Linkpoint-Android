@@ -94,6 +94,39 @@ class ContactSetsTest {
     }
 
     @Test
+    fun presenceNotificationOverrideDistinguishesUngroupedEnabledAndMuted() {
+        var state = ContactSetState.EMPTY
+        state = ContactSets.createSet(
+            state = state,
+            name = "Muted Set",
+            notifyPresence = false,
+            memberIds = listOf(aliceId, bobId),
+            id = "muted",
+        )
+        state = ContactSets.createSet(
+            state = state,
+            name = "VIP Set",
+            notifyPresence = true,
+            memberIds = listOf(aliceId),
+            id = "vip",
+        )
+
+        // Ungrouped resident or null/NULL_UUID returns null override, with shouldNotifyPresence defaulting to true.
+        assertNull(ContactSets.presenceNotificationOverride(state, carolId))
+        assertNull(ContactSets.presenceNotificationOverride(state, null))
+        assertNull(ContactSets.presenceNotificationOverride(state, Messages.NULL_UUID))
+        assertTrue(ContactSets.shouldNotifyPresence(state, carolId))
+
+        // Member in both a muted set and an enabled set resolves to true.
+        assertEquals(true, ContactSets.presenceNotificationOverride(state, aliceId))
+        assertTrue(ContactSets.shouldNotifyPresence(state, aliceId))
+
+        // Member only in muted sets resolves to false.
+        assertEquals(false, ContactSets.presenceNotificationOverride(state, bobId))
+        assertFalse(ContactSets.shouldNotifyPresence(state, bobId))
+    }
+
+    @Test
     fun defensiveDecodeHandlesCorruptOversizedAndInvalidData() {
         assertEquals(ContactSetState.EMPTY, ContactSets.decode(null))
         assertEquals(ContactSetState.EMPTY, ContactSets.decode(""))

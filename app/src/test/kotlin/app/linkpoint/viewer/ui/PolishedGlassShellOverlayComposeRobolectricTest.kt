@@ -48,6 +48,10 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.model.GroupAccountingState
+import app.linkpoint.core.model.GroupAccountingSubView
+import app.linkpoint.core.model.GroupContributionResult
+import app.linkpoint.core.model.GroupParcelsState
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.layout.LpLayoutModel
@@ -61,6 +65,7 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.resolveChromeSurfaceBorder
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -71,6 +76,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
+import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -1007,5 +1013,388 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
             "COMFORTABLE section card padding ($comfortablePadding) must exceed COMPACT ($compactPadding)",
             comfortablePadding > compactPadding,
         )
+    }
+
+    @Test
+    fun bottomAnchoredControlsClearFloatingDockForBothGlassStates() {
+        val viewportWidth = 411.dp
+        val viewportHeight = 800.dp
+        var glassEnabled by mutableStateOf(true)
+        var mode by mutableStateOf("inventory_bulk")
+        var splitMode by mutableStateOf(SplitCockpitMode.TABLETOP)
+        val host = testHost()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = polishedPack) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                    Box(Modifier.size(width = viewportWidth, height = viewportHeight)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.BOTTOM_DOCK,
+                            state = makeState(
+                                viewportWidthDp = viewportWidth,
+                                selected = when (mode) {
+                                    "inventory_bulk" -> NavDestination.INVENTORY
+                                    "conference_bar" -> NavDestination.FRIENDS
+                                    else -> NavDestination.WORLD
+                                },
+                            ),
+                        ) {
+                            when (mode) {
+                                "inventory_bulk" -> Column(Modifier.fillMaxSize()) {
+                                    Box(Modifier.weight(1f).fillMaxWidth())
+                                    InventoryBulkActionBar(
+                                        capabilities = InventoryBulkCapabilities(
+                                            selectedCount = 2,
+                                            canMove = true,
+                                            canMoveToTrash = true,
+                                            canWearOrAdd = true,
+                                        ),
+                                        busy = false,
+                                        progress = null,
+                                        progressVerb = null,
+                                        canCopySelection = true,
+                                        onCopySelection = {},
+                                        onMove = {},
+                                        onDeleteToTrash = {},
+                                        onRestoreFromTrash = {},
+                                        onDeletePermanently = {},
+                                        onWearOrAdd = {},
+                                        onDetach = {},
+                                        onShare = {},
+                                        onPermissions = {},
+                                    )
+                                }
+
+                                "conference_bar" -> Column(Modifier.fillMaxSize()) {
+                                    Box(Modifier.weight(1f).fillMaxWidth())
+                                    ConferenceSelectionActionBar(
+                                        selectedCount = 2,
+                                        onStart = {},
+                                        onCancel = {},
+                                        barTestTag = "friends_conference_action_bar",
+                                        buttonTestTag = "friends_conference_start_btn",
+                                        onTeleport = {},
+                                        teleportEnabled = true,
+                                        teleportButtonTestTag = "friends_conference_teleport_btn",
+                                    )
+                                }
+
+                                else -> RootDestinationBody(
+                                    host = host,
+                                    currentDestination = NavDestination.WORLD,
+                                    isZen = false,
+                                    canSplit = true,
+                                    splitMode = splitMode,
+                                    splitCockpitEnabled = false,
+                                    mountWorldViewport = false,
+                                    returnDestination = null,
+                                    toggleZen = {},
+                                    onExpandSplitCockpit = {},
+                                    onSelectDestination = {},
+                                    onReturnToDestination = {},
+                                    worldViewport = { _, _, _, _ -> },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        for (effectsEnabled in listOf(true, false)) {
+            composeRule.runOnUiThread {
+                glassEnabled = effectsEnabled
+                mode = "inventory_bulk"
+            }
+            composeRule.waitForIdle()
+            val dockBounds = composeRule.onNodeWithTag("shell_polished_dock").getUnclippedBoundsInRoot()
+            val bulkBarBounds = composeRule.onNodeWithTag("inventory_bulk_action_bar").getUnclippedBoundsInRoot()
+            assertTrue(
+                "InventoryBulkActionBar bottom (${bulkBarBounds.bottom}) must clear floating dock top (${dockBounds.top}) (glass=$effectsEnabled)",
+                bulkBarBounds.bottom.value <= dockBounds.top.value + 1.0f,
+            )
+
+            composeRule.runOnUiThread {
+                mode = "conference_bar"
+            }
+            composeRule.waitForIdle()
+            val confBarBounds = composeRule.onNodeWithTag("friends_conference_action_bar").getUnclippedBoundsInRoot()
+            assertTrue(
+                "ConferenceSelectionActionBar bottom (${confBarBounds.bottom}) must clear floating dock top (${dockBounds.top}) (glass=$effectsEnabled)",
+                confBarBounds.bottom.value <= dockBounds.top.value + 1.0f,
+            )
+
+            composeRule.runOnUiThread {
+                mode = "split_expand"
+                splitMode = SplitCockpitMode.TABLETOP
+            }
+            composeRule.waitForIdle()
+            val tabletopChipBounds = composeRule.onNodeWithTag("split_cockpit_expand").getUnclippedBoundsInRoot()
+            assertTrue(
+                "Tabletop split_cockpit_expand bottom (${tabletopChipBounds.bottom}) must clear floating dock top (${dockBounds.top}) (glass=$effectsEnabled)",
+                tabletopChipBounds.bottom.value <= dockBounds.top.value + 1.0f,
+            )
+
+            composeRule.runOnUiThread {
+                splitMode = SplitCockpitMode.WIDE_HORIZONTAL
+            }
+            composeRule.waitForIdle()
+            val sideChipBounds = composeRule.onNodeWithTag("split_cockpit_expand").getUnclippedBoundsInRoot()
+            assertTrue(
+                "Side-by-side split_cockpit_expand must remain centered above tabletop position (glass=$effectsEnabled)",
+                sideChipBounds.top < tabletopChipBounds.top,
+            )
+        }
+    }
+
+    @Test
+    fun responsiveLazyColumnAndGroupLandTabClearFloatingDockForBothGlassStates() {
+        val viewportWidth = 411.dp
+        val viewportHeight = 800.dp
+        var glassEnabled by mutableStateOf(true)
+        var applyOverlay by mutableStateOf(true)
+        var showGroupLandTab by mutableStateOf(false)
+        lateinit var listState: LazyListState
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = polishedPack) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                    Box(Modifier.size(width = viewportWidth, height = viewportHeight)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.BOTTOM_DOCK,
+                            state = makeState(
+                                viewportWidthDp = viewportWidth,
+                                selected = NavDestination.FRIENDS,
+                            ),
+                        ) {
+                            if (showGroupLandTab) {
+                                val groupId = remember { UUID.randomUUID() }
+                                GroupLandAndMoneyTab(
+                                    groupId = groupId,
+                                    personalContribution = 512,
+                                    totalContributed = 1024,
+                                    parcelsState = GroupParcelsState(groupId = groupId),
+                                    accountingState = GroupAccountingState(groupId = groupId),
+                                    canViewAccounting = false,
+                                    activeSubView = GroupAccountingSubView.PLANNING,
+                                    onSelectSubView = {},
+                                    onSelectInterval = {},
+                                    onApplyContribution = { GroupContributionResult.Submitted },
+                                    onTeleportToParcel = {},
+                                    onRefreshParcels = {},
+                                    onRefreshAccounting = {},
+                                )
+                            } else {
+                                listState = rememberLazyListState()
+                                ResponsiveLazyColumn(
+                                    modifier = Modifier.fillMaxSize(),
+                                    listModifier = Modifier.testTag("responsive_overlay_list"),
+                                    state = listState,
+                                    applyShellOverlayBottomPadding = applyOverlay,
+                                ) {
+                                    items(25) { idx ->
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(52.dp)
+                                                .testTag("responsive_item_$idx"),
+                                        ) {
+                                            Text("Row $idx")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        for (effectsEnabled in listOf(true, false)) {
+            composeRule.runOnUiThread {
+                glassEnabled = effectsEnabled
+                showGroupLandTab = false
+                applyOverlay = true
+            }
+            composeRule.waitForIdle()
+            composeRule.runOnIdle {
+                listState.requestScrollToItem(24)
+            }
+            composeRule.waitForIdle()
+
+            val dockBounds = composeRule.onNodeWithTag("shell_polished_dock").getUnclippedBoundsInRoot()
+            val listBounds = composeRule.onNodeWithTag("responsive_overlay_list").getUnclippedBoundsInRoot()
+            val lastItemBounds = composeRule.onNodeWithTag("responsive_item_24").getUnclippedBoundsInRoot()
+            assertTrue(
+                "ResponsiveLazyColumn must extend behind floating dock (glass=$effectsEnabled)",
+                listBounds.bottom > dockBounds.top,
+            )
+            assertTrue(
+                "ResponsiveLazyColumn last item (${lastItemBounds.bottom}) must clear floating dock (${dockBounds.top}) when opted in (glass=$effectsEnabled)",
+                lastItemBounds.bottom.value <= dockBounds.top.value + 1.0f,
+            )
+
+            // Opting out prevents double-padding for lists hosted above a bottom composer/bar.
+            composeRule.runOnUiThread {
+                applyOverlay = false
+            }
+            composeRule.waitForIdle()
+            composeRule.runOnIdle {
+                listState.requestScrollToItem(24)
+            }
+            composeRule.waitForIdle()
+            val unpaddedLastItemBounds = composeRule.onNodeWithTag("responsive_item_24").getUnclippedBoundsInRoot()
+            assertTrue(
+                "ResponsiveLazyColumn with applyShellOverlayBottomPadding=false must not add overlay inset (glass=$effectsEnabled)",
+                unpaddedLastItemBounds.bottom > dockBounds.top,
+            )
+
+            composeRule.runOnUiThread {
+                showGroupLandTab = true
+            }
+            composeRule.waitForIdle()
+            val landTabBounds = composeRule.onNodeWithTag("group_land_and_money_tab").getUnclippedBoundsInRoot()
+            assertTrue(
+                "GroupLandAndMoneyTab must extend behind floating dock (glass=$effectsEnabled)",
+                landTabBounds.bottom > dockBounds.top,
+            )
+        }
+    }
+
+    @Test
+    fun unwrappedDestinationsExtendBehindFloatingDockForBothGlassStates() {
+        val viewportWidth = 411.dp
+        val viewportHeight = 800.dp
+        var glassEnabled by mutableStateOf(true)
+        var activeDestination by mutableStateOf(NavDestination.OUTFITS)
+        val host = testHost()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = polishedPack) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                    Box(Modifier.size(width = viewportWidth, height = viewportHeight)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.BOTTOM_DOCK,
+                            state = makeState(
+                                viewportWidthDp = viewportWidth,
+                                selected = activeDestination,
+                            ),
+                        ) {
+                            RootDestinationBody(
+                                host = host,
+                                currentDestination = activeDestination,
+                                isZen = false,
+                                canSplit = false,
+                                splitMode = SplitCockpitMode.NONE,
+                                splitCockpitEnabled = false,
+                                mountWorldViewport = false,
+                                returnDestination = null,
+                                toggleZen = {},
+                                onExpandSplitCockpit = {},
+                                onSelectDestination = {},
+                                onReturnToDestination = {},
+                                worldViewport = { _, _, _, _ -> },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        val destinationTags = listOf(
+            NavDestination.OUTFITS to "outfits_content_grid",
+            NavDestination.OBJECTS to "area_search_results_list",
+            NavDestination.PARCEL to "parcel_admin_screen",
+            NavDestination.TRANSACTIONS to "transactions_notices_list",
+            NavDestination.MUTE_LIST to "blocked_list_lazy_column",
+            NavDestination.MORE to "more_menu_list",
+        )
+
+        for (effectsEnabled in listOf(true, false)) {
+            composeRule.runOnUiThread {
+                glassEnabled = effectsEnabled
+            }
+            for ((destination, containerTag) in destinationTags) {
+                composeRule.runOnUiThread {
+                    activeDestination = destination
+                }
+                composeRule.waitForIdle()
+
+                val dockBounds = composeRule.onNodeWithTag("shell_polished_dock").getUnclippedBoundsInRoot()
+                val containerBounds = composeRule.onNodeWithTag(containerTag).getUnclippedBoundsInRoot()
+                assertTrue(
+                    "$destination ($containerTag) bottom (${containerBounds.bottom}) must extend behind floating dock top (${dockBounds.top}) without hard clipping (glass=$effectsEnabled)",
+                    containerBounds.bottom > dockBounds.top,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun nestedMoreScreenRoutesApplyFloatingDockInsetOnceForBothGlassStates() {
+        val viewportWidth = 411.dp
+        val viewportHeight = 800.dp
+        var glassEnabled by mutableStateOf(true)
+        val host = testHost()
+        var navSeq = 100L
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = polishedPack) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                    Box(Modifier.size(width = viewportWidth, height = viewportHeight)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.BOTTOM_DOCK,
+                            state = makeState(
+                                viewportWidthDp = viewportWidth,
+                                selected = NavDestination.MORE,
+                            ),
+                        ) {
+                            RootDestinationBody(
+                                host = host,
+                                currentDestination = NavDestination.MORE,
+                                isZen = false,
+                                canSplit = false,
+                                splitMode = SplitCockpitMode.NONE,
+                                splitCockpitEnabled = false,
+                                mountWorldViewport = false,
+                                returnDestination = null,
+                                toggleZen = {},
+                                onExpandSplitCockpit = {},
+                                onSelectDestination = {},
+                                onReturnToDestination = {},
+                                worldViewport = { _, _, _, _ -> },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        for (effectsEnabled in listOf(true, false)) {
+            composeRule.runOnUiThread {
+                glassEnabled = effectsEnabled
+                host.pendingMoreNavigation.value = (++navSeq) to MoreScreen.GROUPS.name
+            }
+            composeRule.waitForIdle()
+
+            val dockBounds = composeRule.onNodeWithTag("shell_polished_dock").getUnclippedBoundsInRoot()
+            val groupsBounds = composeRule.onNodeWithTag("groups_screen_content").getUnclippedBoundsInRoot()
+            assertTrue(
+                "Nested MoreScreen.GROUPS must extend behind floating dock without outer dock-padded wrapper (glass=$effectsEnabled)",
+                groupsBounds.bottom > dockBounds.top,
+            )
+
+            composeRule.runOnUiThread {
+                host.pendingMoreNavigation.value = (++navSeq) to MoreScreen.SETTINGS.name
+            }
+            composeRule.waitForIdle()
+            val settingsBounds = composeRule.onNodeWithTag("settings_prefs_section").getUnclippedBoundsInRoot()
+            assertEquals(
+                "Nested MoreScreen.SETTINGS must reach viewport bottom without outer dock-padded wrapper (glass=$effectsEnabled)",
+                viewportHeight.value,
+                settingsBounds.bottom.value,
+                2.0f,
+            )
+        }
     }
 }

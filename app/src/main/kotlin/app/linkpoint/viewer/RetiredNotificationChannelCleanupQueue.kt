@@ -4,12 +4,15 @@ import android.app.NotificationManager
 import android.content.Context
 import android.service.notification.StatusBarNotification
 import app.linkpoint.viewer.data.Prefs
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.coroutineContext
 
 /**
@@ -128,13 +131,100 @@ object RetiredNotificationChannelCleanupQueue {
 }
 
 /**
- * Serializes and conflates off-main-thread foreground notification cleanup passes so rapid
- * foreground transitions cancel prior in-flight work before querying `NotificationManager`,
- * cancelling non-bubble notifications, or refreshing the summary notification.
+ * Single-consumer FIFO worker executing notification IPC tasks (`poster.cancel()`, `syncSummary()`,
+ * and foreground cleanup passes) off the main thread on [ioDispatcher].
+ *
+ * Launches an on-demand drainer coroutine only while work is queued so callers using
+ * `Dispatchers.Unconfined` in unit tests drain synchronously without leaking background coroutines,
+ * while production callers on `Dispatchers.IO` execute strictly serialized in FIFO order.
  */
-internal class ForegroundNotificationCleanupCoordinator(
+internal class SerializedNotificationIpcQueue(
     private val scope: CoroutineScope,
     private val ioDispatcher: CoroutineDispatcher,
+) {
+    private val lock = Any()
+    private val pending = ArrayDeque<suspend () -> Unit>()
+    private var activeJob: Job? = null
+
+    fun enqueue(task: suspend () -> Unit) {
+        val jobToStart = synchronized(lock) {
+            pending.addLast(task)
+            if (activeJob != null) {
+                null
+            } else {
+                launchDrainerLocked()
+            }
+        }
+        if (jobToStart != null) {
+            val _ = jobToStart.start()
+        }
+    }
+
+    private fun launchDrainerLocked(): Job {
+        lateinit var job: Job
+        job = scope.launch(ioDispatcher, CoroutineStart.LAZY) {
+            try {
+                while (true) {
+                    val next = synchronized(lock) {
+                        if (pending.isEmpty()) {
+                            if (activeJob === job) {
+                                activeJob = null
+                            }
+                            null
+                        } else {
+                            pending.removeFirst()
+                        }
+                    } ?: return@launch
+                    try {
+                        next()
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Throwable) {
+                        // Contain per-task failures so subsequent queued IPC tasks still drain in FIFO order.
+                    }
+                }
+            } finally {
+                synchronized(lock) {
+                    if (activeJob === job) {
+                        activeJob = null
+                    }
+                }
+            }
+        }
+        activeJob = job
+        val _ = job.invokeOnCompletion {
+            synchronized(lock) {
+                if (activeJob === job) {
+                    activeJob = null
+                }
+            }
+        }
+        return job
+    }
+
+    suspend fun awaitIdle() {
+        while (true) {
+            val current = synchronized(lock) {
+                activeJob ?: if (pending.isNotEmpty() && scope.isActive) {
+                    launchDrainerLocked()
+                } else {
+                    null
+                }
+            } ?: return
+            val _ = current.start()
+            current.join()
+        }
+    }
+}
+
+/**
+ * Serializes and conflates off-main-thread foreground notification cleanup passes on the shared
+ * [SerializedNotificationIpcQueue] so rapid foreground transitions supersede prior in-flight work
+ * before mutating unread state while preserving strict FIFO ordering against conversation clears,
+ * bubble registration, and logout.
+ */
+internal class ForegroundNotificationCleanupCoordinator(
+    private val ipcQueue: SerializedNotificationIpcQueue,
     private val poster: BackgroundNotificationPoster,
     private val store: UnreadNotificationStore,
     private val openBubbleConversationKeys: () -> Set<String>,
@@ -142,57 +232,42 @@ internal class ForegroundNotificationCleanupCoordinator(
     private val lastAlertTimeByConversation: MutableMap<String, Long>,
     private val syncSummary: () -> Unit,
 ) {
-    private val lock = Any()
-    private var activeJob: Job? = null
+    private val generation = AtomicLong(0L)
 
     fun schedule() {
-        val job = synchronized(lock) {
-            val previous = activeJob
-            previous?.cancel()
-            val next = scope.launch(ioDispatcher, CoroutineStart.LAZY) {
-                previous?.join()
-                coroutineContext.ensureActive()
-                val activeBubbleIds = poster.activeBubbleNotificationIds()
-                coroutineContext.ensureActive()
-                val openBubbleKeys = openBubbleConversationKeys()
-                val cancelledIds = store.clearAllExcept(
-                    preservedNotificationIds = activeBubbleIds,
-                    preservedConversationKeys = openBubbleKeys,
-                )
-                for (id in cancelledIds) {
-                    if (id != NotificationIdAllocator.FOREGROUND_SERVICE_NOTIFICATION_ID) {
-                        poster.cancel(id)
-                    }
+        val scheduledGeneration = generation.incrementAndGet()
+        ipcQueue.enqueue {
+            if (generation.get() != scheduledGeneration) return@enqueue
+            coroutineContext.ensureActive()
+            val activeBubbleIds = poster.activeBubbleNotificationIds()
+            if (generation.get() != scheduledGeneration) return@enqueue
+            coroutineContext.ensureActive()
+            val openBubbleKeys = openBubbleConversationKeys()
+            val cancelledIds = store.clearAllExcept(
+                preservedNotificationIds = activeBubbleIds,
+                preservedConversationKeys = openBubbleKeys,
+            )
+            for (id in cancelledIds) {
+                if (id != NotificationIdAllocator.FOREGROUND_SERVICE_NOTIFICATION_ID) {
+                    poster.cancel(id)
                 }
-                synchronized(seenWorldAlertKeys) {
-                    seenWorldAlertKeys.clear()
-                }
-                val remainingKeys = store.activeConversations().mapTo(HashSet()) { it.conversationKey }
-                synchronized(lastAlertTimeByConversation) {
-                    val _ = lastAlertTimeByConversation.keys.retainAll(remainingKeys)
-                }
-                coroutineContext.ensureActive()
-                syncSummary()
             }
-            activeJob = next
-            next
+            synchronized(seenWorldAlertKeys) {
+                seenWorldAlertKeys.clear()
+            }
+            val remainingKeys = store.activeConversations().mapTo(HashSet()) { it.conversationKey }
+            synchronized(lastAlertTimeByConversation) {
+                val _ = lastAlertTimeByConversation.keys.retainAll(remainingKeys)
+            }
+            if (generation.get() != scheduledGeneration) return@enqueue
+            coroutineContext.ensureActive()
+            syncSummary()
         }
-        val _ = job.start()
     }
 
     fun cancel() {
-        synchronized(lock) {
-            activeJob?.cancel()
-            activeJob = null
-        }
+        val _ = generation.incrementAndGet()
     }
 
-    suspend fun await() {
-        while (true) {
-            val current = synchronized(lock) { activeJob } ?: return
-            current.join()
-            val latest = synchronized(lock) { activeJob }
-            if (latest == null || latest === current) return
-        }
-    }
+    suspend fun await() = ipcQueue.awaitIdle()
 }
