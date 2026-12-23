@@ -64,10 +64,9 @@ class LitShaderContractTest {
     private val ssrLitMaterials = setOf(
         "prim_lit",
         "prim_lit_mask",
-        "prim_lit_blend",
-        "prim_lit_blend_2pass",
         "terrain",
         "prim_mirror",
+        "water_lit",
     )
 
     private fun materialsDir(): File {
@@ -732,10 +731,18 @@ class LitShaderContractTest {
 
         for (spec in litShaders) {
             val src = mat(spec.fileName)
-            assertTrue(
-                "${spec.fileName}: must keep reflections : screenspace intact",
-                Regex("""reflections\s*:\s*screenspace\b""").containsMatchIn(src),
-            )
+            val matName = spec.fileName.removeSuffix(".mat")
+            if (matName in ssrLitMaterials) {
+                assertTrue(
+                    "${spec.fileName}: must keep reflections : screenspace intact",
+                    Regex("""reflections\s*:\s*screenspace\b""").containsMatchIn(src),
+                )
+            } else {
+                assertFalse(
+                    "${spec.fileName}: transparent prim shader must omit reflections : screenspace",
+                    Regex("""reflections\s*:\s*screenspace\b""").containsMatchIn(src),
+                )
+            }
             assertTrue(
                 "${spec.fileName}: must declare IOR and specular uniforms plus packed uSpecularMap",
                 src.contains("name : uIor") &&

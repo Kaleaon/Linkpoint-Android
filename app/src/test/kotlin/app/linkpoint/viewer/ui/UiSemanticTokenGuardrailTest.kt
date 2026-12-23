@@ -573,6 +573,7 @@ class UiSemanticTokenGuardrailTest {
      * and lower/remove entries as files are migrated.
      */
     private val legacyModifierBorderAllowlist = mapOf(
+        "AppearanceEditorTab.kt" to 1,
         "AppearancePicker.kt" to 3,
         "AssetUploadPreviewCards.kt" to 2,
         "BuildStudioMediaSection.kt" to 1,
@@ -585,7 +586,6 @@ class UiSemanticTokenGuardrailTest {
         "InboundShareDestinationSheet.kt" to 1,
         "MapScreen.kt" to 3,
         "MoreScreens.kt" to 1,
-        "OutfitsAppearanceScreen.kt" to 1,
         "ProfileScreen.kt" to 2,
         "QuickPrefsDrawer.kt" to 1,
         "RecentPeopleScreen.kt" to 1,

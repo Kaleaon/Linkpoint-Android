@@ -19,7 +19,7 @@ class StackedWearablesUiContractTest {
 
     @Test
     fun outfitsAppearanceScreenFlattensStackedWearablesAndUsesPerItemTakeOff() {
-        val src = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt")
+        val src = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt") + "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/AppearanceEditorTab.kt")
         assertTrue(
             "OutfitsAndWornTab must flatten per-slot wearable lists sorted by WearableType.code",
             src.contains("wornWearables.entries") && src.contains(".flatMap { it.value }"),
