@@ -168,7 +168,7 @@ internal fun TranscriptList(
             listModifier = Modifier.testTag("chat_transcript_list"),
             state = listState,
             contentPadding = PaddingValues(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             itemsIndexed(messages, key = { _, msg -> msg.id }) { idx, msg ->
                 val locale = Locale.getDefault()
@@ -359,7 +359,7 @@ internal fun TranscriptList(
                     Column(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalAlignment = Alignment.Start,
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         PipBoyTerminalLogRow(
                             formattedTime = time,
@@ -400,7 +400,7 @@ internal fun TranscriptList(
                     Column(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalAlignment = if (msg.outgoing) Alignment.End else Alignment.Start,
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -474,7 +474,7 @@ internal fun TranscriptList(
                         ) {
                             Column(
                                 modifier = Modifier.padding(start = rowSurfaceStyle.startAccentBarWidth).padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
                                 renderMessageBody()
                             }

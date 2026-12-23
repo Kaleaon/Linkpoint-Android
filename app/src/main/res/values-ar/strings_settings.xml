@@ -2394,6 +2394,7 @@
     <string name="settings_tactile_haptic_feedback">الاستجابة اللمسية الحسية</string>
     <string name="settings_tactile_haptics_disabled_summary">معطّل — لا يوجد اهتزاز للعرض ثلاثي الأبعاد أو عناصر الإعدادات</string>
     <string name="settings_tactile_haptics_enabled_summary">مفعّل — استجابة لمسية واضحة لاختيار الأجسام ثلاثية الأبعاد وHUD والحركة ومفاتيح الإعدادات (يتبع إعدادات النظام)</string>
+    <string name="settings_theme_combo_art_deco_gold_label">آرت ديكو</string>
     <string name="settings_theme_combo_frutiger_aero_glass_label">Frutiger Aero</string>
     <string name="settings_theme_pack_frutiger_aero_name">Frutiger Aero</string>
     <string name="settings_theme_pack_frutiger_aero_subtitle">لمعان زجاجي رطب ووهج الشفق القطبي وشريط Vista/7 المضيء</string>

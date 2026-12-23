@@ -694,6 +694,11 @@
     <string name="social_chat_block_resident">حظر المقيم</string>
     <string name="social_chat_copy_message">رسالة إلكترونية</string>
     <string name="social_chat_decline">رفض</string>
+    <string name="social_chat_group_moderation_capability_unavailable">إدارة المجموعة غير متوفرة في هذه المنطقة.</string>
+    <string name="social_chat_group_moderation_invalid_target">المجموعة أو المشارك غير صالح.</string>
+    <string name="social_chat_group_moderation_not_connected">غير متصل بالشبكة.</string>
+    <string name="social_chat_group_moderation_self_mute_not_allowed">لا يمكنك كتم صوت نفسك في المجموعة.</string>
+    <string name="social_chat_group_moderation_simulator_rejected">رفض المحاكي تحديث كتم صوت المجموعة.</string>
     <string name="social_chat_group_roster">المجموعة</string>
     <string name="social_chat_group_roster_block_personally">حظر شخصي</string>
     <string name="social_chat_group_roster_block_personally_cd">حظر %1$s شخصياً</string>
