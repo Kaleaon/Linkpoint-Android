@@ -73,6 +73,7 @@ OPENSIM_WORKLOAD_METRICS: tuple[tuple[str, str, str], ...] = (
     ("meshDecodeTotalMs", "ms", "lower_is_better"),
     ("sculptDecodeTotalMs", "ms", "lower_is_better"),
     ("teleportAvgDurationMs", "ms", "lower_is_better"),
+    ("bomBakeDurationMs", "ms", "lower_is_better"),
     ("heapDeltaMb", "MiB", "lower_is_better"),
 )
 

@@ -4,7 +4,8 @@
 `import-build` contains only the minimal production Android/Gradle build files.
 
 `tests-only` contains isolated unit/instrumentation/benchmark/live tests, `:mockgrid`,
-`:macrobenchmark`, `app/src/benchmark/`, `core/src/testFixtures/`, `test-vectors/`,
+`:macrobenchmark`, `app/src/benchmark/`, `app/src/main/design-tokens/`,
+`core/src/testFixtures/`, `world/src/testFixtures/`, `test-vectors/`,
 `tools/opensim/`, and `tools/j2k/`, plus a deterministic `SYNC_MANIFEST.json` recording
 the exact source `main` commit SHA.
 """
@@ -78,12 +79,14 @@ TESTS_ONLY_DIR_PREFIXES: tuple[str, ...] = (
     "app/src/androidTest/",
     "app/src/benchmark/",
     "app/src/benchmarkTest/",
+    "app/src/main/design-tokens/",
     "core/src/test/",
     "core/src/testFixtures/",
     "core/src/liveTest/",
     "core/src/benchmarkTest/",
     "core/src/settingsTest/",
     "world/src/test/",
+    "world/src/testFixtures/",
     "wear/src/test/",
     "wear/src/androidTest/",
     "macrobenchmark/",
@@ -292,7 +295,7 @@ def directory_bucket(rel_path: str) -> str:
     parts = norm.split("/")
     if len(parts) == 1:
         return "<root>"
-    if parts[0] in {"app", "core", "wear"} and len(parts) >= 3 and parts[1] == "src":
+    if parts[0] in {"app", "core", "wear", "world"} and len(parts) >= 3 and parts[1] == "src":
         return "/".join(parts[:3]) + "/"
     if len(parts) >= 2:
         return parts[0] + "/"
