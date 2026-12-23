@@ -2447,7 +2447,11 @@ def build_arg_parser() -> argparse.ArgumentParser:
     ap.add_argument(
         "--no-fail-on-regression",
         action="store_true",
-        help="Do not exit non-zero on hard regressions (useful during baseline refresh runs).",
+        help=(
+            "Do not exit non-zero on median or p95 regression failures "
+            "(missing benchmarks, missing renderer trace metrics, CPU-only fallback rejections, "
+            "and parse errors still fail)."
+        ),
     )
     ap.add_argument(
         "--step-outcome",
@@ -2625,11 +2629,11 @@ def main(argv: list[str] | None = None) -> int:
     if file_count == 0 or parse_errors:
         return 1
     if comparison["failures"]:
-        has_non_regression_timing_failure = any(
-            item.get("kind") == "cpu_only_fallback_rejected"
+        has_non_regression_failure = any(
+            item.get("kind") not in ("regression", "p95_regression")
             for item in comparison["failures"]
         )
-        if has_non_regression_timing_failure or not args.no_fail_on_regression:
+        if has_non_regression_failure or not args.no_fail_on_regression:
             return 1
     return 0
 

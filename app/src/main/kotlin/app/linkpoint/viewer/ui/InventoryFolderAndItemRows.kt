@@ -8,6 +8,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -179,16 +180,37 @@ internal fun ItemRow(
     onToggleSelect: () -> Unit = {},
     onEnterMultiSelect: () -> Unit = {},
 ) {
+    val context = LocalContext.current
     val isPipBoy = LocalLinkpointLayout.current.navChrome == NavChrome.PIP_BOY
     val cs = MaterialTheme.colorScheme
     val isPipBoyInverted = isPipBoy && (isFocused || (isMultiSelectMode && isSelected) || isHighlighted)
     val isWorn = wornWearable != null || isAttached
     val wornLayerLabel = wornWearable?.let { stringResource(it.wearableType.labelRes()) }
+    val wornLayerSubtitle = wornLayerLabel?.let { stringResource(R.string.inventory_item_subtitle_worn_layer, it) }
     val resolvedWearableLabel = inv.resolveWearableType(item)?.let { stringResource(it.labelRes()) }
-    val subtitle = remember(item, inv, showLocation, relativeAge, wornWearable, isAttached, wornLayerLabel, resolvedWearableLabel) {
+    val assetTypeLabel = remember(inv, item, context) {
+        InventoryActionLogic.assetTypeLabel(inv, item, context)
+    }
+    val attachedSubtitle = if (isAttached) {
+        stringResource(R.string.inventory_item_subtitle_attached, assetTypeLabel)
+    } else {
+        null
+    }
+    val subtitle = remember(
+        item,
+        inv,
+        showLocation,
+        relativeAge,
+        wornWearable,
+        isAttached,
+        wornLayerSubtitle,
+        attachedSubtitle,
+        assetTypeLabel,
+        resolvedWearableLabel,
+    ) {
         if (wornWearable != null) {
             buildString {
-                append("Worn · ${wornLayerLabel.orEmpty()} layer")
+                append(wornLayerSubtitle.orEmpty())
                 if (showLocation) {
                     append(" · ")
                     append(inv.folderBreadcrumb(item.parentId))
@@ -200,8 +222,7 @@ internal fun ItemRow(
             }
         } else if (isAttached) {
             buildString {
-                append("Attached · ")
-                append(InventoryActionLogic.assetTypeLabel(inv, item))
+                append(attachedSubtitle.orEmpty())
                 if (!item.isLink) {
                     append(" · ")
                     append(item.permissionSummary())
@@ -217,7 +238,7 @@ internal fun ItemRow(
             }
         } else {
             buildString {
-                append(InventoryActionLogic.assetTypeLabel(inv, item))
+                append(assetTypeLabel)
                 resolvedWearableLabel?.let { wtLabel ->
                     append(" · ")
                     append(wtLabel)
