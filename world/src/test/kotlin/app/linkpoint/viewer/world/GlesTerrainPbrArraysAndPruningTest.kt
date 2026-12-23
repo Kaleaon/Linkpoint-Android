@@ -9,6 +9,7 @@ import app.linkpoint.core.model.TerrainInfo
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.GltfMaterial
+import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.terrain.Heightmap
 import app.linkpoint.viewer.world.gles.GlesEnvironmentPasses
@@ -22,12 +23,15 @@ import app.linkpoint.viewer.world.gles.GlesTextureCache
 import app.linkpoint.viewer.world.gles.GlesTextureGlOps
 import app.linkpoint.viewer.world.gles.resolveGlesSoftwareRendererCapabilities
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.nio.ByteBuffer
@@ -116,10 +120,14 @@ class GlesTerrainPbrArraysAndPruningTest {
         }
     }
 
-    private fun createCacheHarness(isEs3: Boolean): CacheHarness {
+    private fun createCacheHarness(
+        isEs3: Boolean,
+        http: Http = stubHttp,
+        capability: () -> String? = { null },
+    ): CacheHarness {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val pool = SharedRenderResourcePool()
-        val fetcher = TextureFetcher(stubHttp, scope, { null })
+        val fetcher = TextureFetcher(http, scope, capability)
         val nextGlId = AtomicInteger(100)
         val cache = GlesTextureCache(
             fetcher = fetcher,
@@ -858,6 +866,217 @@ class GlesTerrainPbrArraysAndPruningTest {
         } finally {
             es2Harness.close()
             swHarness.close()
+        }
+    }
+
+    @Test
+    fun fallbackEs2AndSoftwareGlesTerrainDetailFetchesPassConstrained256PxCap() {
+        val pendingHttp = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = CompletableDeferred<HttpResponse>().await()
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+        }
+        val es2Harness = createCacheHarness(
+            isEs3 = false,
+            http = pendingHttp,
+            capability = { "https://example.test/cap" },
+        )
+        val swHarness = createCacheHarness(
+            isEs3 = true,
+            http = pendingHttp,
+            capability = { "https://example.test/cap" },
+        )
+        try {
+            assertTrue(
+                "Test requires fetcher.maxDimension > 256 to verify explicit targetMaxDimension cap",
+                es2Harness.fetcher.maxDimension > RenderTierPolicy.CONSTRAINED_TERRAIN_PBR_ARRAY_DIMENSION,
+            )
+            val es2Env = GlesEnvironmentPasses(
+                textures = es2Harness.cache,
+                isEs3 = false,
+                deviceTier = DeviceTier.CONSTRAINED,
+                terrainArrayGlOps = FakeTerrainArrayGlOps(),
+            )
+            assertFalse(es2Env.useTerrainPbrArrays)
+            assertEquals(
+                RenderTierPolicy.CONSTRAINED_TERRAIN_PBR_ARRAY_DIMENSION,
+                es2Env.terrainPbrArrayDimension,
+            )
+            val es2Detail0 = UUID.randomUUID()
+            es2Env.updateTerrain(
+                h = Heightmap(),
+                info = terrainInfo(detailTextureIds = listOf(es2Detail0, UUID(0L, 0L), UUID(0L, 0L), UUID(0L, 0L))),
+                gridX = 1000,
+                gridY = 1000,
+                nowNanos = 1_000_000L,
+            )
+            assertEquals(
+                "ES 2.0 fallback terrain detail fetch must pass 256 px cap on CONSTRAINED",
+                RenderTierPolicy.CONSTRAINED_TERRAIN_PBR_ARRAY_DIMENSION,
+                es2Harness.fetcher.requestedTargetDimension(es2Detail0),
+            )
+
+            val swEnv = GlesEnvironmentPasses(
+                textures = swHarness.cache,
+                isEs3 = true,
+                deviceTier = DeviceTier.CONSTRAINED,
+                terrainArrayGlOps = FakeTerrainArrayGlOps(),
+                allowTerrainPbrArrays = false,
+            )
+            assertFalse(swEnv.useTerrainPbrArrays)
+            assertEquals(
+                RenderTierPolicy.CONSTRAINED_TERRAIN_PBR_ARRAY_DIMENSION,
+                swEnv.terrainPbrArrayDimension,
+            )
+            val swDetail0 = UUID.randomUUID()
+            swEnv.updateTerrain(
+                h = Heightmap(),
+                info = terrainInfo(detailTextureIds = listOf(swDetail0, UUID(0L, 0L), UUID(0L, 0L), UUID(0L, 0L))),
+                gridX = 1000,
+                gridY = 1000,
+                nowNanos = 1_000_000L,
+            )
+            assertEquals(
+                "Software GLES fallback terrain detail fetch must pass 256 px cap on CONSTRAINED",
+                RenderTierPolicy.CONSTRAINED_TERRAIN_PBR_ARRAY_DIMENSION,
+                swHarness.fetcher.requestedTargetDimension(swDetail0),
+            )
+        } finally {
+            es2Harness.close()
+            swHarness.close()
+        }
+    }
+
+    @Test
+    fun updateDeviceTierDowngradeFreesTerrainStagingBuffersEvictsOversizedEs2DetailAndResetsSlots() {
+        val pendingHttp = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = CompletableDeferred<HttpResponse>().await()
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+        }
+        val harness = createCacheHarness(
+            isEs3 = false,
+            http = pendingHttp,
+            capability = { "https://example.test/cap" },
+        )
+        try {
+            val env = GlesEnvironmentPasses(
+                textures = harness.cache,
+                isEs3 = false,
+                deviceTier = DeviceTier.STANDARD,
+                terrainArrayGlOps = FakeTerrainArrayGlOps(),
+            )
+            assertEquals(
+                RenderTierPolicy.STANDARD_TERRAIN_PBR_ARRAY_DIMENSION,
+                env.terrainPbrArrayDimension,
+            )
+
+            val oversizedId = UUID.randomUUID()
+            val withinCapId = UUID.randomUUID()
+            harness.pool.putTexture(oversizedId, solidRgba(512, 200, 120, 80))
+            harness.pool.putTexture(withinCapId, solidRgba(128, 80, 160, 120))
+            val region = terrainInfo(
+                detailTextureIds = listOf(oversizedId, withinCapId, UUID(0L, 0L), UUID(0L, 0L)),
+            )
+
+            env.updateTerrain(Heightmap(), region, 1000, 1000, 1_000_000L)
+            assertNotNull(harness.cache.peekResident(oversizedId))
+            assertNotNull(harness.cache.peekResident(withinCapId))
+            val activeBefore = HashSet<UUID>()
+            env.collectActiveTextures(activeBefore)
+            assertEquals(setOf(oversizedId, withinCapId), activeBefore)
+
+            // Remove oversized entry from shared pool so post-eviction updateTerrain re-fetches via fetcher.
+            val _ = harness.pool.removeTexture(oversizedId)
+
+            // Seed terrainCompUploadBuffer and terrainUploadPool before tier downgrade.
+            env.seedTerrainStagingBuffersForTest(compUploadBytes = 2048, uploadPoolSlabBytes = 8 * 1024)
+            assertTrue(
+                "Expected seeded terrain staging buffers to report > 0 pooled bytes",
+                env.terrainStagingPoolPooledBytes >= 10_240L,
+            )
+
+            // Downgrade tier to CONSTRAINED (512 -> 256).
+            env.updateDeviceTier(DeviceTier.CONSTRAINED)
+            assertEquals(
+                RenderTierPolicy.CONSTRAINED_TERRAIN_PBR_ARRAY_DIMENSION,
+                env.terrainPbrArrayDimension,
+            )
+            assertEquals(
+                "Tier downgrade must free terrainCompUploadBuffer and terrainUploadPool",
+                0L,
+                env.terrainStagingPoolPooledBytes,
+            )
+            assertNull(
+                "Oversized 512 px ES 2.0 detail texture must be evicted on downgrade to 256 px",
+                harness.cache.peekResident(oversizedId),
+            )
+            assertNotNull(
+                "Within-cap 128 px ES 2.0 detail texture must remain resident on downgrade to 256 px",
+                harness.cache.peekResident(withinCapId),
+            )
+            val activeAfterDowngrade = HashSet<UUID>()
+            env.collectActiveTextures(activeAfterDowngrade)
+            assertTrue(
+                "ES 2.0 detail slots must be reset on downgrade so next frame rebinds at new cap",
+                activeAfterDowngrade.isEmpty(),
+            )
+
+            // Next updateTerrain re-fetches oversized texture at 256 px and rebinds within-cap texture.
+            env.updateTerrain(Heightmap(), region, 1000, 1000, 2_000_000L)
+            assertEquals(
+                RenderTierPolicy.CONSTRAINED_TERRAIN_PBR_ARRAY_DIMENSION,
+                harness.fetcher.requestedTargetDimension(oversizedId),
+            )
+            val activeAfterRebind = HashSet<UUID>()
+            env.collectActiveTextures(activeAfterRebind)
+            assertEquals(setOf(withinCapId), activeAfterRebind)
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun updateDeviceTierOnEs3FreesTerrainStagingBuffersEvenWhenDimensionUnchanged() {
+        val harness = createCacheHarness(isEs3 = true)
+        try {
+            val env = GlesEnvironmentPasses(
+                textures = harness.cache,
+                isEs3 = true,
+                deviceTier = DeviceTier.HIGH_END,
+                terrainArrayGlOps = FakeTerrainArrayGlOps(),
+            )
+            env.seedTerrainStagingBuffersForTest(compUploadBytes = 2048, uploadPoolSlabBytes = 8 * 1024)
+            assertTrue(env.terrainStagingPoolPooledBytes >= 10_240L)
+
+            env.updateDeviceTier(DeviceTier.STANDARD)
+            assertEquals(0L, env.terrainStagingPoolPooledBytes)
+        } finally {
+            harness.close()
         }
     }
 }
