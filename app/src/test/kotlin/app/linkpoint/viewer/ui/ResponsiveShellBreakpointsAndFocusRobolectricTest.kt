@@ -728,10 +728,13 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
                     startBounds.height >= 47.5.dp,
                 )
             } else {
-                // Wide rails stay within [68dp, 148dp] (or [148dp, 220dp] for Metro's TOP_PIVOT and Press's BOTTOM_EDITORIAL text-only rails).
+                // Wide rails stay within [68dp, 148dp] (or [148dp, 220dp] for Metro's TOP_PIVOT, Press's BOTTOM_EDITORIAL, and Terminal's BOTTOM_TERMINAL text-only rails).
                 val railTag = requireNotNull(railTags[chrome]) { "Missing rail tag for $chrome" }
                 val railBounds = composeRule.onNodeWithTag(railTag).getUnclippedBoundsInRoot()
-                val isTextOnlyRail = chrome == NavChrome.TOP_PIVOT || chrome == NavChrome.BOTTOM_EDITORIAL
+                val isTextOnlyRail =
+                    chrome == NavChrome.TOP_PIVOT ||
+                        chrome == NavChrome.BOTTOM_EDITORIAL ||
+                        chrome == NavChrome.BOTTOM_TERMINAL
                 val minRailWidth = if (isTextOnlyRail) {
                     SHELL_TEXT_RAIL_MIN_WIDTH
                 } else {
@@ -2002,7 +2005,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         composeRule.waitForIdle()
         assertEquals("Scrolling to and clicking last rail tab should select $lastDest", lastDest, selected)
 
-        // 2. Portrait phone (360x800dp): full bottom telemetry bar with POS, LINK, L$, CRT; no side rail
+        // 2. Portrait phone (360x800dp) on WORLD: compact world chrome <= 96.dp, telemetry collapsed behind 48dp toggle
         composeRule.runOnUiThread {
             viewportWidth = 360.dp
             viewportHeight = 800.dp
@@ -2013,18 +2016,76 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
 
         composeRule.onNodeWithTag("shell_pipboy_rail").assertDoesNotExist()
         composeRule.onNodeWithTag("shell_pipboy_rail_telemetry").assertDoesNotExist()
-        val _ = composeRule.onNodeWithTag("shell_pipboy_telemetry_bar").assertExists()
-        val inBottomTelemetry = hasAnyAncestor(hasTestTag("shell_pipboy_telemetry_bar"))
-        val _ = composeRule.onNode(inBottomTelemetry and hasText("POS")).assertExists()
-        val _ = composeRule.onNode(inBottomTelemetry and hasText("LINK")).assertExists()
-        val _ = composeRule.onNode(inBottomTelemetry and hasText("L$")).assertExists()
-        val _ = composeRule.onNode(inBottomTelemetry and hasText("1,250")).assertExists()
-        val _ = composeRule.onNode(inBottomTelemetry and hasText("CRT")).assertExists()
+        composeRule.onNodeWithTag("shell_pipboy_telemetry_bar").assertDoesNotExist()
+        val toggleNode = composeRule.onNodeWithTag("shell_pipboy_telemetry_toggle")
+        val _ = toggleNode.assertIsDisplayed()
+        val toggleBounds = toggleNode.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Pip-Boy world telemetry toggle width (${toggleBounds.width}) must be >= 48.dp",
+            toggleBounds.width >= 47.5.dp,
+        )
+        assertTrue(
+            "Pip-Boy world telemetry toggle height (${toggleBounds.height}) must be >= 48.dp",
+            toggleBounds.height >= 47.5.dp,
+        )
+        val portraitRootBounds = composeRule.onNodeWithTag("shell_pipboy_root").getUnclippedBoundsInRoot()
+        val portraitBodyBounds = composeRule.onNodeWithTag("pipboy_body_marker").getUnclippedBoundsInRoot()
+        val portraitWorldTopChrome = (portraitBodyBounds.top - portraitRootBounds.top) - topOsInset
+        val portraitWorldBottomChrome = (portraitRootBounds.bottom - portraitBodyBounds.bottom) - bottomOsInset
+        val portraitWorldTotalChrome = portraitWorldTopChrome + portraitWorldBottomChrome
+        assertTrue(
+            "Portrait phone Pip-Boy WORLD docked vertical chrome ($portraitWorldTotalChrome = $portraitWorldTopChrome top + $portraitWorldBottomChrome bottom) must be <= 96.0.dp",
+            portraitWorldTotalChrome <= 96.0.dp,
+        )
 
-        // 3. Landscape tablet (1024x768dp): wide rail shown without docked telemetry; full bottom telemetry bar preserved
+        // Tapping the toggle expands the translucent floating telemetry strip with POS, LINK, L$, CRT without growing docked chrome.
+        val _ = toggleNode.performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("shell_pipboy_telemetry_bar").assertIsDisplayed()
+        val inTelemetryBar = hasAnyAncestor(hasTestTag("shell_pipboy_telemetry_bar"))
+        val _ = composeRule.onNode(inTelemetryBar and hasText("POS")).assertExists()
+        val _ = composeRule.onNode(inTelemetryBar and hasText("LINK")).assertExists()
+        val _ = composeRule.onNode(inTelemetryBar and hasText("L$")).assertExists()
+        val _ = composeRule.onNode(inTelemetryBar and hasText("1,250")).assertExists()
+        val _ = composeRule.onNode(inTelemetryBar and hasText("CRT")).assertExists()
+        // Tapping again collapses the floating telemetry strip.
+        val _ = toggleNode.performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("shell_pipboy_telemetry_bar").assertDoesNotExist()
+
+        // Leaving WORLD on portrait phone restores the standard docked telemetry strip.
+        composeRule.runOnUiThread {
+            selected = NavDestination.CHAT
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("shell_pipboy_telemetry_toggle").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("shell_pipboy_telemetry_bar").assertExists()
+
+        // 3. Landscape tablet (1024x600dp) on WORLD: bottom telemetry bar hidden, telemetry docked in left rail
+        composeRule.runOnUiThread {
+            viewportWidth = 1024.dp
+            viewportHeight = 600.dp
+            selected = NavDestination.WORLD
+            subtitle = ""
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("shell_pipboy_rail").assertExists()
+        val _ = composeRule.onNodeWithTag("shell_pipboy_rail_telemetry").assertExists()
+        composeRule.onNodeWithTag("shell_pipboy_telemetry_bar").assertDoesNotExist()
+        val tabletWorldRootBounds = composeRule.onNodeWithTag("shell_pipboy_root").getUnclippedBoundsInRoot()
+        val tabletWorldBodyBounds = composeRule.onNodeWithTag("pipboy_body_marker").getUnclippedBoundsInRoot()
+        val tabletWorldBottomChrome = (tabletWorldRootBounds.bottom - tabletWorldBodyBounds.bottom) - bottomOsInset
+        assertTrue(
+            "Tablet WORLD bottom chrome ($tabletWorldBottomChrome) must be 0.dp when telemetry docks in rail",
+            tabletWorldBottomChrome <= 0.5.dp,
+        )
+
+        // 4. Landscape tablet (1024x768dp) on non-WORLD (INVENTORY): wide rail without docked telemetry; full bottom telemetry bar preserved
         composeRule.runOnUiThread {
             viewportWidth = 1024.dp
             viewportHeight = 768.dp
+            selected = NavDestination.INVENTORY
             subtitle = ""
         }
         composeRule.waitForIdle()
@@ -2044,11 +2105,80 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
             "Tablet bottom telemetry bar ($tabletBottomChrome) must remain >= 52.dp",
             tabletBottomChrome >= 51.5.dp,
         )
-        val _ = composeRule.onNode(inBottomTelemetry and hasText("POS")).assertExists()
-        val _ = composeRule.onNode(inBottomTelemetry and hasText("LINK")).assertExists()
-        val _ = composeRule.onNode(inBottomTelemetry and hasText("L$")).assertExists()
-        val _ = composeRule.onNode(inBottomTelemetry and hasText("1,250")).assertExists()
-        val _ = composeRule.onNode(inBottomTelemetry and hasText("CRT")).assertExists()
+        val _ = composeRule.onNode(inTelemetryBar and hasText("POS")).assertExists()
+        val _ = composeRule.onNode(inTelemetryBar and hasText("LINK")).assertExists()
+        val _ = composeRule.onNode(inTelemetryBar and hasText("L$")).assertExists()
+        val _ = composeRule.onNode(inTelemetryBar and hasText("1,250")).assertExists()
+        val _ = composeRule.onNode(inTelemetryBar and hasText("CRT")).assertExists()
+    }
+
+    @Test
+    fun pipBoyConsoleShell_worldModeAvoidsDockedTwoRowTelemetryAt150FontScaleAndDocksRailOn1280x800Tablet() {
+        kotlinx.coroutines.runBlocking {
+            testHost().errorRecoveryManager.setOnlineStatus(true)
+        }
+        var viewportWidth by mutableStateOf(360.dp)
+        var viewportHeight by mutableStateOf(800.dp)
+        var activeFontScale by mutableStateOf(1.5f)
+        var observedOverlayTopInset = 0.dp
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            val layout = LayoutPacks.byKey("pipboy")
+            val isWide = viewportWidth >= LpLayoutModel.NARROW_BREAKPOINT_DP.dp
+            val isCompactHeight = viewportHeight < SHELL_COMPACT_HEIGHT_BREAKPOINT
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = activeFontScale),
+                LocalCrtEffectsEnabled provides true,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = layout) {
+                    Box(Modifier.size(width = viewportWidth, height = viewportHeight)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.PIP_BOY,
+                            state = makeState(
+                                isWide = isWide,
+                                isCompactHeight = isCompactHeight,
+                                selected = NavDestination.WORLD,
+                                onSelect = {},
+                                subtitle = "Ahern (128, 128)",
+                            ),
+                        ) {
+                            observedOverlayTopInset = LocalShellOverlayInsets.current.calculateTopPadding()
+                            Box(Modifier.fillMaxSize().testTag("pipboy_world_body_marker")) {
+                                Text("World viewport")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 1. Portrait 360x800dp at 1.5x font scale: telemetry collapsed by default, avoiding the 78dp two-row docked expansion.
+        composeRule.onNodeWithTag("shell_pipboy_telemetry_bar").assertDoesNotExist()
+        val collapsedBodyTop = composeRule.onNodeWithTag("pipboy_world_body_marker").getUnclippedBoundsInRoot().top
+        assertEquals("Collapsed WORLD mode must report 0.dp top overlay inset", 0.dp, observedOverlayTopInset)
+
+        // Expanding telemetry shows floating 2x2 strip and reports its height via LocalShellOverlayInsets without pushing docked body down.
+        val _ = composeRule.onNodeWithTag("shell_pipboy_telemetry_toggle").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("shell_pipboy_telemetry_bar").assertIsDisplayed()
+        val expandedBodyTop = composeRule.onNodeWithTag("pipboy_world_body_marker").getUnclippedBoundsInRoot().top
+        assertEquals("Expanding floating telemetry must not increase docked top chrome", collapsedBodyTop, expandedBodyTop)
+        assertTrue(
+            "Expanded floating telemetry must report positive LocalShellOverlayInsets top clearance, got $observedOverlayTopInset",
+            observedOverlayTopInset > 24.dp,
+        )
+
+        // 2. Wide 1280x800dp landscape tablet on WORLD: hides bottom telemetry bar and docks live telemetry into left rail.
+        composeRule.runOnUiThread {
+            activeFontScale = 1.0f
+            viewportWidth = 1280.dp
+            viewportHeight = 800.dp
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("shell_pipboy_telemetry_bar").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("shell_pipboy_rail").assertExists()
+        val _ = composeRule.onNodeWithTag("shell_pipboy_rail_telemetry").assertExists()
     }
 
     @Test
@@ -3619,6 +3749,156 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
             assertTrue(
                 "Polished rail (${widthDp}x$heightDp compact) $tabTag label should be offset right of icon in horizontal Row (tabCenterX=$tabCenterX, textCenterX=$textCenterX)",
                 textCenterX > tabCenterX + 4.dp,
+            )
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun terminalWideRail_usesTextOnlyWidthAndBudgetsMergedHeaderOnStandardAndCompactLandscapeViewports() {
+        var viewportWidth by mutableStateOf(840.dp)
+        var viewportHeight by mutableStateOf(800.dp)
+        var isCompactHeight by mutableStateOf(false)
+        var selected by mutableStateOf(NavDestination.WORLD)
+
+        composeRule.setContent {
+            val layout = LayoutPacks.ALL.first { it.navChrome == NavChrome.BOTTOM_TERMINAL }
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = layout) {
+                Box(Modifier.size(width = viewportWidth, height = viewportHeight)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.BOTTOM_TERMINAL,
+                        state = makeState(
+                            isWide = true,
+                            isCompactHeight = isCompactHeight,
+                            viewportWidthDp = viewportWidth,
+                            selected = selected,
+                            onSelect = { selected = it },
+                        ),
+                    ) {
+                        Text("Terminal wide body")
+                    }
+                }
+            }
+        }
+
+        fun resolveTextLayout(matcher: SemanticsMatcher, label: String): TextLayoutResult {
+            val node = composeRule.onNode(matcher, useUnmergedTree = true)
+            val _ = node.assertExists()
+            val action = node.fetchSemanticsNode().config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action
+            val results = mutableListOf<TextLayoutResult>()
+            assertTrue("Expected GetTextLayoutResult action on $label", action?.invoke(results) == true)
+            assertTrue("Expected non-empty TextLayoutResult for $label", results.isNotEmpty())
+            return results.first()
+        }
+
+        // Standard wide viewport (840x800dp): 150dp text-only rail with non-clipped uppercase monospace labels.
+        composeRule.waitForIdle()
+        val standardRailBounds = composeRule.onNodeWithTag("shell_terminal_rail").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Terminal wide rail width ${standardRailBounds.width} must resolve to ~150.dp",
+            standardRailBounds.width >= 149.dp && standardRailBounds.width <= 151.dp,
+        )
+        composeRule.onNodeWithTag("shell_compact_rail_header").assertDoesNotExist()
+
+        val expectedLabels = listOf(
+            NavDestination.WORLD to "3D WORLD",
+            NavDestination.FRIENDS to "FRIENDS",
+            NavDestination.OUTFITS to "OUTFITS",
+            NavDestination.OBJECTS to "OBJECTS",
+        )
+        for ((dest, expectedLabel) in expectedLabels) {
+            val tabTag = "nav_tab_${dest.testTagKey}"
+            val tabBounds = composeRule.onNodeWithTag(tabTag).getUnclippedBoundsInRoot()
+            assertTrue(
+                "Terminal tab $tabTag height ${tabBounds.height} must be >= 48.dp",
+                tabBounds.height >= 47.5.dp,
+            )
+            assertTrue(
+                "Terminal tab $tabTag must stay within rail bounds (${tabBounds.left}..${tabBounds.right} vs ${standardRailBounds.left}..${standardRailBounds.right})",
+                tabBounds.left >= standardRailBounds.left - 0.5.dp && tabBounds.right <= standardRailBounds.right + 0.5.dp,
+            )
+            val labelMatcher = hasAnyAncestor(hasTestTag("shell_terminal_rail")) and
+                hasAnyAncestor(hasTestTag(tabTag)) and
+                hasText(expectedLabel, substring = false, ignoreCase = false)
+            val textLayout = resolveTextLayout(
+                matcher = labelMatcher,
+                label = "shell_terminal_rail/$tabTag (840x800)",
+            )
+            assertFalse(
+                "Terminal tab $tabTag label '$expectedLabel' must not be ellipsized at 150dp " +
+                    "(lines=${textLayout.lineCount}, size=${textLayout.size}, maxWidth=${textLayout.layoutInput.constraints.maxWidth})",
+                textLayout.isLineEllipsized(textLayout.lineCount - 1),
+            )
+            assertFalse(
+                "Terminal tab $tabTag label '$expectedLabel' must not overflow vertically at 150dp",
+                textLayout.didOverflowHeight,
+            )
+            assertTrue(
+                "Terminal tab $tabTag label '$expectedLabel' width (${textLayout.size.width}) must fit within maxWidth (${textLayout.layoutInput.constraints.maxWidth})",
+                textLayout.size.width <= textLayout.layoutInput.constraints.maxWidth,
+            )
+            assertEquals(
+                "Terminal tab $tabTag label '$expectedLabel' should fit on a single line at 150dp",
+                1,
+                textLayout.lineCount,
+            )
+        }
+
+        // Compact landscape viewport (840x412dp): merged header + divider + NAV budgeted with >= 48dp touch targets.
+        composeRule.runOnUiThread {
+            viewportWidth = 840.dp
+            viewportHeight = 412.dp
+            isCompactHeight = true
+        }
+        composeRule.waitForIdle()
+
+        val compactRailBounds = composeRule.onNodeWithTag("shell_terminal_rail").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Compact landscape Terminal rail width ${compactRailBounds.width} must resolve to ~150.dp",
+            compactRailBounds.width >= 149.dp && compactRailBounds.width <= 151.dp,
+        )
+        val headerTriggerBounds = composeRule.onNodeWithTag("shell_rail_header_actions_button").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Compact landscape merged header trigger height ${headerTriggerBounds.height} must be >= 48.dp",
+            headerTriggerBounds.height >= 47.5.dp,
+        )
+        assertTrue(
+            "Compact landscape merged header trigger width ${headerTriggerBounds.width} must be >= 48.dp",
+            headerTriggerBounds.width >= 47.5.dp,
+        )
+
+        for ((dest, expectedLabel) in listOf(NavDestination.WORLD to "3D WORLD", NavDestination.FRIENDS to "FRIENDS")) {
+            val tabTag = "nav_tab_${dest.testTagKey}"
+            val _ = composeRule.onNodeWithTag(tabTag).performScrollTo()
+            composeRule.waitForIdle()
+            val tabBounds = composeRule.onNodeWithTag(tabTag).getUnclippedBoundsInRoot()
+            assertTrue(
+                "Compact landscape Terminal tab $tabTag height ${tabBounds.height} must be >= 48.dp",
+                tabBounds.height >= 47.5.dp,
+            )
+            assertTrue(
+                "Compact landscape Terminal tab $tabTag must stay within rail horizontal bounds",
+                tabBounds.left >= compactRailBounds.left - 0.5.dp && tabBounds.right <= compactRailBounds.right + 0.5.dp,
+            )
+            val labelMatcher = hasAnyAncestor(hasTestTag("shell_terminal_rail")) and
+                hasAnyAncestor(hasTestTag(tabTag)) and
+                hasText(expectedLabel, substring = false, ignoreCase = false)
+            val textLayout = resolveTextLayout(
+                matcher = labelMatcher,
+                label = "shell_terminal_rail/$tabTag (840x412 compact)",
+            )
+            assertFalse(
+                "Compact landscape Terminal tab $tabTag label '$expectedLabel' must not be ellipsized",
+                textLayout.isLineEllipsized(textLayout.lineCount - 1),
+            )
+            assertFalse(
+                "Compact landscape Terminal tab $tabTag label '$expectedLabel' must not overflow vertically",
+                textLayout.didOverflowHeight,
+            )
+            assertEquals(
+                "Compact landscape Terminal tab $tabTag label '$expectedLabel' should fit on a single line",
+                1,
+                textLayout.lineCount,
             )
         }
     }
