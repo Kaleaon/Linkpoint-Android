@@ -18,10 +18,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
@@ -69,7 +67,10 @@ import app.linkpoint.viewer.ui.components.DesktopStatusActionButton
 import app.linkpoint.viewer.ui.components.DesktopTaskbarToggleButton
 import app.linkpoint.viewer.ui.components.DesktopTaskbarWindowPill
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 
@@ -132,8 +133,10 @@ internal fun DesktopMenuBar(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val density = look.densityTokens
     val isBevel = state.look.surfaceTreatment == SurfaceTreatment.BEVEL
-    Surface(
+    ThemedSurface(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = DESKTOP_MENU_BAR_HEIGHT)
@@ -145,9 +148,14 @@ internal fun DesktopMenuBar(
                 },
             )
             .testTag("desktop_menu_bar"),
-        color = cs.surfaceContainer,
+        shape = RectangleShape,
+        containerColor = cs.surfaceContainer,
         contentColor = cs.onSurface,
         border = resolveDesktopBarBorder(state.look, cs.outlineVariant),
+        useDefaultBorder = false,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+        applySurfaceTreatment = false,
     ) {
         Row(
             modifier = Modifier
@@ -155,7 +163,7 @@ internal fun DesktopMenuBar(
                 .heightIn(min = DESKTOP_MENU_BAR_HEIGHT)
                 .padding(horizontal = 6.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             DesktopMenuButtonsRow(
                 desktopChrome = state.desktopChrome,
@@ -178,6 +186,7 @@ internal fun DesktopMenuButtonsRow(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val density = look.densityTokens
     val layout = LocalLinkpointLayout.current
     val isBevel = look.surfaceTreatment == SurfaceTreatment.BEVEL
     val isSharpBevel = isBevel && look.cornerProfile == CornerProfile.SHARP
@@ -225,7 +234,7 @@ internal fun DesktopMenuButtonsRow(
             }
             .testTag("desktop_menu_buttons_row"),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(2.dp), // guardrail-allow-literal-spacing: tight micro-gap between compact inline elements
+        horizontalArrangement = Arrangement.spacedBy((density.listSpacing / 4).coerceAtLeast(2.dp)),
     ) {
         menus.forEachIndexed { index, menuId ->
             val isOpen = navState.openMenu == menuId
@@ -316,9 +325,10 @@ internal fun DesktopMenuButtonsRow(
                     }
                     items.forEachIndexed { itemIdx, item ->
                         if (item.isSeparator) {
-                            HorizontalDivider(
+                            ThemedHorizontalDivider(
                                 modifier = Modifier.padding(vertical = 2.dp),
                                 color = cs.outlineVariant,
+                                style = ThemedDividerStyle.SUBTLE,
                             )
                         } else {
                             val isActive = navState.activeItemIndex == itemIdx
@@ -381,7 +391,8 @@ internal fun DesktopMenuTelemetryStrip(
     state: ShellChromeState,
 ) {
     val cs = MaterialTheme.colorScheme
-    val monoFont = LocalLinkpointLook.current.monoFontFamily
+    val look = LocalLinkpointLook.current
+    val density = look.densityTokens
     val telemetry = state.telemetry
     val isConnected = telemetry?.connectionState == ConnectionState.CONNECTED
     val regionName = telemetry?.regionName?.trim()?.takeIf { it.isNotEmpty() && isConnected } ?: "—"
@@ -397,7 +408,7 @@ internal fun DesktopMenuTelemetryStrip(
         modifier = Modifier
             .testTag("desktop_menu_status_strip"),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
     ) {
         DesktopStatusActionButton(
             onClick = state.onOpenBalance,
@@ -406,7 +417,7 @@ internal fun DesktopMenuTelemetryStrip(
         ) {
             Text(
                 text = balanceLabel,
-                style = MaterialTheme.typography.labelSmall.copy(fontFamily = monoFont),
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = look.monoFontFamily),
                 fontWeight = FontWeight.SemiBold,
                 color = cs.primary,
                 maxLines = 1,
@@ -426,7 +437,7 @@ internal fun DesktopMenuTelemetryStrip(
         )
         Text(
             text = fpsText,
-            style = MaterialTheme.typography.labelSmall.copy(fontFamily = monoFont),
+            style = MaterialTheme.typography.labelSmall.copy(fontFamily = look.monoFontFamily),
             color = cs.onSurfaceVariant,
             maxLines = 1,
             softWrap = false,
@@ -435,7 +446,7 @@ internal fun DesktopMenuTelemetryStrip(
         )
         Text(
             text = clockLabel,
-            style = MaterialTheme.typography.labelSmall.copy(fontFamily = monoFont),
+            style = MaterialTheme.typography.labelSmall.copy(fontFamily = look.monoFontFamily),
             color = cs.onSurfaceVariant,
             maxLines = 1,
             softWrap = false,
@@ -474,11 +485,6 @@ internal fun DesktopTaskbar(
     leadingContent: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
-    val look = LocalLinkpointLook.current
-    val monoFont = look.monoFontFamily
-    val isBevel = look.surfaceTreatment == SurfaceTreatment.BEVEL
-    val isSharpBevel = isBevel && look.cornerProfile == CornerProfile.SHARP
-    val bevelCornerRadius = if (isSharpBevel) 0.dp else state.layout.cornerSmall
     val desktop = state.desktopChrome
     var chatDraft by rememberSaveable { mutableStateOf("") }
 
@@ -496,16 +502,28 @@ internal fun DesktopTaskbar(
         }
     }
 
-    Surface(
+    val look = LocalLinkpointLook.current
+    val density = look.densityTokens
+    val compactGap = (density.listSpacing / 2).coerceAtLeast(2.dp)
+    val isBevel = look.surfaceTreatment == SurfaceTreatment.BEVEL
+    val isSharpBevel = isBevel && look.cornerProfile == CornerProfile.SHARP
+    val bevelCornerRadius = if (isSharpBevel) 0.dp else state.layout.cornerSmall
+
+    ThemedSurface(
         modifier = modifier
             .fillMaxWidth()
             .imePadding()
             .heightIn(min = if (isBevel) 48.dp else DESKTOP_CHROME_TASKBAR_HEIGHT)
             .then(if (isBevel) Modifier.bevel3DFrame(raised = true, thickness = 2.dp) else Modifier)
             .testTag("desktop_taskbar"),
-        color = if (isBevel) cs.surface else cs.surfaceContainer,
+        shape = RectangleShape,
+        containerColor = if (isBevel) cs.surface else cs.surfaceContainer,
         contentColor = cs.onSurface,
         border = resolveDesktopBarBorder(state.look, cs.outlineVariant),
+        useDefaultBorder = false,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+        applySurfaceTreatment = false,
     ) {
         val controlShape = if (isSharpBevel) RectangleShape else LocalLinkpointShapes.current.extraSmall
         Row(
@@ -514,7 +532,7 @@ internal fun DesktopTaskbar(
                 .heightIn(min = DESKTOP_CHROME_TASKBAR_HEIGHT)
                 .padding(horizontal = 8.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             // Optional leading slot or Win95 Start button when SurfaceTreatment.BEVEL is active
             if (leadingContent != null) {
@@ -602,7 +620,7 @@ internal fun DesktopTaskbar(
                     .horizontalScroll(rememberScrollState())
                     .testTag("desktop_taskbar_floater_pills"),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                horizontalArrangement = Arrangement.spacedBy(compactGap),
             ) {
                 openFloaters.forEach { floater ->
                     val stateKey = when {
@@ -679,7 +697,7 @@ internal fun DesktopTaskbar(
                     .horizontalScroll(rememberScrollState())
                     .testTag("desktop_taskbar_dock_buttons"),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                horizontalArrangement = Arrangement.spacedBy(compactGap),
             ) {
                 desktop.dockButtons.forEach { btn ->
                     val dockSound: ((Boolean) -> UiInteractionSound?)? = when (btn.id) {
@@ -715,7 +733,7 @@ internal fun DesktopTaskbar(
                         Text(
                             text = stringResource(btn.id.labelRes),
                             style = MaterialTheme.typography.labelSmall.copy(
-                                fontFamily = monoFont,
+                                fontFamily = look.monoFontFamily,
                                 fontSize = metadataFontSize(10.sp),
                                 lineHeight = metadataLineHeight(10.sp, 14.sp),
                             ),
