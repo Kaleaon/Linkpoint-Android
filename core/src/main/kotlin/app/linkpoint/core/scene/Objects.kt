@@ -247,6 +247,7 @@ data class SimObject(
         angularVelocity.dot(angularVelocity) > KINEMATICS_EPS_SQ
 
     companion object {
+        const val FLAGS_CREATE_SELECTED: Long = 0x00000002L
         const val FLAGS_TEMPORARY_ON_REZ: Long = 0x20000000L
         const val DEFAULT_MAX_FACES: Int = 8
         const val DEFAULT_TEXT_COLOR: Int = 0xFFFFFFFF.toInt()

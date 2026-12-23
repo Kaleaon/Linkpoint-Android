@@ -8,8 +8,6 @@ import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.NearMe
 import androidx.compose.material.icons.filled.Place
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -30,6 +28,7 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -381,7 +380,7 @@ internal fun InventoryLandmarkInspectorSheet(
                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
                         ) {
                             Icon(
-                                imageVector = if (isPinned) Icons.Filled.Star else Icons.Outlined.StarBorder,
+                                imageVector = LinkpointIcons.Action.Favorite,
                                 contentDescription = null,
                                 tint = if (isPinned) cs.primary else cs.onSurfaceVariant,
                                 modifier = Modifier.size(20.dp),

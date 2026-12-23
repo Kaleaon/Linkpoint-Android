@@ -595,7 +595,11 @@
     <string name="settings_cache_operation_remove_running">Removendo %1$s…</string>
     <string name="settings_cache_refresh_stats_cd">Atualizar estatísticas de cache</string>
     <string name="settings_cache_settings_apply">Aplicar.</string>
-    <string name="settings_cache_settings_auto_purged_older_asset_s">Auto-purgado %1$s mais antigo (%2$s) esta sessão.</string>
+    <plurals name="settings_cache_settings_auto_purged_older_asset_s">
+        <item quantity="one">%1$d ativo mais antigo (%2$s) limpo automaticamente nesta sessão.</item>
+        <item quantity="many">%1$d ativos mais antigos (%2$s) limpos automaticamente nesta sessão.</item>
+        <item quantity="other">%1$d ativos mais antigos (%2$s) limpos automaticamente nesta sessão.</item>
+    </plurals>
     <string name="settings_cache_settings_automatic_disk_space_purging">Purga automática de disco-espaço</string>
     <string name="settings_cache_settings_automatically_evicts_older_cached_files" formatted="false">Despeja automaticamente arquivos antigos quando o armazenamento grátis cai abaixo do limite ou o cache atinge 90%, mantendo recente avatar glTF &amp; texturas mais longas.</string>
     <string name="settings_cache_settings_cancel">Cancelar</string>
@@ -1068,8 +1072,16 @@
     <string name="settings_estate_admin_terrain_xfer_download_init_timeout">Tempo esgotado aguardando o simulador iniciar o download do terreno RAW.</string>
     <string name="settings_estate_admin_terrain_xfer_download_packet_timeout">Tempo esgotado ao receber pacotes de transferência de terreno RAW do simulador.</string>
     <string name="settings_estate_admin_terrain_xfer_download_size_exceeded">O download do terreno RAW excedeu o tamanho máximo permitido.</string>
-    <string name="settings_estate_admin_terrain_xfer_download_size_exceeded_bytes">O download do terreno RAW excedeu o tamanho máximo permitido (%1$d bytes).</string>
-    <string name="settings_estate_admin_terrain_xfer_invalid_file_size">O arquivo de terreno RAW deve ter exatamente %1$d bytes (recebidos %2$d bytes).</string>
+    <plurals name="settings_estate_admin_terrain_xfer_download_size_exceeded_bytes">
+        <item quantity="one">O download do terreno RAW excedeu o tamanho máximo permitido (%1$d byte).</item>
+        <item quantity="many">O download do terreno RAW excedeu o tamanho máximo permitido (%1$d bytes).</item>
+        <item quantity="other">O download do terreno RAW excedeu o tamanho máximo permitido (%1$d bytes).</item>
+    </plurals>
+    <plurals name="settings_estate_admin_terrain_xfer_invalid_file_size">
+        <item quantity="one">O arquivo de terreno RAW deve ter exatamente %1$d bytes (recebido %2$d byte).</item>
+        <item quantity="many">O arquivo de terreno RAW deve ter exatamente %1$d bytes (recebidos %2$d bytes).</item>
+        <item quantity="other">O arquivo de terreno RAW deve ter exatamente %1$d bytes (recebidos %2$d bytes).</item>
+    </plurals>
     <string name="settings_estate_admin_terrain_xfer_session_disconnected">Sessão desconectada durante a transferência do terreno RAW.</string>
     <string name="settings_estate_admin_terrain_xfer_simulator_aborted_download">O simulador cancelou o download do terreno RAW (código %1$d).</string>
     <string name="settings_estate_admin_terrain_xfer_simulator_aborted_upload">O simulador cancelou o envio do terreno RAW (código %1$d).</string>
@@ -1693,6 +1705,16 @@
     <string name="settings_notify_incoming_voice_calls_summary_on">Ativo — toca toque em loop no aplicativo e via CallStyle em segundo plano, salvo se Não Perturbe estiver ativo</string>
     <string name="settings_notify_incoming_voice_calls_title">Alertas de chamadas de voz recebidas</string>
     <string name="settings_outfit_bom_adds_alongside">Adiciona junto aos anexos existentes no ponto escolhido.</string>
+    <plurals name="settings_outfit_bom_dialogs_bom_layers_count">
+        <item quantity="one">%1$d camada BoM</item>
+        <item quantity="many">%1$d camadas BoM</item>
+        <item quantity="other">%1$d camadas BoM</item>
+    </plurals>
+    <plurals name="settings_outfit_bom_dialogs_classic_slots_bom_active">
+        <item quantity="one">%1$d espaço clássico com BoM ativo</item>
+        <item quantity="many">%1$d espaços clássicos com BoM ativo</item>
+        <item quantity="other">%1$d espaços clássicos com BoM ativo</item>
+    </plurals>
     <string name="settings_outfit_bom_dialogs_links_all_currently_worn_body">Liga todas as partes do corpo, roupas, camadas de plástico e acessórios em uma nova pasta em Minhas Roupas.</string>
     <string name="settings_outfit_bom_dialogs_outfit_name">Nome da roupa</string>
     <string name="settings_outfit_bom_dialogs_rebake">Reprocessar</string>
@@ -1707,7 +1729,12 @@
     <string name="settings_outfit_bom_dialogs_shape_name">Nome da Forma</string>
     <string name="settings_outfit_bom_dialogs_take_off">Decolar</string>
     <string name="settings_outfit_bom_dialogs_wearables_bakes_on_mesh">Utensílios e Bakes em Mesh</string>
-    <string name="settings_outfit_bom_dialogs_wearables_bom_layers_classic_slot">Vestiveis %1$s (camadas %2$s BoM) · slot(s) clássico(s) %3$s BoM-active</string>
+    <string name="settings_outfit_bom_dialogs_wearables_bom_layers_classic_slot">%1$s (%2$s) · %3$s</string>
+    <plurals name="settings_outfit_bom_dialogs_wearables_count">
+        <item quantity="one">%1$d item vestível</item>
+        <item quantity="many">%1$d itens vestíveis</item>
+        <item quantity="other">%1$d itens vestíveis</item>
+    </plurals>
     <string name="settings_outfit_bom_replaces_existing">Substitui os anexos existentes no ponto escolhido.</string>
     <string name="settings_outfits_appearance_apply_uuid">Aplique UUID.</string>
     <string name="settings_outfits_appearance_attachment">Anexo</string>
@@ -1804,7 +1831,11 @@
     <string name="settings_outfits_appearance_xml_export_failed">Não foi possível exportar o XML de forma: %1$s</string>
     <string name="settings_outfits_appearance_xml_export_success">XML de forma compatível com Firestorm exportado</string>
     <string name="settings_outfits_appearance_xml_import">Importar XML</string>
-    <string name="settings_outfits_appearance_xml_import_applied">%1$d controles deslizantes de forma importados aplicados ao rascunho</string>
+    <plurals name="settings_outfits_appearance_xml_import_applied">
+        <item quantity="one">%1$d controle deslizante de forma importado aplicado ao rascunho</item>
+        <item quantity="many">%1$d controles deslizantes de forma importados aplicados ao rascunho</item>
+        <item quantity="other">%1$d controles deslizantes de forma importados aplicados ao rascunho</item>
+    </plurals>
     <string name="settings_outfits_appearance_xml_import_apply_button">Aplicar ao rascunho (%1$d)</string>
     <string name="settings_outfits_appearance_xml_import_cancel">Cancelar</string>
     <string name="settings_outfits_appearance_xml_import_category_header">%1$s (%2$d alterados)</string>
