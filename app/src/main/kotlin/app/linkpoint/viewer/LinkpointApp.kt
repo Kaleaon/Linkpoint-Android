@@ -2,7 +2,6 @@ package app.linkpoint.viewer
 
 import android.annotation.SuppressLint
 import android.app.Application
-import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.res.Configuration
 import android.os.Build
@@ -47,23 +46,6 @@ typealias MemoryTrimTier = app.linkpoint.core.MemoryTrimTier
  * On [DeviceTier.CONSTRAINED] devices, `TRIM_MEMORY_UI_HIDDEN` escalates to [MemoryTrimTier.AGGRESSIVE]
  * while preserving [MemoryTrimTier.NORMAL] on [DeviceTier.STANDARD] and [DeviceTier.HIGH_END] tiers.
  */
-internal fun mapTrimMemoryLevel(
-    level: Int,
-    deviceTier: DeviceTier = DeviceTier.STANDARD,
-): MemoryTrimTier? = when {
-    level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND || level == 15 -> MemoryTrimTier.AGGRESSIVE
-
-    level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN -> {
-        if (deviceTier == DeviceTier.CONSTRAINED) MemoryTrimTier.AGGRESSIVE else MemoryTrimTier.NORMAL
-    }
-
-    level == 10 -> MemoryTrimTier.NORMAL
-
-    level == 5 -> MemoryTrimTier.MODERATE
-
-    else -> null
-}
-
 open class LinkpointApp : Application() {
     lateinit var bugReporter: AutoBugReporter
         private set
@@ -318,6 +300,7 @@ open class LinkpointApp : Application() {
         } else if (::bugReporter.isInitialized) {
             bugReporter.trimMemory(tier)
         }
+        LocalGridRuntime.trimMemory(tier)
     }
 
     override fun onLowMemory() {
@@ -328,5 +311,6 @@ open class LinkpointApp : Application() {
         } else if (::bugReporter.isInitialized) {
             bugReporter.trimMemory(MemoryTrimTier.AGGRESSIVE)
         }
+        LocalGridRuntime.trimMemory(MemoryTrimTier.AGGRESSIVE)
     }
 }

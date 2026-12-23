@@ -183,6 +183,13 @@ object NotificationChannelSoundReconciler {
                     context = context,
                     versionedChannelId = VoiceCallNotifications.incomingCallChannelId(previousRevision),
                 )
+                val hadVipDndOverride = priorChannelCanBypassDnd(
+                    context = context,
+                    versionedChannelId = VoiceCallNotifications.incomingCallChannelId(
+                        revision = previousRevision,
+                        isVipCaller = true,
+                    ),
+                )
                 val nextRevision = previousRevision + 1
                 val _ = VoiceCallNotifications.rotateIncomingCallChannel(
                     context = context,
@@ -194,6 +201,9 @@ object NotificationChannelSoundReconciler {
                 rotatedIncoming = nextRevision
                 if (hadDndOverride) {
                     val _ = dndLost.add(Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID)
+                }
+                if (hadVipDndOverride) {
+                    val _ = dndLost.add(Prefs.VIP_INCOMING_VOICE_CALL_TONE_CHANNEL_ID)
                 }
                 onIncomingVoiceRevisionUpdated(nextRevision)
             }
@@ -209,6 +219,13 @@ object NotificationChannelSoundReconciler {
                     context = context,
                     versionedChannelId = VoiceCallNotifications.missedCallChannelId(previousRevision),
                 )
+                val hadVipDndOverride = priorChannelCanBypassDnd(
+                    context = context,
+                    versionedChannelId = VoiceCallNotifications.missedCallChannelId(
+                        revision = previousRevision,
+                        isVipCaller = true,
+                    ),
+                )
                 val nextRevision = previousRevision + 1
                 val _ = VoiceCallNotifications.rotateMissedCallChannel(
                     context = context,
@@ -220,6 +237,9 @@ object NotificationChannelSoundReconciler {
                 rotatedMissed = nextRevision
                 if (hadDndOverride) {
                     val _ = dndLost.add(Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID)
+                }
+                if (hadVipDndOverride) {
+                    val _ = dndLost.add(Prefs.VIP_MISSED_VOICE_CALL_TONE_CHANNEL_ID)
                 }
                 onMissedVoiceRevisionUpdated(nextRevision)
             }

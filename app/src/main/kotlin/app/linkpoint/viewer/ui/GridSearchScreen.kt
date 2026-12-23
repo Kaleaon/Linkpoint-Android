@@ -2,10 +2,10 @@ package app.linkpoint.viewer.ui
 
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
@@ -14,10 +14,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.MutableIntState
@@ -63,6 +61,7 @@ import app.linkpoint.viewer.calendar.EventCalendarIntents
 import app.linkpoint.viewer.calendar.EventReminderScheduler
 import app.linkpoint.viewer.calendar.EventReminderStore
 import app.linkpoint.viewer.calendar.ScheduledEventReminder
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.effectiveFontScale
@@ -73,6 +72,7 @@ import app.linkpoint.viewer.ui.components.LinkpointAsyncStateContainer
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
@@ -82,12 +82,12 @@ import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.resolveGridSearchLoadState
-import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
@@ -156,8 +156,7 @@ private class GridSearchScreenState(
     var selectedPlace by mutableStateOf<ParcelDirectoryInfo?>(null)
     var selectedEvent by mutableStateOf<Pair<EventDirectoryInfo, UUID>?>(null)
     var selectedGroup by mutableStateOf<GroupProfile?>(null)
-    var confirmJoinFeeGroupId by mutableStateOf<UUID?>(null)
-    var joiningGroup by mutableStateOf(false)
+    val groupJoinController = GroupJoinController()
     var selectedClassified by mutableStateOf<AvatarClassifiedDetail?>(null)
     var inspectingItemId by mutableStateOf<String?>(null)
     var teleportingItemId by mutableStateOf<String?>(null)
@@ -419,9 +418,16 @@ fun GridSearchScreen(host: ViewerHost) {
             GridSearchTab.CLASSIFIEDS -> searchState.classifieds.isNotEmpty()
         }
         val showPaginationBar = searchState.tab == tab && (currentTabHasResults || searchState.queryStart > 0)
+        val hasShellOverlayBottom = LocalShellOverlayInsets.current.calculateBottomPadding() > 0.dp
+        val screenPadding = LocalLinkpointLook.current.densityTokens.screenPadding
         ResponsiveScreenContainer(
             modifier = Modifier.fillMaxSize(),
             maxWidth = 760.dp,
+            contentPadding = if (hasShellOverlayBottom) {
+                PaddingValues(start = screenPadding, top = screenPadding, end = screenPadding)
+            } else {
+                null
+            },
         ) {
             ThemedToolPanel(
                 title = stringResource(R.string.commerce_grid_search_title),
@@ -524,7 +530,7 @@ private fun GridSearchScreenState.SearchQueryTextField(
                         .testTag("grid_search_clear"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Close,
+                        imageVector = LinkpointIcons.Action.Close,
                         contentDescription = stringResource(R.string.commerce_grid_search_clear),
                     )
                 }
@@ -548,7 +554,7 @@ private fun GridSearchScreenState.SearchActionButtons(
         enabled = isConnected && !searchState.searching,
         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("grid_search_submit"),
     ) {
-        Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(18.dp))
+        Icon(LinkpointIcons.Action.Search, contentDescription = null, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(4.dp))
         Text(stringResource(R.string.commerce_grid_search_find))
     }
@@ -657,10 +663,10 @@ private fun GridSearchScreenState.FilterControlsSection(
     }
 
     AnimatedVisibility(visible = filtersExpanded && supportsAdvancedFilters) {
-        Surface(
+        ThemedSurface(
             shape = MaterialTheme.shapes.medium,
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            border = LocalLinkpointLook.current.borderStroke(color = MaterialTheme.colorScheme.outlineVariant),
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("grid_search_filter_drawer"),
@@ -1006,30 +1012,28 @@ private fun GridSearchScreenState.FilterControlsSection(
     }
 
     statusMessage?.let { msg ->
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            Text(
-                text = msg,
-                style = MaterialTheme.typography.labelMedium,
-                color = if (statusIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                modifier = Modifier
-                    .linkpointPoliteStatus()
-                    .testTag("grid_search_status_message"),
-            )
-            if (showExactAlarmSettingsAction) {
-                ThemedButton(
-                    onClick = { val _ = EventReminderScheduler.openExactAlarmSettings(ctx) },
-                    variant = ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("grid_search_exact_alarm_settings_button"),
-                ) {
-                    Text(stringResource(R.string.event_reminder_exact_alarm_settings_action))
+        ThemedInlineStatusBanner(
+            message = msg,
+            tone = if (statusIsError) StatusBadgeTone.ERROR else StatusBadgeTone.PRIMARY,
+            icon = if (statusIsError) LinkpointIcons.Status.BadgeAlert else LinkpointIcons.Status.Confirm,
+            textStyle = MaterialTheme.typography.labelMedium,
+            modifier = Modifier.testTag("grid_search_status_message"),
+            bottomAction = if (showExactAlarmSettingsAction) {
+                {
+                    ThemedButton(
+                        onClick = { val _ = EventReminderScheduler.openExactAlarmSettings(ctx) },
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("grid_search_exact_alarm_settings_button"),
+                    ) {
+                        Text(stringResource(R.string.event_reminder_exact_alarm_settings_action))
+                    }
                 }
-            }
-        }
+            } else {
+                null
+            },
+        )
     }
 }
 
@@ -1079,11 +1083,18 @@ private fun GridSearchScreenState.ResultsAndPaginationSection(
         val onlineStatusLabel = stringResource(R.string.presence_status_online)
         val offlineHiddenStatusLabel = stringResource(R.string.commerce_grid_search_status_offline_hidden)
 
+        val hasShellOverlayBottom = LocalShellOverlayInsets.current.calculateBottomPadding() > 0.dp
+        val screenPadding = LocalLinkpointLook.current.densityTokens.screenPadding
         LazyColumn(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
                 .testTag("grid_search_results_list"),
+            contentPadding = if (hasShellOverlayBottom) {
+                PaddingValues(bottom = screenPadding).withShellOverlayBottom()
+            } else {
+                PaddingValues()
+            },
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             if (!isConnected) {
@@ -1110,6 +1121,7 @@ private fun GridSearchScreenState.ResultsAndPaginationSection(
                 GridSearchTab.PLACES -> {
                     val placesState = resolveGridSearchLoadState(searchState, GridSearchTab.PLACES, searchState.places)
                     if (placesState is AsyncLoadState.Loaded) {
+                        gridSearchResultsSummaryItem(count = placesState.data.size, searching = searchState.searching)
                         items(placesState.data, key = { it.parcelId }) { p ->
                             val itemKey = "place:${p.parcelId}"
                             val isInspecting = inspectingItemId == itemKey
@@ -1191,6 +1203,7 @@ private fun GridSearchScreenState.ResultsAndPaginationSection(
                         searchState.landSales,
                     )
                     if (landSalesState is AsyncLoadState.Loaded) {
+                        gridSearchResultsSummaryItem(count = landSalesState.data.size, searching = searchState.searching)
                         items(landSalesState.data, key = { it.parcelId }) { parcel ->
                             val itemKey = "land:${parcel.parcelId}"
                             val isInspecting = inspectingItemId == itemKey
@@ -1281,6 +1294,7 @@ private fun GridSearchScreenState.ResultsAndPaginationSection(
                 GridSearchTab.PEOPLE -> {
                     val peopleState = resolveGridSearchLoadState(searchState, GridSearchTab.PEOPLE, searchState.people)
                     if (peopleState is AsyncLoadState.Loaded) {
+                        gridSearchResultsSummaryItem(count = peopleState.data.size, searching = searchState.searching)
                         items(peopleState.data, key = { it.agentId }) { person ->
                             val relationship = resolvePeopleSearchRelationship(
                                 agentId = person.agentId,
@@ -1348,6 +1362,7 @@ private fun GridSearchScreenState.ResultsAndPaginationSection(
                 GridSearchTab.EVENTS -> {
                     val eventsState = resolveGridSearchLoadState(searchState, GridSearchTab.EVENTS, searchState.events)
                     if (eventsState is AsyncLoadState.Loaded) {
+                        gridSearchResultsSummaryItem(count = eventsState.data.size, searching = searchState.searching)
                         items(eventsState.data, key = { it.eventId }) { ev ->
                             val itemKey = "event:${ev.eventId}"
                             val isInspecting = inspectingItemId == itemKey
@@ -1417,6 +1432,7 @@ private fun GridSearchScreenState.ResultsAndPaginationSection(
                 GridSearchTab.GROUPS -> {
                     val groupsState = resolveGridSearchLoadState(searchState, GridSearchTab.GROUPS, searchState.groups)
                     if (groupsState is AsyncLoadState.Loaded) {
+                        gridSearchResultsSummaryItem(count = groupsState.data.size, searching = searchState.searching)
                         items(groupsState.data, key = { it.groupId }) { g ->
                             val isMember = myGroups.any { it.id == g.groupId }
                             val itemKey = "group:${g.groupId}"
@@ -1427,7 +1443,7 @@ private fun GridSearchScreenState.ResultsAndPaginationSection(
                                         inspectingItemId = itemKey
                                         statusMessage = null
                                         statusIsError = true
-                                        confirmJoinFeeGroupId = null
+                                        groupJoinController.cancelFeeConfirmation()
                                         try {
                                             var profile: GroupProfile? = null
                                             val dispatched = runConnectedSessionAction(
@@ -1494,6 +1510,7 @@ private fun GridSearchScreenState.ResultsAndPaginationSection(
                         searchState.classifieds,
                     )
                     if (classifiedsState is AsyncLoadState.Loaded) {
+                        gridSearchResultsSummaryItem(count = classifiedsState.data.size, searching = searchState.searching)
                         items(classifiedsState.data, key = { it.classifiedId }) { c ->
                             val itemKey = "classified:${c.classifiedId}"
                             val isInspecting = inspectingItemId == itemKey
@@ -1566,7 +1583,7 @@ private fun GridSearchScreenState.ResultsAndPaginationSection(
                             .testTag("grid_search_pagination_bar"),
                         horizontalSpacing = 8.dp,
                         verticalSpacing = 8.dp,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.CenterHorizontally),
                         itemVerticalAlignment = Alignment.CenterVertically,
                     ) {
                         ThemedButton(
@@ -1586,7 +1603,9 @@ private fun GridSearchScreenState.ResultsAndPaginationSection(
                             text = stringResource(R.string.commerce_grid_search_page_number, pageNumber),
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.testTag("grid_search_page_label"),
+                            modifier = Modifier
+                                .linkpointPoliteStatus()
+                                .testTag("grid_search_page_label"),
                         )
                         ThemedButton(
                             onClick = {
@@ -2130,7 +2149,7 @@ private fun GridSearchScreenState.GroupAndSecondarySheetsSection(
     // Group Inspector Sheet (resolved via GroupProfileRequest -> GroupProfileReply)
     selectedGroup?.let { profile ->
         val isMember = myGroups.any { it.id == profile.groupId }
-        val needsFeeConfirmation = !isMember && profile.openEnrollment && profile.membershipFee > 0 && confirmJoinFeeGroupId == profile.groupId
+        val needsFeeConfirmation = groupJoinController.isConfirmingFee(profile, isMember)
         val membersCountText = pluralStringResource(
             R.plurals.commerce_grid_search_members_count,
             profile.memberCount,
@@ -2161,7 +2180,7 @@ private fun GridSearchScreenState.GroupAndSecondarySheetsSection(
             subtitle = listOf(membersCountText, rolesCountText, enrollmentText, feeText).joinToString(" · "),
             onDismissRequest = {
                 selectedGroup = null
-                confirmJoinFeeGroupId = null
+                groupJoinController.cancelFeeConfirmation()
             },
             maxWidth = 520.dp,
             scrollableBody = false,
@@ -2181,15 +2200,7 @@ private fun GridSearchScreenState.GroupAndSecondarySheetsSection(
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 if (needsFeeConfirmation) {
-                    Text(
-                        text = stringResource(
-                            R.string.commerce_grid_search_joining_has_a_membership_fee,
-                            LocaleFormatters.isolateBidi(profile.name),
-                            LocaleFormatters.formatInteger(profile.membershipFee),
-                        ),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.tertiary,
-                    )
+                    GroupJoinFeeConfirmationNotice(profile = profile)
                 }
             }
             ThemedFlowActionRow(
@@ -2202,7 +2213,7 @@ private fun GridSearchScreenState.GroupAndSecondarySheetsSection(
                             val founderName = host.session.knownName(founderId)
                                 ?: ctx.getString(R.string.commerce_grid_search_fallback_founder)
                             selectedGroup = null
-                            confirmJoinFeeGroupId = null
+                            groupJoinController.cancelFeeConfirmation()
                             host.openProfile(founderId, founderName)
                         },
                         modifier = Modifier
@@ -2272,138 +2283,34 @@ private fun GridSearchScreenState.GroupAndSecondarySheetsSection(
                         Text(stringResource(R.string.commerce_grid_search_group_chat))
                     }
                 } else if (profile.openEnrollment) {
-                    if (needsFeeConfirmation) {
-                        ThemedButton(
-                            onClick = { confirmJoinFeeGroupId = null },
-                            enabled = !joiningGroup,
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                            variant = ThemedButtonVariant.OUTLINED,
-                        ) {
-                            Text(stringResource(R.string.commerce_grid_search_cancel))
-                        }
-                        ThemedButton(
-                            enabled = isConnected && !joiningGroup,
-                            onClick = {
-                                scope.launch {
-                                    joiningGroup = true
-                                    try {
-                                        var ok = false
-                                        val dispatched = runConnectedSessionAction(
-                                            session = host.session,
-                                            disconnectedMessage = disconnectedMsg,
-                                            onDisconnected = {
-                                                statusIsError = true
-                                                statusMessage = it
-                                            },
-                                        ) {
-                                            ok = host.session.joinGroup(profile.groupId)
-                                        }
-                                        if (dispatched) {
-                                            statusIsError = !ok
-                                            statusMessage = ctx.getString(
-                                                if (ok) {
-                                                    R.string.commerce_grid_search_joined_group
-                                                } else {
-                                                    R.string.commerce_grid_search_could_not_join_group
-                                                },
-                                                LocaleFormatters.isolateBidi(profile.name),
-                                            )
-                                            if (ok) {
-                                                confirmJoinFeeGroupId = null
-                                                selectedGroup = null
-                                            }
-                                        }
-                                    } finally {
-                                        joiningGroup = false
-                                    }
-                                }
-                            },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("grid_search_group_join_confirm"),
-                        ) {
-                            if (joiningGroup) {
-                                CrystalLoader(
-                                    size = 16.dp,
-                                    variant = CrystalLoaderVariant.Inline,
-                                    contentDescription = null,
-                                )
-                                Spacer(Modifier.width(6.dp))
-                                Text(stringResource(R.string.commerce_grid_search_joining_group))
-                            } else {
-                                Text(
-                                    stringResource(
-                                        R.string.commerce_grid_search_confirm_join_l,
-                                        LocaleFormatters.formatInteger(profile.membershipFee),
-                                    ),
-                                )
-                            }
-                        }
-                    } else {
-                        ThemedButton(
-                            enabled = isConnected && !joiningGroup,
-                            onClick = {
-                                if (profile.membershipFee > 0) {
-                                    confirmJoinFeeGroupId = profile.groupId
-                                } else {
-                                    scope.launch {
-                                        joiningGroup = true
-                                        try {
-                                            var ok = false
-                                            val dispatched = runConnectedSessionAction(
-                                                session = host.session,
-                                                disconnectedMessage = disconnectedMsg,
-                                                onDisconnected = {
-                                                    statusIsError = true
-                                                    statusMessage = it
-                                                },
-                                            ) {
-                                                ok = host.session.joinGroup(profile.groupId)
-                                            }
-                                            if (dispatched) {
-                                                statusIsError = !ok
-                                                statusMessage = ctx.getString(
-                                                    if (ok) {
-                                                        R.string.commerce_grid_search_joined_group
-                                                    } else {
-                                                        R.string.commerce_grid_search_could_not_join_group
-                                                    },
-                                                    LocaleFormatters.isolateBidi(profile.name),
-                                                )
-                                                if (ok) selectedGroup = null
-                                            }
-                                        } finally {
-                                            joiningGroup = false
-                                        }
-                                    }
-                                }
-                            },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("grid_search_group_join"),
-                        ) {
-                            if (joiningGroup) {
-                                CrystalLoader(
-                                    size = 16.dp,
-                                    variant = CrystalLoaderVariant.Inline,
-                                    contentDescription = null,
-                                )
-                                Spacer(Modifier.width(6.dp))
-                                Text(stringResource(R.string.commerce_grid_search_joining_group))
-                            } else {
-                                Text(
-                                    if (profile.membershipFee > 0) {
-                                        stringResource(
-                                            R.string.commerce_grid_search_join_with_fee,
-                                            LocaleFormatters.formatLinden(profile.membershipFee, template = "L$%s"),
-                                        )
-                                    } else {
-                                        stringResource(R.string.commerce_grid_search_join_group)
-                                    },
-                                )
-                            }
-                        }
-                    }
+                    GroupJoinActionButtons(
+                        profile = profile,
+                        isMember = isMember,
+                        isConnected = isConnected,
+                        controller = groupJoinController,
+                        onDispatchJoin = {
+                            executeGroupJoin(
+                                scope = scope,
+                                session = host.session,
+                                context = ctx,
+                                profile = profile,
+                                disconnectedMessage = disconnectedMsg,
+                                controller = groupJoinController,
+                                onJoined = { message ->
+                                    statusIsError = false
+                                    statusMessage = message
+                                    selectedGroup = null
+                                },
+                                onFailed = { message ->
+                                    statusIsError = true
+                                    statusMessage = message
+                                },
+                            )
+                        },
+                        joinTestTag = "grid_search_group_join",
+                        confirmTestTag = "grid_search_group_join_confirm",
+                        requireConnectedToEnable = true,
+                    )
                 } else {
                     ThemedButton(
                         onClick = {},
@@ -2527,25 +2434,11 @@ internal fun SearchResultCard(
     secondaryEnabled: Boolean = true,
     secondaryActionTestTag: String? = null,
 ) {
-    Surface(
+    ThemedSurface(
         shape = MaterialTheme.shapes.small,
-        color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f),
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(
-                if (actionLabel != null) {
-                    val rowEnabled = !isLoading && !secondaryIsLoading
-                    Modifier
-                        .themedEnabledState(rowEnabled)
-                        .audioClickable(
-                            enabled = rowEnabled,
-                            role = Role.Button,
-                            onClick = onAction,
-                        )
-                } else {
-                    Modifier
-                },
-            ),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f),
+        useDefaultBorder = false,
+        modifier = Modifier.fillMaxWidth(),
     ) {
         val density = LocalLinkpointLook.current.densityTokens
         AdaptiveContentActionRow(
@@ -2554,13 +2447,11 @@ internal fun SearchResultCard(
             verticalSpacing = density.listSpacing,
             content = {
                 Column(Modifier.weight(1f)) {
-                    Text(title, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(title, style = MaterialTheme.typography.bodyMedium)
                     Text(
                         subtitle,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             },
@@ -2636,6 +2527,28 @@ internal fun SearchResultCard(
                     }
                 }
             },
+        )
+    }
+}
+
+private fun LazyListScope.gridSearchResultsSummaryItem(
+    count: Int,
+    searching: Boolean,
+) {
+    if (searching || count <= 0) return
+    item(key = "grid_search_results_summary") {
+        Text(
+            text = pluralStringResource(
+                R.plurals.commerce_grid_search_results_count,
+                count,
+                LocaleFormatters.formatInteger(count),
+            ),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier
+                .fillMaxWidth()
+                .linkpointPoliteStatus()
+                .testTag("grid_search_results_summary"),
         )
     }
 }

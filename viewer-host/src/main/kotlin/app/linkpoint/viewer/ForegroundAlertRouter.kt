@@ -48,6 +48,7 @@ class ForegroundAlertRouter(
         effect: UiSoundEffect,
         senderId: UUID?,
         respectDoNotDisturb: Boolean,
+        bypassSystemDnd: Boolean,
         channel: AlertBackgroundChannel?,
         cooldownBucket: UiSoundCooldownBucket,
     ) -> Unit,
@@ -116,6 +117,7 @@ class ForegroundAlertRouter(
             classification.soundEffect,
             classification.senderId,
             classification.respectDoNotDisturb,
+            classification.bypassSystemDnd,
             channel,
             classification.cooldownBucket,
         )

@@ -8,10 +8,10 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -49,6 +49,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
@@ -127,10 +128,7 @@ fun LinkpointStateBlock(
         else -> null
     }
     val borderStroke: BorderStroke? = if (kind == StateBlockKind.ERROR && look.cardBorder != null) {
-        BorderStroke(
-            width = look.controlBorderWidth,
-            color = cs.error.copy(alpha = 0.45f),
-        )
+        LocalLinkpointLook.current.borderStroke(color = cs.error.copy(alpha = 0.45f))
     } else {
         null
     }
@@ -141,11 +139,31 @@ fun LinkpointStateBlock(
         StateBlockKind.EMPTY, StateBlockKind.LOADING -> null
     }
     val clampedProgress = StatePrimitivesDefaults.clampProgress(progress)
+    val compactInline = !scrollable && currentEffectiveFontScale() >= 1.5f
+    val outerHorizontalPadding = if (compactInline) look.densityTokens.listSpacing else 16.dp
+    val outerVerticalPadding = if (compactInline) {
+        (look.densityTokens.listSpacing / 2).coerceAtLeast(4.dp)
+    } else {
+        12.dp
+    }
+    val contentSpacing = if (compactInline) {
+        (look.densityTokens.listSpacing / 2).coerceAtLeast(4.dp)
+    } else {
+        look.densityTokens.listSpacing
+    }
+    val compactCardPadding = if (compactInline) {
+        PaddingValues(
+            horizontal = look.densityTokens.cardPadding,
+            vertical = (look.densityTokens.cardPadding / 2).coerceAtLeast(6.dp),
+        )
+    } else {
+        null
+    }
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = outerHorizontalPadding, vertical = outerVerticalPadding),
         contentAlignment = Alignment.Center,
     ) {
         ThemedCard(
@@ -154,6 +172,7 @@ fun LinkpointStateBlock(
             border = borderStroke,
             useDefaultBorder = kind != StateBlockKind.ERROR,
             accentBarColor = accentBarColor,
+            contentPadding = compactCardPadding,
             modifier = Modifier
                 .widthIn(max = 520.dp)
                 .fillMaxWidth()
@@ -164,18 +183,18 @@ fun LinkpointStateBlock(
                     .fillMaxWidth()
                     .then(if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(contentSpacing),
             ) {
                 if (kind == StateBlockKind.LOADING && clampedProgress == null) {
                     CrystalLoader(
-                        size = 40.dp,
+                        size = if (compactInline) 32.dp else 40.dp,
                         variant = CrystalLoaderVariant.Block,
                         bounded = false,
                     )
                 } else {
                     Box(
                         modifier = Modifier
-                            .size(44.dp)
+                            .size(if (compactInline) 32.dp else 44.dp)
                             .clip(look.badgeShape)
                             .background(accentColor.copy(alpha = 0.14f)),
                         contentAlignment = Alignment.Center,
@@ -184,7 +203,7 @@ fun LinkpointStateBlock(
                             imageVector = icon,
                             contentDescription = null,
                             tint = accentColor,
-                            modifier = Modifier.size(24.dp),
+                            modifier = Modifier.size(if (compactInline) 18.dp else 24.dp),
                         )
                     }
                 }
@@ -196,6 +215,7 @@ fun LinkpointStateBlock(
                         fontWeight = FontWeight.SemiBold,
                         color = cs.onSurface,
                         textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
 
@@ -204,11 +224,15 @@ fun LinkpointStateBlock(
                     style = MaterialTheme.typography.bodyMedium,
                     color = cs.onSurfaceVariant,
                     textAlign = TextAlign.Center,
-                    modifier = if (kind == StateBlockKind.ERROR) {
-                        Modifier.linkpointAssertiveAlert()
-                    } else {
-                        Modifier.linkpointPoliteStatus()
-                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(
+                            if (kind == StateBlockKind.ERROR) {
+                                Modifier.linkpointAssertiveAlert()
+                            } else {
+                                Modifier.linkpointPoliteStatus()
+                            },
+                        ),
                 )
 
                 if (clampedProgress != null) {
@@ -228,7 +252,7 @@ fun LinkpointStateBlock(
                             .fillMaxWidth()
                             .clip(look.tileShape)
                             .background(cs.surfaceContainerLowest)
-                            .border(look.controlBorderWidth, cs.outlineVariant, look.tileShape),
+                            .themedBorder(color = cs.outlineVariant, shape = look.tileShape),
                     ) {
                         Text(
                             text = diagnosticLog,
@@ -246,7 +270,7 @@ fun LinkpointStateBlock(
                 ) {
                     ThemedFlowActionRow(
                         horizontalSpacing = 8.dp,
-                        verticalSpacing = 8.dp,
+                        verticalSpacing = contentSpacing,
                     ) {
                         if (!actionLabel.isNullOrBlank() && onAction != null) {
                             ThemedButton(
@@ -370,7 +394,7 @@ fun SkeletonCardList(
                     )
                     Column(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     ) {
                         SkeletonBar(
                             widthFraction = if (index % 2 == 0) 0.62f else 0.74f,
@@ -424,7 +448,7 @@ fun SkeletonDetail(
             Spacer(Modifier.height(2.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Box(
                     modifier = Modifier

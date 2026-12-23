@@ -63,19 +63,16 @@ internal object MapScreenAccessibility {
     fun formatWorldMapZoomPercent(tileSizePx: Float): Int = ((tileSizePx / WorldMapViewport.DEFAULT_TILE_SIZE_PX) * 100f).roundToInt().coerceAtLeast(1)
 
     /**
-     * Modal D-pad/keyboard dispatcher for `world_map_canvas`.
+     * Captured D-pad/keyboard dispatcher for `world_map_canvas` inside `linkpointDpadCapture`.
      *
-     * When [isNavigationActive] is `false`, directional keys return `false` so D-pad focus moves
-     * freely to neighboring controls without trapping. Pressing Center/Enter/Space activates
-     * modal navigation mode and displays the center reticle. While active, arrow keys pan, zoom
-     * keys scale, Center/Enter selects the center pin or region, and Back/Escape exits.
+     * Pass-through navigation, capture entry (`DirectionCenter`/`Enter`/`Spacebar`), capture exit
+     * (`Back`/`Escape`/focus loss), `LocalDpadCaptureCoordinator` registration, and
+     * `swallowNextExitKeyUp` are owned by `Modifier.linkpointDpadCapture`. While captured, arrow
+     * keys pan, zoom keys scale, and Center/Enter/Spacebar selects the center pin or region.
      */
     fun handleWorldMapKeyEvent(
         key: Key,
         type: KeyEventType,
-        isNavigationActive: Boolean,
-        onActivateNavigation: () -> Unit,
-        onDeactivateNavigation: () -> Unit,
         onPanNorth: () -> Unit,
         onPanSouth: () -> Unit,
         onPanEast: () -> Unit,
@@ -85,16 +82,6 @@ internal object MapScreenAccessibility {
         onSelectCenter: () -> Unit,
     ): Boolean {
         if (type != KeyEventType.KeyDown) return false
-        if (!isNavigationActive) {
-            return when (key) {
-                Key.DirectionCenter, Key.Enter, Key.NumPadEnter, Key.Spacebar -> {
-                    onActivateNavigation()
-                    true
-                }
-
-                else -> false
-            }
-        }
         return when (key) {
             Key.DirectionUp -> {
                 onPanNorth()
@@ -128,11 +115,6 @@ internal object MapScreenAccessibility {
 
             Key.DirectionCenter, Key.Enter, Key.NumPadEnter, Key.Spacebar -> {
                 onSelectCenter()
-                true
-            }
-
-            Key.Back, Key.Escape -> {
-                onDeactivateNavigation()
                 true
             }
 
@@ -366,6 +348,15 @@ internal object MapScreenAccessibility {
         keyboardNavigationActive: Boolean,
         panPadToggleEnabled: Boolean,
     ): Boolean = accessibilityEnabled || keyboardNavigationActive || panPadToggleEnabled
+
+    private const val COMPACT_PORTRAIT_BOTTOM_CHROME_MIN_HEIGHT_DP = 360f
+
+    /**
+     * Returns `true` when compact portrait MapScreen has enough vertical space for the 68dp
+     * collapsed bottom inspector reservation and pinned portrait action footer without starving
+     * the interactive map canvas, search bar, coordinate HUD, or 48dp zoom controls.
+     */
+    fun shouldShowPortraitBottomChrome(availHeightDp: Float): Boolean = availHeightDp >= COMPACT_PORTRAIT_BOTTOM_CHROME_MIN_HEIGHT_DP
 
     /**
      * Compute a bounded max height (dp) for the expanded portrait inspector sheet so the selected

@@ -604,7 +604,9 @@ class BodyShapeEditorTest {
         assertTrue(state.dirty)
         assertTrue(state.hasAnyDirty)
         assertFalse(state.canRevert)
-        assertTrue(state.canCompare)
+        assertFalse(state.canCompare)
+        assertFalse(state.onToggleCompareBaseline().comparingBaseline)
+        assertFalse(state.setComparingBaseline(true).comparingBaseline)
 
         // Redo Shape restores Shape dirty state alongside Skin.
         state = state.onRedo()
@@ -614,6 +616,7 @@ class BodyShapeEditorTest {
         assertEquals(setOf(WearableType.SHAPE to shapeId, WearableType.SKIN to skinId), state.dirtySlots)
         assertTrue(state.dirty)
         assertTrue(state.hasAnyDirty)
+        assertTrue(state.canCompare)
     }
 
     @Test
@@ -697,14 +700,17 @@ class BodyShapeEditorTest {
         assertEquals(0, state.undoStack.size)
         assertEquals(1, state.redoStack.size)
 
-        // Saving or discarding Skin when remainingDirty becomes empty preserves Shape redoStack and clears comparingBaseline.
-        state = state.onToggleCompareBaseline()
-        assertTrue(state.comparingBaseline)
-        val afterSave = state.onWearableSaved(WearableType.SKIN, editedSkin, itemId = skinId)
+        // With only Skin dirty and zero Shape edits, Compare stays disabled and toggling is a no-op;
+        // saving or discarding Skin preserves Shape redoStack and keeps comparingBaseline false.
+        assertFalse(state.canCompare)
+        val toggledCompare = state.onToggleCompareBaseline()
+        assertFalse(toggledCompare.comparingBaseline)
+        assertFalse(state.setComparingBaseline(true).comparingBaseline)
+        val afterSave = toggledCompare.onWearableSaved(WearableType.SKIN, editedSkin, itemId = skinId)
         assertEquals(1, afterSave.redoStack.size)
         assertFalse(afterSave.comparingBaseline)
 
-        val afterDiscard = state.onWearableDiscarded(WearableType.SKIN, skinId)
+        val afterDiscard = toggledCompare.onWearableDiscarded(WearableType.SKIN, skinId)
         assertEquals(1, afterDiscard.redoStack.size)
         assertFalse(afterDiscard.comparingBaseline)
     }
@@ -1022,7 +1028,8 @@ class BodyShapeEditorTest {
         assertEquals(dirtyShirtByte, state.params[shirtSpec.paramIndex])
         assertEquals(setOf(WearableType.SHIRT to shirtLayer0Id), state.dirtySlots)
         assertFalse(state.canRevert)
-        assertTrue(state.canCompare)
+        assertFalse(state.canCompare)
+        assertFalse(state.onToggleCompareBaseline().comparingBaseline)
     }
 
     @Test
@@ -1053,7 +1060,8 @@ class BodyShapeEditorTest {
         )
 
         assertFalse(state.canRevert)
-        assertTrue(state.canCompare)
+        assertFalse(state.canCompare)
+        assertFalse(state.onToggleCompareBaseline().comparingBaseline)
 
         val afterRevert = state.onRevert()
         assertTrue(afterRevert.params.contentEquals(state.params))
@@ -1062,7 +1070,8 @@ class BodyShapeEditorTest {
         assertEquals(state.undoStack, afterRevert.undoStack)
         assertEquals(state.redoStack, afterRevert.redoStack)
         assertFalse(afterRevert.canRevert)
-        assertTrue(afterRevert.canCompare)
+        assertFalse(afterRevert.canCompare)
+        assertFalse(afterRevert.onToggleCompareBaseline().comparingBaseline)
     }
 
     @Test
@@ -1361,5 +1370,125 @@ class BodyShapeEditorTest {
             reconstructedDraft!!.parameters[socksParamId]!!,
             1e-4f,
         )
+    }
+
+    @Test
+    fun compareBaselineSwapsOnlyShapeBytesAndPreservesUnsavedNonShapePreviews() {
+        val avatarId = UUID.fromString("22222222-1111-4111-8111-111111111131")
+        val shapeId = UUID.fromString("33333333-1111-4111-8111-111111111131")
+        val skinId = UUID.fromString("33333333-1111-4111-8111-111111111132")
+        val shirtId = UUID.fromString("33333333-1111-4111-8111-111111111133")
+        val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
+        val skinSpec = VisualParams.slidersFor(WearableType.SKIN).first { it.paramIndex >= 0 }
+        val shirtSpec = VisualParams.slidersFor(WearableType.SHIRT).first { it.paramIndex >= 0 }
+
+        val initialParams = VisualParams.defaultParams().also {
+            it[heightSpec.paramIndex] = 110.toByte()
+            it[skinSpec.paramIndex] = 75.toByte()
+            it[shirtSpec.paramIndex] = 90.toByte()
+        }
+        val savedShape = LLWearable.createDefault(WearableType.SHAPE, "Base Shape", seedVisualParams = initialParams)
+        val savedSkin = LLWearable.createDefault(WearableType.SKIN, "Base Skin", seedVisualParams = initialParams)
+        val savedShirt = LLWearable.createDefault(WearableType.SHIRT, "Base Shirt", seedVisualParams = initialParams)
+
+        var state = BodyShapeEditorState.initial(
+            AvatarAppearanceState(avatarId = avatarId, visualParams = initialParams, revision = 1L),
+        )
+            .onWearableLoaded(WearableType.SHAPE, savedShape, shapeId)
+            .onWearableLoaded(WearableType.SKIN, savedSkin, skinId)
+            .onWearableLoaded(WearableType.SHIRT, savedShirt, shirtId)
+
+        val baselineHeightByte = state.baselineParams!![heightSpec.paramIndex]
+
+        // 1. Edit only SKIN and SHIRT: Compare must stay disabled and toggles must be no-ops.
+        val editedSkin = savedSkin.withSliderNormalized(skinSpec, 0.90f)
+        state = state.onWearableEdited(
+            WearableType.SKIN,
+            editedSkin,
+            VisualParams.writeSlider(state.params, skinSpec, 0.90f),
+            skinId,
+        )
+        val editedShirt = savedShirt.withSliderNormalized(shirtSpec, 0.15f)
+        state = state.onWearableEdited(
+            WearableType.SHIRT,
+            editedShirt,
+            VisualParams.writeSlider(state.params, shirtSpec, 0.15f),
+            shirtId,
+        )
+        val editedSkinByte = state.params[skinSpec.paramIndex]
+        val editedShirtByte = state.params[shirtSpec.paramIndex]
+        assertFalse(state.canCompare)
+        assertFalse(state.onToggleCompareBaseline().comparingBaseline)
+        assertFalse(state.setComparingBaseline(true).comparingBaseline)
+
+        // 2. Edit SHAPE as well: Compare activates and swaps ONLY SHAPE bytes in previewParams.
+        state = state.onSliderCommitted(heightSpec, 0.85f, itemId = shapeId)
+        val editedHeightByte = state.params[heightSpec.paramIndex]
+        assertTrue(state.canCompare)
+
+        val toggledOn = state.onToggleCompareBaseline()
+        assertTrue(toggledOn.comparingBaseline)
+        assertEquals(baselineHeightByte, toggledOn.previewParams[heightSpec.paramIndex])
+        assertEquals(editedSkinByte, toggledOn.previewParams[skinSpec.paramIndex])
+        assertEquals(editedShirtByte, toggledOn.previewParams[shirtSpec.paramIndex])
+
+        val toggledOff = toggledOn.onToggleCompareBaseline()
+        assertFalse(toggledOff.comparingBaseline)
+        assertEquals(editedHeightByte, toggledOff.previewParams[heightSpec.paramIndex])
+        assertEquals(editedSkinByte, toggledOff.previewParams[skinSpec.paramIndex])
+        assertEquals(editedShirtByte, toggledOff.previewParams[shirtSpec.paramIndex])
+
+        // 3. Explicit setComparingBaseline(true/false) matches the same shape-scoped behavior.
+        val explicitOn = toggledOff.setComparingBaseline(true)
+        assertTrue(explicitOn.comparingBaseline)
+        assertEquals(baselineHeightByte, explicitOn.previewParams[heightSpec.paramIndex])
+        assertEquals(editedSkinByte, explicitOn.previewParams[skinSpec.paramIndex])
+        assertEquals(editedShirtByte, explicitOn.previewParams[shirtSpec.paramIndex])
+
+        val explicitOff = explicitOn.setComparingBaseline(false)
+        assertFalse(explicitOff.comparingBaseline)
+        assertEquals(editedHeightByte, explicitOff.previewParams[heightSpec.paramIndex])
+        assertEquals(editedSkinByte, explicitOff.previewParams[skinSpec.paramIndex])
+        assertEquals(editedShirtByte, explicitOff.previewParams[shirtSpec.paramIndex])
+    }
+
+    @Test
+    fun compareBaselinePadsShortParamArraysAndAllowsUnconditionalDeactivation() {
+        val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
+        val skinSpec = VisualParams.slidersFor(WearableType.SKIN).first { it.paramIndex >= 0 }
+        val shortLen = maxOf(heightSpec.paramIndex, skinSpec.paramIndex) + 1
+        assertTrue(shortLen < VisualParams.STANDARD_PARAM_COUNT)
+
+        val shortBaseline = ByteArray(shortLen) { 128.toByte() }.also {
+            it[heightSpec.paramIndex] = 95.toByte()
+            it[skinSpec.paramIndex] = 60.toByte()
+        }
+        val shortParams = shortBaseline.copyOf().also {
+            it[heightSpec.paramIndex] = 210.toByte()
+            it[skinSpec.paramIndex] = 190.toByte()
+        }
+
+        val comparingShort = BodyShapeEditorState(
+            hydrated = true,
+            baselineParams = shortBaseline,
+            params = shortParams,
+            comparingBaseline = true,
+        )
+        val preview = comparingShort.previewParams
+        assertEquals(VisualParams.STANDARD_PARAM_COUNT, preview.size)
+        assertEquals(95.toByte(), preview[heightSpec.paramIndex])
+        assertEquals(190.toByte(), preview[skinSpec.paramIndex])
+
+        // Even if comparingBaseline is true when shape bytes match baseline, canCompare stays true
+        // and both setComparingBaseline(false) and onToggleCompareBaseline() can turn it off.
+        val stuckComparing = BodyShapeEditorState(
+            hydrated = true,
+            baselineParams = shortBaseline,
+            params = shortBaseline.copyOf(),
+            comparingBaseline = true,
+        )
+        assertTrue(stuckComparing.canCompare)
+        assertFalse(stuckComparing.setComparingBaseline(false).comparingBaseline)
+        assertFalse(stuckComparing.onToggleCompareBaseline().comparingBaseline)
     }
 }

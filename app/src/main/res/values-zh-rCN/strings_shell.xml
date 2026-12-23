@@ -282,6 +282,7 @@
     <string name="mcp_bridge_relay_status_disconnected">已断开连接</string>
     <string name="mcp_bridge_relay_status_off">关闭</string>
     <string name="mcp_bridge_relay_status_reconnecting_retry">正在重新连接 (%1$s)… · %2$d秒后重试</string>
+    <string name="mcp_bridge_relay_status_waiting_for_network">离线 · 等待网络</string>
     <string name="mcp_bridge_relay_token_matches_bearer">中继注册令牌必须与本地 MCP Bearer 令牌分开。</string>
     <string name="mcp_bridge_relay_token_too_short">中继注册令牌至少需要 16 个字符。</string>
     <string name="mcp_bridge_relay_validation_blocked_metadata_host">已阻止链路本地或云元数据主机。</string>
@@ -437,6 +438,8 @@
     <string name="offline_build_shape_sphere">球体</string>
     <string name="offline_build_shape_torus">圆环</string>
     <string name="offline_build_studio_alpha">透明度</string>
+    <string name="offline_build_studio_blank_texture">空白</string>
+    <string name="offline_build_studio_clear_texture">清除</string>
     <string name="offline_build_studio_create_prim">创建图元</string>
     <string name="offline_build_studio_delete">删除</string>
     <string name="offline_build_studio_empty_scene">本地场景中还没有图元。点击“创建图元”开始原型设计。</string>
@@ -446,6 +449,7 @@
     </plurals>
     <string name="offline_build_studio_select_all">全选</string>
     <string name="offline_build_studio_subtitle">本地图元工作区 · 无需账号或网络</string>
+    <string name="offline_build_studio_texture_label">贴图：%1$s</string>
     <string name="offline_build_studio_title">离线建造工作室</string>
     <string name="offline_build_studio_viewport_cd">离线建造工作室 3D 视口</string>
     <string name="offline_build_studio_viewport_fallback_body">此设备上的 3D 预览已暂停或不可用。对象、纹理和对齐数值控件仍完全可用。</string>
@@ -741,6 +745,7 @@
     <string name="parcel_prim_usage_label">Prims %1$s / %2$s (英语).</string>
     <string name="parcel_prim_usage_meter_cd">地块图元使用量</string>
     <string name="parcel_shared_media_title">共享媒体</string>
+    <string name="persistent_map_mini_footer">正北朝上 · 视距 %1$dm</string>
     <string name="privacy_shield_redacted_notification_body">隐私护盾开启时已隐藏</string>
     <string name="privacy_shield_redacted_notification_title">私密通知</string>
     <string name="privacy_shield_redacted_spoken_group_chat">新的群组消息</string>
@@ -1265,7 +1270,8 @@
     <string name="shell_desktop_shortcut_build_move">移动</string>
     <string name="shell_desktop_shortcut_build_rotate">旋转</string>
     <string name="shell_desktop_shortcut_build_stretch">拉伸</string>
-    <string name="shell_desktop_shortcut_cycle_side_pane">切换侧边窗格</string>
+    <string name="shell_desktop_shortcut_cycle_side_pane">切换窗口与窗格</string>
+    <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">反向切换窗口与窗格</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">诊断与统计</string>
     <string name="shell_desktop_shortcut_friends">好友</string>
     <string name="shell_desktop_shortcut_group_build_mode">建造模式</string>
@@ -1310,6 +1316,10 @@
     <plurals name="shell_dest_oar_imported">
         <item quantity="other">已从 %3$s 导入 %1$d 个图元（%2$d 个归档条目）。</item>
     </plurals>
+    <string name="shell_dest_oar_limit_entries">归档超出了此设备的 %1$s 个条目上限。</string>
+    <string name="shell_dest_oar_limit_entry_size">归档条目超出了此设备的 %1$s 单文件大小上限。</string>
+    <string name="shell_dest_oar_limit_prims">归档超出了此设备的 %1$s 个图元上限。</string>
+    <string name="shell_dest_oar_limit_total_size">归档超出了此设备的 %1$s 解压大小上限。</string>
     <string name="shell_dest_oar_open_failed">无法打开目标 OAR 文件</string>
     <string name="shell_dest_password_reset_failed">密码重置失败：%1$s</string>
     <string name="shell_dest_password_updated">已更新 %1$s 的密码。</string>
@@ -1675,8 +1685,12 @@
     </plurals>
     <string name="shell_notification_web_link_clipboard_label">网页链接</string>
     <string name="shell_pipboy_telemetry_cell_cd">%1$s：%2$s</string>
+    <string name="shell_pipboy_telemetry_hide">隐藏遥测</string>
     <string name="shell_pipboy_telemetry_link_cd">%1$s：%2$s，信号强度 %3$d / %4$d</string>
+    <string name="shell_pipboy_telemetry_show">显示遥测</string>
     <string name="shell_pipboy_telemetry_unavailable">不可用</string>
+    <string name="shell_rail_scroll_down">向下滚动导航栏</string>
+    <string name="shell_rail_scroll_up">向上滚动导航栏</string>
     <string name="shell_reconnecting_action_unavailable">正在重新连接到模拟器。 请等待到连接 。</string>
     <string name="shell_reconnecting_simulator_notice">重新连接到模拟器。 模拟器动作暂停直到连接 。</string>
     <string name="shell_redo_action">重做</string>
@@ -1857,6 +1871,7 @@
     <plurals name="shell_update_download_detail_incomplete">
         <item quantity="other">下载不完整：已获取 %2$d 字节中的 %1$d 字节</item>
     </plurals>
+    <string name="shell_update_download_detail_insufficient_storage">可用存储空间不足（需要 %1$s，可用 %2$s）</string>
     <string name="shell_update_downloading_indeterminate">正在下载 Linkpoint %1$s…</string>
     <string name="shell_update_downloading_progress">%1$d%%, Linkpoint %2$s 中标</string>
     <string name="shell_update_downloading_title">正在下载更新</string>
@@ -1916,6 +1931,7 @@
     <string name="split_detail_label_distance">距离</string>
     <string name="split_detail_label_flags">标志</string>
     <string name="split_detail_label_folders">文件夹</string>
+    <string name="split_detail_label_heading">朝向</string>
     <string name="split_detail_label_items">物品</string>
     <string name="split_detail_label_nearby_objects">附近物体</string>
     <string name="split_detail_label_position">位置</string>

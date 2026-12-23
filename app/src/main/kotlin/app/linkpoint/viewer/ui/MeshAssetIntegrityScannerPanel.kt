@@ -12,11 +12,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BugReport
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CloudUpload
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -52,6 +48,7 @@ import app.linkpoint.core.diagnostics.SceneMeshScanSummary
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
@@ -221,7 +218,7 @@ internal fun MeshAssetIntegrityScannerPanelContent(
         )
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ThemedButton(
@@ -234,7 +231,7 @@ internal fun MeshAssetIntegrityScannerPanelContent(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("mesh_diag_scan_button"),
             ) {
-                Icon(Icons.Filled.Refresh, contentDescription = null)
+                Icon(LinkpointIcons.Action.Refresh, contentDescription = null)
                 Spacer(Modifier.width(6.dp))
                 Text(
                     stringResource(
@@ -282,7 +279,7 @@ internal fun MeshAssetIntegrityScannerPanelContent(
             ) {
                 Column(
                     modifier = Modifier.padding(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 ) {
                     Text(
                         text = stringResource(R.string.shell_bug_report_total_scanned_healthy_flagged, summary.totalAssetsScanned, summary.healthyCount, summary.flaggedCount),
@@ -365,7 +362,7 @@ internal fun MeshAssetIntegrityScannerPanelContent(
                     )
                 }
 
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                     for (item in visibleReports.take(shownCount)) {
                         MeshAssetReportRow(
                             report = item,
@@ -431,7 +428,7 @@ internal fun MeshAssetIntegrityScannerPanelContent(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 ThemedButton(
                     enabled = !isPreparingReport,
@@ -463,7 +460,7 @@ internal fun MeshAssetIntegrityScannerPanelContent(
                         .testTag("mesh_diag_copy_button"),
                     variant = ThemedButtonVariant.OUTLINED,
                 ) {
-                    Icon(Icons.Filled.ContentCopy, contentDescription = null)
+                    Icon(LinkpointIcons.Action.Copy, contentDescription = null)
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.shell_bug_report_copy_report))
                 }
@@ -565,7 +562,7 @@ private fun MeshAssetReportRow(
     ) {
         Column(
             modifier = Modifier.padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -582,15 +579,15 @@ private fun MeshAssetReportRow(
                                 state = meshStatusLabel,
                             ),
                         ),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     ) {
                         ThemedStatusBadge(
                             label = meshStatusLabel,
-                            icon = if (report.isHealthy) Icons.Filled.Check else Icons.Filled.Warning,
+                            icon = if (report.isHealthy) LinkpointIcons.Status.Confirm else LinkpointIcons.Status.Warning,
                             tone = if (report.isHealthy) StatusBadgeTone.POSITIVE else StatusBadgeTone.ERROR,
                             stateDescriptionText = meshStatusLabel,
                         )

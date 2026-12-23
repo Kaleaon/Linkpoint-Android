@@ -22,6 +22,7 @@ sealed class PaymentTarget {
         val name: String,
         val prefilledAmountLinden: Int? = null,
         val prefilledMemo: String? = null,
+        val requiresResolvedName: Boolean = false,
     ) : PaymentTarget() {
         override val targetId: UUID get() = id
         override val initialName: String get() = name
@@ -202,11 +203,23 @@ object LindenPaymentModalDefaults {
         locale = locale,
     )
 
+    fun isRecipientNameVerified(
+        target: PaymentTarget,
+        knownNames: Map<UUID, String>,
+    ): Boolean {
+        if (target !is PaymentTarget.Resident || !target.requiresResolvedName) return true
+        return !knownNames[target.id].isNullOrBlank()
+    }
+
     fun canAdvanceToConfirmation(
         step: PaymentModalStep,
         validation: PaymentValidationResult,
         isConnected: Boolean = true,
-    ): Boolean = isConnected && step == PaymentModalStep.ENTRY && validation is PaymentValidationResult.Valid
+        recipientNameVerified: Boolean = true,
+    ): Boolean = isConnected &&
+        recipientNameVerified &&
+        step == PaymentModalStep.ENTRY &&
+        validation is PaymentValidationResult.Valid
 
     fun canTransmitMoneyTransfer(
         step: PaymentModalStep,
@@ -215,7 +228,9 @@ object LindenPaymentModalDefaults {
         requiresGuardrailAck: Boolean = false,
         guardrailAcknowledged: Boolean = false,
         isConnected: Boolean = true,
+        recipientNameVerified: Boolean = true,
     ): Boolean = isConnected &&
+        recipientNameVerified &&
         step == PaymentModalStep.CONFIRM &&
         validation is PaymentValidationResult.Valid &&
         !guardrailBlocked &&
@@ -227,6 +242,7 @@ object LindenPaymentModalDefaults {
     ): Boolean = !buyCurrencyUrl.isNullOrBlank() && validation is PaymentValidationResult.InsufficientBalance
 
     const val BALANCE_REFRESH_TIMEOUT_MS: Long = 8_000L
+    const val NAME_LOOKUP_TIMEOUT_MS: Long = 8_000L
 }
 
 /** Explicit two-step flow so `MoneyTransferRequest` is never sent on a single tap. */

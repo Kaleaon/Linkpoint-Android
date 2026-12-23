@@ -92,6 +92,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -910,8 +911,8 @@ internal fun BuildStudioFeaturesTab(
                         .testTag("features_projector_uuid"),
                 )
                 FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     ThemedButton(
                         enabled = canEdit,
@@ -1152,8 +1153,8 @@ internal fun BuildStudioFeaturesTab(
                     color = cs.onSurface,
                 )
                 FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 ) {
                     val shapes = listOf(
                         Triple(ObjectPhysicsData.PHYSICS_SHAPE_PRIM, primLabel, "features_physics_shape_prim"),
@@ -1262,8 +1263,8 @@ private fun BuildStudioReflectionProbeCard(
                     color = cs.onSurfaceVariant,
                 )
                 FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 ) {
                     val sphereLabel = stringResource(R.string.world_build_studio_features_probe_volume_sphere)
                     val boxLabel = stringResource(R.string.world_build_studio_features_probe_volume_box)
@@ -1293,8 +1294,8 @@ private fun BuildStudioReflectionProbeCard(
                     color = cs.onSurfaceVariant,
                 )
                 FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 ) {
                     val updateModes = listOf(
                         Triple(
@@ -1350,7 +1351,7 @@ private fun BuildStudioReflectionProbeCard(
                 BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                     if (maxWidth >= 320.dp) {
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
@@ -1389,7 +1390,7 @@ private fun BuildStudioReflectionProbeCard(
                         }
                     } else {
                         Column(
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             ThemedTextField(
@@ -1542,7 +1543,7 @@ private fun FeaturesNumericFieldsRow(
             }
         } else {
             Column(
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 for (field in fields) {
@@ -1844,6 +1845,7 @@ private fun PbrColorEyedropperActionRow(
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .clip(MaterialTheme.shapes.small)
+                            .linkpointBringIntoViewOnFocus()
                             .audioClickable(enabled = enabled, role = Role.Button) {
                                 onApplySrgb(swatch)
                             }

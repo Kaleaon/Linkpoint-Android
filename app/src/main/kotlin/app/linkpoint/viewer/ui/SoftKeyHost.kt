@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -30,6 +29,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import java.util.UUID
 import androidx.compose.ui.input.key.KeyEvent as ComposeKeyEvent
 
@@ -58,33 +59,31 @@ fun RegisterSoftKeys(
     val currentLeft by rememberUpdatedState(left)
     val currentCenter by rememberUpdatedState(center)
     val currentRight by rememberUpdatedState(right)
+    val currentPerformUiAudio by rememberUpdatedState(rememberUiAudioPerformer())
+
+    fun wrapAction(
+        action: SoftKeyAction,
+        latestProvider: () -> SoftKeyAction?,
+    ): SoftKeyAction = SoftKeyAction(
+        label = action.label,
+        enabled = action.enabled,
+        legendOnly = action.legendOnly,
+        sound = action.sound,
+        onInvoke = {
+            val latest = latestProvider() ?: return@SoftKeyAction
+            val cue = latest.sound
+            if (cue != null) {
+                currentPerformUiAudio(cue)
+            }
+            latest.onInvoke()
+        },
+    )
 
     fun buildEntry(): SoftKeyEntry = SoftKeyEntry(
         id = entryId,
-        left = currentLeft?.let { action ->
-            SoftKeyAction(
-                label = action.label,
-                enabled = action.enabled,
-                legendOnly = action.legendOnly,
-                onInvoke = { currentLeft?.onInvoke?.invoke() },
-            )
-        },
-        center = currentCenter?.let { action ->
-            SoftKeyAction(
-                label = action.label,
-                enabled = action.enabled,
-                legendOnly = action.legendOnly,
-                onInvoke = { currentCenter?.onInvoke?.invoke() },
-            )
-        },
-        right = currentRight?.let { action ->
-            SoftKeyAction(
-                label = action.label,
-                enabled = action.enabled,
-                legendOnly = action.legendOnly,
-                onInvoke = { currentRight?.onInvoke?.invoke() },
-            )
-        },
+        left = currentLeft?.let { action -> wrapAction(action) { currentLeft } },
+        center = currentCenter?.let { action -> wrapAction(action) { currentCenter } },
+        right = currentRight?.let { action -> wrapAction(action) { currentRight } },
     )
 
     DisposableEffect(registry, entryId, enabled) {
@@ -145,7 +144,7 @@ internal fun SoftKeyBar(
     val centerLabel = activeEntry?.center?.label.orEmpty()
     val rightLabel = activeEntry?.right?.label.orEmpty()
 
-    Surface(
+    ThemedSurface(
         modifier = modifier
             .fillMaxWidth()
             .testTag("${tagPrefix}_bar")
@@ -154,7 +153,7 @@ internal fun SoftKeyBar(
                     .filter { it.isNotBlank() }
                     .joinToString(" | ")
             },
-        color = containerColor,
+        containerColor = containerColor,
         contentColor = foregroundColor,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,

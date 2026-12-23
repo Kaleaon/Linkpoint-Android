@@ -458,6 +458,13 @@ data class LayoutPack(
         cameraHud.buttonRadius <= 0.dp -> RoundedCornerShape(0.dp)
         else -> RoundedCornerShape(cameraHud.buttonRadius)
     }
+
+    /** Floating desktop camera HUD control button shape driven by resolved [DesktopAdaptationCameraHudTokens]. */
+    fun cameraHudButtonShape(cameraHudTokens: DesktopAdaptationCameraHudTokens): CornerBasedShape = when {
+        look.card == CardStyle.CHAMFER -> CutCornerShape(cameraHudTokens.buttonRadius.coerceAtLeast(2.dp))
+        cameraHudTokens.buttonRadius <= 0.dp -> RoundedCornerShape(0.dp)
+        else -> RoundedCornerShape(cameraHudTokens.buttonRadius)
+    }
 }
 
 object LayoutPacks {
@@ -465,7 +472,46 @@ object LayoutPacks {
     val POLISHED: LayoutPack = CanonicalLayoutPacks.POLISHED
     val ORBITAL: LayoutPack = CanonicalLayoutPacks.ORBITAL
     val COMPACT: LayoutPack = CanonicalLayoutPacks.COMPACT
-    val STARGATE: LayoutPack = CanonicalLayoutPacks.STARGATE
+    private val STARGATE_DESKTOP_ADAPTATION: DesktopAdaptation = DesktopAdaptation(
+        windowChrome = DesktopWindowChromeTokens(
+            titleBarHeight = 26.dp,
+            headerStyle = DesktopHeaderStyle.STANDARD,
+            cornerStyle = DesktopCornerStyle.SHARP,
+            panelRadius = 6.dp,
+            controlRadius = 4.dp,
+            borderWidth = 1.dp,
+            shadow = DesktopAdaptation.DEFAULT.windowChrome.shadow,
+        ),
+        menuBar = DesktopMenuBarTokens(
+            height = 28.dp,
+            fontSize = 11.sp,
+            letterSpacingEm = 0.08f,
+            textTransform = DesktopTextTransform.UPPERCASE,
+            dropdownRadius = 6.dp,
+            dropdownShadow = DesktopAdaptation.DEFAULT.menuBar.dropdownShadow,
+        ),
+        taskbar = DesktopTaskbarTokens(
+            height = 40.dp,
+            buttonRadius = 4.dp,
+            dockAlignment = DesktopDockAlignment.LEFT,
+            quickChatBorderRadius = 4.dp,
+        ),
+        cameraHud = DesktopAdaptationCameraHudTokens(
+            panelRadius = 6.dp,
+            buttonRadius = 4.dp,
+            shadow = DesktopAdaptation.DEFAULT.cameraHud.shadow,
+        ),
+        sweep = DesktopSweepTokens(
+            elbowWidth = 30.dp,
+            titleCapRadius = 4.dp,
+            accentBand = DesktopAccentBand.PRIMARY,
+            showElbowBar = false,
+        ),
+    )
+
+    val STARGATE: LayoutPack = CanonicalLayoutPacks.STARGATE.copy(
+        desktopAdaptation = STARGATE_DESKTOP_ADAPTATION,
+    )
     val WINAMP: LayoutPack = CanonicalLayoutPacks.WINAMP
     val PSP_XMB: LayoutPack = CanonicalLayoutPacks.PSP_XMB
     val MAC_AQUA: LayoutPack = CanonicalLayoutPacks.MAC_AQUA
@@ -586,8 +632,123 @@ object LayoutPacks {
     val FRUTIGER_AERO: LayoutPack = CanonicalLayoutPacks.FRUTIGER_AERO.copy(
         desktopAdaptation = FRUTIGER_AERO_DESKTOP_ADAPTATION,
     )
-    val RULE_RAIL: LayoutPack = CanonicalLayoutPacks.RULE_RAIL
-    val PRESS: LayoutPack = CanonicalLayoutPacks.PRESS
+    private val ART_DECO_DESKTOP_ADAPTATION: DesktopAdaptation = DesktopAdaptation(
+        windowChrome = DesktopWindowChromeTokens(
+            titleBarHeight = 26.dp,
+            headerStyle = DesktopHeaderStyle.GEOMETRIC_STEPPED,
+            cornerStyle = DesktopCornerStyle.SHARP,
+            panelRadius = 0.dp,
+            controlRadius = 0.dp,
+            borderWidth = 1.dp,
+            shadow = DesktopShadowSpec(
+                enabled = true,
+                offsetX = 0.dp,
+                offsetY = 16.dp,
+                blurRadius = 40.dp,
+                color = Color(0xBF000000),
+            ),
+        ),
+        menuBar = DesktopMenuBarTokens(
+            height = 28.dp,
+            fontSize = 11.sp,
+            letterSpacingEm = 0.18f,
+            textTransform = DesktopTextTransform.UPPERCASE,
+            dropdownRadius = 0.dp,
+            dropdownShadow = DesktopShadowSpec(
+                enabled = true,
+                offsetX = 0.dp,
+                offsetY = 14.dp,
+                blurRadius = 30.dp,
+                color = Color(0xB3000000),
+            ),
+        ),
+        taskbar = DesktopTaskbarTokens(
+            height = 40.dp,
+            buttonRadius = 0.dp,
+            dockAlignment = DesktopDockAlignment.LEFT,
+            quickChatBorderRadius = 0.dp,
+        ),
+        cameraHud = DesktopAdaptationCameraHudTokens(
+            panelRadius = 0.dp,
+            buttonRadius = 0.dp,
+            shadow = DesktopShadowSpec(
+                enabled = true,
+                offsetX = 0.dp,
+                offsetY = 8.dp,
+                blurRadius = 24.dp,
+                color = Color(0x99000000),
+            ),
+        ),
+        sweep = DesktopSweepTokens(
+            elbowWidth = 30.dp,
+            titleCapRadius = 0.dp,
+            accentBand = DesktopAccentBand.PRIMARY,
+            showElbowBar = false,
+        ),
+    )
+
+    val RULE_RAIL: LayoutPack = CanonicalLayoutPacks.RULE_RAIL.copy(
+        desktopAdaptation = ART_DECO_DESKTOP_ADAPTATION,
+    )
+
+    private val PRESS_DESKTOP_ADAPTATION: DesktopAdaptation = DesktopAdaptation(
+        windowChrome = DesktopWindowChromeTokens(
+            titleBarHeight = 26.dp,
+            headerStyle = DesktopHeaderStyle.EDITORIAL,
+            cornerStyle = DesktopCornerStyle.QUIET,
+            panelRadius = 3.dp,
+            controlRadius = 2.dp,
+            borderWidth = 1.dp,
+            shadow = DesktopShadowSpec(
+                enabled = true,
+                offsetX = 0.dp,
+                offsetY = 6.dp,
+                blurRadius = 16.dp,
+                color = Color(0x26000000),
+            ),
+        ),
+        menuBar = DesktopMenuBarTokens(
+            height = 28.dp,
+            fontSize = 11.sp,
+            letterSpacingEm = 0.08f,
+            textTransform = DesktopTextTransform.NONE,
+            dropdownRadius = 3.dp,
+            dropdownShadow = DesktopShadowSpec(
+                enabled = true,
+                offsetX = 0.dp,
+                offsetY = 8.dp,
+                blurRadius = 20.dp,
+                color = Color(0x26000000),
+            ),
+        ),
+        taskbar = DesktopTaskbarTokens(
+            height = 40.dp,
+            buttonRadius = 2.dp,
+            dockAlignment = DesktopDockAlignment.LEFT,
+            quickChatBorderRadius = 2.dp,
+        ),
+        cameraHud = DesktopAdaptationCameraHudTokens(
+            panelRadius = 3.dp,
+            buttonRadius = 2.dp,
+            shadow = DesktopShadowSpec(
+                enabled = true,
+                offsetX = 0.dp,
+                offsetY = 4.dp,
+                blurRadius = 12.dp,
+                color = Color(0x1F000000),
+            ),
+        ),
+        sweep = DesktopSweepTokens(
+            elbowWidth = 26.dp,
+            titleCapRadius = 3.dp,
+            accentBand = DesktopAccentBand.PRIMARY,
+            showElbowBar = false,
+        ),
+    )
+
+    val PRESS: LayoutPack = CanonicalLayoutPacks.PRESS.copy(
+        desktopAdaptation = PRESS_DESKTOP_ADAPTATION,
+    )
     val LIQUID_GLASS: LayoutPack = CanonicalLayoutPacks.LIQUID_GLASS
     val M3_EXPRESSIVE: LayoutPack = CanonicalLayoutPacks.M3_EXPRESSIVE
     val CYBERPUNK: LayoutPack = CanonicalLayoutPacks.CYBERPUNK
@@ -597,8 +758,11 @@ object LayoutPacks {
     /** All 21 canonical layout packs from linkpoint-design. */
     val ALL: List<LayoutPack> = CanonicalLayoutPacks.ALL.map { pack ->
         when (pack.key) {
+            STARGATE.key -> STARGATE
             LCARS.key -> LCARS
             FRUTIGER_AERO.key -> FRUTIGER_AERO
+            RULE_RAIL.key -> RULE_RAIL
+            PRESS.key -> PRESS
             else -> pack
         }
     }
@@ -745,25 +909,42 @@ object LayoutPacks {
         return (if (resolved != null) byKeyMap[resolved] else null) ?: DEFAULT
     }
 
-    fun shapesFor(pack: LayoutPack): Shapes = if (pack.look.card == CardStyle.CHAMFER) {
-        val small = pack.cornerSmall.coerceAtLeast(4.dp)
-        val medium = pack.cornerMedium.coerceAtLeast(6.dp)
-        val large = pack.cornerLarge.coerceAtLeast(8.dp)
-        Shapes(
-            extraSmall = CutCornerShape(small),
-            small = CutCornerShape(small),
-            medium = CutCornerShape(medium),
-            large = CutCornerShape(large),
-            extraLarge = CutCornerShape(large),
-        )
-    } else {
-        Shapes(
-            extraSmall = RoundedCornerShape(pack.cornerSmall),
-            small = RoundedCornerShape(pack.cornerSmall),
-            medium = RoundedCornerShape(pack.cornerMedium),
-            large = RoundedCornerShape(pack.cornerLarge),
-            extraLarge = RoundedCornerShape(pack.cornerLarge),
-        )
+    internal val M3_EXPRESSIVE_CORNER_EXTRA_SMALL: Dp = 4.dp
+    internal val M3_EXPRESSIVE_CORNER_EXTRA_LARGE: Dp = 28.dp
+
+    fun shapesFor(pack: LayoutPack): Shapes = when {
+        pack.look.card == CardStyle.CHAMFER -> {
+            val small = pack.cornerSmall.coerceAtLeast(4.dp)
+            val medium = pack.cornerMedium.coerceAtLeast(6.dp)
+            val large = pack.cornerLarge.coerceAtLeast(8.dp)
+            Shapes(
+                extraSmall = CutCornerShape(small),
+                small = CutCornerShape(small),
+                medium = CutCornerShape(medium),
+                large = CutCornerShape(large),
+                extraLarge = CutCornerShape(large),
+            )
+        }
+
+        pack.key == M3_EXPRESSIVE.key -> {
+            Shapes(
+                extraSmall = RoundedCornerShape(M3_EXPRESSIVE_CORNER_EXTRA_SMALL),
+                small = RoundedCornerShape(pack.cornerSmall),
+                medium = RoundedCornerShape(pack.cornerMedium),
+                large = RoundedCornerShape(pack.cornerLarge),
+                extraLarge = RoundedCornerShape(M3_EXPRESSIVE_CORNER_EXTRA_LARGE),
+            )
+        }
+
+        else -> {
+            Shapes(
+                extraSmall = RoundedCornerShape(pack.cornerSmall),
+                small = RoundedCornerShape(pack.cornerSmall),
+                medium = RoundedCornerShape(pack.cornerMedium),
+                large = RoundedCornerShape(pack.cornerLarge),
+                extraLarge = RoundedCornerShape(pack.cornerLarge),
+            )
+        }
     }
 
     /** Upper bound on `labelSmall` letter-spacing (sp) so compact badges and buttons never clip on 360dp viewports. */
@@ -774,7 +955,7 @@ object LayoutPacks {
         val df = pack.displayFontFamily
         val bf = pack.bodyFontFamily
         val tracking = pack.headerLetterSpacing.sp
-        val hasPositiveTracking = pack.headerLetterSpacing > 0f
+        val hasExplicitTracking = pack.headerLetterSpacing > 0f || pack.navChrome == NavChrome.BRUTALIST
         val labelSmallTracking = pack.headerLetterSpacing.coerceAtMost(MAX_LABEL_SMALL_LETTER_SPACING).sp
         val headlineWeight = when (pack.navChrome) {
             NavChrome.TOP_PIVOT, NavChrome.PSP_XMB -> FontWeight.Light
@@ -809,19 +990,19 @@ object LayoutPacks {
                 displayLarge = base.displayLarge.copy(
                     fontFamily = df,
                     fontWeight = headlineWeight,
-                    letterSpacing = if (hasPositiveTracking) tracking else base.displayLarge.letterSpacing,
+                    letterSpacing = if (hasExplicitTracking) tracking else base.displayLarge.letterSpacing,
                     lineHeight = if (isTerminal) 70.sp else base.displayLarge.lineHeight,
                 ),
                 displayMedium = base.displayMedium.copy(
                     fontFamily = df,
                     fontWeight = headlineWeight,
-                    letterSpacing = if (hasPositiveTracking) tracking else base.displayMedium.letterSpacing,
+                    letterSpacing = if (hasExplicitTracking) tracking else base.displayMedium.letterSpacing,
                     lineHeight = if (isTerminal) 56.sp else base.displayMedium.lineHeight,
                 ),
                 displaySmall = base.displaySmall.copy(
                     fontFamily = df,
                     fontWeight = headlineWeight,
-                    letterSpacing = if (hasPositiveTracking) tracking else base.displaySmall.letterSpacing,
+                    letterSpacing = if (hasExplicitTracking) tracking else base.displaySmall.letterSpacing,
                     lineHeight = if (isTerminal) 44.sp else base.displaySmall.lineHeight,
                 ),
                 headlineLarge = base.headlineLarge.copy(
@@ -878,18 +1059,18 @@ object LayoutPacks {
                 labelLarge = base.labelLarge.copy(
                     fontFamily = df,
                     fontWeight = FontWeight.SemiBold,
-                    letterSpacing = if (hasPositiveTracking) tracking else base.labelLarge.letterSpacing,
+                    letterSpacing = if (hasExplicitTracking) tracking else base.labelLarge.letterSpacing,
                     lineHeight = if (isTerminal) 18.sp else base.labelLarge.lineHeight,
                 ),
                 labelMedium = base.labelMedium.copy(
                     fontFamily = bf,
                     fontWeight = FontWeight.Medium,
-                    letterSpacing = if (hasPositiveTracking) tracking else base.labelMedium.letterSpacing,
+                    letterSpacing = if (hasExplicitTracking) tracking else base.labelMedium.letterSpacing,
                     lineHeight = if (isTerminal) 15.sp else base.labelMedium.lineHeight,
                 ),
                 labelSmall = base.labelSmall.copy(
                     fontFamily = bf,
-                    letterSpacing = if (hasPositiveTracking) labelSmallTracking else base.labelSmall.letterSpacing,
+                    letterSpacing = if (hasExplicitTracking) labelSmallTracking else base.labelSmall.letterSpacing,
                     lineHeight = if (isTerminal) 14.sp else base.labelSmall.lineHeight,
                 ),
             )
@@ -898,21 +1079,21 @@ object LayoutPacks {
                 displayLarge = base.displayLarge.copy(
                     fontFamily = df,
                     fontWeight = headlineWeight,
-                    letterSpacing = if (hasPositiveTracking) tracking else base.displayLarge.letterSpacing,
+                    letterSpacing = if (hasExplicitTracking) tracking else base.displayLarge.letterSpacing,
                     fontSize = 36.sp,
                     lineHeight = 48.sp,
                 ),
                 displayMedium = base.displayMedium.copy(
                     fontFamily = df,
                     fontWeight = headlineWeight,
-                    letterSpacing = if (hasPositiveTracking) tracking else base.displayMedium.letterSpacing,
+                    letterSpacing = if (hasExplicitTracking) tracking else base.displayMedium.letterSpacing,
                     fontSize = 34.sp,
                     lineHeight = 46.sp,
                 ),
                 displaySmall = base.displaySmall.copy(
                     fontFamily = df,
                     fontWeight = headlineWeight,
-                    letterSpacing = if (hasPositiveTracking) tracking else base.displaySmall.letterSpacing,
+                    letterSpacing = if (hasExplicitTracking) tracking else base.displaySmall.letterSpacing,
                     fontSize = 32.sp,
                     lineHeight = 44.sp,
                 ),
@@ -941,8 +1122,8 @@ object LayoutPacks {
                     fontFamily = df,
                     fontWeight = FontWeight.SemiBold,
                     letterSpacing = tracking,
-                    fontSize = 22.sp,
-                    lineHeight = 32.sp,
+                    fontSize = if (isEditorial) 26.sp else 22.sp,
+                    lineHeight = if (isEditorial) 36.sp else 32.sp,
                 ),
                 titleMedium = base.titleMedium.copy(
                     fontFamily = df,
@@ -958,26 +1139,30 @@ object LayoutPacks {
                     fontSize = 18.sp,
                     lineHeight = 26.sp,
                 ),
-                bodyLarge = base.bodyLarge.copy(fontFamily = bf, fontSize = 18.sp, lineHeight = 29.sp),
+                bodyLarge = base.bodyLarge.copy(
+                    fontFamily = bf,
+                    fontSize = if (isEditorial) 20.sp else 18.sp,
+                    lineHeight = if (isEditorial) 32.sp else 29.sp,
+                ),
                 bodyMedium = base.bodyMedium.copy(fontFamily = bf, fontSize = 18.sp, lineHeight = 29.sp),
                 bodySmall = base.bodySmall.copy(fontFamily = bf, fontSize = 16.sp, lineHeight = 26.sp),
                 labelLarge = base.labelLarge.copy(
                     fontFamily = df,
                     fontWeight = FontWeight.SemiBold,
-                    letterSpacing = if (hasPositiveTracking) tracking else base.labelLarge.letterSpacing,
+                    letterSpacing = if (hasExplicitTracking) tracking else base.labelLarge.letterSpacing,
                     fontSize = 16.sp,
                     lineHeight = 24.sp,
                 ),
                 labelMedium = base.labelMedium.copy(
                     fontFamily = bf,
                     fontWeight = FontWeight.Medium,
-                    letterSpacing = if (hasPositiveTracking) tracking else base.labelMedium.letterSpacing,
+                    letterSpacing = if (hasExplicitTracking) tracking else base.labelMedium.letterSpacing,
                     fontSize = 15.sp,
-                    lineHeight = 22.sp,
+                    lineHeight = if (isEditorial) 24.sp else 22.sp,
                 ),
                 labelSmall = base.labelSmall.copy(
                     fontFamily = bf,
-                    letterSpacing = if (hasPositiveTracking) labelSmallTracking else base.labelSmall.letterSpacing,
+                    letterSpacing = if (hasExplicitTracking) labelSmallTracking else base.labelSmall.letterSpacing,
                     fontSize = 14.sp,
                     lineHeight = 22.sp,
                 ),
@@ -1092,6 +1277,7 @@ enum class PaletteFamily(val label: String, @param:StringRes val labelRes: Int) 
     CONSOLE_AMBER("Console & Amber", labelRes = R.string.enum_palette_family_console_amber),
     METAL_JEWEL("Metal & Jewel", labelRes = R.string.enum_palette_family_metal_jewel),
     DAYLIGHT("Daylight", labelRes = R.string.enum_palette_family_daylight),
+    DYNAMIC("Dynamic", labelRes = R.string.enum_palette_family_dynamic),
 }
 
 /** Curated layout × palette pairing featured in Appearance Studio. */
@@ -1108,5 +1294,9 @@ data class FeaturedDesignCombo(
  * Palette families per docs/NEW-VERSION-DESIGN.md §7, following the design
  * repo's explicit FAMILIES table (palettes.js) for all 64 canonical palettes.
  */
-fun PaletteDef.family(): PaletteFamily = CanonicalPalettes.FAMILIES[key]
-    ?: if (light) PaletteFamily.DAYLIGHT else PaletteFamily.METAL_JEWEL
+fun PaletteDef.family(): PaletteFamily = when {
+    isDynamicPalette() -> PaletteFamily.DYNAMIC
+
+    else -> CanonicalPalettes.FAMILIES[key]
+        ?: if (light) PaletteFamily.DAYLIGHT else PaletteFamily.METAL_JEWEL
+}

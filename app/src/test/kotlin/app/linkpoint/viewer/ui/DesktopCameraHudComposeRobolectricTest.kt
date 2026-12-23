@@ -3,12 +3,19 @@ package app.linkpoint.viewer.ui
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.View
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,10 +50,15 @@ import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.PackFontRegistry
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.components.ThemedHudIconButton
 import app.linkpoint.viewer.ui.components.resolveBevel3DColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -444,6 +456,149 @@ class DesktopCameraHudComposeRobolectricTest {
         assertEquals(LayoutPacks.POLISHED.headerLetterSpacing.sp, polishedStyle.letterSpacing)
     }
 
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun artDecoCameraHudAndTaskbarToggleResolveZeroDpSharpButtonShapesAcrossAll64Palettes() {
+        val artDecoPack = LayoutPacks.RULE_RAIL
+        for (palette in Palettes.ALL) {
+            val scheme = buildLinkpointColorScheme(palette, artDecoPack)
+            val extra = buildLinkpointExtraColors(palette, artDecoPack, scheme)
+            val resolved = LookResolver.resolve(artDecoPack, scheme, extra, palette.effects, palette.desktopAdaptation)
+            assertEquals(
+                "${palette.key} + RULE_RAIL must resolve 0.dp cameraHud.buttonRadius",
+                0.dp,
+                resolved.desktopAdaptation.cameraHud.buttonRadius,
+            )
+            assertEquals(
+                "${palette.key} + RULE_RAIL must resolve sharp 0.dp Camera HUD button shape",
+                RoundedCornerShape(0.dp),
+                resolveDesktopCameraHudButtonShape(artDecoPack, resolved.desktopAdaptation.cameraHud),
+            )
+        }
+
+        // Preserve chamfer handling for CardStyle.CHAMFER packs (e.g. Stargate)
+        val stargateShape = resolveDesktopCameraHudButtonShape(
+            LayoutPacks.STARGATE,
+            LayoutPacks.STARGATE.desktopAdaptation.cameraHud,
+        )
+        assertTrue(
+            "Chamfer layout must preserve CutCornerShape for Camera HUD buttons",
+            stargateShape is CutCornerShape,
+        )
+
+        val palettesToRender = listOf(
+            Palettes.byKey("deco"),
+            Palettes.byKey("ink"),
+            Palettes.byKey("aero"),
+        )
+        var currentPalette by mutableStateOf(palettesToRender.first())
+        var capturedLook: ResolvedLook? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = currentPalette, layout = artDecoPack) {
+                capturedLook = LocalLinkpointLook.current
+                Box(Modifier.fillMaxSize()) {
+                    DesktopCameraHud(
+                        camMode = CameraMode.ORBIT,
+                        onAction = {},
+                        onClose = {},
+                        modifier = Modifier.align(Alignment.BottomEnd),
+                    )
+                    DesktopCameraHudTaskbarToggle(
+                        visible = true,
+                        onToggle = {},
+                        modifier = Modifier.align(Alignment.BottomStart),
+                    )
+                }
+            }
+        }
+
+        val controlTags = listOf(
+            "desktop_camera_hud_close",
+            "desktop_camera_hud_orbit_up",
+            "desktop_camera_hud_mode_toggle",
+            "desktop_camera_hud_orbit_down",
+            "desktop_camera_hud_orbit_left",
+            "desktop_camera_hud_reset",
+            "desktop_camera_hud_orbit_right",
+            "desktop_taskbar_cam_hud_toggle",
+        )
+        for (palette in palettesToRender) {
+            composeRule.runOnIdle { currentPalette = palette }
+            composeRule.waitForIdle()
+            val look = requireNotNull(capturedLook)
+            assertEquals(0.dp, look.desktopAdaptation.cameraHud.buttonRadius)
+            assertEquals(
+                RoundedCornerShape(0.dp),
+                resolveDesktopCameraHudButtonShape(artDecoPack, look.desktopAdaptation.cameraHud),
+            )
+            for (tag in controlTags) {
+                val _ = composeRule.onNodeWithTag(tag)
+                    .assertIsDisplayed()
+                    .assertWidthIsAtLeast(48.dp)
+                    .assertHeightIsAtLeast(48.dp)
+            }
+        }
+    }
+
+    @Test
+    fun desktopCameraHudReportsMeasuredDimensionsUnderLargeFontScale() {
+        var measuredWidthPx = 0
+        var measuredHeightPx = 0
+        var measuredTaskbarWidthPx = 0
+        var measuredTaskbarHeightPx = 0
+        var densityScale = 1f
+
+        composeRule.setContent {
+            val baseDensity = androidx.compose.ui.platform.LocalDensity.current
+            densityScale = baseDensity.density
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(
+                    density = baseDensity.density,
+                    fontScale = 1.6f,
+                ),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.POLISHED) {
+                    Box(Modifier.size(840.dp, 480.dp)) {
+                        DesktopCameraHud(
+                            camMode = CameraMode.ORBIT,
+                            onAction = {},
+                            onClose = {},
+                            modifier = Modifier.align(Alignment.BottomEnd),
+                            onSizeMeasured = { w, h ->
+                                measuredWidthPx = w
+                                measuredHeightPx = h
+                            },
+                        )
+                        DesktopCameraHudTaskbarToggle(
+                            visible = true,
+                            onToggle = {},
+                            modifier = Modifier.align(Alignment.BottomStart),
+                            onSizeMeasured = { w, h ->
+                                measuredTaskbarWidthPx = w
+                                measuredTaskbarHeightPx = h
+                            },
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val measuredWidthDp = measuredWidthPx / densityScale
+        val measuredHeightDp = measuredHeightPx / densityScale
+        assertTrue(
+            "Expected measured DesktopCameraHud width >= ${DESKTOP_CAMERA_HUD_WIDTH.value}dp, got ${measuredWidthDp}dp",
+            measuredWidthDp >= DESKTOP_CAMERA_HUD_WIDTH.value,
+        )
+        assertTrue(
+            "Expected positive measured DesktopCameraHud height, got ${measuredHeightDp}dp",
+            measuredHeightDp > 0f,
+        )
+        assertTrue("Expected positive taskbar toggle width, got $measuredTaskbarWidthPx", measuredTaskbarWidthPx > 0)
+        assertTrue("Expected positive taskbar toggle height, got $measuredTaskbarHeightPx", measuredTaskbarHeightPx > 0)
+    }
+
     private fun readTextStyle(
         node: SemanticsNodeInteraction,
         label: String,
@@ -472,5 +627,93 @@ class DesktopCameraHudComposeRobolectricTest {
         val width = bounds.width.roundToInt().coerceIn(1, fullBitmap.width - left)
         val height = bounds.height.roundToInt().coerceIn(1, fullBitmap.height - top)
         return Bitmap.createBitmap(fullBitmap, left, top, width, height)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun desktopTaskbarToggleAndThemedHudIconButtonRenderWithBackingInMetroAndLiquidGlass() {
+        var currentPack by mutableStateOf(LayoutPacks.METRO)
+        var glassEnabled by mutableStateOf(true)
+        var hudVisible by mutableStateOf(false)
+        var iconActive by mutableStateOf(false)
+        lateinit var rootView: View
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = currentPack) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                    Box(
+                        modifier = Modifier
+                            .size(320.dp, 240.dp)
+                            .background(Color.Magenta),
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            DesktopCameraHudTaskbarToggle(
+                                visible = hudVisible,
+                                onToggle = { hudVisible = !hudVisible },
+                            )
+                            ThemedHudIconButton(
+                                onClick = { iconActive = !iconActive },
+                                active = iconActive,
+                                modifier = Modifier.testTag("test_themed_hud_icon_button"),
+                            ) {
+                                Icon(Icons.Filled.Add, contentDescription = "Add")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Metro (chip-disabled pack): both floating controls must paint non-transparent backing over Magenta.
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("test_themed_hud_icon_button")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+
+        val metroChipBitmap = captureNodeBitmap(rootView, "desktop_taskbar_cam_hud_toggle")
+        val chipSamplePixel = Color(metroChipBitmap.getPixel(metroChipBitmap.width / 2, 2))
+        assertTrue(
+            "Metro DesktopCameraHudTaskbarToggle must paint opaque/high-alpha backing instead of transparent backdrop (pixel=$chipSamplePixel)",
+            abs(chipSamplePixel.red - Color.Magenta.red) > 0.1f ||
+                abs(chipSamplePixel.green - Color.Magenta.green) > 0.1f ||
+                abs(chipSamplePixel.blue - Color.Magenta.blue) > 0.1f,
+        )
+
+        val metroIconBitmap = captureNodeBitmap(rootView, "test_themed_hud_icon_button")
+        val iconSamplePixel = Color(metroIconBitmap.getPixel(metroIconBitmap.width / 2, 2))
+        assertTrue(
+            "Metro ThemedHudIconButton must paint opaque/high-alpha backing instead of transparent backdrop (pixel=$iconSamplePixel)",
+            abs(iconSamplePixel.red - Color.Magenta.red) > 0.1f ||
+                abs(iconSamplePixel.green - Color.Magenta.green) > 0.1f ||
+                abs(iconSamplePixel.blue - Color.Magenta.blue) > 0.1f,
+        )
+
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").performClick()
+        val _ = composeRule.onNodeWithTag("test_themed_hud_icon_button").performClick()
+        composeRule.waitForIdle()
+        assertTrue(hudVisible)
+        assertTrue(iconActive)
+
+        // Liquid Glass with active glass and disabled-glass fallback.
+        composeRule.runOnIdle {
+            currentPack = LayoutPacks.LIQUID_GLASS
+            glassEnabled = true
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").assertIsDisplayed().performClick()
+        val _ = composeRule.onNodeWithTag("test_themed_hud_icon_button").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        assertTrue(!hudVisible)
+        assertTrue(!iconActive)
+
+        composeRule.runOnIdle { glassEnabled = false }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("test_themed_hud_icon_button").assertIsDisplayed()
     }
 }

@@ -12,6 +12,7 @@ import android.util.Log
 import androidx.annotation.StringRes
 import androidx.core.app.NotificationCompat
 import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.ExternalStorageClearLifecycle
 import app.linkpoint.core.cache.ExternalStorageContributor
@@ -19,9 +20,11 @@ import app.linkpoint.core.sim.LocalGridAccountInfo
 import app.linkpoint.core.sim.LocalGridAccountStore
 import app.linkpoint.core.sim.LocalGridOarCodec
 import app.linkpoint.core.sim.LocalGridServer
+import app.linkpoint.core.sim.LocalGridServerConfig
 import app.linkpoint.core.sim.LocalScenePrim
 import app.linkpoint.core.sim.OarExportResult
 import app.linkpoint.core.sim.OarImportResult
+import app.linkpoint.core.sim.OarReadLimits
 import app.linkpoint.core.sim.PfsExportResult
 import app.linkpoint.core.sim.PfsImportResult
 import app.linkpoint.core.sim.PfsManifest
@@ -140,12 +143,24 @@ object LocalGridRuntime {
         }
     }
 
-    fun importOar(input: InputStream): OarImportResult {
+    fun importOar(
+        input: InputStream,
+        limits: OarReadLimits = DeviceTierDefaults.STANDARD.oarReadLimits,
+    ): OarImportResult {
         val running = activeServer
         return if (running != null) {
-            running.importOar(input)
+            running.importOar(input, limits)
         } else {
-            LocalGridOarCodec.importOar(input)
+            LocalGridOarCodec.importOar(input, limits)
+        }
+    }
+
+    fun trimMemory(tier: MemoryTrimTier) {
+        val service = LocalGridService.activeInstance
+        if (service != null) {
+            service.handleTrimMemory(tier)
+        } else {
+            activeServer?.trimMemory(tier)
         }
     }
 
@@ -337,6 +352,7 @@ open class LocalGridService : Service() {
                     return@launch
                 }
                 if (isActive && !isDestroyed && startupGeneration.get() == generation) {
+                    val _ = restoreSavedProjectNow()
                     if (shareable) {
                         registerNsdAdvertisement(
                             serviceName = LocalGridServer.REGION_NAME,
@@ -390,6 +406,31 @@ open class LocalGridService : Service() {
             Log.i(TAG, "App task removed; shutting down LocalGrid foreground service.")
         }
         shutdownAndStop(clearEnabledPref = true, updateStatusToStopped = true)
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        val tier = mapTrimMemoryLevel(level, resolveDeviceTierDefaults().tier) ?: return
+        handleTrimMemory(tier)
+    }
+
+    override fun onLowMemory() {
+        super.onLowMemory()
+        handleTrimMemory(MemoryTrimTier.AGGRESSIVE)
+    }
+
+    internal fun handleTrimMemory(tier: MemoryTrimTier) {
+        val active = server ?: return
+        active.trimMemory(tier)
+        if (tier == MemoryTrimTier.AGGRESSIVE && active.connectedPeerCount == 0) {
+            val _ = runCatching {
+                Log.i(
+                    TAG,
+                    "Aggressive memory trim with no connected peers; stopping idle LocalGrid service.",
+                )
+            }
+            shutdownAndStop(clearEnabledPref = true, updateStatusToStopped = true)
+        }
     }
 
     override fun onDestroy() {
@@ -499,6 +540,23 @@ open class LocalGridService : Service() {
     }
 
     /**
+     * Restores the latest persisted local-region `.pfs` project into the newly installed
+     * [LocalGridServer] before periodic autosaves begin so restarts never overwrite saved scenes.
+     */
+    internal open fun restoreSavedProjectNow(): StudioProjectRecoveryResult? {
+        if (server == null) return null
+        val rootDir = resolveStudioFilesDir() ?: return null
+        return runCatching {
+            LocalGridRuntime.recoverProject(
+                filesDir = rootDir,
+                tierDefaults = resolveDeviceTierDefaults(),
+            )
+        }.onFailure { err ->
+            val _ = runCatching { Log.w(TAG, "LocalGrid project restore failed: ${err.message}") }
+        }.getOrNull()
+    }
+
+    /**
      * Persists the active [LocalGridServer] scene atomically via [LocalGridRuntime.autosaveProject].
      * No-ops when no server is currently hosted so stopping an unstarted service never overwrites
      * a prior project with an empty scene.
@@ -517,7 +575,7 @@ open class LocalGridService : Service() {
     }
 
     open fun resolveStudioFilesDir(): File? = runCatching { filesDir }.getOrNull()
-        ?: resolveStorageFile().parentFile
+        ?: runCatching { resolveStorageFile().parentFile }.getOrNull()
 
     open fun resolveDeviceTierDefaults(): DeviceTierDefaults = runCatching {
         LocalGridRuntime.resolveDeviceTierDefaults(this)
@@ -591,13 +649,28 @@ open class LocalGridService : Service() {
         advertisedHost: String,
         bindAddress: String,
         inviteCode: String,
+    ): LocalGridServer = createServer(
+        storageFile = storageFile,
+        advertisedHost = advertisedHost,
+        bindAddress = bindAddress,
+        inviteCode = inviteCode,
+        serverConfig = resolveDeviceTierDefaults().localGridServerConfig,
+    ).start()
+
+    internal open fun createServer(
+        storageFile: File,
+        advertisedHost: String,
+        bindAddress: String,
+        inviteCode: String,
+        serverConfig: LocalGridServerConfig,
     ): LocalGridServer = LocalGridServer(
         storageFile = storageFile,
         advertisedHost = advertisedHost,
         bindAddress = bindAddress,
         inviteCode = inviteCode,
         clock = ::nowMs,
-    ).start()
+        config = serverConfig,
+    )
 
     open fun lanAddress(): String {
         val interfaces = NetworkInterface.getNetworkInterfaces()

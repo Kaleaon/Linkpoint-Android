@@ -21,15 +21,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Compare
-import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.RestartAlt
-import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -77,11 +76,17 @@ import app.linkpoint.viewer.pinCurrentLookAsReference
 import app.linkpoint.viewer.setCinematicLookBypass
 import app.linkpoint.viewer.setCinematicLookSplitRatio
 import app.linkpoint.viewer.setCinematicLookSplitWipeEnabled
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.LinkpointUiAudio
+import app.linkpoint.viewer.ui.components.SliderHapticTracker
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointFocusable
+import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.world.DisplayPowerTelemetry
 import app.linkpoint.viewer.world.FilamentBackendApi
 import app.linkpoint.viewer.world.RenderBackendProbe
@@ -161,7 +166,7 @@ internal fun PhototoolsLookCompareBar(
                         R.string.phototools_pin_reference_a
                     },
                 ),
-                icon = Icons.Filled.PushPin,
+                icon = LinkpointIcons.Action.Pin,
                 checked = hasPinnedReference,
                 enabled = compareEnabled,
                 contentDescription = stringResource(
@@ -247,6 +252,8 @@ private fun PressAndHoldCompareChip(
     )
     val currentActive by rememberUpdatedState(active)
     val currentOnBypassChange by rememberUpdatedState(onBypassChange)
+    val performUiAudio = rememberUiAudioPerformer()
+    val currentPerformUiAudio by rememberUpdatedState(performUiAudio)
 
     val bgColor = when {
         !enabled -> cs.surfaceContainerHigh.copy(alpha = 0.5f)
@@ -274,11 +281,17 @@ private fun PressAndHoldCompareChip(
                 ) {
                     when (event.type) {
                         KeyEventType.KeyDown -> {
+                            if (!currentActive) {
+                                LinkpointUiAudio.performToggle(currentPerformUiAudio, true)
+                            }
                             currentOnBypassChange(true)
                             true
                         }
 
                         KeyEventType.KeyUp -> {
+                            if (currentActive) {
+                                LinkpointUiAudio.performToggle(currentPerformUiAudio, false)
+                            }
                             currentOnBypassChange(false)
                             true
                         }
@@ -293,10 +306,12 @@ private fun PressAndHoldCompareChip(
                 if (!enabled) return@pointerInput
                 detectTapGestures(
                     onPress = {
+                        LinkpointUiAudio.performToggle(currentPerformUiAudio, true)
                         currentOnBypassChange(true)
                         try {
                             tryAwaitRelease()
                         } finally {
+                            LinkpointUiAudio.performToggle(currentPerformUiAudio, false)
                             currentOnBypassChange(false)
                         }
                     },
@@ -308,7 +323,9 @@ private fun PressAndHoldCompareChip(
                 stateDescription = stateDesc
                 if (enabled) {
                     onClick(label = cd) {
-                        currentOnBypassChange(!currentActive)
+                        val nextActive = !currentActive
+                        LinkpointUiAudio.performToggle(currentPerformUiAudio, nextActive)
+                        currentOnBypassChange(nextActive)
                         true
                     }
                 }
@@ -324,7 +341,7 @@ private fun PressAndHoldCompareChip(
             horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
         ) {
             Icon(
-                imageVector = Icons.Filled.Visibility,
+                imageVector = LinkpointIcons.Action.VisibilityOn,
                 contentDescription = null,
                 tint = fgColor,
                 modifier = Modifier.size(16.dp),
@@ -352,6 +369,7 @@ internal fun ViewportLookCompareOverlay(
     beforeLabel: String?,
     onSplitRatioChange: (Float) -> Unit,
     modifier: Modifier = Modifier,
+    badgeInsetModifier: Modifier = Modifier,
 ) {
     if (!visible) return
     SplitWipeDividerChrome(
@@ -364,6 +382,9 @@ internal fun ViewportLookCompareOverlay(
         beforeBadgeTestTag = "viewport_look_compare_before_badge",
         afterBadgeTestTag = "viewport_look_compare_after_badge",
         modifier = modifier.fillMaxSize(),
+        badgeInsetModifier = Modifier
+            .worldHudOverlayInsetPadding(LocalShellOverlayInsets.current)
+            .then(badgeInsetModifier),
     )
 }
 
@@ -431,13 +452,35 @@ private fun SplitWipeDividerChrome(
     beforeBadgeTestTag: String,
     afterBadgeTestTag: String,
     modifier: Modifier = Modifier,
+    badgeInsetModifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val density = LocalDensity.current
     val clampedRatio = CinematicLook.clampSplitRatio(splitRatio)
+    val splitRange = CinematicLook.MIN_SPLIT_WIPE_RATIO..CinematicLook.MAX_SPLIT_WIPE_RATIO
     val currentRatio by rememberUpdatedState(clampedRatio)
     val currentOnSplitRatioChange by rememberUpdatedState(onSplitRatioChange)
+    val performUiAudio = rememberUiAudioPerformer()
+    val currentPerformUiAudio by rememberUpdatedState(performUiAudio)
+    val hapticTracker = remember {
+        SliderHapticTracker(
+            initialValue = clampedRatio,
+            valueRange = splitRange,
+            steps = 0,
+        )
+    }
+    SideEffect {
+        hapticTracker.sync(clampedRatio, splitRange, 0)
+    }
+
+    fun dispatchUserSplitRatioChange(targetRatio: Float) {
+        val next = CinematicLook.clampSplitRatio(targetRatio)
+        if (hapticTracker.onUserValueChange(next, splitRange, 0)) {
+            currentPerformUiAudio(UiInteractionSound.SLIDER_DETENT)
+        }
+        currentOnSplitRatioChange(next)
+    }
     val dividerCd = stringResource(R.string.phototools_compare_divider_cd)
     val percentBefore = (clampedRatio * 100f).roundToInt()
     val dividerState = stringResource(R.string.phototools_compare_divider_state, percentBefore)
@@ -454,20 +497,27 @@ private fun SplitWipeDividerChrome(
 
         // Non-touch-intercepting Before / After badges pinned near the physical top-left / top-right corners
         // to match the physical left-to-right clipRect and Filament sub-viewport geometry in RTL locales.
-        SplitBadgePill(
-            text = beforeLabel,
+        Box(
             modifier = Modifier
-                .align(AbsoluteAlignment.TopLeft)
-                .padding(8.dp)
-                .testTag(beforeBadgeTestTag),
-        )
-        SplitBadgePill(
-            text = afterLabel,
-            modifier = Modifier
-                .align(AbsoluteAlignment.TopRight)
-                .padding(8.dp)
-                .testTag(afterBadgeTestTag),
-        )
+                .fillMaxSize()
+                .then(badgeInsetModifier),
+            contentAlignment = AbsoluteAlignment.TopLeft,
+        ) {
+            SplitBadgePill(
+                text = beforeLabel,
+                modifier = Modifier
+                    .align(AbsoluteAlignment.TopLeft)
+                    .padding(8.dp)
+                    .testTag(beforeBadgeTestTag),
+            )
+            SplitBadgePill(
+                text = afterLabel,
+                modifier = Modifier
+                    .align(AbsoluteAlignment.TopRight)
+                    .padding(8.dp)
+                    .testTag(afterBadgeTestTag),
+            )
+        }
 
         // Vertical divider line with subtle scrim halo for legibility over bright skies.
         Box(
@@ -495,28 +545,30 @@ private fun SplitWipeDividerChrome(
                 .fillMaxHeight()
                 .width(48.dp)
                 .absoluteOffset { IntOffset(splitXPx - handleStripWidthPx / 2, 0) }
-                .linkpointFocusable(shape = RectangleShape)
-                .onKeyEvent { event ->
-                    if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
-                    when (event.key) {
-                        Key.DirectionLeft -> {
-                            currentOnSplitRatioChange(CinematicLook.clampSplitRatio(currentRatio - SPLIT_KEYBOARD_STEP))
-                            true
-                        }
+                .linkpointDpadCapture(
+                    shape = RectangleShape,
+                    baseStateDescription = dividerState,
+                    onCapturedKeyEvent = { event ->
+                        if (event.type != KeyEventType.KeyDown) return@linkpointDpadCapture false
+                        when (event.key) {
+                            Key.DirectionLeft -> {
+                                dispatchUserSplitRatioChange(currentRatio - SPLIT_KEYBOARD_STEP)
+                                true
+                            }
 
-                        Key.DirectionRight -> {
-                            currentOnSplitRatioChange(CinematicLook.clampSplitRatio(currentRatio + SPLIT_KEYBOARD_STEP))
-                            true
-                        }
+                            Key.DirectionRight -> {
+                                dispatchUserSplitRatioChange(currentRatio + SPLIT_KEYBOARD_STEP)
+                                true
+                            }
 
-                        else -> false
-                    }
-                }
+                            else -> false
+                        }
+                    },
+                )
                 .pointerInput(widthPx) {
                     detectHorizontalDragGestures { change, dragAmount ->
                         change.consume()
-                        val next = CinematicLook.clampSplitRatio(currentRatio + dragAmount / widthPx)
-                        currentOnSplitRatioChange(next)
+                        dispatchUserSplitRatioChange(currentRatio + dragAmount / widthPx)
                     }
                 }
                 .semantics {
@@ -524,10 +576,10 @@ private fun SplitWipeDividerChrome(
                     stateDescription = dividerState
                     progressBarRangeInfo = ProgressBarRangeInfo(
                         current = clampedRatio,
-                        range = CinematicLook.MIN_SPLIT_WIPE_RATIO..CinematicLook.MAX_SPLIT_WIPE_RATIO,
+                        range = splitRange,
                     )
                     setProgress { target ->
-                        currentOnSplitRatioChange(CinematicLook.clampSplitRatio(target))
+                        dispatchUserSplitRatioChange(target)
                         true
                     }
                 }

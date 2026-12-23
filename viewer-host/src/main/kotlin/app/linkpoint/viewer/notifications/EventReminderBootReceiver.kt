@@ -7,6 +7,7 @@ import android.content.Intent
 import android.os.Build
 import app.linkpoint.viewer.AsyncBroadcastReceiverRunner
 import app.linkpoint.viewer.calendar.EventReminderScheduler
+import app.linkpoint.viewer.host.ViewerHostBridge
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -71,6 +72,8 @@ class EventReminderBootReceiver constructor(
         suspend fun handleBootWork(context: Context) {
             coroutineContext.ensureActive()
             val _ = EventReminderScheduler.rescheduleAllFutureReminders(context)
+            val appContext = context.applicationContext ?: context
+            ViewerHostBridge.hostOrNull(appContext)?.syncBackgroundKeepalive()
         }
     }
 }

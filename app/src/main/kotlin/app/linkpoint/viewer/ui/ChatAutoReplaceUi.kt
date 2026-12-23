@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -37,6 +36,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.resolveAccessibleTimeoutMs
 import kotlinx.coroutines.delay
@@ -229,9 +229,9 @@ internal fun ChatAutoReplaceUndoBanner(
         edit.originalKeyword,
         edit.replacementText,
     )
-    Surface(
+    ThemedSurface(
         shape = MaterialTheme.shapes.small,
-        color = cs.secondaryContainer,
+        containerColor = cs.secondaryContainer,
         contentColor = cs.onSecondaryContainer,
         modifier = modifier
             .fillMaxWidth()

@@ -629,6 +629,8 @@ class TextureFetcher(
     maxRequestedTargets: Int = DEFAULT_MAX_REQUESTED_TARGETS,
     maxLocalPreparedEntries: Int = LocalTextureRegistry.DEFAULT_MAX_ENTRIES,
     maxLocalPreparedBytes: Long = LocalTextureRegistry.DEFAULT_MAX_TOTAL_BYTES,
+    failureRetryAfterMs: Long = DEFAULT_FAILURE_RETRY_AFTER_MS,
+    failureClock: () -> Long = System::currentTimeMillis,
 ) {
     private val capLock = Any()
 
@@ -965,8 +967,16 @@ class TextureFetcher(
 
     internal val fullCache = ConcurrentHashMap<UsageCacheKey, Deferred<Result<TextureData>>>()
     internal val mipCache = ConcurrentHashMap<UsageCacheKey, Deferred<Result<TextureData>>>()
-    internal val fullFailures = BoundedFailureCache<UsageCacheKey>(maxFailureEntries)
-    internal val mipFailures = BoundedFailureCache<UsageCacheKey>(maxFailureEntries)
+    internal val fullFailures = BoundedFailureCache<UsageCacheKey>(
+        maxEntries = maxFailureEntries,
+        clock = failureClock,
+        retryAfterMs = failureRetryAfterMs,
+    )
+    internal val mipFailures = BoundedFailureCache<UsageCacheKey>(
+        maxEntries = maxFailureEntries,
+        clock = failureClock,
+        retryAfterMs = failureRetryAfterMs,
+    )
     private val localPreparedLock = Any()
     private val localPreparedCache = LinkedHashMap<UsageCacheKey, CachedLocalTexture>(16, 0.75f, true)
     private var localPreparedBytes: Long = 0L
@@ -1746,7 +1756,13 @@ class TextureFetcher(
                 if (generation.get() != reqGen) throw CancellationException("TextureFetcher reset for grid switch")
                 val cachedCompressed =
                     if (compCacheKey != null) {
-                        readCompressedDiskCache(compCacheKey, clampedTarget, profile, usage)
+                        readCompressedDiskCache(
+                            compCacheKey,
+                            clampedTarget,
+                            profile,
+                            usage,
+                            expectedDirGeneration = expectedDirGen,
+                        )
                     } else {
                         null
                     }
@@ -1861,7 +1877,7 @@ class TextureFetcher(
                     // decode they must be evicted or every retry re-decodes
                     // the same poisoned entry (official viewer deletes the
                     // cache entry and retries the network after cooldown).
-                    evictRawAfterDecodeFailure(id, cacheKey, compCacheKey)
+                    evictRawAfterDecodeFailure(id, cacheKey, compCacheKey, expectedDirGeneration = expectedDirGen)
                 }
                 if (fullCache.remove(usageKey, job)) {
                     removeRequestedTargetIfValue(usageKey, clampedTarget)
@@ -2161,7 +2177,13 @@ class TextureFetcher(
                 if (generation.get() != reqGen) throw CancellationException("TextureFetcher reset for grid switch")
                 val cachedCompressed =
                     if (compCacheKey != null) {
-                        readCompressedDiskCache(compCacheKey, clampedTarget, profile, usage)
+                        readCompressedDiskCache(
+                            compCacheKey,
+                            clampedTarget,
+                            profile,
+                            usage,
+                            expectedDirGeneration = expectedDirGen,
+                        )
                     } else {
                         null
                     }
@@ -2291,7 +2313,7 @@ class TextureFetcher(
                     }
                 }
                 if (recordedFailure) {
-                    evictRawAfterDecodeFailure(id, cacheKey, compCacheKey)
+                    evictRawAfterDecodeFailure(id, cacheKey, compCacheKey, expectedDirGeneration = expectedDirGen)
                 }
                 val _ = mipCache.remove(usageKey, job)
                 if (recordedFailure) {
@@ -2637,12 +2659,20 @@ class TextureFetcher(
      * network instead of re-decoding poisoned bytes. Fire-and-forget on IO:
      * decode failure paths must not stall on disk deletes.
      */
-    private fun evictRawAfterDecodeFailure(id: UUID, cacheKey: String, compCacheKey: String?) {
+    private fun evictRawAfterDecodeFailure(
+        id: UUID,
+        cacheKey: String,
+        compCacheKey: String?,
+        expectedDirGeneration: Long? = null,
+    ) {
         synchronized(rawMemLock) { val _ = rawMemLru.remove(id) }
         val cache = diskCache?.takeIf { it.enabled } ?: return
+        val targetDirGen = expectedDirGeneration ?: cache.dirGeneration()
         val keys = listOfNotNull(cacheKey, compCacheKey)
         scope.launch(Dispatchers.IO) {
-            val _ = runCatching { cache.removeKeys(keys) }
+            val _ = runCatching {
+                cache.removeKeys(keys, expectedDirGeneration = targetDirGen)
+            }
         }
     }
 
@@ -2651,7 +2681,9 @@ class TextureFetcher(
         targetMaxDimension: Int,
         profile: TextureCompressionProfile,
         usage: TextureUsage,
+        expectedDirGeneration: Long? = null,
     ): TextureData? {
+        val readDirGen = expectedDirGeneration ?: diskCache?.dirGeneration()
         val blob = readDiskCachedRaw(compCacheKey) ?: return null
         val decoded = CompressedTextureCacheCodec.decode(blob, targetMaxDimension)
         if (decoded == null) {
@@ -2659,7 +2691,12 @@ class TextureFetcher(
             // on every request.
             diskCache?.takeIf { it.enabled }?.let { cache ->
                 withContext(Dispatchers.IO) {
-                    runCatching { cache.removeKeys(listOf(compCacheKey)) }
+                    val _ = runCatching {
+                        cache.removeKeys(
+                            listOf(compCacheKey),
+                            expectedDirGeneration = readDirGen,
+                        )
+                    }
                 }
             }
             return null
@@ -2858,6 +2895,7 @@ class TextureFetcher(
             downloadJob.invokeOnCompletion { val _ = inFlightRaw.remove(id, downloadJob) }
         } else {
             downloadJob.cancel()
+            telemetry.recordCoalescedJoin()
         }
         winner.start()
         val bytes = winner.await().getOrThrow()
@@ -2882,6 +2920,7 @@ class TextureFetcher(
         private const val PRELOAD_DECODE_CONCURRENCY: Int = 1
         const val DEFAULT_MAX_STAGED_RAW_BYTES: Long = 8L * 1024 * 1024
         const val DEFAULT_MAX_FAILURE_ENTRIES: Int = BoundedFailureCache.DEFAULT_MAX_ENTRIES
+        const val DEFAULT_FAILURE_RETRY_AFTER_MS: Long = BoundedFailureCache.DEFAULT_RETRY_AFTER_MS
         const val DEFAULT_MAX_REQUESTED_TARGETS: Int = 1024
         private const val MAX_IN_MEMORY_RAW_PROMOTION: Int = 32
         private const val TIMEOUT_MS: Int = 15_000

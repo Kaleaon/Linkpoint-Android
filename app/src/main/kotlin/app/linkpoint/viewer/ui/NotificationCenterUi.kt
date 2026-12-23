@@ -27,26 +27,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PhoneMissed
-import androidx.compose.material.icons.filled.AttachFile
-import androidx.compose.material.icons.filled.Block
-import androidx.compose.material.icons.filled.Campaign
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DoNotDisturbOn
 import androidx.compose.material.icons.filled.FlightTakeoff
-import androidx.compose.material.icons.filled.GppMaybe
 import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.OpenInFull
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
@@ -78,6 +65,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.net.toUri
@@ -108,6 +96,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.subtleContainerTint
@@ -140,6 +129,7 @@ import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.accessibleOverlayPane
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioToggleable
+import app.linkpoint.viewer.ui.components.calibrateThemedButtonColors
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
 import app.linkpoint.viewer.ui.components.linkpointHeading
@@ -172,6 +162,7 @@ fun NotificationBellButton(
     modifier: Modifier = Modifier,
     tonalFloating: Boolean = false,
     testTagName: String = "topbar_notifications_button",
+    minSize: Dp = 48.dp,
 ) {
     val unreadCount by host.session.unreadNotificationCount.collectAsStateWithLifecycle()
     val doNotDisturb by host.session.doNotDisturb.collectAsStateWithLifecycle()
@@ -198,7 +189,7 @@ fun NotificationBellButton(
     val iconContent: @Composable () -> Unit = {
         Box(contentAlignment = Alignment.Center) {
             Icon(
-                imageVector = if (doNotDisturb) Icons.Filled.NotificationsOff else Icons.Filled.Notifications,
+                imageVector = if (doNotDisturb) LinkpointIcons.Comms.NotificationsMuted else LinkpointIcons.Comms.Notifications,
                 contentDescription = null,
                 tint = when {
                     hasCaution -> cs.error
@@ -248,8 +239,9 @@ fun NotificationBellButton(
     } else {
         ThemedIconButton(
             onClick = onClick,
+            minSize = minSize,
             modifier = modifier
-                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .defaultMinSize(minWidth = minSize, minHeight = minSize)
                 .semantics { contentDescription = accessibilityDesc }
                 .testTag(testTagName),
             content = iconContent,
@@ -370,12 +362,12 @@ fun ScriptCautionModal(
                 role = ThemedSurfaceRole.BADGE,
                 shape = look.badgeShape,
                 containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
-                border = BorderStroke(look.controlBorderWidth, cs.error.copy(alpha = 0.45f)),
+                border = LocalLinkpointLook.current.borderStroke(color = cs.error.copy(alpha = 0.45f)),
                 modifier = Modifier.size(40.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
-                        imageVector = Icons.Filled.GppMaybe,
+                        imageVector = LinkpointIcons.Status.SecurityAlert,
                         contentDescription = null,
                         tint = cs.error,
                         modifier = Modifier.size(22.dp),
@@ -384,7 +376,7 @@ fun ScriptCautionModal(
             }
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
             ) {
                 if (permsLabel.isNotBlank()) {
                     Text(
@@ -423,8 +415,8 @@ fun ScriptCautionModal(
 
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             if (onBlockObject != null) {
                 ThemedButton(
@@ -438,7 +430,7 @@ fun ScriptCautionModal(
                         }
                         .testTag("script_caution_block_object"),
                 ) {
-                    Icon(Icons.Filled.Block, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(LinkpointIcons.Action.BlockBan, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
                     Text(stringResource(R.string.system_dialog_block_object))
                 }
@@ -532,9 +524,9 @@ fun AlertToastHost(
                 else -> stringResource(R.string.shell_notification_center_dismiss)
             }
             val toastIcon = when {
-                isGroupNotice -> Icons.Filled.Campaign
+                isGroupNotice -> LinkpointIcons.Comms.GroupNotice
                 isFriendPresence -> LinkpointIcons.Avatar.Profile
-                else -> Icons.Filled.Notifications
+                else -> LinkpointIcons.Comms.Notifications
             }
             val toastIconTint = when {
                 isFriendPresence && !isFriendOnline -> cs.onSurfaceVariant
@@ -599,7 +591,7 @@ fun AlertToastHost(
                         modifier = Modifier
                             .weight(1f)
                             .padding(vertical = 2.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
                         Text(
                             text = displayTitle,
@@ -635,7 +627,7 @@ fun AlertToastHost(
                             .testTag("alert_toast_dismiss_${item.id}"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Close,
+                            imageVector = LinkpointIcons.Action.Close,
                             contentDescription = stringResource(R.string.login_disconnect_dismiss_cd),
                             tint = cs.onSurfaceVariant,
                             modifier = Modifier.size(18.dp),
@@ -701,12 +693,12 @@ fun SimulatorAlertModalDialog(
                 role = ThemedSurfaceRole.BADGE,
                 shape = LocalLinkpointLook.current.badgeShape,
                 containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f),
-                border = BorderStroke(LocalLinkpointLook.current.controlBorderWidth, cs.primaryContainer.copy(alpha = 0.35f)),
+                border = LocalLinkpointLook.current.borderStroke(color = cs.primaryContainer.copy(alpha = 0.35f)),
                 modifier = Modifier.size(40.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
-                        imageVector = Icons.Filled.Notifications,
+                        imageVector = LinkpointIcons.Comms.Notifications,
                         contentDescription = null,
                         tint = cs.primary,
                         modifier = Modifier.size(22.dp),
@@ -821,7 +813,7 @@ fun LoadUrlCautionModal(
                 ) {
                     Column(
                         modifier = Modifier.padding(LocalLinkpointLook.current.densityTokens.cardPadding),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
                         Text(
                             text = stringResource(R.string.shell_notification_center_destination_host, validation.host),
@@ -899,7 +891,7 @@ fun LoadUrlCautionModal(
                         border = themedContainerOutlinedButtonBorder(borderColor = cs.onErrorContainer),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.ContentCopy,
+                            imageVector = LinkpointIcons.Action.Copy,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                         )
@@ -1059,7 +1051,7 @@ fun NotificationCenterDrawer(
                     val settingsAction = onOpenNotificationSettings?.let { openSettings ->
                         AdaptiveActionItem(
                             label = stringResource(R.string.settings_notification_drawer_settings_cd),
-                            icon = Icons.Filled.Settings,
+                            icon = LinkpointIcons.Nav.Settings,
                             onClick = openSettings,
                             testTag = "notification_drawer_settings",
                         )
@@ -1096,7 +1088,7 @@ fun NotificationCenterDrawer(
                                     .testTag("notification_drawer_close"),
                                 playInteractionSound = false,
                             ) {
-                                Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.social_notifications_close_cd))
+                                Icon(LinkpointIcons.Action.Close, contentDescription = stringResource(R.string.social_notifications_close_cd))
                             }
                         },
                     )
@@ -1132,6 +1124,17 @@ internal fun NotificationHubSummaryBanner(
 ) {
     val cs = MaterialTheme.colorScheme
     val densityTokens = LocalLinkpointLook.current.densityTokens
+    val isCompactScale = currentEffectiveFontScale() >= 1.5f
+    val sectionSpacing = if (isCompactScale) {
+        (densityTokens.listSpacing / 2).coerceAtLeast(4.dp)
+    } else {
+        densityTokens.listSpacing
+    }
+    val bannerVerticalPadding = if (isCompactScale) {
+        (densityTokens.cardPadding / 2).coerceAtLeast(6.dp)
+    } else {
+        densityTokens.cardPadding
+    }
     val unreadText = pluralStringResource(
         R.plurals.shell_notification_hub_unread_count,
         unreadCount,
@@ -1145,7 +1148,7 @@ internal fun NotificationHubSummaryBanner(
 
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+        verticalArrangement = Arrangement.spacedBy(sectionSpacing),
     ) {
         ThemedSurface(
             role = ThemedSurfaceRole.CARD,
@@ -1157,13 +1160,15 @@ internal fun NotificationHubSummaryBanner(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(densityTokens.cardPadding),
-                verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                    .padding(horizontal = densityTokens.cardPadding, vertical = bannerVerticalPadding),
+                verticalArrangement = Arrangement.spacedBy(sectionSpacing),
             ) {
-                Row(
+                ThemedFlowActionRow(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalSpacing = densityTokens.listSpacing,
+                    verticalSpacing = sectionSpacing,
                     horizontalArrangement = Arrangement.SpaceBetween,
+                    itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (showHubHeader) {
                         Text(
@@ -1174,9 +1179,11 @@ internal fun NotificationHubSummaryBanner(
                             modifier = Modifier.linkpointHeading(),
                         )
                     }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                    ThemedFlowActionRow(
+                        fillMaxWidth = false,
+                        horizontalSpacing = densityTokens.listSpacing,
+                        verticalSpacing = sectionSpacing,
+                        itemVerticalAlignment = Alignment.CenterVertically,
                     ) {
                         ThemedSurface(
                             role = ThemedSurfaceRole.BADGE,
@@ -1206,7 +1213,7 @@ internal fun NotificationHubSummaryBanner(
                 ThemedFlowActionRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalSpacing = densityTokens.listSpacing,
-                    verticalSpacing = densityTokens.listSpacing,
+                    verticalSpacing = sectionSpacing,
                     horizontalArrangement = Arrangement.SpaceBetween,
                     itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -1217,10 +1224,7 @@ internal fun NotificationHubSummaryBanner(
                             containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f),
                             contentColor = cs.primary,
                         ),
-                        border = BorderStroke(
-                            LocalLinkpointLook.current.controlBorderWidth,
-                            if (unreadCount > 0) cs.primary.copy(alpha = 0.4f) else cs.outlineVariant,
-                        ),
+                        border = LocalLinkpointLook.current.borderStroke(color = if (unreadCount > 0) cs.primary.copy(alpha = 0.4f) else cs.outlineVariant),
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("notification_mark_all_read"),
@@ -1271,7 +1275,7 @@ internal fun NotificationHubSummaryBanner(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                    .padding(horizontal = 14.dp, vertical = if (isCompactScale) 2.dp else 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
@@ -1339,11 +1343,16 @@ private fun NotificationHubContent(
     }
 
     val listSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
-    val summaryExtraBottomSpace = (10.dp - listSpacing).coerceAtLeast(0.dp)
+    val summaryExtraBottomSpace = if (currentEffectiveFontScale() >= 1.5f) {
+        0.dp
+    } else {
+        (10.dp - listSpacing).coerceAtLeast(0.dp)
+    }
     LazyColumn(
         modifier = modifier
             .fillMaxWidth()
             .testTag("notification_hub_list"),
+        contentPadding = if (fullScreen) PaddingValues().withShellOverlayBottom() else PaddingValues(),
         verticalArrangement = Arrangement.spacedBy(listSpacing),
     ) {
         item(key = "notification_summary_banner") {
@@ -1553,8 +1562,8 @@ internal fun resolveNotificationCardSurfaceStyle(
         NotificationAlertSeverity.INFO -> colorScheme.primary
         null -> null
     }
-    if (look.look.card == CardStyle.QUIET) {
-        val quietRuleAccent = when {
+    if (look.look.card == CardStyle.QUIET || look.look.card == CardStyle.RULE) {
+        val ruleAccent = when {
             isCautionCard && isActive -> colorScheme.error
             severityAccentColor != null && isActive -> severityAccentColor
             isUnread -> colorScheme.primary
@@ -1563,7 +1572,7 @@ internal fun resolveNotificationCardSurfaceStyle(
         return NotificationCardSurfaceStyle(
             containerColor = Color.Transparent,
             border = null,
-            accentBarColor = quietRuleAccent,
+            accentBarColor = ruleAccent,
         )
     }
     val cardBg = when {
@@ -1592,7 +1601,7 @@ internal fun resolveNotificationCardSurfaceStyle(
     }
     return NotificationCardSurfaceStyle(
         containerColor = cardBg,
-        border = BorderStroke(cardBorderWidth, cardBorder),
+        border = look.borderStroke(color = cardBorder, width = cardBorderWidth),
         accentBarColor = null,
     )
 }
@@ -1707,15 +1716,15 @@ private fun NotificationCard(
                 )
             }
             val icon = when (item.kind) {
-                NotificationKind.SCRIPT_PERMISSION -> if (item.requiresCaution) Icons.Filled.GppMaybe else Icons.Filled.Security
+                NotificationKind.SCRIPT_PERMISSION -> if (item.requiresCaution) LinkpointIcons.Status.SecurityAlert else Icons.Filled.Security
                 NotificationKind.EXPERIENCE_PERMISSION -> Icons.Filled.Security
                 NotificationKind.WEB_LINK -> Icons.Filled.Link
                 NotificationKind.OFFER -> offerNotificationIcon(liveOffer, item.offerSubtype)
                 NotificationKind.SCRIPT_DIALOG -> Icons.Filled.Menu
-                NotificationKind.SIMULATOR_ALERT -> Icons.Filled.Warning
+                NotificationKind.SIMULATOR_ALERT -> LinkpointIcons.Status.Warning
                 NotificationKind.MISSED_VOICE_CALL -> Icons.AutoMirrored.Filled.PhoneMissed
-                NotificationKind.GROUP_NOTICE -> Icons.Filled.Campaign
-                NotificationKind.FRIEND_PRESENCE -> Icons.Filled.Person
+                NotificationKind.GROUP_NOTICE -> LinkpointIcons.Comms.GroupNotice
+                NotificationKind.FRIEND_PRESENCE -> LinkpointIcons.Avatar.Profile
             }
             val iconTint = when {
                 isCautionCard -> cs.error
@@ -1811,7 +1820,7 @@ private fun NotificationCard(
                                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.AttachFile,
+                                    imageVector = LinkpointIcons.Comms.Attach,
                                     contentDescription = null,
                                     tint = cs.primary,
                                     modifier = Modifier.size(18.dp),
@@ -2114,8 +2123,16 @@ private fun NotificationCard(
                                             },
                                             enabled = isConnected,
                                             destructive = true,
-                                            border = BorderStroke(LocalLinkpointLook.current.controlBorderWidth, cs.error.copy(alpha = 0.6f)),
-                                            colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
+                                            border = LocalLinkpointLook.current.borderStroke(
+                                                color = cs.error.copy(alpha = 0.6f),
+                                                width = LocalLinkpointLook.current.controlBorderWidth,
+                                            ),
+                                            colors = calibrateThemedButtonColors(
+                                                colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
+                                                variant = ThemedButtonVariant.OUTLINED,
+                                                look = LocalLinkpointLook.current,
+                                                colorScheme = cs,
+                                            ),
                                             variant = ThemedButtonVariant.OUTLINED,
                                             testTag = "notif_offer_block_${item.id}",
                                         ),
@@ -2320,7 +2337,7 @@ internal fun ScriptPermissionNotificationActions(
 
     Column(
         modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -2407,7 +2424,7 @@ internal fun ScriptPermissionNotificationActions(
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(listSpacing, Alignment.End),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             ThemedButton(
                 onClick = {
@@ -2424,7 +2441,7 @@ internal fun ScriptPermissionNotificationActions(
                     }
                     .testTag("notif_script_perm_block_object_$itemId"),
             ) {
-                Icon(Icons.Filled.Block, contentDescription = null, modifier = Modifier.size(16.dp))
+                Icon(LinkpointIcons.Action.BlockBan, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
                 Text(stringResource(R.string.system_dialog_block_object))
             }
@@ -2465,10 +2482,10 @@ internal fun offerNotificationIcon(
     offerSubtype: NotificationOfferSubtype?,
 ): ImageVector = when {
     liveOffer is PendingOffer.Friend || (liveOffer == null && offerSubtype == NotificationOfferSubtype.FRIEND) ->
-        Icons.Filled.PersonAdd
+        LinkpointIcons.Avatar.AddFriend
 
     liveOffer is PendingOffer.InventoryOffer || (liveOffer == null && offerSubtype == NotificationOfferSubtype.INVENTORY) ->
-        Icons.Filled.Inventory2
+        LinkpointIcons.Inventory.Object
 
     liveOffer is PendingOffer.GroupInvitation ||
         liveOffer is PendingOffer.ConferenceInvitation ||

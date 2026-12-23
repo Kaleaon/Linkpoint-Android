@@ -7,12 +7,12 @@ import app.linkpoint.core.image.StudioLocalAssetStore
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.ui.OfflinePrimShapePreset
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -26,20 +26,18 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.file.Files
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class OfflineBuildStudioControllerTest {
 
     private lateinit var tempFilesDir: File
-    private lateinit var testScope: CoroutineScope
 
     @Before
     fun setUp() {
         tempFilesDir = Files.createTempDirectory("offline-studio-controller-test").toFile()
-        testScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     }
 
     @After
     fun tearDown() {
-        testScope.cancel()
         val _ = tempFilesDir.deleteRecursively()
     }
 
@@ -49,22 +47,25 @@ class OfflineBuildStudioControllerTest {
         autoLoad = false,
     )
 
-    private fun newController(
+    private fun TestScope.newController(
         filesDir: File = tempFilesDir,
         assetStore: StudioLocalAssetStore = newAssetStore(),
         debounceMs: Long = 50L,
-    ): OfflineBuildStudioController = OfflineBuildStudioController(
-        filesDir = filesDir,
-        studioLocalAssetStore = assetStore,
-        tierDefaultsProvider = { DeviceTierDefaults.STANDARD },
-        scope = testScope,
-        ioDispatcher = Dispatchers.IO,
-        mainDispatcher = Dispatchers.Unconfined,
-        autosaveDebounceMs = debounceMs,
-    )
+    ): OfflineBuildStudioController {
+        val testDispatcher = StandardTestDispatcher(testScheduler)
+        return OfflineBuildStudioController(
+            filesDir = filesDir,
+            studioLocalAssetStore = assetStore,
+            tierDefaultsProvider = { DeviceTierDefaults.STANDARD },
+            scope = backgroundScope,
+            ioDispatcher = testDispatcher,
+            mainDispatcher = testDispatcher,
+            autosaveDebounceMs = debounceMs,
+        )
+    }
 
     @Test
-    fun debouncedAutosavePersistsAndRestoresAcrossFreshControllerInstance() = runBlocking {
+    fun debouncedAutosavePersistsAndRestoresAcrossFreshControllerInstance() = runTest {
         val assetStore1 = newAssetStore()
         val controller1 = newController(assetStore = assetStore1, debounceMs = 40L)
         controller1.ensureLoaded()
@@ -78,8 +79,9 @@ class OfflineBuildStudioControllerTest {
             it.copy(glow = 0.4f, fullbright = true)
         }
 
-        // Wait for debounced autosave to fire on Dispatchers.IO.
-        delay(250L)
+        // Advance virtual time past the debounce interval to trigger autosave deterministically.
+        advanceTimeBy(100L)
+        advanceUntilIdle()
         val store = OfflineBuildStudioController.studioProjectStore(tempFilesDir)
         assertTrue("Expected atomic .pfs project file after debounced autosave", store.projectFile.isFile)
         assertNotNull(controller1.persistenceState.value.lastAutosaveTimestampMs)
@@ -99,7 +101,7 @@ class OfflineBuildStudioControllerTest {
     }
 
     @Test
-    fun startupRecoversFromBackupAndSurfacesRecoveryBannerWhenPrimaryIsMissing() = runBlocking {
+    fun startupRecoversFromBackupAndSurfacesRecoveryBannerWhenPrimaryIsMissing() = runTest {
         val controller1 = newController(debounceMs = 60_000L)
         controller1.ensureLoaded()
 
@@ -131,7 +133,7 @@ class OfflineBuildStudioControllerTest {
     }
 
     @Test
-    fun exportAndImportPfsRoundTripsPrimsAndBundledLocalTextures() = runBlocking {
+    fun exportAndImportPfsRoundTripsPrimsAndBundledLocalTextures() = runTest {
         val sourceAssets = newAssetStore(File(tempFilesDir, "src-assets"))
         val rgba = ByteArray(4 * 4 * 4) { 0x7F.toByte() }
         val (entry, _) = sourceAssets.register(
@@ -180,7 +182,7 @@ class OfflineBuildStudioControllerTest {
     }
 
     @Test
-    fun storageContributorPreservesPrimaryPfsAndReclaimsTempAndBackups() = runBlocking {
+    fun storageContributorPreservesPrimaryPfsAndReclaimsTempAndBackups() = runTest {
         val controller = newController(debounceMs = 60_000L)
         val _ = controller.state.createPrim()
         assertNotNull(controller.flushPendingAutosaveNow())
@@ -207,7 +209,7 @@ class OfflineBuildStudioControllerTest {
     }
 
     @Test
-    fun offlineStudioAutosaveDoesNotCollideWithLocalGridProjectStore() = runBlocking {
+    fun offlineStudioAutosaveDoesNotCollideWithLocalGridProjectStore() = runTest {
         val studioDir = OfflineBuildStudioController.projectDir(tempFilesDir)
         val localGridDir = LocalGridRuntime.studioProjectDir(tempFilesDir)
         assertFalse(
@@ -220,5 +222,119 @@ class OfflineBuildStudioControllerTest {
         assertNotNull(controller.flushPendingAutosaveNow())
         assertTrue(OfflineBuildStudioController.studioProjectStore(tempFilesDir).projectFile.isFile)
         assertFalse(LocalGridRuntime.studioProjectStore(tempFilesDir).projectFile.isFile)
+    }
+
+    @Test
+    fun importPfsKeepsDirtyTrueAndRecordsErrorWhenSaveAtomicFails() = runTest {
+        val failingFilesDir = File(tempFilesDir, "failing-import-files").apply { val _ = mkdirs() }
+        val projectDirPath = OfflineBuildStudioController.projectDir(failingFilesDir)
+        val _ = projectDirPath.parentFile?.mkdirs()
+        // Create a regular file at projectDir so StudioProjectStore.saveAtomic() cannot create the directory.
+        projectDirPath.writeText("blocker")
+
+        val project = app.linkpoint.core.sim.PrimforgeProject(
+            manifest = app.linkpoint.core.sim.PfsManifest(projectId = "proj-fail-save", projectName = "Blocked Save"),
+            prims = listOf(
+                app.linkpoint.core.sim.LocalScenePrim(
+                    localId = 1L,
+                    name = "Imported Cube",
+                    x = 128f,
+                    y = 128f,
+                    z = 25f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                ),
+            ),
+        )
+        val bytes = ByteArrayOutputStream().also { app.linkpoint.core.sim.PrimforgeProjectCodec.write(project, it) }.toByteArray()
+
+        val controller = newController(filesDir = failingFilesDir, debounceMs = 60_000L)
+        val _ = controller.importPfs(ByteArrayInputStream(bytes))
+
+        assertEquals(1, controller.state.primsSnapshot().size)
+        assertNotNull(
+            "Failing saveAtomic during importPfs must surface lastErrorMessage",
+            controller.persistenceState.value.lastErrorMessage,
+        )
+        assertEquals(
+            "Failing saveAtomic must not record lastAutosaveTimestampMs",
+            null,
+            controller.persistenceState.value.lastAutosaveTimestampMs,
+        )
+
+        // Remove the blocker file and verify dirty remained true so flushPendingAutosaveNow() persists it.
+        assertTrue(projectDirPath.delete())
+        val flushed = controller.flushPendingAutosaveNow()
+        assertNotNull("dirty flag must remain true after failed import save so subsequent flush saves", flushed)
+        assertEquals(null, controller.persistenceState.value.lastErrorMessage)
+        assertTrue(OfflineBuildStudioController.studioProjectStore(failingFilesDir).projectFile.isFile)
+    }
+
+    @Test
+    fun autosaveAfterImportPfsRetainsManifestPbrMaterialsMeshesAndSculpts() = runTest {
+        val matId = java.util.UUID.fromString("11111111-2222-4333-8444-555555555555")
+        val meshId = java.util.UUID.fromString("22222222-3333-4444-8555-666666666666")
+        val sculptId = java.util.UUID.fromString("33333333-4444-4555-8666-777777777777")
+        val meshBytes = byteArrayOf(0x01, 0x02, 0x03, 0x04)
+        val sculptBytes = byteArrayOf(0x0A, 0x0B, 0x0C, 0x0D)
+        val importedProject = app.linkpoint.core.sim.PrimforgeProject(
+            manifest = app.linkpoint.core.sim.PfsManifest(
+                projectId = "proj-rich-import",
+                projectName = "Imported Cathedral",
+            ),
+            regionName = "Imported Cathedral",
+            prims = listOf(
+                app.linkpoint.core.sim.LocalScenePrim(
+                    localId = 1L,
+                    name = "Archway",
+                    x = 128f,
+                    y = 128f,
+                    z = 26f,
+                    sx = 2f,
+                    sy = 2f,
+                    sz = 3f,
+                    materialIds = listOf(matId),
+                ),
+            ),
+            pbrMaterials = mapOf(
+                matId to app.linkpoint.core.scene.GltfMaterial(
+                    metallicFactor = 0.8f,
+                    roughnessFactor = 0.2f,
+                ),
+            ),
+            assets = mapOf(
+                meshId to app.linkpoint.core.sim.PfsBundledAsset(
+                    id = meshId,
+                    extension = "llmesh",
+                    bytes = meshBytes,
+                    kind = app.linkpoint.core.sim.PfsAssetKind.MESH,
+                ),
+                sculptId to app.linkpoint.core.sim.PfsBundledAsset(
+                    id = sculptId,
+                    extension = "sculpt",
+                    bytes = sculptBytes,
+                    kind = app.linkpoint.core.sim.PfsAssetKind.SCULPT,
+                ),
+            ),
+        )
+        val pfsBytes = ByteArrayOutputStream().also { app.linkpoint.core.sim.PrimforgeProjectCodec.write(importedProject, it) }.toByteArray()
+
+        val controller = newController(debounceMs = 60_000L)
+        val _ = controller.importPfs(ByteArrayInputStream(pfsBytes))
+
+        // Mutate the scene and flush autosave.
+        val _ = controller.state.createPrim(position = Vec3(130f, 128f, 26f))
+        assertNotNull(controller.flushPendingAutosaveNow())
+
+        val store = OfflineBuildStudioController.studioProjectStore(tempFilesDir)
+        val reloaded = store.openWithRecovery().project
+        assertNotNull(reloaded)
+        assertEquals("proj-rich-import", reloaded!!.manifest.projectId)
+        assertEquals("Imported Cathedral", reloaded.manifest.projectName)
+        assertEquals(2, reloaded.prims.size)
+        assertTrue("Expected pbrMaterials to be retained on autosave", matId in reloaded.pbrMaterials)
+        assertArrayEquals(meshBytes, reloaded.assets[meshId]?.bytes)
+        assertArrayEquals(sculptBytes, reloaded.assets[sculptId]?.bytes)
     }
 }

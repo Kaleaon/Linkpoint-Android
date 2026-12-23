@@ -11,10 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bolt
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Place
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -36,6 +33,7 @@ import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.core.tools.RegionFlagKind
 import app.linkpoint.core.tools.RegionRatingKind
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -245,14 +243,14 @@ internal fun WorldMapSimInfoCard(
     ) {
         Column(
             modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
                     Text(
                         text = snapshot.regionName,
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
@@ -275,7 +273,7 @@ internal fun WorldMapSimInfoCard(
                         .testTag("sim_info_refresh_button"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Refresh,
+                        imageVector = LinkpointIcons.Action.Refresh,
                         contentDescription = stringResource(R.string.world_map_sim_refresh_info),
                         modifier = Modifier.size(18.dp),
                     )
@@ -284,8 +282,8 @@ internal fun WorldMapSimInfoCard(
 
             // Status, maturity, resident count, and water height badges
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             ) {
                 ThemedStatusBadge(
                     label = statusText,
@@ -313,8 +311,8 @@ internal fun WorldMapSimInfoCard(
                     color = cs.onSurfaceVariant,
                 )
                 FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 ) {
                     for (flag in snapshot.regionFlags) {
                         SimInfoBadge(
@@ -340,7 +338,7 @@ internal fun WorldMapSimInfoCard(
                     color = cs.onSurfaceVariant,
                 )
             } else {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
                     snapshot.mapItems.take(8).forEach { item ->
                         val typeLabel = localizedMapItemTypeLabel(item.itemType)
                         val title = item.name.takeIf { it.isNotBlank() } ?: typeLabel
@@ -386,7 +384,7 @@ internal fun WorldMapSimInfoCard(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("sim_info_teleport_button"),
                 ) {
-                    Icon(Icons.Filled.Bolt, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(LinkpointIcons.World.TeleportZap, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
                     Text(stringResource(R.string.world_map_landmarks_teleport))
                 }
@@ -412,7 +410,7 @@ internal fun WorldMapSimInfoCard(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("sim_info_copy_slurl_button"),
                 ) {
-                    Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(LinkpointIcons.Action.Copy, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
                     Text(stringResource(R.string.world_map_sim_copy_slurl))
                 }

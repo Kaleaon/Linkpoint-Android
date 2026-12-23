@@ -759,6 +759,18 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.WORLD_TRAVELLER_FALLBACK_NAME -> R.string.world_traveller_fallback_name
         ViewerHostStringKey.SOCIAL_PEOPLE_HUB_TAB_RECENT -> R.string.social_people_hub_tab_recent
         ViewerHostStringKey.SOCIAL_PEOPLE_HUB_TAB_CONTACTS -> R.string.social_people_hub_tab_contacts
+        ViewerHostStringKey.SHELL_UPDATE_DOWNLOAD_DETAIL_INSUFFICIENT_STORAGE -> R.string.shell_update_download_detail_insufficient_storage
+        ViewerHostStringKey.MCP_BRIDGE_RELAY_STATUS_WAITING_FOR_NETWORK -> R.string.mcp_bridge_relay_status_waiting_for_network
+        ViewerHostStringKey.URI_GROUP_INSPECTOR_UNAVAILABLE -> R.string.uri_group_inspector_unavailable
+        ViewerHostStringKey.URI_PARCEL_INSPECTOR_UNAVAILABLE -> R.string.uri_parcel_inspector_unavailable
+        ViewerHostStringKey.URI_EXPERIENCE_INSPECTOR_UNAVAILABLE -> R.string.uri_experience_inspector_unavailable
+        ViewerHostStringKey.URI_CLASSIFIED_INSPECTOR_UNAVAILABLE -> R.string.uri_classified_inspector_unavailable
+        ViewerHostStringKey.URI_EVENT_INSPECTOR_UNAVAILABLE -> R.string.uri_event_inspector_unavailable
+        ViewerHostStringKey.RELATIVE_AGE_JUST_NOW -> R.string.relative_age_just_now
+        ViewerHostStringKey.RELATIVE_AGE_MINUTES_AGO -> R.string.relative_age_minutes_ago
+        ViewerHostStringKey.RELATIVE_AGE_HOURS_AGO -> R.string.relative_age_hours_ago
+        ViewerHostStringKey.RELATIVE_AGE_DAYS_AGO -> R.string.relative_age_days_ago
+        ViewerHostStringKey.RELATIVE_AGE_MONTHS_AGO -> R.string.relative_age_months_ago
     }
 
     @PluralsRes

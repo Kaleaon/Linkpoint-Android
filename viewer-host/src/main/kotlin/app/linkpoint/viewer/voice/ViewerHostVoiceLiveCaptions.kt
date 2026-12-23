@@ -4,6 +4,7 @@ import app.linkpoint.core.chat.TranslationResult
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.chat.AdHocTranslationOutcome
 import app.linkpoint.viewer.data.voiceLiveCaptionsDisplayMode
+import app.linkpoint.viewer.data.voiceLiveCaptionsLayoutMode
 import app.linkpoint.viewer.data.voiceLiveCaptionsSpokenLanguageTag
 import app.linkpoint.viewer.data.voiceLiveCaptionsTranslationEnabled
 import app.linkpoint.viewer.host.ViewerHostBridge
@@ -18,6 +19,7 @@ fun ViewerHost.createVoiceLiveCaptionController(): VoiceLiveCaptionController = 
     initialTranslationEnabled = prefs.voiceLiveCaptionsTranslationEnabled,
     initialSpokenLanguageTag = prefs.voiceLiveCaptionsSpokenLanguageTag,
     initialDisplayMode = prefs.voiceLiveCaptionsDisplayMode,
+    initialLayoutMode = prefs.voiceLiveCaptionsLayoutMode,
     translationScope = scope,
     translateAdHoc = { text, allowMeteredDownload ->
         val controller = chatTranslationControllerRef
@@ -58,4 +60,9 @@ fun ViewerHost.setVoiceLiveCaptionsSpokenLanguageTag(languageTag: String?) {
 fun ViewerHost.setVoiceLiveCaptionsDisplayMode(mode: VoiceCaptionDisplayMode) {
     prefs.voiceLiveCaptionsDisplayMode = mode
     voiceLiveCaptions.setDisplayMode(mode)
+}
+
+fun ViewerHost.setVoiceLiveCaptionsLayoutMode(mode: VoiceCaptionLayoutMode) {
+    prefs.voiceLiveCaptionsLayoutMode = mode
+    voiceLiveCaptions.setLayoutMode(mode)
 }

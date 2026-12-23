@@ -145,6 +145,7 @@ enum class RecentTimeWindow(
 data class AssetTypeFilterChip(
     val label: String,
     val assetType: Int,
+    @param:StringRes val labelRes: Int,
 )
 
 enum class InventoryTab {
@@ -177,15 +178,67 @@ enum class InventoryPermissionFilter {
     MODIFIABLE,
 }
 
+enum class InventoryDateDirection {
+    NEWER_THAN,
+    OLDER_THAN,
+}
+
+data class InventoryDateFilter(
+    val sinceLogoff: Boolean = false,
+    val direction: InventoryDateDirection = InventoryDateDirection.NEWER_THAN,
+    val hoursAgo: Int = 0,
+    val daysAgo: Int = 0,
+) {
+    val sanitizedHoursAgo: Int
+        get() = hoursAgo.coerceAtLeast(0)
+
+    val sanitizedDaysAgo: Int
+        get() = daysAgo.coerceAtLeast(0)
+
+    val totalAgeSeconds: Long
+        get() = sanitizedHoursAgo.toLong() * 3_600L + sanitizedDaysAgo.toLong() * 86_400L
+
+    val isActive: Boolean
+        get() = sinceLogoff || sanitizedHoursAgo > 0 || sanitizedDaysAgo > 0
+
+    fun matches(
+        creationDateSec: Int,
+        nowEpochSec: Long,
+        lastLogoffEpochSec: Long?,
+        loginEpochSec: Long?,
+    ): Boolean {
+        if (!isActive) return true
+        if (sinceLogoff) {
+            val anchor = (lastLogoffEpochSec ?: loginEpochSec ?: 0L).coerceAtLeast(0L)
+            return creationDateSec.toLong() >= anchor
+        }
+        val cutoff = (nowEpochSec - totalAgeSeconds).coerceAtLeast(0L)
+        return when (direction) {
+            InventoryDateDirection.NEWER_THAN -> creationDateSec.toLong() >= cutoff
+            InventoryDateDirection.OLDER_THAN -> creationDateSec.toLong() <= cutoff
+        }
+    }
+
+    companion object {
+        const val MAX_AGE_UNITS = 99_999
+
+        fun parseAgeInput(raw: String): Int = raw.trim().toLongOrNull()?.coerceIn(0L, MAX_AGE_UNITS.toLong())?.toInt() ?: 0
+    }
+}
+
 data class InventoryFilterState(
     val tab: InventoryTab = InventoryTab.ALL,
     val assetFilter: InventoryAssetFilter = InventoryAssetFilter.ALL,
     val permissionFilters: Set<InventoryPermissionFilter> = emptySet(),
     val includeTrash: Boolean = false,
     val demosOnly: Boolean = false,
+    val dateFilter: InventoryDateFilter = InventoryDateFilter(),
 ) {
     val hasActiveItemFilter: Boolean
-        get() = assetFilter != InventoryAssetFilter.ALL || permissionFilters.isNotEmpty() || demosOnly
+        get() = assetFilter != InventoryAssetFilter.ALL ||
+            permissionFilters.isNotEmpty() ||
+            demosOnly ||
+            dateFilter.isActive
 }
 
 /**
@@ -199,14 +252,15 @@ data class InventoryChipFilterSelection(
     /**
      * Counts all active filter rules across category (`assetFilter` excluding [InventoryAssetFilter.ALL]),
      * additive extra asset types (`selectedAssetTypes`), permission toggles (`permissionFilters`),
-     * Trash inclusion (`includeTrash`), and Demo-only filtering (`demosOnly`).
+     * Trash inclusion (`includeTrash`), Demo-only filtering (`demosOnly`), and creation-date filtering (`dateFilter`).
      */
     val activeFilterCount: Int
         get() = (if (filterState.assetFilter != InventoryAssetFilter.ALL) 1 else 0) +
             selectedAssetTypes.size +
             filterState.permissionFilters.size +
             (if (filterState.includeTrash) 1 else 0) +
-            (if (filterState.demosOnly) 1 else 0)
+            (if (filterState.demosOnly) 1 else 0) +
+            (if (filterState.dateFilter.isActive) 1 else 0)
 
     /** True when at least one inventory filter rule is active. */
     val hasActiveFilters: Boolean
@@ -466,22 +520,21 @@ object InventoryActionLogic {
     const val ATTACHMENT_ADD_FLAG = 0x80
 
     val ASSET_TYPE_FILTER_CHIPS: List<AssetTypeFilterChip> = listOf(
-        AssetTypeFilterChip("Clothing", ASSET_CLOTHING),
-        AssetTypeFilterChip("Object", ASSET_OBJECT),
-        AssetTypeFilterChip("Landmark", ASSET_LANDMARK),
-        AssetTypeFilterChip("Notecard", ASSET_NOTECARD),
-        AssetTypeFilterChip("Texture", ASSET_TEXTURE),
-        AssetTypeFilterChip("Animation", ASSET_ANIMATION),
-        AssetTypeFilterChip("Gesture", ASSET_GESTURE),
-        AssetTypeFilterChip("Script", ASSET_SCRIPT),
-        AssetTypeFilterChip("Sound", ASSET_SOUND),
-        AssetTypeFilterChip("Settings", ASSET_SETTINGS),
+        AssetTypeFilterChip("Clothing", ASSET_CLOTHING, ViewerHostBridge.stringRes(ViewerHostStringKey.NOTECARD_ASSET_TYPE_CLOTHING)),
+        AssetTypeFilterChip("Object", ASSET_OBJECT, ViewerHostBridge.stringRes(ViewerHostStringKey.NOTECARD_ASSET_TYPE_OBJECT)),
+        AssetTypeFilterChip("Landmark", ASSET_LANDMARK, ViewerHostBridge.stringRes(ViewerHostStringKey.NOTECARD_ASSET_TYPE_LANDMARK)),
+        AssetTypeFilterChip("Notecard", ASSET_NOTECARD, ViewerHostBridge.stringRes(ViewerHostStringKey.NOTECARD_ASSET_TYPE_NOTECARD)),
+        AssetTypeFilterChip("Texture", ASSET_TEXTURE, ViewerHostBridge.stringRes(ViewerHostStringKey.NOTECARD_ASSET_TYPE_TEXTURE)),
+        AssetTypeFilterChip("Animation", ASSET_ANIMATION, ViewerHostBridge.stringRes(ViewerHostStringKey.NOTECARD_ASSET_TYPE_ANIMATION)),
+        AssetTypeFilterChip("Gesture", ASSET_GESTURE, ViewerHostBridge.stringRes(ViewerHostStringKey.NOTECARD_ASSET_TYPE_GESTURE)),
+        AssetTypeFilterChip("Script", ASSET_SCRIPT, ViewerHostBridge.stringRes(ViewerHostStringKey.NOTECARD_ASSET_TYPE_SCRIPT)),
+        AssetTypeFilterChip("Sound", ASSET_SOUND, ViewerHostBridge.stringRes(ViewerHostStringKey.NOTECARD_ASSET_TYPE_SOUND)),
+        AssetTypeFilterChip("Settings", ASSET_SETTINGS, ViewerHostBridge.stringRes(ViewerHostStringKey.NOTECARD_ASSET_TYPE_SETTINGS)),
     )
 
     /**
-     * Human-readable asset type label. With a [context] the label resolves through
-     * `notecard_asset_type_*` / `inventory_asset_type_*` string resources; without one it
-     * returns the English label (search matching and JVM tests rely on that form).
+     * Localized human-readable asset type label resolved through `notecard_asset_type_*` and
+     * `inventory_asset_type_*` string resources.
      */
     fun assetTypeLabel(
         type: Int,
@@ -496,7 +549,8 @@ object InventoryActionLogic {
                 ASSET_CLOTHING -> "Clothing"
                 ASSET_OBJECT -> "Object"
                 ASSET_NOTECARD -> "Notecard"
-                ASSET_SCRIPT -> "Script"
+                8 -> "Folder"
+                ASSET_SCRIPT, 11 -> "Script"
                 ASSET_BODY_PART -> "Body part"
                 ASSET_ANIMATION -> "Animation"
                 ASSET_GESTURE -> "Gesture"
@@ -530,27 +584,70 @@ object InventoryActionLogic {
         }
     }
 
-    /** Human-readable asset type label that unwraps `AT_LINK` items when possible. */
+    /** Localized human-readable asset type label that unwraps `AT_LINK` items when possible. */
     fun assetTypeLabel(
         state: InventoryState,
         item: InventoryItem,
-        context: Context? = null,
+        context: Context,
     ): String {
         val resolved = state.resolveItem(item)
         return if (item.assetType == ASSET_LINK) {
             val eff = state.effectiveAssetType(item)
-            when {
-                eff == ASSET_LINK -> assetTypeLabel(eff, context)
-
-                context == null -> "${assetTypeLabel(eff)} link"
-
-                else -> context.getString(
+            if (eff == ASSET_LINK) {
+                assetTypeLabel(eff, context)
+            } else {
+                context.getString(
                     ViewerHostBridge.stringRes(ViewerHostStringKey.INVENTORY_ASSET_TYPE_LINK_SUFFIX),
                     assetTypeLabel(eff, context),
                 )
             }
         } else {
             assetTypeLabel(resolved.assetType, context)
+        }
+    }
+
+    /**
+     * Non-localized English asset type label for pure-JVM search matching and unit tests.
+     * UI surfaces must call [assetTypeLabel] with a non-null [Context] instead.
+     */
+    fun assetTypeLabelEnglish(type: Int): String = when (type) {
+        ASSET_TEXTURE -> "Texture"
+        ASSET_SOUND -> "Sound"
+        2 -> "Calling card"
+        ASSET_LANDMARK -> "Landmark"
+        ASSET_CLOTHING -> "Clothing"
+        ASSET_OBJECT -> "Object"
+        ASSET_NOTECARD -> "Notecard"
+        ASSET_SCRIPT -> "Script"
+        ASSET_BODY_PART -> "Body part"
+        ASSET_ANIMATION -> "Animation"
+        ASSET_GESTURE -> "Gesture"
+        ASSET_LINK -> "Link"
+        ASSET_LINK_FOLDER -> "Folder link"
+        ASSET_MESH -> "Mesh"
+        ASSET_SETTINGS -> "Settings"
+        ASSET_MATERIAL -> "Material"
+        else -> "Item ($type)"
+    }
+
+    /**
+     * Non-localized English asset type label unwrapping `AT_LINK` items for pure-JVM tests.
+     * UI surfaces must call [assetTypeLabel] with a non-null [Context] instead.
+     */
+    internal fun assetTypeLabelEnglish(
+        state: InventoryState,
+        item: InventoryItem,
+    ): String {
+        val resolved = state.resolveItem(item)
+        return if (item.assetType == ASSET_LINK) {
+            val eff = state.effectiveAssetType(item)
+            if (eff == ASSET_LINK) {
+                assetTypeLabelEnglish(eff)
+            } else {
+                "${assetTypeLabelEnglish(eff)} link"
+            }
+        } else {
+            assetTypeLabelEnglish(resolved.assetType)
         }
     }
 
@@ -803,19 +900,42 @@ object InventoryActionLogic {
     fun formatSaveOutfitResult(result: SaveOutfitResult): UiText = ViewerHostBridge.formatSaveOutfitResult(result)
 
     /**
-     * Compact relative age label for a positive Unix-epoch [creationDateSec] (e.g. `"2h ago"`),
-     * or `null` when unknown (`<= 0`).
+     * Format a non-negative elapsed duration in seconds using localized `relative_age_*`
+     * string templates and [LocaleFormatters.formatRelativeAgeSeconds].
      */
-    fun formatRelativeAge(creationDateSec: Int, nowEpochSec: Long): String? {
+    fun formatRelativeAgeSecondsLocalized(
+        elapsedSeconds: Long,
+        context: Context,
+        includeMonths: Boolean = true,
+        locale: Locale = LocaleFormatters.defaultLocale(),
+    ): String = LocaleFormatters.formatRelativeAgeSeconds(
+        elapsedSeconds = elapsedSeconds,
+        justNowLabel = context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.RELATIVE_AGE_JUST_NOW)),
+        minutesTemplate = context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.RELATIVE_AGE_MINUTES_AGO)),
+        hoursTemplate = context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.RELATIVE_AGE_HOURS_AGO)),
+        daysTemplate = context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.RELATIVE_AGE_DAYS_AGO)),
+        monthsTemplate = if (includeMonths) context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.RELATIVE_AGE_MONTHS_AGO)) else null,
+        locale = locale,
+    )
+
+    /**
+     * Compact localized relative age label for a positive Unix-epoch [creationDateSec]
+     * (e.g. `"2h ago"`), or `null` when unknown (`<= 0`).
+     */
+    fun formatRelativeAge(
+        creationDateSec: Int,
+        nowEpochSec: Long,
+        context: Context,
+        locale: Locale = LocaleFormatters.defaultLocale(),
+    ): String? {
         if (creationDateSec <= 0) return null
         val diff = (nowEpochSec - creationDateSec.toLong()).coerceAtLeast(0L)
-        return when {
-            diff < 60L -> "Just now"
-            diff < 3_600L -> "${diff / 60L}m ago"
-            diff < 86_400L -> "${diff / 3_600L}h ago"
-            diff < 30L * 86_400L -> "${diff / 86_400L}d ago"
-            else -> "${diff / (30L * 86_400L)}mo ago"
-        }
+        return formatRelativeAgeSecondsLocalized(
+            elapsedSeconds = diff,
+            context = context,
+            includeMonths = true,
+            locale = locale,
+        )
     }
 
     /**
@@ -1042,6 +1162,9 @@ object InventoryActionLogic {
         knownNames: Map<UUID, String> = emptyMap(),
         dispatcher: CoroutineDispatcher = Dispatchers.Default,
         locale: Locale = Locale.getDefault(),
+        nowEpochSec: Long = System.currentTimeMillis() / 1000L,
+        lastLogoffEpochSec: Long? = null,
+        loginEpochSec: Long? = null,
     ): InventoryVisibleEntries = withContext(dispatcher) {
         resolveVisibleEntries(
             state = state,
@@ -1055,6 +1178,9 @@ object InventoryActionLogic {
             sortOrder = sortOrder,
             knownNames = knownNames,
             locale = locale,
+            nowEpochSec = nowEpochSec,
+            lastLogoffEpochSec = lastLogoffEpochSec,
+            loginEpochSec = loginEpochSec,
         )
     }
 
@@ -1289,14 +1415,27 @@ object InventoryActionLogic {
         override fun get(index: Int): UUID = delegate[index]
     }
 
-    /** Returns true when [item] matches [query], [filter.assetFilter], and [filter.permissionFilters]. */
+    /** Returns true when [item] matches [query], [filter.assetFilter], [filter.permissionFilters], and [filter.dateFilter]. */
     fun matchesFilters(
         state: InventoryState,
         item: InventoryItem,
         query: String,
         filter: InventoryFilterState,
         knownNames: Map<UUID, String> = emptyMap(),
-    ): Boolean = matchesFilters(state, item, PreparedInventoryQuery.from(query), filter, emptySet(), knownNames)
+        nowEpochSec: Long = System.currentTimeMillis() / 1000L,
+        lastLogoffEpochSec: Long? = null,
+        loginEpochSec: Long? = null,
+    ): Boolean = matchesFilters(
+        state = state,
+        item = item,
+        preparedQuery = PreparedInventoryQuery.from(query),
+        filter = filter,
+        selectedAssetTypes = emptySet(),
+        knownNames = knownNames,
+        nowEpochSec = nowEpochSec,
+        lastLogoffEpochSec = lastLogoffEpochSec,
+        loginEpochSec = loginEpochSec,
+    )
 
     /**
      * Returns true when [item] matches [query], [filter], and optional [selectedAssetTypes],
@@ -1309,7 +1448,20 @@ object InventoryActionLogic {
         filter: InventoryFilterState,
         selectedAssetTypes: Set<Int>,
         knownNames: Map<UUID, String> = emptyMap(),
-    ): Boolean = matchesFilters(state, item, PreparedInventoryQuery.from(query), filter, selectedAssetTypes, knownNames)
+        nowEpochSec: Long = System.currentTimeMillis() / 1000L,
+        lastLogoffEpochSec: Long? = null,
+        loginEpochSec: Long? = null,
+    ): Boolean = matchesFilters(
+        state = state,
+        item = item,
+        preparedQuery = PreparedInventoryQuery.from(query),
+        filter = filter,
+        selectedAssetTypes = selectedAssetTypes,
+        knownNames = knownNames,
+        nowEpochSec = nowEpochSec,
+        lastLogoffEpochSec = lastLogoffEpochSec,
+        loginEpochSec = loginEpochSec,
+    )
 
     /**
      * Partitioned plan for bulk-moving demo items and folders to Trash, strictly excluding
@@ -1520,9 +1672,22 @@ object InventoryActionLogic {
         filter: InventoryFilterState,
         selectedAssetTypes: Set<Int> = emptySet(),
         knownNames: Map<UUID, String> = emptyMap(),
+        nowEpochSec: Long = System.currentTimeMillis() / 1000L,
+        lastLogoffEpochSec: Long? = null,
+        loginEpochSec: Long? = null,
     ): Boolean {
         val resolved = state.resolveItem(item)
         if (filter.demosOnly && !matchesDemoFilter(state, item, resolved)) {
+            return false
+        }
+        if (filter.dateFilter.isActive &&
+            !filter.dateFilter.matches(
+                creationDateSec = resolved.creationDate,
+                nowEpochSec = nowEpochSec,
+                lastLogoffEpochSec = lastLogoffEpochSec,
+                loginEpochSec = loginEpochSec,
+            )
+        ) {
             return false
         }
         if (preparedQuery.isNotEmpty && !state.matchesSearchQuery(item, preparedQuery, knownNames, resolved)) {
@@ -1739,6 +1904,9 @@ object InventoryActionLogic {
         sortOrder: InventorySortOrder? = null,
         knownNames: Map<UUID, String> = emptyMap(),
         locale: Locale = Locale.getDefault(),
+        nowEpochSec: Long = System.currentTimeMillis() / 1000L,
+        lastLogoffEpochSec: Long? = null,
+        loginEpochSec: Long? = null,
     ): InventoryVisibleEntries = resolveVisibleEntriesInternal(
         state = state,
         currentFolderId = currentFolderId,
@@ -1752,6 +1920,9 @@ object InventoryActionLogic {
         knownNames = knownNames,
         onSort = null,
         locale = locale,
+        nowEpochSec = nowEpochSec,
+        lastLogoffEpochSec = lastLogoffEpochSec,
+        loginEpochSec = loginEpochSec,
     )
 
     fun resolveVisibleEntriesInternal(
@@ -1767,6 +1938,9 @@ object InventoryActionLogic {
         knownNames: Map<UUID, String> = emptyMap(),
         onSort: ((Int) -> Unit)? = null,
         locale: Locale = Locale.getDefault(),
+        nowEpochSec: Long = System.currentTimeMillis() / 1000L,
+        lastLogoffEpochSec: Long? = null,
+        loginEpochSec: Long? = null,
     ): InventoryVisibleEntries {
         val preparedQuery = PreparedInventoryQuery.from(query)
         val trimmed = preparedQuery.trimmed
@@ -1793,7 +1967,8 @@ object InventoryActionLogic {
                     val hasNonDemoItemFilter =
                         filter.assetFilter != InventoryAssetFilter.ALL ||
                             selectedAssetTypes.isNotEmpty() ||
-                            filter.permissionFilters.isNotEmpty()
+                            filter.permissionFilters.isNotEmpty() ||
+                            filter.dateFilter.isActive
                     val matchedFolders =
                         if (filter.demosOnly && !hasNonDemoItemFilter) {
                             collectDemoFolders(
@@ -1822,13 +1997,22 @@ object InventoryActionLogic {
                                     sortOrder = activeSortOrder,
                                     knownNames = knownNames,
                                 )
-                                val filteredSearched = if (filter.permissionFilters.isEmpty() && !filter.demosOnly) {
+                                val filteredSearched = if (filter.permissionFilters.isEmpty() && !filter.demosOnly && !filter.dateFilter.isActive) {
                                     searched
                                 } else {
                                     searched.filter { item ->
                                         val resolved = state.resolveItem(item)
                                         matchesPermissionFilters(resolved, filter.permissionFilters) &&
-                                            (!filter.demosOnly || matchesDemoFilter(state, item, resolved))
+                                            (!filter.demosOnly || matchesDemoFilter(state, item, resolved)) &&
+                                            (
+                                                !filter.dateFilter.isActive ||
+                                                    filter.dateFilter.matches(
+                                                        creationDateSec = resolved.creationDate,
+                                                        nowEpochSec = nowEpochSec,
+                                                        lastLogoffEpochSec = lastLogoffEpochSec,
+                                                        loginEpochSec = loginEpochSec,
+                                                    )
+                                                )
                                     }
                                 }
                                 sortItemsByOrder(filteredSearched, activeSortOrder, locale = locale)
@@ -1836,7 +2020,19 @@ object InventoryActionLogic {
                         } else {
                             state
                                 .allLoadedItems(excludeTrash = !filter.includeTrash)
-                                .filter { matchesFilters(state, it, preparedQuery, filter, selectedAssetTypes, knownNames) }
+                                .filter {
+                                    matchesFilters(
+                                        state = state,
+                                        item = it,
+                                        preparedQuery = preparedQuery,
+                                        filter = filter,
+                                        selectedAssetTypes = selectedAssetTypes,
+                                        knownNames = knownNames,
+                                        nowEpochSec = nowEpochSec,
+                                        lastLogoffEpochSec = lastLogoffEpochSec,
+                                        loginEpochSec = loginEpochSec,
+                                    )
+                                }
                                 .sortedByOrder(InventorySortOrder.NAME_ASC)
                         }
                     InventoryVisibleEntries(
@@ -1856,7 +2052,17 @@ object InventoryActionLogic {
                         .filter {
                             !it.isLink &&
                                 (minCreationDateSec <= 0 || it.creationDate >= minCreationDateSec) &&
-                                matchesFilters(state, it, preparedQuery, filter, selectedAssetTypes, knownNames)
+                                matchesFilters(
+                                    state = state,
+                                    item = it,
+                                    preparedQuery = preparedQuery,
+                                    filter = filter,
+                                    selectedAssetTypes = selectedAssetTypes,
+                                    knownNames = knownNames,
+                                    nowEpochSec = nowEpochSec,
+                                    lastLogoffEpochSec = lastLogoffEpochSec,
+                                    loginEpochSec = loginEpochSec,
+                                )
                         }
                         .sortedByOrder(InventorySortOrder.NEWEST_FIRST)
                 InventoryVisibleEntries(
@@ -1900,7 +2106,19 @@ object InventoryActionLogic {
                 }
                 val filteredWorn =
                     wornList
-                        .filter { matchesFilters(state, it, preparedQuery, filter, selectedAssetTypes, knownNames) }
+                        .filter {
+                            matchesFilters(
+                                state = state,
+                                item = it,
+                                preparedQuery = preparedQuery,
+                                filter = filter,
+                                selectedAssetTypes = selectedAssetTypes,
+                                knownNames = knownNames,
+                                nowEpochSec = nowEpochSec,
+                                lastLogoffEpochSec = lastLogoffEpochSec,
+                                loginEpochSec = loginEpochSec,
+                            )
+                        }
                         .sortedByOrder(InventorySortOrder.NAME_ASC)
                 InventoryVisibleEntries(
                     isGlobalSearch = true,
@@ -1925,7 +2143,8 @@ object InventoryActionLogic {
                     val hasNonDemoItemFilter =
                         filter.assetFilter != InventoryAssetFilter.ALL ||
                             selectedAssetTypes.isNotEmpty() ||
-                            filter.permissionFilters.isNotEmpty()
+                            filter.permissionFilters.isNotEmpty() ||
+                            filter.dateFilter.isActive
                     val inboxFolders =
                         if (!hasNonDemoItemFilter) {
                             directChildren(state, inboxId, locale).filter { f ->
@@ -1938,7 +2157,19 @@ object InventoryActionLogic {
                     val inboxItems =
                         state.items[inboxId]
                             .orEmpty()
-                            .filter { matchesFilters(state, it, preparedQuery, filter, selectedAssetTypes, knownNames) }
+                            .filter {
+                                matchesFilters(
+                                    state = state,
+                                    item = it,
+                                    preparedQuery = preparedQuery,
+                                    filter = filter,
+                                    selectedAssetTypes = selectedAssetTypes,
+                                    knownNames = knownNames,
+                                    nowEpochSec = nowEpochSec,
+                                    lastLogoffEpochSec = lastLogoffEpochSec,
+                                    loginEpochSec = loginEpochSec,
+                                )
+                            }
                             .sortedByOrder(InventorySortOrder.NEWEST_FIRST)
                     InventoryVisibleEntries(
                         isGlobalSearch = false,
@@ -1951,7 +2182,17 @@ object InventoryActionLogic {
             }
 
             InventoryTab.MARKETPLACE -> MarketplaceListingsLogic.visibleMarketplaceEntries(state, trimmed, unloadedCount, locale) {
-                matchesFilters(state, it, preparedQuery, filter, selectedAssetTypes, knownNames)
+                matchesFilters(
+                    state = state,
+                    item = it,
+                    preparedQuery = preparedQuery,
+                    filter = filter,
+                    selectedAssetTypes = selectedAssetTypes,
+                    knownNames = knownNames,
+                    nowEpochSec = nowEpochSec,
+                    lastLogoffEpochSec = lastLogoffEpochSec,
+                    loginEpochSec = loginEpochSec,
+                )
             }
 
             InventoryTab.LIBRARY -> {
@@ -1984,7 +2225,19 @@ object InventoryActionLogic {
                         val matchedItems =
                             state
                                 .allLoadedLibraryItems()
-                                .filter { matchesFilters(state, it, preparedQuery, filter, selectedAssetTypes, knownNames) }
+                                .filter {
+                                    matchesFilters(
+                                        state = state,
+                                        item = it,
+                                        preparedQuery = preparedQuery,
+                                        filter = filter,
+                                        selectedAssetTypes = selectedAssetTypes,
+                                        knownNames = knownNames,
+                                        nowEpochSec = nowEpochSec,
+                                        lastLogoffEpochSec = lastLogoffEpochSec,
+                                        loginEpochSec = loginEpochSec,
+                                    )
+                                }
                                 .sortedByOrder(InventorySortOrder.NAME_ASC)
                         InventoryVisibleEntries(
                             isGlobalSearch = true,
@@ -2068,6 +2321,7 @@ object InventoryActionLogic {
         target: InventoryTarget,
         rlvaAllowsRez: Boolean = true,
         rlvaAllowsShare: Boolean = true,
+        activeWornItemIds: Set<UUID> = state.activeWornItemIds(),
     ): InventoryActionCapabilities {
         val trashId = state.trashFolderId()
         val lostAndFoundId = state.lostAndFoundFolderId()
@@ -2106,6 +2360,7 @@ object InventoryActionLogic {
                 val inTrash = state.isFolderInTrash(folder.id)
                 val inTrashSubtree = isTrashRoot || inTrash
                 val inCurrentOutfit = state.isCurrentOutfitFolder(folder.id)
+                val hasWornDescendant = activeWornItemIds.isNotEmpty() && state.hasWornDescendant(folder.id, activeWornItemIds)
                 var hasUnshareableDescendant = false
                 var hasNoCopyDescendant = false
                 var hasUnloadedDescendant = false
@@ -2144,9 +2399,9 @@ object InventoryActionLogic {
                     canCreateLink = false,
                     canRestoreFromTrash = !mutationBlocked && !inCurrentOutfit && inTrash,
                     canMoveToTrash = !mutationBlocked && !inCurrentOutfit && trashId != null && !inTrash && !isTrashRoot,
-                    canDeletePermanentlyWithConfirm = !mutationBlocked && !inCurrentOutfit && (inTrash || trashId == null),
-                    canEmptyTrashWithConfirm = isTrashRoot,
-                    canEmptyLostAndFoundWithConfirm = isLostAndFoundRoot,
+                    canDeletePermanentlyWithConfirm = !mutationBlocked && !inCurrentOutfit && !hasWornDescendant && (inTrash || trashId == null),
+                    canEmptyTrashWithConfirm = isTrashRoot && !hasWornDescendant,
+                    canEmptyLostAndFoundWithConfirm = isLostAndFoundRoot && !hasWornDescendant,
                     canShare = canShareFolder,
                     requiresNoCopyTransferConfirm = canShareFolder && hasNoCopyDescendant,
                     hasUnloadedShareSubtree = canShareFolder && hasUnloadedDescendant,
@@ -2190,6 +2445,7 @@ object InventoryActionLogic {
                 val inTrash = state.isItemInTrash(item)
                 val inTrashOrTargetInTrash = state.isItemOrTargetInTrash(item)
                 val inCurrentOutfit = state.isItemInCurrentOutfit(item)
+                val isActivelyWorn = item.id in activeWornItemIds
                 val transferable = rlvaAllowsShare && !inCurrentOutfit && !inTrash && !item.isLink && item.canOwnerTransfer
                 InventoryActionCapabilities(
                     isProtectedSystemFolder = false,
@@ -2201,7 +2457,7 @@ object InventoryActionLogic {
                     canCreateLink = state.canCreateLinkTo(item),
                     canRestoreFromTrash = !inCurrentOutfit && inTrash,
                     canMoveToTrash = !inCurrentOutfit && trashId != null && !inTrash,
-                    canDeletePermanentlyWithConfirm = !inCurrentOutfit && (inTrash || trashId == null),
+                    canDeletePermanentlyWithConfirm = !inCurrentOutfit && !isActivelyWorn && (inTrash || trashId == null),
                     canEmptyTrashWithConfirm = false,
                     canShare = transferable,
                     requiresNoCopyTransferConfirm = transferable && !item.canOwnerCopy,
@@ -2371,10 +2627,15 @@ object InventoryActionLogic {
                 entries.add(ProtectedFolderEntry(folder = folder, parentPath = parentPath))
             }
         }
-        val nameComparator = folderNameComparator(locale = locale)
+        val textComparator = LocaleFormatters.stringComparator(locale = locale)
         entries.sortWith { a, b ->
-            val cmp = nameComparator.compare(a.folder, b.folder)
-            if (cmp != 0) cmp else a.parentPath.compareTo(b.parentPath, ignoreCase = true)
+            val nameCmp = textComparator.compare(a.folder.name, b.folder.name)
+            if (nameCmp != 0) {
+                nameCmp
+            } else {
+                val pathCmp = textComparator.compare(a.parentPath, b.parentPath)
+                if (pathCmp != 0) pathCmp else a.folder.id.compareTo(b.folder.id)
+            }
         }
         return entries
     }
@@ -2396,6 +2657,53 @@ object InventoryActionLogic {
             selectionState.copy(selectedIds = result.failedIds)
         } else {
             selectionState.exitMultiSelect()
+        }
+    }
+
+    /**
+     * Maps failed item IDs from a bulk permissions update back to the visible targets that were
+     * selected before the operation ran.
+     *
+     * Directly selected failed items are retained while still present in [state], and failed
+     * descendant items are mapped to their nearest selected ancestor folder by walking `parentId`
+     * with cycle protection. Exits multi-select mode when no selected targets remain.
+     */
+    fun resolveSelectionAfterBulkPermissionsFailure(
+        selectionState: InventorySelectionState,
+        state: InventoryState,
+        failedIds: Set<UUID>,
+    ): InventorySelectionState {
+        if (!selectionState.isMultiSelectMode) return selectionState
+        val selectedIds = selectionState.selectedIds
+        if (selectedIds.isEmpty() || failedIds.isEmpty()) {
+            return selectionState.exitMultiSelect()
+        }
+
+        val mappedIds = LinkedHashSet<UUID>()
+        for (failedId in failedIds) {
+            if (failedId in selectedIds) {
+                if (state.findItem(failedId) != null || failedId in state.folders) {
+                    val _ = mappedIds.add(failedId)
+                }
+                continue
+            }
+            val item = state.findItem(failedId) ?: continue
+            var folderId: UUID? = item.parentId
+            val visited = HashSet<UUID>()
+            while (folderId != null && visited.add(folderId)) {
+                val folder = state.folders[folderId] ?: break
+                if (folder.id in selectedIds) {
+                    val _ = mappedIds.add(folder.id)
+                    break
+                }
+                folderId = folder.parentId
+            }
+        }
+
+        return if (mappedIds.isEmpty()) {
+            selectionState.exitMultiSelect()
+        } else {
+            selectionState.copy(selectedIds = mappedIds)
         }
     }
 
@@ -2464,9 +2772,18 @@ object InventoryActionLogic {
         var hasUnloadedShareSubtree = false
         var hasUnloadedPermissionsSubtree = false
         var hasProtected = false
+        val activeWornItemIds = state.activeWornItemIds(
+            wornWearables = wornWearables,
+            wornAttachmentIds = wornAttachmentIds,
+        )
 
         for (target in targets) {
-            val caps = capabilitiesFor(state, target, rlvaAllowsShare = rlvaAllowsShare)
+            val caps = capabilitiesFor(
+                state = state,
+                target = target,
+                rlvaAllowsShare = rlvaAllowsShare,
+                activeWornItemIds = activeWornItemIds,
+            )
             if (caps.isProtectedSystemFolder || caps.isUserProtectedFolder || caps.hasProtectedDescendant || caps.isTrashRootFolder) {
                 hasProtected = true
             }
@@ -2880,7 +3197,11 @@ object InventoryActionLogic {
             val resId = ViewerHostBridge.wearableTypeLabelRes(wearableType)
             return if (context != null && resId != 0) context.getString(resId) else wearableType.label
         }
-        return assetTypeLabel(state, item, context)
+        return if (context != null) {
+            assetTypeLabel(state, item, context)
+        } else {
+            assetTypeLabelEnglish(state, item)
+        }
     }
 
     /** Compute the minimal link diff to reconcile an existing outfit folder with [desiredTargetIds]. */

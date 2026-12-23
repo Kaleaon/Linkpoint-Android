@@ -17,15 +17,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Audiotrack
-import androidx.compose.material.icons.filled.Checkroom
-import androidx.compose.material.icons.filled.Code
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Place
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.ViewInAr
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -57,6 +50,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.LindenSpendGuardrailEvaluator
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
@@ -189,14 +183,14 @@ object ObjectBuySheetLogic {
 }
 
 private fun taskItemIcon(assetType: Int): ImageVector = when (assetType) {
-    0 -> Icons.Filled.Image
+    0 -> LinkpointIcons.Inventory.Texture
     1 -> Icons.Filled.Audiotrack
     3 -> Icons.Filled.Place
-    5, 13 -> Icons.Filled.Checkroom
+    5, 13 -> LinkpointIcons.Avatar.Outfit
     6, 49 -> Icons.Filled.ViewInAr
-    7 -> Icons.Filled.Description
-    10 -> Icons.Filled.Code
-    else -> Icons.Filled.Tune
+    7 -> LinkpointIcons.Inventory.Notecard
+    10 -> LinkpointIcons.Inventory.LslScript
+    else -> LinkpointIcons.System.Sliders
 }
 
 /**
@@ -354,7 +348,7 @@ fun ObjectBuySheet(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             // Itemized Amount, Current Balance, and Projected Balance ledger card
             CommerceLedgerBreakdownCard(
@@ -446,14 +440,14 @@ fun ObjectBuySheet(
                         ) {
                             Column(
                                 modifier = Modifier.padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.Top,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Filled.Warning,
+                                        imageVector = LinkpointIcons.Status.Warning,
                                         contentDescription = null,
                                         tint = cs.error,
                                         modifier = Modifier.size(20.dp),
@@ -537,10 +531,10 @@ fun ObjectBuySheet(
                         .fillMaxWidth()
                         .padding(top = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Inventory2,
+                        imageVector = LinkpointIcons.Inventory.Object,
                         contentDescription = null,
                         tint = cs.onSurfaceVariant,
                         modifier = Modifier.size(18.dp),
@@ -571,14 +565,14 @@ fun ObjectBuySheet(
                     ) {
                         Column(
                             modifier = Modifier.padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             Row(
                                 verticalAlignment = Alignment.Top,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.Warning,
+                                    imageVector = LinkpointIcons.Status.Warning,
                                     contentDescription = null,
                                     tint = cs.error,
                                     modifier = Modifier.size(18.dp),
@@ -670,7 +664,7 @@ fun ObjectBuySheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ThemedButton(
@@ -788,7 +782,7 @@ private fun ObjectBuyTaskItemRow(
             .defaultMinSize(minHeight = 56.dp)
             .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         ThemedSurface(
             role = ThemedSurfaceRole.TILE,
@@ -854,7 +848,7 @@ private fun ObjectBuyInsufficientBalanceCallout(
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Text(
                 text = stringResource(

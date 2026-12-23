@@ -95,7 +95,7 @@ class GroupChatAndOffersSourceTest {
     @Test
     fun notificationCenterRendersGroupNoticeAndGroupsScreenRemovesDuplicatePlainTextSection() {
         val notifSource = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/NotificationCenterUi.kt").readText()
-        assertTrue(notifSource.contains("NotificationKind.GROUP_NOTICE -> Icons.Filled.Campaign"))
+        assertTrue(notifSource.contains("NotificationKind.GROUP_NOTICE -> LinkpointIcons.Comms.GroupNotice"))
         assertTrue(notifSource.contains("LinkifiedMessageText("))
         assertTrue(notifSource.contains("host.session.acceptGroupNoticeAttachment(liveGroupNotice)"))
         assertTrue(notifSource.contains("host.session.declineGroupNoticeAttachment(liveGroupNotice)"))

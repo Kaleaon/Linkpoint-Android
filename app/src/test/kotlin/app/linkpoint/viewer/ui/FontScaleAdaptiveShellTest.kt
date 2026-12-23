@@ -341,7 +341,7 @@ class FontScaleAdaptiveShellTest {
 
         assertTrue(src.contains("rememberShouldScrollCompactNavBar()"))
         assertTrue(src.contains("BringIntoViewRequester()"))
-        assertTrue(src.contains("LaunchedEffect(selected, useScroll)"))
+        assertTrue(src.contains("LaunchedEffect(selected, useScroll, isPlaced)"))
         assertTrue(src.contains(".bringIntoViewRequester(bringIntoViewRequester)"))
         assertTrue(src.contains(".onFocusChanged"))
         assertTrue(src.contains("subview_tab_"))
@@ -421,8 +421,8 @@ class FontScaleAdaptiveShellTest {
             "LCARS lower spine fill block must not clamp text container to fixed .height(22.dp)",
             lcars.contains(".height(22.dp)"),
         )
-        assertTrue(
-            "LCARS lower spine fill block must use defaultMinSize(minHeight = 22.dp)",
+        assertFalse(
+            "LCARS lower spine fill block must have zero minimum height instead of defaultMinSize(minHeight = 22.dp)",
             lcars.contains("defaultMinSize(minHeight = 22.dp)"),
         )
     }
@@ -609,6 +609,47 @@ class FontScaleAdaptiveShellTest {
         assertEquals(30.dp, lcarsOverflow.itemHeight)
         assertEquals(30.dp, lcarsOverflow.subItemHeight)
         assertEquals(2.dp, lcarsOverflow.itemSpacing)
+    }
+
+    @Test
+    fun computeFitRailMetrics_pass4BudgetsDualActivePinnedPrimaryItemsWithoutExceedingAvailableHeight() {
+        // LCARS split-cockpit with 2 pinned active primary destinations (48dp each) + 10 compressible
+        // primary items + 4 inline sub-views at 620dp available height.
+        val metrics = computeFitRailMetrics(
+            availableHeight = 620.dp,
+            itemCount = 12,
+            subItemCount = 4,
+            baseItemHeight = 58.dp,
+            baseSubItemHeight = 48.dp,
+            baseGap = 4.dp,
+            primaryItemMinHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
+            primarySubItemMinHeight = 36.dp,
+            secondaryItemMinHeight = SHELL_FIT_RAIL_DENSE_MIN_HEIGHT,
+            secondarySubItemMinHeight = SHELL_FIT_RAIL_DENSE_MIN_HEIGHT,
+            extraFixedHeight = 8.dp,
+            pinnedPrimaryItemCount = 2,
+        )
+        assertEquals(4, metrics.compressionPass)
+        assertFalse("Dual-active LCARS rail with 4 sub-views should fit in 620dp", metrics.requiresScroll)
+        assertTrue(
+            "Non-pinned primary items (${metrics.itemHeight}) must respect 30dp secondary floor",
+            metrics.itemHeight >= SHELL_FIT_RAIL_DENSE_MIN_HEIGHT,
+        )
+        assertTrue(
+            "Sub-items (${metrics.subItemHeight}) must respect 30dp secondary floor",
+            metrics.subItemHeight >= SHELL_FIT_RAIL_DENSE_MIN_HEIGHT,
+        )
+        // Verify exact budget including the 2 pinned 48dp primary items does not exceed availableHeight.
+        val renderedTotal = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT * 2 +
+            metrics.itemHeight * 10 +
+            metrics.subItemHeight * 4 +
+            metrics.itemSpacing * 15 +
+            8.dp
+        assertTrue(
+            "Rendered dual-active total ($renderedTotal) must stay <= 620.5dp",
+            renderedTotal <= 620.5.dp,
+        )
+        assertEquals(renderedTotal.value, metrics.totalHeight.value, 0.5f)
     }
 
     @Test

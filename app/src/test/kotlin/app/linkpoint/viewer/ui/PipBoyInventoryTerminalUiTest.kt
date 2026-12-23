@@ -2,10 +2,15 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -32,6 +37,7 @@ import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.InventoryCrawlProgress
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
@@ -135,12 +141,24 @@ class PipBoyInventoryTerminalUiTest {
     }
 
     @Test
-    fun shouldSuppressTopSubViewBarOnlyForPipBoyInventory() {
-        assertTrue(shouldSuppressTopSubViewBar(NavChrome.PIP_BOY, ScreenSubViewRegistry.SCREEN_INVENTORY))
-        assertFalse(shouldSuppressTopSubViewBar(NavChrome.PIP_BOY, ScreenSubViewRegistry.SCREEN_CHAT))
-        assertFalse(shouldSuppressTopSubViewBar(NavChrome.PIP_BOY, null))
-        assertFalse(shouldSuppressTopSubViewBar(NavChrome.BOTTOM_DOCK, ScreenSubViewRegistry.SCREEN_INVENTORY))
-        assertFalse(shouldSuppressTopSubViewBar(NavChrome.LCARS_SPLIT_FRAME, ScreenSubViewRegistry.SCREEN_INVENTORY))
+    fun shouldSuppressTopAndDockBottomSubViewBarForPipBoy() {
+        // Compact Pip-Boy suppresses top sub-view bar for all live shell screens and docks bottom bar for non-inventory.
+        assertTrue(shouldSuppressTopSubViewBar(NavChrome.PIP_BOY, ScreenSubViewRegistry.SCREEN_INVENTORY, isWide = false))
+        assertTrue(shouldSuppressTopSubViewBar(NavChrome.PIP_BOY, ScreenSubViewRegistry.SCREEN_CHAT, isWide = false))
+        assertFalse(shouldSuppressTopSubViewBar(NavChrome.PIP_BOY, null, isWide = false))
+        assertTrue(shouldDockBottomSubViewBar(NavChrome.PIP_BOY, ScreenSubViewRegistry.SCREEN_CHAT, isWide = false))
+        assertFalse(shouldDockBottomSubViewBar(NavChrome.PIP_BOY, ScreenSubViewRegistry.SCREEN_INVENTORY, isWide = false))
+        assertFalse(shouldDockBottomSubViewBar(NavChrome.PIP_BOY, null, isWide = false))
+
+        // Wide / split-cockpit Pip-Boy keeps pane-local top bars for non-inventory screens while suppressing Inventory.
+        assertTrue(shouldSuppressTopSubViewBar(NavChrome.PIP_BOY, ScreenSubViewRegistry.SCREEN_INVENTORY, isWide = true))
+        assertFalse(shouldSuppressTopSubViewBar(NavChrome.PIP_BOY, ScreenSubViewRegistry.SCREEN_CHAT, isWide = true))
+        assertFalse(shouldDockBottomSubViewBar(NavChrome.PIP_BOY, ScreenSubViewRegistry.SCREEN_CHAT, isWide = true))
+
+        // Non-Pip-Boy themes never suppress top bars or dock bottom bars.
+        assertFalse(shouldSuppressTopSubViewBar(NavChrome.BOTTOM_DOCK, ScreenSubViewRegistry.SCREEN_INVENTORY, isWide = false))
+        assertFalse(shouldSuppressTopSubViewBar(NavChrome.LCARS_SPLIT_FRAME, ScreenSubViewRegistry.SCREEN_INVENTORY, isWide = false))
+        assertFalse(shouldDockBottomSubViewBar(NavChrome.BOTTOM_DOCK, ScreenSubViewRegistry.SCREEN_CHAT, isWide = false))
     }
 
     @Test
@@ -1328,5 +1346,148 @@ class PipBoyInventoryTerminalUiTest {
             .assertIsEnabled()
             .performClick()
         assertEquals(activeNotecard, openedItem)
+    }
+
+    @Test
+    fun openingInboxDemoFolderFromPipBoyInspectorClearsDemosOnlyFilterAndEntersBrowseMode() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val demoFolderId = UUID.fromString("00000000-0000-4000-8000-000000000199")
+        val demoFolder = InventoryFolder(demoFolderId, inboxFolderId, "Demo Armor Pack", -1, 1)
+        val nonDemoChildItem = InventoryItem(
+            id = UUID.fromString("20000000-0000-4000-8000-000000000199"),
+            parentId = demoFolderId,
+            name = "T-51b Helmet",
+            assetType = InventoryActionLogic.ASSET_OBJECT,
+            invType = 6,
+            description = "Power armor helmet",
+            assetId = null,
+            ownerMask = InventoryItem.PERM_COPY,
+        )
+        val inv = InventoryState(
+            rootId = rootId,
+            folders = linkedMapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                outfitsFolderId to InventoryFolder(outfitsFolderId, rootId, "Gear Locker", -1, 1),
+                inboxFolderId to InventoryFolder(inboxFolderId, rootId, "Received Items", 50, 1),
+                demoFolderId to demoFolder,
+            ),
+            items = linkedMapOf(
+                demoFolderId to listOf(nonDemoChildItem),
+            ),
+            loaded = setOf(rootId, outfitsFolderId, inboxFolderId, demoFolderId),
+        )
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "inbox")
+
+        val uiState = InventoryUiState(
+            initialLayoutMode = InventoryLayoutMode.LIST,
+            onPersistLayoutMode = {},
+            initialRecentsStripCollapsed = false,
+            onPersistRecentsStripCollapsed = {},
+            getLastFailedRefreshFolderId = { null },
+            setLastFailedRefreshFolderId = {},
+            getNotecardEditorMode = { null },
+            setNotecardEditorMode = {},
+            getLinkManagerRequest = { null },
+            setLinkManagerRequest = {},
+        ).apply {
+            focusedTarget = InventoryTarget.Folder(demoFolder)
+        }
+        val filterState = InventoryFilterState(tab = InventoryTab.INBOX, demosOnly = true)
+        val visible = InventoryVisibleEntries(
+            isGlobalSearch = false,
+            folders = listOf(demoFolder),
+            items = emptyList(),
+            isRecentView = false,
+            unloadedFolderCount = 0,
+        )
+        var clearSearchAndFiltersCalls = 0
+        val filterQueryChanges = mutableListOf<String>()
+        var updatedPath: List<UUID>? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.PIP_BOY,
+            ) {
+                PipBoyInventoryTerminalBody(
+                    host = host,
+                    ctx = app,
+                    uiState = uiState,
+                    enableCrossPaneDrag = false,
+                    inv = inv,
+                    crawlProgress = InventoryCrawlProgress(),
+                    activeOutfitOperationFolderId = null,
+                    isOutfitSwapBusy = false,
+                    isOutfitMutationBusy = false,
+                    isConnected = true,
+                    uiScope = rememberCoroutineScope(),
+                    snack = remember { SnackbarHostState() },
+                    listState = rememberLazyListState(),
+                    gridState = rememberLazyGridState(),
+                    wornWearables = emptyMap(),
+                    wornAttachmentIds = emptySet(),
+                    path = listOf(rootId),
+                    libraryPath = emptyList(),
+                    onPathChange = { updatedPath = it },
+                    onLibraryPathChange = {},
+                    filterQuery = "",
+                    onFilterQueryChange = { filterQueryChanges.add(it) },
+                    nowEpochSec = 0L,
+                    isLibraryTab = false,
+                    filterState = filterState,
+                    hasActiveSearch = true,
+                    libraryRoot = null,
+                    activePath = listOf(rootId),
+                    libraryMissing = false,
+                    current = inboxFolderId,
+                    currentFolder = inv.folders[inboxFolderId],
+                    visible = visible,
+                    tabContext = InventoryActionLogic.resolveTabFolderContext(
+                        state = inv,
+                        tab = InventoryTab.INBOX,
+                        allTabFolderId = inboxFolderId,
+                        visible = visible,
+                    ),
+                    folders = listOf(demoFolder),
+                    items = emptyList(),
+                    totalCount = 1,
+                    indexedCount = 1,
+                    isLoaded = true,
+                    inventoryClipboard = emptyList(),
+                    selectedTargets = emptyList(),
+                    bulkCaps = InventoryBulkCapabilities(),
+                    activeSubView = "inbox",
+                    clearActiveSelection = {},
+                    clearSearchAndFilters = { clearSearchAndFiltersCalls++ },
+                    onPasteClipboard = {},
+                    onPasteClipboardAsLink = {},
+                    onClearClipboard = {},
+                    triggerManualRefresh = {},
+                    onRetryInventoryLoad = {},
+                    triggerUnloadedFoldersRefresh = {},
+                    runBulkOperation = { _, _, _ -> },
+                    handlePrimaryItemTap = {},
+                    showOutfitNotice = {},
+                    showOutfitError = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Open the focused demo folder via the Pip-Boy inspector OPEN action (openFolderFromTerminal).
+        composeRule.onNodeWithTag("inventory_pipboy_action_open")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .performClick()
+        composeRule.waitForIdle()
+
+        assertEquals("all", host.subViews.activeSubViews.value[ScreenSubViewRegistry.SCREEN_INVENTORY])
+        assertEquals(inv.navigationPathTo(demoFolderId), updatedPath)
+        assertEquals(1, clearSearchAndFiltersCalls)
+        assertTrue(
+            "Expected clearSearchAndFilters() instead of partial onFilterQueryChange(\"\")",
+            filterQueryChanges.isEmpty(),
+        )
     }
 }

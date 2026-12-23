@@ -240,8 +240,12 @@ class WindowPostureTest {
         assertEquals(SplitCockpitMode.NONE, resolveSplitCockpitMode(600f, WindowPostureState.FLAT))
         assertEquals(SplitCockpitMode.NONE, resolveSplitCockpitMode(720f, WindowPostureState.FLAT))
         assertEquals(
-            SplitCockpitMode.WIDE_HORIZONTAL,
+            SplitCockpitMode.PORTRAIT_STACKED,
             resolveSplitCockpitMode(768f, WindowPostureState.FLAT, availHeightDp = 1024f),
+        )
+        assertEquals(
+            SplitCockpitMode.PORTRAIT_STACKED,
+            resolveSplitCockpitMode(800f, WindowPostureState.FLAT, availHeightDp = 1280f),
         )
         assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, resolveSplitCockpitMode(840f, WindowPostureState.FLAT))
         assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, resolveSplitCockpitMode(1200f, WindowPostureState.FLAT))
@@ -306,7 +310,7 @@ class WindowPostureTest {
         assertEquals(AdaptiveSheetTier.TABLET, foldableOpen.adaptiveSheetTier)
         assertEquals(SplitCockpitMode.NONE, foldableOpen.splitMode)
 
-        // Portrait tablets (768x1024dp and 800x1280dp): wide rail, uncollapsed headers, split enabled
+        // Portrait tablets (768x1024dp and 800x1280dp): wide rail, uncollapsed headers, portrait stacked split
         val portraitTablet768 = classifyLinkpointWindowClass(widthDp = 768f, heightDp = 1024f)
         assertEquals(WindowOrientation.PORTRAIT, portraitTablet768.orientation)
         assertTrue(portraitTablet768.isPortraitTablet)
@@ -318,7 +322,7 @@ class WindowPostureTest {
         assertTrue(portraitTablet768.allowLoginSplit)
         assertFalse(portraitTablet768.collapseHeaderActions)
         assertEquals(AdaptiveSheetTier.TABLET, portraitTablet768.adaptiveSheetTier)
-        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, portraitTablet768.splitMode)
+        assertEquals(SplitCockpitMode.PORTRAIT_STACKED, portraitTablet768.splitMode)
 
         val portraitTablet800 = classifyLinkpointWindowClass(widthDp = 800f, heightDp = 1280f)
         assertEquals(WindowOrientation.PORTRAIT, portraitTablet800.orientation)
@@ -330,7 +334,7 @@ class WindowPostureTest {
         assertTrue(portraitTablet800.allowLoginSplit)
         assertFalse(portraitTablet800.collapseHeaderActions)
         assertEquals(AdaptiveSheetTier.TABLET, portraitTablet800.adaptiveSheetTier)
-        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, portraitTablet800.splitMode)
+        assertEquals(SplitCockpitMode.PORTRAIT_STACKED, portraitTablet800.splitMode)
 
         // Portrait tablet at 1.5x font scale collapses header actions while preserving splits
         val portraitTabletLargeFont = classifyLinkpointWindowClass(
@@ -340,6 +344,7 @@ class WindowPostureTest {
         )
         assertTrue(portraitTabletLargeFont.collapseHeaderActions)
         assertTrue(portraitTabletLargeFont.allowSplitCockpit)
+        assertEquals(SplitCockpitMode.PORTRAIT_STACKED, portraitTabletLargeFont.splitMode)
 
         // Landscape tablets (1024x768dp and 1280x800dp)
         for ((w, h) in listOf(1024f to 768f, 1280f to 800f)) {
@@ -378,6 +383,65 @@ class WindowPostureTest {
         assertTrue(tabletopClass.allowNonWorldSplit)
         assertTrue(tabletopClass.allowLoginSplit)
         assertEquals(SplitCockpitMode.TABLETOP, tabletopClass.splitMode)
+    }
+
+    @Test
+    fun resolveSplitCockpitMode_gatesFlatHorizontalSplitByPostRailWidthAndPreservesPortraitStacked() {
+        val portrait768 = classifyLinkpointWindowClass(widthDp = 768f, heightDp = 1024f)
+        val portrait800 = classifyLinkpointWindowClass(widthDp = 800f, heightDp = 1280f)
+        val portrait900 = classifyLinkpointWindowClass(widthDp = 900f, heightDp = 1280f)
+        val landscape920 = classifyLinkpointWindowClass(widthDp = 920f, heightDp = 600f)
+        val landscape1024 = classifyLinkpointWindowClass(widthDp = 1024f, heightDp = 768f)
+        val desktop1440 = classifyLinkpointWindowClass(widthDp = 1440f, heightDp = 900f)
+
+        // Portrait tablets with standard (108dp) or Metro (160dp) rails resolve to PORTRAIT_STACKED
+        assertEquals(SplitCockpitMode.PORTRAIT_STACKED, resolveSplitCockpitMode(portrait768, containerWidthDp = 660f))
+        assertEquals(SplitCockpitMode.PORTRAIT_STACKED, resolveSplitCockpitMode(portrait768, containerWidthDp = 608f))
+        assertEquals(SplitCockpitMode.PORTRAIT_STACKED, resolveSplitCockpitMode(portrait800, containerWidthDp = 692f))
+        assertEquals(SplitCockpitMode.PORTRAIT_STACKED, resolveSplitCockpitMode(portrait800, containerWidthDp = 640f))
+        assertEquals(SplitCockpitMode.PORTRAIT_STACKED, resolveNonWorldSplitMode(portrait768, containerWidthDp = 608f))
+        assertEquals(SplitCockpitMode.PORTRAIT_STACKED, resolveNonWorldSplitMode(portrait800, containerWidthDp = 640f))
+
+        // Large portrait tablet (900x1280dp) with rail leaving < 840dp falls back to PORTRAIT_STACKED
+        assertEquals(SplitCockpitMode.PORTRAIT_STACKED, resolveSplitCockpitMode(portrait900, containerWidthDp = 792f))
+        assertEquals(SplitCockpitMode.PORTRAIT_STACKED, resolveNonWorldSplitMode(portrait900, containerWidthDp = 740f))
+
+        // Medium landscape window (920x600dp) with wide Metro rail (160dp -> 760dp post-rail < 840dp) stays single-pane
+        assertEquals(SplitCockpitMode.NONE, resolveSplitCockpitMode(landscape920, containerWidthDp = 760f))
+        assertEquals(SplitCockpitMode.NONE, resolveNonWorldSplitMode(landscape920, containerWidthDp = 760f))
+
+        // Flat landscape tablet (1024x768dp) with >= 840dp post-rail width keeps WIDE_HORIZONTAL
+        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, resolveSplitCockpitMode(landscape1024, containerWidthDp = 916f))
+        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, resolveSplitCockpitMode(landscape1024, containerWidthDp = 864f))
+        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, resolveNonWorldSplitMode(landscape1024, containerWidthDp = 864f))
+
+        // Desktop floaters (>= 1440dp) stay unchanged when enabled
+        assertEquals(
+            SplitCockpitMode.DESKTOP_FLOATERS,
+            resolveSplitCockpitMode(desktop1440, desktopFloatersEnabled = true, containerWidthDp = 1280f),
+        )
+
+        // Separating BOOK and TABLETOP postures override post-rail width gating
+        val bookClass = classifyLinkpointWindowClass(
+            widthDp = 720f,
+            heightDp = 900f,
+            posture = WindowPostureState(
+                kind = DevicePostureKind.BOOK,
+                hingeBoundsPx = HingeBoundsPx(350, 0, 370, 900),
+                isSeparating = true,
+            ),
+        )
+        val tabletopClass = classifyLinkpointWindowClass(
+            widthDp = 720f,
+            heightDp = 900f,
+            posture = WindowPostureState(
+                kind = DevicePostureKind.TABLETOP,
+                hingeBoundsPx = HingeBoundsPx(0, 440, 720, 460),
+                isSeparating = true,
+            ),
+        )
+        assertEquals(SplitCockpitMode.BOOK, resolveSplitCockpitMode(bookClass, containerWidthDp = 560f))
+        assertEquals(SplitCockpitMode.TABLETOP, resolveSplitCockpitMode(tabletopClass, containerWidthDp = 560f))
     }
 
     @Test
@@ -753,5 +817,79 @@ class WindowPostureTest {
         assertTrue(cockpitSrc.contains("LocalWindowPosture.current"))
         assertTrue(cockpitSrc.contains("R.string.shell_root_collapse_bottom_cockpit"))
         assertTrue(cockpitSrc.contains("R.string.shell_root_collapse_side_cockpit"))
+    }
+
+    @Test
+    fun resolveTabletopPaneHeightsDp_computesCompactHeightsFor600x800HingeAndFallbackWeights() {
+        val centeredHinge = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 390, right = 600, bottom = 410),
+            isSeparating = true,
+        )
+        val hingeSplit = resolveTabletopPaneHeightsDp(
+            windowHeightDp = 800f,
+            posture = centeredHinge,
+            density = 1f,
+        )
+        assertEquals(390f, hingeSplit.primaryHeightDp, 0.01f)
+        assertEquals(390f, hingeSplit.secondaryHeightDp, 0.01f)
+        assertTrue(classifyWindowLayout(600f, hingeSplit.primaryHeightDp, centeredHinge).isCompactHeight)
+        assertTrue(classifyWindowLayout(600f, hingeSplit.secondaryHeightDp, centeredHinge).isCompactHeight)
+
+        // With a 56dp top bar container origin, primary shrinks while secondary stays below hinge.
+        val offsetSplit = resolveTabletopPaneHeightsDp(
+            windowHeightDp = 800f,
+            posture = centeredHinge,
+            density = 1f,
+            containerOriginInWindowYDp = 56f,
+        )
+        assertEquals(334f, offsetSplit.primaryHeightDp, 0.01f)
+        assertEquals(390f, offsetSplit.secondaryHeightDp, 0.01f)
+
+        // Swapped panes assign bottom height to primary and top height to secondary.
+        val swappedSplit = resolveTabletopPaneHeightsDp(
+            windowHeightDp = 800f,
+            posture = centeredHinge,
+            density = 1f,
+            containerOriginInWindowYDp = 56f,
+            swapPanesInTabletop = true,
+        )
+        assertEquals(390f, swappedSplit.primaryHeightDp, 0.01f)
+        assertEquals(334f, swappedSplit.secondaryHeightDp, 0.01f)
+
+        // Fallback weighted split when hinge bounds are absent.
+        val noHinge = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = null,
+            isSeparating = true,
+        )
+        val fallbackSplit = resolveTabletopPaneHeightsDp(
+            windowHeightDp = 800f,
+            posture = noHinge,
+            density = 1f,
+            primaryWeight = NON_WORLD_SPLIT_PRIMARY_WEIGHT,
+            secondaryWeight = NON_WORLD_SPLIT_SECONDARY_WEIGHT,
+        )
+        val expectedAvailable = 800f - DEFAULT_MIN_CREASE_GAP_DP
+        assertEquals(expectedAvailable * NON_WORLD_SPLIT_PRIMARY_WEIGHT, fallbackSplit.primaryHeightDp, 0.01f)
+        assertEquals(expectedAvailable * NON_WORLD_SPLIT_SECONDARY_WEIGHT, fallbackSplit.secondaryHeightDp, 0.01f)
+        assertTrue(classifyWindowLayout(600f, fallbackSplit.primaryHeightDp, noHinge).isCompactHeight)
+        assertTrue(classifyWindowLayout(600f, fallbackSplit.secondaryHeightDp, noHinge).isCompactHeight)
+
+        // Tall tabletop panes >= 480dp remain non-compact.
+        val tallHinge = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 540, right = 600, bottom = 560),
+            isSeparating = true,
+        )
+        val tallSplit = resolveTabletopPaneHeightsDp(
+            windowHeightDp = 1100f,
+            posture = tallHinge,
+            density = 1f,
+        )
+        assertEquals(540f, tallSplit.primaryHeightDp, 0.01f)
+        assertEquals(540f, tallSplit.secondaryHeightDp, 0.01f)
+        assertFalse(classifyWindowLayout(600f, tallSplit.primaryHeightDp, tallHinge).isCompactHeight)
+        assertFalse(classifyWindowLayout(600f, tallSplit.secondaryHeightDp, tallHinge).isCompactHeight)
     }
 }

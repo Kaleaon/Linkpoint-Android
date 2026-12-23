@@ -39,6 +39,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -175,6 +176,7 @@ fun EstateAdminTabs(
     var returnAllEstateRegions by remember { mutableStateOf(false) }
     var pendingObjectReturn by remember { mutableStateOf<PendingObjectReturn?>(null) }
     var showEstateMessageDialog by remember { mutableStateOf(false) }
+    var showTelehubDialog by remember { mutableStateOf(false) }
 
     // Trigger non-blocking name/group-name resolution whenever estate lists update.
     LaunchedEffect(estateAccess, isConnected) {
@@ -215,7 +217,7 @@ fun EstateAdminTabs(
     var allowAccessOverride by remember(estateSettings.estateFlags) { mutableStateOf(estateSettings.allowAccessOverride) }
     var denyBots by remember(estateSettings.estateFlags) { mutableStateOf(estateSettings.denyBots) }
 
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
         if (!canManageEstate) {
             EstateAdminReadOnlyBanner()
         }
@@ -228,16 +230,10 @@ fun EstateAdminTabs(
                 ThemedTab(
                     selected = activeTab == tab,
                     onClick = { activeTab = tab },
+                    label = stringResource(tab.labelRes),
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag(tab.testTag),
-                    text = {
-                        Text(
-                            text = stringResource(tab.labelRes),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
                 )
             }
         }
@@ -305,7 +301,7 @@ fun EstateAdminTabs(
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     val searchPlaceholder = stringResource(
@@ -432,7 +428,7 @@ fun EstateAdminTabs(
                         .testTag("estate_quick_region_actions_card"),
                 ) {
                     Column(
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         modifier = Modifier.padding(14.dp),
                     ) {
                         Text(
@@ -487,7 +483,7 @@ fun EstateAdminTabs(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                         modifier = Modifier.padding(14.dp),
                     ) {
                         EstateSwitchRow(
@@ -533,7 +529,7 @@ fun EstateAdminTabs(
                             onCheckedChange = { allowParcelChanges = it },
                         )
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             ThemedTextField(
@@ -590,6 +586,25 @@ fun EstateAdminTabs(
                         ) {
                             Text(stringResource(R.string.settings_estate_admin_region_apply))
                         }
+                        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+                        ThemedButton(
+                            onClick = {
+                                if (runConnectedSessionAction(host.session, disconnectedMsg, onStatus) {
+                                        host.session.requestTelehubInfo()
+                                    }
+                                ) {
+                                    showTelehubDialog = true
+                                }
+                            },
+                            variant = ThemedButtonVariant.OUTLINED,
+                            enabled = isConnected,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("estate_region_manage_telehub_btn"),
+                        ) {
+                            Text(stringResource(R.string.settings_estate_admin_region_manage_telehub))
+                        }
                     }
                 }
             }
@@ -640,7 +655,7 @@ fun EstateAdminTabs(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                         modifier = Modifier.padding(14.dp),
                     ) {
                         EstateSwitchRow(
@@ -930,6 +945,17 @@ fun EstateAdminTabs(
             onStatus = onStatus,
         )
     }
+
+    if (showTelehubDialog) {
+        EstateTelehubDialog(
+            host = host,
+            isConnected = isConnected,
+            canManageEstate = canManageEstate,
+            disconnectedMsg = disconnectedMsg,
+            onDismiss = { showTelehubDialog = false },
+            onStatus = onStatus,
+        )
+    }
 }
 
 @Composable
@@ -956,7 +982,7 @@ private fun EstateResidentPickerDialog(
                 color = cs.onSurfaceVariant,
             )
         } else {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing)) {
                 for (avatar in candidates) {
                     val label = avatar.name ?: knownNames[avatar.id] ?: avatar.id.toString()
                     ThemedButton(
@@ -1083,7 +1109,7 @@ private fun EstateDebugSwitchesCard(
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             modifier = Modifier.padding(14.dp),
         ) {
             EstateSwitchRow(
@@ -1147,7 +1173,7 @@ private fun EstateObjectReturnCard(
             .testTag("estate_debug_object_return_card"),
     ) {
         Column(
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             modifier = Modifier.padding(14.dp),
         ) {
             Text(
@@ -1157,7 +1183,7 @@ private fun EstateObjectReturnCard(
             )
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 ThemedTextField(
@@ -1182,7 +1208,7 @@ private fun EstateObjectReturnCard(
                     Text(stringResource(R.string.settings_estate_admin_debug_return_choose))
                 }
             }
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
                 EstateSwitchRow(
                     label = stringResource(R.string.settings_estate_admin_debug_return_scripts_only),
                     checked = scriptedOnly,

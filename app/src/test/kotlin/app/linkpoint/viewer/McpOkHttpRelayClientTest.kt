@@ -37,6 +37,7 @@ import java.util.concurrent.Delayed
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
@@ -63,6 +64,8 @@ class McpOkHttpRelayClientTest {
 
         @Volatile var closed = false
 
+        @Volatile var cancelled = false
+
         override fun request(): Request = req
         override fun queueSize(): Long = 0L
         override fun send(text: String): Boolean {
@@ -77,6 +80,7 @@ class McpOkHttpRelayClientTest {
             return true
         }
         override fun cancel() {
+            cancelled = true
             closed = true
         }
     }
@@ -1021,6 +1025,236 @@ class McpOkHttpRelayClientTest {
                 "Socket returned after concurrent close() must be closed immediately",
                 socket.closed,
             )
+        }
+    }
+
+    @Test
+    fun `scheduleReconnect pauses while offline without scheduling retries and reports WaitingForNetwork`() {
+        val policy = McpPolicyController()
+        val bridge = RecordingBridge()
+        val mcpBearerToken = McpLocalServer.generateBearerToken()
+        val relayRegistrationToken = McpLocalServer.generateBearerToken()
+        val factory = RecordingWebSocketFactory()
+        val scheduler = FakeScheduledExecutorService()
+        val online = AtomicBoolean(true)
+        val states = CopyOnWriteArrayList<McpRelayConnectionState>()
+
+        McpLocalServer(policy = policy, bridge = bridge, bearerToken = mcpBearerToken, port = 0).use { server ->
+            McpOkHttpRelayClient(
+                rawRelayUrl = "wss://relay.example.com/mcp-relay",
+                relayRegistrationToken = relayRegistrationToken,
+                mcpServer = server,
+                onStateChanged = { states += it },
+                webSocketFactory = factory,
+                reconnectScheduler = scheduler,
+                isOnlineProvider = { online.get() },
+            ).use { relayClient ->
+                relayClient.start()
+                val socket1 = factory.createdSockets.single()
+                val listener1 = factory.createdListeners.single()
+
+                online.set(false)
+                listener1.onFailure(socket1, IOException("network unreachable"), null)
+
+                assertTrue(
+                    "Offline failure must not invoke ScheduledExecutorService.schedule",
+                    scheduler.scheduledTasks.isEmpty(),
+                )
+                val lastState = states.last()
+                assertTrue("Relay must remain active while waiting for network", lastState.active)
+                assertFalse("Relay must not report connected while offline", lastState.connected)
+                assertEquals(McpRelayStatus.WaitingForNetwork, lastState.status)
+                assertEquals(McpRelayStatus.WaitingForNetwork.englishText(), lastState.statusText)
+            }
+        }
+    }
+
+    @Test
+    fun `onConnectivityLost cancels pending retry timers and stalled socket without sending mcp_revoke`() {
+        val policy = McpPolicyController()
+        val bridge = RecordingBridge()
+        val mcpBearerToken = McpLocalServer.generateBearerToken()
+        val relayRegistrationToken = McpLocalServer.generateBearerToken()
+        val factory = RecordingWebSocketFactory()
+        val scheduler = FakeScheduledExecutorService()
+        val online = AtomicBoolean(true)
+        val states = CopyOnWriteArrayList<McpRelayConnectionState>()
+
+        McpLocalServer(policy = policy, bridge = bridge, bearerToken = mcpBearerToken, port = 0).use { server ->
+            McpOkHttpRelayClient(
+                rawRelayUrl = "wss://relay.example.com/mcp-relay",
+                relayRegistrationToken = relayRegistrationToken,
+                mcpServer = server,
+                onStateChanged = { states += it },
+                webSocketFactory = factory,
+                reconnectScheduler = scheduler,
+                isOnlineProvider = { online.get() },
+            ).use { relayClient ->
+                relayClient.start()
+                val socket1 = factory.createdSockets.single()
+                val listener1 = factory.createdListeners.single()
+                listener1.onOpen(socket1, fakeUpgradeResponse(socket1.request()))
+
+                // 1. Connectivity lost while socket is active cancels the socket without mcp_revoke.
+                online.set(false)
+                relayClient.onConnectivityLost()
+
+                assertTrue("Half-open socket must be cancelled on connectivity loss", socket1.cancelled)
+                assertTrue(
+                    "onConnectivityLost must never send mcp_revoke",
+                    socket1.sentMessages.none { it.contains("mcp_revoke") },
+                )
+                assertEquals(McpRelayStatus.WaitingForNetwork, states.last().status)
+
+                // 2. Connectivity lost while a retry timer is pending cancels the scheduled future.
+                online.set(true)
+                relayClient.onConnectivityRecovered()
+                val socket2 = factory.createdSockets[1]
+                val listener2 = factory.createdListeners[1]
+                listener2.onFailure(socket2, IOException("transient drop"), null)
+                val pendingFuture = scheduler.scheduledTasks.single()
+                assertFalse(pendingFuture.isCancelled)
+
+                online.set(false)
+                relayClient.onConnectivityLost()
+                assertTrue("Pending retry timer must be cancelled on connectivity loss", pendingFuture.isCancelled)
+                assertFalse("Cancelled retry timer must not execute", pendingFuture.runIfPending())
+                assertEquals(McpRelayStatus.WaitingForNetwork, states.last().status)
+            }
+        }
+    }
+
+    @Test
+    fun `onConnectivityRecovered resets backoff, cancels stalled socket, and dials immediately without mcp_revoke`() {
+        val policy = McpPolicyController()
+        val bridge = RecordingBridge()
+        val mcpBearerToken = McpLocalServer.generateBearerToken()
+        val relayRegistrationToken = McpLocalServer.generateBearerToken()
+        val factory = RecordingWebSocketFactory()
+        val scheduler = FakeScheduledExecutorService()
+        val online = AtomicBoolean(true)
+
+        McpLocalServer(policy = policy, bridge = bridge, bearerToken = mcpBearerToken, port = 0).use { server ->
+            McpOkHttpRelayClient(
+                rawRelayUrl = "wss://relay.example.com/mcp-relay",
+                relayRegistrationToken = relayRegistrationToken,
+                mcpServer = server,
+                onStateChanged = {},
+                webSocketFactory = factory,
+                reconnectScheduler = scheduler,
+                isOnlineProvider = { online.get() },
+            ).use { relayClient ->
+                relayClient.start()
+
+                // Advance backoff across 4 failures so retry delay reaches 8s (attempts: 1->2s, 2->2s, 3->4s, 4->8s).
+                repeat(4) { idx ->
+                    val sock = factory.createdSockets[idx]
+                    val listener = factory.createdListeners[idx]
+                    listener.onFailure(sock, IOException("drop-$idx"), null)
+                    if (idx < 3) {
+                        assertTrue(scheduler.scheduledTasks[idx].runIfPending())
+                    }
+                }
+                val highBackoffFuture = scheduler.scheduledTasks.last()
+                assertEquals(8L, highBackoffFuture.delay)
+                assertFalse(highBackoffFuture.isCancelled)
+
+                // While offline, onConnectivityRecovered is a no-op.
+                online.set(false)
+                relayClient.onConnectivityRecovered()
+                assertFalse(highBackoffFuture.isCancelled)
+                assertEquals(4, factory.createdSockets.size)
+
+                // Restoring connectivity cancels the pending retry, resets backoff, and dials immediately.
+                online.set(true)
+                relayClient.onConnectivityRecovered()
+                assertTrue("Pending retry timer must be cancelled on recovery", highBackoffFuture.isCancelled)
+                assertEquals(5, factory.createdSockets.size)
+
+                // A subsequent failure starts back at the minimum 2s backoff (attempt reset to 0).
+                val recoveredSocket = factory.createdSockets[4]
+                val recoveredListener = factory.createdListeners[4]
+                recoveredListener.onFailure(recoveredSocket, IOException("after-recovery"), null)
+                assertEquals(2L, scheduler.scheduledTasks.last().delay)
+
+                // Recovery while a socket is stalled cancels the socket without sending mcp_revoke and dials fresh.
+                assertTrue(scheduler.scheduledTasks.last().runIfPending())
+                val stalledSocket = factory.createdSockets[5]
+                val stalledListener = factory.createdListeners[5]
+                stalledListener.onOpen(stalledSocket, fakeUpgradeResponse(stalledSocket.request()))
+
+                relayClient.onConnectivityRecovered()
+                assertTrue("Stalled socket must be cancelled on recovery", stalledSocket.cancelled)
+                assertTrue(
+                    "Recovery must never send mcp_revoke",
+                    stalledSocket.sentMessages.none { it.contains("mcp_revoke") },
+                )
+                assertEquals(7, factory.createdSockets.size)
+            }
+        }
+    }
+
+    @Test
+    fun `onConnectivityRecovered evicts idle connections from ownedHttpClient`() {
+        val policy = McpPolicyController()
+        val bridge = RecordingBridge()
+        val mcpBearerToken = McpLocalServer.generateBearerToken()
+        val relayRegistrationToken = McpLocalServer.generateBearerToken()
+        val scheduler = FakeScheduledExecutorService()
+        val online = AtomicBoolean(false)
+
+        val httpServer = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        httpServer.createContext("/keepalive") { ex ->
+            val body = "ok".toByteArray()
+            ex.responseHeaders.add("Connection", "keep-alive")
+            ex.sendResponseHeaders(200, body.size.toLong())
+            ex.responseBody.use { it.write(body) }
+        }
+        httpServer.createContext("/relay") { ex ->
+            ex.sendResponseHeaders(503, -1)
+            ex.close()
+        }
+        httpServer.start()
+        try {
+            McpLocalServer(policy = policy, bridge = bridge, bearerToken = mcpBearerToken, port = 0).use { mcpServer ->
+                McpOkHttpRelayClient(
+                    rawRelayUrl = "ws://127.0.0.1:${httpServer.address.port}/relay",
+                    relayRegistrationToken = relayRegistrationToken,
+                    mcpServer = mcpServer,
+                    endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                    onStateChanged = {},
+                    reconnectScheduler = scheduler,
+                    isOnlineProvider = { online.get() },
+                ).use { relayClient ->
+                    relayClient.start()
+                    val ownedClient = relayClient.ownedHttpClient
+                    assertNotNull("Expected default relay client to own OkHttpClient", ownedClient)
+
+                    // Populate an idle keep-alive connection in ownedHttpClient's connection pool.
+                    val keepAliveReq = Request.Builder()
+                        .url("http://127.0.0.1:${httpServer.address.port}/keepalive")
+                        .build()
+                    ownedClient!!.newCall(keepAliveReq).execute().use { resp ->
+                        assertEquals(200, resp.code)
+                        assertEquals("ok", resp.body.string())
+                    }
+                    assertTrue(
+                        "Expected at least one idle pooled connection before recovery",
+                        ownedClient.connectionPool.idleConnectionCount() >= 1,
+                    )
+
+                    online.set(true)
+                    relayClient.onConnectivityRecovered()
+
+                    assertEquals(
+                        "onConnectivityRecovered must evict idle connections from ownedHttpClient",
+                        0,
+                        ownedClient.connectionPool.idleConnectionCount(),
+                    )
+                }
+            }
+        } finally {
+            httpServer.stop(0)
         }
     }
 }

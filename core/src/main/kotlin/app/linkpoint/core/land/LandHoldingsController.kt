@@ -3,6 +3,7 @@ package app.linkpoint.core.land
 import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.GroupParcelInfo
 import app.linkpoint.core.model.LandHoldingsState
+import app.linkpoint.core.model.LandRequestError
 import app.linkpoint.core.model.LandTierSummary
 import app.linkpoint.core.net.Incoming
 import app.linkpoint.core.net.Messages
@@ -38,6 +39,7 @@ class LandHoldingsController(
         val transactionId: UUID,
     ) {
         val parcels = ArrayList<GroupParcelInfo>()
+        var receivedReply: Boolean = false
     }
 
     private val lock = Any()
@@ -109,6 +111,7 @@ class LandHoldingsController(
             val buf = parcelBuffer ?: return false
             if (buf.transactionId != activeTx) return false
 
+            buf.receivedReply = true
             for (parcel in reply.parcels) {
                 buf.parcels += parcel
             }
@@ -169,7 +172,7 @@ class LandHoldingsController(
             timeoutJob = null
             _state.value = _state.value.copy(
                 loading = false,
-                error = message,
+                error = LandRequestError.Custom(message),
             )
         }
     }
@@ -197,14 +200,15 @@ class LandHoldingsController(
                 val current = _state.value
                 if (!current.loading) return@synchronized
                 val buf = parcelBuffer
-                val snapshot = if (buf != null && buf.transactionId == transactionId) buf.parcels.toList() else emptyList()
+                val receivedForTx = buf != null && buf.transactionId == transactionId && buf.receivedReply
+                val snapshot = if (receivedForTx) buf.parcels.toList() else emptyList()
                 _state.value = current.copy(
-                    parcels = if (current.hasReceivedReply) snapshot else current.parcels,
-                    totalParcelArea = if (current.hasReceivedReply) snapshot.sumOf { it.actualArea } else current.totalParcelArea,
-                    totalBillableArea = if (current.hasReceivedReply) snapshot.sumOf { it.billableArea } else current.totalBillableArea,
+                    parcels = if (receivedForTx) snapshot else current.parcels,
+                    totalParcelArea = if (receivedForTx) snapshot.sumOf { it.actualArea } else current.totalParcelArea,
+                    totalBillableArea = if (receivedForTx) snapshot.sumOf { it.billableArea } else current.totalBillableArea,
                     loading = false,
-                    complete = current.hasReceivedReply,
-                    error = if (current.hasReceivedReply) null else TIMEOUT_ERROR_MESSAGE,
+                    complete = receivedForTx,
+                    error = if (receivedForTx) null else LandRequestError.TimedOut,
                 )
             }
         }
@@ -219,6 +223,5 @@ class LandHoldingsController(
 
     companion object {
         const val DEFAULT_REQUEST_TIMEOUT_MS: Long = 10_000L
-        const val TIMEOUT_ERROR_MESSAGE: String = "Timed out waiting for land holdings data from the simulator"
     }
 }

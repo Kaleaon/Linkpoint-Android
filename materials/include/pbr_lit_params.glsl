@@ -54,13 +54,22 @@
         // matching upstream Second Life PR #5536: RGB = sRGB specular color,
         // A = linear specular factor).
         // uUseSpecularMap: 0 = none, 1 = hardware-decoded SRGB8_A8, 2 = shader sRGB decode.
+        // uSpecularChannelMask: bit 0 (1.0) = alpha -> specularFactor,
+        // bit 1 (2.0) = RGB -> specularColorFactor, 3.0 = packed RGBA.
         { type : float,  name : uIor },
         { type : float,  name : uSpecularFactor },
         { type : float3, name : uSpecularColorFactor },
         { type : float,  name : uUseSpecularMap },
+        { type : float,  name : uSpecularChannelMask },
         { type : float4, name : uKhrSpecularXform },
         { type : float,  name : uKhrSpecularRotation },
         { type : sampler2d, name : uSpecularMap },
+        // KHR_materials_clearcoat and KHR_materials_sheen scalar factors
+        // (Filament 1.82.0 lit shading model native clearCoat/sheen lobes; zero extra samplers).
+        { type : float,  name : uClearCoat },
+        { type : float,  name : uClearCoatRoughness },
+        { type : float3, name : uSheenColor },
+        { type : float,  name : uSheenRoughness },
         // Spot-light projectors (design §6, E-3 material pass, session 246;
         // pinned spotLightF.glsl + deferredUtil.glsl at cf58687): up to 2
         // bound textured spotlights resolved by SpotProjector.kt, sharing one
@@ -114,14 +123,7 @@
         { type : float,  name : uProjFalloff1 },
         { type : float,  name : uProjSize1 },
         { type : float3, name : uProjCenter1 },
-        // Analytic amblit term (design §6, E-6 remainder, session 262; pinned
-        // softenLightF.glsl:174 + atmosphericsFuncs.glsl at cf58687): the
-        // per-frame grey scalar (uAmblitGrey), the light direction for the
-        // per-fragment normal factor (uAmblitLightDir), and the precomputed
-        // mix weight (uAmblitWeight = 1 - s, 0 at the default probe scale).
-        { type : float,  name : uAmblitGrey },
-        { type : float3, name : uAmblitLightDir },
-        { type : float,  name : uAmblitWeight },
+//!ifndef PBR_LIT_SKIP_LOCAL_BOX_PROBE
         // Oriented box reflection probe parallax (box-projected IBL):
         // uLocalProbeWeight > 0.001 enables box-projected sampling of
         // uLocalProbeMap using orthonormal local box axes (uLocalProbeAxisX/Y/Z),
@@ -141,4 +143,13 @@
         { type : float3, name : uIblDiffuseSh0 },
         { type : float3, name : uIblDiffuseSh1 },
         { type : float3, name : uIblDiffuseSh2 },
-        { type : float3, name : uIblDiffuseSh3 }
+        { type : float3, name : uIblDiffuseSh3 },
+//!endif
+        // Analytic amblit term (design §6, E-6 remainder, session 262; pinned
+        // softenLightF.glsl:174 + atmosphericsFuncs.glsl at cf58687): the
+        // per-frame grey scalar (uAmblitGrey), the light direction for the
+        // per-fragment normal factor (uAmblitLightDir), and the precomputed
+        // mix weight (uAmblitWeight = 1 - s, 0 at the default probe scale).
+        { type : float,  name : uAmblitGrey },
+        { type : float3, name : uAmblitLightDir },
+        { type : float,  name : uAmblitWeight }

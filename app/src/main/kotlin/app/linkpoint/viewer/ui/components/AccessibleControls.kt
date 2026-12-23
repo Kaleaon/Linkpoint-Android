@@ -10,7 +10,6 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusable
@@ -40,6 +39,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardActions
@@ -65,6 +66,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -92,6 +94,7 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalContext
@@ -156,6 +159,7 @@ import app.linkpoint.viewer.ui.RegisterSoftKeys
 import app.linkpoint.viewer.ui.SoftKeyAction
 import app.linkpoint.viewer.ui.dispatchComposeKeyEvent
 import app.linkpoint.viewer.ui.rememberImeVisible
+import kotlinx.coroutines.launch
 import java.text.DecimalFormatSymbols
 import java.util.Locale
 import java.util.UUID
@@ -248,6 +252,21 @@ data class StatusBadgeColors(
     val borderColor: Color,
     val iconTint: Color,
     val textTint: Color,
+)
+
+/**
+ * Contrast-verified multi-role colors (`>= 4.5:1` primary, title accent, and secondary metadata
+ * text; `>= 3.0:1` icon and border against both parent surface and composited fill) for
+ * [ThemedStatusCard].
+ */
+data class StatusCardColors(
+    val effectiveBackground: Color,
+    val containerColor: Color,
+    val borderColor: Color,
+    val iconTint: Color,
+    val primaryTextColor: Color,
+    val titleAccentColor: Color,
+    val secondaryTextColor: Color,
 )
 
 /**
@@ -666,6 +685,70 @@ object AccessibleControlsDefaults {
             rawText = rawText,
             rawIcon = accent,
             rawBorder = rawBorder,
+        )
+    }
+
+    /**
+     * Computes contrast-safe multi-role colors (`>= 4.5:1` primary, title accent, and secondary
+     * metadata text; `>= 3.0:1` icon and border against both [parentSurface] and the composited
+     * fill) for [ThemedStatusCard] across all palettes and layout packs.
+     */
+    fun resolveStatusCardColors(
+        tone: StatusBadgeTone,
+        parentSurface: Color,
+        surfaceVariant: Color,
+        onSurface: Color,
+        onSurfaceVariant: Color,
+        primary: Color,
+        error: Color,
+        ok: Color,
+        warn: Color,
+        outlineVariant: Color,
+        blendFraction: Float? = null,
+        rawTitleAccent: Color? = null,
+    ): StatusCardColors {
+        val badgeColors = resolveStatusBadgeColors(
+            tone = tone,
+            surface = parentSurface,
+            surfaceVariant = surfaceVariant,
+            onSurface = onSurface,
+            onSurfaceVariant = onSurfaceVariant,
+            primary = primary,
+            error = error,
+            ok = ok,
+            warn = warn,
+            outlineVariant = outlineVariant,
+            blendFraction = blendFraction,
+        )
+        val effectiveBg = badgeColors.effectiveBackground
+        val safePrimaryText = ColorContrast.ensureMinContrast(
+            fg = onSurface,
+            bg = effectiveBg,
+            minRatio = ColorContrast.WCAG_AA_TEXT,
+        )
+        val safeTitleAccent = if (rawTitleAccent != null) {
+            ColorContrast.ensureMinContrast(
+                fg = rawTitleAccent,
+                bg = effectiveBg,
+                minRatio = ColorContrast.WCAG_AA_TEXT,
+            )
+        } else {
+            badgeColors.textTint
+        }
+        val safeSecondaryText = ColorContrast.ensureMinContrast(
+            fg = onSurfaceVariant,
+            bg = effectiveBg,
+            minRatio = ColorContrast.WCAG_AA_TEXT,
+        )
+
+        return StatusCardColors(
+            effectiveBackground = effectiveBg,
+            containerColor = badgeColors.containerColor,
+            borderColor = badgeColors.borderColor,
+            iconTint = badgeColors.iconTint,
+            primaryTextColor = safePrimaryText,
+            titleAccentColor = safeTitleAccent,
+            secondaryTextColor = safeSecondaryText,
         )
     }
 
@@ -1501,6 +1584,37 @@ fun Modifier.linkpointFocusable(
 }
 
 /**
+ * Automatically scrolls this control into view within any enclosing scroll container (such as a
+ * `horizontalScroll` strip) whenever keyboard or D-pad focus enters it. Guards `bringIntoView()`
+ * on placement and catches [IllegalStateException] if the outer scroll parent is not yet placed.
+ */
+@Composable
+fun Modifier.linkpointBringIntoViewOnFocus(
+    enabled: Boolean = true,
+): Modifier {
+    if (!enabled) return this
+    val bringIntoViewRequester = remember { BringIntoViewRequester() }
+    val scope = rememberCoroutineScope()
+    var isPlaced by remember { mutableStateOf(false) }
+    return this
+        .onGloballyPositioned { coords ->
+            isPlaced = coords.isAttached && coords.size.width > 0 && coords.size.height > 0
+        }
+        .bringIntoViewRequester(bringIntoViewRequester)
+        .onFocusChanged { focusState ->
+            if (focusState.hasFocus && isPlaced) {
+                val _ = scope.launch {
+                    try {
+                        bringIntoViewRequester.bringIntoView()
+                    } catch (_: IllegalStateException) {
+                        // Outer scroll parent not yet placed in compact viewports.
+                    }
+                }
+            }
+        }
+}
+
+/**
  * Semantics property exposing whether a 2D interactive control is currently in D-pad capture mode
  * (arrows manipulate the control) versus navigation mode (arrows move focus past the control).
  */
@@ -1510,7 +1624,7 @@ var SemanticsPropertyReceiver.dpadCaptureActive: Boolean by DpadCaptureActiveKey
 
 /**
  * Pure key-event predicate for entering D-pad capture mode on an unmodified center/activate key
- * (`Key.DirectionCenter`, `Key.Enter`, `Key.NumPadEnter`, or `Key.Spacebar`).
+ * (`Key.DirectionCenter`, `Key.Enter`, `Key.NumPadEnter`, `Key.Spacebar`, or `Key.ButtonA`).
  */
 internal fun isDpadCaptureEnterKey(
     key: Key,
@@ -1518,15 +1632,15 @@ internal fun isDpadCaptureEnterKey(
     isShiftPressed: Boolean = false,
 ): Boolean = !isShiftPressed &&
     type == KeyEventType.KeyDown &&
-    (key == Key.DirectionCenter || key == Key.Enter || key == Key.NumPadEnter || key == Key.Spacebar)
+    (key == Key.DirectionCenter || key == Key.Enter || key == Key.NumPadEnter || key == Key.Spacebar || key == Key.ButtonA)
 
 /**
- * Pure key-event predicate for exiting D-pad capture mode (`Key.Back` or `Key.Escape`).
+ * Pure key-event predicate for exiting D-pad capture mode (`Key.Back`, `Key.Escape`, or `Key.ButtonB`).
  */
 internal fun isDpadCaptureExitKey(
     key: Key,
     type: KeyEventType,
-): Boolean = type == KeyEventType.KeyDown && (key == Key.Back || key == Key.Escape)
+): Boolean = type == KeyEventType.KeyDown && (key == Key.Back || key == Key.Escape || key == Key.ButtonB)
 
 /**
  * Coordinator provided by modal overlay hosts so a captured 2D child control exits capture mode
@@ -1878,6 +1992,8 @@ internal fun shouldRouteOverlayEscapeToDismissHandler(
  * - Moves initial focus to the panel heading bound via [Modifier.linkpointFocusableHeader] using
  *   [NonModalPanelFocusEffect] and marks the container with [Modifier.accessibleOverlayPane].
  * - Handles hardware `Key.Escape` and Android Back when [canDismiss] is `true`.
+ * - Wraps [content] in [HingeSafeModalFrame] with `fillWindowWhenUnconstrained = true` so overlays
+ *   stay inside one hinge-safe half-pane on foldables while keeping the scrim full-window.
  */
 @Composable
 fun AccessibleModalOverlayHost(
@@ -1915,6 +2031,7 @@ fun AccessibleModalOverlayHost(
     val resolvedSoftKeyRight = softKeyRight ?: if (canDismiss) {
         SoftKeyAction(
             label = defaultOverlayCloseLabel,
+            sound = null,
             onInvoke = handleDismiss,
         )
     } else {
@@ -1922,6 +2039,7 @@ fun AccessibleModalOverlayHost(
     }
 
     val dpadCaptureCoordinator = remember { DpadCaptureCoordinator() }
+    val hostDensity = LocalDensity.current
 
     Dialog(
         onDismissRequest = {
@@ -1942,7 +2060,10 @@ fun AccessibleModalOverlayHost(
             right = resolvedSoftKeyRight,
         )
         SyncDialogWindowSystemBars()
-        CompositionLocalProvider(LocalDpadCaptureCoordinator provides dpadCaptureCoordinator) {
+        CompositionLocalProvider(
+            LocalDensity provides hostDensity,
+            LocalDpadCaptureCoordinator provides dpadCaptureCoordinator,
+        ) {
             ProvideModalTransitionAudioScope(transitionAudio) {
                 NonModalPanelFocusEffect(
                     panelFocusRequester = headerFocusRequester,
@@ -1995,12 +2116,22 @@ fun AccessibleModalOverlayHost(
                                     .fillMaxWidth(),
                                 contentAlignment = contentAlignment,
                             ) {
-                                content(headerFocusRequester, handleDismiss)
+                                HingeSafeModalFrame(
+                                    paneContentAlignment = contentAlignment,
+                                    fillWindowWhenUnconstrained = true,
+                                ) { _ ->
+                                    content(headerFocusRequester, handleDismiss)
+                                }
                             }
                             ModalSoftKeyBar(applySystemBarPadding = true)
                         }
                     } else {
-                        content(headerFocusRequester, handleDismiss)
+                        HingeSafeModalFrame(
+                            paneContentAlignment = contentAlignment,
+                            fillWindowWhenUnconstrained = true,
+                        ) { _ ->
+                            content(headerFocusRequester, handleDismiss)
+                        }
                     }
                 }
             }
@@ -2132,6 +2263,7 @@ fun MasterAudioMuteButton(
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
     tonalFloating: Boolean = false,
+    minSize: Dp = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
 ) {
     val cs = MaterialTheme.colorScheme
     val view = LocalView.current
@@ -2158,13 +2290,13 @@ fun MasterAudioMuteButton(
         Box(
             modifier = modifier
                 .defaultMinSize(
-                    minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
-                    minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+                    minWidth = minSize,
+                    minHeight = minSize,
                 )
                 .minimumInteractiveComponentSize()
                 .clip(shape)
                 .background(colors.containerColor, shape)
-                .border(LocalLinkpointLook.current.borderStroke(colors.borderColor), shape)
+                .themedBorder(border = LocalLinkpointLook.current.borderStroke(colors.borderColor), shape = shape)
                 .toggleable(
                     value = muted,
                     role = Role.Switch,
@@ -2236,13 +2368,13 @@ fun ThemedSwitchRow(
                 )
                 .padding(vertical = rowVerticalPadding),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             leadingContent?.invoke()
             Column(modifier = Modifier.weight(1f)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 ) {
                     Text(
                         text = title,
@@ -2373,7 +2505,7 @@ fun ThemedRadioRow(
                 )
                 .padding(horizontal = 6.dp, vertical = rowVerticalPadding),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             SkinRadioIndicator(
                 selected = selected,
@@ -2384,7 +2516,7 @@ fun ThemedRadioRow(
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 ) {
                     Text(
                         text = title,
@@ -2439,6 +2571,7 @@ fun ThemedOverflowActionMenu(
     triggerTestTag: String? = null,
     menuTestTag: String? = null,
     playInteractionSound: Boolean = true,
+    triggerMinSize: Dp = 48.dp,
 ) {
     if (actions.isEmpty()) return
     val cs = MaterialTheme.colorScheme
@@ -2447,8 +2580,9 @@ fun ThemedOverflowActionMenu(
     Box(modifier = modifier) {
         ThemedIconButton(
             onClick = { expanded = true },
+            minSize = triggerMinSize,
             modifier = Modifier
-                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .defaultMinSize(minWidth = triggerMinSize, minHeight = triggerMinSize)
                 .minimumInteractiveComponentSize()
                 .then(if (triggerTestTag != null) Modifier.testTag(triggerTestTag) else Modifier),
             playInteractionSound = playInteractionSound,
@@ -2695,12 +2829,12 @@ fun ThemedInlineStatusBanner(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = verticalPad),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 if (icon != null) {
                     Icon(
@@ -2847,7 +2981,7 @@ fun ThemedExpandableRow(
     expandedStateLabel: String = stringResource(R.string.a11y_state_expanded),
     collapsedStateLabel: String = stringResource(R.string.a11y_state_collapsed),
     contentPadding: PaddingValues = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-    horizontalArrangement: Arrangement.Horizontal = Arrangement.spacedBy(8.dp),
+    horizontalArrangement: Arrangement.Horizontal = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     verticalAlignment: Alignment.Vertical = Alignment.CenterVertically,
     interactionSource: MutableInteractionSource? = null,
     content: @Composable RowScope.() -> Unit,
@@ -2964,7 +3098,7 @@ fun ThemedLabeledSlider(
     if (numericInputConfig == null && onResetToBaseline == null) {
         Column(
             modifier = modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             if (showHeader) {
                 Row(
@@ -2975,7 +3109,7 @@ fun ThemedLabeledSlider(
                     Row(
                         modifier = Modifier.weight(1f),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         Text(
                             text = label,
@@ -3147,11 +3281,11 @@ fun ThemedLabeledSlider(
             .fillMaxWidth()
             .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             if (showHeader) {
                 Text(
@@ -3278,7 +3412,7 @@ fun ThemedLabeledSlider(
                 enabled = enabled,
                 tint = if (enabled) cs.onSurfaceVariant else cs.onSurfaceVariant.copy(alpha = 0.38f),
                 modifier = Modifier
-                    .border(LocalLinkpointLook.current.borderStroke(cs.outlineVariant), resetButtonShape)
+                    .themedBorder(border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant), shape = resetButtonShape)
                     .background(cs.surfaceContainerHigh, resetButtonShape)
                     .then(resetButtonTestTag?.let { Modifier.testTag(it) } ?: Modifier),
             )
@@ -3470,6 +3604,7 @@ private fun SliderNumericValueChip(
             border = chipBorder,
         )
         ThemedSurface(
+            role = ThemedSurfaceRole.BADGE,
             shape = chipShape,
             containerColor = resolvedChipColors.containerColor,
             contentColor = resolvedChipColors.contentColor,
@@ -3929,7 +4064,7 @@ fun ThemedStatusBadge(
         Row(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             if (icon != null) {
                 Icon(
@@ -3947,6 +4082,60 @@ fun ThemedStatusBadge(
                 overflow = TextOverflow.Ellipsis,
             )
         }
+    }
+}
+
+/**
+ * Shared contrast-calibrated status card and inline banner surface built on
+ * [AccessibleControlsDefaults.resolveStatusCardColors] and [ThemedSurface].
+ *
+ * Preserves visual theme identity across all layout packs by routing container framing,
+ * surface treatments, and border strokes through [ThemedSurface] and [LocalLinkpointLook],
+ * while providing WCAG 2.1 AA calibrated [StatusCardColors] (`>= 4.5:1` text, `>= 3.0:1`
+ * icon and border) to [content].
+ */
+@Composable
+fun ThemedStatusCard(
+    tone: StatusBadgeTone,
+    modifier: Modifier = Modifier,
+    role: ThemedSurfaceRole = ThemedSurfaceRole.CARD,
+    shape: Shape? = null,
+    parentSurface: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    blendFraction: Float? = null,
+    rawTitleAccent: Color? = null,
+    borderWidth: Dp? = null,
+    content: @Composable (StatusCardColors) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val look = LocalLinkpointLook.current
+    val colors = AccessibleControlsDefaults.resolveStatusCardColors(
+        tone = tone,
+        parentSurface = parentSurface,
+        surfaceVariant = cs.surfaceVariant,
+        onSurface = cs.onSurface,
+        onSurfaceVariant = cs.onSurfaceVariant,
+        primary = cs.primary,
+        error = cs.error,
+        ok = lp.ok,
+        warn = lp.warn,
+        outlineVariant = cs.outlineVariant,
+        blendFraction = blendFraction,
+        rawTitleAccent = rawTitleAccent,
+    )
+    val borderStroke = borderWidth?.let { width ->
+        look.borderStroke(color = colors.borderColor, width = width)
+    }
+    ThemedSurface(
+        modifier = modifier,
+        role = role,
+        shape = shape,
+        containerColor = colors.containerColor,
+        contentColor = colors.primaryTextColor,
+        border = borderStroke,
+        borderColor = if (borderStroke == null) colors.borderColor else null,
+    ) {
+        content(colors)
     }
 }
 

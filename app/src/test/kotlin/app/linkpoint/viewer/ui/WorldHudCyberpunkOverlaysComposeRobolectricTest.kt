@@ -20,6 +20,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.NearbyAvatar
+import app.linkpoint.core.scene.AvatarComplexitySeverity
 import app.linkpoint.core.scene.MiniMapState
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.data.Hud2dClusterId
@@ -89,6 +90,33 @@ class WorldHudCyberpunkOverlaysComposeRobolectricTest {
         val polishedStyle = resolveViewportHoverTooltipFrameStyle(LayoutPacks.POLISHED, polishedLook, polishedScheme)
         assertEquals(HudOverlayCornerStyle.ROUNDED, polishedStyle.cornerStyle)
         assertEquals(8.dp, polishedStyle.cornerSizeDp)
+
+        val win95Scheme = buildLinkpointColorScheme(palette, LayoutPacks.WIN95)
+        val win95Extra = buildLinkpointExtraColors(palette, LayoutPacks.WIN95)
+        val win95Look = LookResolver.resolve(LayoutPacks.WIN95, win95Scheme, win95Extra)
+        val win95Style = resolveViewportHoverTooltipFrameStyle(LayoutPacks.WIN95, win95Look, win95Scheme)
+        assertEquals(HudOverlayCornerStyle.SHARP, win95Style.cornerStyle)
+        assertEquals(0.dp, win95Style.cornerSizeDp)
+        assertEquals(1f, win95Style.fillColor.alpha, 0.001f)
+        assertEquals(win95Look.cardSurface.copy(alpha = 1f), win95Style.fillColor)
+        assertEquals(win95Look.controlBorder, win95Style.borderColor)
+        assertEquals(win95Look.controlBorderWidth, win95Style.borderWidthDp)
+        assertEquals(win95Look.cardContentColor, win95Style.textColor)
+        assertTrue(
+            "WIN95 hover tooltip text contrast must meet WCAG AA",
+            ColorContrast.contrastRatio(win95Style.textColor, win95Style.fillColor) >= ColorContrast.WCAG_AA_TEXT,
+        )
+
+        val skeuoScheme = buildLinkpointColorScheme(palette, LayoutPacks.SKEUOMORPH)
+        val skeuoExtra = buildLinkpointExtraColors(palette, LayoutPacks.SKEUOMORPH)
+        val skeuoLook = LookResolver.resolve(LayoutPacks.SKEUOMORPH, skeuoScheme, skeuoExtra)
+        val skeuoStyle = resolveViewportHoverTooltipFrameStyle(LayoutPacks.SKEUOMORPH, skeuoLook, skeuoScheme)
+        assertEquals(HudOverlayCornerStyle.ROUNDED, skeuoStyle.cornerStyle)
+        assertEquals(8.dp, skeuoStyle.cornerSizeDp)
+        assertEquals(1f, skeuoStyle.fillColor.alpha, 0.001f)
+        assertEquals(skeuoLook.controlBorder, skeuoStyle.borderColor)
+        assertEquals(skeuoLook.controlBorderWidth, skeuoStyle.borderWidthDp)
+        assertEquals(skeuoLook.cardContentColor, skeuoStyle.textColor)
     }
 
     @Test
@@ -248,6 +276,11 @@ class WorldHudCyberpunkOverlaysComposeRobolectricTest {
 
         composeRule.runOnUiThread { layoutPack = LayoutPacks.POLISHED }
         hoverFlow.value = ViewportHoverTarget(label = "Polished Lantern", screenX = 220f, screenY = 320f)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_mouse_hover_tooltip").assertExists()
+
+        composeRule.runOnUiThread { layoutPack = LayoutPacks.WIN95 }
+        hoverFlow.value = ViewportHoverTarget(label = "Retro Dialog", screenX = 240f, screenY = 340f)
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("world_mouse_hover_tooltip").assertExists()
 
@@ -608,6 +641,62 @@ class WorldHudCyberpunkOverlaysComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("chamfer_hud_layout_controls").assertExists()
         val _ = composeRule.onNodeWithTag("world_hud_2d_snap_grid_guide").assertExists()
         val _ = composeRule.onNodeWithTag("world_hud_2d_cluster_minimap").assertExists()
+    }
+
+    @Test
+    fun projectedWorldLabelArcComplexityBadgesRenderAcrossCyberpunkMetroAndPolished() {
+        val labelsFlow = MutableStateFlow(
+            listOf(
+                ProjectedWorldLabel(
+                    localId = 101L,
+                    kind = ProjectedWorldLabelKind.AVATAR_NAMEPLATE,
+                    text = "Vex Chrome",
+                    secondaryText = "4.8 m",
+                    screenX = 180f,
+                    screenY = 240f,
+                    distanceMeters = 4.8f,
+                    arcScore = 128_400,
+                    complexitySeverity = AvatarComplexitySeverity.NEAR_LIMIT,
+                    isJellyDoll = false,
+                ),
+                ProjectedWorldLabel(
+                    localId = 102L,
+                    kind = ProjectedWorldLabelKind.AVATAR_NAMEPLATE,
+                    text = "Heavy Mesh",
+                    secondaryText = "9.5 m",
+                    screenX = 280f,
+                    screenY = 360f,
+                    distanceMeters = 9.5f,
+                    arcScore = 410_000,
+                    complexitySeverity = AvatarComplexitySeverity.OVER_LIMIT,
+                    isJellyDoll = true,
+                ),
+            ),
+        )
+        var layoutPack by mutableStateOf(LayoutPacks.CYBERPUNK)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("vaporwave"), layout = layoutPack) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    ProjectedWorldLabelOverlay(
+                        labelsFlow = labelsFlow,
+                        visible = true,
+                        allowAvatarNames = true,
+                        complexityXRayEnabled = true,
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("world_projected_label_overlay").assertExists()
+
+        composeRule.runOnUiThread { layoutPack = LayoutPacks.METRO }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_projected_label_overlay").assertExists()
+
+        composeRule.runOnUiThread { layoutPack = LayoutPacks.POLISHED }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_projected_label_overlay").assertExists()
     }
 
     private fun compositeOver(fg: Color, bg: Color): Color {

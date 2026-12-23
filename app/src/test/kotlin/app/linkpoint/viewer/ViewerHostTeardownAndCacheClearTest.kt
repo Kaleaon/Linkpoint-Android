@@ -4,6 +4,10 @@ import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.audio.MediaDomainDecision
+import app.linkpoint.core.audio.MediaFilterRules
+import app.linkpoint.core.audio.MediaFilterSnapshot
+import app.linkpoint.core.audio.MediaFilterSource
 import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
@@ -756,5 +760,66 @@ class ViewerHostTeardownAndCacheClearTest {
         assertTrue(host.vipFriendIds.value.isEmpty())
         assertTrue(host.session.vipFriendIds.value.isEmpty())
         assertTrue(host.session.inventory.value.userProtectedFolderIds.isEmpty())
+    }
+
+    private fun seedMediaDomainFilter(host: ViewerHost) {
+        host.mediaDomainFilterStore.loadPermanent(
+            MediaFilterRules(
+                allowedDomains = listOf("stream.somafm.com"),
+                blockedDomains = listOf("ads.example.net"),
+            ),
+        )
+        val _ = host.mediaDomainFilterStore.resolvePrompt("once-allow.example.org", MediaDomainDecision.ALLOW_ONCE)
+        val _ = host.mediaDomainFilterStore.resolvePrompt("once-deny.example.org", MediaDomainDecision.DENY_ONCE)
+        val _ = host.mediaDomainFilterStore.requestPrompt(
+            url = "https://pending.example.com/live",
+            source = MediaFilterSource.PARCEL_MUSIC,
+            parcelKey = "Sandbox:1",
+        )
+        val populated = host.mediaDomainFilterStore.state.value
+        assertTrue(populated.allowedDomains.isNotEmpty())
+        assertTrue(populated.blockedDomains.isNotEmpty())
+        assertTrue(populated.sessionAllowedDomains.isNotEmpty())
+        assertTrue(populated.sessionDeniedDomains.isNotEmpty())
+        assertTrue(populated.pendingPrompts.isNotEmpty())
+    }
+
+    @Test
+    fun logoutAndTransientTeardownClearMediaDomainFilterStore() {
+        val host = createHost("media_filter_teardown")
+        seedMediaDomainFilter(host)
+
+        host.logout()
+        assertEquals(MediaFilterSnapshot.EMPTY, host.mediaDomainFilterStore.state.value)
+        assertEquals(MediaFilterSnapshot.EMPTY, host.mediaDomainFilter.value)
+
+        seedMediaDomainFilter(host)
+        val clearMethod = ViewerHost::class.java.getDeclaredMethod(
+            "clearSessionTransientState",
+            Boolean::class.javaPrimitiveType,
+        )
+        clearMethod.isAccessible = true
+        val _ = clearMethod.invoke(host, false)
+        assertEquals(MediaFilterSnapshot.EMPTY, host.mediaDomainFilterStore.state.value)
+        assertEquals(MediaFilterSnapshot.EMPTY, host.mediaDomainFilter.value)
+    }
+
+    @LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
+    @Test
+    fun switchActiveGridCacheClearsMediaDomainFilterStore() {
+        val host = createHost("media_filter_grid_switch")
+        val originalBackend = host.webViewStorage.backend
+        host.webViewStorage.backend = FakeWebViewProfileBackend(multiProfileSupported = true)
+        try {
+            val targetGrid = if (host.caches.activeGridKey() == Grid.OSGRID.key) Grid.ADITI else Grid.OSGRID
+            seedMediaDomainFilter(host)
+
+            runBlocking { withTimeout(10_000L) { host.switchActiveGridCache(targetGrid) } }
+
+            assertEquals(MediaFilterSnapshot.EMPTY, host.mediaDomainFilterStore.state.value)
+            assertEquals(MediaFilterSnapshot.EMPTY, host.mediaDomainFilter.value)
+        } finally {
+            host.webViewStorage.backend = originalBackend
+        }
     }
 }

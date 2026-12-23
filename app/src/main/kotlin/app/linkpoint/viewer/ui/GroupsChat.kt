@@ -39,6 +39,7 @@ import app.linkpoint.viewer.chat.ChatTranslationController
 import app.linkpoint.viewer.data.GroupChatSilenceState
 import app.linkpoint.viewer.data.GroupSilenceRule
 import app.linkpoint.viewer.data.PersistedGroupSilence
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveActionItem
@@ -49,6 +50,7 @@ import app.linkpoint.viewer.ui.components.LinkpointBadge
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
+import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -277,8 +279,8 @@ internal fun GroupsChat(
                         .widthIn(max = effectiveResponsiveMaxWidth(maxWidth = 760.dp, lookMeasure = look.measure))
                         .fillMaxSize()
                         .testTag("group_conversations_list"),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp).withShellOverlayBottom(),
-                    verticalArrangement = Arrangement.spacedBy(look.listSpacing),
+                    contentPadding = look.densityTokens.screenContentPadding.withShellOverlayBottom(),
+                    verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
                 ) {
                     items(displayedGroups, key = { it.id }) { g ->
                         val messages = groupChat[g.id].orEmpty()
@@ -311,7 +313,7 @@ internal fun GroupsChat(
                                 headlineContent = {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                                     ) {
                                         Text(
                                             text = g.name.ifBlank { "—" },
@@ -340,7 +342,7 @@ internal fun GroupsChat(
                                     {
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                                         ) {
                                             if (noticeCount > 0) {
                                                 ThemedSurface(
@@ -803,9 +805,15 @@ internal fun GroupsChat(
                                     modifier = Modifier.padding(14.dp),
                                 )
                             } else {
-                                LazyColumn(
+                                val look = LocalLinkpointLook.current
+                                val noticeSpacing = if (look.look.card == CardStyle.QUIET) {
+                                    look.look.gap
+                                } else {
+                                    look.listSpacing
+                                }
+                                ResponsiveLazyColumn(
                                     contentPadding = PaddingValues(10.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(noticeSpacing),
                                 ) {
                                     items(sessionNotices, key = { it.id }) { notice ->
                                         GroupNoticeCard(notice = notice, host = host, exportScope = groupScope, showGroupName = false)

@@ -167,7 +167,7 @@ object LiquidGlassShaderSources {
             rgb = mix(rgb, uHighlight.rgb, rimMask * rimLight * 0.65 * uRefraction);
 
             float alpha = clamp(uTint.a + fresnel * 0.10 + topSpecular * 0.12, 0.0, 0.98);
-            return half4(clamp(rgb, 0.0, 1.0), alpha);
+            return half4(clamp(rgb, 0.0, 1.0) * alpha, alpha);
         }
     """
 
@@ -207,7 +207,7 @@ object LiquidGlassShaderSources {
 
             float3 rgb = mix(uBase.rgb, uHighlight.rgb, clamp(upperGloss, 0.0, upperPeak));
             rgb = mix(rgb, uAccent.rgb, clamp(bottomGlow, 0.0, bottomPeak));
-            return half4(clamp(rgb, 0.0, 1.0), uBase.a);
+            return half4(clamp(rgb, 0.0, 1.0) * uBase.a, uBase.a);
         }
     """
 }
@@ -288,7 +288,7 @@ internal fun clampLiquidGlassCornerRadiusPx(
 
 /**
  * Reusable per-surface draw cache for Liquid Glass surfaces, eliminating per-frame [Stroke],
- * [ShaderBrush], [Brush], [Path], and WCAG border-contrast recomputations.
+ * [ShaderBrush], [Brush], [Path], WCAG tint, and WCAG border-contrast recomputations.
  */
 internal class LiquidGlassDrawCache {
     private var cachedStrokeWidthPx: Float = Float.NaN
@@ -301,6 +301,18 @@ internal class LiquidGlassDrawCache {
     private var cachedOutlineVariant: Color = Color.Unspecified
     private var cachedSurfaceContainerHigh: Color = Color.Unspecified
     private var cachedContrastBorderColor: Color = Color.Unspecified
+
+    private var hasCachedGlassTint: Boolean = false
+    private var cachedTintBaseTint: Color = Color.Unspecified
+    private var cachedTintPaletteOverlayEnabled: Boolean = false
+    private var cachedTintOverlayColor: Color = Color.Unspecified
+    private var cachedTintOverlayOpacity: Float = Float.NaN
+    private var cachedTintOverlayBlendMode: String? = null
+    private var cachedTintAlpha: Float = Float.NaN
+    private var cachedTintHighlight: Color = Color.Unspecified
+    private var cachedTintIsLight: Boolean = false
+    private var cachedTintRefractionStrength: Float = Float.NaN
+    private var cachedResolvedGlassTint: Color = Color.Unspecified
 
     private var hasCachedGlassBorderContrast: Boolean = false
     private var cachedGlassOutlineVariant: Color = Color.Unspecified
@@ -376,6 +388,62 @@ internal class LiquidGlassDrawCache {
             hasCachedBorderContrast = true
         }
         return cachedContrastBorderColor
+    }
+
+    fun resolvedLiquidGlassTint(
+        baseTint: Color,
+        paletteOverlayEnabled: Boolean,
+        overlayColor: Color,
+        overlayOpacity: Float,
+        overlayBlendMode: String?,
+        alpha: Float,
+        highlight: Color,
+        isLight: Boolean,
+        refractionStrength: Float,
+        computeTint: () -> Color = {
+            val rawBaseTint = if (paletteOverlayEnabled) {
+                applyLiquidGlassOverlayTint(
+                    tint = baseTint,
+                    overlayColor = overlayColor,
+                    overlayOpacity = overlayOpacity,
+                    overlayBlendMode = overlayBlendMode,
+                )
+            } else {
+                baseTint
+            }
+            ColorContrast.resolveLiquidGlassTint(
+                baseTint = rawBaseTint,
+                alpha = alpha,
+                highlight = highlight,
+                isLight = isLight,
+                refractionStrength = refractionStrength,
+            )
+        },
+    ): Color {
+        if (!hasCachedGlassTint ||
+            cachedTintBaseTint != baseTint ||
+            cachedTintPaletteOverlayEnabled != paletteOverlayEnabled ||
+            cachedTintOverlayColor != overlayColor ||
+            cachedTintOverlayOpacity != overlayOpacity ||
+            cachedTintOverlayBlendMode != overlayBlendMode ||
+            cachedTintAlpha != alpha ||
+            cachedTintHighlight != highlight ||
+            cachedTintIsLight != isLight ||
+            cachedTintRefractionStrength != refractionStrength
+        ) {
+            cachedResolvedGlassTint = computeTint()
+            cachedTintBaseTint = baseTint
+            cachedTintPaletteOverlayEnabled = paletteOverlayEnabled
+            cachedTintOverlayColor = overlayColor
+            cachedTintOverlayOpacity = overlayOpacity
+            cachedTintOverlayBlendMode = overlayBlendMode
+            cachedTintAlpha = alpha
+            cachedTintHighlight = highlight
+            cachedTintIsLight = isLight
+            cachedTintRefractionStrength = refractionStrength
+            hasCachedGlassTint = true
+        }
+        return cachedResolvedGlassTint
     }
 
     fun resolvedLiquidGlassBorderColor(
@@ -526,25 +594,12 @@ internal fun applyLiquidGlassOverlayTint(
     overlayColor: Color,
     overlayOpacity: Float,
     overlayBlendMode: String? = "screen",
-): Color {
-    val opacity = overlayOpacity.coerceIn(0f, 1f)
-    if (overlayColor == Color.Unspecified || opacity <= 0f) return tint
-    val mode = overlayBlendMode?.trim()?.lowercase()
-    fun blendChannel(base: Float, overlay: Float): Float {
-        val blended = when (mode) {
-            "screen", null, "" -> 1f - (1f - base) * (1f - overlay)
-            "multiply" -> base * overlay
-            else -> overlay
-        }
-        return (base + (blended - base) * opacity).coerceIn(0f, 1f)
-    }
-    return Color(
-        red = blendChannel(tint.red, overlayColor.red),
-        green = blendChannel(tint.green, overlayColor.green),
-        blue = blendChannel(tint.blue, overlayColor.blue),
-        alpha = tint.alpha,
-    )
-}
+): Color = ColorContrast.applyLiquidGlassOverlayTint(
+    tint = tint,
+    overlayColor = overlayColor,
+    overlayOpacity = overlayOpacity,
+    overlayBlendMode = overlayBlendMode,
+)
 
 /**
  * Pure policy helper computing the pixel blur radius for an API 31+ 2D Compose `RenderEffect`
@@ -3202,7 +3257,7 @@ fun MacAquaTrafficLights(
     val dotColors = listOf(cs.error, lp.warn, lp.ok)
     Row(
         modifier = modifier.testTag("mac_aqua_traffic_lights"),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
     ) {
         dotColors.forEach { color ->
             Box(
@@ -3229,6 +3284,7 @@ fun Modifier.themedLiquidGlass(
     rimWidth: Dp = 1.dp,
     drawRim: Boolean = true,
     cornerRadii: SurfaceCornerRadii? = null,
+    isLightOverride: Boolean? = null,
 ): Modifier = this then ThemedLiquidGlassElement(
     cornerRadius = cornerRadius,
     alpha = alpha,
@@ -3239,6 +3295,7 @@ fun Modifier.themedLiquidGlass(
     rimWidth = rimWidth,
     drawRim = drawRim,
     cornerRadii = cornerRadii,
+    isLightOverride = isLightOverride,
 )
 
 private data class ThemedLiquidGlassElement(
@@ -3251,6 +3308,7 @@ private data class ThemedLiquidGlassElement(
     val rimWidth: Dp,
     val drawRim: Boolean,
     val cornerRadii: SurfaceCornerRadii?,
+    val isLightOverride: Boolean?,
 ) : ModifierNodeElement<ThemedLiquidGlassNode>() {
 
     override fun create(): ThemedLiquidGlassNode = ThemedLiquidGlassNode(
@@ -3263,6 +3321,7 @@ private data class ThemedLiquidGlassElement(
         rimWidth = rimWidth,
         drawRim = drawRim,
         cornerRadii = cornerRadii,
+        isLightOverride = isLightOverride,
     )
 
     override fun update(node: ThemedLiquidGlassNode) {
@@ -3276,6 +3335,7 @@ private data class ThemedLiquidGlassElement(
             rimWidth = rimWidth,
             drawRim = drawRim,
             cornerRadii = cornerRadii,
+            isLightOverride = isLightOverride,
         )
     }
 
@@ -3292,6 +3352,9 @@ private data class ThemedLiquidGlassElement(
         if (cornerRadii != null) {
             properties["cornerRadii"] = cornerRadii
         }
+        if (isLightOverride != null) {
+            properties["isLightOverride"] = isLightOverride
+        }
     }
 }
 
@@ -3305,6 +3368,7 @@ private class ThemedLiquidGlassNode(
     private var rimWidth: Dp,
     private var drawRim: Boolean,
     private var cornerRadii: SurfaceCornerRadii?,
+    private var isLightOverride: Boolean?,
 ) : Modifier.Node(),
     DrawModifierNode,
     CompositionLocalConsumerModifierNode {
@@ -3323,6 +3387,7 @@ private class ThemedLiquidGlassNode(
         rimWidth: Dp,
         drawRim: Boolean,
         cornerRadii: SurfaceCornerRadii?,
+        isLightOverride: Boolean?,
     ) {
         val changed = this.cornerRadius != cornerRadius ||
             this.alpha != alpha ||
@@ -3332,7 +3397,8 @@ private class ThemedLiquidGlassNode(
             this.tintOverride != tintOverride ||
             this.rimWidth != rimWidth ||
             this.drawRim != drawRim ||
-            this.cornerRadii != cornerRadii
+            this.cornerRadii != cornerRadii ||
+            this.isLightOverride != isLightOverride
         this.cornerRadius = cornerRadius
         this.alpha = alpha
         this.refractionStrength = refractionStrength
@@ -3342,6 +3408,7 @@ private class ThemedLiquidGlassNode(
         this.rimWidth = rimWidth
         this.drawRim = drawRim
         this.cornerRadii = cornerRadii
+        this.isLightOverride = isLightOverride
         if (changed && isAttached) {
             invalidateDraw()
         }
@@ -3387,19 +3454,13 @@ private class ThemedLiquidGlassNode(
         val lp = currentValueOf(LocalLinkpoint)
         val look = currentValueOf(LocalLinkpointLook)
         val highlight = lp.specularHighlight
-        val isLight = lp.isLight
-        val rawBaseTint = if (look.paletteOverlayEnabled) {
-            applyLiquidGlassOverlayTint(
-                tint = resolvedBaseColor,
-                overlayColor = look.paletteOverlayColor,
-                overlayOpacity = look.paletteOverlayOpacity,
-                overlayBlendMode = look.paletteOverlayBlendMode,
-            )
-        } else {
-            resolvedBaseColor
-        }
-        val tint = ColorContrast.resolveLiquidGlassTint(
-            baseTint = rawBaseTint,
+        val isLight = isLightOverride ?: lp.isLight
+        val tint = drawCache.resolvedLiquidGlassTint(
+            baseTint = resolvedBaseColor,
+            paletteOverlayEnabled = look.paletteOverlayEnabled,
+            overlayColor = look.paletteOverlayColor,
+            overlayOpacity = look.paletteOverlayOpacity,
+            overlayBlendMode = look.paletteOverlayBlendMode,
             alpha = alpha,
             highlight = highlight,
             isLight = isLight,
@@ -3514,7 +3575,12 @@ internal fun Modifier.themedSurfaceTreatment(
     drawRim: Boolean = false,
     cornerRadii: SurfaceCornerRadii? = null,
 ): Modifier {
-    val highlightColor = if (isLight) colorScheme.surfaceContainerLowest else colorScheme.onSurface
+    val isLightBackdrop = if (resolvedContainer == Color.Unspecified) {
+        isLight
+    } else {
+        ColorContrast.relativeLuminance(resolvedContainer.copy(alpha = 1f)) >= 0.35
+    }
+    val highlightColor = if (isLightBackdrop) colorScheme.surfaceContainerLowest else colorScheme.onSurface
     return when {
         resolvedContainer == Color.Transparent -> this
 
@@ -3582,12 +3648,12 @@ internal fun Modifier.themedSurfaceTreatment(
         )
 
         surfaceTreatment == SurfaceTreatment.FROSTED && useShaderBackdrop && glassEnabled -> {
-            val frostedHighlight = ColorContrast.defaultLiquidGlassHighlight(colorScheme.onSurface, isLight)
+            val frostedHighlight = ColorContrast.defaultLiquidGlassHighlight(colorScheme.onSurface, isLightBackdrop)
             val frostedTint = ColorContrast.resolveLiquidGlassTint(
                 baseTint = resolvedContainer,
                 alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
                 highlight = frostedHighlight,
-                isLight = isLight,
+                isLight = isLightBackdrop,
                 refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
             )
             liquidGlassSurface(
@@ -3595,14 +3661,17 @@ internal fun Modifier.themedSurfaceTreatment(
                 accent = colorScheme.primary,
                 highlight = frostedHighlight,
                 cornerRadius = cornerRadius,
-                isLight = isLight,
+                isLight = isLightBackdrop,
                 refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
                 glassEnabled = true,
                 borderColor = frostedRimBorderColor,
+                bottomCornerRadius = bottomCornerRadius,
                 rimWidth = frostedRimBorderWidth,
+                drawRim = drawRim,
                 overlayColor = overlayColor,
                 overlayOpacity = overlayOpacity,
                 overlayBlendMode = overlayBlendMode,
+                cornerRadii = cornerRadii,
             )
         }
 

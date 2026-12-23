@@ -83,6 +83,14 @@ class SystemAudioPolicyGate constructor(
     /** True when system touch/UI sound effects are enabled ([Settings.System.SOUND_EFFECTS_ENABLED]). */
     fun isSoundEffectsEnabled(): Boolean = runCatching { bridge.isSoundEffectsEnabled() }.getOrDefault(true)
 
+    /** True while OS audio policy observers are currently registered. */
+    val isObserving: Boolean
+        get() = runCatching { bridge.isObserving }.getOrDefault(false)
+
+    /** Reactive stream of [isObserving] transitions. */
+    val isObservingState: StateFlow<Boolean>
+        get() = bridge.isObservingState
+
     /** Registers OS audio policy observers (idempotent and exception-safe). */
     fun startObserving() {
         val _ = runCatching { bridge.startObserving() }
@@ -162,6 +170,12 @@ class SystemAudioPolicyGate constructor(
 
         val isDoNotDisturbActive: StateFlow<Boolean>
             get() = DEFAULT_DND_ACTIVE_STATE
+
+        val isObserving: Boolean
+            get() = false
+
+        val isObservingState: StateFlow<Boolean>
+            get() = DEFAULT_OBSERVING_STATE
 
         fun getAudioMode(): Int
         fun getRingerMode(): Int
@@ -406,10 +420,15 @@ class SystemAudioPolicyGate constructor(
         override val policyState: StateFlow<PolicyState> = _policyState.asStateFlow()
         private val _isDoNotDisturbActive = MutableStateFlow(false)
         override val isDoNotDisturbActive: StateFlow<Boolean> = _isDoNotDisturbActive.asStateFlow()
+        private val _isObservingState = MutableStateFlow(false)
+        override val isObservingState: StateFlow<Boolean> = _isObservingState.asStateFlow()
         private val refreshInFlight = AtomicBoolean(false)
         private val refreshPending = AtomicBoolean(false)
         private val observerLock = Any()
         private var observing: Boolean = false
+
+        override val isObserving: Boolean
+            get() = synchronized(observerLock) { observing }
 
         override fun getAudioMode(): Int = getOrRefreshState(checkLegacyAudioModeTtl = true).audioMode
 
@@ -432,6 +451,7 @@ class SystemAudioPolicyGate constructor(
                 if (!registered) {
                     observing = false
                 }
+                _isObservingState.value = observing
             }
         }
 
@@ -440,6 +460,7 @@ class SystemAudioPolicyGate constructor(
                 if (!observing) return
                 observing = false
                 val _ = runCatching { observerHandle.unregister() }
+                _isObservingState.value = false
             }
         }
 
@@ -570,6 +591,7 @@ class SystemAudioPolicyGate constructor(
             PolicyState(isCacheWarm = true, revision = 0L),
         ).asStateFlow()
         private val DEFAULT_DND_ACTIVE_STATE: StateFlow<Boolean> = MutableStateFlow(false).asStateFlow()
+        private val DEFAULT_OBSERVING_STATE: StateFlow<Boolean> = MutableStateFlow(false).asStateFlow()
 
         /**
          * Returns `true` when [interruptionFilter] represents an active Android Do Not Disturb

@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import android.graphics.Bitmap
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -20,16 +19,10 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Checkroom
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.LocalOffer
-import androidx.compose.material.icons.filled.PhotoCamera
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -72,6 +65,7 @@ import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
@@ -187,11 +181,11 @@ internal fun OutfitLookbookThumbnailBox(
         } else {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 modifier = Modifier.padding(8.dp).testTag("outfit_thumb_fallback_${folder.id}"),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Checkroom,
+                    imageVector = LinkpointIcons.Avatar.Outfit,
                     contentDescription = null,
                     tint = cs.onSurfaceVariant,
                     modifier = Modifier.size(28.dp),
@@ -212,9 +206,9 @@ internal fun OutfitLookbookThumbnailBox(
             }
         }
         if (isActive) {
-            Surface(
+            ThemedSurface(
                 shape = LocalLinkpointLook.current.badgeShape,
-                color = cs.primaryContainer,
+                containerColor = cs.primaryContainer,
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .padding(8.dp)
@@ -409,7 +403,7 @@ fun OutfitLookbookSheet(
         headerActions = {
             ThemedHudChip(
                 label = stringResource(R.string.outfits_save_as),
-                icon = Icons.Filled.PhotoCamera,
+                icon = LinkpointIcons.Media.Camera,
                 enabled = isConnected && !isOutfitMutationBusy,
                 accessibilityLabel = stringResource(R.string.outfits_save_as_cd),
                 onClick = {
@@ -447,7 +441,7 @@ fun OutfitLookbookSheet(
                     .testTag("outfit_lookbook_search_toggle"),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Search,
+                    imageVector = LinkpointIcons.Action.Search,
                     contentDescription = stringResource(R.string.world_outfit_lookbook_search_cd),
                     tint = if (searchOpen) cs.primary else cs.onSurfaceVariant,
                 )
@@ -469,7 +463,7 @@ fun OutfitLookbookSheet(
                 placeholder = { Text(stringResource(R.string.outfits_search_placeholder)) },
                 leadingIcon = {
                     Icon(
-                        imageVector = Icons.Filled.Search,
+                        imageVector = LinkpointIcons.Action.Search,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
@@ -483,7 +477,7 @@ fun OutfitLookbookSheet(
                                 .testTag("outfit_lookbook_search_clear"),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Close,
+                                imageVector = LinkpointIcons.Action.Close,
                                 contentDescription = stringResource(R.string.outfits_search_clear_cd),
                                 modifier = Modifier.size(18.dp),
                             )
@@ -501,7 +495,7 @@ fun OutfitLookbookSheet(
 
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ThemedHudChip(
@@ -572,8 +566,8 @@ fun OutfitLookbookSheet(
                     .fillMaxWidth()
                     .weight(1f, fill = false)
                     .testTag("outfit_lookbook_grid"),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 contentPadding = PaddingValues(bottom = 8.dp),
             ) {
                 items(visibleOutfits, key = { it.id }) { folder ->
@@ -596,13 +590,13 @@ fun OutfitLookbookSheet(
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("lookbook_outfit_card_${folder.id}"),
-                        border = if (isActive) BorderStroke(2.dp, cs.primary) else null,
+                        border = if (isActive) LocalLinkpointLook.current.borderStroke(color = cs.primary, width = 2.dp) else null,
                         accentBarColor = if (isActive) cs.primary else null,
                         contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: full-bleed thumbnail header at top of lookbook card
                     ) {
                         Column(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             OutfitLookbookThumbnailBox(
                                 host = host,
@@ -619,7 +613,7 @@ fun OutfitLookbookSheet(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(start = 10.dp, end = 10.dp, bottom = 10.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
                                 val expandedStateLabel = stringResource(R.string.a11y_state_expanded)
                                 val collapsedStateLabel = stringResource(R.string.a11y_state_collapsed)
@@ -668,7 +662,7 @@ fun OutfitLookbookSheet(
                                         )
                                         .testTag("lookbook_outfit_expand_${folder.id}"),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                                 ) {
                                     Text(
                                         text = folder.name,
@@ -796,7 +790,7 @@ fun OutfitLookbookSheet(
                                     extraOverflowActions = listOf(
                                         OutfitFolderOverflowAction(
                                             label = editTagsLabel,
-                                            icon = Icons.Filled.LocalOffer,
+                                            icon = LinkpointIcons.Inventory.Tag,
                                             testTag = "lookbook_outfit_edit_tags_${folder.id}",
                                             onClick = { editTagsTarget = folder },
                                         ),

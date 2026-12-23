@@ -370,6 +370,9 @@ object LpLayoutModel {
         geometry.sideDockMaxWidthDp,
     )
 
+    /** Optional wide-tablet start-rail width override in dp for [packKey], or `null` if none. */
+    fun wideTabletRailWidthDp(packKey: String): Int? = LpLayoutPackDescriptors.wideTabletRailWidthDp(packKey)
+
     /** Default (width, height) for a panel in a slot under a pack:
      *  side docks take the pack rail width, the chat bar its height,
      *  floating panels the pack's floating default size. */

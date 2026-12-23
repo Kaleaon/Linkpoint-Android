@@ -8,11 +8,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Brush
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material3.Icon
@@ -31,6 +29,8 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.WearableCategory
 import app.linkpoint.core.model.WornWearable
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
@@ -53,7 +53,7 @@ internal fun BomChannelInspectorCard(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -110,7 +110,7 @@ internal fun BomChannelInspectorCard(
             if (onSketchChannel != null || (diag.hasLocalPreview && onClearLocalPreview != null)) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 ) {
                     if (onSketchChannel != null) {
                         ThemedHudChip(
@@ -123,7 +123,7 @@ internal fun BomChannelInspectorCard(
                     if (diag.hasLocalPreview && onClearLocalPreview != null) {
                         ThemedHudChip(
                             label = stringResource(R.string.bom_layer_channel_clear_local_preview),
-                            icon = Icons.Filled.Close,
+                            icon = LinkpointIcons.Action.Close,
                             onClick = onClearLocalPreview,
                             modifier = Modifier.testTag("bom_channel_clear_preview_button"),
                         )
@@ -169,17 +169,17 @@ internal fun WearableSlotStackCard(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     ) {
                         Text(
                             text = stringResource(slot.labelRes()),
@@ -229,7 +229,7 @@ internal fun WearableSlotStackCard(
                     label = stringResource(
                         if (stack.allowsStacking) R.string.bom_layer_action_layer else R.string.bom_layer_action_swap,
                     ),
-                    icon = Icons.Filled.Add,
+                    icon = LinkpointIcons.Action.Add,
                     enabled = actionsEnabled,
                     onClick = onAddLayer,
                     modifier = Modifier.testTag("bom_add_slot_${slot.rlvaName}"),
@@ -246,7 +246,7 @@ internal fun WearableSlotStackCard(
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
                         ThemedSurface(
                             role = ThemedSurfaceRole.BADGE,
@@ -346,7 +346,7 @@ internal fun AttachmentSummaryRow(
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(

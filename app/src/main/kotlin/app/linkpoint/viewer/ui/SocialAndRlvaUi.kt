@@ -13,10 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.StopCircle
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material3.Icon
@@ -36,6 +33,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -73,6 +72,35 @@ fun RlvaAuditSheet(
         onClose = onClose,
         embeddedInSheet = embeddedInSheet,
         modifier = modifier.testTag("rlva_audit_sheet"),
+        footer = if (enabled) {
+            {
+                if (restrictions.isNotEmpty()) {
+                    ThemedHudChip(
+                        label = stringResource(R.string.social_rlva_emergency_clear_all),
+                        icon = Icons.Filled.LockOpen,
+                        active = true,
+                        accent = cs.error,
+                        onClick = {
+                            host.session.rlva.clearAll()
+                            host.session.setRlvaEnabled(enabled)
+                        },
+                        modifier = Modifier.fillMaxWidth().testTag("rlva_emergency_clear"),
+                    )
+                }
+
+                ThemedHudChip(
+                    label = stringResource(R.string.social_rlva_disable),
+                    icon = LinkpointIcons.System.PermissionsShield,
+                    onClick = {
+                        host.setRlvaEnabled(false)
+                        onClose()
+                    },
+                    modifier = Modifier.fillMaxWidth().testTag("rlva_disable_button"),
+                )
+            }
+        } else {
+            null
+        },
     ) {
         if (!enabled) {
             Text(
@@ -134,12 +162,13 @@ fun RlvaAuditSheet(
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .weight(1f, fill = false)
                     .heightIn(max = 260.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 items(grouped.entries.toList(), key = { it.key }) { (_, list) ->
                     val objName = list.firstOrNull()?.objectName?.ifBlank { objectFallback } ?: objectFallback
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
                         ThemedSectionTitle(objName)
                         for (r in list) {
                             val label = if (r.option.isBlank()) "@${r.behaviour}=n" else "@${r.behaviour}:${r.option}=n"
@@ -153,29 +182,7 @@ fun RlvaAuditSheet(
                     ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                 }
             }
-
-            ThemedHudChip(
-                label = stringResource(R.string.social_rlva_emergency_clear_all),
-                icon = Icons.Filled.LockOpen,
-                active = true,
-                accent = cs.error,
-                onClick = {
-                    host.session.rlva.clearAll()
-                    host.session.setRlvaEnabled(enabled)
-                },
-                modifier = Modifier.fillMaxWidth().testTag("rlva_emergency_clear"),
-            )
         }
-
-        ThemedHudChip(
-            label = stringResource(R.string.social_rlva_disable),
-            icon = Icons.Filled.Shield,
-            onClick = {
-                host.setRlvaEnabled(false)
-                onClose()
-            },
-            modifier = Modifier.fillMaxWidth().testTag("rlva_disable_button"),
-        )
     }
 }
 
@@ -201,10 +208,10 @@ fun RlvaLockedModalPlaceholder(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Icon(
-                imageVector = Icons.Filled.Lock,
+                imageVector = LinkpointIcons.System.Locked,
                 contentDescription = null,
                 tint = cs.tertiary,
                 modifier = Modifier.size(24.dp),
@@ -227,7 +234,7 @@ fun RlvaLockedModalPlaceholder(
         )
         ThemedHudChip(
             label = stringResource(R.string.social_rlva_disable),
-            icon = Icons.Filled.Shield,
+            icon = LinkpointIcons.System.PermissionsShield,
             onClick = onDisableRlva,
             modifier = Modifier
                 .fillMaxWidth()
@@ -301,7 +308,7 @@ fun LovenseConsentBanner(
             ),
         )
         ThemedFlowActionRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
         ) {
             val denyLovenseCd = stringResource(R.string.social_lovense_deny_control_cd, objectLabel)
             val allowLovenseCd = stringResource(R.string.social_lovense_allow_session_cd, objectLabel)
@@ -435,7 +442,7 @@ fun LovenseControlSheet(
         if (status.panicStopped) {
             ThemedHudChip(
                 label = stringResource(R.string.settings_lovense_resume_action),
-                icon = Icons.Filled.PlayArrow,
+                icon = LinkpointIcons.Media.Play,
                 active = true,
                 accent = cs.primary,
                 onClick = { host.resumeLovense() },
@@ -484,7 +491,7 @@ fun LovenseControlSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = 180.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             ) {
                 items(status.activeSessions, key = { it.objectId }) { active ->
                     Row(

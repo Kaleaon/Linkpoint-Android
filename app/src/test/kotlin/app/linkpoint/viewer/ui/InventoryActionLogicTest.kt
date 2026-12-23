@@ -122,7 +122,7 @@ class InventoryActionLogicTest {
         )
         val scriptItem = trashedItem.copy(name = "Door Script", assetType = InventoryActionLogic.ASSET_SCRIPT, invType = 10)
         assertEquals(10, InventoryActionLogic.ASSET_SCRIPT)
-        assertEquals("Script", InventoryActionLogic.assetTypeLabel(InventoryActionLogic.ASSET_SCRIPT))
+        assertEquals("Script", InventoryActionLogic.assetTypeLabelEnglish(InventoryActionLogic.ASSET_SCRIPT))
         assertEquals(
             InventoryPrimaryTapDecision.OPEN_SCRIPT_EDITOR,
             InventoryActionLogic.primaryTapDecision(scriptItem),
@@ -348,11 +348,11 @@ class InventoryActionLogicTest {
             assetId = UUID.fromString("90000000-0000-4000-8000-000000000006"),
         )
 
-        assertEquals("Link", InventoryActionLogic.assetTypeLabel(InventoryActionLogic.ASSET_LINK))
-        assertEquals("Folder link", InventoryActionLogic.assetTypeLabel(InventoryActionLogic.ASSET_LINK_FOLDER))
-        assertEquals("Material", InventoryActionLogic.assetTypeLabel(InventoryActionLogic.ASSET_MATERIAL))
-        assertEquals("Notecard link", InventoryActionLogic.assetTypeLabel(state, loadedNotecardLink))
-        assertEquals("Clothing link", InventoryActionLogic.assetTypeLabel(state, unloadedClothLink))
+        assertEquals("Link", InventoryActionLogic.assetTypeLabelEnglish(InventoryActionLogic.ASSET_LINK))
+        assertEquals("Folder link", InventoryActionLogic.assetTypeLabelEnglish(InventoryActionLogic.ASSET_LINK_FOLDER))
+        assertEquals("Material", InventoryActionLogic.assetTypeLabelEnglish(InventoryActionLogic.ASSET_MATERIAL))
+        assertEquals("Notecard link", InventoryActionLogic.assetTypeLabelEnglish(state, loadedNotecardLink))
+        assertEquals("Clothing link", InventoryActionLogic.assetTypeLabelEnglish(state, unloadedClothLink))
         assertTrue(InventoryActionLogic.isWearableOrAttachable(state, unloadedClothLink))
         assertFalse(InventoryActionLogic.isWearableOrAttachable(state, loadedNotecardLink))
         assertEquals(
@@ -430,27 +430,27 @@ class InventoryActionLogicTest {
         )
 
         // Direct mesh item
-        assertEquals("Mesh", InventoryActionLogic.assetTypeLabel(state, meshItem))
+        assertEquals("Mesh", InventoryActionLogic.assetTypeLabelEnglish(state, meshItem))
         assertTrue(InventoryActionLogic.isWearableOrAttachable(state, meshItem))
         assertTrue(InventoryActionLogic.isAttachableObject(state, meshItem))
         assertFalse(InventoryActionLogic.isWearable(state, meshItem))
         assertEquals(InventoryPrimaryTapDecision.OPEN_ACTION_SHEET, InventoryActionLogic.primaryTapDecision(state, meshItem))
 
         // Loaded mesh link
-        assertEquals("Mesh link", InventoryActionLogic.assetTypeLabel(state, loadedMeshLink))
+        assertEquals("Mesh link", InventoryActionLogic.assetTypeLabelEnglish(state, loadedMeshLink))
         assertTrue(InventoryActionLogic.isWearableOrAttachable(state, loadedMeshLink))
         assertTrue(InventoryActionLogic.isAttachableObject(state, loadedMeshLink))
         assertFalse(InventoryActionLogic.isWearable(state, loadedMeshLink))
         assertEquals(InventoryPrimaryTapDecision.OPEN_ACTION_SHEET, InventoryActionLogic.primaryTapDecision(state, loadedMeshLink))
 
         // Unloaded mesh link (resolved via invType == 22)
-        assertEquals("Mesh link", InventoryActionLogic.assetTypeLabel(state, unloadedMeshLink))
+        assertEquals("Mesh link", InventoryActionLogic.assetTypeLabelEnglish(state, unloadedMeshLink))
         assertTrue(InventoryActionLogic.isWearableOrAttachable(state, unloadedMeshLink))
         assertTrue(InventoryActionLogic.isAttachableObject(state, unloadedMeshLink))
         assertFalse(InventoryActionLogic.isWearable(state, unloadedMeshLink))
 
         // Unresolved generic link
-        assertEquals("Link", InventoryActionLogic.assetTypeLabel(state, unresolvedGenericLink))
+        assertEquals("Link", InventoryActionLogic.assetTypeLabelEnglish(state, unresolvedGenericLink))
         assertFalse(InventoryActionLogic.isWearableOrAttachable(state, unresolvedGenericLink))
         assertEquals(InventoryPrimaryTapDecision.OPEN_ACTION_SHEET, InventoryActionLogic.primaryTapDecision(state, unresolvedGenericLink))
 
@@ -937,11 +937,45 @@ class InventoryActionLogicTest {
         assertEquals((now - 7L * 86_400L).toInt(), RecentTimeWindow.LAST_7D.cutoffEpochSec(now, login))
         assertEquals((now - 30L * 86_400L).toInt(), RecentTimeWindow.LAST_30D.cutoffEpochSec(now, login))
 
-        assertNull(InventoryActionLogic.formatRelativeAge(0, now))
-        assertEquals("Just now", InventoryActionLogic.formatRelativeAge((now - 30L).toInt(), now))
-        assertEquals("15m ago", InventoryActionLogic.formatRelativeAge((now - 900L).toInt(), now))
-        assertEquals("2h ago", InventoryActionLogic.formatRelativeAge((now - 7_200L).toInt(), now))
-        assertEquals("3d ago", InventoryActionLogic.formatRelativeAge((now - 3L * 86_400L).toInt(), now))
+        assertEquals(
+            "Just now",
+            app.linkpoint.viewer.ui.components.LocaleFormatters.formatRelativeAgeSeconds(30L, locale = java.util.Locale.ENGLISH),
+        )
+        assertEquals(
+            "15m ago",
+            app.linkpoint.viewer.ui.components.LocaleFormatters.formatRelativeAgeSeconds(900L, locale = java.util.Locale.ENGLISH),
+        )
+        assertEquals(
+            "2h ago",
+            app.linkpoint.viewer.ui.components.LocaleFormatters.formatRelativeAgeSeconds(7_200L, locale = java.util.Locale.ENGLISH),
+        )
+        assertEquals(
+            "3d ago",
+            app.linkpoint.viewer.ui.components.LocaleFormatters.formatRelativeAgeSeconds(3L * 86_400L, locale = java.util.Locale.ENGLISH),
+        )
+        assertEquals(
+            "2mo ago",
+            app.linkpoint.viewer.ui.components.LocaleFormatters.formatRelativeAgeSeconds(65L * 86_400L, locale = java.util.Locale.ENGLISH),
+        )
+        assertEquals(
+            "65d ago",
+            app.linkpoint.viewer.ui.components.LocaleFormatters.formatRelativeAgeSeconds(
+                65L * 86_400L,
+                monthsTemplate = null,
+                locale = java.util.Locale.ENGLISH,
+            ),
+        )
+        val arabicLocale = java.util.Locale.forLanguageTag("ar")
+        val arabicAge = app.linkpoint.viewer.ui.components.LocaleFormatters.formatRelativeAgeSeconds(
+            elapsedSeconds = 900L,
+            minutesTemplate = "منذ %1\$s د",
+            locale = arabicLocale,
+        )
+        assertTrue(
+            "Arabic relative age must isolate numeric count with LRI/PDI: $arabicAge",
+            arabicAge.contains(app.linkpoint.viewer.ui.components.LocaleFormatters.LRI) &&
+                arabicAge.contains(app.linkpoint.viewer.ui.components.LocaleFormatters.PDI),
+        )
     }
 
     @Test
@@ -1466,11 +1500,11 @@ class InventoryActionLogicTest {
         assertTrue(InventoryActionLogic.isWearableOrAttachable(state, unloadedMeshLink))
         assertTrue(InventoryActionLogic.isWearableOrAttachable(state, unloadedZeroFlagWearableLink))
         assertTrue(InventoryActionLogic.isWearableOrAttachable(state, unloadedSkinLink))
-        assertEquals("Mesh", InventoryActionLogic.assetTypeLabel(state, meshItem))
-        assertEquals("Mesh link", InventoryActionLogic.assetTypeLabel(state, unloadedMeshLink))
-        assertEquals("Clothing link", InventoryActionLogic.assetTypeLabel(state, unloadedZeroFlagWearableLink))
-        assertEquals("Body part link", InventoryActionLogic.assetTypeLabel(state, unloadedSkinLink))
-        assertEquals("Folder link", InventoryActionLogic.assetTypeLabel(state, validFolderLink))
+        assertEquals("Mesh", InventoryActionLogic.assetTypeLabelEnglish(state, meshItem))
+        assertEquals("Mesh link", InventoryActionLogic.assetTypeLabelEnglish(state, unloadedMeshLink))
+        assertEquals("Clothing link", InventoryActionLogic.assetTypeLabelEnglish(state, unloadedZeroFlagWearableLink))
+        assertEquals("Body part link", InventoryActionLogic.assetTypeLabelEnglish(state, unloadedSkinLink))
+        assertEquals("Folder link", InventoryActionLogic.assetTypeLabelEnglish(state, validFolderLink))
 
         assertEquals(
             InventoryPrimaryTapDecision.OPEN_LANDMARK_TELEPORT_CONFIRM,
@@ -5435,5 +5469,647 @@ class InventoryActionLogicTest {
 
         // Verify all 11 Firestorm categories are present
         assertEquals(11, BulkPermissionAssetCategory.entries.size)
+    }
+
+    @Test
+    fun capabilitiesForDisablesPermanentDeleteForWornItemsAndWornDescendantFolders() {
+        val base = sampleState()
+        val wornTrashedFolderId = UUID.fromString("63000000-0000-4000-8000-000000000001")
+        val linkOnlyTrashedOutfitId = UUID.fromString("63000000-0000-4000-8000-000000000002")
+        val unwornTrashedFolderId = UUID.fromString("63000000-0000-4000-8000-000000000003")
+        val wornItem = InventoryItem(
+            id = UUID.fromString("63000000-0000-4000-8000-000000000010"),
+            parentId = wornTrashedFolderId,
+            name = "Worn Sweater",
+            assetType = InventoryActionLogic.ASSET_CLOTHING,
+            invType = 18,
+            description = "",
+            assetId = UUID.randomUUID(),
+        )
+        val linkToWornItem = InventoryItem(
+            id = UUID.fromString("63000000-0000-4000-8000-000000000011"),
+            parentId = linkOnlyTrashedOutfitId,
+            name = "Worn Sweater",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 18,
+            description = "",
+            assetId = wornItem.id,
+        )
+        val unwornItem = InventoryItem(
+            id = UUID.fromString("63000000-0000-4000-8000-000000000012"),
+            parentId = unwornTrashedFolderId,
+            name = "Unworn Hat",
+            assetType = InventoryActionLogic.ASSET_CLOTHING,
+            invType = 18,
+            description = "",
+            assetId = UUID.randomUUID(),
+        )
+        val wornFolder = InventoryFolder(wornTrashedFolderId, trashId, "Worn Folder", -1, 1)
+        val linkOnlyOutfit = InventoryFolder(linkOnlyTrashedOutfitId, trashId, "Saved Outfit", 47, 1)
+        val unwornFolder = InventoryFolder(unwornTrashedFolderId, trashId, "Unworn Folder", -1, 1)
+        val state = base.copy(
+            folders = base.folders + mapOf(
+                wornTrashedFolderId to wornFolder,
+                linkOnlyTrashedOutfitId to linkOnlyOutfit,
+                unwornTrashedFolderId to unwornFolder,
+            ),
+            items = base.items + mapOf(
+                wornTrashedFolderId to listOf(wornItem),
+                linkOnlyTrashedOutfitId to listOf(linkToWornItem),
+                unwornTrashedFolderId to listOf(unwornItem),
+            ),
+            loaded = base.loaded + setOf(wornTrashedFolderId, linkOnlyTrashedOutfitId, unwornTrashedFolderId),
+        )
+        val wornWearables = mapOf(
+            WearableType.SHIRT to listOf(WornWearable(WearableType.SHIRT, wornItem.id, wornItem.assetId ?: UUID.randomUUID())),
+        )
+        val activeWorn = state.activeWornItemIds(wornWearables = wornWearables)
+
+        assertFalse(
+            InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Item(wornItem), activeWornItemIds = activeWorn)
+                .canDeletePermanentlyWithConfirm,
+        )
+        assertFalse(
+            InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Folder(wornFolder), activeWornItemIds = activeWorn)
+                .canDeletePermanentlyWithConfirm,
+        )
+        assertTrue(
+            InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Folder(linkOnlyOutfit), activeWornItemIds = activeWorn)
+                .canDeletePermanentlyWithConfirm,
+        )
+        assertTrue(
+            InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Item(unwornItem), activeWornItemIds = activeWorn)
+                .canDeletePermanentlyWithConfirm,
+        )
+
+        val mixedBulk = InventoryActionLogic.bulkCapabilitiesFor(
+            state = state,
+            targets = listOf(InventoryTarget.Item(wornItem), InventoryTarget.Item(unwornItem)),
+            wornWearables = wornWearables,
+        )
+        assertFalse(mixedBulk.canDeletePermanently)
+
+        val unwornBulk = InventoryActionLogic.bulkCapabilitiesFor(
+            state = state,
+            targets = listOf(InventoryTarget.Folder(linkOnlyOutfit), InventoryTarget.Item(unwornItem)),
+            wornWearables = wornWearables,
+        )
+        assertTrue(unwornBulk.canDeletePermanently)
+    }
+
+    @Test
+    fun dateFilterSupportsSinceLogoffFallbackNewerOlderHoursDaysCombinedSearchAndActiveCount() {
+        val now = 1_700_200_000L
+        val lastLogoff = now - 3_600L // 1 hour ago
+        val loginEpoch = now - 600L // 10 minutes ago
+        val base = sampleState()
+
+        val veryOldItem = InventoryItem(
+            id = UUID.fromString("71000000-0000-4000-8000-000000000001"),
+            parentId = customFolderId,
+            name = "Ancient Jacket",
+            assetType = InventoryActionLogic.ASSET_CLOTHING,
+            invType = 18,
+            description = "",
+            assetId = UUID.randomUUID(),
+            creationDate = (now - 10L * 86_400L).toInt(), // 10 days ago
+        )
+        val midItem = InventoryItem(
+            id = UUID.fromString("71000000-0000-4000-8000-000000000002"),
+            parentId = customFolderId,
+            name = "Recent Jacket",
+            assetType = InventoryActionLogic.ASSET_CLOTHING,
+            invType = 18,
+            description = "",
+            assetId = UUID.randomUUID(),
+            creationDate = (now - 1_800L).toInt(), // 30 minutes ago (after logoff, before login)
+        )
+        val brandNewItem = InventoryItem(
+            id = UUID.fromString("71000000-0000-4000-8000-000000000003"),
+            parentId = nestedCustomId,
+            name = "Brand New Jacket",
+            assetType = InventoryActionLogic.ASSET_CLOTHING,
+            invType = 18,
+            description = "",
+            assetId = UUID.randomUUID(),
+            creationDate = (now - 120L).toInt(), // 2 minutes ago (after login)
+        )
+        val state = base.copy(
+            items = mapOf(
+                customFolderId to listOf(veryOldItem, midItem),
+                nestedCustomId to listOf(brandNewItem),
+            ),
+            loaded = base.loaded + customFolderId + nestedCustomId,
+        )
+
+        // Inactive date filter preserves direct-folder browse mode and 0 active count.
+        val inactiveFilter = InventoryFilterState(tab = InventoryTab.ALL)
+        assertFalse(inactiveFilter.hasActiveItemFilter)
+        assertTrue(InventoryActionLogic.isBrowseMode("", inactiveFilter))
+        assertEquals(0, InventoryChipFilterSelection(inactiveFilter).activeFilterCount)
+
+        // Since logoff with persisted lastLogoffEpochSec returns items created at/after lastLogoff.
+        val sinceLogoffFilter = InventoryFilterState(
+            tab = InventoryTab.ALL,
+            dateFilter = InventoryDateFilter(sinceLogoff = true),
+        )
+        assertTrue(sinceLogoffFilter.hasActiveItemFilter)
+        assertFalse(InventoryActionLogic.isBrowseMode("", sinceLogoffFilter))
+        assertEquals(1, InventoryChipFilterSelection(sinceLogoffFilter).activeFilterCount)
+
+        val sinceLogoffVisible = InventoryActionLogic.resolveVisibleEntries(
+            state = state,
+            currentFolderId = rootId,
+            query = "",
+            filter = sinceLogoffFilter,
+            nowEpochSec = now,
+            lastLogoffEpochSec = lastLogoff,
+            loginEpochSec = loginEpoch,
+        )
+        assertTrue(sinceLogoffVisible.isGlobalSearch)
+        assertTrue(sinceLogoffVisible.folders.isEmpty())
+        assertEquals(
+            listOf("Brand New Jacket", "Recent Jacket"),
+            sinceLogoffVisible.items.map { it.name },
+        )
+
+        // First-session fallback when lastLogoffEpochSec is null falls back to loginEpochSec.
+        val fallbackVisible = InventoryActionLogic.resolveVisibleEntries(
+            state = state,
+            currentFolderId = rootId,
+            query = "",
+            filter = sinceLogoffFilter,
+            nowEpochSec = now,
+            lastLogoffEpochSec = null,
+            loginEpochSec = loginEpoch,
+        )
+        assertEquals(listOf("Brand New Jacket"), fallbackVisible.items.map { it.name })
+
+        // Newer than 2 hours includes midItem and brandNewItem, excludes veryOldItem.
+        val newerFilter = InventoryFilterState(
+            tab = InventoryTab.ALL,
+            dateFilter = InventoryDateFilter(
+                direction = InventoryDateDirection.NEWER_THAN,
+                hoursAgo = 2,
+                daysAgo = 0,
+            ),
+        )
+        val newerVisible = InventoryActionLogic.resolveVisibleEntries(
+            state = state,
+            currentFolderId = rootId,
+            query = "",
+            filter = newerFilter,
+            nowEpochSec = now,
+        )
+        assertEquals(listOf("Brand New Jacket", "Recent Jacket"), newerVisible.items.map { it.name })
+
+        // Older than 1 day + 12 hours includes only veryOldItem.
+        val olderFilter = InventoryFilterState(
+            tab = InventoryTab.ALL,
+            dateFilter = InventoryDateFilter(
+                direction = InventoryDateDirection.OLDER_THAN,
+                hoursAgo = 12,
+                daysAgo = 1,
+            ),
+        )
+        val olderVisible = InventoryActionLogic.resolveVisibleEntries(
+            state = state,
+            currentFolderId = rootId,
+            query = "",
+            filter = olderFilter,
+            nowEpochSec = now,
+        )
+        assertEquals(listOf("Ancient Jacket"), olderVisible.items.map { it.name })
+
+        // Combined search query + date filter on InventoryTab.ALL narrows search results.
+        val combinedVisible = InventoryActionLogic.resolveVisibleEntries(
+            state = state,
+            currentFolderId = rootId,
+            query = "jacket",
+            filter = olderFilter,
+            nowEpochSec = now,
+        )
+        assertEquals(listOf("Ancient Jacket"), combinedVisible.items.map { it.name })
+
+        // Negative or non-numeric inputs clamp to 0.
+        assertEquals(0, InventoryDateFilter.parseAgeInput("-5"))
+        assertEquals(0, InventoryDateFilter.parseAgeInput("abc"))
+        assertEquals(0, InventoryDateFilter.parseAgeInput(""))
+        assertEquals(6, InventoryDateFilter.parseAgeInput(" 6 "))
+        assertFalse(InventoryDateFilter(hoursAgo = -3, daysAgo = -1).isActive)
+    }
+
+    @Test
+    fun isBrowseModeRequiresClearingAllNonQueryFiltersAfterOpeningFolderFromNonAllTab() {
+        // Clearing only query while non-query filters remain active keeps isBrowseMode false.
+        assertFalse(
+            InventoryActionLogic.isBrowseMode(
+                query = "",
+                filter = InventoryFilterState(tab = InventoryTab.ALL, demosOnly = true),
+            ),
+        )
+        assertFalse(
+            InventoryActionLogic.isBrowseMode(
+                query = "",
+                filter = InventoryFilterState(tab = InventoryTab.ALL, assetFilter = InventoryAssetFilter.CLOTHING),
+            ),
+        )
+        assertFalse(
+            InventoryActionLogic.isBrowseMode(
+                query = "",
+                filter = InventoryFilterState(
+                    tab = InventoryTab.ALL,
+                    permissionFilters = setOf(InventoryPermissionFilter.COPYABLE),
+                ),
+            ),
+        )
+        assertFalse(
+            InventoryActionLogic.isBrowseMode(
+                query = "",
+                filter = InventoryFilterState(tab = InventoryTab.ALL),
+                selectedAssetTypes = setOf(InventoryActionLogic.ASSET_SCRIPT),
+            ),
+        )
+
+        // Clearing all search and item filters restores direct-folder browse mode on ALL tab.
+        assertTrue(
+            InventoryActionLogic.isBrowseMode(
+                query = "",
+                filter = InventoryFilterState(tab = InventoryTab.ALL),
+                selectedAssetTypes = emptySet(),
+            ),
+        )
+    }
+
+    @Test
+    fun resolveSelectionAfterBulkPermissionsFailureKeepsDirectlySelectedFailedItems() {
+        val base = sampleState()
+        val itemA = InventoryItem(
+            id = UUID.fromString("64000000-0000-4000-8000-000000000001"),
+            parentId = customFolderId,
+            name = "Failed Item",
+            assetType = InventoryActionLogic.ASSET_OBJECT,
+            invType = 6,
+            description = "",
+            assetId = UUID.randomUUID(),
+        )
+        val itemB = itemA.copy(
+            id = UUID.fromString("64000000-0000-4000-8000-000000000002"),
+            name = "Succeeded Item",
+        )
+        val state = base.copy(
+            items = base.items + mapOf(customFolderId to listOf(itemA, itemB)),
+            loaded = base.loaded + customFolderId,
+        )
+        val preApply = InventorySelectionState(
+            isMultiSelectMode = true,
+            selectedIds = linkedSetOf(itemA.id, itemB.id),
+        )
+
+        val next = InventoryActionLogic.resolveSelectionAfterBulkPermissionsFailure(
+            selectionState = preApply,
+            state = state,
+            failedIds = setOf(itemA.id),
+        )
+
+        assertTrue(next.isMultiSelectMode)
+        assertEquals(setOf(itemA.id), next.selectedIds)
+    }
+
+    @Test
+    fun resolveSelectionAfterBulkPermissionsFailureMapsSingleLevelAndNestedFolderDescendants() {
+        val base = sampleState()
+        val deepFolderId = UUID.fromString("64000000-0000-4000-8000-0000000000dd")
+        val directChildItem = InventoryItem(
+            id = UUID.fromString("64000000-0000-4000-8000-000000000011"),
+            parentId = customFolderId,
+            name = "Direct Child",
+            assetType = InventoryActionLogic.ASSET_CLOTHING,
+            invType = 18,
+            description = "",
+            assetId = UUID.randomUUID(),
+        )
+        val deepDescendantItem = directChildItem.copy(
+            id = UUID.fromString("64000000-0000-4000-8000-000000000012"),
+            parentId = deepFolderId,
+            name = "Deep Descendant",
+        )
+        val state = base.copy(
+            folders = base.folders + mapOf(
+                deepFolderId to InventoryFolder(deepFolderId, nestedCustomId, "Deepest", -1, 1),
+            ),
+            items = base.items + mapOf(
+                customFolderId to listOf(directChildItem),
+                deepFolderId to listOf(deepDescendantItem),
+            ),
+            loaded = base.loaded + setOf(customFolderId, nestedCustomId, deepFolderId),
+        )
+        val preApply = InventorySelectionState(
+            isMultiSelectMode = true,
+            selectedIds = linkedSetOf(customFolderId),
+        )
+
+        val singleLevel = InventoryActionLogic.resolveSelectionAfterBulkPermissionsFailure(
+            selectionState = preApply,
+            state = state,
+            failedIds = setOf(directChildItem.id),
+        )
+        assertTrue(singleLevel.isMultiSelectMode)
+        assertEquals(setOf(customFolderId), singleLevel.selectedIds)
+
+        val nested = InventoryActionLogic.resolveSelectionAfterBulkPermissionsFailure(
+            selectionState = preApply,
+            state = state,
+            failedIds = setOf(deepDescendantItem.id, directChildItem.id),
+        )
+        assertTrue(nested.isMultiSelectMode)
+        assertEquals(setOf(customFolderId), nested.selectedIds)
+        assertFalse(deepDescendantItem.id in nested.selectedIds)
+        assertFalse(directChildItem.id in nested.selectedIds)
+    }
+
+    @Test
+    fun resolveSelectionAfterBulkPermissionsFailureHandlesMixedItemAndFolderSelections() {
+        val base = sampleState()
+        val otherFolderId = UUID.fromString("64000000-0000-4000-8000-0000000000ee")
+        val directFailedItem = InventoryItem(
+            id = UUID.fromString("64000000-0000-4000-8000-000000000021"),
+            parentId = rootId,
+            name = "Direct Failed Item",
+            assetType = InventoryActionLogic.ASSET_OBJECT,
+            invType = 6,
+            description = "",
+            assetId = UUID.randomUUID(),
+        )
+        val directSucceededItem = directFailedItem.copy(
+            id = UUID.fromString("64000000-0000-4000-8000-000000000022"),
+            name = "Direct Succeeded Item",
+        )
+        val nestedFailedItem = directFailedItem.copy(
+            id = UUID.fromString("64000000-0000-4000-8000-000000000023"),
+            parentId = nestedCustomId,
+            name = "Nested Failed Item",
+        )
+        val otherFolderSucceededItem = directFailedItem.copy(
+            id = UUID.fromString("64000000-0000-4000-8000-000000000024"),
+            parentId = otherFolderId,
+            name = "Other Folder Succeeded Item",
+        )
+        val state = base.copy(
+            folders = base.folders + mapOf(
+                otherFolderId to InventoryFolder(otherFolderId, rootId, "Other Folder", -1, 1),
+            ),
+            items = base.items + mapOf(
+                rootId to listOf(directFailedItem, directSucceededItem),
+                nestedCustomId to listOf(nestedFailedItem),
+                otherFolderId to listOf(otherFolderSucceededItem),
+            ),
+            loaded = base.loaded + setOf(rootId, customFolderId, nestedCustomId, otherFolderId),
+        )
+        val preApply = InventorySelectionState(
+            isMultiSelectMode = true,
+            selectedIds = linkedSetOf(
+                directFailedItem.id,
+                directSucceededItem.id,
+                customFolderId,
+                otherFolderId,
+            ),
+        )
+
+        val next = InventoryActionLogic.resolveSelectionAfterBulkPermissionsFailure(
+            selectionState = preApply,
+            state = state,
+            failedIds = setOf(directFailedItem.id, nestedFailedItem.id),
+        )
+
+        assertTrue(next.isMultiSelectMode)
+        assertEquals(setOf(directFailedItem.id, customFolderId), next.selectedIds)
+    }
+
+    @Test
+    fun resolveSelectionAfterBulkPermissionsFailureExitsMultiSelectWhenUnmappedOrDeletedOrCyclic() {
+        val base = sampleState()
+        val movedItem = InventoryItem(
+            id = UUID.fromString("64000000-0000-4000-8000-000000000031"),
+            parentId = landmarksId,
+            name = "Moved Out Item",
+            assetType = InventoryActionLogic.ASSET_OBJECT,
+            invType = 6,
+            description = "",
+            assetId = UUID.randomUUID(),
+        )
+        val deletedItemId = UUID.fromString("64000000-0000-4000-8000-000000000032")
+        val cycleA = UUID.fromString("64000000-0000-4000-8000-0000000000c1")
+        val cycleB = UUID.fromString("64000000-0000-4000-8000-0000000000c2")
+        val cyclicItem = movedItem.copy(
+            id = UUID.fromString("64000000-0000-4000-8000-000000000033"),
+            parentId = cycleA,
+            name = "Cyclic Folder Item",
+        )
+        val state = base.copy(
+            folders = base.folders + mapOf(
+                cycleA to InventoryFolder(cycleA, cycleB, "Cycle A", -1, 1),
+                cycleB to InventoryFolder(cycleB, cycleA, "Cycle B", -1, 1),
+            ),
+            items = base.items + mapOf(
+                landmarksId to listOf(movedItem),
+                cycleA to listOf(cyclicItem),
+            ),
+        )
+        val preApply = InventorySelectionState(
+            isMultiSelectMode = true,
+            selectedIds = linkedSetOf(customFolderId, deletedItemId),
+        )
+
+        // Item moved out of selected folder + deleted directly selected item + cyclic parentId all drop cleanly
+        val next = InventoryActionLogic.resolveSelectionAfterBulkPermissionsFailure(
+            selectionState = preApply,
+            state = state,
+            failedIds = setOf(movedItem.id, deletedItemId, cyclicItem.id),
+        )
+        assertFalse(next.isMultiSelectMode)
+        assertTrue(next.selectedIds.isEmpty())
+
+        // Non-multi-select state is preserved untouched
+        val nonMultiSelect = InventorySelectionState(isMultiSelectMode = false, selectedIds = emptySet())
+        assertEquals(
+            nonMultiSelect,
+            InventoryActionLogic.resolveSelectionAfterBulkPermissionsFailure(
+                selectionState = nonMultiSelect,
+                state = state,
+                failedIds = setOf(movedItem.id),
+            ),
+        )
+    }
+
+    @Test
+    fun capabilitiesForAndBulkCapabilitiesDisableDestructiveActionsForActivelyWornTargets() {
+        val lostAndFoundId = UUID.fromString("63000000-0000-4000-8000-000000000016")
+        val outfitsRootId = UUID.fromString("63000000-0000-4000-8000-000000000048")
+        val trashedSubfolderId = UUID.fromString("63000000-0000-4000-8000-000000000101")
+        val linksOnlyOutfitId = UUID.fromString("63000000-0000-4000-8000-000000000102")
+        val wornInTrash = InventoryItem(
+            id = UUID.fromString("63000000-0000-4000-8000-000000000201"),
+            parentId = trashedSubfolderId,
+            name = "Worn Trashed Shirt",
+            assetType = InventoryActionLogic.ASSET_CLOTHING,
+            invType = 5,
+            description = "",
+            assetId = UUID.randomUUID(),
+            ownerMask = InventoryItem.PERM_COPY or InventoryItem.PERM_MODIFY or InventoryItem.PERM_TRANSFER,
+        )
+        val wornInLostAndFound = InventoryItem(
+            id = UUID.fromString("63000000-0000-4000-8000-000000000202"),
+            parentId = lostAndFoundId,
+            name = "Returned Worn HUD",
+            assetType = InventoryActionLogic.ASSET_OBJECT,
+            invType = 6,
+            description = "",
+            assetId = UUID.randomUUID(),
+            ownerMask = InventoryItem.PERM_COPY or InventoryItem.PERM_MODIFY or InventoryItem.PERM_TRANSFER,
+        )
+        val unwornInTrash = InventoryItem(
+            id = UUID.fromString("63000000-0000-4000-8000-000000000203"),
+            parentId = trashId,
+            name = "Old Note",
+            assetType = InventoryActionLogic.ASSET_NOTECARD,
+            invType = 7,
+            description = "",
+            assetId = UUID.randomUUID(),
+            ownerMask = InventoryItem.PERM_COPY or InventoryItem.PERM_MODIFY or InventoryItem.PERM_TRANSFER,
+        )
+        val linkToWorn = InventoryItem(
+            id = UUID.fromString("63000000-0000-4000-8000-000000000204"),
+            parentId = linksOnlyOutfitId,
+            name = "Worn Trashed Shirt",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 5,
+            description = "",
+            assetId = wornInTrash.id,
+        )
+
+        val base = sampleState()
+        val trashedSubfolder = InventoryFolder(trashedSubfolderId, trashId, "Trashed Outfit", -1, 1)
+        val lostAndFoundFolder = InventoryFolder(lostAndFoundId, rootId, "Lost And Found", 16, 1)
+        val outfitsRoot = InventoryFolder(outfitsRootId, rootId, "My Outfits", 48, 1)
+        val linksOnlyOutfit = InventoryFolder(linksOnlyOutfitId, trashId, "Links Only Outfit", 47, 1)
+        val state = base.copy(
+            folders = base.folders + mapOf(
+                lostAndFoundId to lostAndFoundFolder,
+                outfitsRootId to outfitsRoot,
+                trashedSubfolderId to trashedSubfolder,
+                linksOnlyOutfitId to linksOnlyOutfit,
+            ),
+            items = base.items + mapOf(
+                trashedSubfolderId to listOf(wornInTrash),
+                lostAndFoundId to listOf(wornInLostAndFound),
+                trashId to listOf(unwornInTrash),
+                linksOnlyOutfitId to listOf(linkToWorn),
+            ),
+            loaded = base.loaded + setOf(lostAndFoundId, outfitsRootId, trashedSubfolderId, linksOnlyOutfitId),
+        )
+        val wornWearables = mapOf(
+            WearableType.SHIRT to listOf(
+                WornWearable(
+                    wearableType = WearableType.SHIRT,
+                    itemId = wornInTrash.id,
+                    assetId = wornInTrash.assetId!!,
+                ),
+            ),
+        )
+        val wornAttachments = setOf(wornInLostAndFound.id)
+        val activeWorn = state.activeWornItemIds(
+            wornWearables = wornWearables,
+            wornAttachmentIds = wornAttachments,
+        )
+
+        // Actively worn item cannot be permanently deleted, while unworn item in Trash can.
+        val wornItemCaps = InventoryActionLogic.capabilitiesFor(
+            state = state,
+            target = InventoryTarget.Item(wornInTrash),
+            activeWornItemIds = activeWorn,
+        )
+        assertFalse(wornItemCaps.canDeletePermanentlyWithConfirm)
+        assertTrue(wornItemCaps.canRename)
+        assertTrue(wornItemCaps.canMove)
+
+        val unwornItemCaps = InventoryActionLogic.capabilitiesFor(
+            state = state,
+            target = InventoryTarget.Item(unwornInTrash),
+            activeWornItemIds = activeWorn,
+        )
+        assertTrue(unwornItemCaps.canDeletePermanentlyWithConfirm)
+
+        // Folder with worn descendant disables permanent delete; links-only outfit folder stays deletable.
+        val wornFolderCaps = InventoryActionLogic.capabilitiesFor(
+            state = state,
+            target = InventoryTarget.Folder(trashedSubfolder),
+            activeWornItemIds = activeWorn,
+        )
+        assertFalse(wornFolderCaps.canDeletePermanentlyWithConfirm)
+
+        val linksOnlyCaps = InventoryActionLogic.capabilitiesFor(
+            state = state,
+            target = InventoryTarget.Folder(linksOnlyOutfit),
+            activeWornItemIds = activeWorn,
+        )
+        assertTrue(linksOnlyCaps.canDeletePermanentlyWithConfirm)
+
+        // Empty Trash and Empty Lost and Found are disabled when those folders contain loaded worn items.
+        val trashFolder = state.folders.getValue(trashId)
+        assertFalse(
+            InventoryActionLogic.capabilitiesFor(
+                state = state,
+                target = InventoryTarget.Folder(trashFolder),
+                activeWornItemIds = activeWorn,
+            ).canEmptyTrashWithConfirm,
+        )
+        assertTrue(
+            InventoryActionLogic.capabilitiesFor(
+                state = state,
+                target = InventoryTarget.Folder(trashFolder),
+                activeWornItemIds = emptySet(),
+            ).canEmptyTrashWithConfirm,
+        )
+
+        assertFalse(
+            InventoryActionLogic.capabilitiesFor(
+                state = state,
+                target = InventoryTarget.Folder(lostAndFoundFolder),
+                activeWornItemIds = activeWorn,
+            ).canEmptyLostAndFoundWithConfirm,
+        )
+        assertTrue(
+            InventoryActionLogic.capabilitiesFor(
+                state = state,
+                target = InventoryTarget.Folder(lostAndFoundFolder),
+                activeWornItemIds = emptySet(),
+            ).canEmptyLostAndFoundWithConfirm,
+        )
+
+        // bulkCapabilitiesFor disables permanent delete when any selected target is worn or has a worn descendant.
+        val bulkWithWorn = InventoryActionLogic.bulkCapabilitiesFor(
+            state = state,
+            targets = listOf(InventoryTarget.Item(unwornInTrash), InventoryTarget.Item(wornInTrash)),
+            wornWearables = wornWearables,
+            wornAttachmentIds = wornAttachments,
+        )
+        assertFalse(bulkWithWorn.canDeletePermanently)
+
+        val bulkWithWornFolder = InventoryActionLogic.bulkCapabilitiesFor(
+            state = state,
+            targets = listOf(InventoryTarget.Folder(trashedSubfolder)),
+            wornWearables = wornWearables,
+            wornAttachmentIds = wornAttachments,
+        )
+        assertFalse(bulkWithWornFolder.canDeletePermanently)
+
+        val bulkUnworn = InventoryActionLogic.bulkCapabilitiesFor(
+            state = state,
+            targets = listOf(InventoryTarget.Item(unwornInTrash), InventoryTarget.Folder(linksOnlyOutfit)),
+            wornWearables = wornWearables,
+            wornAttachmentIds = wornAttachments,
+        )
+        assertTrue(bulkUnworn.canDeletePermanently)
     }
 }

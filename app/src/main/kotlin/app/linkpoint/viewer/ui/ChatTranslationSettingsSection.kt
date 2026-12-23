@@ -46,6 +46,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -199,7 +200,7 @@ internal fun ChatTranslationSettingsPanel(
             ThemedCard(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Text(
                         text = stringResource(R.string.settings_chat_translation_downloaded_packs_header),
@@ -208,8 +209,8 @@ internal fun ChatTranslationSettingsPanel(
                         color = cs.onSurface,
                     )
                     FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     ) {
                         for (code in downloadedModels.sorted()) {
                             ThemedChip(
@@ -321,9 +322,10 @@ internal fun TranslationTargetLanguageSheet(
         LazyColumn(
             modifier = Modifier
                 .fillMaxWidth()
+                .weight(1f, fill = false)
                 .heightIn(max = 360.dp)
                 .selectableGroup(),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             if (showFollowAppOption) {
                 item(key = "__follow_app_language__") {
@@ -402,7 +404,7 @@ internal fun TranslationTargetLanguageSheet(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun OfflineLanguagePacksSheet(
+internal fun OfflineLanguagePacksSheet(
     downloadedModels: Set<String>,
     packStates: Map<String, LanguagePackDownloadState>,
     onDownload: (String) -> Unit,
@@ -442,8 +444,9 @@ private fun OfflineLanguagePacksSheet(
         LazyColumn(
             modifier = Modifier
                 .fillMaxWidth()
+                .weight(1f, fill = false)
                 .heightIn(max = 380.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
             items(orderedLanguages, key = { it.code }) { lang ->
                 val isDownloaded = lang.code in downloadedModels
@@ -457,7 +460,7 @@ private fun OfflineLanguagePacksSheet(
                             .fillMaxWidth()
                             .padding(vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(

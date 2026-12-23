@@ -758,6 +758,18 @@ enum class ViewerHostStringKey(
     WORLD_TRAVELLER_FALLBACK_NAME("Traveller"),
     SOCIAL_PEOPLE_HUB_TAB_RECENT("Recent"),
     SOCIAL_PEOPLE_HUB_TAB_CONTACTS("Contacts"),
+    SHELL_UPDATE_DOWNLOAD_DETAIL_INSUFFICIENT_STORAGE("Not enough free storage (need %1\$s, %2\$s available)"),
+    MCP_BRIDGE_RELAY_STATUS_WAITING_FOR_NETWORK("Offline · waiting for network"),
+    URI_GROUP_INSPECTOR_UNAVAILABLE("Group profile could not be loaded."),
+    URI_PARCEL_INSPECTOR_UNAVAILABLE("Parcel details could not be loaded."),
+    URI_EXPERIENCE_INSPECTOR_UNAVAILABLE("Experience details are unavailable."),
+    URI_CLASSIFIED_INSPECTOR_UNAVAILABLE("Classified details are unavailable."),
+    URI_EVENT_INSPECTOR_UNAVAILABLE("Event details are unavailable."),
+    RELATIVE_AGE_JUST_NOW("Just now"),
+    RELATIVE_AGE_MINUTES_AGO("%1\$sm ago"),
+    RELATIVE_AGE_HOURS_AGO("%1\$sh ago"),
+    RELATIVE_AGE_DAYS_AGO("%1\$sd ago"),
+    RELATIVE_AGE_MONTHS_AGO("%1\$smo ago"),
 }
 
 enum class ViewerHostPluralKey(

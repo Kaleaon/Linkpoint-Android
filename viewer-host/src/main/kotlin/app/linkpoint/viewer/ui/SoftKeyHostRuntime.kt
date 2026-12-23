@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import android.view.KeyEvent
 import android.view.View
 import app.linkpoint.viewer.input.WorldInputController
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -11,6 +12,7 @@ data class SoftKeyAction(
     val label: String,
     val enabled: Boolean = true,
     val legendOnly: Boolean = false,
+    val sound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
     val onInvoke: () -> Unit = {},
 )
 

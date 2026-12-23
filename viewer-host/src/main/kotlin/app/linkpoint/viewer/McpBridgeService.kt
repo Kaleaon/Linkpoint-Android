@@ -18,19 +18,27 @@ import app.linkpoint.core.mcp.McpRelayProtocol
 import app.linkpoint.core.mcp.McpSessionBridge
 import app.linkpoint.core.mcp.McpUrlValidation
 import app.linkpoint.core.mcp.McpUrlValidationReason
+import app.linkpoint.core.net.BasicNetworkMonitor
+import app.linkpoint.core.net.NetworkMonitor
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostStringKey
+import app.linkpoint.viewer.net.AndroidConnectivityObserver
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.net.Inet4Address
@@ -137,6 +145,8 @@ open class McpBridgeService : Service() {
 
     open val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 
+    internal open val relayHandoverDebounceMs: Long = RELAY_HANDOVER_DEBOUNCE_MS
+
     private val serviceJob = SupervisorJob()
     private val serviceScope by lazy { CoroutineScope(serviceJob + ioDispatcher) }
     private val serverLock = Any()
@@ -145,6 +155,14 @@ open class McpBridgeService : Service() {
     @Volatile var server: McpLocalServer? = null
 
     @Volatile var relayClient: McpOkHttpRelayClient? = null
+
+    @Volatile internal var relayNetworkMonitor: NetworkMonitor? = null
+
+    @Volatile internal var relayConnectivityObserver: AndroidConnectivityObserver? = null
+
+    @Volatile private var relayHandoverJob: Job? = null
+
+    @Volatile private var relayOnlineJob: Job? = null
 
     @Volatile private var startupJob: Job? = null
 
@@ -269,11 +287,15 @@ open class McpBridgeService : Service() {
                 val ep = instance.endpoint
                 var activeRelayUrl: String? = null
                 if (accessScope == McpAccessScope.INTERNET_RELAY) {
-                    val relay = McpOkHttpRelayClient(
+                    val monitor = createRelayNetworkMonitor()
+                    val observer = createRelayConnectivityObserver(monitor)
+                    val lastDozeRecoveredGeneration = AtomicLong(Long.MIN_VALUE)
+                    val relay = createRelayClient(
                         rawRelayUrl = rawRelayUrl,
                         relayRegistrationToken = relayToken,
                         mcpServer = instance,
                         clientToken = token,
+                        isOnlineProvider = { monitor.isOnline.value },
                         onStateChanged = { st ->
                             McpRuntime.updateRelayState(st)
                             if (server != null) {
@@ -283,19 +305,52 @@ open class McpBridgeService : Service() {
                             }
                         },
                     )
-                    relay.start()
+                    observer.onDozeExit = {
+                        if (monitor.isOnline.value) {
+                            lastDozeRecoveredGeneration.set(monitor.networkGeneration.value)
+                            val currentRelay = synchronized(serverLock) {
+                                if (isDestroyed || startupGeneration.get() != generation || relayClient !== relay) {
+                                    null
+                                } else {
+                                    relay
+                                }
+                            }
+                            if (currentRelay != null) {
+                                val _ = serviceScope.launch {
+                                    val stillCurrent = synchronized(serverLock) {
+                                        !isDestroyed && startupGeneration.get() == generation && relayClient === currentRelay
+                                    }
+                                    if (stillCurrent) {
+                                        currentRelay.onConnectivityRecovered()
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    observer.start()
                     val relayInstalled = synchronized(serverLock) {
                         if (!isActive || isDestroyed || startupGeneration.get() != generation) {
                             false
                         } else {
+                            relayNetworkMonitor = monitor
+                            relayConnectivityObserver = observer
                             relayClient = relay
                             true
                         }
                     }
                     if (!relayInstalled) {
+                        observer.onDozeExit = null
+                        val _ = runCatching { observer.stop() }
                         val _ = runCatching { relay.close() }
                         return@launch
                     }
+                    relay.start()
+                    startRelayConnectivityCollectors(
+                        monitor = monitor,
+                        relay = relay,
+                        generation = generation,
+                        lastDozeRecoveredGeneration = lastDozeRecoveredGeneration,
+                    )
                     activeRelayUrl = rawRelayUrl.trim()
                 }
                 val relayOffStatusText = if (accessScope != McpAccessScope.INTERNET_RELAY) {
@@ -422,7 +477,9 @@ open class McpBridgeService : Service() {
         }.getOrNull().orEmpty()
     }
 
-    private fun localizedRelayStatusText(state: McpRelayConnectionState): String = localizedRelayStatusText(LocalizedContextProvider.wrap(this), state)
+    private fun localizedRelayStatusText(state: McpRelayConnectionState): String = runCatching {
+        localizedRelayStatusText(LocalizedContextProvider.wrap(this), state)
+    }.getOrDefault(state.statusText)
 
     private fun localizedScopeLabelSafe(scope: McpAccessScope): String = runCatching { localizedScopeLabel(LocalizedContextProvider.wrap(this), scope) }
         .getOrNull()
@@ -638,18 +695,124 @@ open class McpBridgeService : Service() {
 
     open fun nowMs(): Long = System.currentTimeMillis()
 
-    private fun stopServerAndRelay() {
-        val (activeRelay, activeServer) = synchronized(serverLock) {
+    internal open fun createRelayNetworkMonitor(): NetworkMonitor = BasicNetworkMonitor()
+
+    internal open fun createRelayConnectivityObserver(
+        networkMonitor: NetworkMonitor,
+    ): AndroidConnectivityObserver = AndroidConnectivityObserver(this, networkMonitor)
+
+    internal open fun createRelayClient(
+        rawRelayUrl: String,
+        relayRegistrationToken: String,
+        mcpServer: McpLocalServer,
+        clientToken: String?,
+        isOnlineProvider: () -> Boolean,
+        onStateChanged: (McpRelayConnectionState) -> Unit,
+    ): McpOkHttpRelayClient = McpOkHttpRelayClient(
+        rawRelayUrl = rawRelayUrl,
+        relayRegistrationToken = relayRegistrationToken,
+        mcpServer = mcpServer,
+        clientToken = clientToken,
+        onStateChanged = onStateChanged,
+        isOnlineProvider = isOnlineProvider,
+    )
+
+    private fun startRelayConnectivityCollectors(
+        monitor: NetworkMonitor,
+        relay: McpOkHttpRelayClient,
+        generation: Long,
+        lastDozeRecoveredGeneration: AtomicLong,
+    ) {
+        val initialGeneration = monitor.networkGeneration.value
+        val handoverJob = serviceScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            monitor.networkGeneration
+                .filter { gen -> gen > initialGeneration }
+                .collectLatest { gen ->
+                    if (relayHandoverDebounceMs > 0L) {
+                        delay(relayHandoverDebounceMs)
+                    }
+                    if (!monitor.isOnline.value) return@collectLatest
+                    if (gen <= lastDozeRecoveredGeneration.get()) return@collectLatest
+                    val activeRelay = synchronized(serverLock) {
+                        if (isDestroyed || startupGeneration.get() != generation || relayClient !== relay) {
+                            null
+                        } else {
+                            relay
+                        }
+                    }
+                    activeRelay?.onConnectivityRecovered()
+                }
+        }
+        val onlineJob = serviceScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            monitor.isOnline
+                .drop(1)
+                .collect { online ->
+                    if (!online) {
+                        val activeRelay = synchronized(serverLock) {
+                            if (isDestroyed || startupGeneration.get() != generation || relayClient !== relay) {
+                                null
+                            } else {
+                                relay
+                            }
+                        }
+                        activeRelay?.onConnectivityLost()
+                    }
+                }
+        }
+        val installed = synchronized(serverLock) {
+            if (isDestroyed || startupGeneration.get() != generation || relayClient !== relay) {
+                false
+            } else {
+                relayHandoverJob = handoverJob
+                relayOnlineJob = onlineJob
+                true
+            }
+        }
+        if (!installed) {
+            handoverJob.cancel()
+            onlineJob.cancel()
+        }
+    }
+
+    internal fun hasActiveRelayConnectivityObserver(): Boolean = synchronized(serverLock) {
+        val observer = relayConnectivityObserver ?: return@synchronized false
+        observer.isRegistered || observer.isDozeReceiverRegistered
+    }
+
+    internal fun hasActiveRelayConnectivityCollectors(): Boolean = synchronized(serverLock) {
+        relayHandoverJob?.isActive == true || relayOnlineJob?.isActive == true
+    }
+
+    internal fun stopServerAndRelay() {
+        val (activeRelay, activeServer, activeObserver, jobsToCancel) = synchronized(serverLock) {
             val r = relayClient
             val s = server
+            val obs = relayConnectivityObserver
+            val jobs = listOfNotNull(relayHandoverJob, relayOnlineJob)
             relayClient = null
             server = null
-            r to s
+            relayConnectivityObserver = null
+            relayNetworkMonitor = null
+            relayHandoverJob = null
+            relayOnlineJob = null
+            StopRelayBundle(r, s, obs, jobs)
         }
+        for (job in jobsToCancel) {
+            val _ = runCatching { job.cancel() }
+        }
+        activeObserver?.onDozeExit = null
+        val _ = runCatching { activeObserver?.stop() }
         val _ = runCatching { activeRelay?.close() }
         McpRuntime.updateRelayState(McpRelayConnectionState())
         val _ = runCatching { activeServer?.close() }
     }
+
+    private data class StopRelayBundle(
+        val relay: McpOkHttpRelayClient?,
+        val server: McpLocalServer?,
+        val observer: AndroidConnectivityObserver?,
+        val jobs: List<Job>,
+    )
 
     open fun resolveWifiIpv4Address(): String? {
         val interfaces = NetworkInterface.getNetworkInterfaces() ?: return null
@@ -717,6 +880,7 @@ open class McpBridgeService : Service() {
         const val ACTION_KILL_SWITCH = "app.linkpoint.viewer.action.MCP_KILL_SWITCH"
         const val IDLE_DISCONNECTED_TIMEOUT_MS = 15L * 60L * 1_000L
         const val IDLE_CONNECTED_TIMEOUT_MS = 60L * 60L * 1_000L
+        const val RELAY_HANDOVER_DEBOUNCE_MS = 300L
         private const val IDLE_WATCHDOG_CHECK_INTERVAL_MS = 60L * 1_000L
         private const val CHANNEL_ID = "mcp_bridge"
         private const val NOTIFICATION_ID = 3
@@ -777,6 +941,9 @@ open class McpBridgeService : Service() {
             McpRelayStatus.Connected -> context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.MCP_BRIDGE_RELAY_STATUS_CONNECTED))
 
             McpRelayStatus.Disconnected -> context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.MCP_BRIDGE_RELAY_STATUS_DISCONNECTED))
+
+            McpRelayStatus.WaitingForNetwork ->
+                context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.MCP_BRIDGE_RELAY_STATUS_WAITING_FOR_NETWORK))
 
             is McpRelayStatus.ClosedRetry -> context.getString(
                 ViewerHostBridge.stringRes(ViewerHostStringKey.MCP_BRIDGE_RELAY_STATUS_CLOSED_RETRY),

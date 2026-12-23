@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -20,14 +19,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Checkroom
-import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.ContactPage
-import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.EditNote
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Place
@@ -38,7 +31,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -64,6 +56,8 @@ import app.linkpoint.core.inventory.NotecardParser
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -75,6 +69,7 @@ import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSurface
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -122,20 +117,20 @@ internal object NotecardReaderLogic {
     }
 
     fun iconForAssetType(assetType: Int): ImageVector = when (assetType) {
-        0 -> Icons.Filled.Image
+        0 -> LinkpointIcons.Inventory.Texture
         1 -> Icons.Filled.MusicNote
         2 -> Icons.Filled.ContactPage
         3 -> Icons.Filled.Place
-        5, 13 -> Icons.Filled.Checkroom
-        6, 49 -> Icons.Filled.Inventory2
-        7 -> Icons.Filled.Description
-        8 -> Icons.Filled.Folder
-        10, 11 -> Icons.Filled.Code
+        5, 13 -> LinkpointIcons.Avatar.Outfit
+        6, 49 -> LinkpointIcons.Inventory.Object
+        7 -> LinkpointIcons.Inventory.Notecard
+        8 -> LinkpointIcons.Inventory.Folder
+        10, 11 -> LinkpointIcons.Inventory.LslScript
         20 -> Icons.Filled.Animation
         21 -> Icons.Filled.RecordVoiceOver
         56 -> Icons.Filled.WbSunny
         57 -> Icons.Filled.Palette
-        else -> Icons.Filled.Inventory2
+        else -> LinkpointIcons.Inventory.Object
     }
 
     @StringRes
@@ -292,7 +287,7 @@ internal fun NotecardReaderBottomSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 180.dp, max = 560.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Box(
                 modifier = Modifier
@@ -315,7 +310,7 @@ internal fun NotecardReaderBottomSheet(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .semantics { liveRegion = LiveRegionMode.Polite },
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             Text(
                                 text = error,
@@ -337,7 +332,7 @@ internal fun NotecardReaderBottomSheet(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             SelectionContainer {
                                 Text(
@@ -397,9 +392,14 @@ internal fun NotecardReaderBottomSheet(
                                     )
                                 }
 
+                                val attachmentSpacing = if (look.look.card == CardStyle.QUIET) {
+                                    look.look.gap
+                                } else {
+                                    look.listSpacing
+                                }
                                 Column(
                                     modifier = Modifier.fillMaxWidth(),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(attachmentSpacing),
                                 ) {
                                     embeddedItems.forEachIndexed { index, item ->
                                         val copyState = itemCopyStates[item.itemId] ?: NotecardAttachmentCopyState.Idle
@@ -420,23 +420,22 @@ internal fun NotecardReaderBottomSheet(
                                             null -> null
                                         }
                                         ThemedCard(
-                                            contentPadding = PaddingValues(12.dp),
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .testTag("notecard_attachment_row_$index"),
                                         ) {
                                             Column(
                                                 modifier = Modifier.fillMaxWidth(),
-                                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                                             ) {
                                                 Row(
                                                     modifier = Modifier.fillMaxWidth(),
-                                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                                                     verticalAlignment = Alignment.CenterVertically,
                                                 ) {
-                                                    Surface(
+                                                    ThemedSurface(
                                                         shape = look.cardShape,
-                                                        color = cs.surfaceContainerHigh,
+                                                        containerColor = cs.surfaceContainerHigh,
                                                         modifier = Modifier.size(40.dp),
                                                     ) {
                                                         Box(contentAlignment = Alignment.Center) {
@@ -449,7 +448,7 @@ internal fun NotecardReaderBottomSheet(
                                                     }
                                                     Column(
                                                         modifier = Modifier.weight(1f),
-                                                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                                                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                                                     ) {
                                                         Text(
                                                             text = item.name,

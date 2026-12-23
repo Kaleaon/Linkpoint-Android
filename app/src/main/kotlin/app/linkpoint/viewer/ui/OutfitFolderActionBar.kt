@@ -8,9 +8,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Checkroom
-import androidx.compose.material.icons.filled.Layers
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -28,6 +25,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
@@ -117,12 +116,12 @@ internal fun OutfitFolderActionBar(
         OutfitFolderActionBarLayout.COMPACT_WITH_OVERFLOW -> {
             Row(
                 modifier = modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ThemedHudChip(
                     label = wearLabel,
-                    icon = Icons.Filled.Checkroom,
+                    icon = LinkpointIcons.Avatar.Outfit,
                     active = true,
                     enabled = enabled,
                     accessibilityLabel = resolvedWearA11y,
@@ -135,7 +134,7 @@ internal fun OutfitFolderActionBar(
                 trailingContent?.invoke()
                 Box {
                     ThemedEntityIconButton(
-                        icon = Icons.Filled.MoreVert,
+                        icon = LinkpointIcons.Action.MoreVertical,
                         actionLabel = moreLabel,
                         entityName = entityName,
                         iconSize = 18.dp,
@@ -158,7 +157,7 @@ internal fun OutfitFolderActionBar(
                             text = { Text(addLabel) },
                             leadingIcon = {
                                 Icon(
-                                    imageVector = Icons.Filled.Layers,
+                                    imageVector = LinkpointIcons.Layout.Layers,
                                     contentDescription = null,
                                     modifier = Modifier.size(18.dp),
                                 )
@@ -223,13 +222,13 @@ internal fun OutfitFolderActionBar(
         OutfitFolderActionBarLayout.INLINE_CHIPS -> {
             FlowRow(
                 modifier = modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 ThemedHudChip(
                     label = wearLabel,
-                    icon = Icons.Filled.Checkroom,
+                    icon = LinkpointIcons.Avatar.Outfit,
                     active = true,
                     enabled = enabled,
                     accessibilityLabel = resolvedWearA11y,
@@ -240,7 +239,7 @@ internal fun OutfitFolderActionBar(
                 )
                 ThemedHudChip(
                     label = addLabel,
-                    icon = Icons.Filled.Layers,
+                    icon = LinkpointIcons.Layout.Layers,
                     enabled = enabled,
                     accessibilityLabel = resolvedAddA11y,
                     onClick = onAdd,
@@ -262,7 +261,7 @@ internal fun OutfitFolderActionBar(
                 if (extraOverflowActions.isNotEmpty()) {
                     Box {
                         ThemedEntityIconButton(
-                            icon = Icons.Filled.MoreVert,
+                            icon = LinkpointIcons.Action.MoreVertical,
                             actionLabel = moreLabel,
                             entityName = entityName,
                             iconSize = 18.dp,

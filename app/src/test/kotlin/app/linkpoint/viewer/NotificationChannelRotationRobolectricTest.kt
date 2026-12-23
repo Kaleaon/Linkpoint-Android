@@ -692,9 +692,9 @@ class NotificationChannelRotationRobolectricTest {
 }
 
 @RunWith(RobolectricTestRunner::class)
-@Config(application = Application::class)
 class RadarImportanceMigrationRobolectricTest {
 
+    @Config(application = Application::class)
     @Test
     fun legacyRadarAlertsLowImportanceMigratesOncePreservesSettingsAndRespectsLaterOverrides() {
         val app = ApplicationProvider.getApplicationContext<Application>()
@@ -759,8 +759,8 @@ class RadarImportanceMigrationRobolectricTest {
 
     @Test
     fun activeChannelCanBypassDndReflectsLiveOsChannelStateAcrossAllChannelTypes() {
-        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val host = app.host
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val host = ViewerHost(app, Prefs(app))
         val nm = app.getSystemService(NotificationManager::class.java)!!
         host.backgroundNotifications.ensureChannelsRegistered()
         VoiceCallNotifications.ensureChannels(
@@ -774,10 +774,85 @@ class RadarImportanceMigrationRobolectricTest {
             revision = host.appUpdatesChannelRevision.value,
         )
 
+        // Reset Robolectric's initial programmatic setBypassDnd(true) on newly created VIP voice channels
+        // to simulate real Android where OS channel settings control DND override.
+        nm.getNotificationChannel(
+            VoiceCallNotifications.incomingCallChannelId(
+                host.incomingVoiceCallChannelRevision.value,
+                isVipCaller = true,
+            ),
+        )!!.apply {
+            setBypassDnd(false)
+            nm.createNotificationChannel(this)
+        }
+        nm.getNotificationChannel(
+            VoiceCallNotifications.missedCallChannelId(
+                host.missedVoiceCallChannelRevision.value,
+                isVipCaller = true,
+            ),
+        )!!.apply {
+            setBypassDnd(false)
+            nm.createNotificationChannel(this)
+        }
+
         assertFalse(host.activeChannelCanBypassDnd(BackgroundNotificationChannel.VIP_FRIEND_IM))
         assertFalse(host.activeIncomingVoiceCallChannelCanBypassDnd())
+        assertFalse(host.activeVipIncomingVoiceCallChannelCanBypassDnd())
+        assertFalse(host.activeChannelKeyCanBypassDnd(Prefs.VIP_INCOMING_VOICE_CALL_TONE_CHANNEL_ID))
         assertFalse(host.activeMissedVoiceCallChannelCanBypassDnd())
+        assertFalse(host.activeVipMissedVoiceCallChannelCanBypassDnd())
+        assertFalse(host.activeChannelKeyCanBypassDnd(Prefs.VIP_MISSED_VOICE_CALL_TONE_CHANNEL_ID))
         assertFalse(host.activeAppUpdatesChannelCanBypassDnd())
+
+        // Enabling DND override only on VIP voice channels must trigger incoming/missed voice DND guards.
+        nm.getNotificationChannel(
+            VoiceCallNotifications.incomingCallChannelId(
+                host.incomingVoiceCallChannelRevision.value,
+                isVipCaller = true,
+            ),
+        )!!.apply {
+            setBypassDnd(true)
+            nm.createNotificationChannel(this)
+        }
+        nm.getNotificationChannel(
+            VoiceCallNotifications.missedCallChannelId(
+                host.missedVoiceCallChannelRevision.value,
+                isVipCaller = true,
+            ),
+        )!!.apply {
+            setBypassDnd(true)
+            nm.createNotificationChannel(this)
+        }
+        assertTrue(host.activeIncomingVoiceCallChannelCanBypassDnd())
+        assertTrue(host.activeVipIncomingVoiceCallChannelCanBypassDnd())
+        assertTrue(host.activeChannelKeyCanBypassDnd(Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID))
+        assertTrue(host.activeChannelKeyCanBypassDnd(Prefs.VIP_INCOMING_VOICE_CALL_TONE_CHANNEL_ID))
+        assertTrue(host.activeMissedVoiceCallChannelCanBypassDnd())
+        assertTrue(host.activeVipMissedVoiceCallChannelCanBypassDnd())
+        assertTrue(host.activeChannelKeyCanBypassDnd(Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID))
+        assertTrue(host.activeChannelKeyCanBypassDnd(Prefs.VIP_MISSED_VOICE_CALL_TONE_CHANNEL_ID))
+
+        // Reset VIP voice DND override and verify standard voice channels also trigger DND checks independently.
+        nm.getNotificationChannel(
+            VoiceCallNotifications.incomingCallChannelId(
+                host.incomingVoiceCallChannelRevision.value,
+                isVipCaller = true,
+            ),
+        )!!.apply {
+            setBypassDnd(false)
+            nm.createNotificationChannel(this)
+        }
+        nm.getNotificationChannel(
+            VoiceCallNotifications.missedCallChannelId(
+                host.missedVoiceCallChannelRevision.value,
+                isVipCaller = true,
+            ),
+        )!!.apply {
+            setBypassDnd(false)
+            nm.createNotificationChannel(this)
+        }
+        assertFalse(host.activeVipIncomingVoiceCallChannelCanBypassDnd())
+        assertFalse(host.activeVipMissedVoiceCallChannelCanBypassDnd())
 
         val vipRevision = host.notificationChannelRevisions.value[BackgroundNotificationChannel.VIP_FRIEND_IM] ?: 1
         nm.getNotificationChannel(BackgroundNotificationChannel.VIP_FRIEND_IM.versionedChannelId(vipRevision))!!.apply {
@@ -807,13 +882,106 @@ class RadarImportanceMigrationRobolectricTest {
         assertTrue(host.activeChannelKeyCanBypassDnd(BackgroundNotificationChannel.VIP_FRIEND_IM.channelId))
         assertTrue(host.activeIncomingVoiceCallChannelCanBypassDnd())
         assertTrue(host.activeChannelKeyCanBypassDnd(Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID))
+        assertFalse(host.activeChannelKeyCanBypassDnd(Prefs.VIP_INCOMING_VOICE_CALL_TONE_CHANNEL_ID))
         assertTrue(host.activeMissedVoiceCallChannelCanBypassDnd())
         assertTrue(host.activeChannelKeyCanBypassDnd(Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID))
+        assertFalse(host.activeChannelKeyCanBypassDnd(Prefs.VIP_MISSED_VOICE_CALL_TONE_CHANNEL_ID))
         assertTrue(host.activeAppUpdatesChannelCanBypassDnd())
         assertTrue(host.activeChannelKeyCanBypassDnd(Prefs.APP_UPDATES_TONE_CHANNEL_ID))
         assertFalse(host.activeChannelCanBypassDnd(BackgroundNotificationChannel.GROUP_CHAT))
     }
 
+    @Test
+    fun vipVoiceSettingsIntentsTargetMatchingVersionedVipChannelsAndSoundMatchDetectsVipMismatch() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val nm = app.getSystemService(NotificationManager::class.java)!!
+
+        val stdIncomingIntent = VoiceCallNotifications.buildIncomingChannelSettingsIntent(
+            packageName = app.packageName,
+            revision = 4,
+        )
+        val vipIncomingIntent = VoiceCallNotifications.buildIncomingChannelSettingsIntent(
+            packageName = app.packageName,
+            revision = 4,
+            isVipCaller = true,
+        )
+        val stdMissedIntent = VoiceCallNotifications.buildMissedChannelSettingsIntent(
+            packageName = app.packageName,
+            revision = 3,
+        )
+        val vipMissedIntent = VoiceCallNotifications.buildMissedChannelSettingsIntent(
+            packageName = app.packageName,
+            revision = 3,
+            isVipCaller = true,
+        )
+
+        assertEquals("voice_incoming_call_v4", stdIncomingIntent.getStringExtra(Settings.EXTRA_CHANNEL_ID))
+        assertEquals("voice_vip_incoming_call_v4", vipIncomingIntent.getStringExtra(Settings.EXTRA_CHANNEL_ID))
+        assertEquals("voice_missed_call_v3", stdMissedIntent.getStringExtra(Settings.EXTRA_CHANNEL_ID))
+        assertEquals("voice_vip_missed_call_v3", vipMissedIntent.getStringExtra(Settings.EXTRA_CHANNEL_ID))
+
+        // Standard incoming & missed channels are silent (matching Prefs.NOTIFICATION_TONE_SILENT),
+        // while VIP channels still have a non-null ringtone/notification sound -> sound match must return false.
+        nm.createNotificationChannel(
+            NotificationChannel(
+                VoiceCallNotifications.incomingCallChannelId(4, isVipCaller = false),
+                "Incoming Voice Calls",
+                NotificationManager.IMPORTANCE_HIGH,
+            ).apply { setSound(null, null) },
+        )
+        nm.createNotificationChannel(
+            NotificationChannel(
+                VoiceCallNotifications.incomingCallChannelId(4, isVipCaller = true),
+                "VIP Incoming Voice Calls",
+                NotificationManager.IMPORTANCE_HIGH,
+            ).apply {
+                setSound(
+                    Settings.System.DEFAULT_RINGTONE_URI,
+                    android.media.AudioAttributes.Builder()
+                        .setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+                        .build(),
+                )
+            },
+        )
+        assertFalse(
+            VoiceCallNotifications.currentIncomingCallChannelSoundMatches(
+                context = app,
+                revision = 4,
+                expectedToneUri = Prefs.NOTIFICATION_TONE_SILENT,
+            ),
+        )
+
+        nm.createNotificationChannel(
+            NotificationChannel(
+                VoiceCallNotifications.missedCallChannelId(3, isVipCaller = false),
+                "Missed Voice Calls",
+                NotificationManager.IMPORTANCE_DEFAULT,
+            ).apply { setSound(null, null) },
+        )
+        nm.createNotificationChannel(
+            NotificationChannel(
+                VoiceCallNotifications.missedCallChannelId(3, isVipCaller = true),
+                "VIP Missed Voice Calls",
+                NotificationManager.IMPORTANCE_DEFAULT,
+            ).apply {
+                setSound(
+                    Settings.System.DEFAULT_NOTIFICATION_URI,
+                    android.media.AudioAttributes.Builder()
+                        .setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION)
+                        .build(),
+                )
+            },
+        )
+        assertFalse(
+            VoiceCallNotifications.currentMissedCallChannelSoundMatches(
+                context = app,
+                revision = 3,
+                expectedToneUri = Prefs.NOTIFICATION_TONE_SILENT,
+            ),
+        )
+    }
+
+    @Config(application = Application::class)
     @Test
     fun legacyRadarAlertsMigrationPreservesSilentToneWhenConfigured() {
         val app = ApplicationProvider.getApplicationContext<Application>()

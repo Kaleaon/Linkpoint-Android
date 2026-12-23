@@ -2,8 +2,10 @@ package app.linkpoint.viewer.ui
 
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -13,6 +15,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
@@ -29,12 +33,17 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.Insets
 import androidx.core.graphics.createBitmap
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.scene.CameraRig
@@ -49,6 +58,8 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.world.AndroidGameMode
 import app.linkpoint.viewer.world.DevicePowerDisplayMonitor
 import app.linkpoint.viewer.world.DevicePowerState
@@ -71,6 +82,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowSystemClock
+import java.time.Duration
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -485,6 +498,183 @@ class LookCompareComposeTest {
         assertTrue("Expected dragging right in RTL to increase splitRatio (got $ratio)", ratio > 0.25f)
     }
 
+    private fun dispatchWindowInsets(
+        view: View,
+        statusTop: Int = 0,
+        cutoutLeft: Int = 0,
+        cutoutTop: Int = 0,
+        cutoutRight: Int = 0,
+        cutoutBottom: Int = 0,
+    ) {
+        val insets = WindowInsetsCompat.Builder()
+            .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, statusTop, 0, 0))
+            .setInsets(
+                WindowInsetsCompat.Type.displayCutout(),
+                Insets.of(cutoutLeft, cutoutTop, cutoutRight, cutoutBottom),
+            )
+            .build()
+        val _ = ViewCompat.dispatchApplyWindowInsets(view, insets)
+    }
+
+    private fun assertViewportLookCompareBadgesClearSafeDrawingInsets(layoutDirection: LayoutDirection) {
+        lateinit var hostView: View
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.size(width = 320.dp, height = 180.dp)) {
+                        ViewportLookCompareOverlay(
+                            visible = true,
+                            splitRatio = 0.25f,
+                            beforeLabel = "Before",
+                            onSplitRatioChange = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        val density = hostView.resources.displayMetrics.density
+        val statusTopDp = 32f
+        val cutoutTopDp = 40f
+        val cutoutLeftDp = 28f
+        val cutoutRightDp = 16f
+
+        composeRule.runOnUiThread {
+            dispatchWindowInsets(
+                view = hostView,
+                statusTop = (statusTopDp * density).toInt(),
+                cutoutLeft = (cutoutLeftDp * density).toInt(),
+                cutoutTop = (cutoutTopDp * density).toInt(),
+                cutoutRight = (cutoutRightDp * density).toInt(),
+            )
+        }
+        composeRule.waitForIdle()
+
+        val overlayBounds = composeRule.onNodeWithTag("viewport_look_compare_overlay").getUnclippedBoundsInRoot()
+        val beforeBounds = composeRule.onNodeWithTag("viewport_look_compare_before_badge").getUnclippedBoundsInRoot()
+        val afterBounds = composeRule.onNodeWithTag("viewport_look_compare_after_badge").getUnclippedBoundsInRoot()
+        val handleBounds = composeRule.onNodeWithTag("viewport_look_compare_handle").getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "[$layoutDirection] Expected Before badge on physical left of After badge (before=$beforeBounds, after=$afterBounds)",
+            beforeBounds.left < afterBounds.left,
+        )
+        assertTrue(
+            "[$layoutDirection] Expected Before badge top (${beforeBounds.top}) to clear cutout+8dp (${cutoutTopDp + 8f}.dp)",
+            beforeBounds.top >= (overlayBounds.top + (cutoutTopDp + 7f).dp),
+        )
+        assertTrue(
+            "[$layoutDirection] Expected After badge top (${afterBounds.top}) to clear cutout+8dp (${cutoutTopDp + 8f}.dp)",
+            afterBounds.top >= (overlayBounds.top + (cutoutTopDp + 7f).dp),
+        )
+        assertTrue(
+            "[$layoutDirection] Expected Before badge left (${beforeBounds.left}) to clear left cutout+8dp (${cutoutLeftDp + 8f}.dp)",
+            beforeBounds.left >= (overlayBounds.left + (cutoutLeftDp + 7f).dp),
+        )
+        assertTrue(
+            "[$layoutDirection] Expected After badge right (${afterBounds.right}) to clear right cutout+8dp (${cutoutRightDp + 8f}.dp)",
+            afterBounds.right <= (overlayBounds.right - (cutoutRightDp + 7f).dp),
+        )
+
+        // Divider handle remains full-bleed in height and aligned to the raw unpadded viewport width.
+        assertEquals(
+            "[$layoutDirection] Expected divider handle top to stay full-bleed",
+            overlayBounds.top.value,
+            handleBounds.top.value,
+            1f,
+        )
+        assertEquals(
+            "[$layoutDirection] Expected divider handle bottom to stay full-bleed",
+            overlayBounds.bottom.value,
+            handleBounds.bottom.value,
+            1f,
+        )
+        val expectedHandleCenterX = overlayBounds.left.value + (overlayBounds.right.value - overlayBounds.left.value) * 0.25f
+        val actualHandleCenterX = (handleBounds.left.value + handleBounds.right.value) / 2f
+        assertEquals(
+            "[$layoutDirection] Expected divider handle center to align with raw viewport width",
+            expectedHandleCenterX,
+            actualHandleCenterX,
+            1.5f,
+        )
+    }
+
+    @Test
+    fun viewportLookCompareBadgesClearSafeDrawingInsetsWhileDividerStaysFullBleedInLtr() {
+        assertViewportLookCompareBadgesClearSafeDrawingInsets(LayoutDirection.Ltr)
+    }
+
+    @Test
+    fun viewportLookCompareBadgesClearSafeDrawingInsetsWhileDividerStaysFullBleedInRtl() {
+        assertViewportLookCompareBadgesClearSafeDrawingInsets(LayoutDirection.Rtl)
+    }
+
+    @Test
+    fun viewportLookCompareBadgesUseShellOverlayInsetsWithoutDoubleCountingTopSafeArea() {
+        lateinit var hostView: View
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            CompositionLocalProvider(
+                LocalShellOverlayInsets provides PaddingValues(top = 64.dp),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.size(width = 320.dp, height = 180.dp)) {
+                        ViewportLookCompareOverlay(
+                            visible = true,
+                            splitRatio = 0.25f,
+                            beforeLabel = "Before",
+                            onSplitRatioChange = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        val density = hostView.resources.displayMetrics.density
+        val statusTopDp = 28f
+        val cutoutLeftDp = 24f
+        val cutoutRightDp = 12f
+
+        composeRule.runOnUiThread {
+            dispatchWindowInsets(
+                view = hostView,
+                statusTop = (statusTopDp * density).toInt(),
+                cutoutLeft = (cutoutLeftDp * density).toInt(),
+                cutoutRight = (cutoutRightDp * density).toInt(),
+            )
+        }
+        composeRule.waitForIdle()
+
+        val overlayBounds = composeRule.onNodeWithTag("viewport_look_compare_overlay").getUnclippedBoundsInRoot()
+        val beforeBounds = composeRule.onNodeWithTag("viewport_look_compare_before_badge").getUnclippedBoundsInRoot()
+        val afterBounds = composeRule.onNodeWithTag("viewport_look_compare_after_badge").getUnclippedBoundsInRoot()
+        val handleBounds = composeRule.onNodeWithTag("viewport_look_compare_handle").getUnclippedBoundsInRoot()
+
+        // Top inset uses LocalShellOverlayInsets (64.dp) + 8.dp = 72.dp without adding statusTop (28.dp).
+        assertEquals(overlayBounds.top.value + 72f, beforeBounds.top.value, 1.5f)
+        assertEquals(overlayBounds.top.value + 72f, afterBounds.top.value, 1.5f)
+
+        // Horizontal sides still respect display cutouts because shell overlay horizontal insets are 0.dp.
+        assertTrue(
+            "Expected Before badge left (${beforeBounds.left}) to clear left cutout+8dp",
+            beforeBounds.left >= (overlayBounds.left + (cutoutLeftDp + 7f).dp),
+        )
+        assertTrue(
+            "Expected After badge right (${afterBounds.right}) to clear right cutout+8dp",
+            afterBounds.right <= (overlayBounds.right - (cutoutRightDp + 7f).dp),
+        )
+
+        // Divider handle remains full-bleed.
+        assertEquals(overlayBounds.top.value, handleBounds.top.value, 1f)
+        assertEquals(overlayBounds.bottom.value, handleBounds.bottom.value, 1f)
+        val expectedHandleCenterX = overlayBounds.left.value + (overlayBounds.right.value - overlayBounds.left.value) * 0.25f
+        val actualHandleCenterX = (handleBounds.left.value + handleBounds.right.value) / 2f
+        assertEquals(expectedHandleCenterX, actualHandleCenterX, 1.5f)
+    }
+
     @Test
     fun snapshotPreviewOffsetsMotionBadgeBelowBeforeBadgeAndPreservesSplitStateAcrossFraming() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
@@ -806,5 +996,140 @@ class LookCompareComposeTest {
         composeRule.waitForIdle()
         assertFalse(bypassActive)
         assertTrue(bypassEvents.isEmpty())
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun compareHoldChipEmitsToggleAudioAcrossPointerKeyAndSemanticsAndStaysSilentWhenDisabled() {
+        var bypassActive by mutableStateOf(false)
+        var compareEnabled by mutableStateOf(true)
+        val sounds = mutableListOf<UiInteractionSound>()
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalUiAudioFeedback provides { sounds += it }) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    PhototoolsLookCompareBar(
+                        comparison = CinematicLookComparisonState(bypassActive = bypassActive),
+                        compareEnabled = compareEnabled,
+                        liveSplitAvailability = LiveSplitWipeAvailability(available = true),
+                        onBypassChange = { bypassActive = it },
+                        onSplitWipeToggle = {},
+                        onTogglePinReference = {},
+                        onResetLook = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val holdChip = composeRule.onNodeWithTag("phototools_compare_hold")
+
+        // Pointer press-and-release emits TOGGLE_ON then TOGGLE_OFF.
+        val _ = holdChip.performTouchInput { down(center) }
+        composeRule.waitForIdle()
+        assertTrue(bypassActive)
+        assertEquals(listOf(UiInteractionSound.TOGGLE_ON), sounds)
+
+        val _ = holdChip.performTouchInput { up() }
+        composeRule.waitForIdle()
+        assertFalse(bypassActive)
+        assertEquals(listOf(UiInteractionSound.TOGGLE_ON, UiInteractionSound.TOGGLE_OFF), sounds)
+
+        // Keyboard hold suppresses repeat KeyDown TOGGLE_ON spam and stray KeyUp TOGGLE_OFF.
+        sounds.clear()
+        val _ = holdChip.requestFocus().assertIsFocused()
+        val _ = holdChip.performKeyInput { keyDown(Key.Spacebar) }
+        composeRule.waitForIdle()
+        val _ = holdChip.performKeyInput { keyDown(Key.Enter) }
+        composeRule.waitForIdle()
+        assertTrue(bypassActive)
+        assertEquals(listOf(UiInteractionSound.TOGGLE_ON), sounds)
+
+        val _ = holdChip.performKeyInput { keyUp(Key.Spacebar) }
+        composeRule.waitForIdle()
+        val _ = holdChip.performKeyInput { keyUp(Key.Enter) }
+        composeRule.waitForIdle()
+        assertFalse(bypassActive)
+        assertEquals(listOf(UiInteractionSound.TOGGLE_ON, UiInteractionSound.TOGGLE_OFF), sounds)
+
+        // Accessibility semantics click toggles active state with TOGGLE_ON / TOGGLE_OFF.
+        sounds.clear()
+        val _ = holdChip.performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        assertTrue(bypassActive)
+        assertEquals(listOf(UiInteractionSound.TOGGLE_ON), sounds)
+
+        val _ = holdChip.performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        assertFalse(bypassActive)
+        assertEquals(listOf(UiInteractionSound.TOGGLE_ON, UiInteractionSound.TOGGLE_OFF), sounds)
+
+        // Disabled chip remains silent for pointer and key input.
+        sounds.clear()
+        composeRule.runOnUiThread { compareEnabled = false }
+        composeRule.waitForIdle()
+        val _ = holdChip.performTouchInput {
+            down(center)
+            up()
+        }
+        val _ = holdChip.performKeyInput { keyDown(Key.Spacebar) }
+        composeRule.waitForIdle()
+        assertFalse(bypassActive)
+        assertTrue(sounds.isEmpty())
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun splitWipeDividerEmitsSliderDetentOnDragArrowKeysAndSetProgress() {
+        var ratio by mutableFloatStateOf(0.50f)
+        val sounds = mutableListOf<UiInteractionSound>()
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalUiAudioFeedback provides { sounds += it }) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.size(width = 320.dp, height = 180.dp)) {
+                        ViewportLookCompareOverlay(
+                            visible = true,
+                            splitRatio = ratio,
+                            beforeLabel = "Before",
+                            onSplitRatioChange = { ratio = it },
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val handle = composeRule.onNodeWithTag("viewport_look_compare_handle")
+
+        // Dragging across detent buckets emits SLIDER_DETENT.
+        val _ = handle.performTouchInput {
+            swipeRight(startX = centerX, endX = centerX + 120f)
+        }
+        composeRule.waitForIdle()
+        assertTrue("Expected drag to advance ratio (got $ratio)", ratio > 0.50f)
+        assertTrue("Expected SLIDER_DETENT on split drag (got $sounds)", UiInteractionSound.SLIDER_DETENT in sounds)
+
+        // Arrow key step emits SLIDER_DETENT after entering D-pad capture and passing the rate-limit interval.
+        ShadowSystemClock.advanceBy(Duration.ofMillis(60))
+        val ratioBeforeKey = ratio
+        val _ = handle.requestFocus().assertIsFocused()
+        val _ = handle.performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.waitForIdle()
+        sounds.clear()
+        val _ = handle.performKeyInput { pressKey(Key.DirectionLeft) }
+        composeRule.waitForIdle()
+        assertTrue("Expected DirectionLeft to decrease ratio", ratio < ratioBeforeKey)
+        assertEquals(listOf(UiInteractionSound.SLIDER_DETENT), sounds)
+
+        // Semantics setProgress emits SLIDER_DETENT when crossing buckets.
+        ShadowSystemClock.advanceBy(Duration.ofMillis(60))
+        sounds.clear()
+        val _ = handle.performSemanticsAction(SemanticsActions.SetProgress) { action ->
+            val _ = action(0.20f)
+        }
+        composeRule.waitForIdle()
+        assertEquals(0.20f, ratio, 0.001f)
+        assertEquals(listOf(UiInteractionSound.SLIDER_DETENT), sounds)
     }
 }

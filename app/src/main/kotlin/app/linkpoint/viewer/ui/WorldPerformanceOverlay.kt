@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Speed
@@ -48,11 +47,13 @@ import app.linkpoint.core.model.SimTelemetry
 import app.linkpoint.core.scene.PredictivePreloadTelemetry
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointPackGeometry
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.ui.components.CyberpunkTelemetryHeaderRule
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PipBoySegmentedPhosphorGauge
 import app.linkpoint.viewer.ui.components.StargateChevronTelemetryAccent
@@ -61,7 +62,9 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.cyberpunkTacticalColors
 import app.linkpoint.viewer.ui.components.pipBoyTelemetryColors
+import app.linkpoint.viewer.ui.components.resolveCyberpunkFpsRatio
 import app.linkpoint.viewer.ui.components.resolvePipBoyFpsGaugeSegments
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.withTelemetryTabularMono
@@ -138,11 +141,6 @@ internal fun WorldPerformanceMonitorOverlay(
     } else {
         "—"
     }
-    val uiToSwapText = if (stats.uiToSwapMs > 0f) {
-        LocaleFormatters.formatMilliseconds(stats.uiToSwapMs)
-    } else {
-        "—"
-    }
     val sourceBadge = stringResource(R.string.world_world_performance_source_render_loop)
     val hasPhaseSamples = hasPacingSamples ||
         stats.syncPhaseMs > 0f ||
@@ -197,6 +195,7 @@ internal fun WorldPerformanceMonitorOverlay(
     val look = LocalLinkpointLook.current
     val isStargate = pack.navChrome == NavChrome.STARGATE_COMMAND
     val isPipBoy = pack.navChrome == NavChrome.PIP_BOY
+    val isCyberpunk = pack.navChrome == NavChrome.CYBERPUNK
     val stargateColors = if (isStargate) {
         stargateTacticalColors(
             colorScheme = cs,
@@ -208,6 +207,15 @@ internal fun WorldPerformanceMonitorOverlay(
     }
     val pipBoyColors = if (isPipBoy) {
         pipBoyTelemetryColors(
+            colorScheme = cs,
+            accentColor = fpsColor,
+            surfaceBackground = look.viewportOverlaySurface,
+        )
+    } else {
+        null
+    }
+    val cyberpunkColors = if (isCyberpunk) {
+        cyberpunkTacticalColors(
             colorScheme = cs,
             accentColor = fpsColor,
             surfaceBackground = look.viewportOverlaySurface,
@@ -240,6 +248,8 @@ internal fun WorldPerformanceMonitorOverlay(
             .testTag("world_performance_monitor_overlay"),
         accentColor = fpsColor,
         showTopStrip = true,
+        paneTitle = stringResource(R.string.shell_dev_perf_overlay_title),
+        onDismissRequest = onDisableOverlay,
     ) {
         Column(
             modifier = Modifier
@@ -278,6 +288,19 @@ internal fun WorldPerformanceMonitorOverlay(
                         .height((4f * clampedScale).dp)
                         .testTag("world_perf_overlay_pipboy_fps_gauge"),
                 )
+            } else if (isCyberpunk) {
+                CyberpunkTelemetryHeaderRule(
+                    fillFraction = resolveCyberpunkFpsRatio(
+                        fps = stats.fps,
+                        targetFps = stats.targetFps,
+                    ),
+                    accentColor = fpsColor,
+                    surfaceBackground = look.viewportOverlaySurface,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height((4f * clampedScale).dp)
+                        .testTag("world_perf_overlay_cyberpunk_telemetry_rule"),
+                )
             }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -304,7 +327,7 @@ internal fun WorldPerformanceMonitorOverlay(
                         .testTag("world_perf_overlay_close_button"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Close,
+                        imageVector = LinkpointIcons.Action.Close,
                         contentDescription = stringResource(R.string.world_perf_overlay_hide_cd),
                         tint = cs.onSurfaceVariant,
                         modifier = Modifier.size(18.dp),
@@ -314,7 +337,7 @@ internal fun WorldPerformanceMonitorOverlay(
 
             ThemedHorizontalDivider(
                 style = ThemedDividerStyle.SUBTLE,
-                color = stargateColors?.divider ?: pipBoyColors?.border ?: Color.Unspecified,
+                color = stargateColors?.divider ?: pipBoyColors?.border ?: cyberpunkColors?.divider ?: Color.Unspecified,
             )
 
             Text(
@@ -334,7 +357,6 @@ internal fun WorldPerformanceMonitorOverlay(
                     R.string.world_world_performance_cpu_gpu_ui_source,
                     cpuFrameText,
                     gpuFrameText,
-                    uiToSwapText,
                     sourceBadge,
                 ),
                 style = bodyTextStyle,
@@ -518,7 +540,7 @@ private fun PerfOverlaySectionToggle(
             }
             .testTag(testTag),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
     ) {
         Text(
             text = title,
@@ -563,10 +585,12 @@ private fun PerfOverlayAssetSection(
     val texHttpText = formatHttpFetchSummary(assetTelemetry?.textures)
     val meshHttpText = formatHttpFetchSummary(assetTelemetry?.meshes)
     val matHttpText = formatHttpFetchSummary(assetTelemetry?.materials)
+    val sculptHttpText = formatHttpFetchSummary(assetTelemetry?.sculpts)
     val hasCacheStats = assetTelemetry != null && assetTelemetry.hasAnyActivity
     val ramHitText = assetTelemetry?.ramHitRate?.let { "${LocaleFormatters.formatDecimal(it * 100f, decimals = 0)}%" } ?: "—"
     val diskHitText = assetTelemetry?.diskHitRate?.let { "${LocaleFormatters.formatDecimal(it * 100f, decimals = 0)}%" } ?: "—"
     val missText = if (hasCacheStats) LocaleFormatters.formatInteger(assetTelemetry.totalMisses.toInt()) else "—"
+    val coalescedText = if (hasCacheStats) LocaleFormatters.formatInteger(assetTelemetry.totalCoalescedJoins.toInt()) else "—"
     val errText = if (hasCacheStats) LocaleFormatters.formatInteger(assetTelemetry.totalHttpErrors.toInt()) else "—"
     val activeHttpText = if (hasCacheStats) LocaleFormatters.formatInteger(assetTelemetry.totalActiveHttp) else "—"
     val qText = streamerStats?.let { LocaleFormatters.formatInteger(it.queuedCount) } ?: "—"
@@ -616,6 +640,7 @@ private fun PerfOverlayAssetSection(
                 texHttpText,
                 meshHttpText,
                 matHttpText,
+                sculptHttpText,
             ),
             style = bodyTextStyle,
             color = cs.onSurfaceVariant,
@@ -627,6 +652,7 @@ private fun PerfOverlayAssetSection(
                 ramHitText,
                 diskHitText,
                 missText,
+                coalescedText,
                 errText,
                 activeHttpText,
             ),

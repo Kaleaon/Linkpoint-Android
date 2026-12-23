@@ -295,4 +295,65 @@ class LindenPaymentModalTest {
         assertFalse(guard.isCurrent(second))
         assertFalse(guard.isCurrent(guard.begin()))
     }
+
+    @Test
+    fun externalPaymentTargetsBlockConfirmationUntilResidentNameResolves() {
+        val recipientId = UUID.fromString("11111111-2222-3333-4444-555555555555")
+        val externalTarget = PaymentTarget.Resident(
+            id = recipientId,
+            name = "",
+            prefilledAmountLinden = 250,
+            prefilledMemo = "Tip",
+            requiresResolvedName = true,
+        )
+        val inViewerTarget = PaymentTarget.Resident(
+            id = recipientId,
+            name = "Known Resident",
+        )
+        val valid = PaymentValidationResult.Valid(250)
+
+        // In-viewer targets do not require additional name verification.
+        assertFalse(inViewerTarget.requiresResolvedName)
+        assertTrue(LindenPaymentModalDefaults.isRecipientNameVerified(inViewerTarget, emptyMap()))
+
+        // External link targets stay unverified when knownNames is empty or blank.
+        assertFalse(LindenPaymentModalDefaults.isRecipientNameVerified(externalTarget, emptyMap()))
+        assertFalse(LindenPaymentModalDefaults.isRecipientNameVerified(externalTarget, mapOf(recipientId to "   ")))
+        assertFalse(
+            LindenPaymentModalDefaults.canAdvanceToConfirmation(
+                step = PaymentModalStep.ENTRY,
+                validation = valid,
+                isConnected = true,
+                recipientNameVerified = false,
+            ),
+        )
+        assertFalse(
+            LindenPaymentModalDefaults.canTransmitMoneyTransfer(
+                step = PaymentModalStep.CONFIRM,
+                validation = valid,
+                isConnected = true,
+                recipientNameVerified = false,
+            ),
+        )
+
+        // Once the simulator resolves the resident's name, review and confirmation unlock.
+        val resolvedNames = mapOf(recipientId to "Luna Resident")
+        assertTrue(LindenPaymentModalDefaults.isRecipientNameVerified(externalTarget, resolvedNames))
+        assertTrue(
+            LindenPaymentModalDefaults.canAdvanceToConfirmation(
+                step = PaymentModalStep.ENTRY,
+                validation = valid,
+                isConnected = true,
+                recipientNameVerified = true,
+            ),
+        )
+        assertTrue(
+            LindenPaymentModalDefaults.canTransmitMoneyTransfer(
+                step = PaymentModalStep.CONFIRM,
+                validation = valid,
+                isConnected = true,
+                recipientNameVerified = true,
+            ),
+        )
+    }
 }

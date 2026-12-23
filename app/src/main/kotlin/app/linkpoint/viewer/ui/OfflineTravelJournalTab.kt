@@ -23,11 +23,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Login
 import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.PhotoCamera
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -46,6 +42,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.toClipEntry
@@ -59,6 +56,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.SnapshotJournalEntry
 import app.linkpoint.viewer.data.SnapshotJournalStore
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -75,8 +73,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.text.DateFormat
-import java.util.Date
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import java.util.Locale
 
 @Composable
@@ -122,14 +122,14 @@ internal fun OfflineTravelJournalTab(
         modifier = Modifier
             .fillMaxSize()
             .testTag("offline_hub_journal_tab"),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         ThemedTextField(
             value = searchQuery,
             onValueChange = { searchQuery = it },
             label = { Text(stringResource(R.string.offline_hub_journal_search_label)) },
             placeholder = { Text(stringResource(R.string.offline_hub_journal_search_placeholder)) },
-            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+            leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
             trailingIcon = if (searchQuery.isNotEmpty()) {
                 {
                     ThemedIconButton(
@@ -203,7 +203,7 @@ internal fun OfflineTravelJournalTab(
                         .fillMaxWidth()
                         .weight(1f)
                         .testTag("offline_hub_journal_list"),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     contentPadding = PaddingValues(bottom = 12.dp),
                 ) {
                     for (group in groupedRegions) {
@@ -320,6 +320,9 @@ private fun OfflineJournalEntryCard(
 ) {
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
+    val config = LocalConfiguration.current
+    val activeLocaleTags = config.locales.toLanguageTags()
+    val activeLocale = config.locales.get(0) ?: Locale.getDefault()
     val density = LocalLinkpointLook.current.densityTokens
 
     val thumbnailBitmap by produceState<Bitmap?>(
@@ -355,9 +358,11 @@ private fun OfflineJournalEntryCard(
     val imageBitmap = remember(thumbnailBitmap) {
         thumbnailBitmap?.takeIf { !it.isRecycled }?.asImageBitmap()
     }
-    val formattedDate = remember(entry.capturedAtEpochMs) {
-        DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, Locale.getDefault())
-            .format(Date(entry.capturedAtEpochMs))
+    val formattedDate = remember(entry.capturedAtEpochMs, activeLocaleTags, activeLocale) {
+        DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
+            .withLocale(activeLocale)
+            .withZone(ZoneId.systemDefault())
+            .format(Instant.ofEpochMilli(entry.capturedAtEpochMs))
     }
 
     ThemedCard(
@@ -387,7 +392,7 @@ private fun OfflineJournalEntryCard(
                     )
                 } else {
                     Icon(
-                        imageVector = Icons.Filled.PhotoCamera,
+                        imageVector = LinkpointIcons.Media.Camera,
                         contentDescription = null,
                         tint = cs.onSurfaceVariant,
                         modifier = Modifier
@@ -418,7 +423,7 @@ private fun OfflineJournalEntryCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             ) {
                 Text(
                     text = landmarkItem?.title ?: entry.fileName,
@@ -453,7 +458,7 @@ private fun OfflineJournalEntryCard(
                 if (landmarkItem != null) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         ThemedButton(
                             onClick = { onCopySlurl(landmarkItem.slurl) },
@@ -465,7 +470,7 @@ private fun OfflineJournalEntryCard(
                                 .testTag("offline_hub_journal_copy_slurl_${entry.id}"),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.ContentCopy,
+                                imageVector = LinkpointIcons.Action.Copy,
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp),
                             )
@@ -486,7 +491,7 @@ private fun OfflineJournalEntryCard(
                                 .testTag("offline_hub_journal_share_slurl_${entry.id}"),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Share,
+                                imageVector = LinkpointIcons.Action.Share,
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp),
                             )

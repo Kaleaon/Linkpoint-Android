@@ -1,20 +1,32 @@
 package app.linkpoint.viewer.ui
 
+import android.view.View
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.layout.LpLayoutModel
@@ -47,6 +59,28 @@ class FrutigerAeroShellGeometryRobolectricTest {
     }
 
     private fun testHost() = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+
+    private fun dispatchInsets(
+        view: View,
+        statusTop: Int = 0,
+        navBottom: Int = 0,
+        cutoutLeft: Int = 0,
+        cutoutTop: Int = 0,
+        cutoutRight: Int = 0,
+        cutoutBottom: Int = 0,
+        imeBottom: Int = 0,
+    ) {
+        val insets = WindowInsetsCompat.Builder()
+            .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, statusTop, 0, 0))
+            .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, navBottom))
+            .setInsets(
+                WindowInsetsCompat.Type.displayCutout(),
+                Insets.of(cutoutLeft, cutoutTop, cutoutRight, cutoutBottom),
+            )
+            .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, imeBottom))
+            .build()
+        val _ = ViewCompat.dispatchApplyWindowInsets(view, insets)
+    }
 
     @Composable
     private fun makeAeroState(
@@ -322,7 +356,7 @@ class FrutigerAeroShellGeometryRobolectricTest {
     }
 
     @Test
-    fun tablet1280x800WithSystemInsets_keepsVerticalIconOverLabelTabs() {
+    fun tablet1280x800WithSystemInsets_usesCompactHorizontalRowTabsInPass1() {
         val aeroPack = LayoutPacks.ALL.first { it.key == "frutiger_aero" }
         val host = testHost()
         runBlocking { host.errorRecoveryManager.setOnlineStatus(true) }
@@ -350,8 +384,8 @@ class FrutigerAeroShellGeometryRobolectricTest {
                 tabBounds.height >= 47.5.dp,
             )
             assertTrue(
-                "Pass 1 tablet rail tab ${dest.name} must keep vertical icon-over-label layout (iconBottom=${iconBounds.bottom}, labelTop=${labelBounds.top})",
-                iconBounds.bottom <= labelBounds.top + 1.dp,
+                "Pass 1 tablet rail tab ${dest.name} must use compact horizontal row layout (iconRight=${iconBounds.right}, labelLeft=${labelBounds.left})",
+                iconBounds.right <= labelBounds.left + 1.dp,
             )
             assertTrue(
                 "Pass 1 tablet rail tab ${dest.name} icon and label must fit inside tab bounds without clipping (tab=${tabBounds.top}..${tabBounds.bottom}, iconTop=${iconBounds.top}, labelBottom=${labelBounds.bottom})",
@@ -386,6 +420,197 @@ class FrutigerAeroShellGeometryRobolectricTest {
         assertTrue(
             "ShellHeaderRow height ${bounds.height} must stay at toolbarHeightDp (50.dp) without stacking vertical padding",
             bounds.height <= 50.5.dp,
+        )
+    }
+
+    @Test
+    fun startRailConsumesStartCutoutWhilePreservingEndCutoutNavBottomAndCompactPortraitStartInsets() {
+        val aeroPack = LayoutPacks.ALL.first { it.key == "frutiger_aero" }
+        val host = testHost()
+        runBlocking { host.errorRecoveryManager.setOnlineStatus(true) }
+
+        lateinit var hostView: View
+        var isWide by mutableStateOf(true)
+        var isCompactHeight by mutableStateOf(false)
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            val viewportWidth = when {
+                isWide && isCompactHeight -> 800.dp
+                isWide -> 1280.dp
+                else -> 360.dp
+            }
+            val viewportHeight = if (isCompactHeight) 360.dp else 800.dp
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = aeroPack) {
+                Box(
+                    Modifier
+                        .size(width = viewportWidth, height = viewportHeight)
+                        .testTag("aero_insets_viewport"),
+                ) {
+                    FrutigerAeroShell(
+                        state = makeAeroState(
+                            isWide = isWide,
+                            isCompactHeight = isCompactHeight,
+                        ),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag("aero_viewport_content"),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                                    .testTag("aero_safe_drawing_probe"),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val density = hostView.resources.displayMetrics.density
+        val statusTopDp = 24f
+        val navBottomDp = 48f
+        val cutoutLeftDp = 32f
+        val cutoutRightDp = 20f
+
+        // Measure baseline top-bar bounds and title offset from rail right edge without start cutout.
+        val baselineRailBounds = composeRule.onNodeWithTag("shell_frutiger_aero_rail").getUnclippedBoundsInRoot()
+        val baselineTopBarBounds = composeRule.onNodeWithTag("shell_frutiger_aero_topbar").getUnclippedBoundsInRoot()
+        val baselineTitleBounds = composeRule.onNodeWithText("Welcome Island").getUnclippedBoundsInRoot()
+        val baselineTopBarOffsetFromRail = baselineTopBarBounds.left.value - baselineRailBounds.right.value
+        val baselineTitleOffsetFromRail = baselineTitleBounds.left.value - baselineRailBounds.right.value
+
+        // Dispatch 32dp start cutout, 20dp end cutout, 24dp status bar, and 48dp navigation bar.
+        composeRule.runOnUiThread {
+            dispatchInsets(
+                view = hostView,
+                statusTop = (statusTopDp * density).toInt(),
+                navBottom = (navBottomDp * density).toInt(),
+                cutoutLeft = (cutoutLeftDp * density).toInt(),
+                cutoutRight = (cutoutRightDp * density).toInt(),
+            )
+        }
+        composeRule.waitForIdle()
+
+        // 1. Tablet wide mode (isWide = true, isCompactHeight = false, useStartRail = true).
+        val wideViewportBounds = composeRule.onNodeWithTag("aero_insets_viewport").getUnclippedBoundsInRoot()
+        val wideRailBounds = composeRule.onNodeWithTag("shell_frutiger_aero_rail").getUnclippedBoundsInRoot()
+        val wideTopBarBounds = composeRule.onNodeWithTag("shell_frutiger_aero_topbar").getUnclippedBoundsInRoot()
+        val wideTitleBounds = composeRule.onNodeWithText("Welcome Island").getUnclippedBoundsInRoot()
+        val wideContentBounds = composeRule.onNodeWithTag("aero_viewport_content").getUnclippedBoundsInRoot()
+        val wideSafeProbeBounds = composeRule.onNodeWithTag("aero_safe_drawing_probe").getUnclippedBoundsInRoot()
+
+        val wideTopBarOffsetFromRail = wideTopBarBounds.left.value - wideRailBounds.right.value
+        val wideTitleOffsetFromRail = wideTitleBounds.left.value - wideRailBounds.right.value
+        assertEquals(
+            "Tablet top bar must not shift right by an extra 32dp start cutout beside rail",
+            baselineTopBarOffsetFromRail,
+            wideTopBarOffsetFromRail,
+            1.5f,
+        )
+        assertEquals(
+            "Tablet top bar title must not receive a duplicate 32dp start cutout gutter beside rail",
+            baselineTitleOffsetFromRail,
+            wideTitleOffsetFromRail,
+            1.5f,
+        )
+        assertTrue(
+            "Tablet content (${wideContentBounds.left}) must start flush beside rail (${wideRailBounds.right}) without extra 32dp cutout",
+            wideContentBounds.left.value - wideRailBounds.right.value <= 4f,
+        )
+        assertEquals(
+            "Child applying WindowInsets.safeDrawing in tablet wide mode must not re-apply 32dp start cutout",
+            wideContentBounds.left.value,
+            wideSafeProbeBounds.left.value,
+            1.5f,
+        )
+        assertEquals(
+            "Tablet wide mode must still respect right-edge display cutout",
+            wideViewportBounds.right.value - cutoutRightDp,
+            wideSafeProbeBounds.right.value,
+            1.5f,
+        )
+        assertEquals(
+            "Tablet wide mode must still respect bottom navigation bar inset",
+            wideViewportBounds.bottom.value - navBottomDp,
+            wideSafeProbeBounds.bottom.value,
+            1.5f,
+        )
+
+        // 2. Compact-height landscape mode (isWide = true, isCompactHeight = true, useStartRail = true).
+        composeRule.runOnUiThread {
+            isWide = true
+            isCompactHeight = true
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("shell_frutiger_aero_topbar").assertDoesNotExist()
+        val landscapeViewportBounds = composeRule.onNodeWithTag("aero_insets_viewport").getUnclippedBoundsInRoot()
+        val landscapeRailBounds = composeRule.onNodeWithTag("shell_frutiger_aero_rail").getUnclippedBoundsInRoot()
+        val landscapeContentBounds = composeRule.onNodeWithTag("aero_viewport_content").getUnclippedBoundsInRoot()
+        val landscapeSafeProbeBounds = composeRule.onNodeWithTag("aero_safe_drawing_probe").getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Compact-height landscape content (${landscapeContentBounds.left}) must start flush beside rail (${landscapeRailBounds.right})",
+            landscapeContentBounds.left.value - landscapeRailBounds.right.value <= 4f,
+        )
+        assertEquals(
+            "Child applying WindowInsets.safeDrawing in compact-height landscape mode must not re-apply 32dp start cutout",
+            landscapeContentBounds.left.value,
+            landscapeSafeProbeBounds.left.value,
+            1.5f,
+        )
+        assertEquals(
+            "Compact-height landscape mode must still respect right-edge display cutout",
+            landscapeViewportBounds.right.value - cutoutRightDp,
+            landscapeSafeProbeBounds.right.value,
+            1.5f,
+        )
+        assertEquals(
+            "Compact-height landscape mode must still respect bottom navigation bar inset",
+            landscapeViewportBounds.bottom.value - navBottomDp,
+            landscapeSafeProbeBounds.bottom.value,
+            1.5f,
+        )
+
+        // 3. Compact portrait mode (isWide = false, isCompactHeight = false, useStartRail = false).
+        composeRule.runOnUiThread {
+            isWide = false
+            isCompactHeight = false
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("shell_frutiger_aero_rail").assertDoesNotExist()
+        val portraitViewportBounds = composeRule.onNodeWithTag("aero_insets_viewport").getUnclippedBoundsInRoot()
+        val portraitTitleBounds = composeRule.onNodeWithText("Welcome Island").getUnclippedBoundsInRoot()
+        val portraitContentBounds = composeRule.onNodeWithTag("aero_viewport_content").getUnclippedBoundsInRoot()
+        val portraitSafeProbeBounds = composeRule.onNodeWithTag("aero_safe_drawing_probe").getUnclippedBoundsInRoot()
+
+        assertEquals(
+            "Compact portrait scaffold content must honor 32dp start cutout when no start rail is shown",
+            portraitViewportBounds.left.value + cutoutLeftDp,
+            portraitContentBounds.left.value,
+            1.5f,
+        )
+        assertEquals(
+            "Compact portrait safeDrawing probe must honor 32dp start cutout when no start rail is shown",
+            portraitViewportBounds.left.value + cutoutLeftDp,
+            portraitSafeProbeBounds.left.value,
+            1.5f,
+        )
+        assertTrue(
+            "Compact portrait top bar title (${portraitTitleBounds.left}) must clear 32dp start cutout (${portraitViewportBounds.left.value + cutoutLeftDp})",
+            portraitTitleBounds.left.value >= portraitViewportBounds.left.value + cutoutLeftDp - 1.5f,
+        )
+        assertEquals(
+            "Compact portrait mode must still respect right-edge display cutout",
+            portraitViewportBounds.right.value - cutoutRightDp,
+            portraitSafeProbeBounds.right.value,
+            1.5f,
         )
     }
 }

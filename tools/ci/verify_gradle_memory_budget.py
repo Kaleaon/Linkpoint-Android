@@ -39,6 +39,7 @@ DEFAULT_GRADLE_PHASES: tuple[tuple[str, tuple[str, ...]], ...] = (
         "compileDebugKotlin",
         (
             "./gradlew",
+            ":viewer-contracts:compileDebugKotlin",
             ":world:compileDebugKotlin",
             ":viewer-data:compileDebugKotlin",
             ":media-audio:compileDebugKotlin",
@@ -52,6 +53,7 @@ DEFAULT_GRADLE_PHASES: tuple[tuple[str, tuple[str, ...]], ...] = (
         "testDebugUnitTest",
         (
             "./gradlew",
+            ":viewer-contracts:testDebugUnitTest",
             ":world:testDebugUnitTest",
             ":viewer-data:testDebugUnitTest",
             ":media-audio:testDebugUnitTest",
@@ -65,6 +67,7 @@ DEFAULT_GRADLE_PHASES: tuple[tuple[str, tuple[str, ...]], ...] = (
         "lintDebug",
         (
             "./gradlew",
+            ":viewer-contracts:lintDebug",
             ":world:lintDebug",
             ":viewer-data:lintDebug",
             ":media-audio:lintDebug",
@@ -80,16 +83,19 @@ DEFAULT_COMBINED_PHASE: tuple[str, tuple[str, ...]] = (
     "compile+test+lint",
     (
         "./gradlew",
+        ":viewer-contracts:compileDebugKotlin",
         ":world:compileDebugKotlin",
         ":viewer-data:compileDebugKotlin",
         ":media-audio:compileDebugKotlin",
         ":viewer-host:compileDebugKotlin",
         ":app:compileDebugKotlin",
+        ":viewer-contracts:testDebugUnitTest",
         ":world:testDebugUnitTest",
         ":viewer-data:testDebugUnitTest",
         ":media-audio:testDebugUnitTest",
         ":viewer-host:testDebugUnitTest",
         ":app:testDebugUnitTest",
+        ":viewer-contracts:lintDebug",
         ":world:lintDebug",
         ":viewer-data:lintDebug",
         ":media-audio:lintDebug",

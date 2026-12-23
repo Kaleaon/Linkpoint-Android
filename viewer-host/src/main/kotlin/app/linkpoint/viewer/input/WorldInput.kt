@@ -1439,7 +1439,7 @@ class WorldInputController(
     ): Boolean {
         val canCapture = captureListener != null
         val canPreview = visualMapperActive
-        val canControlWorld = _worldActive && !_textInputFocused && !_overlayOpen && _config.value.gamepadEnabled
+        val canControlWorld = _worldActive && !_textInputFocused && !_overlayOpen && _viewportFocused && _config.value.gamepadEnabled
         if (!canCapture && !canPreview && !canControlWorld) return false
 
         val dz = _config.value.stickDeadzone
@@ -1675,7 +1675,7 @@ class WorldInputController(
             // ownership on the matching hardware ACTION_DOWN without double-firing actions or capture.
             if (!fromVirtualHatOrTrigger && action == KeyEvent.ACTION_DOWN && virtualHeldPadButtons.remove(keyCode)) {
                 syncVirtualAxisReleased(keyCode)
-                val consumed = captureListener != null || (_worldActive && !_textInputFocused && !_overlayOpen && _config.value.gamepadEnabled)
+                val consumed = captureListener != null || (_worldActive && !_textInputFocused && !_overlayOpen && _viewportFocused && _config.value.gamepadEnabled)
                 if (consumed && captureListener == null) {
                     lastGamepadHardwareMs = clockMs()
                     _activeInputModality.value = InputModality.GAMEPAD
@@ -1733,8 +1733,7 @@ class WorldInputController(
         }
 
         // In the visual controller mapper (when not in 3D world), observe live highlights without eating Compose navigation.
-        if (!_worldActive || _textInputFocused || _overlayOpen) return false
-        if (!isGamepad && !_viewportFocused) return false
+        if (!_worldActive || _textInputFocused || _overlayOpen || !_viewportFocused) return false
 
         val cfg = _config.value
         if (isGamepad && !cfg.gamepadEnabled) return false

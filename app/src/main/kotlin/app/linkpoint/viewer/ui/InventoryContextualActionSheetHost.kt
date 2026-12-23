@@ -35,10 +35,14 @@ internal fun InventoryContextualActionSheetHost(
     crawlProgress: InventoryCrawlProgress,
     uiScope: CoroutineScope,
     filterState: InventoryFilterState,
+    hasPersistedLastLogoff: Boolean,
     clearActiveSelection: () -> Unit,
     clearSearchAndFilters: () -> Unit,
     applyFindOriginalResolution: (FindOriginalResolution) -> Unit,
     runMutation: (String, suspend () -> Unit) -> Unit,
+    runReversibleMutation: (String, InventoryUndoCommand, String, suspend () -> Unit) -> Unit = { label, _, _, block ->
+        runMutation(label, block)
+    },
     onPasteClipboard: (InventoryFolder) -> Unit,
     onPasteClipboardAsLink: (InventoryFolder) -> Unit,
     folders: List<InventoryFolder>,
@@ -50,6 +54,7 @@ internal fun InventoryContextualActionSheetHost(
                 filterState = filterState,
                 selectedAssetTypes = selectedAssetTypes,
                 enabled = !mutationBusy,
+                hasPersistedLastLogoff = hasPersistedLastLogoff,
                 onSelectAssetFilter = { assetFilter ->
                     clearActiveSelection()
                     val next = InventoryChipFilterSelection(baseFilterState, selectedAssetTypes)
@@ -80,6 +85,30 @@ internal fun InventoryContextualActionSheetHost(
                 onToggleDemosOnly = { checked ->
                     clearActiveSelection()
                     baseFilterState = baseFilterState.copy(demosOnly = checked)
+                },
+                onToggleSinceLogoff = { checked ->
+                    clearActiveSelection()
+                    baseFilterState = baseFilterState.copy(
+                        dateFilter = baseFilterState.dateFilter.copy(sinceLogoff = checked),
+                    )
+                },
+                onSelectDateDirection = { direction ->
+                    clearActiveSelection()
+                    baseFilterState = baseFilterState.copy(
+                        dateFilter = baseFilterState.dateFilter.copy(direction = direction),
+                    )
+                },
+                onHoursAgoChange = { hours ->
+                    clearActiveSelection()
+                    baseFilterState = baseFilterState.copy(
+                        dateFilter = baseFilterState.dateFilter.copy(hoursAgo = hours.coerceAtLeast(0)),
+                    )
+                },
+                onDaysAgoChange = { days ->
+                    clearActiveSelection()
+                    baseFilterState = baseFilterState.copy(
+                        dateFilter = baseFilterState.dateFilter.copy(daysAgo = days.coerceAtLeast(0)),
+                    )
                 },
                 onReset = { clearSearchAndFilters() },
                 onDismiss = { showFilterSheet = false },
@@ -488,7 +517,22 @@ internal fun InventoryContextualActionSheetHost(
                 onMoveToTrash = { t ->
                     activeSheetTarget = null
                     val preDeleteState = host.session.inventory.value
-                    runMutation("move to Trash") {
+                    val previousParentId = when (t) {
+                        is InventoryTarget.Folder -> t.folder.parentId
+                        is InventoryTarget.Item -> t.item.parentId
+                    }
+                    val trashEntry = previousParentId?.let { parentId ->
+                        InventoryUndoCommand.TrashedEntry(
+                            id = when (t) {
+                                is InventoryTarget.Folder -> t.folder.id
+                                is InventoryTarget.Item -> t.item.id
+                            },
+                            isFolder = t is InventoryTarget.Folder,
+                            name = t.name,
+                            previousParentId = parentId,
+                        )
+                    }
+                    val trashBlock: suspend () -> Unit = {
                         when (t) {
                             is InventoryTarget.Folder -> host.session.trashInventoryFolderAsync(t.folder.id)
                             is InventoryTarget.Item -> host.session.trashInventoryItemAsync(t.item.id)
@@ -507,6 +551,20 @@ internal fun InventoryContextualActionSheetHost(
                                     t.folder.id,
                                 )
                         }
+                    }
+                    if (trashEntry != null) {
+                        val snackMessage = ctx.getString(
+                            R.string.inventory_undo_trashed,
+                            LocaleFormatters.isolateBidi(t.name),
+                        )
+                        runReversibleMutation(
+                            "move to Trash",
+                            InventoryUndoCommand.Trash(listOf(trashEntry)),
+                            snackMessage,
+                            trashBlock,
+                        )
+                    } else {
+                        runMutation("move to Trash", trashBlock)
                     }
                 },
                 onDeletePermanentlyRequest = { t ->
