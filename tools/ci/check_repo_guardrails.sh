@@ -2551,6 +2551,65 @@ elsif cache_shas.keys.length > 1
   errors << "actions/cache: all actions/cache* references must pin one uniform commit SHA, found #{cache_shas.keys.length} distinct SHAs: #{details}"
 end
 
+# 8b. Reject unallowlisted duplicate static .gradle/configuration-cache save keys across distinct workflow jobs.
+allowed_shared_config_cache_job_groups = [
+  [
+    ".github/workflows/reusable-verify.yml:benchmarks",
+    ".github/workflows/benchmark-baseline-refresh.yml:refresh-baseline",
+  ],
+  [
+    ".github/workflows/reusable-verify.yml:app-instrumentation",
+    ".github/workflows/pss-soak-baseline-refresh.yml:refresh-pss-soak-baseline",
+    ".github/workflows/thermal-stability-baseline-refresh.yml:refresh-thermal-stability-baseline",
+  ],
+]
+config_cache_saves_by_key = Hash.new { |h, k| h[k] = [] }
+workflow_paths.each do |file_path|
+  rel_path = file_path.delete_prefix("#{repo_root}/")
+  doc = YAML.safe_load(File.read(file_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
+  next unless doc.is_a?(Hash) && doc["jobs"].is_a?(Hash)
+
+  doc["jobs"].each do |job_id, job|
+    next unless job.is_a?(Hash) && job["steps"].is_a?(Array)
+
+    job["steps"].each_with_index do |step, idx|
+      next unless step.is_a?(Hash)
+
+      uses = step["uses"].to_s.strip
+      next unless uses.start_with?("actions/cache/save@")
+
+      with_cfg = step["with"].is_a?(Hash) ? step["with"] : {}
+      cache_paths = with_cfg["path"].to_s.lines.map(&:strip).reject(&:empty?)
+      targets_config_cache = cache_paths.any? do |p|
+        p == ".gradle/configuration-cache" || p.end_with?("/.gradle/configuration-cache")
+      end
+      next unless targets_config_cache
+
+      cache_key = with_cfg["key"].to_s.strip
+      step_label = step["name"] || "step ##{idx + 1}"
+      loc = "#{rel_path} (job #{job_id}, #{step_label.inspect})"
+      if cache_key.empty?
+        errors << "#{loc}: actions/cache/save targeting .gradle/configuration-cache must define a non-empty key"
+      else
+        config_cache_saves_by_key[cache_key] << { job_ref: "#{rel_path}:#{job_id}", loc: loc }
+      end
+    end
+  end
+end
+
+config_cache_saves_by_key.each do |cache_key, entries|
+  distinct_jobs = entries.map { |entry| entry[:job_ref] }.uniq
+  next if distinct_jobs.length <= 1
+
+  allowlisted = allowed_shared_config_cache_job_groups.any? do |group|
+    (distinct_jobs - group).empty?
+  end
+  next if allowlisted
+
+  locs = entries.map { |entry| entry[:loc] }.join(", ")
+  errors << "gradle configuration-cache: duplicate static save key #{cache_key.inspect} shared across unallowlisted distinct jobs (#{locs})"
+end
+
 # 9. Validate checkReleaseBuilds parity in AGENTS.md, app-build task parity in docs/AUTO-PUBLISH.md,
 #    and omit dead lint-results uploads from non-lint build jobs when checkReleaseBuilds is false.
 app_gradle_path = File.join(repo_root, "app", "build.gradle.kts")

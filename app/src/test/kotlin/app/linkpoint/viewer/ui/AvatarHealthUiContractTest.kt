@@ -85,7 +85,7 @@ class AvatarHealthUiContractTest {
 
     @Test
     fun outfitsScreenExposesAvatarHealthEntryShortcutNextToBomCard() {
-        val outfits = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt")
+        val outfits = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt") + "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/AppearanceEditorTab.kt")
         assertTrue(
             "OutfitsAppearanceScreen must include Avatar Health shortcut button",
             outfits.contains("outfits_open_avatar_health_button") &&
