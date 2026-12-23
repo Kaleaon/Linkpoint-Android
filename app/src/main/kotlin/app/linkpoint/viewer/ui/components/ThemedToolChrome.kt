@@ -7,7 +7,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -32,7 +31,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandLess
@@ -2002,13 +2000,12 @@ internal fun PanelLeadingDecoration(
                     .clip(badgeShape)
                     .background(accentColor),
             )
-            Spacer(Modifier.width(10.dp))
         }
 
         PanelLeadingBadge.PSP_DOT -> Box(
             Modifier
                 .size(8.dp)
-                .clip(CircleShape)
+                .clip(LocalLinkpointLook.current.hudStatusIndicatorShape)
                 .background(accentColor)
                 .testTag("panel_leading_psp_dot")
                 .clearAndSetSemantics {},
@@ -3171,7 +3168,7 @@ fun ThemedHudIconButton(
         glassEnabled = glassEnabled,
     )
     val borderModifier = if (tokens.drawExplicitBorder) {
-        Modifier.border(tokens.borderWidth, tokens.borderColor, tokens.shape)
+        Modifier.themedBorder(color = tokens.borderColor, width = tokens.borderWidth, shape = tokens.shape)
     } else {
         Modifier
     }
@@ -3275,6 +3272,7 @@ fun ThemedHudChip(
     stateDescription: String? = null,
     accessibilityLabel: String? = null,
     playInteractionSound: Boolean = true,
+    shape: Shape? = null,
     trailingContent: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val pack = LocalLinkpointLayout.current
@@ -3285,7 +3283,7 @@ fun ThemedHudChip(
     val isStateful = selected != null || checked != null || role == Role.Tab || role == Role.RadioButton
     val isActive = checked ?: selected ?: active
     val showStatefulActiveCue = isStateful && isActive
-    val shape: Shape = resolvedLook.chipShape
+    val resolvedShape: Shape = shape ?: resolvedLook.chipShape
     val (fg, baseBg) = hudChipColors(
         active = isActive,
         accent = accent,
@@ -3445,7 +3443,7 @@ fun ThemedHudChip(
                     if (skeuomorphChipElevation > 0.dp) {
                         Modifier.shadow(
                             elevation = skeuomorphChipElevation,
-                            shape = shape,
+                            shape = resolvedShape,
                             clip = false,
                         )
                     } else {
@@ -3473,7 +3471,7 @@ fun ThemedHudChip(
         else -> Modifier
     }
 
-    CompositionLocalProvider(LocalFocusRingShape provides shape) {
+    CompositionLocalProvider(LocalFocusRingShape provides resolvedShape) {
         Row(
             modifier = modifier
                 .then(semanticsModifier)
@@ -3484,17 +3482,17 @@ fun ThemedHudChip(
                     minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
                 )
                 .then(skinSurfaceModifier)
-                .clip(shape)
+                .clip(resolvedShape)
                 .then(
                     if (effectiveBg != Color.Transparent) {
-                        Modifier.background(effectiveBg, shape)
+                        Modifier.background(effectiveBg, resolvedShape)
                     } else {
                         Modifier
                     },
                 )
                 .then(
                     if (chipBorderPolicy.modifierBorder != null) {
-                        Modifier.border(chipBorderPolicy.modifierBorder, shape)
+                        Modifier.themedBorder(border = chipBorderPolicy.modifierBorder, shape = resolvedShape)
                     } else {
                         Modifier
                     },
@@ -3514,7 +3512,7 @@ fun ThemedHudChip(
                 Box(
                     modifier = Modifier
                         .size(6.dp)
-                        .clip(CircleShape)
+                        .clip(resolvedLook.hudStatusIndicatorShape)
                         .background(
                             if (isActive) {
                                 effectiveFg
@@ -3641,7 +3639,7 @@ fun ThemedSectionTitle(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             when (sectionChrome.leadingIndicator) {
                 SectionTitleLeadingIndicator.LCARS_PILL_CAP -> {
@@ -3657,7 +3655,7 @@ fun ThemedSectionTitle(
                 SectionTitleLeadingIndicator.CIRCLE_DOT -> Box(
                     Modifier
                         .size(width = 8.dp, height = 8.dp)
-                        .clip(CircleShape)
+                        .clip(LocalLinkpointLook.current.hudStatusIndicatorShape)
                         .background(titleColor),
                 )
 
@@ -3687,7 +3685,7 @@ fun ThemedSectionTitle(
                 SectionTitleLeadingIndicator.WINAMP_LED_DOT -> Box(
                     Modifier
                         .size(6.dp)
-                        .clip(CircleShape)
+                        .clip(LocalLinkpointLook.current.hudStatusIndicatorShape)
                         .background(titleColor),
                 )
 
@@ -3773,7 +3771,7 @@ fun ThemedArtDecoRuleHeader(
                 stepInset = 2.5.dp,
             )
             .padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
     ) {
         ArtDecoRuleHeaderDivider(
             metallic = metallic,
@@ -3905,7 +3903,7 @@ fun ThemedLinearTrack(
                     Modifier
                 },
             )
-            .border(borderWidth, borderColor, resolvedShape),
+            .themedBorder(color = borderColor, width = borderWidth, shape = resolvedShape),
     ) {
         if (clamped > 0f) {
             Box(
@@ -3989,7 +3987,7 @@ fun ThemedStackedTrack(
                     Modifier
                 },
             )
-            .border(borderWidth, borderColor, resolvedShape),
+            .themedBorder(color = borderColor, width = borderWidth, shape = resolvedShape),
     ) {
         var cursorX = 0f
         val minNonZeroPx = minSegmentWidth.toPx()

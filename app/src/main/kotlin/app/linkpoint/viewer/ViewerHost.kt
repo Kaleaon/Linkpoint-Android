@@ -2285,6 +2285,14 @@ class ViewerHost(
      */
     internal val bulkUploadTrimEvent: StateFlow<MemoryTrimEvent> = _bulkUploadTrimEvent.asStateFlow()
 
+    private val _oxpBackupTrimEvent = MutableStateFlow(MemoryTrimEvent())
+
+    /**
+     * Monotonic memory trim signal emitted on [trimMemory] so idle [app.linkpoint.viewer.ui.OxpImportWizardDialog]
+     * instances can evict resident `.oxp` archives from Compose state under memory pressure.
+     */
+    internal val oxpBackupTrimEvent: StateFlow<MemoryTrimEvent> = _oxpBackupTrimEvent.asStateFlow()
+
     private val _poserCaptureTrimEvent = MutableStateFlow(MemoryTrimEvent())
 
     /**
@@ -3414,6 +3422,11 @@ class ViewerHost(
             override suspend fun revertToSnapshot(
                 snapshot: app.linkpoint.core.TryOnOutfitSnapshot,
             ): app.linkpoint.core.TryOnRevertResult = session.revertToTryOnSnapshotResult(snapshot)
+
+            override suspend fun restoreWearableSlotOrder(
+                snapshot: app.linkpoint.core.TryOnOutfitSnapshot,
+                slot: app.linkpoint.core.model.WearableType,
+            ): OutfitActionResult = session.restoreTryOnWearableSlotOrderResult(snapshot, slot)
 
             override fun detachAttachment(itemId: UUID, pointName: String): OutfitActionResult = session.detachInventoryItemResult(itemId, pointName)
 
@@ -15524,6 +15537,10 @@ class ViewerHost(
             sequence = _bulkUploadTrimEvent.value.sequence + 1L,
             tier = tier,
         )
+        _oxpBackupTrimEvent.value = MemoryTrimEvent(
+            sequence = _oxpBackupTrimEvent.value.sequence + 1L,
+            tier = tier,
+        )
         _poserCaptureTrimEvent.value = MemoryTrimEvent(
             sequence = _poserCaptureTrimEvent.value.sequence + 1L,
             tier = tier,
@@ -17896,7 +17913,7 @@ class ViewerHost(
         demoName: String,
         replace: Boolean = false,
     ): OutfitActionResult = tryOnSandboxController.tryOnFolder(folderId, demoName) {
-        session.wearOutfitFolderResult(folderId, replace = replace)
+        session.wearOutfitFolderResult(folderId, replace = replace, includeGestures = false)
     }
 
     /** Refresh the active try-on diff against the latest appearance and ARC state. */

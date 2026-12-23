@@ -1374,6 +1374,110 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         assertTrue(elevatedChrome.shadow.blurRadius > 0.dp)
     }
 
+    @Test
+    fun skeuomorphFloaterUsesRoundedBevelChromeAndInteractiveCaptionButtons() {
+        assertEquals(
+            SurfaceTreatment.BEVEL,
+            LookResolver.surfaceTreatmentFor(LayoutPacks.SKEUOMORPH),
+        )
+        assertFalse(
+            "SKEUOMORPH must not resolve as a sharp retro bevel pack",
+            LookResolver.isSharpBevel(LayoutPacks.SKEUOMORPH),
+        )
+        assertTrue(
+            "WIN95 must remain a sharp retro bevel pack",
+            LookResolver.isSharpBevel(LayoutPacks.WIN95),
+        )
+        assertTrue(
+            "WINAMP must remain a sharp retro bevel pack",
+            LookResolver.isSharpBevel(LayoutPacks.WINAMP),
+        )
+
+        var isFocused by mutableStateOf(true)
+        var isShaded by mutableStateOf(false)
+        var capturedChrome: ResolvedFloaterChrome? = null
+        var capturedWindowChromePanelRadius = 0.dp
+        var capturedWindowChromeControlRadius = 0.dp
+        var shadeClicks = 0
+        var minimiseClicks = 0
+        var closeClicks = 0
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("midcentury"),
+                layout = LayoutPacks.SKEUOMORPH,
+            ) {
+                val look = LocalLinkpointLook.current
+                capturedWindowChromePanelRadius = look.desktopAdaptation.windowChrome.panelRadius
+                capturedWindowChromeControlRadius = look.desktopAdaptation.windowChrome.controlRadius
+                capturedChrome = look.resolveFloaterChrome(
+                    isActive = isFocused,
+                    isShaded = isShaded,
+                )
+                Box(modifier = Modifier.fillMaxSize()) {
+                    FloaterWindowFrame(
+                        panelId = "skeuo_chat",
+                        title = "Chat",
+                        rect = LpRect(40, 40, 380, 300),
+                        viewport = LpViewport(1280, 800),
+                        stackIndex = 1,
+                        isFocused = isFocused,
+                        shaded = isShaded,
+                        canMinimise = true,
+                        canClose = true,
+                        onFocus = {},
+                        onRectChange = {},
+                        onToggleShade = { shadeClicks++ },
+                        onMinimise = { minimiseClicks++ },
+                        onClose = { closeClicks++ },
+                    ) {
+                        Text(text = "Skeuomorph Body", modifier = Modifier.testTag("skeuo_body_text"))
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val activeExpanded = requireNotNull(capturedChrome)
+        assertFalse("SKEUOMORPH floater must not use a 0dp Win95 bevel frame", activeExpanded.isBevelFrame)
+        assertFalse("SKEUOMORPH caption buttons must not use sharp 0dp bevels", activeExpanded.actionButtonUseBevel)
+        assertEquals(RoundedCornerShape(capturedWindowChromePanelRadius), activeExpanded.shape)
+        assertEquals(RoundedCornerShape(capturedWindowChromeControlRadius), activeExpanded.actionButtonShape)
+        assertEquals(24.dp, activeExpanded.actionButtonSize)
+        assertEquals(FloaterActionButtonStyle.OUTLINED, activeExpanded.actionButtonStyle)
+        assertNotNull(activeExpanded.border)
+        assertFalse(activeExpanded.elbowBadge.visible)
+
+        val _ = composeRule.onNodeWithTag("desktop_floater_skeuo_chat").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("floater_titlebar_skeuo_chat").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("floater_body_skeuo_chat").assertIsDisplayed()
+        for (tag in listOf("floater_shade_skeuo_chat", "floater_minimise_skeuo_chat", "floater_close_skeuo_chat")) {
+            val _ = composeRule.onNodeWithTag(tag)
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(48.dp)
+        }
+
+        // Shade + unfocus keeps rounded corners and interactive caption controls
+        composeRule.runOnIdle {
+            isFocused = false
+            isShaded = true
+        }
+        composeRule.waitForIdle()
+        val inactiveShaded = requireNotNull(capturedChrome)
+        assertFalse(inactiveShaded.isBevelFrame)
+        assertFalse(inactiveShaded.actionButtonUseBevel)
+        assertEquals(RoundedCornerShape(capturedWindowChromePanelRadius * 0.8f), inactiveShaded.shape)
+        composeRule.onNodeWithTag("floater_body_skeuo_chat").assertDoesNotExist()
+
+        val _ = composeRule.onNodeWithTag("floater_shade_skeuo_chat").performClick()
+        val _ = composeRule.onNodeWithTag("floater_minimise_skeuo_chat").performClick()
+        val _ = composeRule.onNodeWithTag("floater_close_skeuo_chat").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, shadeClicks)
+        assertEquals(1, minimiseClicks)
+        assertEquals(1, closeClicks)
+    }
+
     private fun captureNodeBitmap(rootView: View, tag: String): Bitmap {
         composeRule.waitForIdle()
         val bounds = composeRule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
