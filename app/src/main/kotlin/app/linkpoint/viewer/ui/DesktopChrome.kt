@@ -13,9 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -48,6 +45,7 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.CornerProfile
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointShapes
@@ -62,6 +60,7 @@ import app.linkpoint.viewer.ui.components.DesktopTaskbarToggleButton
 import app.linkpoint.viewer.ui.components.DesktopTaskbarWindowPill
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 
 internal fun formatDesktopClockTime(timestampMs: Long = System.currentTimeMillis()): String = LocaleFormatters.formatLocalizedShortTime(timestampMs)
@@ -288,6 +287,27 @@ internal fun DesktopMenuButtonsRow(
                             )
                         } else {
                             val isActive = navState.activeItemIndex == itemIdx
+                            val itemSound = when (item.action) {
+                                DesktopMenuAction.OpenOutfits,
+                                DesktopMenuAction.ToggleWorldMap,
+                                DesktopMenuAction.OpenParcel,
+                                -> null
+
+                                else -> UiInteractionSound.BUTTON_TAP
+                            }
+                            val itemToggleSound: ((Boolean) -> UiInteractionSound?)? =
+                                when (val action = item.action) {
+                                    is DesktopMenuAction.ToggleFloater ->
+                                        if (isDestinationBackedDesktopFloater(action.floaterId)) {
+                                            { nextValue ->
+                                                if (nextValue) null else UiInteractionSound.TOGGLE_OFF
+                                            }
+                                        } else {
+                                            null
+                                        }
+
+                                    else -> null
+                                }
                             DesktopDropdownMenuItemRow(
                                 id = item.id,
                                 label = if (item.labelRes != 0) stringResource(item.labelRes) else item.label,
@@ -309,6 +329,8 @@ internal fun DesktopMenuButtonsRow(
                                     )
                                     item.action?.let(dispatchAction)
                                 },
+                                sound = itemSound,
+                                toggleSound = itemToggleSound,
                                 modifier = Modifier.testTag("desktop_menu_item_${item.id}"),
                             )
                         }
@@ -391,7 +413,7 @@ internal fun DesktopMenuTelemetryStrip(
             modifier = Modifier.testTag("desktop_status_theme_trigger"),
         ) {
             Icon(
-                imageVector = Icons.Filled.Palette,
+                imageVector = LinkpointIcons.System.ThemeStudio,
                 contentDescription = stringResource(R.string.shell_desktop_theme_studio),
                 tint = cs.onSurfaceVariant,
                 modifier = Modifier.size(16.dp),
@@ -514,6 +536,11 @@ internal fun DesktopTaskbar(
                         floater.isMinimized -> "minimized"
                         else -> "unfocused"
                     }
+                    val pillSound = if (!floater.isFocused && isDestinationBackedDesktopFloater(floater.id)) {
+                        null
+                    } else {
+                        UiInteractionSound.BUTTON_TAP
+                    }
                     DesktopTaskbarWindowPill(
                         title = if (floater.titleRes != 0) stringResource(floater.titleRes) else floater.title,
                         isFocused = floater.isFocused,
@@ -529,6 +556,7 @@ internal fun DesktopTaskbar(
                         } else {
                             null
                         },
+                        sound = pillSound,
                         modifier = Modifier.testTag("desktop_floater_pill_${floater.id}_$stateKey"),
                     )
                 }
@@ -555,7 +583,7 @@ internal fun DesktopTaskbar(
                 modifier = Modifier.testTag("desktop_taskbar_cam_hud_toggle"),
             ) { contentColor ->
                 Icon(
-                    imageVector = Icons.Filled.Videocam,
+                    imageVector = LinkpointIcons.Media.Video,
                     contentDescription = null,
                     tint = if (desktop.camHudActive) contentColor else cs.onSurfaceVariant,
                     modifier = Modifier.size(14.dp),
@@ -580,6 +608,17 @@ internal fun DesktopTaskbar(
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 desktop.dockButtons.forEach { btn ->
+                    val dockSound: ((Boolean) -> UiInteractionSound?)? = when (btn.id) {
+                        DesktopDockButtonId.INV,
+                        DesktopDockButtonId.RADAR,
+                        -> { nextValue ->
+                            if (nextValue) null else UiInteractionSound.TOGGLE_OFF
+                        }
+
+                        DesktopDockButtonId.MAP -> { _ -> null }
+
+                        else -> null
+                    }
                     DesktopTaskbarToggleButton(
                         accessibleLabel = stringResource(btn.id.contentDescriptionRes),
                         active = btn.active,
@@ -596,6 +635,7 @@ internal fun DesktopTaskbar(
                         } else {
                             null
                         },
+                        sound = dockSound,
                         modifier = Modifier.testTag("desktop_dock_btn_${btn.id.id}"),
                     ) { contentColor ->
                         Text(
@@ -616,6 +656,22 @@ internal fun DesktopTaskbar(
             }
         }
     }
+}
+
+private fun isDestinationBackedDesktopFloater(floaterId: String): Boolean = when (floaterId) {
+    "chat",
+    "radar",
+    "map",
+    "parcel",
+    "objects",
+    "friends",
+    "inventory",
+    "outfits",
+    "transactions",
+    "mute_list",
+    -> true
+
+    else -> false
 }
 
 internal fun navigateForDesktopFloater(
