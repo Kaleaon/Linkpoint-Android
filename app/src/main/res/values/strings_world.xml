@@ -392,6 +392,8 @@
     <string name="land_watchdog_field_box_name">Rent Box Name</string>
     <string name="land_watchdog_field_cycle_days">Cycle (d)</string>
     <string name="land_watchdog_field_expiry">Expiry (YYYY-MM-DD HH:MM)</string>
+    <string name="land_watchdog_field_expiry_date">Expiry Date</string>
+    <string name="land_watchdog_field_expiry_time">Expiry Time</string>
     <string name="land_watchdog_field_parcel_name">Parcel Name</string>
     <string name="land_watchdog_field_slurl">Rent Box SLURL</string>
     <string name="land_watchdog_group_fallback">Group Land</string>

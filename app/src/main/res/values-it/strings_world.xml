@@ -388,6 +388,8 @@
     <string name="land_watchdog_field_box_name">Nome cassa d\'affitto</string>
     <string name="land_watchdog_field_cycle_days">Ciclo (g)</string>
     <string name="land_watchdog_field_expiry">Scadenza (YYYY-MM-DD HH:MM)</string>
+    <string name="land_watchdog_field_expiry_date">Data di scadenza</string>
+    <string name="land_watchdog_field_expiry_time">Ora di scadenza</string>
     <string name="land_watchdog_field_parcel_name">Nome parcella</string>
     <string name="land_watchdog_field_slurl">SLURL cassa d\'affitto</string>
     <string name="land_watchdog_group_fallback">Terreno del gruppo</string>

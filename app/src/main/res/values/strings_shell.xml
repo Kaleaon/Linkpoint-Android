@@ -21,6 +21,16 @@
         <item quantity="other">%1$d temporary</item>
     </plurals>
     <string name="blacklist_type_all">All types</string>
+    <string name="calendar_duration_custom_label">Custom (min)</string>
+    <string name="calendar_duration_label">Duration</string>
+    <string name="calendar_duration_minutes_chip">%1$d min</string>
+    <string name="calendar_picker_confirm">OK</string>
+    <string name="calendar_share_ics_short">Share .ics</string>
+    <string name="calendar_start_date_label">Start Date</string>
+    <string name="calendar_start_time_label">Start Time</string>
+    <string name="calendar_tab_events">Events</string>
+    <string name="calendar_tab_land_watchdog">Land Watchdog</string>
+    <string name="calendar_tab_land_watchdog_short">Watchdog</string>
     <string name="custom_grid_nearby_heading">Nearby Grids</string>
     <string name="custom_grid_nearby_item_cd">Select nearby grid %1$s at %2$s</string>
     <string name="custom_grid_nearby_scanning">Searching your Wi-Fi network…</string>
@@ -138,7 +148,8 @@
     <string name="event_action_reminder_set">Reminder Set</string>
     <string name="event_action_save_to_calendar">Save to Calendar</string>
     <string name="event_error_share_failed">Unable to share calendar event on this device.</string>
-    <string name="event_planner_manual_form_title">Create Manual Event</string>
+    <string name="event_planner_new_event_action">New Event</string>
+    <string name="event_planner_new_event_title">New Event</string>
     <string name="event_planner_reminder_meta">%1$s · Alert %2$d min before</string>
     <string name="event_planner_upcoming_empty">No scheduled event reminders yet. Save a reminder from Grid Search or a group notice to see it here.</string>
     <string name="event_planner_upcoming_title">Upcoming Events</string>
@@ -1366,11 +1377,9 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_more_contact_deleted_undo">Deleted contact \"%1$s\"</string>
     <string name="shell_more_controller_l_stick_move_r">Controller: L-Stick Move · R-Stick Camera · Jump %1$s · Fly %2$s</string>
     <string name="shell_more_copy">Copy</string>
-    <string name="shell_more_create_and_share_ics">Create and share .ics</string>
     <string name="shell_more_developer_settings_3d_hud_log">Developer Settings (3D HUD: %1$s · Log Export: %2$s · Perf: %3$s)</string>
     <string name="shell_more_filter_blocked_residents_objects">Filter blocked residents, objects &amp; sounds</string>
     <string name="shell_more_invite_code">Invite code: %1$s</string>
-    <string name="shell_more_length_in_minutes">Length in minutes</string>
     <string name="shell_more_links">Links</string>
     <string name="shell_more_mute_all_channels_off">All muted channels are off. This entry is effectively unmuted until you re-enable a channel or unblock it.</string>
     <string name="shell_more_mute_flag_particles">Particles</string>
@@ -1381,10 +1390,8 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_more_note">Note</string>
     <string name="shell_more_remove">Remove</string>
     <string name="shell_more_return_to_tab">Return to %1$s</string>
-    <string name="shell_more_start_local_e_g_2026" tools:ignore="TypographyDashes">Start (local, e.g. 2026-11-05 19:30)</string>
     <string name="shell_more_the_share_address_appears_after">The share address appears after the server starts. Visitors enter it as a custom grid login URL.</string>
     <string name="shell_more_title">Title</string>
-    <string name="shell_more_turn_an_event_you_read">Turn an event you read in a group notice into a calendar file for any calendar app.</string>
     <string name="shell_more_unblock">Unblock</string>
     <string name="shell_more_username_id_or_address">Username, id or address</string>
     <string name="shell_more_visual_game_controller_key_mapping">Visual Game Controller &amp; Key Mapping (SL Defaults)</string>

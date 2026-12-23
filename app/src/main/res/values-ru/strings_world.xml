@@ -388,6 +388,8 @@
     <string name="land_watchdog_field_box_name">Название терминала аренды</string>
     <string name="land_watchdog_field_cycle_days">Цикл (дн.)</string>
     <string name="land_watchdog_field_expiry">Истекает (YYYY-MM-DD HH:MM)</string>
+    <string name="land_watchdog_field_expiry_date">Дата истечения</string>
+    <string name="land_watchdog_field_expiry_time">Время истечения</string>
     <string name="land_watchdog_field_parcel_name">Название участка</string>
     <string name="land_watchdog_field_slurl">SLURL терминала аренды</string>
     <string name="land_watchdog_group_fallback">Земля группы</string>

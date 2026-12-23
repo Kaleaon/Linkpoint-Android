@@ -388,6 +388,8 @@
     <string name="land_watchdog_field_box_name">Nombre de caja de alquiler</string>
     <string name="land_watchdog_field_cycle_days">Ciclo (d)</string>
     <string name="land_watchdog_field_expiry">Vencimiento (YYYY-MM-DD HH:MM)</string>
+    <string name="land_watchdog_field_expiry_date">Fecha de vencimiento</string>
+    <string name="land_watchdog_field_expiry_time">Hora de vencimiento</string>
     <string name="land_watchdog_field_parcel_name">Nombre de parcela</string>
     <string name="land_watchdog_field_slurl">SLURL de la caja de alquiler</string>
     <string name="land_watchdog_group_fallback">Terreno del grupo</string>

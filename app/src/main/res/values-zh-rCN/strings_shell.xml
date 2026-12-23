@@ -20,6 +20,16 @@
         <item quantity="other">%1$d临时</item>
     </plurals>
     <string name="blacklist_type_all">各类</string>
+    <string name="calendar_duration_custom_label">自定义（分钟）</string>
+    <string name="calendar_duration_label">时长</string>
+    <string name="calendar_duration_minutes_chip">%1$d 分钟</string>
+    <string name="calendar_picker_confirm">确定</string>
+    <string name="calendar_share_ics_short">分享 .ics</string>
+    <string name="calendar_start_date_label">开始日期</string>
+    <string name="calendar_start_time_label">开始时间</string>
+    <string name="calendar_tab_events">活动</string>
+    <string name="calendar_tab_land_watchdog">土地监控</string>
+    <string name="calendar_tab_land_watchdog_short">监控</string>
     <string name="custom_grid_nearby_heading">附近的网格</string>
     <string name="custom_grid_nearby_item_cd">选择位于 %2$s 的附近网格 %1$s</string>
     <string name="custom_grid_nearby_scanning">正在搜索 Wi-Fi 网络…</string>
@@ -134,7 +144,8 @@
     <string name="event_action_reminder_set">已设提醒</string>
     <string name="event_action_save_to_calendar">保存到日历</string>
     <string name="event_error_share_failed">无法在此设备上分享日历事件。</string>
-    <string name="event_planner_manual_form_title">手动创建活动</string>
+    <string name="event_planner_new_event_action">新建活动</string>
+    <string name="event_planner_new_event_title">新建活动</string>
     <string name="event_planner_reminder_meta">%1$s · 提前 %2$d 分钟提醒</string>
     <string name="event_planner_upcoming_empty">暂无已安排的活动提醒。可从网格搜索或群组公告中保存提醒。</string>
     <string name="event_planner_upcoming_title">即将举行的活动</string>
@@ -1315,11 +1326,9 @@
     <string name="shell_more_contact_deleted_undo">删除联系人“ %1$s ”</string>
     <string name="shell_more_controller_l_stick_move_r">控制器: L- Stick 移动 - R- Stick相机 - 跳 %1$s - Fly %2$s</string>
     <string name="shell_more_copy">复制</string>
-    <string name="shell_more_create_and_share_ics">创建和共享.ics</string>
     <string name="shell_more_developer_settings_3d_hud_log">开发者设置( 3D HUD: %1$s → 日志导出 : %2$s → perf: %3$s)</string>
     <string name="shell_more_filter_blocked_residents_objects">筛选已屏蔽的居民、物体和声音</string>
     <string name="shell_more_invite_code">邀请码: %1$s</string>
-    <string name="shell_more_length_in_minutes">长度( 分钟)</string>
     <string name="shell_more_links">链接</string>
     <string name="shell_more_mute_all_channels_off">所有静音通道均已关闭。在重新启用任意通道或解除屏蔽之前，此条目实际上处于未静音状态。</string>
     <string name="shell_more_mute_flag_particles">粒子</string>
@@ -1330,10 +1339,8 @@
     <string name="shell_more_note">说明</string>
     <string name="shell_more_remove">删除</string>
     <string name="shell_more_return_to_tab">返回 %1$s 系统</string>
-    <string name="shell_more_start_local_e_g_2026" tools:ignore="TypographyDashes">起步(当地,如2026-11-05 19:30)</string>
     <string name="shell_more_the_share_address_appears_after">共享地址出现在服务器启动后。 访问者以自定义网格登录 URL 的形式输入 。</string>
     <string name="shell_more_title">标题</string>
-    <string name="shell_more_turn_an_event_you_read">将您在分组通知中读取的事件转换为日历文件, 用于任何日历应用 。</string>
     <string name="shell_more_unblock">解锁</string>
     <string name="shell_more_username_id_or_address">用户名、 代号或地址</string>
     <string name="shell_more_visual_game_controller_key_mapping">视觉游戏控制器和密钥映射( SL 默认)</string>

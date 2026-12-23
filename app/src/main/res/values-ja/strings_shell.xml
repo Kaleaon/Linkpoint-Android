@@ -20,6 +20,16 @@
         <item quantity="other">%1$d一時的</item>
     </plurals>
     <string name="blacklist_type_all">すべての種類</string>
+    <string name="calendar_duration_custom_label">カスタム（分）</string>
+    <string name="calendar_duration_label">時間</string>
+    <string name="calendar_duration_minutes_chip">%1$d分</string>
+    <string name="calendar_picker_confirm">決定</string>
+    <string name="calendar_share_ics_short">.icsを共有</string>
+    <string name="calendar_start_date_label">開始日</string>
+    <string name="calendar_start_time_label">開始時刻</string>
+    <string name="calendar_tab_events">イベント</string>
+    <string name="calendar_tab_land_watchdog">土地監視</string>
+    <string name="calendar_tab_land_watchdog_short">監視</string>
     <string name="custom_grid_nearby_heading">近くのグリッド</string>
     <string name="custom_grid_nearby_item_cd">近くのグリッド %1$s（%2$s）を選択</string>
     <string name="custom_grid_nearby_scanning">Wi-Fi ネットワークを検索中…</string>
@@ -134,7 +144,8 @@
     <string name="event_action_reminder_set">リマインド設定済み</string>
     <string name="event_action_save_to_calendar">カレンダーに保存</string>
     <string name="event_error_share_failed">このデバイスではカレンダーイベントを共有できません。</string>
-    <string name="event_planner_manual_form_title">手動イベントを作成</string>
+    <string name="event_planner_new_event_action">新しいイベント</string>
+    <string name="event_planner_new_event_title">新しいイベント</string>
     <string name="event_planner_reminder_meta">%1$s · %2$d分前に通知</string>
     <string name="event_planner_upcoming_empty">設定済みのリマインダーはまだありません。グリッド検索やグループ通知から追加できます。</string>
     <string name="event_planner_upcoming_title">予定のイベント</string>
@@ -1315,11 +1326,9 @@
     <string name="shell_more_contact_deleted_undo">削除された連絡先 \"%1$s\"</string>
     <string name="shell_more_controller_l_stick_move_r">コントローラー:L-Stickの移動・R-Stickのカメラ・ジャンプ%1$s・Fly %2$s</string>
     <string name="shell_more_copy">コピー</string>
-    <string name="shell_more_create_and_share_ics">.icsの作成と共有</string>
     <string name="shell_more_developer_settings_3d_hud_log">開発者設定 (3D HUD: %1$s・ログエクスポート: %2$s・Perf: %3$s)</string>
     <string name="shell_more_filter_blocked_residents_objects">ブロック済みの住人・オブジェクト・サウンドを絞り込み</string>
     <string name="shell_more_invite_code">招待コード: %1$s</string>
-    <string name="shell_more_length_in_minutes">長さ 分</string>
     <string name="shell_more_links">リンク集</string>
     <string name="shell_more_mute_all_channels_off">すべてのミュートチャンネルがオフです。チャンネルを再度有効にするかブロック解除するまで、実質的にミュート解除状態です。</string>
     <string name="shell_more_mute_flag_particles">パーティクル</string>
@@ -1330,10 +1339,8 @@
     <string name="shell_more_note">注意:</string>
     <string name="shell_more_remove">削除する</string>
     <string name="shell_more_return_to_tab">%1$sに戻る</string>
-    <string name="shell_more_start_local_e_g_2026" tools:ignore="TypographyDashes">開始(現地時間、例:2026-11-05 19:30)</string>
     <string name="shell_more_the_share_address_appears_after">サーバが起動した後に共有アドレスが表示されます。 訪問者はカスタムグリッドログインURLとして入力します。</string>
     <string name="shell_more_title">タイトル</string>
-    <string name="shell_more_turn_an_event_you_read">カレンダーアプリのカレンダーファイルにグループ通知で読み込まれるイベントをオンにします。</string>
     <string name="shell_more_unblock">ブロック解除</string>
     <string name="shell_more_username_id_or_address">ユーザー名、ID、アドレス</string>
     <string name="shell_more_visual_game_controller_key_mapping">ビジュアルゲームコントローラー&amp;キーマッピング(SLデフォルト)</string>
