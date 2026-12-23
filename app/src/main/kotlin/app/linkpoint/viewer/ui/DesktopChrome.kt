@@ -581,7 +581,7 @@ internal fun DesktopTaskbar(
             ) {
                 desktop.dockButtons.forEach { btn ->
                     DesktopTaskbarToggleButton(
-                        accessibleLabel = btn.id.contentDescription,
+                        accessibleLabel = stringResource(btn.id.contentDescriptionRes),
                         active = btn.active,
                         enabled = btn.enabled,
                         onClick = { desktop.onDockButtonClick(btn.id) },
@@ -599,7 +599,7 @@ internal fun DesktopTaskbar(
                         modifier = Modifier.testTag("desktop_dock_btn_${btn.id.id}"),
                     ) { contentColor ->
                         Text(
-                            text = btn.id.label,
+                            text = stringResource(btn.id.labelRes),
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontFamily = monoFont,
                                 fontSize = metadataFontSize(10.sp),
