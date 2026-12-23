@@ -367,7 +367,7 @@ internal class CapabilityAssetCache<T>(
         // DiskByteCache.removeKeys is a bounded file delete; run it off the
         // caller's thread via the cache scope so render/decode paths never stall.
         scope.launch(ioDispatcher) {
-            runCatching { dc.removeKeys(listOf("${cacheKeyPrefix}_$id")) }
+            val _ = runCatching { dc.removeKeys(listOf("${cacheKeyPrefix}_$id")) }
         }
     }
 
@@ -616,13 +616,13 @@ internal class CapabilityAssetCache<T>(
                         // Poisoned disk entry: evict it and retry the network
                         // once (official viewer deletes the cache entry on
                         // decode failure instead of serving it forever).
-                        diskCache?.takeIf { it.enabled }?.let { dc ->
+                        diskCache.takeIf { it.enabled }?.let { dc ->
                             withContext(ioDispatcher) { dc.removeKeys(listOf(cacheKey)) }
                         }
                         if (cap == null && capability() == null) throw decodeError
                         val (downloaded, expectedDirGen) = downloadBody()
                         val fresh = decodeBody(downloaded)
-                        diskCache?.takeIf { it.enabled }?.let { dc ->
+                        diskCache.takeIf { it.enabled }?.let { dc ->
                             withContext(ioDispatcher) {
                                 dc.put(cacheKey, downloaded, expectedDirGeneration = expectedDirGen)
                             }

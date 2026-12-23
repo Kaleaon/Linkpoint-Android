@@ -8,13 +8,18 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -27,15 +32,23 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.RegionInfo
+import app.linkpoint.core.model.TrackedFriendLocation
 import app.linkpoint.core.net.MapBlockInfo
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.SlurlParser
+import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -45,6 +58,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import java.util.UUID
 
 /**
  * Behavioral Robolectric Compose UI tests verifying the full-bleed portrait map HUD overlays,
@@ -353,5 +367,88 @@ class MapPortraitFullBleedComposeRobolectricTest {
         assertEquals(true, expanded)
         val _ = composeRule.onNodeWithTag("map_inspector_handle").performClick()
         assertEquals(false, expanded)
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun <T> setSessionFlow(session: ViewerSession, fieldName: String, value: T) {
+        val field = ViewerSession::class.java.getDeclaredField(fieldName)
+        field.isAccessible = true
+        val flow = field.get(session) as MutableStateFlow<T>
+        flow.value = value
+    }
+
+    @Test
+    fun mapPinsAdaptAcrossCyberpunkMetroAndPolishedPacks() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val prevState = app.host.session.state.value
+        val prevRegion = app.host.session.region.value
+        val prevPos = app.host.session.agentPosition.value
+        val prevTracked = app.host.session.trackedFriendLocation.value
+        try {
+            val handle = MapScreenAccessibility.regionHandleForGrid(1000, 1000)
+            setSessionFlow(app.host.session, "_state", ConnectionState.CONNECTED)
+            setSessionFlow(
+                app.host.session,
+                "_region",
+                RegionInfo(name = "Ahern", access = 13, handle = handle),
+            )
+            setSessionFlow(app.host.session, "_agentPosition", Vec3(128f, 128f, 30f))
+            setSessionFlow(
+                app.host.session,
+                "_trackedFriendLocation",
+                TrackedFriendLocation(
+                    friendId = UUID(0L, 4242L),
+                    friendName = "Zero Cool",
+                    status = TrackedFriendLocation.Status.LOCATED,
+                    globalX = 1000.0 * 256.0 + 128.0,
+                    globalY = 1000.0 * 256.0 + 128.0,
+                    gridX = 1000,
+                    gridY = 1000,
+                    localX = 128f,
+                    localY = 128f,
+                    regionHandle = handle,
+                ),
+            )
+
+            var layoutPack by mutableStateOf(LayoutPacks.CYBERPUNK)
+            var observedLook: ResolvedLook? = null
+            composeRule.mainClock.autoAdvance = false
+
+            composeRule.setContent {
+                CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                    LinkpointTheme(palette = Palettes.byKey("vaporwave"), layout = layoutPack) {
+                        observedLook = LocalLinkpointLook.current
+                        Box(modifier = Modifier.size(width = 411.dp, height = 720.dp)) {
+                            MapScreen(host = app.host)
+                        }
+                    }
+                }
+            }
+            repeat(3) { composeRule.mainClock.advanceTimeByFrame() }
+
+            val _ = composeRule.onNodeWithTag("map_friend_beacon").assertExists()
+            assertTrue(observedLook?.badgeShape is CutCornerShape)
+
+            composeRule.runOnUiThread { layoutPack = LayoutPacks.METRO }
+            repeat(3) {
+                Snapshot.sendApplyNotifications()
+                composeRule.mainClock.advanceTimeByFrame()
+            }
+            val _ = composeRule.onNodeWithTag("map_friend_beacon").assertExists()
+            assertEquals(RectangleShape, observedLook?.badgeShape)
+
+            composeRule.runOnUiThread { layoutPack = LayoutPacks.POLISHED }
+            repeat(3) {
+                Snapshot.sendApplyNotifications()
+                composeRule.mainClock.advanceTimeByFrame()
+            }
+            val _ = composeRule.onNodeWithTag("map_friend_beacon").assertExists()
+            assertTrue(observedLook?.badgeShape is RoundedCornerShape)
+        } finally {
+            setSessionFlow(app.host.session, "_state", prevState)
+            setSessionFlow(app.host.session, "_region", prevRegion)
+            setSessionFlow(app.host.session, "_agentPosition", prevPos)
+            setSessionFlow(app.host.session, "_trackedFriendLocation", prevTracked)
+        }
     }
 }

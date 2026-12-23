@@ -1,15 +1,25 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.world.ArCoreAvailabilityStatus
 import app.linkpoint.viewer.world.ArCoreFallbackReason
 import app.linkpoint.viewer.world.ArCoreTrackingStatus
@@ -157,5 +167,90 @@ class WorldCameraPassthroughOverlayRobolectricTest {
 
         composeRule.onNodeWithTag("ar_passthrough_reset_anchor").performClick()
         assertTrue(recenterClicks == 1)
+    }
+
+    @Test
+    fun passthroughOverlayAdaptsToCyberpunkMetroAndPolishedLookShapes() {
+        var layoutPack by mutableStateOf(LayoutPacks.CYBERPUNK)
+        var observedLook: ResolvedLook? = null
+        val anchoredState = CameraPassthroughState(
+            requested = true,
+            active = true,
+            lens = CameraPassthroughLens.REAR,
+            backend = CameraPassthroughBackend.ARCORE_6DOF,
+            arCoreAvailability = ArCoreAvailabilityStatus.SUPPORTED_INSTALLED,
+            arCoreTrackingStatus = ArCoreTrackingStatus.ANCHORED,
+            liveLightMatchEnabled = true,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("vaporwave"), layout = layoutPack) {
+                observedLook = LocalLinkpointLook.current
+                WorldCameraPassthroughOverlay(
+                    state = anchoredState,
+                    notice = "Anchor calibrated.",
+                    captureMode = PhototoolsCaptureMode.PHOTO,
+                    videoRecordingSupported = true,
+                    isVideoRecording = false,
+                    isCapturingPhoto = false,
+                    onExitPassthrough = {},
+                    onResetAnchor = {},
+                    onRecenter = {},
+                    onToggleLiveLightMatch = {},
+                    onToggleLens = {},
+                    onOpenPhototools = {},
+                    onSelectCaptureMode = {},
+                    onShutterClick = {},
+                )
+            }
+        }
+
+        val interactiveTags = listOf(
+            "ar_passthrough_reset_anchor",
+            "ar_passthrough_live_light_match",
+            "ar_passthrough_switch_camera",
+            "ar_passthrough_phototools",
+            "ar_passthrough_mode_photo",
+            "ar_passthrough_mode_video",
+            "ar_passthrough_shutter",
+        )
+
+        fun assertOverlayHealthy() {
+            val _ = composeRule.onNodeWithTag("world_ar_passthrough_overlay").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("ar_passthrough_notice").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("ar_passthrough_mode_switch").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("ar_passthrough_live_light_match").assertIsSelected()
+            val _ = composeRule.onNodeWithTag("ar_passthrough_mode_photo").assertIsSelected()
+            for (tag in interactiveTags) {
+                val _ = composeRule.onNodeWithTag(tag)
+                    .assertWidthIsAtLeast(48.dp)
+                    .assertHeightIsAtLeast(48.dp)
+            }
+        }
+
+        // CYBERPUNK -> chamfered CutCornerShape for button/badge/chip/seg shapes.
+        assertOverlayHealthy()
+        assertTrue(observedLook?.buttonShape is CutCornerShape)
+        assertTrue(observedLook?.badgeShape is CutCornerShape)
+        assertTrue(observedLook?.chipShape is CutCornerShape)
+        assertTrue(observedLook?.segShape is CutCornerShape)
+
+        // METRO -> sharp RectangleShape.
+        composeRule.runOnUiThread { layoutPack = LayoutPacks.METRO }
+        composeRule.waitForIdle()
+        assertOverlayHealthy()
+        assertEquals(RectangleShape, observedLook?.buttonShape)
+        assertEquals(RectangleShape, observedLook?.badgeShape)
+        assertEquals(RectangleShape, observedLook?.chipShape)
+        assertEquals(RectangleShape, observedLook?.segShape)
+
+        // POLISHED -> rounded shapes.
+        composeRule.runOnUiThread { layoutPack = LayoutPacks.POLISHED }
+        composeRule.waitForIdle()
+        assertOverlayHealthy()
+        assertTrue(observedLook?.buttonShape is RoundedCornerShape)
+        assertTrue(observedLook?.badgeShape is RoundedCornerShape)
+        assertTrue(observedLook?.chipShape is RoundedCornerShape)
+        assertTrue(observedLook?.segShape is RoundedCornerShape)
     }
 }

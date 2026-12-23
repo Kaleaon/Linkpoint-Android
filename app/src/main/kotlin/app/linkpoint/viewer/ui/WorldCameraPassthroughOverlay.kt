@@ -41,6 +41,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.world.ArCoreTrackingStatus
 import app.linkpoint.viewer.world.CameraPassthroughLens
@@ -75,6 +76,7 @@ internal fun WorldCameraPassthroughOverlay(
     onShutterClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val look = LocalLinkpointLook.current
     val statusTitle = resolveArPassthroughStatusTitle(state)
     val lensLabel = if (state.lens == CameraPassthroughLens.FRONT) {
         stringResource(R.string.world_phototools_passthrough_switch_camera_front)
@@ -139,7 +141,7 @@ internal fun WorldCameraPassthroughOverlay(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .clip(CircleShape)
+                        .clip(look.buttonShape)
                         .clickable(
                             role = Role.Button,
                             onClick = if (state.isArCoreActive) onResetAnchor else onRecenter,
@@ -161,7 +163,7 @@ internal fun WorldCameraPassthroughOverlay(
             if (!notice.isNullOrBlank()) {
                 Spacer(modifier = Modifier.height(6.dp))
                 Surface(
-                    shape = CircleShape,
+                    shape = look.badgeShape,
                     color = ArViewfinderGlassFill,
                     border = BorderStroke(1.dp, ArViewfinderGlassBorder),
                     modifier = Modifier.testTag("ar_passthrough_notice"),
@@ -271,17 +273,18 @@ private fun ArViewfinderPillButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val look = LocalLinkpointLook.current
     val containerColor = if (active) ArViewfinderAccentCyan else ArViewfinderGlassFill
     val contentColor = if (active) ArViewfinderOnAccent else Color.White
     val borderColor = if (active) ArViewfinderAccentCyan else ArViewfinderGlassBorder
 
     Surface(
-        shape = CircleShape,
+        shape = look.chipShape,
         color = containerColor,
         border = BorderStroke(1.dp, borderColor),
         modifier = modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-            .clip(CircleShape)
+            .clip(look.chipShape)
             .semantics { selected = active }
             .clickable(role = Role.Button, onClick = onClick),
     ) {
@@ -294,7 +297,7 @@ private fun ArViewfinderPillButton(
                 Box(
                     modifier = Modifier
                         .size(8.dp)
-                        .clip(CircleShape)
+                        .clip(look.badgeShape)
                         .background(if (active) ArViewfinderOnAccent else ArViewfinderAccentCyan),
                 )
             } else if (icon != null) {
@@ -322,8 +325,9 @@ private fun ArCaptureModeToggle(
     captureMode: PhototoolsCaptureMode,
     onSelectCaptureMode: (PhototoolsCaptureMode) -> Unit,
 ) {
+    val look = LocalLinkpointLook.current
     Surface(
-        shape = CircleShape,
+        shape = look.segShape,
         color = ArViewfinderGlassFill,
         border = BorderStroke(1.dp, ArViewfinderGlassBorder),
         modifier = Modifier.testTag("ar_passthrough_mode_switch"),
@@ -356,11 +360,12 @@ private fun ArCaptureModeSegment(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val look = LocalLinkpointLook.current
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .defaultMinSize(minWidth = 76.dp, minHeight = 48.dp)
-            .clip(CircleShape)
+            .clip(look.segShape)
             .background(if (selected) Color(0x3DFFFFFF) else Color.Transparent)
             .semantics { this.selected = selected }
             .clickable(role = Role.Tab, onClick = onClick)

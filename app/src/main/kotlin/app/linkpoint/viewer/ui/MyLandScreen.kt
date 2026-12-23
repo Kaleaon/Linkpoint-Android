@@ -796,8 +796,9 @@ private fun MyLandCountPill(
     testTag: String,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     Surface(
-        shape = CircleShape,
+        shape = look.badgeShape,
         color = cs.surfaceContainerHigh,
         modifier = Modifier
             .semantics(mergeDescendants = true) {}

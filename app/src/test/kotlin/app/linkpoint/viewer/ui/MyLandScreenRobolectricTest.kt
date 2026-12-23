@@ -2,7 +2,13 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
@@ -23,7 +29,9 @@ import app.linkpoint.core.model.LandTierSummary
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.ResolvedLook
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -240,5 +248,39 @@ class MyLandScreenRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("my_land_screen_content").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("my_land_tier_card").assertIsDisplayed()
+    }
+
+    @Test
+    fun myLandCountPillsAdaptAcrossCyberpunkMetroAndPolishedPacks() {
+        var layoutPack by mutableStateOf(LayoutPacks.CYBERPUNK)
+        var observedLook: ResolvedLook? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("vaporwave"), layout = layoutPack) {
+                observedLook = LocalLinkpointLook.current
+                MyLandScreenContent(
+                    state = sampleState(),
+                    onRefresh = {},
+                    onTeleportToParcel = {},
+                    onShowParcelOnMap = {},
+                    onOpenGroupContribution = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("my_land_list").performScrollToNode(hasTestTag("my_land_parcels_count"))
+        val _ = composeRule.onNodeWithTag("my_land_parcels_count").assertIsDisplayed().assertTextContains("2")
+        assertTrue(observedLook?.badgeShape is CutCornerShape)
+
+        composeRule.runOnUiThread { layoutPack = LayoutPacks.METRO }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("my_land_parcels_count").assertIsDisplayed().assertTextContains("2")
+        assertEquals(RectangleShape, observedLook?.badgeShape)
+
+        composeRule.runOnUiThread { layoutPack = LayoutPacks.POLISHED }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("my_land_parcels_count").assertIsDisplayed().assertTextContains("2")
+        assertTrue(observedLook?.badgeShape is RoundedCornerShape)
     }
 }

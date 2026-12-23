@@ -20,6 +20,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.NearbyAvatar
+import app.linkpoint.core.scene.AvatarComplexitySeverity
 import app.linkpoint.core.scene.MiniMapState
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.data.Hud2dClusterId
@@ -608,6 +609,62 @@ class WorldHudCyberpunkOverlaysComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("chamfer_hud_layout_controls").assertExists()
         val _ = composeRule.onNodeWithTag("world_hud_2d_snap_grid_guide").assertExists()
         val _ = composeRule.onNodeWithTag("world_hud_2d_cluster_minimap").assertExists()
+    }
+
+    @Test
+    fun projectedWorldLabelArcComplexityBadgesRenderAcrossCyberpunkMetroAndPolished() {
+        val labelsFlow = MutableStateFlow(
+            listOf(
+                ProjectedWorldLabel(
+                    localId = 101L,
+                    kind = ProjectedWorldLabelKind.AVATAR_NAMEPLATE,
+                    text = "Vex Chrome",
+                    secondaryText = "4.8 m",
+                    screenX = 180f,
+                    screenY = 240f,
+                    distanceMeters = 4.8f,
+                    arcScore = 128_400,
+                    complexitySeverity = AvatarComplexitySeverity.NEAR_LIMIT,
+                    isJellyDoll = false,
+                ),
+                ProjectedWorldLabel(
+                    localId = 102L,
+                    kind = ProjectedWorldLabelKind.AVATAR_NAMEPLATE,
+                    text = "Heavy Mesh",
+                    secondaryText = "9.5 m",
+                    screenX = 280f,
+                    screenY = 360f,
+                    distanceMeters = 9.5f,
+                    arcScore = 410_000,
+                    complexitySeverity = AvatarComplexitySeverity.OVER_LIMIT,
+                    isJellyDoll = true,
+                ),
+            ),
+        )
+        var layoutPack by mutableStateOf(LayoutPacks.CYBERPUNK)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("vaporwave"), layout = layoutPack) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    ProjectedWorldLabelOverlay(
+                        labelsFlow = labelsFlow,
+                        visible = true,
+                        allowAvatarNames = true,
+                        complexityXRayEnabled = true,
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("world_projected_label_overlay").assertExists()
+
+        composeRule.runOnUiThread { layoutPack = LayoutPacks.METRO }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_projected_label_overlay").assertExists()
+
+        composeRule.runOnUiThread { layoutPack = LayoutPacks.POLISHED }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_projected_label_overlay").assertExists()
     }
 
     private fun compositeOver(fg: Color, bg: Color): Color {
