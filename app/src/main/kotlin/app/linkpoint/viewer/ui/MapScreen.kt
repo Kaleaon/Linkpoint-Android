@@ -119,6 +119,7 @@ import app.linkpoint.viewer.theme.MAP_LABEL_SCRIM_ALPHA
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.effectiveFontScale
+import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.mapCartographicPalette
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
@@ -1946,7 +1947,7 @@ private fun WorldMapCanvasPanel(
                     modifier = chipModifier.testTag("map_grid_hud"),
                     role = ThemedSurfaceRole.CARD,
                     shape = mapLook.cardShape,
-                    containerColor = cs.surfaceContainer.copy(alpha = 0.92f),
+                    containerColor = cs.hudOverlaySurface(),
                     borderColor = cs.outlineVariant,
                 ) {
                     FlowRow(
@@ -2657,7 +2658,7 @@ internal fun WorldMapDirectionalPanBar(
         role = ThemedSurfaceRole.TILE,
         modifier = modifier.testTag("map_pan_bar"),
         shape = LocalLinkpointLook.current.tileShape,
-        containerColor = cs.surfaceContainer.copy(alpha = 0.90f),
+        containerColor = cs.hudOverlaySurface(),
         borderColor = cs.outlineVariant,
     ) {
         FlowRow(
@@ -3823,7 +3824,7 @@ internal fun MiniMapNearbyCountBadge(
             role = ThemedSurfaceRole.BADGE,
             modifier = modifier,
             shape = LocalLinkpointLook.current.chipShape,
-            containerColor = cs.surface.copy(alpha = 0.90f),
+            containerColor = cs.hudOverlaySurface(),
             borderColor = cs.outlineVariant,
         ) {
             Text(
