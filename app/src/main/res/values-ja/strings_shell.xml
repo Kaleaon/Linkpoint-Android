@@ -1270,7 +1270,8 @@
     <string name="shell_desktop_shortcut_build_move">移動</string>
     <string name="shell_desktop_shortcut_build_rotate">回転</string>
     <string name="shell_desktop_shortcut_build_stretch">引き伸ばす</string>
-    <string name="shell_desktop_shortcut_cycle_side_pane">サイドペインの切り替え</string>
+    <string name="shell_desktop_shortcut_cycle_side_pane">ウィンドウとペインを切り替え</string>
+    <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">ウィンドウとペインを逆順に切り替え</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">診断と統計</string>
     <string name="shell_desktop_shortcut_friends">フレンド</string>
     <string name="shell_desktop_shortcut_group_build_mode">構築モード</string>
