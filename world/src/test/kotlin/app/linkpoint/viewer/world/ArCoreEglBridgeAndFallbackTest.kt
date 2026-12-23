@@ -273,6 +273,42 @@ class ArCoreEglBridgeAndFallbackTest {
         assertEquals(1080, ArCoreEglFrameBridge.normalizeRingDimension(1080, 720))
     }
 
+    @Test
+    fun consecutiveCameraTransferFailuresTriggerFailoverAndSuccessResetsCounter() {
+        val failoverMessages = mutableListOf<String>()
+        var consecutiveErrors = 0
+
+        repeat(ArCorePassthroughSession.MAX_CONSECUTIVE_TRANSFER_ERRORS - 1) {
+            consecutiveErrors = ArCorePassthroughSession.recordCameraTransferOutcome(
+                submitted = false,
+                consecutiveErrors = consecutiveErrors,
+                onFailover = { failoverMessages += it },
+            )
+        }
+        assertEquals(ArCorePassthroughSession.MAX_CONSECUTIVE_TRANSFER_ERRORS - 1, consecutiveErrors)
+        assertTrue(failoverMessages.isEmpty())
+
+        // A single successful transfer resets the consecutive failure counter.
+        consecutiveErrors = ArCorePassthroughSession.recordCameraTransferOutcome(
+            submitted = true,
+            consecutiveErrors = consecutiveErrors,
+            onFailover = { failoverMessages += it },
+        )
+        assertEquals(0, consecutiveErrors)
+        assertTrue(failoverMessages.isEmpty())
+
+        // Reaching MAX_CONSECUTIVE_TRANSFER_ERRORS triggers failover and resets the counter.
+        repeat(ArCorePassthroughSession.MAX_CONSECUTIVE_TRANSFER_ERRORS) {
+            consecutiveErrors = ArCorePassthroughSession.recordCameraTransferOutcome(
+                submitted = false,
+                consecutiveErrors = consecutiveErrors,
+                onFailover = { failoverMessages += it },
+            )
+        }
+        assertEquals(0, consecutiveErrors)
+        assertEquals(listOf("ARCore offscreen camera frame transfer failed"), failoverMessages)
+    }
+
     private fun dummySnapshot(): ArCoreFrameSnapshot = ArCoreFrameSnapshot(
         cameraPoseMatrixAr = FloatArray(16).apply {
             this[0] = 1f

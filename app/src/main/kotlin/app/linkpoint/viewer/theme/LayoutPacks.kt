@@ -911,6 +911,13 @@ object LayoutPacks {
             paletteKey = "deco",
             labelRes = R.string.settings_theme_combo_art_deco_gold_label,
         ),
+        FeaturedDesignCombo(
+            id = "skeuomorph_cassette",
+            label = "Skeuomorph",
+            layoutKey = SKEUOMORPH.key,
+            paletteKey = "cassette",
+            labelRes = R.string.settings_theme_combo_skeuomorph_cassette_label,
+        ),
     )
 
     fun byKey(key: String?): LayoutPack {
