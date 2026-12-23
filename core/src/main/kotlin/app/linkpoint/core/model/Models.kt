@@ -7427,6 +7427,9 @@ data class TaskInventoryItem(
 
     /** True when the owner permission mask grants modify (`PERM_MODIFY = 0x4000L`). */
     val canModify: Boolean get() = (ownerMask and InventoryPermissions.PERM_MODIFY) != 0L
+
+    /** True when the owner permission mask grants copy (`PERM_COPY = 0x8000L`). */
+    val canCopy: Boolean get() = (ownerMask and InventoryPermissions.PERM_COPY) != 0L
     val typeLabel: String get() =
         when (assetType) {
             0 -> "Texture"
