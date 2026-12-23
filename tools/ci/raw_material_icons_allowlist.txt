@@ -23,7 +23,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/BomLayerCards.kt 6
 app/src/main/kotlin/app/linkpoint/viewer/ui/BomLayerManagerTab.kt 3
 app/src/main/kotlin/app/linkpoint/viewer/ui/BugReportUi.kt 28
 app/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioAlignUi.kt 3
-app/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioContentsTab.kt 16
+app/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioContentsTab.kt 10
 app/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioControlRows.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioCreateTab.kt 6
 app/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioFeaturesTab.kt 2
@@ -85,7 +85,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryClipboard.kt 3
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryContentListSection.kt 4
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryCreateMenuSheet.kt 5
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryDialogs.kt 1
-app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryGridAndRecents.kt 17
+app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryGridAndRecents.kt 6
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryHeaderAndBreadcrumbs.kt 24
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryLandmarkInspectorSheet.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryLinkManagerSheet.kt 4
@@ -116,7 +116,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/MicrophonePermissionController.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt 37
 app/src/main/kotlin/app/linkpoint/viewer/ui/MyEnvironmentsPickerSheet.kt 3
 app/src/main/kotlin/app/linkpoint/viewer/ui/NavigationModel.kt 5
-app/src/main/kotlin/app/linkpoint/viewer/ui/NotecardReaderSheet.kt 17
+app/src/main/kotlin/app/linkpoint/viewer/ui/NotecardReaderSheet.kt 10
 app/src/main/kotlin/app/linkpoint/viewer/ui/NotificationCenterUi.kt 28
 app/src/main/kotlin/app/linkpoint/viewer/ui/ObjectBuySheet.kt 5
 app/src/main/kotlin/app/linkpoint/viewer/ui/ObjectInspectorCards.kt 6
@@ -146,13 +146,13 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/ProfileInventoryTexturePicker.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/ProfileScreen.kt 21
 app/src/main/kotlin/app/linkpoint/viewer/ui/ProfileSocialSheets.kt 4
 app/src/main/kotlin/app/linkpoint/viewer/ui/ProtectedFoldersSheet.kt 1
-app/src/main/kotlin/app/linkpoint/viewer/ui/QuickRoutinesSection.kt 16
+app/src/main/kotlin/app/linkpoint/viewer/ui/QuickRoutinesSection.kt 8
 app/src/main/kotlin/app/linkpoint/viewer/ui/RadarPresenceComponents.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/RecentPeopleScreen.kt 19
 app/src/main/kotlin/app/linkpoint/viewer/ui/RegionRestartEvacuationUi.kt 4
 app/src/main/kotlin/app/linkpoint/viewer/ui/ReportAbuseDialog.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/Root.kt 9
-app/src/main/kotlin/app/linkpoint/viewer/ui/RoutinesAndRulesScreen.kt 16
+app/src/main/kotlin/app/linkpoint/viewer/ui/RoutinesAndRulesScreen.kt 7
 app/src/main/kotlin/app/linkpoint/viewer/ui/SavedOutfitContentsList.kt 4
 app/src/main/kotlin/app/linkpoint/viewer/ui/SavedOutfitLookbookCard.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/ScriptDebugConsoleSheet.kt 4
@@ -165,7 +165,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/SharedMediaSheet.kt 20
 app/src/main/kotlin/app/linkpoint/viewer/ui/SharedMultiGridCacheComponents.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/SocialAndRlvaUi.kt 4
 app/src/main/kotlin/app/linkpoint/viewer/ui/SoundScreen.kt 10
-app/src/main/kotlin/app/linkpoint/viewer/ui/SystemDialogSheetHost.kt 16
+app/src/main/kotlin/app/linkpoint/viewer/ui/SystemDialogSheetHost.kt 10
 app/src/main/kotlin/app/linkpoint/viewer/ui/ViewportGizmoOverlay.kt 5
 app/src/main/kotlin/app/linkpoint/viewer/ui/VoiceActionCoordinator.kt 3
 app/src/main/kotlin/app/linkpoint/viewer/ui/VoiceUi.kt 40

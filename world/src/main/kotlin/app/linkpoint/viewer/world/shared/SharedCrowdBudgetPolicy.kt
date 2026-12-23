@@ -12,6 +12,7 @@ data class CrowdBudgetResolution(
     val maxActiveWorldAnimesh: Int,
     val minWorldGeometryShare: Float,
     val cullWorldAnimeshByScreenSize: Boolean,
+    val exemptMaxAvatarComplexity: Int = RenderTierPolicy.UNRESTRICTED_EXEMPT_MAX_AVATAR_COMPLEXITY,
 )
 
 /**
@@ -36,5 +37,9 @@ object SharedCrowdBudgetPolicy {
         ),
         cullWorldAnimeshByScreenSize = tierPolicy.tier == DeviceTier.CONSTRAINED ||
             budget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+        exemptMaxAvatarComplexity = tierPolicy.resolveEffectiveExemptMaxAvatarComplexity(
+            scale = budget.avatarComplexityScale,
+            ceiling = budget.exemptMaxAvatarComplexityCeiling,
+        ),
     )
 }
