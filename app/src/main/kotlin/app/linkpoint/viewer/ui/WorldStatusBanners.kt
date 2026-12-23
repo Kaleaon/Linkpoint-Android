@@ -158,11 +158,12 @@ internal fun WorldCaptureStatusBanner(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val bannerColors = cs.opaqueContainerColors(ContainerTone.SECONDARY)
     ThemedSurface(
         role = ThemedSurfaceRole.BADGE,
         shape = MaterialTheme.shapes.small,
-        containerColor = cs.secondaryContainer.copy(alpha = 0.92f), // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
-        contentColor = cs.onSecondaryContainer,
+        containerColor = bannerColors.container,
+        contentColor = bannerColors.content,
         modifier = modifier
             .semantics { liveRegion = LiveRegionMode.Polite }
             .testTag("world_capture_status"),
@@ -192,7 +193,7 @@ internal fun WorldCaptureStatusBanner(
                     Icon(
                         imageVector = Icons.Filled.Close,
                         contentDescription = stringResource(R.string.capture_status_dismiss_cd),
-                        tint = cs.onSecondaryContainer,
+                        tint = bannerColors.content,
                     )
                 }
             }

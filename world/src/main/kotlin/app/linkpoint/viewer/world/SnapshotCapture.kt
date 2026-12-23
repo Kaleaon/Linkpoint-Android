@@ -29,6 +29,7 @@ import android.view.PixelCopy
 import android.view.SurfaceView
 import androidx.annotation.RequiresApi
 import androidx.annotation.StringRes
+import androidx.annotation.VisibleForTesting
 import androidx.core.content.FileProvider
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.scale
@@ -1124,14 +1125,23 @@ object SnapshotCapture {
         severeThermalActive: Boolean = false,
         customSize: CustomSnapshotSize? = null,
         chromaKeyConfig: ChromaKeyConfig? = null,
+        thermalProtectionActive: Boolean = false,
     ): ByteArray? {
         if (bitmap.isRecycled || bitmap.width <= 0 || bitmap.height <= 0) return null
         val effectiveResolution = clampResolutionForTier(resolution, deviceTier)
+        val effectiveThermalProtection = thermalProtectionActive || severeThermalActive
         val useChromaKey = chromaKeyConfig != null && !is360Panorama
         val effectiveFormat = when {
             is360Panorama -> SnapshotFormat.JPEG
+
             useChromaKey -> SnapshotFormat.PNG
-            else -> clampFormatForDevice(format, deviceTier, batterySaverEnabled)
+
+            else -> clampFormatForDevice(
+                format = format,
+                deviceTier = deviceTier,
+                batterySaverEnabled = batterySaverEnabled,
+                thermalProtectionActive = effectiveThermalProtection,
+            )
         }
         val attachMotionPhoto = !useChromaKey &&
             motionPhotoClip != null &&
@@ -1180,6 +1190,9 @@ object SnapshotCapture {
                     encodeBitmap = encodeBitmap,
                     effectiveFormat = effectiveFormat,
                     quality = if (is360Panorama) 92 else 95,
+                    compressor = snapshotBitmapCompressorOverrideForTesting ?: { bmp, fmt, q, out ->
+                        bmp.compress(fmt, q, out)
+                    },
                 ) ?: return@withContext null
                 if (effectiveFormat == SnapshotFormat.JPEG || effectiveFormat == SnapshotFormat.ULTRA_HDR) {
                     if (attachMotionPhoto) {
@@ -1237,11 +1250,20 @@ object SnapshotCapture {
         severeThermalActive: Boolean = false,
         customSize: CustomSnapshotSize? = null,
         chromaKeyConfig: ChromaKeyConfig? = null,
+        thermalProtectionActive: Boolean = false,
     ): PreparedShareSnapshot? {
+        val effectiveThermalProtection = thermalProtectionActive || severeThermalActive
         val effectiveFormat = when {
             is360Panorama -> SnapshotFormat.JPEG
+
             chromaKeyConfig != null -> SnapshotFormat.PNG
-            else -> clampFormatForDevice(format, deviceTier, batterySaverEnabled)
+
+            else -> clampFormatForDevice(
+                format = format,
+                deviceTier = deviceTier,
+                batterySaverEnabled = batterySaverEnabled,
+                thermalProtectionActive = effectiveThermalProtection,
+            )
         }
         val bytes = renderSnapshotBytes(
             bitmap = bitmap,
@@ -1257,6 +1279,7 @@ object SnapshotCapture {
             severeThermalActive = severeThermalActive,
             customSize = customSize,
             chromaKeyConfig = chromaKeyConfig,
+            thermalProtectionActive = effectiveThermalProtection,
         ) ?: return null
 
         val safePrefix = sanitizeFileNamePrefix(fileNamePrefix)
@@ -1470,6 +1493,10 @@ object SnapshotCapture {
         sdrBitmap.getPixels(sdrPixels, 0, w, 0, 0, w, h)
         return sdrPixels to false
     }
+
+    @VisibleForTesting
+    @Volatile
+    var snapshotBitmapCompressorOverrideForTesting: ((Bitmap, Bitmap.CompressFormat, Int, ByteArrayOutputStream) -> Boolean)? = null
 
     fun compressSnapshotBitmap(
         encodeBitmap: Bitmap,
@@ -2156,11 +2183,20 @@ object SnapshotCapture {
         chromaKeyConfig: ChromaKeyConfig? = null,
         journalStore: WorldSnapshotJournalSink? = null,
         accountScope: String? = null,
+        thermalProtectionActive: Boolean = false,
     ): String? {
+        val effectiveThermalProtection = thermalProtectionActive || severeThermalActive
         val effectiveFormat = when {
             is360Panorama -> SnapshotFormat.JPEG
+
             chromaKeyConfig != null -> SnapshotFormat.PNG
-            else -> clampFormatForDevice(format, deviceTier, batterySaverEnabled)
+
+            else -> clampFormatForDevice(
+                format = format,
+                deviceTier = deviceTier,
+                batterySaverEnabled = batterySaverEnabled,
+                thermalProtectionActive = effectiveThermalProtection,
+            )
         }
         val bytes = renderSnapshotBytes(
             bitmap = bitmap,
@@ -2176,6 +2212,7 @@ object SnapshotCapture {
             severeThermalActive = severeThermalActive,
             customSize = customSize,
             chromaKeyConfig = chromaKeyConfig,
+            thermalProtectionActive = effectiveThermalProtection,
         ) ?: return null
         val safePrefix = sanitizeFileNamePrefix(fileNamePrefix)
         return withContext(Dispatchers.IO) {
@@ -2428,9 +2465,15 @@ object SnapshotCapture {
         preferredColorSpace: ColorSpace? = null,
         hdrLinearFrameProvider: (suspend () -> HdrLinearFrame?)? = null,
         customSize: CustomSnapshotSize? = null,
+        thermalProtectionActive: Boolean = false,
     ): ByteArray? {
         val effectiveResolution = clampResolutionForTier(resolution, deviceTier)
-        val effectiveFormat = clampFormatForDevice(format, deviceTier, batterySaverEnabled)
+        val effectiveFormat = clampFormatForDevice(
+            format = format,
+            deviceTier = deviceTier,
+            batterySaverEnabled = batterySaverEnabled,
+            thermalProtectionActive = thermalProtectionActive,
+        )
         val bmp = captureSurfaceBitmap(
             surfaceView = surfaceView,
             preferredColorSpace = preferredColorSpace,
@@ -2452,6 +2495,7 @@ object SnapshotCapture {
                 deviceTier = deviceTier,
                 batterySaverEnabled = batterySaverEnabled,
                 customSize = customSize,
+                thermalProtectionActive = thermalProtectionActive,
             )
         } finally {
             if (!bmp.isRecycled) bmp.recycle()
@@ -2656,8 +2700,14 @@ object SnapshotCapture {
         customSize: CustomSnapshotSize? = null,
         journalStore: WorldSnapshotJournalSink? = null,
         accountScope: String? = null,
+        thermalProtectionActive: Boolean = false,
     ): String? {
-        val effectiveFormat = clampFormatForDevice(format, deviceTier, batterySaverEnabled)
+        val effectiveFormat = clampFormatForDevice(
+            format = format,
+            deviceTier = deviceTier,
+            batterySaverEnabled = batterySaverEnabled,
+            thermalProtectionActive = thermalProtectionActive,
+        )
         val rawBytes = capture2dBytes(
             surfaceView = surfaceView,
             format = effectiveFormat,
@@ -2667,6 +2717,7 @@ object SnapshotCapture {
             preferredColorSpace = preferredColorSpace,
             hdrLinearFrameProvider = hdrLinearFrameProvider,
             customSize = customSize,
+            thermalProtectionActive = thermalProtectionActive,
         ) ?: return null
         val bytes = if ((effectiveFormat == SnapshotFormat.JPEG || effectiveFormat == SnapshotFormat.ULTRA_HDR) && metadata != null) {
             withContext(Dispatchers.Default) {

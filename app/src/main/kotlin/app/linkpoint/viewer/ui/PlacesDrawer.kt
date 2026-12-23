@@ -3349,9 +3349,9 @@ internal fun clearRecentTeleportHistoryWithUndo(
 private fun PlacesDrawerModalOverlay(
     placesTitle: String,
     isFullWidth: Boolean,
-    maxWidth: Dp = 420.dp,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    maxWidth: Dp = 420.dp,
     content: @Composable (dismissOverlay: () -> Unit) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme

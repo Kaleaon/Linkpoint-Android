@@ -75,6 +75,12 @@ data class ChatEntry(
     val isHistorical: Boolean = false,
     /** Server-assigned UUIDv1 message identifier when known (e.g. Second Life 26.5 direct message history). */
     val serverMessageId: String? = null,
+    /**
+     * Wire OwnerID provenance for live local/object chat (ChatFromSimulator); null when absent
+     * (zero UUID), system, IM, history, or outbound. Never substituted from [fromId]: shells use
+     * it to purge overhead bubbles by object owner and anchor llSay-object chat.
+     */
+    val ownerId: UUID? = null,
 )
 
 /** Session-scoped unread chat counts derived from per-channel message ID read cursors. */

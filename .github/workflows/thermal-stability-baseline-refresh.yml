@@ -112,6 +112,26 @@ jobs:
         if: always() && !cancelled() && steps.restore-ccache.outcome != 'skipped'
         run: ccache -s
 
+      - name: Publish thermal stability JUnit test report
+        if: ${{ !cancelled() && steps.thermal-stability-tests.outcome != 'skipped' }}
+        env:
+          STEP_OUTCOME: ${{ steps.thermal-stability-tests.outcome }}
+        run: |
+          python3 tools/ci/report_junit.py \
+            --title "Thermal Stability Baseline Refresh Instrumentation Tests" \
+            --results-dir app/build/outputs/androidTest-results/managedDevice/debug/pixel6Api34Atd \
+            --step-outcome "$STEP_OUTCOME"
+
+      - name: Upload instrumentation JUnit XML and HTML failure reports
+        if: ${{ !cancelled() && (failure() || steps.thermal-stability-tests.outcome == 'failure') }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: thermal-stability-instrumentation-reports-${{ github.run_attempt }}
+          path: |
+            app/build/outputs/androidTest-results/managedDevice/debug/pixel6Api34Atd/**
+            app/build/reports/androidTests/managedDevice/debug/pixel6Api34Atd/**
+          if-no-files-found: ignore
+
       - name: Generate candidate thermal stability baseline JSON
         env:
           SOFT_THRESHOLD_PCT: ${{ inputs.soft_threshold_pct || '20' }}
@@ -131,9 +151,12 @@ jobs:
             --provenance-timestamp-utc "${TIMESTAMP_UTC}" \
             --provenance-device-profile pixel6Api34Atd \
             --provenance-gpu-mode swiftshader_indirect \
+            --provenance-workflow "${GITHUB_WORKFLOW}" \
+            --provenance-run-id "${GITHUB_RUN_ID}" \
             --no-fail-on-regression
           python3 tools/ci/verify_thermal_stability_report.py \
-            --validate-baseline build/reports/thermal_stability_baseline_candidate.json
+            --validate-baseline build/reports/thermal_stability_baseline_candidate.json \
+            --require-run-provenance
 
       - name: Upload candidate baseline and raw thermal stability reports
         if: ${{ !cancelled() }}

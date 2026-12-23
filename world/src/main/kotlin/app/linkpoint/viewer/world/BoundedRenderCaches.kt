@@ -355,6 +355,7 @@ data class GlesRiggedMeshCacheKey(
     val maxBoneIndex: Int,
     val maxBonesLimit: Int,
     val isEs3: Boolean,
+    val meshLevelCompacted: Boolean = false,
 )
 
 /**

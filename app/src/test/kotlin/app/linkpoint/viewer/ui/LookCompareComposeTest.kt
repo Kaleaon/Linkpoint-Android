@@ -319,22 +319,107 @@ class LookCompareComposeTest {
             look = activeLook,
             comparison = CinematicLookComparisonState.DEFAULT,
         )
-        assertEquals(CinematicLook.resolve(activeLook), activeGrade)
+        assertEquals(CinematicLook.resolve(activeLook), activeGrade.activeGrade)
+        assertNull(activeGrade.referenceGrade)
+        assertFalse(activeGrade.splitWipeEnabled)
+
+        val splitGrade = resolveEffectiveGlesCinematicGrade(
+            look = activeLook,
+            comparison = CinematicLookComparisonState(
+                splitWipeEnabled = true,
+                splitRatio = 0.35f,
+                referenceLook = pinnedRef,
+            ),
+        )
+        assertEquals(CinematicLook.resolve(activeLook), splitGrade.activeGrade)
+        assertEquals(CinematicLook.resolve(pinnedRef), splitGrade.referenceGrade)
+        assertTrue(splitGrade.splitWipeEnabled)
+        assertEquals(0.35f, splitGrade.splitRatio, 1e-6f)
 
         val neutralBypassGrade = resolveEffectiveGlesCinematicGrade(
             look = activeLook,
-            comparison = CinematicLookComparisonState(bypassActive = true),
+            comparison = CinematicLookComparisonState(bypassActive = true, splitWipeEnabled = true),
         )
-        assertEquals(CinematicLook.resolve(CinematicLookSettings.DEFAULT), neutralBypassGrade)
+        assertEquals(CinematicLook.resolve(CinematicLookSettings.DEFAULT), neutralBypassGrade.activeGrade)
+        assertNull(neutralBypassGrade.referenceGrade)
+        assertFalse(neutralBypassGrade.splitWipeEnabled)
 
         val refBypassGrade = resolveEffectiveGlesCinematicGrade(
             look = activeLook,
             comparison = CinematicLookComparisonState(
                 bypassActive = true,
+                splitWipeEnabled = true,
                 referenceLook = pinnedRef,
             ),
         )
-        assertEquals(CinematicLook.resolve(pinnedRef), refBypassGrade)
+        assertEquals(CinematicLook.resolve(pinnedRef), refBypassGrade.activeGrade)
+        assertNull(refBypassGrade.referenceGrade)
+        assertFalse(refBypassGrade.splitWipeEnabled)
+    }
+
+    @Test
+    fun phototoolsEnablesLiveSplitOnGles3AndFallsBackOnGles2() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val prevComp = host.cinematicLookComparison.value
+        val prevBattery = host.batterySaverEnabled.value
+        val prevStereo = host.stereoPreviewEnabled.value
+        val prevBackend = host.renderBackendStatus.value
+
+        host.cinematicLookComparison.value = CinematicLookComparisonState.DEFAULT
+        host.batterySaverEnabled.value = false
+        host.stereoPreviewEnabled.value = false
+        host.renderBackendStatus.value = RenderBackendStatus(
+            requestedBackend = RenderEngineBackend.OPENGL_ES,
+            activeBackend = RenderEngineBackend.OPENGL_ES,
+            detectedGlesMajor = 3,
+            detectedGlesMinor = 0,
+        )
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    PhototoolsDrawer(
+                        host = host,
+                        cameraRig = CameraRig(),
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("phototools_tab_look").performClick()
+            composeRule.waitForIdle()
+
+            // OpenGL ES 3.0 enables live split-wipe without fallback note.
+            val _ = composeRule.onNodeWithTag("phototools_split_compare")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertIsEnabled()
+            composeRule.onNodeWithTag("phototools_split_fallback_note").assertDoesNotExist()
+
+            val _ = composeRule.onNodeWithTag("phototools_split_compare").performClick()
+            composeRule.waitForIdle()
+            assertTrue(host.cinematicLookComparison.value.splitWipeEnabled)
+
+            // Switching to OpenGL ES 2.0 direct mode disables live split-wipe and shows fallback notice.
+            host.renderBackendStatus.value = RenderBackendStatus(
+                requestedBackend = RenderEngineBackend.OPENGL_ES,
+                activeBackend = RenderEngineBackend.OPENGL_ES,
+                detectedGlesMajor = 2,
+                detectedGlesMinor = 0,
+            )
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("phototools_split_compare").assertIsNotEnabled()
+            val _ = composeRule.onNodeWithTag("phototools_split_fallback_note")
+                .performScrollTo()
+                .assertIsDisplayed()
+        } finally {
+            host.cinematicLookComparison.value = prevComp
+            host.batterySaverEnabled.value = prevBattery
+            host.stereoPreviewEnabled.value = prevStereo
+            host.renderBackendStatus.value = prevBackend
+        }
     }
 
     @Test
