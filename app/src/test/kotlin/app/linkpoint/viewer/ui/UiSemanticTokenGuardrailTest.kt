@@ -786,7 +786,7 @@ class UiSemanticTokenGuardrailTest {
         "WorldActionSheet.kt" to 2,
         "WorldMapLandmarksPanel.kt" to 1,
         "WorldMinimapOverlay.kt" to 1,
-        "WorldRadialPieMenu.kt" to 2,
+        "WorldRadialPieMenu.kt" to 1,
         "WorldTouchCockpit.kt" to 1,
         "WornHudPanel.kt" to 1,
         "components/KeywordAlertBadge.kt" to 1,
