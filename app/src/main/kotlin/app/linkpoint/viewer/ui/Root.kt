@@ -5407,6 +5407,7 @@ private fun RuleAndRailShell(
                 overflowFadeColor = cs.surfaceContainerLow,
             ) {
                 val isCompressed = fitMetrics.compressionPass > 0
+                val allowCompressedTwoLines = fitMetrics.itemHeight >= 58.dp
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -5488,7 +5489,7 @@ private fun RuleAndRailShell(
                                 .weight(1f)
                                 .padding(
                                     vertical = if (isCompressed) 2.dp else 8.dp,
-                                    horizontal = 4.dp,
+                                    horizontal = if (isCompressed) 2.dp else 4.dp,
                                 ),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center,
@@ -5508,27 +5509,40 @@ private fun RuleAndRailShell(
                                 useRailLabel = true,
                             )
                             val railTabColor = if (active) cs.onSurface else cs.onSurfaceVariant
-                            if (isCompressed) {
+                            val baseLabelStyle = MaterialTheme.typography.labelSmall
+                            val railTabStyle = if (isCompressed) {
+                                baseLabelStyle.copy(
+                                    letterSpacing = 0.2.sp,
+                                    lineHeight = if (allowCompressedTwoLines) 13.sp else baseLabelStyle.lineHeight,
+                                )
+                            } else {
+                                baseLabelStyle
+                            }
+                            if (isCompressed && !allowCompressedTwoLines) {
                                 Text(
                                     text = railTabLabel,
-                                    style = MaterialTheme.typography.labelSmall,
+                                    style = railTabStyle,
                                     color = railTabColor,
                                     maxLines = 1,
                                     softWrap = true,
                                     textAlign = TextAlign.Center,
                                     overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.testTag("nav_tab_label_${dest.testTagKey}"),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("nav_tab_label_${dest.testTagKey}"),
                                 )
                             } else {
                                 Text(
                                     text = railTabLabel,
-                                    style = MaterialTheme.typography.labelSmall,
+                                    style = railTabStyle,
                                     color = railTabColor,
                                     maxLines = 2,
                                     softWrap = true,
                                     textAlign = TextAlign.Center,
                                     overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.testTag("nav_tab_label_${dest.testTagKey}"),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("nav_tab_label_${dest.testTagKey}"),
                                 )
                             }
                         }

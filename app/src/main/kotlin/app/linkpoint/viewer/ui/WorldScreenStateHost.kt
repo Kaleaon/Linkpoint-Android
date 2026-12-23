@@ -56,6 +56,7 @@ import app.linkpoint.core.scene.PoseBoneGroup
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.StudioBackdropMode
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.MemoryTrimTier
 import app.linkpoint.viewer.PictureInPicturePolicy
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
@@ -348,6 +349,7 @@ internal class WorldScreenState(
     var snapshotPreviewMotionClip by mutableStateOf<app.linkpoint.viewer.world.ReplayMicroVideoClip?>(null)
     var snapshotPreviewIs360 by mutableStateOf(false)
     var snapshotPreviewStudioBackdrop by mutableStateOf(StudioBackdropMode.WORLD)
+    var snapshotPreviewCanDismiss by mutableStateOf(true)
 
     fun clearSnapshotPreview() {
         showSnapshotPreview = false
@@ -357,6 +359,7 @@ internal class WorldScreenState(
         snapshotPreviewMotionClip = null
         snapshotPreviewIs360 = false
         snapshotPreviewStudioBackdrop = StudioBackdropMode.WORLD
+        snapshotPreviewCanDismiss = true
     }
     var hideHudBeforeSnapshotCapture by mutableStateOf(false)
     var retakingSnapshotPreview by mutableStateOf(false)
@@ -981,7 +984,7 @@ internal class WorldScreenState(
         }
     }
 
-    fun haltWorldInputs() {
+    fun haltWorldInputs(cancelActiveTouchGestures: Boolean = true) {
         fwdStepJob?.cancel()
         fwdStepJob = null
         strafeStepJob?.cancel()
@@ -998,6 +1001,9 @@ internal class WorldScreenState(
         touchJoystickState = TouchJoystickState.NEUTRAL
         host.worldInput.clearHeld()
         host.session.haltMovement()
+        if (cancelActiveTouchGestures) {
+            renderer.cancelActiveTouchGestures()
+        }
     }
 
     fun setTouchFirePressedWithHaptic(pressed: Boolean) {
@@ -1262,6 +1268,12 @@ internal class WorldScreenState(
                 } else {
                     null
                 }
+                val currentDeviceTier = host.deviceTierState.value
+                val captureMaxLongEdgePx = resolveSnapshotCaptureMaxLongEdgePx(
+                    deviceTier = currentDeviceTier,
+                    batterySaver = effectiveBatterySaver,
+                    thermalProtectionActive = thermalProtectionActive,
+                )
                 val bmp = captureViewportSnapshotBitmap(
                     sv = sv,
                     renderer = renderer,
@@ -1269,12 +1281,18 @@ internal class WorldScreenState(
                     batterySaver = effectiveBatterySaver,
                     passthroughCameraBackgroundProvider = passthroughBgProvider,
                     thermalProtectionActive = thermalProtectionActive,
+                    maxLongEdgePx = captureMaxLongEdgePx,
                 )
                 if (bmp != null) {
                     val activeGrade = app.linkpoint.core.scene.CinematicLook.resolve(host.cinematicLook.value)
-                    val shouldCaptureBefore =
-                        (activeGrade.colorGradingActive || savedComparison.referenceLook != null) &&
-                            host.renderBackendStatus.value.activeBackend == RenderEngineBackend.FILAMENT
+                    val shouldCaptureBefore = shouldCaptureSnapshotBeforeFrame(
+                        colorGradingActive = activeGrade.colorGradingActive,
+                        hasReferenceLook = savedComparison.referenceLook != null,
+                        activeBackend = host.renderBackendStatus.value.activeBackend,
+                        deviceTier = currentDeviceTier,
+                        batterySaver = effectiveBatterySaver,
+                        thermalProtectionActive = thermalProtectionActive,
+                    )
                     val beforeBmp = if (shouldCaptureBefore) {
                         renderer.cinematicLookComparison = savedComparison.copy(
                             splitWipeEnabled = false,
@@ -1288,6 +1306,7 @@ internal class WorldScreenState(
                             batterySaver = effectiveBatterySaver,
                             passthroughCameraBackgroundProvider = passthroughBgProvider,
                             thermalProtectionActive = thermalProtectionActive,
+                            maxLongEdgePx = captureMaxLongEdgePx,
                         )
                     } else {
                         null
@@ -1781,6 +1800,19 @@ internal fun WorldScreenState.SyncCameraPassthroughAndHudLoupeEffects() {
     LaunchedEffect(host) {
         host.hudLoupeTrimSignal.drop(1).collect {
             releaseHudLoupeSnapshotBitmap()
+        }
+    }
+    LaunchedEffect(host) {
+        host.snapshotPreviewTrimEvent.drop(1).collect { event ->
+            applySnapshotPreviewMemoryTrim(
+                tier = event.tier,
+                canDismiss = snapshotPreviewCanDismiss,
+                dropBeforeBitmap = {
+                    snapshotPreviewBeforeBitmap = null
+                    snapshotPreviewBeforeLabel = null
+                },
+                clearPreview = { clearSnapshotPreview() },
+            )
         }
     }
     DisposableEffect(owner) {
@@ -2579,6 +2611,50 @@ internal fun resolveHudLoupeMaxLongEdgePx(
     HUD_LOUPE_MAX_LONG_EDGE_CONSTRAINED_PX
 } else {
     HUD_LOUPE_MAX_LONG_EDGE_STANDARD_PX
+}
+
+internal fun resolveSnapshotCaptureMaxLongEdgePx(
+    deviceTier: DeviceTier,
+    batterySaver: Boolean,
+    thermalProtectionActive: Boolean,
+): Int = if (deviceTier == DeviceTier.CONSTRAINED || batterySaver || thermalProtectionActive) {
+    SnapshotCapture.MAX_CUSTOM_DIMENSION_CONSTRAINED_PX
+} else {
+    0
+}
+
+internal fun shouldCaptureSnapshotBeforeFrame(
+    colorGradingActive: Boolean,
+    hasReferenceLook: Boolean,
+    activeBackend: RenderEngineBackend,
+    deviceTier: DeviceTier,
+    batterySaver: Boolean,
+    thermalProtectionActive: Boolean,
+): Boolean = (colorGradingActive || hasReferenceLook) &&
+    activeBackend == RenderEngineBackend.FILAMENT &&
+    deviceTier != DeviceTier.CONSTRAINED &&
+    !batterySaver &&
+    !thermalProtectionActive
+
+internal fun applySnapshotPreviewMemoryTrim(
+    tier: MemoryTrimTier,
+    canDismiss: Boolean,
+    dropBeforeBitmap: () -> Unit,
+    clearPreview: () -> Unit,
+) {
+    when (tier) {
+        MemoryTrimTier.MODERATE,
+        MemoryTrimTier.NORMAL,
+        -> dropBeforeBitmap()
+
+        MemoryTrimTier.AGGRESSIVE -> {
+            if (canDismiss) {
+                clearPreview()
+            } else {
+                dropBeforeBitmap()
+            }
+        }
+    }
 }
 
 internal fun isSevereAdaptiveFrameBudget(stats: WorldStats): Boolean {

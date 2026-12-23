@@ -4958,16 +4958,22 @@ class LookTokenAndControlContractTest {
     @Test
     fun flatWireframeOverlayElevationCentralizedAcrossAll21LayoutPacks() {
         val palette = Palettes.ALL.first()
-        val expectedFlatWireframeKeys = setOf(LayoutPacks.TERMINAL.key, LayoutPacks.BRUTALIST.key)
+        val expectedFlatOverlayKeys = setOf(
+            LayoutPacks.TERMINAL.key,
+            LayoutPacks.BRUTALIST.key,
+            LayoutPacks.METRO.key,
+        )
+        val expectedWireframeHudKeys = setOf(LayoutPacks.TERMINAL.key, LayoutPacks.BRUTALIST.key)
 
         for (pack in LayoutPacks.ALL) {
             val scheme = buildLinkpointColorScheme(palette, pack)
             val extra = buildLinkpointExtraColors(palette, pack, scheme)
             val look = LookResolver.resolve(pack, scheme, extra, palette.effects, palette.desktopAdaptation)
-            val expectedFlat = pack.key in expectedFlatWireframeKeys
+            val expectedFlat = pack.key in expectedFlatOverlayKeys
+            val expectedWireframeHud = pack.key in expectedWireframeHudKeys
 
             assertEquals("${pack.key} isFlatWireframeOverlay", expectedFlat, LookResolver.isFlatWireframeOverlay(pack))
-            assertEquals("${pack.key} usesWireframeHudChrome", expectedFlat, LookResolver.usesWireframeHudChrome(pack))
+            assertEquals("${pack.key} usesWireframeHudChrome", expectedWireframeHud, LookResolver.usesWireframeHudChrome(pack))
             assertEquals(
                 "${pack.key} hudChipActiveCueThicknessFor must match resolved hudChipActiveBorderWidth",
                 look.hudChipActiveBorderWidth,
@@ -5011,6 +5017,59 @@ class LookTokenAndControlContractTest {
                 assertTrue("${pack.key} active floater must preserve enabled shadow", activeFloater.shadow.enabled)
                 assertTrue("${pack.key} inactive floater must preserve enabled shadow", inactiveFloater.shadow.enabled)
             }
+        }
+    }
+
+    @Test
+    fun metroDesktopChromePreservesSharpFlatShadowFreeContractAcrossAllPalettes() {
+        val metro = LayoutPacks.METRO
+        val expectedDa = requireNotNull(Palettes.byKey("metro").desktopAdaptation)
+
+        assertTrue("METRO must resolve isFlatWireframeOverlay = true", LookResolver.isFlatWireframeOverlay(metro))
+        assertFalse("METRO must keep usesWireframeHudChrome = false for TOP_PIVOT HUD chips", LookResolver.usesWireframeHudChrome(metro))
+
+        for (palette in Palettes.ALL) {
+            val scheme = buildLinkpointColorScheme(palette, metro)
+            val extra = buildLinkpointExtraColors(palette, metro, scheme)
+            val look = LookResolver.resolve(metro, scheme, extra, palette.effects, palette.desktopAdaptation)
+
+            assertEquals("METRO/${palette.key} must preserve canonical desktopAdaptation", expectedDa, look.desktopAdaptation)
+            assertTrue("METRO/${palette.key} must set flatOverlayChrome = true", look.flatOverlayChrome)
+            assertEquals("METRO/${palette.key} must retain TOP_PIVOT 3.dp HUD chip cue", 3.dp, look.hudChipActiveBorderWidth)
+
+            for (isActive in listOf(true, false)) {
+                for (isShaded in listOf(true, false)) {
+                    val chrome = look.resolveFloaterChrome(isActive = isActive, isShaded = isShaded)
+                    val tag = "METRO/${palette.key} active=$isActive shaded=$isShaded"
+                    assertEquals("$tag shape must be RectangleShape", RectangleShape, chrome.shape)
+                    assertEquals("$tag elevation must be 0.dp", 0.dp, chrome.elevation)
+                    assertEquals("$tag shadow must be DesktopShadowSpec.NONE", DesktopShadowSpec.NONE, chrome.shadow)
+                    assertEquals("$tag headerStyle must be FLAT", DesktopHeaderStyle.FLAT, chrome.headerStyle)
+                    assertEquals("$tag cornerStyle must be SHARP", DesktopCornerStyle.SHARP, chrome.cornerStyle)
+                    val border = chrome.border
+                    assertNotNull("$tag must retain WCAG AA contrast border", border)
+                    assertTrue("$tag border width must be >= 1.dp", border!!.width >= 1.dp)
+                    val borderColor = (border.brush as androidx.compose.ui.graphics.SolidColor).value
+                    assertMinContrast(
+                        "$tag border on windowSurface",
+                        borderColor,
+                        chrome.windowSurface,
+                        ColorContrast.WCAG_AA_CHROME,
+                    )
+                }
+            }
+
+            val hudChrome = LookResolver.resolveDesktopCameraHudChrome(
+                desktopAdaptation = look.desktopAdaptation,
+                isBevel = false,
+                flatOverlayChrome = look.flatOverlayChrome,
+            )
+            assertEquals("METRO/${palette.key} cameraHud panelRadius must be 0.dp", 0.dp, hudChrome.panelRadius)
+            assertEquals("METRO/${palette.key} cameraHud buttonRadius must be 0.dp", 0.dp, hudChrome.buttonRadius)
+            assertEquals("METRO/${palette.key} cameraHud panelShape must be RectangleShape", RectangleShape, hudChrome.panelShape)
+            assertEquals("METRO/${palette.key} cameraHud buttonShape must be RectangleShape", RectangleShape, hudChrome.buttonShape)
+            assertEquals("METRO/${palette.key} cameraHud shadow must be NONE", DesktopShadowSpec.NONE, hudChrome.shadow)
+            assertEquals("METRO/${palette.key} cameraHud shadowElevation must be 0.dp", 0.dp, hudChrome.shadowElevation)
         }
     }
 

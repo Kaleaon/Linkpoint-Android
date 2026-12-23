@@ -795,17 +795,18 @@ internal fun DesktopInlineChatInput(
 
 /**
  * Resolves the border width for desktop taskbar pills and toggle/dock buttons from [look].
- * Sharp [CardStyle.BOX] layouts (such as Brutalist and Terminal) keep their canonical
- * [ResolvedLook.controlBorderWidth] (`1.dp`) across both active and inactive states, while other
- * layouts emphasize active controls with a thicker `2.dp` border.
+ * Sharp [CardStyle.BOX] and [CardStyle.FLAT] layouts (such as Brutalist, Terminal, and Metro)
+ * keep their canonical [ResolvedLook.controlBorderWidth] (`1.dp`) across both active and inactive
+ * states, while other layouts emphasize active controls with a thicker `2.dp` border.
  */
 internal fun resolveDesktopTaskbarControlBorderWidth(
     look: ResolvedLook,
     isActive: Boolean,
 ): Dp {
-    val isSharpBox = look.look.card == CardStyle.BOX && look.cornerProfile == CornerProfile.SHARP
+    val isSharpFlatOrBox = (look.look.card == CardStyle.BOX || look.look.card == CardStyle.FLAT) &&
+        look.cornerProfile == CornerProfile.SHARP
     return when {
-        isSharpBox -> look.controlBorderWidth
+        isSharpFlatOrBox -> look.controlBorderWidth
         isActive -> maxOf(2.dp, look.controlBorderWidth)
         else -> look.controlBorderWidth
     }
@@ -814,9 +815,9 @@ internal fun resolveDesktopTaskbarControlBorderWidth(
 /**
  * Resolves the leading focus indicator shape for [DesktopTaskbarWindowPill] from [look].
  * [CardStyle.CHAMFER] layouts use [CutCornerShape] (`2.dp`);
- * sharp [CardStyle.BOX], [CardStyle.BEVEL], and [CardStyle.RULE] layouts (such as Brutalist,
- * Terminal, Win95, and Art Deco) use [RectangleShape] to preserve their 0dp sharp grid;
- * other layouts use [CircleShape].
+ * sharp [CardStyle.BOX], [CardStyle.FLAT], [CardStyle.BEVEL], and [CardStyle.RULE] layouts (such
+ * as Brutalist, Terminal, Metro, Win95, and Art Deco) use [RectangleShape] to preserve their 0dp
+ * sharp grid; other layouts use [CircleShape].
  */
 internal fun resolveDesktopTaskbarFocusIndicatorShape(look: ResolvedLook): Shape = when {
     look.look.card == CardStyle.CHAMFER -> CutCornerShape(2.dp)
@@ -824,7 +825,7 @@ internal fun resolveDesktopTaskbarFocusIndicatorShape(look: ResolvedLook): Shape
     LookResolver.isSharpBevel(look) ||
         (
             look.cornerProfile == CornerProfile.SHARP &&
-                (look.look.card == CardStyle.BOX || look.look.card == CardStyle.RULE)
+                (look.look.card == CardStyle.BOX || look.look.card == CardStyle.FLAT || look.look.card == CardStyle.RULE)
             ) -> RectangleShape
 
     else -> CircleShape
