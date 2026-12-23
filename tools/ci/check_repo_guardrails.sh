@@ -655,7 +655,9 @@ python3 ./tools/ci/report_pss_soak.py \
 python3 ./tools/ci/verify_thermal_stability_report.py \
   --validate-baseline tools/ci/thermal_stability_baseline.json \
   --check-refresh-workflow .github/workflows/thermal-stability-baseline-refresh.yml
-python3 ./tools/ci/report_junit.py --validate-latency-baseline tools/ci/opensim_live_latency_baseline.json
+python3 ./tools/ci/report_junit.py \
+  --validate-latency-baseline tools/ci/opensim_live_latency_baseline.json \
+  --check-refresh-workflow .github/workflows/opensim-live-latency-baseline-refresh.yml
 
 # Verify app/src/main/baseline-prof.txt anti-placeholder guardrails:
 # - Reject missing, empty, or wildcard-only ART baseline profiles (zero non-wildcard rules).
