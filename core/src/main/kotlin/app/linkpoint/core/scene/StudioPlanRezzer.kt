@@ -20,13 +20,19 @@ import app.linkpoint.core.sim.PfsManifest
 import app.linkpoint.core.sim.PfsReadLimits
 import app.linkpoint.core.sim.PrimforgeProject
 import app.linkpoint.core.sim.PrimforgeProjectCodec
+import app.linkpoint.core.util.DEFAULT_ASSET_BATCH_CONCURRENCY
+import app.linkpoint.core.util.mapBoundedParallel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -1169,7 +1175,29 @@ class StudioPlanRezCoordinator(
     private val rezObjectTimeoutMs: Long = DEFAULT_REZ_OBJECT_TIMEOUT_MS,
     private val manifestStore: StudioBuildSyncManifestStore? = null,
     private val accountScope: String = "",
+    private val manifestIoDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val assetBatchConcurrency: Int = DEFAULT_ASSET_BATCH_CONCURRENCY,
 ) {
+    init {
+        require(assetBatchConcurrency >= 1) {
+            "assetBatchConcurrency must be >= 1 (was $assetBatchConcurrency)"
+        }
+    }
+
+    private sealed interface AssetQuoteRequest {
+        data class Texture(val localId: UUID, val name: String) : AssetQuoteRequest
+        data class Material(val localId: UUID) : AssetQuoteRequest
+    }
+
+    private sealed interface AssetQuoteOutcome {
+        data class Texture(val localId: UUID, val quote: AssetUploadQuote) : AssetQuoteOutcome
+        data class Material(val localId: UUID, val quote: AssetUploadQuote) : AssetQuoteOutcome
+    }
+
+    private class PhaseDisconnectedException(
+        val interruptionReason: StudioPlanRezInterruptionReason,
+    ) : RuntimeException()
+
     /** Load the existing persisted sync manifest for [project] on the current region, if any. */
     fun loadManifest(project: PrimforgeProject): StudioBuildSyncManifest? {
         val store = manifestStore ?: return null
@@ -1297,42 +1325,71 @@ class StudioPlanRezCoordinator(
         val referencedMaterials = project.referencedUploadableMaterialIds()
             .filterNot { it in alreadyPromotedMaterials }
 
-        val textureQuotes = LinkedHashMap<UUID, AssetUploadQuote>()
         val missingTextures = ArrayList<UUID>()
-        var totalPrice = 0
+        val quoteRequests = ArrayList<AssetQuoteRequest>(referencedTextures.size + referencedMaterials.size)
 
         for (texId in referencedTextures) {
             currentCoroutineContext().ensureActive()
             val payload = resolveTexturePayload(texId, project)
             if (payload == null) {
                 missingTextures += texId
-                continue
+            } else {
+                quoteRequests += AssetQuoteRequest.Texture(texId, payload.name)
             }
-            val quote = session.requestTextureUploadQuote(
-                name = payload.name,
-                description = "Uploaded from ${project.manifest.projectName}",
-            )
-            textureQuotes[texId] = quote
-            totalPrice += quote.uploadPrice
         }
 
-        val materialQuotes = LinkedHashMap<UUID, AssetUploadQuote>()
         val missingMaterials = ArrayList<UUID>()
-
         for (matId in referencedMaterials) {
             currentCoroutineContext().ensureActive()
             val hasPayload = matId in project.pbrMaterials ||
                 project.assets[matId]?.bytes?.isNotEmpty() == true
             if (!hasPayload) {
                 missingMaterials += matId
-                continue
+            } else {
+                quoteRequests += AssetQuoteRequest.Material(matId)
             }
-            val quote = session.requestMaterialUploadQuote(
-                name = "Material ${matId.toString().take(8)}",
-                description = "Uploaded from ${project.manifest.projectName}",
-            )
-            materialQuotes[matId] = quote
-            totalPrice += quote.uploadPrice
+        }
+
+        val uploadDescription = "Uploaded from ${project.manifest.projectName}"
+        val quoteOutcomes = mapBoundedParallel(
+            items = quoteRequests,
+            maxConcurrency = assetBatchConcurrency,
+        ) { _, request ->
+            currentCoroutineContext().ensureActive()
+            when (request) {
+                is AssetQuoteRequest.Texture -> AssetQuoteOutcome.Texture(
+                    localId = request.localId,
+                    quote = session.requestTextureUploadQuote(
+                        name = request.name,
+                        description = uploadDescription,
+                    ),
+                )
+
+                is AssetQuoteRequest.Material -> AssetQuoteOutcome.Material(
+                    localId = request.localId,
+                    quote = session.requestMaterialUploadQuote(
+                        name = "Material ${request.localId.toString().take(8)}",
+                        description = uploadDescription,
+                    ),
+                )
+            }
+        }
+
+        val textureQuotes = LinkedHashMap<UUID, AssetUploadQuote>()
+        val materialQuotes = LinkedHashMap<UUID, AssetUploadQuote>()
+        var totalPrice = 0
+        for (outcome in quoteOutcomes) {
+            when (outcome) {
+                is AssetQuoteOutcome.Texture -> {
+                    textureQuotes[outcome.localId] = outcome.quote
+                    totalPrice += outcome.quote.uploadPrice
+                }
+
+                is AssetQuoteOutcome.Material -> {
+                    materialQuotes[outcome.localId] = outcome.quote
+                    totalPrice += outcome.quote.uploadPrice
+                }
+            }
         }
 
         return StudioPlanTextureQuoteSummary(
@@ -1433,24 +1490,55 @@ class StudioPlanRezCoordinator(
         val totalSteps = (textureUploadQueue.size + materialUploadQueue.size + primActionsCount + if (willNeedLink) 1 else 0)
             .coerceAtLeast(1)
 
+        val stateLock = Any()
         var completedSteps = 0
+        var lastReportedStep = 0
         var uploadedTexturesCount = 0
         var uploadedMaterialsCount = 0
         var rezzedCount = 0
         var updatedCount = 0
         var skippedCount = 0
+        var manifestDirty = false
         val promotedTextureMap = LinkedHashMap<UUID, UUID>(initialPromotedTextures)
         val promotedMaterialMap = LinkedHashMap<UUID, UUID>(initialPromotedMaterials)
         val trackedLocalIds = ArrayList<Long>(project.prims.size)
-        val newlyRezzedLocalIds = ArrayList<Long>()
+        val liveLocalIdsByProjectPrim = LinkedHashMap<Long, Long>(project.prims.size)
+        val newlyRezzedLocalIds = HashSet<Long>()
         val deferredFlagFinalizations = ArrayList<Pair<Long, StudioPlanFlags>>()
         val pendingDeselectLocalIds = ArrayList<Long>()
         val manifestPrims = LinkedHashMap<Long, StudioBuildSyncPrimRecord>(initialManifest?.prims.orEmpty())
 
-        fun persistManifestSnapshot() {
+        fun emitProgressLocked(
+            phase: StudioPlanRezPhase,
+            activeLabel: String,
+            forCompletion: Boolean = false,
+        ) {
+            val rawStep = if (forCompletion) completedSteps else completedSteps + 1
+            val step = rawStep.coerceAtLeast(lastReportedStep).coerceIn(1, totalSteps)
+            lastReportedStep = step
+            onProgress(
+                StudioPlanRezProgress(
+                    phase = phase,
+                    currentStep = step,
+                    totalSteps = totalSteps,
+                    rezzedPrimsCount = rezzedCount,
+                    totalPrimsCount = project.prims.size,
+                    uploadedTexturesCount = uploadedTexturesCount,
+                    totalTexturesCount = textureUploadQueue.size,
+                    activeLabel = activeLabel,
+                    updatedPrimsCount = updatedCount,
+                    uploadedMaterialsCount = uploadedMaterialsCount,
+                    totalMaterialsCount = materialUploadQueue.size,
+                ),
+            )
+        }
+
+        suspend fun persistManifestSnapshot(force: Boolean = false) {
             val store = manifestStore ?: return
             if (accountScope.isBlank()) return
-            store.save(
+            val snapshot = synchronized(stateLock) {
+                if (!force && !manifestDirty) return
+                manifestDirty = false
                 StudioBuildSyncManifest(
                     accountScope = accountScope,
                     projectId = project.manifest.projectId,
@@ -1466,96 +1554,99 @@ class StudioPlanRezCoordinator(
                     promotedMaterials = promotedMaterialMap.entries.associate { it.key.toString() to it.value.toString() },
                     prims = manifestPrims.toMap(),
                     updatedAtUtc = Instant.now().toString(),
-                ),
-            )
+                )
+            }
+            withContext(NonCancellable) {
+                withContext(manifestIoDispatcher) {
+                    store.save(snapshot)
+                }
+            }
         }
 
-        val rootIdx = project.rootPrimIndex()
-
         return try {
-            // Phase 1: Upload and promote un-promoted bundled/local textures.
-            for ((index, payload) in textureUploadQueue.withIndex()) {
-                currentCoroutineContext().ensureActive()
-                if (session.state.value != ConnectionState.CONNECTED) {
-                    return StudioPlanRezOutcome.Interrupted(
-                        rezzedCount = rezzedCount,
-                        localIds = trackedLocalIds.toList(),
-                        interruptionReason = StudioPlanRezInterruptionReason.DisconnectedBeforeTextureUpload(
-                            textureIndex = index + 1,
-                            totalTextures = textureUploadQueue.size,
-                        ),
+            // Phase 1: Upload and promote un-promoted bundled/local textures with bounded concurrency.
+            if (textureUploadQueue.isNotEmpty()) {
+                val _ = mapBoundedParallel(
+                    items = textureUploadQueue,
+                    maxConcurrency = assetBatchConcurrency,
+                ) { index, payload ->
+                    currentCoroutineContext().ensureActive()
+                    if (session.state.value != ConnectionState.CONNECTED) {
+                        throw PhaseDisconnectedException(
+                            StudioPlanRezInterruptionReason.DisconnectedBeforeTextureUpload(
+                                textureIndex = index + 1,
+                                totalTextures = textureUploadQueue.size,
+                            ),
+                        )
+                    }
+                    synchronized(stateLock) {
+                        emitProgressLocked(StudioPlanRezPhase.UPLOADING_TEXTURES, payload.name)
+                    }
+                    val uploaded = session.uploadTexture(
+                        name = payload.name,
+                        imageBytes = payload.imageBytes,
+                        description = "Uploaded from ${project.manifest.projectName}",
+                        quote = prequotedTextureUploads[payload.localTextureId],
                     )
+                    val _ = session.localTextures.promoteTexture(
+                        localTextureId = payload.localTextureId,
+                        serverAssetId = uploaded.assetId,
+                    )
+                    synchronized(stateLock) {
+                        promotedTextureMap[payload.localTextureId] = uploaded.assetId
+                        uploadedTexturesCount += 1
+                        completedSteps += 1
+                        manifestDirty = true
+                        emitProgressLocked(
+                            phase = StudioPlanRezPhase.UPLOADING_TEXTURES,
+                            activeLabel = payload.name,
+                            forCompletion = true,
+                        )
+                    }
                 }
-                onProgress(
-                    StudioPlanRezProgress(
-                        phase = StudioPlanRezPhase.UPLOADING_TEXTURES,
-                        currentStep = completedSteps + 1,
-                        totalSteps = totalSteps,
-                        rezzedPrimsCount = rezzedCount,
-                        totalPrimsCount = project.prims.size,
-                        uploadedTexturesCount = uploadedTexturesCount,
-                        totalTexturesCount = textureUploadQueue.size,
-                        activeLabel = payload.name,
-                        updatedPrimsCount = updatedCount,
-                        uploadedMaterialsCount = uploadedMaterialsCount,
-                        totalMaterialsCount = materialUploadQueue.size,
-                    ),
-                )
-                val uploaded = session.uploadTexture(
-                    name = payload.name,
-                    imageBytes = payload.imageBytes,
-                    description = "Uploaded from ${project.manifest.projectName}",
-                    quote = prequotedTextureUploads[payload.localTextureId],
-                )
-                val _ = session.localTextures.promoteTexture(
-                    localTextureId = payload.localTextureId,
-                    serverAssetId = uploaded.assetId,
-                )
-                promotedTextureMap[payload.localTextureId] = uploaded.assetId
-                uploadedTexturesCount += 1
-                completedSteps += 1
                 persistManifestSnapshot()
             }
 
-            // Phase 2: Upload and promote bundled glTF 2.0 PBR materials (rewriting promoted texture UUIDs).
-            for ((index, matId) in materialUploadQueue.withIndex()) {
-                currentCoroutineContext().ensureActive()
-                if (session.state.value != ConnectionState.CONNECTED) {
-                    return StudioPlanRezOutcome.Interrupted(
-                        rezzedCount = rezzedCount,
-                        localIds = trackedLocalIds.toList(),
-                        interruptionReason = StudioPlanRezInterruptionReason.DisconnectedBeforeMaterialUpload(
-                            materialIndex = index + 1,
-                            totalMaterials = materialUploadQueue.size,
-                        ),
+            // Phase 2: Upload and promote bundled glTF 2.0 PBR materials after all Phase 1 textures complete.
+            if (materialUploadQueue.isNotEmpty()) {
+                val promotedTexturesSnapshot = synchronized(stateLock) { promotedTextureMap.toMap() }
+                val _ = mapBoundedParallel(
+                    items = materialUploadQueue,
+                    maxConcurrency = assetBatchConcurrency,
+                ) { index, matId ->
+                    currentCoroutineContext().ensureActive()
+                    if (session.state.value != ConnectionState.CONNECTED) {
+                        throw PhaseDisconnectedException(
+                            StudioPlanRezInterruptionReason.DisconnectedBeforeMaterialUpload(
+                                materialIndex = index + 1,
+                                totalMaterials = materialUploadQueue.size,
+                            ),
+                        )
+                    }
+                    val matName = "Material ${matId.toString().take(8)}"
+                    synchronized(stateLock) {
+                        emitProgressLocked(StudioPlanRezPhase.UPLOADING_MATERIALS, matName)
+                    }
+                    val gltfBytes = resolveMaterialBytesForUpload(matId, project, promotedTexturesSnapshot)
+                        ?: return@mapBoundedParallel
+                    val uploaded = session.uploadMaterialAsset(
+                        name = matName,
+                        gltfMaterialBytes = gltfBytes,
+                        description = "Uploaded from ${project.manifest.projectName}",
+                        quote = prequotedMaterialUploads[matId],
                     )
+                    synchronized(stateLock) {
+                        promotedMaterialMap[matId] = uploaded.assetId
+                        uploadedMaterialsCount += 1
+                        completedSteps += 1
+                        manifestDirty = true
+                        emitProgressLocked(
+                            phase = StudioPlanRezPhase.UPLOADING_MATERIALS,
+                            activeLabel = matName,
+                            forCompletion = true,
+                        )
+                    }
                 }
-                val matName = "Material ${matId.toString().take(8)}"
-                onProgress(
-                    StudioPlanRezProgress(
-                        phase = StudioPlanRezPhase.UPLOADING_MATERIALS,
-                        currentStep = completedSteps + 1,
-                        totalSteps = totalSteps,
-                        rezzedPrimsCount = rezzedCount,
-                        totalPrimsCount = project.prims.size,
-                        uploadedTexturesCount = uploadedTexturesCount,
-                        totalTexturesCount = textureUploadQueue.size,
-                        activeLabel = matName,
-                        updatedPrimsCount = updatedCount,
-                        uploadedMaterialsCount = uploadedMaterialsCount,
-                        totalMaterialsCount = materialUploadQueue.size,
-                    ),
-                )
-                val gltfBytes = resolveMaterialBytesForUpload(matId, project, promotedTextureMap) ?: continue
-                val uploaded = session.uploadMaterialAsset(
-                    name = matName,
-                    gltfMaterialBytes = gltfBytes,
-                    description = "Uploaded from ${project.manifest.projectName}",
-                    quote = prequotedMaterialUploads[matId],
-                )
-                promotedMaterialMap[matId] = uploaded.assetId
-                uploadedMaterialsCount += 1
-                completedSteps += 1
                 persistManifestSnapshot()
             }
 
@@ -1577,20 +1668,26 @@ class StudioPlanRezCoordinator(
             session.scene.forEachObject { obj -> val _ = knownLocalIds.add(obj.localId) }
 
             // Phase 3: Sequential prim rez / in-place reconciliation.
-            for ((index, item) in reconcilePlan.items.withIndex()) {
+            for (item in reconcilePlan.items) {
                 val prim = item.prim
-                val isRoot = index == rootIdx
+                val isRoot = prim.parentId == 0L
 
                 when (item.kind) {
                     StudioBuildReconcileActionKind.SKIP_UNCHANGED -> {
-                        item.existingLocalId?.let { trackedLocalIds += it }
+                        item.existingLocalId?.let { existingId ->
+                            trackedLocalIds += existingId
+                            liveLocalIdsByProjectPrim[prim.localId] = existingId
+                        }
                         skippedCount += 1
                         continue
                     }
 
                     StudioBuildReconcileActionKind.CONFLICT_REMOTE_DRIFT -> {
                         if (conflictResolution != StudioBuildConflictResolution.OVERWRITE_REMOTE) {
-                            item.existingLocalId?.let { trackedLocalIds += it }
+                            item.existingLocalId?.let { existingId ->
+                                trackedLocalIds += existingId
+                                liveLocalIdsByProjectPrim[prim.localId] = existingId
+                            }
                             skippedCount += 1
                             continue
                         }
@@ -1634,7 +1731,7 @@ class StudioPlanRezCoordinator(
                             totalMaterialsCount = materialUploadQueue.size,
                         ),
                     )
-                    applyPrimProperties(
+                    val propertiesApplied = applyPrimProperties(
                         localId = existingLocalId,
                         fullId = item.existingFullId,
                         prim = prim,
@@ -1648,6 +1745,7 @@ class StudioPlanRezCoordinator(
                         deferredFlagFinalizations += existingLocalId to flags
                     }
                     trackedLocalIds += existingLocalId
+                    liveLocalIdsByProjectPrim[prim.localId] = existingLocalId
                     updatedCount += 1
                     completedSteps += 1
 
@@ -1658,11 +1756,12 @@ class StudioPlanRezCoordinator(
                             localPrimId = prim.localId,
                             gridFullId = resolvedFullId.toString(),
                             lastGridLocalId = existingLocalId,
-                            lastSyncedPropertyHash = item.projectPropertyHash,
+                            lastSyncedPropertyHash = if (propertiesApplied) item.projectPropertyHash else "",
                             lastLivePropertyHash = updatedLiveObj?.let(::computeLiveObjectHash),
                             isLinksetRoot = isRoot,
                             updatedAtUtc = Instant.now().toString(),
                         )
+                        manifestDirty = true
                         persistManifestSnapshot()
                     }
                 } else {
@@ -1715,23 +1814,26 @@ class StudioPlanRezCoordinator(
                     val assignedLocalId = matched.localId
                     val _ = knownLocalIds.add(assignedLocalId)
                     trackedLocalIds += assignedLocalId
-                    newlyRezzedLocalIds += assignedLocalId
+                    liveLocalIdsByProjectPrim[prim.localId] = assignedLocalId
+                    val _ = newlyRezzedLocalIds.add(assignedLocalId)
                     rezzedCount += 1
 
                     currentCoroutineContext().ensureActive()
                     if (session.state.value != ConnectionState.CONNECTED) {
-                        // Persist the confirmed prim UUID before returning Interrupted so resume won't duplicate it.
+                        // Persist the confirmed prim UUID with an empty synced property hash so retry updates
+                        // properties in place without duplicating the prim.
                         val liveObj = session.scene.get(assignedLocalId)
                         liveObj?.fullId?.let { fullId ->
                             manifestPrims[prim.localId] = StudioBuildSyncPrimRecord(
                                 localPrimId = prim.localId,
                                 gridFullId = fullId.toString(),
                                 lastGridLocalId = assignedLocalId,
-                                lastSyncedPropertyHash = item.projectPropertyHash,
+                                lastSyncedPropertyHash = "",
                                 lastLivePropertyHash = computeLiveObjectHash(liveObj),
                                 isLinksetRoot = isRoot,
                                 updatedAtUtc = Instant.now().toString(),
                             )
+                            manifestDirty = true
                             persistManifestSnapshot()
                         }
                         return StudioPlanRezOutcome.Interrupted(
@@ -1744,7 +1846,7 @@ class StudioPlanRezCoordinator(
                     }
 
                     val liveBeforeApply = session.scene.get(assignedLocalId)
-                    applyPrimProperties(
+                    val propertiesApplied = applyPrimProperties(
                         localId = assignedLocalId,
                         fullId = liveBeforeApply?.fullId,
                         prim = prim,
@@ -1768,20 +1870,31 @@ class StudioPlanRezCoordinator(
                             localPrimId = prim.localId,
                             gridFullId = confirmedFullId.toString(),
                             lastGridLocalId = assignedLocalId,
-                            lastSyncedPropertyHash = item.projectPropertyHash,
+                            lastSyncedPropertyHash = if (propertiesApplied) item.projectPropertyHash else "",
                             lastLivePropertyHash = liveAfterApply?.let(::computeLiveObjectHash),
                             isLinksetRoot = isRoot,
                             updatedAtUtc = Instant.now().toString(),
                         )
+                        manifestDirty = true
                         persistManifestSnapshot()
                     }
                     completedSteps += 1
                 }
             }
 
-            // Phase 4: Link multi-prim build with root prim first when new prims were added.
+            // Phase 4: Partition project.prims into independent linksets by parentId and link every
+            // unlinked linkset (even on resume runs when newlyRezzedLocalIds is empty).
             var linked = false
-            if (trackedLocalIds.size >= 2 && newlyRezzedLocalIds.isNotEmpty()) {
+            val linksetGroups = buildLinksetGroups(project.prims, liveLocalIdsByProjectPrim)
+            val linksetsNeedingLink = linksetGroups.filter { group ->
+                val rootLiveId = group.first()
+                group.any { it in newlyRezzedLocalIds } ||
+                    group.drop(1).any { childLiveId ->
+                        val liveChild = session.scene.get(childLiveId)
+                        liveChild == null || liveChild.parentId != rootLiveId
+                    }
+            }
+            if (linksetsNeedingLink.isNotEmpty()) {
                 currentCoroutineContext().ensureActive()
                 if (session.state.value != ConnectionState.CONNECTED) {
                     return StudioPlanRezOutcome.Interrupted(
@@ -1807,10 +1920,20 @@ class StudioPlanRezCoordinator(
                         totalMaterialsCount = materialUploadQueue.size,
                     ),
                 )
-                val clampedRoot = rootIdx.coerceIn(0, trackedLocalIds.lastIndex)
-                val rootFirstIds = buildRootFirstLinkOrder(trackedLocalIds, clampedRoot)
-                session.linkObjects(rootFirstIds)
-                linked = true
+                for (rootFirstIds in linksetsNeedingLink) {
+                    currentCoroutineContext().ensureActive()
+                    if (session.state.value != ConnectionState.CONNECTED) {
+                        return StudioPlanRezOutcome.Interrupted(
+                            rezzedCount = rezzedCount,
+                            localIds = trackedLocalIds.toList(),
+                            interruptionReason = StudioPlanRezInterruptionReason.DisconnectedBeforeLinking(
+                                rezzedCount = rezzedCount,
+                            ),
+                        )
+                    }
+                    session.linkObjects(rootFirstIds)
+                    linked = true
+                }
             }
 
             // Phase 5: Apply deferred physics/temporary flags after linking (or immediately for single-prim builds).
@@ -1850,6 +1973,12 @@ class StudioPlanRezCoordinator(
                 skippedCount = skippedCount,
                 uploadedMaterialsCount = uploadedMaterialsCount,
             )
+        } catch (e: PhaseDisconnectedException) {
+            StudioPlanRezOutcome.Interrupted(
+                rezzedCount = rezzedCount,
+                localIds = trackedLocalIds.toList(),
+                interruptionReason = e.interruptionReason,
+            )
         } catch (_: CancellationException) {
             StudioPlanRezOutcome.Cancelled(
                 rezzedCount = rezzedCount,
@@ -1871,6 +2000,8 @@ class StudioPlanRezCoordinator(
                     cause = e,
                 )
             }
+        } finally {
+            persistManifestSnapshot()
         }
     }
 
@@ -1898,7 +2029,7 @@ class StudioPlanRezCoordinator(
         promotedTextureMap: Map<UUID, UUID>,
         promotedMaterialMap: Map<UUID, UUID>,
         isInPlaceUpdate: Boolean,
-    ) {
+    ): Boolean {
         session.updateObjectShape(localId, prim.params)
         session.editObjectTransform(
             localId = localId,
@@ -1918,12 +2049,17 @@ class StudioPlanRezCoordinator(
         if (prim.light != null || isInPlaceUpdate) {
             session.updateObjectLight(localId, prim.light)
         }
-        prim.lightImage?.let { lightImage ->
+        val lightImage = prim.lightImage
+        if (lightImage != null) {
             val resolvedTex = resolveTextureUuidForWire(lightImage.texture, promotedTextureMap)
             val safeLightImage = lightImage.copy(texture = resolvedTex)
             if (safeLightImage.isSpotlight) {
                 session.updateObjectLightImage(localId, safeLightImage)
+            } else if (isInPlaceUpdate) {
+                session.updateObjectLightImage(localId, null)
             }
+        } else if (isInPlaceUpdate) {
+            session.updateObjectLightImage(localId, null)
         }
         if (prim.flexible != null || isInPlaceUpdate) {
             session.updateObjectFlexible(localId, prim.flexible)
@@ -1945,11 +2081,30 @@ class StudioPlanRezCoordinator(
         if (prim.clickAction != ClickAction.TOUCH || isInPlaceUpdate) {
             session.updateObjectClickAction(localId, prim.clickAction)
         }
-        if (prim.materialIds.isNotEmpty() && fullId != null) {
+        if (fullId != null) {
+            val liveMaterialIds = if (isInPlaceUpdate) {
+                session.scene.get(localId)?.materialIds.orEmpty()
+            } else {
+                emptyList()
+            }
+            val faceCount = maxOf(prim.materialIds.size, liveMaterialIds.size)
             var queuedAny = false
-            for ((faceIdx, rawMatId) in prim.materialIds.withIndex()) {
+            for (faceIdx in 0 until faceCount) {
+                val rawMatId = prim.materialIds.getOrNull(faceIdx) ?: Llsd.NIL_UUID
                 val resolvedMatId = promotedMaterialMap[rawMatId] ?: rawMatId
-                if (resolvedMatId == Llsd.NIL_UUID || LocalTextureRegistry.isLocalTextureId(resolvedMatId)) {
+                if (resolvedMatId == Llsd.NIL_UUID) {
+                    if (isInPlaceUpdate) {
+                        val hadLiveMaterial = liveMaterialIds.getOrNull(faceIdx)
+                            .let { it != null && it != Llsd.NIL_UUID }
+                        if (hadLiveMaterial || faceIdx < prim.materialIds.size) {
+                            if (session.queueFaceMaterialApply(fullId, faceIdx, Llsd.NIL_UUID)) {
+                                queuedAny = true
+                            }
+                        }
+                    }
+                    continue
+                }
+                if (LocalTextureRegistry.isLocalTextureId(resolvedMatId)) {
                     continue
                 }
                 if (session.queueFaceMaterialApply(fullId, faceIdx, resolvedMatId)) {
@@ -1957,9 +2112,57 @@ class StudioPlanRezCoordinator(
                 }
             }
             if (queuedAny) {
-                val _ = session.flushMaterialUpdates()
+                return session.flushMaterialUpdates()
             }
         }
+        return true
+    }
+
+    private fun buildLinksetGroups(
+        prims: List<LocalScenePrim>,
+        liveLocalIdsByProjectPrim: Map<Long, Long>,
+    ): List<List<Long>> {
+        if (prims.size < 2 || liveLocalIdsByProjectPrim.size < 2) return emptyList()
+        val primsByLocalId = LinkedHashMap<Long, LocalScenePrim>(prims.size)
+        for (prim in prims) {
+            primsByLocalId[prim.localId] = prim
+        }
+        val childrenByRoot = LinkedHashMap<Long, ArrayList<Long>>()
+        for (prim in prims) {
+            if (prim.localId !in liveLocalIdsByProjectPrim) continue
+            val rootLocalId = resolveLinksetRootId(prim, primsByLocalId)
+            val members = childrenByRoot.getOrPut(rootLocalId) { ArrayList() }
+            if (prim.localId != rootLocalId) {
+                members += prim.localId
+            }
+        }
+        val groups = ArrayList<List<Long>>()
+        for ((rootLocalId, childLocalIds) in childrenByRoot) {
+            if (childLocalIds.isEmpty()) continue
+            val rootLiveId = liveLocalIdsByProjectPrim[rootLocalId] ?: continue
+            val group = ArrayList<Long>(childLocalIds.size + 1)
+            group += rootLiveId
+            for (childLocalId in childLocalIds) {
+                liveLocalIdsByProjectPrim[childLocalId]?.let { group += it }
+            }
+            if (group.size >= 2) {
+                groups += group
+            }
+        }
+        return groups
+    }
+
+    private fun resolveLinksetRootId(
+        prim: LocalScenePrim,
+        primsByLocalId: Map<Long, LocalScenePrim>,
+    ): Long {
+        var current = prim
+        val visited = HashSet<Long>()
+        while (current.parentId != 0L && visited.add(current.localId)) {
+            val parent = primsByLocalId[current.parentId] ?: break
+            current = parent
+        }
+        return current.localId
     }
 
     private fun computeTargetPosition(anchor: Vec3, rootOrigin: Vec3, prim: LocalScenePrim): Vec3 {
