@@ -1386,18 +1386,22 @@
     <string name="world_build_rez_studio_plan_close_button">Chiudi</string>
     <plurals name="world_build_rez_studio_plan_compat_hover_text">
         <item quantity="one">%1$d prim ha testo fluttuante non sincronizzabile via protocollo e verrà omesso.</item>
+        <item quantity="many">%1$d prim hanno testo fluttuante non sincronizzabile via protocollo e verrà omesso.</item>
         <item quantity="other">%1$d prim hanno testo fluttuante non sincronizzabile via protocollo e verrà omesso.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_particles">
         <item quantity="one">%1$d prim ha un sistema particellare non sincronizzabile via protocollo e verrà omesso.</item>
+        <item quantity="many">%1$d prim hanno sistemi particellari non sincronizzabili via protocollo e verranno omessi.</item>
         <item quantity="other">%1$d prim hanno sistemi particellari non sincronizzabili via protocollo e verranno omessi.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_sculpt">
         <item quantity="one">%1$d prim usa geometria sculpt non sincronizzabile via protocollo e verrà omessa.</item>
+        <item quantity="many">%1$d prim usano geometria sculpt non sincronizzabile via protocollo e verrà omessa.</item>
         <item quantity="other">%1$d prim usano geometria sculpt non sincronizzabile via protocollo e verrà omessa.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_texture_anim">
         <item quantity="one">%1$d prim ha animazione texture non sincronizzabile via protocollo e verrà omessa.</item>
+        <item quantity="many">%1$d prim hanno animazioni texture non sincronizzabili via protocollo e verranno omesse.</item>
         <item quantity="other">%1$d prim hanno animazioni texture non sincronizzabili via protocollo e verranno omesse.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_completed_linked">
@@ -1419,6 +1423,7 @@
     <string name="world_build_rez_studio_plan_conflict_skip_button">Salta conflitti</string>
     <plurals name="world_build_rez_studio_plan_conflict_summary">
         <item quantity="one">%1$d prim è stato modificato nel mondo dall\'ultima sincronizzazione. Scegli come procedere.</item>
+        <item quantity="many">%1$d prim sono stati modificati nel mondo dall\'ultima sincronizzazione. Scegli come procedere.</item>
         <item quantity="other">%1$d prim sono stati modificati nel mondo dall\'ultima sincronizzazione. Scegli come procedere.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_connected_li_warning">La stima indicativa (~%1$d LI) supera la capacità residua della parcella (%2$d). Verifica GetObjectCost dopo il rez.</string>
@@ -1473,6 +1478,7 @@
     <string name="world_build_rez_studio_plan_parse_unsupported_version">Versione dello schema .pfs non supportata %1$d (attesa %2$d).</string>
     <plurals name="world_build_rez_studio_plan_pbr_material_count">
         <item quantity="one">%1$d materiale PBR</item>
+        <item quantity="many">%1$d materiali PBR</item>
         <item quantity="other">%1$d materiali PBR</item>
     </plurals>
     <string name="world_build_rez_studio_plan_permission_allowed">Creazione oggetti: Consentita</string>
@@ -1497,6 +1503,7 @@
     <string name="world_build_rez_studio_plan_quoting">Calcolo costi di caricamento texture…</string>
     <plurals name="world_build_rez_studio_plan_reconciled_summary">
         <item quantity="one">Sincronizzato %1$d prim (%2$d aggiornati, %3$d saltati).</item>
+        <item quantity="many">Sincronizzati %1$d prim (%2$d aggiornati, %3$d saltati).</item>
         <item quantity="other">Sincronizzati %1$d prim (%2$d aggiornati, %3$d saltati).</item>
     </plurals>
     <string name="world_build_rez_studio_plan_rez_button">Rezza piano</string>
@@ -3638,8 +3645,17 @@
     <string name="world_poser_publish_dialog_title">Pubblica animazione posa</string>
     <string name="world_poser_publish_ease_in_label">Dissolvenza ingresso (s)</string>
     <string name="world_poser_publish_ease_out_label">Dissolvenza uscita (s)</string>
+    <string name="world_poser_publish_emote_anger">Rabbia</string>
+    <string name="world_poser_publish_emote_frown">Cipiglio</string>
+    <string name="world_poser_publish_emote_kiss">Bacio</string>
     <string name="world_poser_publish_emote_label">Emote classico di riserva (Opzionale)</string>
+    <string name="world_poser_publish_emote_laugh">Risata</string>
     <string name="world_poser_publish_emote_none">Nessuno</string>
+    <string name="world_poser_publish_emote_sad">Triste</string>
+    <string name="world_poser_publish_emote_smile">Sorriso</string>
+    <string name="world_poser_publish_emote_surprise">Sorpresa</string>
+    <string name="world_poser_publish_emote_tooth_smile">Sorriso aperto</string>
+    <string name="world_poser_publish_emote_wink">Occhiolino</string>
     <string name="world_poser_publish_error_compile">Impossibile compilare il payload .anim.</string>
     <string name="world_poser_publish_error_quote">Impossibile ottenere il preventivo di caricamento dalla grid.</string>
     <string name="world_poser_publish_error_upload">Caricamento dell\'animazione non riuscito.</string>

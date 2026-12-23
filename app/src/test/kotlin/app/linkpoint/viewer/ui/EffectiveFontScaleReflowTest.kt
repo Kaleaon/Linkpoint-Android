@@ -1,20 +1,46 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.scene.CameraMode
+import app.linkpoint.viewer.ScreenSubViewRegistry
+import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.input.WorldInputController
+import app.linkpoint.viewer.layout.LpRect
+import app.linkpoint.viewer.layout.LpViewport
 import app.linkpoint.viewer.theme.LARGE_TYPE_FONT_SCALE_FLOOR
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.effectiveFontScale
@@ -27,9 +53,11 @@ import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.AdaptiveCoordinateInputGroup
 import app.linkpoint.viewer.ui.components.AdaptiveHeaderActionBar
 import app.linkpoint.viewer.ui.components.InlineTranscriptSearchBar
+import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
 import app.linkpoint.viewer.ui.components.isCompactActionBarSpace
 import app.linkpoint.viewer.ui.components.shouldStackInlineTranscriptSearchControls
 import app.linkpoint.viewer.ui.components.shouldUseFourColumnMetricStrip
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -37,6 +65,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.util.UUID
 
 /**
  * Behavioral unit and Compose Robolectric tests verifying that in-app Large Type at Android 1.0x
@@ -44,6 +74,7 @@ import org.robolectric.RobolectricTestRunner
  * [currentEffectiveFontScale], while preserving default 1.0x layouts and OS >= 1.35x scaling.
  */
 @RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w1024dp-h768dp-land")
 class EffectiveFontScaleReflowTest {
 
     @get:Rule
@@ -94,6 +125,42 @@ class EffectiveFontScaleReflowTest {
         assertEquals(3, resolveWorldToolsGridColumns(availableWidthDp = 420.dp, fontScale = 1.0f, largeTypeEnabled = false))
         assertEquals(2, resolveWorldToolsGridColumns(availableWidthDp = 420.dp, fontScale = 1.0f, largeTypeEnabled = true))
         assertEquals(2, resolveWorldToolsGridColumns(availableWidthDp = 420.dp, fontScale = 1.5f, largeTypeEnabled = false))
+
+        // DesktopChrome resolveDesktopTaskbarWidthCaps (+21.dp camHudReserve at 1.35f floor, +30.dp at 1.5f)
+        val capsDefault1x = resolveDesktopTaskbarWidthCaps(
+            taskbarWidth = 1024.dp,
+            fontScale = effectiveFontScale(fontScale = 1.0f, largeTypeEnabled = false),
+        )
+        val capsLargeType1x = resolveDesktopTaskbarWidthCaps(
+            taskbarWidth = 1024.dp,
+            fontScale = effectiveFontScale(fontScale = 1.0f, largeTypeEnabled = true),
+        )
+        val capsOs15x = resolveDesktopTaskbarWidthCaps(
+            taskbarWidth = 1024.dp,
+            fontScale = effectiveFontScale(fontScale = 1.5f, largeTypeEnabled = false),
+        )
+        assertEquals(21f, (capsDefault1x.dockMaxWidth - capsLargeType1x.dockMaxWidth).value, 0.01f)
+        assertEquals(30f, (capsDefault1x.dockMaxWidth - capsOs15x.dockMaxWidth).value, 0.01f)
+
+        // PipBoyInventoryTerminal shouldUseTwoRowPipBoyCommandBar (1.35f threshold on wide >= 480.dp)
+        assertFalse(
+            shouldUseTwoRowPipBoyCommandBar(
+                maxWidth = 600.dp,
+                fontScale = effectiveFontScale(fontScale = 1.0f, largeTypeEnabled = false),
+            ),
+        )
+        assertTrue(
+            shouldUseTwoRowPipBoyCommandBar(
+                maxWidth = 600.dp,
+                fontScale = effectiveFontScale(fontScale = 1.0f, largeTypeEnabled = true),
+            ),
+        )
+        assertTrue(
+            shouldUseTwoRowPipBoyCommandBar(
+                maxWidth = 600.dp,
+                fontScale = effectiveFontScale(fontScale = 1.5f, largeTypeEnabled = false),
+            ),
+        )
     }
 
     @Test
@@ -328,5 +395,430 @@ class EffectiveFontScaleReflowTest {
             "Expected MapDestinationBar actions to stack below input under Large Type",
             mapGoBounds.top >= mapInputBounds.bottom - 1f,
         )
+    }
+
+    @Composable
+    private fun makeDesktopShellState(
+        host: app.linkpoint.viewer.ViewerHost,
+    ): ShellChromeState = ShellChromeState(
+        title = "Ahern",
+        subtitle = "Resident",
+        balance = "L$ 2,500",
+        isWide = true,
+        isCompactHeight = false,
+        snack = SnackbarHostState(),
+        host = host,
+        onOpenBalance = {},
+        onOpenMyProfile = {},
+        onOpenAppearance = {},
+        onLogout = {},
+        selectedDestination = NavDestination.WORLD,
+        onSelectDestination = {},
+        layout = LocalLinkpointLayout.current,
+        look = LocalLinkpointLook.current,
+        telemetry = ShellTelemetrySummary(
+            fps = 60,
+            simStatus = "SIM OK",
+            regionName = "Ahern",
+            regionMaturity = "G",
+            connectionState = ConnectionState.CONNECTED,
+        ),
+        desktopChrome = DesktopChromeState(
+            enabled = true,
+            floaters = defaultDesktopFloaters(),
+            clockText = "14:25",
+        ),
+        splitMode = SplitCockpitMode.DESKTOP_FLOATERS,
+    )
+
+    @Test
+    fun cacheSettingsSection_stacksActionBarUnderLargeTypeAt1xAndOs15x() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        var osFontScale by mutableFloatStateOf(1.0f)
+        var largeTypeEnabled by mutableStateOf(false)
+
+        try {
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_CACHE, "prefs")
+
+            composeRule.setContent {
+                val baseDensity = LocalDensity.current
+                CompositionLocalProvider(
+                    LocalDensity provides Density(density = baseDensity.density, fontScale = osFontScale),
+                    LocalReduceMotionPreference provides true,
+                ) {
+                    LinkpointTheme(
+                        palette = Palettes.ALL.first(),
+                        largeTypeEnabled = largeTypeEnabled,
+                    ) {
+                        Box(modifier = Modifier.size(560.dp, 760.dp)) {
+                            CacheScreen(host = host)
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            // 1.0x default: input and Apply button stay on the same row.
+            val inputDefault = composeRule.onNodeWithTag("settings_cache_limit_input")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val applyDefault = composeRule.onNodeWithTag("settings_cache_limit_apply")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "Expected cache limit Apply button to remain inline at 1.0x default (input=$inputDefault, apply=$applyDefault)",
+                applyDefault.top < inputDefault.bottom,
+            )
+
+            // 1.0x + Large Type: compact action bar stacks Apply below the input field.
+            composeRule.runOnIdle {
+                osFontScale = 1.0f
+                largeTypeEnabled = true
+            }
+            composeRule.waitForIdle()
+            val inputLargeType = composeRule.onNodeWithTag("settings_cache_limit_input")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val applyLargeType = composeRule.onNodeWithTag("settings_cache_limit_apply")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "Expected cache limit Apply button to stack below input under Large Type at 1.0x (input=$inputLargeType, apply=$applyLargeType)",
+                applyLargeType.top >= inputLargeType.bottom - 1.dp,
+            )
+
+            // 1.5x OS scale: compact action bar also stacks Apply below the input field.
+            composeRule.runOnIdle {
+                osFontScale = 1.5f
+                largeTypeEnabled = false
+            }
+            composeRule.waitForIdle()
+            val inputOs15x = composeRule.onNodeWithTag("settings_cache_limit_input")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val applyOs15x = composeRule.onNodeWithTag("settings_cache_limit_apply")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "Expected cache limit Apply button to stack below input at 1.5x OS scale (input=$inputOs15x, apply=$applyOs15x)",
+                applyOs15x.top >= inputOs15x.bottom - 1.dp,
+            )
+        } finally {
+            host.subViews.reset()
+        }
+    }
+
+    @Test
+    fun desktopCameraHud_expandsWithIntrinsicSizeMaxUnderLargeTypeAt1xAndOs15x() {
+        var osFontScale by mutableFloatStateOf(1.0f)
+        var largeTypeEnabled by mutableStateOf(false)
+        var minHudWidth = 0.dp
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = osFontScale),
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.POLISHED,
+                    largeTypeEnabled = largeTypeEnabled,
+                ) {
+                    minHudWidth = resolveDesktopCameraHudMinWidth(LocalLinkpointLook.current.densityTokens.listSpacing)
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        DesktopCameraHud(
+                            camMode = CameraMode.ORBIT,
+                            onAction = {},
+                            onClose = {},
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val widthDefault = composeRule.onNodeWithTag("desktop_camera_hud")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+            .width
+        assertEquals(
+            "Expected DesktopCameraHud to stay at fixed minHudWidth at 1.0x default",
+            minHudWidth.value,
+            widthDefault.value,
+            1.5f,
+        )
+
+        composeRule.runOnIdle {
+            osFontScale = 1.0f
+            largeTypeEnabled = true
+        }
+        composeRule.waitForIdle()
+        val widthLargeType = composeRule.onNodeWithTag("desktop_camera_hud")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+            .width
+        assertTrue(
+            "Expected DesktopCameraHud to expand beyond default width ($widthDefault) under Large Type at 1.0x, got $widthLargeType",
+            widthLargeType >= minHudWidth && widthLargeType > widthDefault,
+        )
+
+        composeRule.runOnIdle {
+            osFontScale = 1.5f
+            largeTypeEnabled = false
+        }
+        composeRule.waitForIdle()
+        val widthOs15x = composeRule.onNodeWithTag("desktop_camera_hud")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+            .width
+        assertTrue(
+            "Expected DesktopCameraHud to expand beyond default width ($widthDefault) at 1.5x OS scale, got $widthOs15x",
+            widthOs15x >= minHudWidth && widthOs15x > widthDefault,
+        )
+    }
+
+    @Test
+    fun desktopChromeTaskbar_reservesExtraCamHudWidthUnderLargeTypeAt1xAndOs15x() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        var osFontScale by mutableFloatStateOf(1.0f)
+        var largeTypeEnabled by mutableStateOf(false)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = osFontScale),
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.DEFAULT,
+                    largeTypeEnabled = largeTypeEnabled,
+                ) {
+                    Box(modifier = Modifier.size(width = 720.dp, height = 120.dp)) {
+                        DesktopTaskbar(state = makeDesktopShellState(host))
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val dockDefaultWidth = composeRule.onNodeWithTag("desktop_taskbar_dock_buttons")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+            .width
+
+        composeRule.runOnIdle {
+            osFontScale = 1.0f
+            largeTypeEnabled = true
+        }
+        composeRule.waitForIdle()
+        val dockLargeTypeWidth = composeRule.onNodeWithTag("desktop_taskbar_dock_buttons")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+            .width
+        assertEquals(
+            "Expected DesktopTaskbar dock cap to shrink by 21.dp for +21.dp camHudReserve under Large Type at 1.0x " +
+                "(default=$dockDefaultWidth, largeType=$dockLargeTypeWidth)",
+            21f,
+            (dockDefaultWidth - dockLargeTypeWidth).value,
+            1.5f,
+        )
+
+        composeRule.runOnIdle {
+            osFontScale = 1.5f
+            largeTypeEnabled = false
+        }
+        composeRule.waitForIdle()
+        val dockOs15xWidth = composeRule.onNodeWithTag("desktop_taskbar_dock_buttons")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+            .width
+        assertEquals(
+            "Expected DesktopTaskbar dock cap to shrink by 30.dp for +30.dp camHudReserve at 1.5x OS scale " +
+                "(default=$dockDefaultWidth, os15x=$dockOs15xWidth)",
+            30f,
+            (dockDefaultWidth - dockOs15xWidth).value,
+            1.5f,
+        )
+    }
+
+    @Test
+    fun floaterWindowFrame_enforcesMinTouchTargetButtonHeightUnderLargeTypeAt1xAndOs15x() {
+        var osFontScale by mutableFloatStateOf(1.0f)
+        var largeTypeEnabled by mutableStateOf(false)
+        var minTouchTarget = 48.dp
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = osFontScale),
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.DEFAULT,
+                    largeTypeEnabled = largeTypeEnabled,
+                ) {
+                    minTouchTarget = LocalLinkpointLook.current.densityTokens.minTouchTarget
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        FloaterWindowFrame(
+                            panelId = "eff_font_test",
+                            title = "Chat",
+                            rect = LpRect(40, 40, 380, 300),
+                            viewport = LpViewport(1280, 800),
+                            stackIndex = 1,
+                            isFocused = true,
+                            shaded = false,
+                            canMinimise = true,
+                            canClose = true,
+                            onFocus = {},
+                            onRectChange = {},
+                            onToggleShade = {},
+                            onMinimise = {},
+                            onClose = {},
+                        ) {
+                            Text("Body")
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val buttonTags = listOf(
+            "floater_shade_eff_font_test",
+            "floater_minimise_eff_font_test",
+            "floater_close_eff_font_test",
+        )
+        val defaultCloseHeight = composeRule.onNodeWithTag("floater_close_eff_font_test")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+            .height
+        assertTrue(
+            "Expected compact floater caption button height (< $minTouchTarget) at 1.0x default, got $defaultCloseHeight",
+            defaultCloseHeight < minTouchTarget,
+        )
+
+        composeRule.runOnIdle {
+            osFontScale = 1.0f
+            largeTypeEnabled = true
+        }
+        composeRule.waitForIdle()
+        for (tag in buttonTags) {
+            composeRule.onNodeWithTag(tag)
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(minTouchTarget)
+        }
+
+        composeRule.runOnIdle {
+            osFontScale = 1.5f
+            largeTypeEnabled = false
+        }
+        composeRule.waitForIdle()
+        for (tag in buttonTags) {
+            composeRule.onNodeWithTag(tag)
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(minTouchTarget)
+        }
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun setSessionInventory(session: ViewerSession, state: InventoryState) {
+        val field = ViewerSession::class.java.getDeclaredField("_inventory").apply { isAccessible = true }
+        (field.get(session) as MutableStateFlow<InventoryState>).value = state
+    }
+
+    @Test
+    fun pipBoyInventoryTerminal_switchesToTwoRowCommandBarUnderLargeTypeAt1xAndOs15x() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val rootId = UUID.fromString("00000000-0000-0000-0000-000000000101")
+        val sampleInventory = InventoryState(
+            rootId = rootId,
+            folders = mapOf(
+                rootId to InventoryFolder(
+                    id = rootId,
+                    parentId = UUID(0L, 0L),
+                    name = "My Inventory",
+                    typeDefault = 8,
+                    version = 1,
+                ),
+            ),
+        )
+        var osFontScale by mutableFloatStateOf(1.0f)
+        var largeTypeEnabled by mutableStateOf(false)
+
+        try {
+            setSessionInventory(host.session, sampleInventory)
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+
+            composeRule.setContent {
+                val baseDensity = LocalDensity.current
+                CompositionLocalProvider(
+                    LocalDensity provides Density(density = baseDensity.density, fontScale = osFontScale),
+                    LocalReduceMotionPreference provides true,
+                ) {
+                    LinkpointTheme(
+                        palette = Palettes.ALL.first(),
+                        layout = LayoutPacks.PIP_BOY,
+                        largeTypeEnabled = largeTypeEnabled,
+                    ) {
+                        Box(modifier = Modifier.size(600.dp, 760.dp)) {
+                            InventoryScreen(host = host)
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            // 1.0x default at 600.dp (>= 480.dp): single-row command bar omits the second-row actions container.
+            composeRule.onNodeWithTag("inventory_pipboy_breadcrumb").assertIsDisplayed()
+            composeRule.onNodeWithTag("inventory_pipboy_command_actions").assertDoesNotExist()
+
+            // 1.0x + Large Type: two-row command bar stacks actions below breadcrumb.
+            composeRule.runOnIdle {
+                osFontScale = 1.0f
+                largeTypeEnabled = true
+            }
+            composeRule.waitForIdle()
+            val breadcrumbLargeType = composeRule.onNodeWithTag("inventory_pipboy_breadcrumb")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val actionsLargeType = composeRule.onNodeWithTag("inventory_pipboy_command_actions")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "Expected Pip-Boy command actions to stack below breadcrumb under Large Type at 1.0x " +
+                    "(breadcrumb=$breadcrumbLargeType, actions=$actionsLargeType)",
+                actionsLargeType.top >= breadcrumbLargeType.bottom - 1.dp,
+            )
+
+            // 1.5x OS scale: two-row command bar also stacks actions below breadcrumb.
+            composeRule.runOnIdle {
+                osFontScale = 1.5f
+                largeTypeEnabled = false
+            }
+            composeRule.waitForIdle()
+            val breadcrumbOs15x = composeRule.onNodeWithTag("inventory_pipboy_breadcrumb")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val actionsOs15x = composeRule.onNodeWithTag("inventory_pipboy_command_actions")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "Expected Pip-Boy command actions to stack below breadcrumb at 1.5x OS scale " +
+                    "(breadcrumb=$breadcrumbOs15x, actions=$actionsOs15x)",
+                actionsOs15x.top >= breadcrumbOs15x.bottom - 1.dp,
+            )
+        } finally {
+            setSessionInventory(host.session, InventoryState())
+            host.subViews.reset()
+        }
     }
 }
