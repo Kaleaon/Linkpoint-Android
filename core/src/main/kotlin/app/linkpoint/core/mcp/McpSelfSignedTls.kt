@@ -57,6 +57,10 @@ internal object McpSelfSignedTls {
         .withZone(ZoneOffset.UTC)
     private val GEN_TIME_FMT = DateTimeFormatter.ofPattern("yyyyMMddHHmmss'Z'", Locale.US)
         .withZone(ZoneOffset.UTC)
+    private val FINGERPRINT_HEX_FORMAT = HexFormat {
+        upperCase = true
+        bytes.byteSeparator = ":"
+    }
 
     fun create(bindAddress: InetAddress, commonName: String = "Linkpoint MCP"): McpTlsServerIdentity {
         val random = SecureRandom()
@@ -125,10 +129,7 @@ internal object McpSelfSignedTls {
         )
     }
 
-    fun sha256Fingerprint(cert: X509Certificate): String {
-        val digest = MessageDigest.getInstance("SHA-256").digest(cert.encoded)
-        return digest.joinToString(":") { b -> "%02X".format(Locale.US, b.toInt() and 0xFF) }
-    }
+    fun sha256Fingerprint(cert: X509Certificate): String = MessageDigest.getInstance("SHA-256").digest(cert.encoded).toHexString(FINGERPRINT_HEX_FORMAT)
 
     private fun buildExtensions(bindAddress: InetAddress): ByteArray {
         val basicConstraints = derExtension(

@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -31,7 +30,6 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.RestoreFromTrash
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Unarchive
@@ -60,6 +58,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.UnpackProgressState
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
@@ -280,7 +279,7 @@ internal fun InventoryActionBottomSheet(
                         SafeListItem(
                             headlineContent = { Text(stringResource(R.string.try_on_action_try_on_folder)) },
                             supportingContent = { Text(stringResource(R.string.try_on_action_try_on_folder_desc)) },
-                            leadingContent = { Icon(Icons.Filled.Restore, contentDescription = null) },
+                            leadingContent = { Icon(LinkpointIcons.Action.ResetUndo, contentDescription = null) },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .alpha(outfitMutationAlpha)
@@ -746,7 +745,7 @@ internal fun InventoryActionBottomSheet(
                                             },
                                         )
                                     },
-                                    leadingContent = { Icon(Icons.Filled.Restore, contentDescription = null) },
+                                    leadingContent = { Icon(LinkpointIcons.Action.ResetUndo, contentDescription = null) },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
                                         .alpha(if (unpackTryOnEnabled) 1f else 0.5f)

@@ -123,7 +123,12 @@ class LovenseIntegrationTest {
     @Test
     fun uiScreensExposeLovenseSettingsHudBadgeAndPanicStopSheet() {
         val root = repoRoot()
-        val worldScreen = listOf("WorldScreen.kt", "WorldScreenStateHost.kt", "WorldOverlaySheetHost.kt").joinToString("\n") { File(root, "app/src/main/kotlin/app/linkpoint/viewer/ui/$it").readText() }
+        val worldScreen = listOf(
+            "WorldScreen.kt",
+            "WorldScreenStateHost.kt",
+            "WorldOverlaySheetHost.kt",
+            "WorldToolsMenuSheet.kt",
+        ).joinToString("\n") { File(root, "app/src/main/kotlin/app/linkpoint/viewer/ui/$it").readText() }
         val moreScreens = File(root, "app/src/main/kotlin/app/linkpoint/viewer/ui/SettingsScreen.kt").readText()
         val socialUi = File(root, "app/src/main/kotlin/app/linkpoint/viewer/ui/SocialAndRlvaUi.kt").readText()
 

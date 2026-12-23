@@ -17,14 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Checkroom
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.Layers
-import androidx.compose.material.icons.filled.RemoveCircleOutline
-import androidx.compose.material.icons.filled.Restore
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -61,6 +53,7 @@ import app.linkpoint.core.scene.AvatarComplexity
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TryOnSessionState
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.HapticEffect
@@ -215,7 +208,7 @@ internal fun TryOnFloatingBar(
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Checkroom,
+                        imageVector = LinkpointIcons.Avatar.Outfit,
                         contentDescription = null,
                         tint = cs.primary,
                         modifier = Modifier.size(18.dp),
@@ -301,7 +294,7 @@ internal fun TryOnFloatingBar(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.ErrorOutline,
+                        imageVector = LinkpointIcons.Status.BadgeAlert,
                         contentDescription = null,
                         tint = if (state.lastNoticeIsError) cs.onErrorContainer else cs.onSurfaceVariant,
                         modifier = Modifier.size(16.dp),
@@ -369,7 +362,7 @@ internal fun TryOnDiffBottomSheet(
                         .testTag("try_on_diff_close_button"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Close,
+                        imageVector = LinkpointIcons.Action.Close,
                         contentDescription = stringResource(R.string.try_on_diff_close_cd),
                         tint = cs.onSurfaceVariant,
                     )
@@ -401,7 +394,7 @@ internal fun TryOnDiffBottomSheet(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.ErrorOutline,
+                                imageVector = LinkpointIcons.Status.BadgeAlert,
                                 contentDescription = null,
                                 tint = cs.error,
                                 modifier = Modifier.size(18.dp),
@@ -417,7 +410,7 @@ internal fun TryOnDiffBottomSheet(
                                 modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.Close,
+                                    imageVector = LinkpointIcons.Action.Close,
                                     contentDescription = stringResource(R.string.try_on_diff_close_cd),
                                     tint = cs.onSurfaceVariant,
                                 )
@@ -611,7 +604,7 @@ private fun TryOnAttachmentDiffRow(
                 .testTag("try_on_diff_attachment_toggle_${entry.pointId}"),
         ) {
             Icon(
-                imageVector = if (isRemoveAction) Icons.Filled.RemoveCircleOutline else Icons.Filled.Restore,
+                imageVector = if (isRemoveAction) LinkpointIcons.Action.Decrease else LinkpointIcons.Action.ResetUndo,
                 contentDescription = toggleCd,
                 tint = cs.primary,
             )
@@ -687,9 +680,9 @@ private fun TryOnWearableDiffRow(
         }
         Icon(
             imageVector = if (entry.kind == TryOnWearableDiffKind.REMOVED) {
-                Icons.Filled.VisibilityOff
+                LinkpointIcons.Action.VisibilityOff
             } else {
-                Icons.Filled.Layers
+                LinkpointIcons.Layout.Layers
             },
             contentDescription = null,
             tint = if (entry.kind == TryOnWearableDiffKind.REMOVED) cs.onSurfaceVariant else cs.primary,
@@ -702,7 +695,7 @@ private fun TryOnWearableDiffRow(
                 .testTag("try_on_diff_wearable_toggle_${entry.slot.code}"),
         ) {
             Icon(
-                imageVector = if (isRemoveAction) Icons.Filled.RemoveCircleOutline else Icons.Filled.Restore,
+                imageVector = if (isRemoveAction) LinkpointIcons.Action.Decrease else LinkpointIcons.Action.ResetUndo,
                 contentDescription = toggleCd,
                 tint = cs.primary,
             )

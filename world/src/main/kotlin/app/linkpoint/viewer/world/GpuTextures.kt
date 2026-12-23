@@ -167,6 +167,33 @@ class GpuTextures(
         override fun isPreviewMip(texture: GpuTexture): Boolean = texture.isPreviewMip
         override fun targetMaxDimension(texture: GpuTexture): Int = texture.targetMaxDimension
         override fun supportsFormat(format: TexturePixelFormat): Boolean = supportsFormat(compressionProfile, format)
+
+        override fun isUploadCompatible(
+            data: TextureData,
+            entry: SharedTextureEntry?,
+            colorSpace: TextureColorSpace,
+            allowCompactRgb565: Boolean,
+        ): Boolean {
+            if (!supportsFormat(data.pixelFormat)) return false
+            if (data.levels.isNotEmpty()) return true
+            if (data.pixelFormat.isCompressed ||
+                data.pixelFormat == TexturePixelFormat.RG8 ||
+                data.usage.isTangentNormalMap
+            ) {
+                return false
+            }
+            val plan = resolveUncompressedUploadPlan(
+                data = data,
+                entry = entry,
+                colorSpace = colorSpace,
+                preferCompactOpaqueRgb565 = preferCompactOpaqueRgb565,
+                allowCompactRgb565 = allowCompactRgb565,
+                supportsRgb565 = supportsRgb565,
+                supportsSrgb8A8 = supportsSrgb8A8,
+                isFormatMipmappable = ::isUncompressedFormatMipmappable,
+            )
+            return !plan.requiresReDecode
+        }
         override fun estimateBytes(data: TextureData): Long = TextureEviction.gpuBytes(data)
 
         override fun estimateBytes(
@@ -364,6 +391,11 @@ class GpuTextures(
         }
     }
 
+    /** Evict inactive GPU textures on a region change while preserving active scene textures. */
+    fun evictInactiveOnRegionChange() {
+        coordinator.evictInactiveOnRegionChange()
+    }
+
     /** Total textures promoted in-place from a predictive preview mipmap to full resolution on the GPU. */
     val upgradedOnGpuCount: Int get() = coordinator.upgradedOnGpuCount
 
@@ -546,6 +578,16 @@ class GpuTextures(
         clearFirst: Boolean,
     ): Boolean = coordinator.updateMediaFrame(id, frame, backgroundColorArgb, clearFirst)
 
+    private fun destroyFailedTexture(tex: Texture, primaryError: Throwable) {
+        destroyTextureOnFailure(primaryError) {
+            if (textureDestroyer != null) {
+                textureDestroyer.destroyImmediately(tex)
+            } else {
+                engine.destroyTexture(tex)
+            }
+        }
+    }
+
     private fun createFilamentMediaTexture(
         width: Int,
         height: Int,
@@ -564,21 +606,26 @@ class GpuTextures(
         )
         val requiresShaderSrgbDecode = requiresShaderSrgbDecode(colorSpace, internalFormat)
         val t =
-            Texture
-                .Builder()
-                .width(safeW)
-                .height(safeH)
-                .levels(1)
-                .sampler(Texture.Sampler.SAMPLER_2D)
-                .format(internalFormat)
-                .build(engine)
-        val descriptor = createMediaClearPixelBufferDescriptor(safeW, safeH, backgroundColorArgb, uploadStagingPool)
-        try {
-            t.setImage(engine, 0, descriptor)
-        } catch (err: Throwable) {
-            uploadStagingPool.release(descriptor.storage as? ByteBuffer)
-            throw err
-        }
+            uploadLevel0Texture(
+                texture = Texture
+                    .Builder()
+                    .width(safeW)
+                    .height(safeH)
+                    .levels(1)
+                    .sampler(Texture.Sampler.SAMPLER_2D)
+                    .format(internalFormat)
+                    .build(engine),
+                generateGpuMipmaps = false,
+                createDescriptor = {
+                    createMediaClearPixelBufferDescriptor(safeW, safeH, backgroundColorArgb, uploadStagingPool)
+                },
+                setImage = { tex, descriptor -> tex.setImage(engine, 0, descriptor) },
+                releaseDescriptorStorage = { descriptor ->
+                    uploadStagingPool.release(descriptor.storage as? ByteBuffer)
+                },
+                generateMipmaps = {},
+                destroyTexture = { failedTex, err -> destroyFailedTexture(failedTex, err) },
+            )
         return GpuTexture(
             texture = t,
             hasAlpha = true,
@@ -629,16 +676,18 @@ class GpuTextures(
                         .build(engine)
                 // Compressed levels are pre-generated top-down on background decode workers.
                 // Upload every mip level directly and skip generateMipmaps (unsupported on compressed formats).
-                for (level in 0 until levels) {
-                    val descriptor = createCompressedLevelDescriptor(d.levels[level], compressedType, uploadStagingPool)
-                    try {
-                        tex.setImage(engine, level, descriptor)
-                    } catch (err: Throwable) {
+                uploadMipLevelsTexture(
+                    texture = tex,
+                    levelCount = levels,
+                    createDescriptor = { level ->
+                        createCompressedLevelDescriptor(d.levels[level], compressedType, uploadStagingPool)
+                    },
+                    setImage = { target, level, descriptor -> target.setImage(engine, level, descriptor) },
+                    releaseDescriptorStorage = { descriptor ->
                         uploadStagingPool.release(descriptor.storage as? ByteBuffer)
-                        throw err
-                    }
-                }
-                tex
+                    },
+                    destroyTexture = { failedTex, err -> destroyFailedTexture(failedTex, err) },
+                )
             } else if ((d.pixelFormat == TexturePixelFormat.RG8 || (d.usage.isTangentNormalMap && d.isTopDown)) && d.levels.isNotEmpty()) {
                 val levels = d.levels.size.coerceAtLeast(1)
                 val isRg8 = d.pixelFormat == TexturePixelFormat.RG8
@@ -657,16 +706,18 @@ class GpuTextures(
                 // Pre-renormalized top-down normal mip chain (RG8 for opaque normals, RGBA8 for
                 // alpha-bearing legacy specular glossiness normals). Upload every mip level directly
                 // and skip generateMipmaps so hardware box filtering never corrupts unit-length normals.
-                for (level in 0 until levels) {
-                    val descriptor = createRawUncompressedLevelDescriptor(d.levels[level], pixelFormat, uploadStagingPool)
-                    try {
-                        tex.setImage(engine, level, descriptor)
-                    } catch (err: Throwable) {
+                uploadMipLevelsTexture(
+                    texture = tex,
+                    levelCount = levels,
+                    createDescriptor = { level ->
+                        createRawUncompressedLevelDescriptor(d.levels[level], pixelFormat, uploadStagingPool)
+                    },
+                    setImage = { target, level, descriptor -> target.setImage(engine, level, descriptor) },
+                    releaseDescriptorStorage = { descriptor ->
                         uploadStagingPool.release(descriptor.storage as? ByteBuffer)
-                        throw err
-                    }
-                }
-                tex
+                    },
+                    destroyTexture = { failedTex, err -> destroyFailedTexture(failedTex, err) },
+                )
             } else {
                 val uploadPlan = resolveUncompressedUploadPlan(
                     data = d,
@@ -695,52 +746,79 @@ class GpuTextures(
                 // Direct slabs borrowed from uploadStagingPool are always returned strictly inside
                 // Filament's PixelBufferDescriptor completion callback.
                 if (uploadPlan.useCpuSrgbMipChain) {
-                    val levelsToUpload = uploadPlan.preparedToUse?.levels
-                        ?: TextureOps.buildSrgbMipChain(
-                            rgba = d.levels[0],
-                            w = d.width,
-                            h = d.height,
-                            flipSourceVertically = !d.isTopDown,
-                            packRgb565 = uploadPlan.useCompactRgb565,
-                        )
-                    val uploadLevels = minOf(mipPlan.levels, levelsToUpload.size)
-                    for (level in 0 until uploadLevels) {
-                        val descriptor = if (uploadPlan.useCompactRgb565) {
-                            createPreparedRgb565LevelDescriptor(levelsToUpload[level], uploadStagingPool)
-                        } else {
-                            createRawUncompressedLevelDescriptor(levelsToUpload[level], Texture.Format.RGBA, uploadStagingPool)
-                        }
-                        try {
-                            tex.setImage(engine, level, descriptor)
-                        } catch (err: Throwable) {
+                    uploadPreparedMipLevelsTexture(
+                        texture = tex,
+                        prepareLevels = {
+                            uploadPlan.preparedToUse?.levels
+                                ?: uploadPlan.fallbackTopDownRgbaLevel0?.let { topDownRgba ->
+                                    TextureOps.buildSrgbMipChain(
+                                        rgba = topDownRgba,
+                                        w = d.width,
+                                        h = d.height,
+                                        flipSourceVertically = false,
+                                        packRgb565 = uploadPlan.useCompactRgb565,
+                                    )
+                                }
+                                ?: TextureOps.buildSrgbMipChain(
+                                    rgba = d.levels[0],
+                                    w = d.width,
+                                    h = d.height,
+                                    flipSourceVertically = !d.isTopDown,
+                                    packRgb565 = uploadPlan.useCompactRgb565,
+                                )
+                        },
+                        levelCountOf = { levelsToUpload -> minOf(mipPlan.levels, levelsToUpload.size) },
+                        createDescriptor = { levelsToUpload, level ->
+                            if (uploadPlan.useCompactRgb565) {
+                                createPreparedRgb565LevelDescriptor(levelsToUpload[level], uploadStagingPool)
+                            } else {
+                                createRawUncompressedLevelDescriptor(levelsToUpload[level], Texture.Format.RGBA, uploadStagingPool)
+                            }
+                        },
+                        setImage = { target, level, descriptor -> target.setImage(engine, level, descriptor) },
+                        releaseDescriptorStorage = { descriptor ->
                             uploadStagingPool.release(descriptor.storage as? ByteBuffer)
-                            throw err
-                        }
-                    }
+                        },
+                        destroyTexture = { failedTex, err -> destroyFailedTexture(failedTex, err) },
+                    )
                 } else {
                     val preparedLevel0 = uploadPlan.preparedToUse?.levels?.firstOrNull()
-                    val descriptor = when {
-                        preparedLevel0 != null && uploadPlan.useCompactRgb565 ->
-                            createPreparedRgb565LevelDescriptor(preparedLevel0, uploadStagingPool)
+                    val fallbackTopDownRgba = uploadPlan.fallbackTopDownRgbaLevel0
+                    uploadLevel0Texture(
+                        texture = tex,
+                        generateGpuMipmaps = mipPlan.generateGpuMipmaps,
+                        createDescriptor = {
+                            when {
+                                preparedLevel0 != null && uploadPlan.useCompactRgb565 ->
+                                    createPreparedRgb565LevelDescriptor(preparedLevel0, uploadStagingPool)
 
-                        preparedLevel0 != null ->
-                            createRawUncompressedLevelDescriptor(preparedLevel0, Texture.Format.RGBA, uploadStagingPool)
+                                preparedLevel0 != null ->
+                                    createRawUncompressedLevelDescriptor(preparedLevel0, Texture.Format.RGBA, uploadStagingPool)
 
-                        uploadPlan.useCompactRgb565 ->
-                            createTopDownRgb565PixelBufferDescriptor(d, uploadStagingPool)
+                                fallbackTopDownRgba != null && uploadPlan.useCompactRgb565 ->
+                                    createPreparedRgb565LevelDescriptor(
+                                        TextureOps.packRgb565NativeOrder(fallbackTopDownRgba, d.width * d.height),
+                                        uploadStagingPool,
+                                    )
 
-                        else ->
-                            createTopDownPixelBufferDescriptor(d, uploadStagingPool)
-                    }
-                    try {
-                        tex.setImage(engine, 0, descriptor)
-                    } catch (err: Throwable) {
-                        uploadStagingPool.release(descriptor.storage as? ByteBuffer)
-                        throw err
-                    }
-                    if (mipPlan.generateGpuMipmaps) tex.generateMipmaps(engine)
+                                fallbackTopDownRgba != null ->
+                                    createRawUncompressedLevelDescriptor(fallbackTopDownRgba, Texture.Format.RGBA, uploadStagingPool)
+
+                                uploadPlan.useCompactRgb565 ->
+                                    createTopDownRgb565PixelBufferDescriptor(d, uploadStagingPool)
+
+                                else ->
+                                    createTopDownPixelBufferDescriptor(d, uploadStagingPool)
+                            }
+                        },
+                        setImage = { target, descriptor -> target.setImage(engine, 0, descriptor) },
+                        releaseDescriptorStorage = { descriptor ->
+                            uploadStagingPool.release(descriptor.storage as? ByteBuffer)
+                        },
+                        generateMipmaps = { target -> target.generateMipmaps(engine) },
+                        destroyTexture = { failedTex, err -> destroyFailedTexture(failedTex, err) },
+                    )
                 }
-                tex
             }
         if (!d.isPreviewMip) {
             sharedPool?.consumeAfterGpuUpload(id)
@@ -763,6 +841,119 @@ class GpuTextures(
         private const val MAX_UPLOAD_BYTES_PER_FRAME = 4L * 1024L * 1024L
 
         private val DIRECT_CALLBACK_EXECUTOR = Executor { runnable -> runnable.run() }
+
+        /**
+         * Run [destroy] during exception cleanup, attaching any secondary failure to
+         * [primaryError] via [Throwable.addSuppressed] so the original exception still propagates.
+         */
+        internal inline fun destroyTextureOnFailure(
+            primaryError: Throwable,
+            destroy: () -> Unit,
+        ) {
+            try {
+                destroy()
+            } catch (cleanupErr: Throwable) {
+                primaryError.addSuppressed(cleanupErr)
+            }
+        }
+
+        /**
+         * Scoped zero-allocation upload guard for a newly created, never-bound single-level or
+         * GPU-mipmapped texture. Releases descriptor storage only when [setImage] fails (never
+         * when [generateMipmaps] fails after Filament has already accepted the buffer) and always
+         * invokes [destroyTexture] on any failure after texture creation.
+         */
+        internal inline fun <T : Any, D : Any> uploadLevel0Texture(
+            texture: T,
+            generateGpuMipmaps: Boolean,
+            createDescriptor: () -> D,
+            setImage: (T, D) -> Unit,
+            releaseDescriptorStorage: (D) -> Unit,
+            generateMipmaps: (T) -> Unit,
+            destroyTexture: (T, Throwable) -> Unit,
+        ): T {
+            try {
+                val descriptor = createDescriptor()
+                try {
+                    setImage(texture, descriptor)
+                } catch (err: Throwable) {
+                    releaseDescriptorStorage(descriptor)
+                    throw err
+                }
+                if (generateGpuMipmaps) {
+                    generateMipmaps(texture)
+                }
+                return texture
+            } catch (err: Throwable) {
+                destroyTexture(texture, err)
+                throw err
+            }
+        }
+
+        /**
+         * Scoped zero-allocation upload guard for a newly created, never-bound multi-level mip
+         * texture (compressed or pre-generated normal mip chains). Releases only the failing
+         * level's descriptor storage when [setImage] throws (leaving previously accepted levels
+         * owned by their completion callbacks) and destroys [texture] on any failure.
+         */
+        internal inline fun <T : Any, D : Any> uploadMipLevelsTexture(
+            texture: T,
+            levelCount: Int,
+            createDescriptor: (Int) -> D,
+            setImage: (T, Int, D) -> Unit,
+            releaseDescriptorStorage: (D) -> Unit,
+            destroyTexture: (T, Throwable) -> Unit,
+        ): T {
+            try {
+                for (level in 0 until levelCount) {
+                    val descriptor = createDescriptor(level)
+                    try {
+                        setImage(texture, level, descriptor)
+                    } catch (err: Throwable) {
+                        releaseDescriptorStorage(descriptor)
+                        throw err
+                    }
+                }
+                return texture
+            } catch (err: Throwable) {
+                destroyTexture(texture, err)
+                throw err
+            }
+        }
+
+        /**
+         * Scoped zero-allocation upload guard for a newly created, never-bound texture whose CPU
+         * mip chain is prepared after texture creation (e.g. `TextureOps.buildSrgbMipChain`).
+         * Destroys [texture] if preparation, descriptor creation, or any mip level upload throws,
+         * releasing only the failing level's un-handed-off staging buffer.
+         */
+        internal inline fun <T : Any, P, D : Any> uploadPreparedMipLevelsTexture(
+            texture: T,
+            prepareLevels: () -> P,
+            levelCountOf: (P) -> Int,
+            createDescriptor: (P, Int) -> D,
+            setImage: (T, Int, D) -> Unit,
+            releaseDescriptorStorage: (D) -> Unit,
+            destroyTexture: (T, Throwable) -> Unit,
+        ): T {
+            try {
+                val prepared = prepareLevels()
+                val levelCount = levelCountOf(prepared)
+                for (level in 0 until levelCount) {
+                    val descriptor = createDescriptor(prepared, level)
+                    try {
+                        setImage(texture, level, descriptor)
+                    } catch (err: Throwable) {
+                        releaseDescriptorStorage(descriptor)
+                        throw err
+                    }
+                }
+                return texture
+            } catch (err: Throwable) {
+                destroyTexture(texture, err)
+                throw err
+            }
+        }
 
         /** Safe runtime Filament format support query (returns false on JVM tests without native engine). */
         internal fun probeFormatSupport(engine: Engine, format: Texture.InternalFormat): Boolean = runCatching { Texture.isTextureFormatSupported(engine, format) }.getOrDefault(false)
@@ -838,6 +1029,8 @@ class GpuTextures(
             val useCpuSrgbMipChain: Boolean,
             val mipPlan: UncompressedMipPlan,
             val preparedToUse: PreparedFilamentTexture?,
+            val fallbackTopDownRgbaLevel0: ByteArray? = null,
+            val requiresReDecode: Boolean = false,
         )
 
         /**
@@ -881,12 +1074,14 @@ class GpuTextures(
             supportsSrgb8A8: Boolean,
             isFormatMipmappable: (Texture.InternalFormat) -> Boolean,
         ): UncompressedUploadPlan {
+            val prepared = entry?.currentFilamentPrepared()
             val useRgb565 = shouldUseCompactRgb565(
                 data = data,
                 colorSpace = colorSpace,
                 preferCompactOpaqueRgb565 = preferCompactOpaqueRgb565,
                 allowCompactRgb565 = allowCompactRgb565,
                 supportsRgb565 = supportsRgb565,
+                prepared = prepared,
             )
             val internalFormat = resolveUncompressedInternalFormat(
                 colorSpace = colorSpace,
@@ -900,19 +1095,41 @@ class GpuTextures(
             } else {
                 maxOf(data.levels.size, expectedMips).coerceAtLeast(1)
             }
-            val useCpuSrgbMipChain = needsShaderSrgbDecode && requestedLevels > 1 && data.levels.isNotEmpty()
+            val expectedRgbaBytes = data.width * data.height * 4
+            val hasRawRgba = data.width > 0 &&
+                data.height > 0 &&
+                data.levels.isNotEmpty() &&
+                data.levels[0].size == expectedRgbaBytes
+            val preparedLosslessRgbaLevel0 = prepared
+                ?.takeIf {
+                    data.width > 0 &&
+                        data.height > 0 &&
+                        !it.isCompactedRgb565 &&
+                        it.format == PreparedFilamentPixelFormat.RGBA8 &&
+                        it.levels.isNotEmpty() &&
+                        it.levels[0].size == expectedRgbaBytes
+                }?.levels
+                ?.get(0)
+            val hasPixelSource = hasRawRgba || (prepared != null && prepared.levels.isNotEmpty())
+            val useCpuSrgbMipChain = needsShaderSrgbDecode && requestedLevels > 1 && hasPixelSource
             val mipPlan = resolveUncompressedMipPlan(
                 requestedLevels = requestedLevels,
                 formatMipmappable = isFormatMipmappable(internalFormat),
                 useCpuMipChain = useCpuSrgbMipChain,
             )
             val matchedPrepared = matchPreparedFilamentTexture(
-                prepared = entry?.currentFilamentPrepared(),
+                prepared = prepared,
                 data = data,
                 useCompactRgb565 = useRgb565,
                 useCpuSrgbMipChain = useCpuSrgbMipChain,
                 expectedMipLevels = mipPlan.levels,
             )
+            val fallbackTopDownRgbaLevel0 = if (matchedPrepared == null && !hasRawRgba) {
+                preparedLosslessRgbaLevel0
+            } else {
+                null
+            }
+            val requiresReDecode = matchedPrepared == null && !hasRawRgba && fallbackTopDownRgbaLevel0 == null
             return UncompressedUploadPlan(
                 useCompactRgb565 = useRgb565,
                 internalFormat = internalFormat,
@@ -920,6 +1137,8 @@ class GpuTextures(
                 useCpuSrgbMipChain = useCpuSrgbMipChain,
                 mipPlan = mipPlan,
                 preparedToUse = matchedPrepared,
+                fallbackTopDownRgbaLevel0 = fallbackTopDownRgbaLevel0,
+                requiresReDecode = requiresReDecode,
             )
         }
 
@@ -939,19 +1158,31 @@ class GpuTextures(
             preferCompactOpaqueRgb565: Boolean,
             allowCompactRgb565: Boolean,
             supportsRgb565: Boolean,
-        ): Boolean = preferCompactOpaqueRgb565 &&
-            allowCompactRgb565 &&
-            supportsRgb565 &&
-            !data.hasAlpha &&
-            !data.isPreviewMip &&
-            !data.isFullyTransparent &&
-            !data.pixelFormat.isCompressed &&
-            data.pixelFormat == TexturePixelFormat.RGBA8 &&
-            !data.usage.isTangentNormalMap &&
-            data.levels.isNotEmpty() &&
-            data.width > 0 &&
-            data.height > 0 &&
-            data.levels[0].size == data.width * data.height * 4
+            prepared: PreparedFilamentTexture? = null,
+        ): Boolean {
+            if (!preferCompactOpaqueRgb565 ||
+                !allowCompactRgb565 ||
+                !supportsRgb565 ||
+                data.hasAlpha ||
+                data.isPreviewMip ||
+                data.isFullyTransparent ||
+                data.pixelFormat.isCompressed ||
+                data.pixelFormat != TexturePixelFormat.RGBA8 ||
+                data.usage.isTangentNormalMap ||
+                data.width <= 0 ||
+                data.height <= 0
+            ) {
+                return false
+            }
+            if (data.levels.isNotEmpty()) {
+                return data.levels[0].size == data.width * data.height * 4
+            }
+            if (prepared != null) {
+                val expectedBytes = data.width * data.height * (if (prepared.isCompactedRgb565) 2 else 4)
+                return prepared.levels.isNotEmpty() && prepared.levels[0].size == expectedBytes
+            }
+            return true
+        }
 
         /**
          * Resolve the Filament uncompressed [Texture.InternalFormat] for an upload:
@@ -1154,15 +1385,20 @@ class GpuTextures(
             stagingPool: NativeBufferPool,
         ) = run {
             val buf = stagingPool.acquire(levelBytes.size)
-            val _ = buf.put(levelBytes)
-            val _ = buf.flip()
-            pixelBufferDescriptor(
-                buffer = buf,
-                format = Texture.Format.RGB,
-                type = Texture.Type.USHORT_565,
-                callbackExecutor = DIRECT_CALLBACK_EXECUTOR,
-                callback = Runnable { stagingPool.release(buf) },
-            )
+            try {
+                val _ = buf.put(levelBytes)
+                val _ = buf.flip()
+                pixelBufferDescriptor(
+                    buffer = buf,
+                    format = Texture.Format.RGB,
+                    type = Texture.Type.USHORT_565,
+                    callbackExecutor = DIRECT_CALLBACK_EXECUTOR,
+                    callback = Runnable { stagingPool.release(buf) },
+                )
+            } catch (err: Throwable) {
+                stagingPool.release(buf)
+                throw err
+            }
         }
 
         /**
@@ -1176,15 +1412,20 @@ class GpuTextures(
             stagingPool: NativeBufferPool,
         ) = run {
             val buf = stagingPool.acquire(levelBytes.size)
-            val _ = buf.put(levelBytes)
-            val _ = buf.flip()
-            pixelBufferDescriptor(
-                buffer = buf,
-                format = format,
-                type = Texture.Type.UBYTE,
-                callbackExecutor = DIRECT_CALLBACK_EXECUTOR,
-                callback = Runnable { stagingPool.release(buf) },
-            )
+            try {
+                val _ = buf.put(levelBytes)
+                val _ = buf.flip()
+                pixelBufferDescriptor(
+                    buffer = buf,
+                    format = format,
+                    type = Texture.Type.UBYTE,
+                    callbackExecutor = DIRECT_CALLBACK_EXECUTOR,
+                    callback = Runnable { stagingPool.release(buf) },
+                )
+            } catch (err: Throwable) {
+                stagingPool.release(buf)
+                throw err
+            }
         }
 
         /**
@@ -1197,15 +1438,20 @@ class GpuTextures(
             stagingPool: NativeBufferPool,
         ) = run {
             val buf = stagingPool.acquire(levelBytes.size)
-            val _ = buf.put(levelBytes)
-            val _ = buf.flip()
-            compressedPixelBufferDescriptor(
-                buffer = buf,
-                compressedType = compressedType,
-                compressedSizeInBytes = levelBytes.size,
-                callbackExecutor = DIRECT_CALLBACK_EXECUTOR,
-                callback = Runnable { stagingPool.release(buf) },
-            )
+            try {
+                val _ = buf.put(levelBytes)
+                val _ = buf.flip()
+                compressedPixelBufferDescriptor(
+                    buffer = buf,
+                    compressedType = compressedType,
+                    compressedSizeInBytes = levelBytes.size,
+                    callbackExecutor = DIRECT_CALLBACK_EXECUTOR,
+                    callback = Runnable { stagingPool.release(buf) },
+                )
+            } catch (err: Throwable) {
+                stagingPool.release(buf)
+                throw err
+            }
         }
 
         /**
@@ -1218,13 +1464,18 @@ class GpuTextures(
             stagingPool: NativeBufferPool,
         ) = run {
             val buf = SharedTextureStreamer.createFilamentTopDownLevel0Buffer(d, stagingPool)
-            pixelBufferDescriptor(
-                buffer = buf,
-                format = Texture.Format.RGBA,
-                type = Texture.Type.UBYTE,
-                callbackExecutor = DIRECT_CALLBACK_EXECUTOR,
-                callback = Runnable { stagingPool.release(buf) },
-            )
+            try {
+                pixelBufferDescriptor(
+                    buffer = buf,
+                    format = Texture.Format.RGBA,
+                    type = Texture.Type.UBYTE,
+                    callbackExecutor = DIRECT_CALLBACK_EXECUTOR,
+                    callback = Runnable { stagingPool.release(buf) },
+                )
+            } catch (err: Throwable) {
+                stagingPool.release(buf)
+                throw err
+            }
         }
 
         /**
@@ -1237,13 +1488,18 @@ class GpuTextures(
             stagingPool: NativeBufferPool,
         ) = run {
             val buf = SharedTextureStreamer.createFilamentTopDownRgb565Level0Buffer(d, stagingPool)
-            pixelBufferDescriptor(
-                buffer = buf,
-                format = Texture.Format.RGB,
-                type = Texture.Type.USHORT_565,
-                callbackExecutor = DIRECT_CALLBACK_EXECUTOR,
-                callback = Runnable { stagingPool.release(buf) },
-            )
+            try {
+                pixelBufferDescriptor(
+                    buffer = buf,
+                    format = Texture.Format.RGB,
+                    type = Texture.Type.USHORT_565,
+                    callbackExecutor = DIRECT_CALLBACK_EXECUTOR,
+                    callback = Runnable { stagingPool.release(buf) },
+                )
+            } catch (err: Throwable) {
+                stagingPool.release(buf)
+                throw err
+            }
         }
 
         /**
@@ -1283,25 +1539,30 @@ class GpuTextures(
         ) = run {
             val totalBytes = width * height * 4
             val buf = stagingPool.acquire(totalBytes)
-            val r = ((backgroundColorArgb shr 16) and 0xFF).toByte()
-            val g = ((backgroundColorArgb shr 8) and 0xFF).toByte()
-            val b = (backgroundColorArgb and 0xFF).toByte()
-            val a = ((backgroundColorArgb ushr 24) and 0xFF).toByte()
-            val pixelCount = width * height
-            for (i in 0 until pixelCount) {
-                val _ = buf.put(r)
-                val _ = buf.put(g)
-                val _ = buf.put(b)
-                val _ = buf.put(a)
+            try {
+                val r = ((backgroundColorArgb shr 16) and 0xFF).toByte()
+                val g = ((backgroundColorArgb shr 8) and 0xFF).toByte()
+                val b = (backgroundColorArgb and 0xFF).toByte()
+                val a = ((backgroundColorArgb ushr 24) and 0xFF).toByte()
+                val pixelCount = width * height
+                for (i in 0 until pixelCount) {
+                    val _ = buf.put(r)
+                    val _ = buf.put(g)
+                    val _ = buf.put(b)
+                    val _ = buf.put(a)
+                }
+                val _ = buf.flip()
+                pixelBufferDescriptor(
+                    buffer = buf,
+                    format = Texture.Format.RGBA,
+                    type = Texture.Type.UBYTE,
+                    callbackExecutor = DIRECT_CALLBACK_EXECUTOR,
+                    callback = Runnable { stagingPool.release(buf) },
+                )
+            } catch (err: Throwable) {
+                stagingPool.release(buf)
+                throw err
             }
-            val _ = buf.flip()
-            pixelBufferDescriptor(
-                buffer = buf,
-                format = Texture.Format.RGBA,
-                type = Texture.Type.UBYTE,
-                callbackExecutor = DIRECT_CALLBACK_EXECUTOR,
-                callback = Runnable { stagingPool.release(buf) },
-            )
         }
 
         /**
@@ -1313,15 +1574,20 @@ class GpuTextures(
             stagingPool: NativeBufferPool,
         ) = run {
             val buf = stagingPool.acquire(frame.rgba.size)
-            val _ = buf.put(frame.rgba)
-            val _ = buf.flip()
-            pixelBufferDescriptor(
-                buffer = buf,
-                format = Texture.Format.RGBA,
-                type = Texture.Type.UBYTE,
-                callbackExecutor = DIRECT_CALLBACK_EXECUTOR,
-                callback = Runnable { stagingPool.release(buf) },
-            )
+            try {
+                val _ = buf.put(frame.rgba)
+                val _ = buf.flip()
+                pixelBufferDescriptor(
+                    buffer = buf,
+                    format = Texture.Format.RGBA,
+                    type = Texture.Type.UBYTE,
+                    callbackExecutor = DIRECT_CALLBACK_EXECUTOR,
+                    callback = Runnable { stagingPool.release(buf) },
+                )
+            } catch (err: Throwable) {
+                stagingPool.release(buf)
+                throw err
+            }
         }
     }
 }

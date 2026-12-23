@@ -562,7 +562,64 @@ object LayoutPacks {
     val SWISS: LayoutPack = CanonicalLayoutPacks.SWISS
     val BRUTALIST: LayoutPack = CanonicalLayoutPacks.BRUTALIST
     val SKEUOMORPH: LayoutPack = CanonicalLayoutPacks.SKEUOMORPH
-    val LCARS: LayoutPack = CanonicalLayoutPacks.LCARS
+    private val LCARS_DESKTOP_ADAPTATION: DesktopAdaptation = DesktopAdaptation(
+        windowChrome = DesktopWindowChromeTokens(
+            titleBarHeight = 28.dp,
+            headerStyle = DesktopHeaderStyle.LCARS_ELBOW,
+            cornerStyle = DesktopCornerStyle.PILL,
+            panelRadius = 22.dp,
+            controlRadius = 999.dp,
+            borderWidth = 1.dp,
+            shadow = DesktopShadowSpec(
+                enabled = false,
+                offsetX = 0.dp,
+                offsetY = 0.dp,
+                blurRadius = 0.dp,
+                color = Color(0x00000000),
+            ),
+        ),
+        menuBar = DesktopMenuBarTokens(
+            height = 28.dp,
+            fontSize = 11.sp,
+            letterSpacingEm = 0.12f,
+            textTransform = DesktopTextTransform.UPPERCASE,
+            dropdownRadius = 12.dp,
+            dropdownShadow = DesktopShadowSpec(
+                enabled = false,
+                offsetX = 0.dp,
+                offsetY = 0.dp,
+                blurRadius = 0.dp,
+                color = Color(0x00000000),
+            ),
+        ),
+        taskbar = DesktopTaskbarTokens(
+            height = 40.dp,
+            buttonRadius = 999.dp,
+            dockAlignment = DesktopDockAlignment.LEFT,
+            quickChatBorderRadius = 999.dp,
+        ),
+        cameraHud = DesktopAdaptationCameraHudTokens(
+            panelRadius = 16.dp,
+            buttonRadius = 999.dp,
+            shadow = DesktopShadowSpec(
+                enabled = false,
+                offsetX = 0.dp,
+                offsetY = 0.dp,
+                blurRadius = 0.dp,
+                color = Color(0x00000000),
+            ),
+        ),
+        sweep = DesktopSweepTokens(
+            elbowWidth = 36.dp,
+            titleCapRadius = 999.dp,
+            accentBand = DesktopAccentBand.PRIMARY,
+            showElbowBar = true,
+        ),
+    )
+
+    val LCARS: LayoutPack = CanonicalLayoutPacks.LCARS.copy(
+        desktopAdaptation = LCARS_DESKTOP_ADAPTATION,
+    )
     val METRO: LayoutPack = CanonicalLayoutPacks.METRO
     val FRUTIGER_AERO: LayoutPack = CanonicalLayoutPacks.FRUTIGER_AERO
     val RULE_RAIL: LayoutPack = CanonicalLayoutPacks.RULE_RAIL
@@ -574,7 +631,9 @@ object LayoutPacks {
     val RETRO_OS: LayoutPack = CanonicalLayoutPacks.WIN95
 
     /** All 21 canonical layout packs from linkpoint-design. */
-    val ALL: List<LayoutPack> = CanonicalLayoutPacks.ALL
+    val ALL: List<LayoutPack> = CanonicalLayoutPacks.ALL.map { pack ->
+        if (pack.key == LCARS.key) LCARS else pack
+    }
     val DEFAULT: LayoutPack = M3_EXPRESSIVE
 
     /** Canonical layout keys sourced from linkpoint-design. */
@@ -599,14 +658,62 @@ object LayoutPacks {
 
     /** Curated signature combinations from linkpoint-design and classic app skins for one-tap selection. */
     val FEATURED_COMBOS: List<FeaturedDesignCombo> = listOf(
-        FeaturedDesignCombo("terminal_ink", "Ink Terminal", TERMINAL.key, "ink"),
-        FeaturedDesignCombo("cyberpunk_vaporwave", "Cyberpunk", CYBERPUNK.key, "vaporwave"),
-        FeaturedDesignCombo("liquid_glass_light", "Liquid Glass", LIQUID_GLASS.key, "liquid_glass"),
-        FeaturedDesignCombo("pipboy_3000", "Pip-Boy 3000", PIP_BOY.key, "pipboy_green"),
-        FeaturedDesignCombo("mojave_amber", "Mojave Amber", PIP_BOY.key, "pipboy_amber"),
-        FeaturedDesignCombo("metro_zune_hd", "Zune Metro", METRO.key, "metro_zune"),
-        FeaturedDesignCombo("winamp_classic_combo", "Winamp 2.x", WINAMP.key, "winamp_classic"),
-        FeaturedDesignCombo("win95_desktop", "Windows 95", WIN95.key, "win95_classic"),
+        FeaturedDesignCombo(
+            id = "terminal_ink",
+            label = "Ink Terminal",
+            layoutKey = TERMINAL.key,
+            paletteKey = "ink",
+            labelRes = R.string.settings_theme_combo_terminal_ink_label,
+        ),
+        FeaturedDesignCombo(
+            id = "cyberpunk_vaporwave",
+            label = "Cyberpunk",
+            layoutKey = CYBERPUNK.key,
+            paletteKey = "vaporwave",
+            labelRes = R.string.settings_theme_combo_cyberpunk_vaporwave_label,
+        ),
+        FeaturedDesignCombo(
+            id = "liquid_glass_light",
+            label = "Liquid Glass",
+            layoutKey = LIQUID_GLASS.key,
+            paletteKey = "liquid_glass",
+            labelRes = R.string.settings_theme_combo_liquid_glass_light_label,
+        ),
+        FeaturedDesignCombo(
+            id = "pipboy_3000",
+            label = "Pip-Boy 3000",
+            layoutKey = PIP_BOY.key,
+            paletteKey = "pipboy_green",
+            labelRes = R.string.settings_theme_combo_pipboy_3000_label,
+        ),
+        FeaturedDesignCombo(
+            id = "mojave_amber",
+            label = "Mojave Amber",
+            layoutKey = PIP_BOY.key,
+            paletteKey = "pipboy_amber",
+            labelRes = R.string.settings_theme_combo_mojave_amber_label,
+        ),
+        FeaturedDesignCombo(
+            id = "metro_zune_hd",
+            label = "Zune Metro",
+            layoutKey = METRO.key,
+            paletteKey = "metro_zune",
+            labelRes = R.string.settings_theme_combo_metro_zune_hd_label,
+        ),
+        FeaturedDesignCombo(
+            id = "winamp_classic_combo",
+            label = "Winamp 2.x",
+            layoutKey = WINAMP.key,
+            paletteKey = "winamp_classic",
+            labelRes = R.string.settings_theme_combo_winamp_classic_combo_label,
+        ),
+        FeaturedDesignCombo(
+            id = "win95_desktop",
+            label = "Windows 95",
+            layoutKey = WIN95.key,
+            paletteKey = "win95_classic",
+            labelRes = R.string.settings_theme_combo_win95_desktop_label,
+        ),
         FeaturedDesignCombo(
             id = "frutiger_aero_glass",
             label = "Frutiger Aero",
@@ -614,12 +721,48 @@ object LayoutPacks {
             paletteKey = "aero",
             labelRes = R.string.settings_theme_combo_frutiger_aero_glass_label,
         ),
-        FeaturedDesignCombo("psp_xmb_wave", "PSP XMB", PSP_XMB.key, "xmb_wave"),
-        FeaturedDesignCombo("mac_aqua_gel", "Mac OS Aqua", MAC_AQUA.key, "aqua_pinstripe"),
-        FeaturedDesignCombo("stargate_atlantis", "Stargate Atlantis", STARGATE.key, "stargate_atlantis"),
-        FeaturedDesignCombo("m3_expressive_dark", "M3 Expressive", M3_EXPRESSIVE.key, "material_design_dark"),
-        FeaturedDesignCombo("lcars_tng", "LCARS TNG", LCARS.key, "lcars_tng"),
-        FeaturedDesignCombo("art_deco_gold", "Art Deco", RULE_RAIL.key, "deco"),
+        FeaturedDesignCombo(
+            id = "psp_xmb_wave",
+            label = "PSP XMB",
+            layoutKey = PSP_XMB.key,
+            paletteKey = "xmb_wave",
+            labelRes = R.string.settings_theme_combo_psp_xmb_wave_label,
+        ),
+        FeaturedDesignCombo(
+            id = "mac_aqua_gel",
+            label = "Mac OS Aqua",
+            layoutKey = MAC_AQUA.key,
+            paletteKey = "aqua_pinstripe",
+            labelRes = R.string.settings_theme_combo_mac_aqua_gel_label,
+        ),
+        FeaturedDesignCombo(
+            id = "stargate_atlantis",
+            label = "Stargate Atlantis",
+            layoutKey = STARGATE.key,
+            paletteKey = "stargate_atlantis",
+            labelRes = R.string.settings_theme_combo_stargate_atlantis_label,
+        ),
+        FeaturedDesignCombo(
+            id = "m3_expressive_dark",
+            label = "M3 Expressive",
+            layoutKey = M3_EXPRESSIVE.key,
+            paletteKey = "material_design_dark",
+            labelRes = R.string.settings_theme_combo_m3_expressive_dark_label,
+        ),
+        FeaturedDesignCombo(
+            id = "lcars_tng",
+            label = "LCARS TNG",
+            layoutKey = LCARS.key,
+            paletteKey = "lcars_tng",
+            labelRes = R.string.settings_theme_combo_lcars_tng_label,
+        ),
+        FeaturedDesignCombo(
+            id = "art_deco_gold",
+            label = "Art Deco",
+            layoutKey = RULE_RAIL.key,
+            paletteKey = "deco",
+            labelRes = R.string.settings_theme_combo_art_deco_gold_label,
+        ),
     )
 
     fun byKey(key: String?): LayoutPack {

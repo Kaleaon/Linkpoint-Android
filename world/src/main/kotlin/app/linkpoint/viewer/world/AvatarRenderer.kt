@@ -45,6 +45,18 @@ internal class AvatarRenderer(
             coordinator.avatarOverrides = value
         }
 
+    var alwaysShowFriends: Boolean
+        get() = coordinator.alwaysShowFriends
+        set(value) {
+            coordinator.alwaysShowFriends = value
+        }
+
+    var friendAvatarIds: Set<UUID>
+        get() = coordinator.friendAvatarIds
+        set(value) {
+            coordinator.friendAvatarIds = value
+        }
+
     var griefGuard: GriefGuardCoordinator?
         get() = coordinator.griefGuard
         set(value) {
@@ -607,6 +619,7 @@ internal class AvatarRenderer(
             }
             onPaletteScratch(flatPalette)
             val paletteJointCount = activeJointIndices?.size ?: skin.jointNames.size
+            val _ = MeshSkinner.prepareNormalMatrices(flatPalette, skinScratch, paletteJointCount)
             var minX = Float.MAX_VALUE
             var minY = Float.MAX_VALUE
             var minZ = Float.MAX_VALUE
@@ -624,6 +637,7 @@ internal class AvatarRenderer(
                     flatPalette = flatPalette,
                     scratch = skinScratch,
                     paletteJointCount = paletteJointCount,
+                    normalMatricesPrepared = true,
                 )
                 if (vertexCount <= 0) continue
                 if (!updateFace(i, vertexCount, skinScratch.positions, skinScratch.normals, face.uvs, face.indices, faceBounds)) {

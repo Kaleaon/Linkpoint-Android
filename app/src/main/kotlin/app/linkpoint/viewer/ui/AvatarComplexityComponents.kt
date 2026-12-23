@@ -655,6 +655,41 @@ internal fun RadarAvatarComplexityControls(
         maxAvatarComplexity = maxAvatarComplexity,
         modifier = Modifier.testTag("radar_arc_badge_$avatarId"),
     )
+    val isAlwaysRender = avatarOverride == AvatarRenderOverride.ALWAYS_RENDER
+    val alwaysRenderCd = stringResource(
+        if (isAlwaysRender) {
+            R.string.radar_always_render_toggle_restore_cd
+        } else {
+            R.string.radar_always_render_toggle_enable_cd
+        },
+        residentDisplayName,
+    )
+    ThemedChip(
+        selected = isAlwaysRender,
+        onClick = {
+            val nextOverride = if (isAlwaysRender) {
+                AvatarRenderOverride.AUTO
+            } else {
+                AvatarRenderOverride.ALWAYS_RENDER
+            }
+            onSetOverride(nextOverride)
+        },
+        label = {
+            Text(
+                stringResource(
+                    if (isAlwaysRender) {
+                        R.string.radar_jellydoll_toggle_restore
+                    } else {
+                        R.string.radar_always_render_toggle_enable
+                    },
+                ),
+            )
+        },
+        modifier = Modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .semantics { contentDescription = alwaysRenderCd }
+            .testTag("radar_always_render_toggle_$avatarId"),
+    )
     val isForcedJellyDoll = avatarOverride == AvatarRenderOverride.ALWAYS_JELLYDOLL
     val toggleCd = stringResource(
         if (isForcedJellyDoll) {

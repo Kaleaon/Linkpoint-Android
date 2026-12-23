@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world.shared
 
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.image.TextureUsage
@@ -321,6 +322,14 @@ class SharedRenderResourcePool(
     /** Asynchronous texture streaming & priority pre-fetching coordinator shared across backends. */
     val textureStreamer = if (streamerWorkerExecutor != null) {
         SharedTextureStreamer(this, workerExecutor = streamerWorkerExecutor, ownsExecutor = false)
+    } else if (isLowRamDevice) {
+        SharedTextureStreamer(
+            this,
+            workerExecutor = SharedTextureStreamer.createWorkerExecutor(
+                SharedTextureStreamer.workerCountForDeviceTier(DeviceTier.CONSTRAINED),
+            ),
+            ownsExecutor = true,
+        )
     } else {
         SharedTextureStreamer(this)
     }
@@ -360,6 +369,7 @@ class SharedRenderResourcePool(
         )
         val evictedTextures = synchronized(textureLock) { evictTexturesToBudgetLocked(nextTexCap) }
         notifyTexturesEvicted(evictedTextures)
+        textureStreamer.updateWorkerConcurrency(profile.deviceTier)
         textureStreamer.updateMaxReadyForGpuBytes(SharedTextureStreamer.capForTexturePoolBytes(nextTexCap))
         synchronized(geometryLock) {
             evictGeometryToBudgetLocked(nextGeomCap)
@@ -481,9 +491,11 @@ class SharedRenderResourcePool(
         )
         val entryBytes = candidate.totalBytes
         if (entryBytes > maxTexturePoolBytes) {
-            // If prepared buffers alone pushed the entry over budget, retain the raw bottom-up entry
-            // without prepared buffers so callers still benefit from the decoded texture.
-            val minimal = if (filamentPrepared != null) {
+            // If prepared buffers alone pushed the entry over budget and raw levels are still
+            // present, retain the raw bottom-up entry without prepared buffers so callers still
+            // benefit from the decoded texture. Never drop prepared buffers when raw levels were
+            // already stripped.
+            val minimal = if (filamentPrepared != null && data.levels.isNotEmpty()) {
                 SharedTextureEntry(id = id, data = data, dataBytes = dataBytes)
             } else {
                 null
@@ -927,7 +939,7 @@ class SharedRenderResourcePool(
         const val DEFAULT_TEXTURE_STAGING_SLAB_BYTES = 4 * 1024 * 1024
         const val DEFAULT_GEOMETRY_SCRATCH_POOL_BYTES = 8L * 1024L * 1024L
         const val DEFAULT_GEOMETRY_SCRATCH_SLAB_BYTES = 2 * 1024 * 1024
-        private const val TEXTURE_OBJECT_OVERHEAD_BYTES = 128L
+        internal const val TEXTURE_OBJECT_OVERHEAD_BYTES = 128L
 
         fun estimateTextureBytes(data: TextureData): Long {
             var sum = TEXTURE_OBJECT_OVERHEAD_BYTES
