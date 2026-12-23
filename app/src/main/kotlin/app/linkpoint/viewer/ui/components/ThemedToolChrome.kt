@@ -467,7 +467,11 @@ internal fun panelChromeStyle(
         else -> colorScheme.onSurfaceVariant
     }
     val bodyPad = pack.spacingUnit.coerceIn(8.dp, 16.dp)
-    val bodyGap = if (resolved.look.gap <= 0.dp) 0.dp else resolved.look.gap.coerceIn(4.dp, 16.dp)
+    val bodyGap = if (resolved.look.gap <= 0.dp) {
+        resolved.densityTokens.listSpacing.coerceIn(6.dp, 12.dp)
+    } else {
+        resolved.look.gap.coerceIn(4.dp, 16.dp)
+    }
     val resolvedDivider = resolveThemedDividerStyle(
         look = resolved,
         style = when (divider) {
@@ -1382,6 +1386,7 @@ fun ThemedHudSurface(
         useDefaultBorder = false,
         tonalElevation = elevation.tonal,
         shadowElevation = elevation.shadow,
+        allowSurfaceTreatment = false,
     ) {
         if (showTopStrip && style.topStripHeight > 0.dp) {
             Column {
@@ -1656,6 +1661,7 @@ fun ThemedToolPanel(
             useDefaultBorder = false,
             tonalElevation = elevation.tonal,
             shadowElevation = elevation.shadow,
+            allowSurfaceTreatment = false,
         ) {
             PanelSpineContainer(
                 spine = style.spine,

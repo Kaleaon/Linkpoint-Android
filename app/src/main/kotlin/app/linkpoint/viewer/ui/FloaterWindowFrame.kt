@@ -72,9 +72,11 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.layout.LayoutPackStateController
 import app.linkpoint.viewer.layout.LpRect
 import app.linkpoint.viewer.layout.LpViewport
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.FloaterActionButtonStyle
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedFloaterChrome
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -220,6 +222,7 @@ internal fun FloaterWindowFrame(
             }
             .testTag("desktop_floater_$panelId"),
     ) {
+        val isBevelChrome = look.surfaceTreatment == SurfaceTreatment.BEVEL || chrome.isBevelFrame
         ThemedSurface(
             role = ThemedSurfaceRole.PANEL,
             shape = chrome.shape,
@@ -239,6 +242,13 @@ internal fun FloaterWindowFrame(
                         .fillMaxWidth()
                         .height(headerHeightDp)
                         .background(chrome.titleBarBackground)
+                        .then(
+                            if (isBevelChrome) {
+                                Modifier.bevel3DFrame(sunken = false, doubleBevel = false)
+                            } else {
+                                Modifier
+                            },
+                        )
                         .padding(chrome.titleBarPadding)
                         .linkpointFocusable(shape = titlebarFocusShape)
                         .semantics { contentDescription = titlebarCd }
@@ -469,29 +479,43 @@ private fun FloaterCaptionButton(
     chromeTestTag: String? = null,
 ) {
     val look = LocalLinkpointLook.current
+    val cs = MaterialTheme.colorScheme
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val minTouchTarget = look.densityTokens.minTouchTarget
-    val visualBorder = when (chrome.actionButtonStyle) {
-        FloaterActionButtonStyle.BEVEL -> null
-
-        FloaterActionButtonStyle.PILL,
-        FloaterActionButtonStyle.OUTLINED,
-        -> if (chrome.actionButtonBorderWidth > 0.dp) {
-            look.borderStroke(
-                color = chrome.actionButtonForeground,
-                width = chrome.actionButtonBorderWidth,
-            )
-        } else {
-            null
-        }
+    val useBevel = chrome.actionButtonUseBevel ||
+        look.surfaceTreatment == SurfaceTreatment.BEVEL ||
+        chrome.isBevelFrame
+    val buttonBackground = if (useBevel && !chrome.actionButtonUseBevel) {
+        chrome.windowSurface
+    } else {
+        chrome.actionButtonBackground
     }
-    val iconSize = when (chrome.actionButtonStyle) {
-        FloaterActionButtonStyle.BEVEL -> 16.dp
+    val buttonForeground = if (useBevel && !chrome.actionButtonUseBevel) {
+        ColorContrast.bestOnColor(
+            container = buttonBackground,
+            preferred = cs.onSurface,
+            alternate = cs.onBackground,
+            minRatio = ColorContrast.WCAG_AA_TEXT,
+        )
+    } else {
+        chrome.actionButtonForeground
+    }
+    val buttonAlpha = if (useBevel) 1f else chrome.actionButtonAlpha
+    val visualBorder = when {
+        useBevel || chrome.actionButtonStyle == FloaterActionButtonStyle.BEVEL -> null
 
-        FloaterActionButtonStyle.PILL,
-        FloaterActionButtonStyle.OUTLINED,
-        -> 14.dp
+        chrome.actionButtonBorderWidth > 0.dp -> look.borderStroke(
+            color = buttonForeground,
+            width = chrome.actionButtonBorderWidth,
+        )
+
+        else -> null
+    }
+    val iconSize = if (useBevel || chrome.actionButtonStyle == FloaterActionButtonStyle.BEVEL) {
+        16.dp
+    } else {
+        14.dp
     }
 
     Box(
@@ -520,8 +544,8 @@ private fun FloaterCaptionButton(
         ThemedSurface(
             role = ThemedSurfaceRole.BADGE,
             shape = chrome.actionButtonShape,
-            containerColor = chrome.actionButtonBackground,
-            contentColor = chrome.actionButtonForeground,
+            containerColor = buttonBackground,
+            contentColor = buttonForeground,
             border = visualBorder,
             borderColor = null,
             useDefaultBorder = false,
@@ -530,7 +554,7 @@ private fun FloaterCaptionButton(
             applySurfaceTreatment = false,
             modifier = Modifier
                 .size(chrome.actionButtonSize)
-                .alpha(chrome.actionButtonAlpha)
+                .alpha(buttonAlpha)
                 .then(
                     if (chromeTestTag != null) {
                         Modifier.testTag(chromeTestTag)
@@ -543,7 +567,7 @@ private fun FloaterCaptionButton(
                 modifier = Modifier
                     .fillMaxSize()
                     .then(
-                        if (chrome.actionButtonUseBevel) {
+                        if (useBevel) {
                             Modifier.bevel3DFrame(raised = !isPressed, thickness = 1.5.dp)
                         } else {
                             Modifier
@@ -554,7 +578,7 @@ private fun FloaterCaptionButton(
                 Icon(
                     imageVector = icon,
                     contentDescription = contentDescription,
-                    tint = chrome.actionButtonForeground,
+                    tint = buttonForeground,
                     modifier = Modifier.size(iconSize),
                 )
             }

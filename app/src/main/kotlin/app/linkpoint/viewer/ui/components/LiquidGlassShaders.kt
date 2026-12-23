@@ -2564,12 +2564,14 @@ internal class RoundedTactileBevelNode(
 }
 
 /**
- * Reusable Retro OS sunken input-well bevel modifier.
+ * Reusable retro sunken input-well bevel modifier.
  * Draws a sharp-cornered sunken 3D bevel (dark top/left edges, bright bottom/right edges)
- * using the canonical bevel [thickness] (2dp by default, matching Retro OS `.input` spec).
+ * using the canonical bevel [thickness] (2dp double bevel by default for Retro OS, or
+ * 1.25dp single bevel for Winamp Classic).
  */
 fun Modifier.sunkenWellBevel(
     thickness: Dp = 2.dp,
+    doubleBevel: Boolean = thickness >= 2.dp,
     lightEdge: Color? = null,
     darkEdge: Color? = null,
     innerLight: Color? = null,
@@ -2580,14 +2582,15 @@ fun Modifier.sunkenWellBevel(
     darkEdge = darkEdge,
     innerLight = innerLight,
     innerDark = innerDark,
-    doubleBevel = thickness >= 2.dp,
+    doubleBevel = doubleBevel,
     strokeWidth = thickness.coerceAtMost(1.5.dp),
 )
 
 /**
- * Applies Retro OS (`NavChrome.WIN95_CLASSIC`) sunken input-well styling (sharp corners,
- * `look.inputContainer` background, canonical sunken 2dp bevel, inner padding, and optional
- * [testTag]) when [ResolvedLook.retroControlBevel] is enabled; leaves non-Win95 themes untouched.
+ * Applies retro (`NavChrome.WIN95_CLASSIC` and `NavChrome.WINAMP_CLASSIC`) sunken input-well
+ * styling (sharp corners, `look.inputContainer` background, canonical sunken bevel, inner
+ * padding, and optional [testTag]) when [ResolvedLook.retroControlBevel] is enabled; leaves
+ * non-bevel themes untouched.
  */
 fun Modifier.retroInputWell(
     look: ResolvedLook,
@@ -2598,7 +2601,10 @@ fun Modifier.retroInputWell(
     val styled = this
         .clip(RectangleShape)
         .background(look.inputContainer)
-        .sunkenWellBevel(thickness = retroBevel.thickness)
+        .sunkenWellBevel(
+            thickness = retroBevel.thickness,
+            doubleBevel = retroBevel.doubleBevel,
+        )
         .padding(horizontal = 6.dp, vertical = 4.dp)
     return if (testTag != null) styled.testTag(testTag) else styled
 }
