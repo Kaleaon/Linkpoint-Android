@@ -1877,6 +1877,8 @@ internal fun shouldRouteOverlayEscapeToDismissHandler(
  * - Moves initial focus to the panel heading bound via [Modifier.linkpointFocusableHeader] using
  *   [NonModalPanelFocusEffect] and marks the container with [Modifier.accessibleOverlayPane].
  * - Handles hardware `Key.Escape` and Android Back when [canDismiss] is `true`.
+ * - Wraps [content] in [HingeSafeModalFrame] with `fillWindowWhenUnconstrained = true` so overlays
+ *   stay inside one hinge-safe half-pane on foldables while keeping the scrim full-window.
  */
 @Composable
 fun AccessibleModalOverlayHost(
@@ -1965,7 +1967,12 @@ fun AccessibleModalOverlayHost(
                             .then(if (scrimTestTag != null) Modifier.testTag(scrimTestTag) else Modifier),
                     )
 
-                    content(headerFocusRequester, handleDismiss)
+                    HingeSafeModalFrame(
+                        paneContentAlignment = contentAlignment,
+                        fillWindowWhenUnconstrained = true,
+                    ) { _ ->
+                        content(headerFocusRequester, handleDismiss)
+                    }
                 }
             }
         }

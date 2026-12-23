@@ -1090,6 +1090,7 @@ private fun ThemedBottomSheetImpl(
                     playTransitionSound = false,
                     canDismiss = canDismiss,
                     onDismissBlocked = onDismissBlocked,
+                    hingeSafe = false,
                 ) { _ ->
                     HingeSafeModalFrame(
                         paneContentAlignment = Alignment.BottomCenter,
@@ -1138,6 +1139,7 @@ private fun ThemedBottomSheetImpl(
                 playTransitionSound = false,
                 canDismiss = canDismiss,
                 onDismissBlocked = onDismissBlocked,
+                hingeSafe = false,
             ) { _ ->
                 HingeSafeModalFrame(
                     paneContentAlignment = Alignment.CenterEnd,
@@ -1196,6 +1198,7 @@ private fun ThemedBottomSheetImpl(
                 playTransitionSound = false,
                 canDismiss = canDismiss,
                 onDismissBlocked = onDismissBlocked,
+                hingeSafe = false,
             ) { _ ->
                 HingeSafeModalFrame(
                     paneContentAlignment = Alignment.Center,
