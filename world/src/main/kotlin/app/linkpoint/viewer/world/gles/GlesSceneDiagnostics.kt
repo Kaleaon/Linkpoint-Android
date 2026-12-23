@@ -584,6 +584,31 @@ internal fun runGlesMemoryTrim(
 }
 
 /**
+ * Pure-Kotlin coordinator for [GlesWorldRenderer.evictInactiveCachesOnRegionChange].
+ *
+ * Sweeps inactive GPU geometry caches, clears sculpt face caches, resets terrain caches, and
+ * releases particle, weather, and geometry scratch buffers so native memory from the previous
+ * region is not retained across teleports.
+ */
+internal fun runGlesRegionChangeCacheEviction(
+    trimAndSweepGeometry: () -> Unit,
+    clearSculptFaceCache: () -> Unit,
+    releaseParticleBuffers: () -> Unit,
+    releaseWeatherBuffers: () -> Unit,
+    resetTerrainForRegionChange: () -> Unit,
+    releaseGeometryScratchBuffers: () -> Unit,
+    resetLocalProbeAmbiance: () -> Unit,
+) {
+    trimAndSweepGeometry()
+    clearSculptFaceCache()
+    releaseParticleBuffers()
+    releaseWeatherBuffers()
+    resetTerrainForRegionChange()
+    releaseGeometryScratchBuffers()
+    resetLocalProbeAmbiance()
+}
+
+/**
  * Wraps [block] in an Android Perfetto `Trace.beginSection` / `Trace.endSection` pair guaranteed
  * to close in `finally`, keeping OpenGL ES render-phase trace sections in parity with Filament.
  */
