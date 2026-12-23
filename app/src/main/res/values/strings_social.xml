@@ -277,11 +277,19 @@
         <item quantity="other">%1$d worn items or folders containing worn items will be skipped.</item>
     </plurals>
     <string name="inventory_demo_trash_dialog_title">Move demos to Trash?</string>
+    <string name="inventory_filter_date_days">Days</string>
+    <string name="inventory_filter_date_hours">Hours</string>
+    <string name="inventory_filter_date_newer_than">Newer than</string>
+    <string name="inventory_filter_date_older_than">Older than</string>
     <string name="inventory_filter_more_types_helper">Selecting an extra type clears the category filter.</string>
     <string name="inventory_filter_section_category">Category (single select)</string>
+    <string name="inventory_filter_section_date">Date</string>
     <string name="inventory_filter_section_more_types">More types (multi-select)</string>
     <string name="inventory_filter_section_permissions">Permissions (multi-select)</string>
     <string name="inventory_filter_section_scope">Scope</string>
+    <string name="inventory_filter_since_logoff">Since logoff</string>
+    <string name="inventory_filter_since_logoff_fallback_summary">No prior logoff yet; using current login time.</string>
+    <string name="inventory_filter_since_logoff_summary">Since previous session ended</string>
     <plurals name="inventory_filters_active_cd">
         <item quantity="one">Filters, %1$d active</item>
         <item quantity="other">Filters, %1$d active</item>
@@ -801,6 +809,8 @@
     <string name="social_display_name_format_display_only">Display Name only</string>
     <string name="social_display_name_format_legacy_only">Legacy username only</string>
     <string name="social_display_name_format_title">Display Name Format</string>
+    <string name="social_group_notice_meta_from">From %1$s</string>
+    <string name="social_group_notice_meta_group_and_from">%1$s · From %2$s</string>
     <string name="social_group_tab_bans">Bans</string>
     <string name="social_group_tab_land_and_money">Land &amp; Money</string>
     <string name="social_group_tab_members">Members</string>
@@ -1575,6 +1585,10 @@
     <string name="social_voice_captions_error_recognizer_busy">On-device speech recognizer is busy.</string>
     <string name="social_voice_captions_error_unavailable">Live captions temporarily unavailable.</string>
     <string name="social_voice_captions_hide_cd">Hide live captions</string>
+    <string name="social_voice_captions_layout_bar">Bar Only</string>
+    <string name="social_voice_captions_layout_both">Both</string>
+    <string name="social_voice_captions_layout_cd">Caption layout: %1$s. Double-tap to switch.</string>
+    <string name="social_voice_captions_layout_spatial">Spatial</string>
     <string name="social_voice_captions_listening">Listening for remote voice…</string>
     <string name="social_voice_captions_model_download_confirm">Download</string>
     <string name="social_voice_captions_model_download_dismiss">Dismiss</string>
@@ -1592,6 +1606,7 @@
     <string name="social_voice_captions_save_cd">Save voice transcript</string>
     <string name="social_voice_captions_save_failed">Could not save transcript</string>
     <string name="social_voice_captions_saved">Transcript saved</string>
+    <string name="social_voice_captions_speaker_redacted">Speaker</string>
     <string name="social_voice_captions_spoken_language_auto">App Default</string>
     <string name="social_voice_captions_spoken_language_chip">Spoken: %1$s</string>
     <string name="social_voice_captions_spoken_language_label">Spoken Language</string>

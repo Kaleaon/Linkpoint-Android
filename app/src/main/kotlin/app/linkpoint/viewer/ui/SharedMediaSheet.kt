@@ -33,23 +33,13 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.automirrored.filled.VolumeOff
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.CenterFocusStrong
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Public
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.TouchApp
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -122,6 +112,7 @@ import app.linkpoint.viewer.locale.WebViewLocaleGuard
 import app.linkpoint.viewer.media.MediaPlayerRole
 import app.linkpoint.viewer.net.ParcelMediaHttpGuard
 import app.linkpoint.viewer.theme.LinkpointColors
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -1575,7 +1566,7 @@ fun SharedMediaSheet(
         ) {
             if (canNavigate) {
                 TransportCircleButton(
-                    icon = Icons.AutoMirrored.Filled.ArrowBack,
+                    icon = LinkpointIcons.Nav.Back,
                     contentDescription = stringResource(R.string.world_map_back),
                     enabled = resolvedPlugin == MediaPlugin.WEB && webCanGoBack,
                     onClick = { webViewRef?.goBack() },
@@ -1589,7 +1580,7 @@ fun SharedMediaSheet(
                     testTag = "shared_media_forward",
                 )
                 TransportCircleButton(
-                    icon = Icons.Filled.Home,
+                    icon = LinkpointIcons.Nav.Home,
                     contentDescription = stringResource(R.string.automation_landmark_home_chip),
                     enabled = activeEntry.homeUrl.isNotBlank(),
                     onClick = { navigateFromControls(activeEntry.homeUrl) },
@@ -1664,7 +1655,7 @@ fun SharedMediaSheet(
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                        imageVector = if (isPlaying) Icons.Filled.Pause else LinkpointIcons.Media.Play,
                         contentDescription = stringResource(if (isPlaying) R.string.media_action_pause else R.string.media_action_play),
                     )
                 }
@@ -1679,7 +1670,7 @@ fun SharedMediaSheet(
             )
 
             TransportCircleButton(
-                icon = if (isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                icon = if (isMuted) LinkpointIcons.Media.VolumeMuted else LinkpointIcons.Media.VolumeOn,
                 contentDescription = stringResource(if (isMuted) R.string.voice_action_unmute else R.string.voice_action_mute),
                 stateDescription = AccessibleControlsDefaults.masterAudioMuteStateDescription(
                     isMuted,
@@ -1758,7 +1749,7 @@ fun SharedMediaSheet(
                 onClick = { showDetails = !showDetails },
                 leadingIcon = {
                     Icon(
-                        imageVector = Icons.Filled.Info,
+                        imageVector = LinkpointIcons.Status.Info,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
@@ -1869,7 +1860,7 @@ private fun SharedMediaAddressBar(
                 placeholder = { Text(stringResource(R.string.world_shared_media_url_placeholder)) },
                 leadingIcon = {
                     Icon(
-                        imageVector = if (isHttps) Icons.Filled.Lock else Icons.Filled.Public,
+                        imageVector = if (isHttps) LinkpointIcons.System.Locked else Icons.Filled.Public,
                         contentDescription = if (isHttps) "HTTPS" else "URL",
                         tint = cs.primary,
                         modifier = Modifier.size(18.dp),
@@ -1884,7 +1875,7 @@ private fun SharedMediaAddressBar(
                             .testTag("shared_media_reload"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Refresh,
+                            imageVector = LinkpointIcons.Action.Refresh,
                             contentDescription = stringResource(R.string.world_shared_media_reload_cd),
                             tint = cs.onSurfaceVariant,
                         )
@@ -1923,7 +1914,7 @@ private fun SharedMediaAddressBar(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
-                    imageVector = if (isHttps) Icons.Filled.Lock else Icons.Filled.Public,
+                    imageVector = if (isHttps) LinkpointIcons.System.Locked else Icons.Filled.Public,
                     contentDescription = if (isHttps) "HTTPS" else "URL",
                     tint = cs.primary,
                     modifier = Modifier.size(18.dp),
@@ -1951,7 +1942,7 @@ private fun SharedMediaAddressBar(
                         .testTag("shared_media_reload"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Refresh,
+                        imageVector = LinkpointIcons.Action.Refresh,
                         contentDescription = stringResource(R.string.world_shared_media_reload_cd),
                         tint = cs.onSurfaceVariant,
                     )
@@ -2066,7 +2057,7 @@ internal fun SharedMediaStatusBanner(
                     .testTag("shared_media_banner_dismiss"),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Close,
+                    imageVector = LinkpointIcons.Action.Close,
                     contentDescription = stringResource(R.string.world_shared_media_dismiss_banner_cd),
                     tint = contentColor,
                 )
@@ -2099,7 +2090,7 @@ internal fun SharedMediaRecoveryOverlay(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Icon(
-                imageVector = Icons.Filled.Warning,
+                imageVector = LinkpointIcons.Status.Warning,
                 contentDescription = null,
                 tint = cs.error,
                 modifier = Modifier.size(18.dp),

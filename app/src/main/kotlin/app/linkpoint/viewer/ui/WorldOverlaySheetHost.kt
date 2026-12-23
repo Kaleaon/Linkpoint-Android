@@ -60,6 +60,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.McpRuntimeStatus
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.audio.SoundRadarBlipKind
 import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.lens.VisualLensSessionTarget
@@ -81,8 +82,10 @@ import app.linkpoint.viewer.ui.lens.VisualLensHost
 import app.linkpoint.viewer.world.SnapshotCapture
 import app.linkpoint.viewer.world.VideoStopReason
 import app.linkpoint.viewer.world.ViewportVideoMediaStore
+import app.linkpoint.viewer.world.shared.ProjectedWorldLabelKind
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.util.UUID
 import kotlin.math.roundToInt
 
 @Composable
@@ -420,8 +423,40 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                                 DisposableEffect(Unit) {
                                     onDispose { liveCaptionHeightPxState.intValue = 0 }
                                 }
+                                val projectedLabelsForCaptions by renderer.projectedWorldLabels.collectAsStateWithLifecycle()
+                                val radarBlipsForCaptions by host.soundController.radarBlips.collectAsStateWithLifecycle()
+                                val positionedSpeakerIds = remember(
+                                    projectedLabelsForCaptions,
+                                    radarBlipsForCaptions,
+                                    effectiveShowVoiceCaptionBubbles,
+                                    effectiveShowEdgeVoiceCaptionPills,
+                                ) {
+                                    if (!effectiveShowVoiceCaptionBubbles && !effectiveShowEdgeVoiceCaptionPills) {
+                                        emptySet()
+                                    } else {
+                                        val ids = LinkedHashSet<UUID>()
+                                        if (effectiveShowVoiceCaptionBubbles) {
+                                            for (label in projectedLabelsForCaptions) {
+                                                if (label.kind == ProjectedWorldLabelKind.VOICE_CAPTION_BUBBLE) {
+                                                    val id = label.avatarFullId ?: continue
+                                                    val _ = ids.add(id)
+                                                }
+                                            }
+                                        }
+                                        if (effectiveShowEdgeVoiceCaptionPills) {
+                                            for (blip in radarBlipsForCaptions) {
+                                                if (blip.kind == SoundRadarBlipKind.VOICE && !blip.captionText.isNullOrBlank()) {
+                                                    val id = blip.sourceId ?: continue
+                                                    val _ = ids.add(id)
+                                                }
+                                            }
+                                        }
+                                        ids
+                                    }
+                                }
                                 VoiceLiveCaptionOverlay(
                                     host = host,
+                                    positionedSpeakerIds = positionedSpeakerIds,
                                     modifier = Modifier
                                         .onSizeChanged { liveCaptionHeightPxState.intValue = it.height }
                                         .alpha(if (hudEditLayoutMode) 0.45f else 1f),
@@ -1322,6 +1357,7 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                         ActiveWorldTool.AVATAR_HEALTH -> stringResource(R.string.world_avatar_health_title)
                         ActiveWorldTool.GRIEF_GUARD_TRAY -> stringResource(R.string.world_grief_guard_tray_title)
                         ActiveWorldTool.GESTURES -> stringResource(R.string.world_gestures_title)
+                        ActiveWorldTool.TARGET_PICKER -> stringResource(R.string.world_target_picker_title)
                         else -> stringResource(R.string.world_tools_sheet_title)
                     }
                     WorldModalToolSheet(
@@ -1524,6 +1560,30 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                                         onOpenManager = {
                                             activeTool = ActiveWorldTool.NONE
                                             onOpenMoreDestination("GESTURES")
+                                        },
+                                        onClose = { activeTool = ActiveWorldTool.NONE },
+                                        embeddedInSheet = true,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+
+                                    ActiveWorldTool.TARGET_PICKER -> WorldTargetPickerSheet(
+                                        host = host,
+                                        onSelectTarget = { hit ->
+                                            val targetId = hit.fullId ?: hit.obj.fullId
+                                            if (!hit.isAvatar) {
+                                                host.session.requestObjectProperties(hit.obj.localId, targetId)
+                                            }
+                                            activeTool = ActiveWorldTool.NONE
+                                            openPick(hit)
+                                        },
+                                        onOpenAreaSearch = {
+                                            activeTool = ActiveWorldTool.NONE
+                                            val onOpenDockedPane = this@WorldModalToolSheetHost.onOpenDockedPane
+                                            if (isSplitCockpitDocked && onOpenDockedPane != null) {
+                                                onOpenDockedPane(SplitCockpitPane.OBJECTS)
+                                            } else {
+                                                onOpenMoreDestination("AREA_SEARCH")
+                                            }
                                         },
                                         onClose = { activeTool = ActiveWorldTool.NONE },
                                         embeddedInSheet = true,

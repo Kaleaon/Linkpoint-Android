@@ -33,6 +33,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -42,6 +43,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
@@ -66,6 +68,7 @@ import app.linkpoint.viewer.KeywordAlertMatcher
 import app.linkpoint.viewer.KeywordHighlightStyle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.calendar.EventReminderScheduler
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.net.CellularDataSaverMode
 import app.linkpoint.viewer.net.CellularDataSaverPolicy
@@ -516,6 +519,9 @@ internal fun NotificationsSettingsPanel(
     val radarAlertLocalChat by host.radarAlertLocalChat.collectAsStateWithLifecycle()
     val radarAlertToast by host.radarAlertToast.collectAsStateWithLifecycle()
     val radarAlertSound by host.radarAlertSound.collectAsStateWithLifecycle()
+    val friendPresenceToast by host.friendPresenceToast.collectAsStateWithLifecycle()
+    val friendPresenceLocalChat by host.friendPresenceLocalChat.collectAsStateWithLifecycle()
+    val friendPresenceSound by host.friendPresenceSound.collectAsStateWithLifecycle()
     val keywordAlertConfig by host.keywordAlertConfig.collectAsStateWithLifecycle()
     val notifyChatBubbles by host.notifyChatBubbles.collectAsStateWithLifecycle()
     val permissionVersion by host.notificationPermissionVersion.collectAsStateWithLifecycle()
@@ -844,6 +850,84 @@ internal fun NotificationsSettingsPanel(
             onCheckedChange = { host.setNotifyRadarAlerts(it) },
             modifier = Modifier.testTag("settings_radar_alert_background_toggle"),
         )
+        ThemedHorizontalDivider()
+        FriendPresenceAlertsSubsection(
+            toastEnabled = friendPresenceToast,
+            localChatEnabled = friendPresenceLocalChat,
+            soundEnabled = friendPresenceSound,
+            onToastChange = host::setFriendPresenceToast,
+            onLocalChatChange = host::setFriendPresenceLocalChat,
+            onSoundChange = host::setFriendPresenceSound,
+            testTagPrefix = "settings_friend_presence",
+        )
+    }
+}
+
+@Composable
+internal fun FriendPresenceAlertsSubsection(
+    toastEnabled: Boolean,
+    localChatEnabled: Boolean,
+    soundEnabled: Boolean,
+    onToastChange: (Boolean) -> Unit,
+    onLocalChatChange: (Boolean) -> Unit,
+    onSoundChange: (Boolean) -> Unit,
+    testTagPrefix: String,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.friend_presence_alerts_title),
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = cs.primary,
+            modifier = Modifier.testTag("${testTagPrefix}_heading"),
+        )
+        Text(
+            text = stringResource(R.string.friend_presence_alerts_desc),
+            style = MaterialTheme.typography.bodySmall,
+            color = cs.onSurfaceVariant,
+        )
+        ThemedSwitchRow(
+            title = stringResource(R.string.friend_presence_toast_title),
+            summary = stringResource(R.string.friend_presence_toast_desc),
+            checked = toastEnabled,
+            onCheckedChange = onToastChange,
+            modifier = Modifier.testTag("${testTagPrefix}_toast_toggle"),
+        )
+        ThemedSwitchRow(
+            title = stringResource(R.string.friend_presence_local_chat_title),
+            summary = stringResource(R.string.friend_presence_local_chat_desc),
+            checked = localChatEnabled,
+            onCheckedChange = onLocalChatChange,
+            modifier = Modifier.testTag("${testTagPrefix}_local_chat_toggle"),
+        )
+        ThemedSwitchRow(
+            title = stringResource(R.string.friend_presence_sound_title),
+            summary = stringResource(R.string.friend_presence_sound_desc),
+            checked = soundEnabled,
+            onCheckedChange = onSoundChange,
+            modifier = Modifier.testTag("${testTagPrefix}_sound_toggle"),
+        )
+        Surface(
+            color = cs.surfaceContainerLow,
+            contentColor = cs.onSurfaceVariant,
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier
+                .fillMaxWidth()
+                .alpha(if (localChatEnabled) 1f else 0.45f)
+                .testTag("${testTagPrefix}_local_chat_preview"),
+        ) {
+            Text(
+                text = stringResource(R.string.friend_presence_local_chat_preview),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            )
+        }
     }
 }
 
@@ -860,6 +944,7 @@ internal fun ConnectionSettingsPanel(
     expanded: Boolean = true,
     onToggleExpanded: (() -> Unit)? = null,
     collapseToggleTestTag: String? = null,
+    sdkInt: Int = Build.VERSION.SDK_INT,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -875,18 +960,30 @@ internal fun ConnectionSettingsPanel(
     val dataSaverActive by host.cellularDataSaverActive.collectAsStateWithLifecycle()
     val meteredSessionBytes by host.meteredSessionBytes.collectAsStateWithLifecycle()
     val budgetWarningActive by host.cellularBudgetWarningActive.collectAsStateWithLifecycle()
+    val exactAlarmSchedulerState by host.backgroundKeepaliveExactAlarmState.collectAsStateWithLifecycle()
     var batteryComplianceState by remember(ctx) {
         mutableStateOf(readBatteryComplianceState(ctx))
     }
     var batterySettingsUnavailable by remember(ctx) { mutableStateOf(false) }
+    val showExactAlarmSetting = isExactAlarmSettingApplicable(sdkInt)
+    var exactAlarmAllowed by remember(ctx, sdkInt) {
+        mutableStateOf(readExactAlarmAllowed(ctx, sdkInt))
+    }
+    var exactAlarmSettingsUnavailable by remember(ctx) { mutableStateOf(false) }
+    LaunchedEffect(exactAlarmSchedulerState.canScheduleExactAlarms, sdkInt) {
+        exactAlarmAllowed = readExactAlarmAllowed(ctx, sdkInt)
+    }
     val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner, ctx, host) {
+    DisposableEffect(lifecycleOwner, ctx, host, sdkInt) {
         host.refreshMeteredTrafficSample()
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 host.refreshMeteredTrafficSample()
                 batteryComplianceState = readBatteryComplianceState(ctx)
                 batterySettingsUnavailable = false
+                exactAlarmAllowed = readExactAlarmAllowed(ctx, sdkInt)
+                exactAlarmSettingsUnavailable = false
+                host.syncBackgroundKeepalive()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -908,14 +1005,31 @@ internal fun ConnectionSettingsPanel(
             BatteryComplianceState.RESTRICTED -> R.string.settings_connection_subtitle_battery_restricted
         },
     )
+    val baseSubtitle = stringResource(
+        R.string.settings_connection_panel_subtitle,
+        reconnectSubtitle,
+        batterySubtitle,
+    )
+    val panelSubtitle = if (showExactAlarmSetting) {
+        val exactAlarmSubtitle = stringResource(
+            if (exactAlarmAllowed) {
+                R.string.settings_connection_subtitle_exact_alarm_allowed
+            } else {
+                R.string.settings_connection_subtitle_exact_alarm_restricted
+            },
+        )
+        stringResource(
+            R.string.settings_connection_panel_subtitle,
+            baseSubtitle,
+            exactAlarmSubtitle,
+        )
+    } else {
+        baseSubtitle
+    }
 
     ThemedToolPanel(
         title = stringResource(R.string.settings_connection_panel_title),
-        subtitle = stringResource(
-            R.string.settings_connection_panel_subtitle,
-            reconnectSubtitle,
-            batterySubtitle,
-        ),
+        subtitle = panelSubtitle,
         accentColor = panelAccent,
         collapsible = collapsible,
         expanded = expanded,
@@ -1008,6 +1122,72 @@ internal fun ConnectionSettingsPanel(
                 liveRegionMode = LiveRegionMode.Polite,
                 modifier = Modifier.testTag("settings_battery_optimization_unavailable_notice"),
             )
+        }
+        if (showExactAlarmSetting) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
+                    .clip(MaterialTheme.shapes.small)
+                    .audioClickable(role = Role.Button) {
+                        val outcome = openExactAlarmPermissionSettings(ctx, sdkInt)
+                        exactAlarmSettingsUnavailable = outcome == ExactAlarmSettingsLaunchOutcome.UNAVAILABLE
+                    }
+                    .padding(vertical = 6.dp)
+                    .testTag("settings_exact_alarm_row"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.settings_background_exact_alarm_title),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.onSurface,
+                    )
+                    Text(
+                        text = stringResource(
+                            if (exactAlarmAllowed) {
+                                R.string.settings_background_exact_alarm_allowed
+                            } else {
+                                R.string.settings_background_exact_alarm_restricted
+                            },
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.onSurfaceVariant,
+                    )
+                }
+                val (alarmBadgeContainerColor, alarmBadgeContentColor) = if (exactAlarmAllowed) {
+                    cs.primaryContainer to cs.onPrimaryContainer
+                } else {
+                    cs.errorContainer to cs.onErrorContainer
+                }
+                Surface(
+                    color = alarmBadgeContainerColor,
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier.testTag("settings_exact_alarm_badge"),
+                ) {
+                    Text(
+                        text = stringResource(
+                            if (exactAlarmAllowed) {
+                                R.string.settings_background_exact_alarm_badge_allowed
+                            } else {
+                                R.string.settings_background_exact_alarm_badge_restricted
+                            },
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = alarmBadgeContentColor,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    )
+                }
+            }
+            if (exactAlarmSettingsUnavailable) {
+                ThemedInlineStatusBanner(
+                    message = stringResource(R.string.settings_background_exact_alarm_unavailable),
+                    tone = StatusBadgeTone.WARNING,
+                    liveRegionMode = LiveRegionMode.Polite,
+                    modifier = Modifier.testTag("settings_exact_alarm_unavailable_notice"),
+                )
+            }
         }
         ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
         Column(
@@ -1278,6 +1458,52 @@ internal enum class BatterySettingsLaunchOutcome {
     OPENED_BATTERY_OPTIMIZATION_LIST,
     OPENED_APP_DETAILS_FALLBACK,
     UNAVAILABLE,
+}
+
+internal enum class ExactAlarmSettingsLaunchOutcome {
+    OPENED_EXACT_ALARM_SETTINGS,
+    OPENED_APP_DETAILS_FALLBACK,
+    UNAVAILABLE,
+}
+
+internal fun isExactAlarmSettingApplicable(sdkInt: Int = Build.VERSION.SDK_INT): Boolean = sdkInt >= Build.VERSION_CODES.S
+
+internal fun readExactAlarmAllowed(
+    context: Context,
+    sdkInt: Int = Build.VERSION.SDK_INT,
+): Boolean = EventReminderScheduler.canScheduleExactAlarms(context, sdkInt)
+
+/**
+ * Opens package-scoped Android Alarms & reminders settings on API 31+, falling back to
+ * Linkpoint's App Info screen ([Settings.ACTION_APPLICATION_DETAILS_SETTINGS]) when an OEM
+ * omits or fails to resolve [Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM].
+ */
+internal fun openExactAlarmPermissionSettings(
+    context: Context,
+    sdkInt: Int = Build.VERSION.SDK_INT,
+): ExactAlarmSettingsLaunchOutcome {
+    val primary = EventReminderScheduler.buildExactAlarmSettingsIntent(context, sdkInt).apply {
+        if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    val fallback = buildAppDetailsSettingsIntent(context.packageName).apply {
+        if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    if (primary.resolveActivity(context.packageManager) != null && runCatching { context.startActivity(primary) }.isSuccess) {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            primary.action == Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM
+        ) {
+            ExactAlarmSettingsLaunchOutcome.OPENED_EXACT_ALARM_SETTINGS
+        } else {
+            ExactAlarmSettingsLaunchOutcome.OPENED_APP_DETAILS_FALLBACK
+        }
+    }
+    if (primary.action != Settings.ACTION_APPLICATION_DETAILS_SETTINGS &&
+        fallback.resolveActivity(context.packageManager) != null &&
+        runCatching { context.startActivity(fallback) }.isSuccess
+    ) {
+        return ExactAlarmSettingsLaunchOutcome.OPENED_APP_DETAILS_FALLBACK
+    }
+    return ExactAlarmSettingsLaunchOutcome.UNAVAILABLE
 }
 
 internal fun classifyBatteryComplianceState(

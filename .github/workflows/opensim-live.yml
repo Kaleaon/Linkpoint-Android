@@ -404,7 +404,7 @@ jobs:
         if: steps.select.outputs.run_profile == 'true'
         run: |
           set -euo pipefail
-          WORKLOAD_SAMPLES="${{ steps.run-workload.outputs.samples || '1' }}"
+          WORKLOAD_SAMPLES="${{ steps.run-workload.outputs.samples || '5' }}"
           python3 tools/ci/report_benchmarks.py \
             --title "OpenSim Workload Benchmark (${{ matrix.profile }})" \
             --results-dir "build/opensim-workload-reports/${{ matrix.profile }}" \

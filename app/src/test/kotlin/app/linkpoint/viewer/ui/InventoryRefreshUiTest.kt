@@ -59,7 +59,7 @@ class InventoryRefreshUiTest {
             readAppSource("app/linkpoint/viewer/ui/InventoryHeaderAndBreadcrumbs.kt")
 
         assertTrue("Refresh button must declare testTag(\"inventory_refresh\")", infoSrc.contains("testTag(\"inventory_refresh\")"))
-        assertTrue("Refresh button must use Icons.Filled.Refresh", infoSrc.contains("Icons.Filled.Refresh"))
+        assertTrue("Refresh button must use LinkpointIcons.Action.Refresh", infoSrc.contains("LinkpointIcons.Action.Refresh"))
         assertTrue(
             "Refresh button must have accessible contentDescription",
             infoSrc.contains("contentDescription = stringResource(R.string.commerce_linden_payment_modal_refresh)"),
