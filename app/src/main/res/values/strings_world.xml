@@ -638,12 +638,25 @@
     <string name="render_fallback_vulkan_init_failed">Filament Vulkan could not initialize on this GPU (%1$s). Filament automatically switched to OpenGL ES.</string>
     <string name="render_fallback_vulkan_unavailable">Vulkan 1.1+ hardware support is unavailable on this device. Filament automatically switched to OpenGL ES.</string>
     <string name="render_fallback_vulkan_unsupported">This device reports Vulkan %1$d.%2$d, while Linkpoint requires Vulkan 1.1+. Filament automatically switched to OpenGL ES.</string>
-    <string name="sketchpad_brush_size_label">Size: %1$dpx</string>
+    <string name="sketchpad_brush_size_label">Brush size</string>
+    <string name="sketchpad_brush_size_value">%1$d px</string>
+    <string name="sketchpad_canvas_cd">UV texture drawing canvas</string>
+    <string name="sketchpad_canvas_state">Zoom %1$d%%, %2$s</string>
     <string name="sketchpad_clear_cd">Clear sketchpad canvas</string>
     <string name="sketchpad_clear_undo_action">Undo</string>
     <string name="sketchpad_cleared_undo_banner">Canvas cleared</string>
-    <string name="sketchpad_color_swatch_cd">Select brush color %1$d</string>
-    <string name="sketchpad_opacity_label">Alpha: %1$d%%</string>
+    <string name="sketchpad_color_bronze_brown">Bronze brown</string>
+    <string name="sketchpad_color_cobalt_blue">Cobalt blue</string>
+    <string name="sketchpad_color_crimson_red">Crimson red</string>
+    <string name="sketchpad_color_gold">Gold</string>
+    <string name="sketchpad_color_jet_black">Jet black</string>
+    <string name="sketchpad_color_pure_white">Pure white</string>
+    <string name="sketchpad_color_rose_pink">Rose pink</string>
+    <string name="sketchpad_color_swatch_cd">Select brush color %1$s</string>
+    <string name="sketchpad_color_teal">Teal</string>
+    <string name="sketchpad_color_violet">Violet</string>
+    <string name="sketchpad_color_warm_terracotta">Warm terracotta</string>
+    <string name="sketchpad_opacity_label">Opacity</string>
     <string name="sketchpad_promote_action">Promote</string>
     <string name="sketchpad_redo_cd">Redo stroke</string>
     <string name="sketchpad_reload_error">Could not update the live texture preview. Your strokes are safe — try again.</string>
@@ -660,6 +673,8 @@
     <string name="sketchpad_uv_lower">Lower UV</string>
     <string name="sketchpad_uv_none">No UV</string>
     <string name="sketchpad_uv_upper">Upper UV</string>
+    <string name="sketchpad_zoom_in_cd">Zoom in canvas</string>
+    <string name="sketchpad_zoom_out_cd">Zoom out canvas</string>
     <string name="snapshot_preview_split_compare_cd">Toggle before and after split curtain</string>
     <string name="snapshot_preview_split_compare_toggle">Split A/B</string>
     <string name="sound_audio_profile_glass_aqua">Glass &amp; Aqua</string>
@@ -3139,10 +3154,12 @@
     <string name="world_oxp_backup_deny_not_owner">Not owned by you</string>
     <string name="world_oxp_backup_deny_unsupported_asset">Unsupported asset type for .oxp export</string>
     <string name="world_oxp_backup_export_button">Export .oxp</string>
+    <string name="world_oxp_backup_failed_downloads_detail">Missing %1$d assets and %2$d content items that failed to download.</string>
     <string name="world_oxp_backup_failed_summary" tools:ignore="PluralsCandidate">Export failed (%1$d of %2$d assets downloaded): %3$s</string>
     <string name="world_oxp_backup_include_contents_summary">Bundle permitted scripts, notecards, sounds, and animations</string>
     <string name="world_oxp_backup_include_contents_title">Include object contents</string>
     <string name="world_oxp_backup_interrupted_summary" tools:ignore="PluralsCandidate">Disconnected during export (%1$d of %2$d assets downloaded).</string>
+    <string name="world_oxp_backup_inventory_load_warning">Could not load task inventory for: %1$s. Some contents may be missing.</string>
     <string name="world_oxp_backup_item_permitted">Permitted</string>
     <string name="world_oxp_backup_open_output_error">Could not open destination file for writing.</string>
     <string name="world_oxp_backup_phase_auditing">Inspecting prims: %1$s</string>
