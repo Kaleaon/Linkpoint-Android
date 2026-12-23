@@ -659,10 +659,12 @@ python3 ./tools/ci/report_junit.py \
   --validate-latency-baseline tools/ci/opensim_live_latency_baseline.json \
   --check-refresh-workflow .github/workflows/opensim-live-latency-baseline-refresh.yml
 
-# Verify app/src/main/baseline-prof.txt anti-placeholder guardrails:
+# Verify app/src/main/baseline-prof.txt and app/src/main/startup-prof.txt anti-placeholder guardrails:
 # - Reject missing, empty, or wildcard-only ART baseline profiles (zero non-wildcard rules).
 # - Ratchet wildcard '->**(**)**' rules so no new wildcard rules can be added (strict mode
-#   STRICT_BASELINE_PROFILE=1 requires 0 wildcard rules once trace-captured rules are promoted).
+#   STRICT_BASELINE_PROFILE=1 requires 0 wildcard rules and a non-empty app/src/main/startup-prof.txt
+#   once trace-captured rules are promoted).
+# - Whenever app/src/main/startup-prof.txt exists, require non-empty concrete ART rules with 0 wildcards.
 python3 - "$REPO_ROOT" <<'PY'
 import os
 import sys
@@ -670,17 +672,21 @@ from pathlib import Path
 
 repo_root = Path(sys.argv[1])
 profile_path = repo_root / "app" / "src" / "main" / "baseline-prof.txt"
+startup_path = repo_root / "app" / "src" / "main" / "startup-prof.txt"
 if not profile_path.is_file():
     print("check_repo_guardrails error: required ART baseline profile 'app/src/main/baseline-prof.txt' is missing.", file=sys.stderr)
     sys.exit(1)
 
-rule_lines = []
-for raw in profile_path.read_text(encoding="utf-8").splitlines():
-    stripped = raw.strip()
-    if not stripped or stripped.startswith("#"):
-        continue
-    rule_lines.append(stripped)
+def read_rule_lines(path: Path) -> list[str]:
+    lines = []
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        stripped = raw.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        lines.append(stripped)
+    return lines
 
+rule_lines = read_rule_lines(profile_path)
 if not rule_lines:
     print("check_repo_guardrails error: 'app/src/main/baseline-prof.txt' contains no ART profile rules.", file=sys.stderr)
     sys.exit(1)
@@ -707,9 +713,39 @@ if len(wildcard_lines) > max_wildcards:
     )
     sys.exit(1)
 
+startup_summary = "not yet promoted"
+if strict_mode and not startup_path.is_file():
+    print(
+        "check_repo_guardrails error: required ART startup profile 'app/src/main/startup-prof.txt' is missing "
+        "under STRICT_BASELINE_PROFILE=1; promote trace-captured startup-prof.txt via "
+        ".github/workflows/baseline-profile-refresh.yml.",
+        file=sys.stderr,
+    )
+    sys.exit(1)
+
+if startup_path.is_file():
+    startup_rule_lines = read_rule_lines(startup_path)
+    if not startup_rule_lines:
+        print(
+            "check_repo_guardrails error: 'app/src/main/startup-prof.txt' contains no ART profile rules.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    startup_wildcards = [line for line in startup_rule_lines if "->**(**)**" in line]
+    if startup_wildcards:
+        print(
+            f"check_repo_guardrails error: 'app/src/main/startup-prof.txt' contains {len(startup_wildcards)} "
+            f"wildcard '->**(**)**' rule(s), exceeding limit 0; "
+            f"refresh trace-captured ART rules via .github/workflows/baseline-profile-refresh.yml.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    startup_summary = f"{len(startup_rule_lines)} rule(s), 0 wildcard rule(s)"
+
 print(
     f"[check_repo_guardrails] OK: app/src/main/baseline-prof.txt validated "
-    f"({len(rule_lines)} rule(s), {len(wildcard_lines)} wildcard rule(s) <= {max_wildcards})."
+    f"({len(rule_lines)} rule(s), {len(wildcard_lines)} wildcard rule(s) <= {max_wildcards}); "
+    f"startup-prof.txt: {startup_summary}."
 )
 PY
 
@@ -1979,10 +2015,16 @@ required_ci_tasks = %w[
   :app:testNativeJ2k
   :app:testNativeVorbis
   :world:testDebugUnitTest
+  :viewer-data:testDebugUnitTest
+  :media-audio:testDebugUnitTest
   :app:verifyRoborazziDebug
   :app:compileDebugAndroidTestKotlin
   :world:lintDebug
+  :viewer-data:lintDebug
+  :media-audio:lintDebug
   :world:lintRelease
+  :viewer-data:lintRelease
+  :media-audio:lintRelease
 ]
 required_ci_tasks.each do |task|
   unless ci_run_scripts.include?(task)
@@ -2077,6 +2119,10 @@ required_verification_tasks = %w[
   :world:compileDebugUnitTestKotlin
   :world:compileDebugTestFixturesKotlin
   :world:compileReleaseKotlin
+  :viewer-data:compileDebugUnitTestKotlin
+  :viewer-data:compileReleaseKotlin
+  :media-audio:compileDebugUnitTestKotlin
+  :media-audio:compileReleaseKotlin
   :app:verifyDesignTokensParity
   :app:checkDebugAarMetadata
   :app:checkReleaseAarMetadata
@@ -2695,18 +2741,18 @@ elsif cache_shas.keys.length > 1
   errors << "actions/cache: all actions/cache* references must pin one uniform commit SHA, found #{cache_shas.keys.length} distinct SHAs: #{details}"
 end
 
-# 8b. Reject unallowlisted duplicate static .gradle/configuration-cache save keys across distinct workflow jobs.
+# 8b. Reject unallowlisted duplicate .gradle/configuration-cache scopes or static save keys across distinct workflow jobs.
 allowed_shared_config_cache_job_groups = [
   [
     ".github/workflows/reusable-verify.yml:benchmarks",
     ".github/workflows/benchmark-baseline-refresh.yml:refresh-baseline",
   ],
   [
-    ".github/workflows/reusable-verify.yml:app-instrumentation",
-    ".github/workflows/pss-soak-baseline-refresh.yml:refresh-pss-soak-baseline",
-    ".github/workflows/thermal-stability-baseline-refresh.yml:refresh-thermal-stability-baseline",
+    ".github/workflows/reusable-verify.yml:app-macrobenchmark",
+    ".github/workflows/macrobenchmark-baseline-refresh.yml:refresh-macrobenchmark-baseline",
   ],
 ]
+config_cache_scopes_by_pair = Hash.new { |h, k| h[k] = [] }
 config_cache_saves_by_key = Hash.new { |h, k| h[k] = [] }
 workflow_paths.each do |file_path|
   rel_path = file_path.delete_prefix("#{repo_root}/")
@@ -2716,13 +2762,30 @@ workflow_paths.each do |file_path|
   doc["jobs"].each do |job_id, job|
     next unless job.is_a?(Hash) && job["steps"].is_a?(Array)
 
+    has_restore_config_cache_action = false
     job["steps"].each_with_index do |step, idx|
       next unless step.is_a?(Hash)
 
       uses = step["uses"].to_s.strip
+      step_label = step["name"] || "step ##{idx + 1}"
+      loc = "#{rel_path} (job #{job_id}, #{step_label.inspect})"
+      with_cfg = step["with"].is_a?(Hash) ? step["with"] : {}
+
+      if uses == "./.github/actions/setup-gradle-config-cache"
+        has_restore_config_cache_action = true if step["id"].to_s.strip == "restore-config-cache"
+        scope = with_cfg["scope"].to_s.strip
+        key_version = with_cfg["key-version"].to_s.strip
+        key_version = "v2" if key_version.empty?
+        if scope.empty?
+          errors << "#{loc}: ./.github/actions/setup-gradle-config-cache must define a non-empty scope"
+        else
+          config_cache_scopes_by_pair["#{key_version}:#{scope}"] << { job_ref: "#{rel_path}:#{job_id}", loc: loc }
+        end
+        next
+      end
+
       next unless uses.start_with?("actions/cache/save@")
 
-      with_cfg = step["with"].is_a?(Hash) ? step["with"] : {}
       cache_paths = with_cfg["path"].to_s.lines.map(&:strip).reject(&:empty?)
       targets_config_cache = cache_paths.any? do |p|
         p == ".gradle/configuration-cache" || p.end_with?("/.gradle/configuration-cache")
@@ -2730,15 +2793,30 @@ workflow_paths.each do |file_path|
       next unless targets_config_cache
 
       cache_key = with_cfg["key"].to_s.strip
-      step_label = step["name"] || "step ##{idx + 1}"
-      loc = "#{rel_path} (job #{job_id}, #{step_label.inspect})"
       if cache_key.empty?
         errors << "#{loc}: actions/cache/save targeting .gradle/configuration-cache must define a non-empty key"
+      elsif cache_key == "${{ steps.restore-config-cache.outputs.cache-key }}"
+        unless has_restore_config_cache_action
+          errors << "#{loc}: actions/cache/save references steps.restore-config-cache.outputs.cache-key without a preceding ./.github/actions/setup-gradle-config-cache step with id: restore-config-cache"
+        end
       else
         config_cache_saves_by_key[cache_key] << { job_ref: "#{rel_path}:#{job_id}", loc: loc }
       end
     end
   end
+end
+
+config_cache_scopes_by_pair.each do |pair, entries|
+  distinct_jobs = entries.map { |entry| entry[:job_ref] }.uniq
+  next if distinct_jobs.length <= 1
+
+  allowlisted = allowed_shared_config_cache_job_groups.any? do |group|
+    (distinct_jobs - group).empty?
+  end
+  next if allowlisted
+
+  locs = entries.map { |entry| entry[:loc] }.join(", ")
+  errors << "gradle configuration-cache: duplicate (key-version, scope) #{pair.inspect} shared across unallowlisted distinct jobs (#{locs})"
 end
 
 config_cache_saves_by_key.each do |cache_key, entries|
@@ -3400,7 +3478,7 @@ print(
 )
 ' "$REPO_ROOT"
 
-# Verify wear/build.gradle.kts and world/build.gradle.kts align unit test memory, GC flags, and fork capping with app/build.gradle.kts.
+# Verify wear/build.gradle.kts, world/build.gradle.kts, viewer-data/build.gradle.kts, and media-audio/build.gradle.kts align unit test memory, GC flags, and fork capping with app/build.gradle.kts.
 python3 -c 'import re, sys
 from pathlib import Path
 
@@ -3430,6 +3508,32 @@ module_specs = (
             ("linkpoint.maxTestForks", "-Plinkpoint.maxTestForks support"),
             ("linkpoint.worldTestMaxParallelForks", "-Plinkpoint.worldTestMaxParallelForks support"),
             ("linkpoint.worldTestMaxHeapSize", "-Plinkpoint.worldTestMaxHeapSize support"),
+        ),
+    ),
+    (
+        ":viewer-data",
+        "viewer-data/build.gradle.kts",
+        "linkpoint.viewerDataTestMaxHeapSize",
+        (
+            ("-XX:+UseG1GC", "G1GC flag (-XX:+UseG1GC)"),
+            ("-XX:MaxMetaspaceSize=1024m", "metaspace cap (-XX:MaxMetaspaceSize=1024m)"),
+            ("-XX:SoftRefLRUPolicyMSPerMB=50", "soft-reference cap (-XX:SoftRefLRUPolicyMSPerMB=50)"),
+            ("linkpoint.maxTestForks", "-Plinkpoint.maxTestForks support"),
+            ("linkpoint.viewerDataTestMaxParallelForks", "-Plinkpoint.viewerDataTestMaxParallelForks support"),
+            ("linkpoint.viewerDataTestMaxHeapSize", "-Plinkpoint.viewerDataTestMaxHeapSize support"),
+        ),
+    ),
+    (
+        ":media-audio",
+        "media-audio/build.gradle.kts",
+        "linkpoint.mediaAudioTestMaxHeapSize",
+        (
+            ("-XX:+UseG1GC", "G1GC flag (-XX:+UseG1GC)"),
+            ("-XX:MaxMetaspaceSize=1024m", "metaspace cap (-XX:MaxMetaspaceSize=1024m)"),
+            ("-XX:SoftRefLRUPolicyMSPerMB=50", "soft-reference cap (-XX:SoftRefLRUPolicyMSPerMB=50)"),
+            ("linkpoint.maxTestForks", "-Plinkpoint.maxTestForks support"),
+            ("linkpoint.mediaAudioTestMaxParallelForks", "-Plinkpoint.mediaAudioTestMaxParallelForks support"),
+            ("linkpoint.mediaAudioTestMaxHeapSize", "-Plinkpoint.mediaAudioTestMaxHeapSize support"),
         ),
     ),
 )

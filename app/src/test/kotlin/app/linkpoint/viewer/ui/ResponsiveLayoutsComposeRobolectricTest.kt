@@ -1223,12 +1223,13 @@ class ResponsiveLayoutsComposeRobolectricTest {
             secondaryBounds.height.value > 0f,
         )
         assertTrue(
-            "Expected secondary bottom (${secondaryBounds.bottom.value}) <= toggle top (${toggleBounds.top.value})",
-            secondaryBounds.bottom.value <= toggleBounds.top.value + 1.5f,
+            "Expected collapse button inside secondary pane header (secondary=$secondaryBounds, toggle=$toggleBounds)",
+            toggleBounds.top.value >= secondaryBounds.top.value - 1.5f &&
+                toggleBounds.bottom.value <= secondaryBounds.bottom.value + 1.5f,
         )
         assertTrue(
-            "Expected toggle bottom (${toggleBounds.bottom.value}) <= 900dp viewport",
-            toggleBounds.bottom.value <= 901.5f,
+            "Expected secondary bottom (${secondaryBounds.bottom.value}) <= 900dp viewport",
+            secondaryBounds.bottom.value <= 901.5f,
         )
     }
 
@@ -1359,8 +1360,11 @@ class ResponsiveLayoutsComposeRobolectricTest {
         assertTrue(expandedPrimary.bottom.value <= expandedSpacer.top.value + 1f)
         assertTrue(expandedSecondary.top.value >= expandedSpacer.bottom.value - 1f)
         assertTrue(expandedSecondary.height.value > 0f)
-        assertTrue(expandedSecondary.bottom.value <= expandedToggle.top.value + 1.5f)
-        assertTrue(expandedToggle.bottom.value <= 601.5f)
+        assertTrue(
+            expandedToggle.top.value >= expandedSecondary.top.value - 1.5f &&
+                expandedToggle.bottom.value <= expandedSecondary.bottom.value + 1.5f,
+        )
+        assertTrue(expandedSecondary.bottom.value <= 601.5f)
 
         // Tap to collapse again
         val _ = composeRule.onNodeWithTag("non_world_side_pane_toggle").performClick()
