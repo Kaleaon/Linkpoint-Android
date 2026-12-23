@@ -3,6 +3,7 @@ package app.linkpoint.core
 import app.linkpoint.core.audio.BinauralHrtfMixer
 import app.linkpoint.core.audio.Listener
 import app.linkpoint.core.audio.SpatialAudio
+import app.linkpoint.core.benchmark.BenchmarkBlackhole
 import app.linkpoint.core.benchmark.BenchmarkReporter
 import app.linkpoint.core.scene.Vec3
 import org.junit.Assert.assertEquals
@@ -53,11 +54,15 @@ class BinauralHrtfMixerBenchmarkTest {
         val simulatedAudioMs = benchmarkBlocks * (BinauralHrtfMixer.BLOCK_FRAMES * 1000.0 / BinauralHrtfMixer.SAMPLE_RATE_HZ)
         var peakSample = 0
         var totalAllPassesMs = 0.0
+        val blackhole = BenchmarkBlackhole()
+        val initialBlackholeState = blackhole.flush()
         for (pass in 0 until passes) {
             val startNs = System.nanoTime()
             for (blockIdx in 0 until benchmarkBlocks) {
                 val t0 = System.nanoTime()
                 val mixed = mixer.renderBlock(outBuf)
+                blackhole.consume(mixed)
+                blackhole.consume(outBuf[0].toInt())
                 val dt = System.nanoTime() - t0
                 blockDurationsNs[pass * benchmarkBlocks + blockIdx] = dt
                 assertEquals(16, mixed)
@@ -70,6 +75,9 @@ class BinauralHrtfMixerBenchmarkTest {
             totalAllPassesMs += passMs
             cpuOverheadSamples[pass] = (passMs / simulatedAudioMs) * 100.0
         }
+        val flushedBlackhole = blackhole.flush()
+        assertTrue("Expected blackhole to consume mixed audio blocks", blackhole.consumedCount > 0L)
+        assertTrue("Expected blackhole accumulator to diverge from initial seed", flushedBlackhole != initialBlackholeState)
         val avgBlockMs = totalAllPassesMs / (passes * benchmarkBlocks)
         val cpuPercent = cpuOverheadSamples.sorted()[passes / 2]
 
