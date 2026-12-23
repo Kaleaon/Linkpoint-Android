@@ -32,9 +32,11 @@ import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
+import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedModalDialog
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
 import app.linkpoint.viewer.ui.lens.VisualLensCropOverlay
 import org.junit.Assert.assertEquals
@@ -409,5 +411,231 @@ class ModalAndOverlaySoftKeyComposeRobolectricTest {
             "Right label must fit vertically inside SoftKeyBar without clipping",
             rightBounds.top >= barBounds.top && rightBounds.bottom <= barBounds.bottom,
         )
+    }
+
+    @Test
+    fun registerSoftKeysEmitsDefaultButtonTapOnActionDownAndStaysSilentOnUpRepeatDisabledAndLegendOnly() {
+        val softKeyHost = SoftKeyHost()
+        val events = mutableListOf<String>()
+        val sounds = mutableListOf<UiInteractionSound>()
+        var leftEnabled by mutableStateOf(true)
+        var rightLegendOnly by mutableStateOf(false)
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalUiAudioFeedback provides { cue ->
+                    sounds += cue
+                    events += "audio:${cue.name}"
+                },
+            ) {
+                KeypadTestShell(softKeyHost = softKeyHost) {
+                    RegisterSoftKeys(
+                        left = SoftKeyAction(
+                            label = "Options",
+                            enabled = leftEnabled,
+                        ) {
+                            events += "invoke:left"
+                        },
+                        center = SoftKeyAction(
+                            label = "Select",
+                            legendOnly = true,
+                        ) {
+                            events += "invoke:center"
+                        },
+                        right = SoftKeyAction(
+                            label = "Back",
+                            legendOnly = rightLegendOnly,
+                        ) {
+                            events += "invoke:right"
+                        },
+                    )
+                }
+            }
+        }
+
+        // ACTION_DOWN emits BUTTON_TAP before onInvoke for SOFT_LEFT, MENU, and SOFT_RIGHT
+        assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_LEFT, KeyEvent.ACTION_DOWN))
+        assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_MENU, KeyEvent.ACTION_DOWN))
+        assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN))
+        assertEquals(
+            listOf(
+                "audio:BUTTON_TAP",
+                "invoke:left",
+                "audio:BUTTON_TAP",
+                "invoke:left",
+                "audio:BUTTON_TAP",
+                "invoke:right",
+            ),
+            events,
+        )
+
+        // ACTION_UP and key repeats (repeatCount > 0) consume the event without emitting audio
+        sounds.clear()
+        assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_LEFT, KeyEvent.ACTION_UP))
+        assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_UP))
+        assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_LEFT, KeyEvent.ACTION_DOWN, repeatCount = 1))
+        assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN, repeatCount = 2))
+        assertTrue(sounds.isEmpty())
+
+        // Disabled and legendOnly actions do not dispatch or emit audio
+        composeRule.runOnUiThread {
+            leftEnabled = false
+            rightLegendOnly = true
+        }
+        composeRule.waitForIdle()
+        assertFalse(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_LEFT, KeyEvent.ACTION_DOWN))
+        assertFalse(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN))
+        assertTrue(sounds.isEmpty())
+    }
+
+    @Test
+    fun registerSoftKeysWorksWithDefaultNoOpAudioFeedback() {
+        val softKeyHost = SoftKeyHost()
+        var invoked = 0
+
+        composeRule.setContent {
+            KeypadTestShell(softKeyHost = softKeyHost) {
+                RegisterSoftKeys(
+                    left = SoftKeyAction("Options") { invoked++ },
+                )
+            }
+        }
+
+        assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_LEFT, KeyEvent.ACTION_DOWN))
+        assertEquals(1, invoked)
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    fun modalDismissSoftKeysEmitSingleDrawerCloseWithoutDuplicateButtonTap() {
+        RuntimeEnvironment.setQualifiers("w320dp-h533dp")
+        val softKeyHost = SoftKeyHost()
+        val sounds = mutableListOf<UiInteractionSound>()
+        var activeModal by mutableStateOf("overlay")
+        var dismissedCount = 0
+        var pieOptionsCount = 0
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalUiAudioFeedback provides { sounds += it }) {
+                KeypadTestShell(softKeyHost = softKeyHost) {
+                    when (activeModal) {
+                        "overlay" -> AccessibleModalOverlayHost(
+                            paneTitle = "Test Overlay",
+                            overlayTestTag = "audio_test_overlay",
+                            onDismiss = { dismissedCount++ },
+                        ) { _, _ ->
+                            Text("Overlay")
+                        }
+
+                        "modal_dialog" -> ThemedModalDialog(
+                            onDismissRequest = { dismissedCount++ },
+                            paneTitle = "Modal Dialog",
+                        ) { _ ->
+                            Text("Modal Dialog")
+                        }
+
+                        "themed_dialog" -> ThemedDialog(
+                            title = "Dialog",
+                            onDismissRequest = { dismissedCount++ },
+                        ) {
+                            Text("Dialog Body")
+                        }
+
+                        "bottom_sheet" -> ThemedBottomSheet(
+                            title = "Sheet",
+                            onDismissRequest = { dismissedCount++ },
+                        ) {
+                            Text("Sheet Body")
+                        }
+
+                        "pie" -> WorldRadialPieMenuContent(
+                            targetName = "Crate",
+                            anchorXPx = 160f,
+                            anchorYPx = 220f,
+                            slices = listOf(
+                                RadialPieSliceState(
+                                    action = RadialPieAction.TOUCH,
+                                    label = "Touch",
+                                    enabled = true,
+                                ),
+                            ),
+                            onSelectAction = {},
+                            onMoreActions = { pieOptionsCount++ },
+                            onDismiss = { dismissedCount++ },
+                        )
+                    }
+                }
+            }
+        }
+
+        listOf("overlay", "modal_dialog", "themed_dialog", "bottom_sheet", "pie").forEachIndexed { index, modal ->
+            composeRule.runOnUiThread { activeModal = modal }
+            composeRule.waitForIdle()
+            sounds.clear()
+
+            if (modal == "pie") {
+                composeRule.runOnUiThread {
+                    assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_LEFT, KeyEvent.ACTION_DOWN))
+                }
+                composeRule.waitForIdle()
+                assertEquals(1, pieOptionsCount)
+                assertEquals(listOf(UiInteractionSound.BUTTON_TAP), sounds)
+                sounds.clear()
+            }
+
+            composeRule.runOnUiThread {
+                assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN))
+            }
+            composeRule.waitForIdle()
+
+            assertEquals("Expected dismissal for $modal", index + 1, dismissedCount)
+            assertEquals(
+                "Expected single DRAWER_CLOSE without duplicate BUTTON_TAP for $modal",
+                listOf(UiInteractionSound.DRAWER_CLOSE),
+                sounds,
+            )
+        }
+    }
+
+    @Test
+    fun visualLensCropOverlayEmitsDrawerCloseOnCancelWhenEnabledAndStaysSilentWhenDisabled() {
+        val softKeyHost = SoftKeyHost()
+        val sounds = mutableListOf<UiInteractionSound>()
+        var playCancelSound by mutableStateOf(true)
+        var scanCount = 0
+        var cancelCount = 0
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalUiAudioFeedback provides { sounds += it }) {
+                KeypadTestShell(softKeyHost = softKeyHost) {
+                    VisualLensCropOverlay(
+                        snapshotImage = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888).asImageBitmap(),
+                        cropRect = NormalizedCropRect(0.1f, 0.1f, 0.9f, 0.9f),
+                        onCropChange = {},
+                        onConfirmScan = { scanCount++ },
+                        onRecapture = {},
+                        onCancel = { cancelCount++ },
+                        playCancelInteractionSound = playCancelSound,
+                    )
+                }
+            }
+        }
+
+        assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_LEFT, KeyEvent.ACTION_DOWN))
+        assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN))
+        assertEquals(1, scanCount)
+        assertEquals(1, cancelCount)
+        assertEquals(
+            listOf(UiInteractionSound.BUTTON_TAP, UiInteractionSound.DRAWER_CLOSE),
+            sounds,
+        )
+
+        sounds.clear()
+        composeRule.runOnUiThread { playCancelSound = false }
+        composeRule.waitForIdle()
+
+        assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN))
+        assertEquals(2, cancelCount)
+        assertTrue("Expected no RegisterSoftKeys audio when playCancelInteractionSound is false", sounds.isEmpty())
     }
 }
