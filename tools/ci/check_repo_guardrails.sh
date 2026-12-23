@@ -2701,6 +2701,10 @@ allowed_shared_config_cache_job_groups = [
     ".github/workflows/reusable-verify.yml:benchmarks",
     ".github/workflows/benchmark-baseline-refresh.yml:refresh-baseline",
   ],
+  [
+    ".github/workflows/reusable-verify.yml:app-macrobenchmark",
+    ".github/workflows/macrobenchmark-baseline-refresh.yml:refresh-macrobenchmark-baseline",
+  ],
 ]
 config_cache_scopes_by_pair = Hash.new { |h, k| h[k] = [] }
 config_cache_saves_by_key = Hash.new { |h, k| h[k] = [] }
