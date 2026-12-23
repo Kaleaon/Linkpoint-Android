@@ -213,8 +213,8 @@ class InventoryAndTexturePipelineBenchmarkTest {
 
         val codecRoundtripsPerSample = 4
 
-        // Warmup JIT
-        repeat(12) {
+        // Warmup JIT across both codec and PBR synthesis paths.
+        repeat(24) {
             repeat(codecRoundtripsPerSample) {
                 val e1 = CompressedTextureCacheCodec.encode(astcTexture)!!
                 val d1 = CompressedTextureCacheCodec.decode(e1, targetMaxDimension = 512)!!
@@ -225,6 +225,18 @@ class InventoryAndTexturePipelineBenchmarkTest {
             }
             val maps = PbrMaterialSynthesizer.synthesize(pbrSize, diffuseRgba, pbrParams)
             assertEquals(pbrSize, maps.size)
+        }
+
+        // Dedicated codec stabilization pass right before timing to settle allocation/GC behavior.
+        repeat(16) {
+            repeat(codecRoundtripsPerSample) {
+                val e1 = CompressedTextureCacheCodec.encode(astcTexture)!!
+                val d1 = CompressedTextureCacheCodec.decode(e1, targetMaxDimension = 512)!!
+                val e2 = CompressedTextureCacheCodec.encode(normalTexture)!!
+                val d2 = CompressedTextureCacheCodec.decode(e2, targetMaxDimension = 256)!!
+                assertEquals(10, d1.levels.size)
+                assertEquals(9, d2.levels.size)
+            }
         }
 
         val sampleCount = 40

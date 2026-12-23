@@ -559,6 +559,13 @@
     <string name="group_filter_role_all">すべての役割</string>
     <string name="group_filter_roles_cd">役割によるフィルタメンバー</string>
     <string name="group_filter_roles_state_active">%1$s で絞り込み中</string>
+    <string name="group_insignia_choose">選択</string>
+    <string name="group_insignia_clear">クリア</string>
+    <string name="group_insignia_manual_uuid_hide">手動のテクスチャ UUID を隠す</string>
+    <string name="group_insignia_manual_uuid_show">テクスチャ UUID を手動入力</string>
+    <string name="group_insignia_not_set">紋章が選択されていません</string>
+    <string name="group_insignia_picker_title">グループ紋章を選択</string>
+    <string name="group_insignia_title">グループ紋章</string>
     <string name="group_invite_candidates_empty">友人、近くのアバター、または名前で検索します。</string>
     <string name="group_invite_failed">グループ招待を送信できませんでした。</string>
     <string name="group_invite_role_everyone">スタッフ</string>

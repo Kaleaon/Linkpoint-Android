@@ -67,6 +67,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
             "app/src/main/kotlin/App.kt": ("class App\n", False),
             "app/src/debug/AndroidManifest.xml": ("<manifest/>\n", False),
             "core/src/main/kotlin/Core.kt": ("class Core\n", False),
+            "core/src/mcpSchema/kotlin/McpSchema.kt": ("class McpSchema\n", False),
             "viewer-contracts/src/main/kotlin/ViewerContracts.kt": ("class ViewerContracts\n", False),
             "world/src/main/kotlin/World.kt": ("class World\n", False),
             "viewer-data/src/main/kotlin/ViewerData.kt": ("class ViewerData\n", False),
@@ -146,11 +147,12 @@ class ExportSyncBranchesTest(unittest.TestCase):
         import_files = sorted(
             p.relative_to(import_dir).as_posix() for p in import_dir.rglob("*") if p.is_file()
         )
-        self.assertEqual(len(import_files), 27)
+        self.assertEqual(len(import_files), 28)
         self.assertIn("compose_stability.conf", import_files)
         self.assertIn("app/src/main/kotlin/App.kt", import_files)
         self.assertIn("app/src/debug/AndroidManifest.xml", import_files)
         self.assertIn("core/src/main/kotlin/Core.kt", import_files)
+        self.assertIn("core/src/mcpSchema/kotlin/McpSchema.kt", import_files)
         self.assertIn("viewer-contracts/build.gradle.kts", import_files)
         self.assertIn("viewer-contracts/src/main/kotlin/ViewerContracts.kt", import_files)
         self.assertIn("world/build.gradle.kts", import_files)
@@ -220,12 +222,13 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertTrue(os.access(tests_dir / "tools/j2k/make-fixtures.sh", os.X_OK))
         self.assertNotIn("tools/ci/helper.py", tests_files)
         self.assertNotIn("app/src/main/kotlin/App.kt", tests_files)
+        self.assertNotIn("core/src/mcpSchema/kotlin/McpSchema.kt", tests_files)
         self.assertNotIn("README.md", tests_files)
 
         manifest = json.loads((tests_dir / "SYNC_MANIFEST.json").read_text(encoding="utf-8"))
         self.assertEqual(manifest["source_sha"], sha)
         self.assertEqual(manifest["branch"], "tests-only")
-        self.assertEqual(manifest["import_build_file_count"], 27)
+        self.assertEqual(manifest["import_build_file_count"], 28)
         self.assertEqual(manifest["tests_only_file_count"], 22)
         self.assertEqual(manifest["tests_only_total_files"], 23)
         self.assertIn("app/src/benchmark/", manifest["included_prefixes"])
@@ -258,8 +261,9 @@ class ExportSyncBranchesTest(unittest.TestCase):
 
         # Verify remote branches exist and contain expected trees.
         remote_import_files = self._git(remote, "ls-tree", "-r", "--name-only", "import-build").splitlines()
-        self.assertEqual(len(remote_import_files), 27)
+        self.assertEqual(len(remote_import_files), 28)
         self.assertIn("compose_stability.conf", remote_import_files)
+        self.assertIn("core/src/mcpSchema/kotlin/McpSchema.kt", remote_import_files)
         self.assertIn("gradlew", remote_import_files)
         self.assertIn("materials/prim.mat", remote_import_files)
         self.assertIn("tools/compile_materials.sh", remote_import_files)
@@ -351,6 +355,20 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertTrue(
             any(rel.startswith("materials/") and rel.endswith(".mat") for rel in result.import_build_files),
             msg="import-build export must include materials/*.mat shader sources",
+        )
+        self.assertIn(
+            "core/src/mcpSchema/kotlin/app/linkpoint/core/mcp/McpProtocol.kt",
+            result.import_build_files,
+            msg="import-build export must include core/src/mcpSchema/ files",
+        )
+        self.assertIn(
+            "core/src/mcpSchema/kotlin/app/linkpoint/core/mcp/McpAppFunctionsSchema.kt",
+            result.import_build_files,
+            msg="import-build export must include core/src/mcpSchema/ files",
+        )
+        self.assertFalse(
+            any(rel.startswith("core/src/mcpSchema/") for rel in result.tests_only_files),
+            msg="tests-only export must exclude core/src/mcpSchema/ production files",
         )
         self.assertIn("tools/compile_materials.sh", result.import_build_files)
         self.assertIn("tools/ci/filament_matc.sha256", result.import_build_files)
@@ -450,6 +468,12 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertEqual(
             export_sync_branches.directory_bucket("core/src/test/kotlin/CoreTest.kt"),
             "core/src/test/",
+        )
+        self.assertEqual(
+            export_sync_branches.directory_bucket(
+                "core/src/mcpSchema/kotlin/app/linkpoint/core/mcp/McpProtocol.kt"
+            ),
+            "core/src/mcpSchema/",
         )
 
     def test_directory_bucket_reports_viewer_data_and_media_audio_source_sets(self) -> None:
@@ -1935,7 +1959,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertNotIn("tools/ci/filament_matc.sha256", result.tests_only_files)
 
         # Ensure import-build file set stays untouched by CI tests and baselines.
-        self.assertEqual(result.import_build_count, 27)
+        self.assertEqual(result.import_build_count, 28)
         self.assertNotIn("tools/ci/test_sample_guardrail.py", result.import_build_files)
         self.assertNotIn("tools/ci/benchmark_baseline.json", result.import_build_files)
         self.assertNotIn("tools/ci/source_scraping_test_allowlist.txt", result.import_build_files)
