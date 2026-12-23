@@ -13,6 +13,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -35,6 +36,7 @@ import app.linkpoint.core.scene.PredictivePreloadTelemetry
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.voice.VoiceController
 import app.linkpoint.core.voice.VoiceSessionState
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.JoystickHorizontalMode
@@ -798,5 +800,169 @@ class HudClusterScaleComposeRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("world_lag_meter_expand_button").assertHeightIsAtLeast(48.dp)
         val _ = composeRule.onNodeWithTag("world_lag_meter_close_button").assertHeightIsAtLeast(48.dp)
+    }
+
+    @Test
+    fun actionClusterGatesAllControlsOnInputEnabledAndPreservesRlvaState() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val fakeRenderer = FakeWorldRenderEngine()
+        var inputEnabled by mutableStateOf(true)
+        var isNarrowActionStack by mutableStateOf(false)
+        var rlvaCanFly by mutableStateOf(true)
+        var rlvaCanSitGround by mutableStateOf(true)
+
+        var camClicks = 0
+        var hudMenuClicks = 0
+        var hudPanToggleClicks = 0
+        var hudEditToggleClicks = 0
+        var hudScalePercentCallbacks = 0
+        var hudLowerOffsetClicks = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                val up = remember { MutableInteractionSource() }
+                val down = remember { MutableInteractionSource() }
+                Box(modifier = Modifier.fillMaxSize()) {
+                    WorldCamFlyActionCluster(
+                        host = app.host,
+                        renderer = fakeRenderer,
+                        bottomSlots = WorldHudSlotLayout.resolve(ThumbstickPlacement.LEFT),
+                        extraHudPadH = 0.dp,
+                        trailingDrawerClearance = 0.dp,
+                        hudBottomClearance = 0.dp,
+                        inputEnabled = inputEnabled,
+                        chatMiniFeedExpanded = false,
+                        displayedHud = 101L,
+                        rlvaCanShowHud = true,
+                        hudPanExpanded = true,
+                        onHudPanExpandedChange = { hudPanToggleClicks++ },
+                        hudEditLayoutMode = true,
+                        onHudEditLayoutModeChange = { hudEditToggleClicks++ },
+                        onHudScalePercentChange = { hudScalePercentCallbacks++ },
+                        isNarrowActionStack = isNarrowActionStack,
+                        actionChipMinHeight = HUD_MIN_TOUCH_TARGET,
+                        isSeated = false,
+                        isFlying = false,
+                        isConnected = true,
+                        isGroundSitting = false,
+                        parcelAllowsFly = true,
+                        rlvaCanFly = rlvaCanFly,
+                        rlvaCanSitGround = rlvaCanSitGround,
+                        rlvaCanUnsit = true,
+                        hapticsEnabled = false,
+                        scriptControls = ScriptControlState(),
+                        upInteraction = up,
+                        downInteraction = down,
+                        onPulseVerticalStep = {},
+                        onCancelVerticalStep = {},
+                        camMode = CameraMode.ORBIT,
+                        touchFirePressed = false,
+                        onTouchFirePressedChange = {},
+                        camControlsExpanded = false,
+                        onToggleCameraControls = { camClicks++ },
+                        isCameraDecoupled = false,
+                        localHoverHeight = 0f,
+                        visibleHudIds = listOf(101L),
+                        wornHuds = listOf(HudOption(localId = 101L, pointId = 35, label = "HUD", pointName = "Center")),
+                        detachedSessionHuds = emptyList(),
+                        onOpenHudMenu = { hudMenuClicks++ },
+                        onSizeChanged = { _, _ -> },
+                        hudLowerOffsetActive = false,
+                        onToggleHudLowerOffset = { hudLowerOffsetClicks++ },
+                    )
+                }
+            }
+        }
+
+        // Expand posture controls while enabled so the Sit chip is visible in the action cluster.
+        val _ = composeRule.onNodeWithTag("world_posture_toggle").assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+
+        val allControlTags = listOf(
+            "world_cam_controls_toggle",
+            "world_sit_ground_chip",
+            "world_fly_chip",
+            "world_hud_button",
+            "world_posture_toggle",
+            "world_hud_pan_up",
+            "world_hud_pan_left",
+            "world_hud_pan_down",
+            "world_hud_pan_right",
+            "world_hud_pan_toggle",
+            "world_hud_scale_down",
+            "world_hud_scale_up",
+            "world_hud_reset_layout",
+            "world_hud_lower_offset_toggle",
+            "world_hud_adjust_toggle",
+        )
+        for (tag in allControlTags) {
+            val _ = composeRule.onNodeWithTag(tag).assertIsDisplayed().assertIsEnabled()
+        }
+
+        // Opening an overlay sets inputEnabled = false and disables every control in the cluster.
+        composeRule.runOnUiThread {
+            inputEnabled = false
+        }
+        composeRule.waitForIdle()
+
+        for (tag in allControlTags) {
+            val _ = composeRule.onNodeWithTag(tag).assertIsNotEnabled()
+        }
+
+        val callbackTags = listOf(
+            "world_cam_controls_toggle",
+            "world_hud_button",
+            "world_hud_pan_toggle",
+            "world_hud_scale_down",
+            "world_hud_scale_up",
+            "world_hud_reset_layout",
+            "world_hud_lower_offset_toggle",
+            "world_hud_adjust_toggle",
+        )
+        for (tag in callbackTags) {
+            val _ = composeRule.onNodeWithTag(tag).performClick()
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(0, camClicks)
+        assertEquals(0, hudMenuClicks)
+        assertEquals(0, hudPanToggleClicks)
+        assertEquals(0, hudEditToggleClicks)
+        assertEquals(0, hudScalePercentCallbacks)
+        assertEquals(0, hudLowerOffsetClicks)
+
+        // Narrow layout adjust chip must also remain disabled while inputEnabled = false,
+        // and RLVa locked stateDescription semantics must be preserved on Sit and Fly chips.
+        composeRule.runOnUiThread {
+            isNarrowActionStack = true
+            rlvaCanFly = false
+            rlvaCanSitGround = false
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("world_hud_adjust_toggle").assertIsNotEnabled()
+        val lockedState = app.getString(R.string.world_rlva_locked_state)
+        val sitState = composeRule.onNodeWithTag("world_sit_ground_chip")
+            .assertIsNotEnabled()
+            .fetchSemanticsNode()
+            .config[SemanticsProperties.StateDescription]
+        val flyState = composeRule.onNodeWithTag("world_fly_chip")
+            .assertIsNotEnabled()
+            .fetchSemanticsNode()
+            .config[SemanticsProperties.StateDescription]
+        assertEquals(lockedState, sitState)
+        assertEquals(lockedState, flyState)
+
+        // Closing the overlay restores interactive controls.
+        composeRule.runOnUiThread {
+            rlvaCanFly = true
+            rlvaCanSitGround = true
+            inputEnabled = true
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("world_cam_controls_toggle").assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, camClicks)
     }
 }

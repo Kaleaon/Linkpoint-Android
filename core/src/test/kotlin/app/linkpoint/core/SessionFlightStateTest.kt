@@ -2703,4 +2703,68 @@ class SessionFlightStateTest {
             }
         }
     }
+
+    @Test
+    fun setFlyingFalseCancelsAirborneAutoPilotAndClearsDirectionalFlagsWhileIdlePreservesManualMovement(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val sc = scope()
+            val s = createTestViewerSession(noHttp, sc)
+            try {
+                s.connect(login(sim.socket.localPort, sim.agent))
+                s.setAgentPositionForTest(Vec3(100f, 100f, 30f))
+
+                // Start airborne AutoPilot to an elevated distant target.
+                assertTrue(s.startAutoPilotTo(160f, 100f, 45f, label = "Sky Deck"))
+                assertTrue(s.autoPilot.value is AutoPilotState.WalkingTo)
+                assertTrue(s.isFlying.value)
+                assertEquals(1, s.locomotion.value.forward)
+                assertEquals(1, s.locomotion.value.up)
+                val _ = sim.awaitState(what = "airborne AutoPilot AgentUpdate") { f ->
+                    f.agentUpdates.lastOrNull()?.let(::controlFlagsOf)?.takeIf { flags ->
+                        (flags and AgentControl.FLY) != 0L &&
+                            (flags and AgentControl.AT_POS) != 0L &&
+                            (flags and AgentControl.UP_POS) != 0L
+                    }
+                }
+
+                val beforeLand = sim.agentUpdates.size
+                s.setFlying(false)
+                assertEquals("setFlying(false) must cancel active AutoPilot", AutoPilotState.Idle, s.autoPilot.value)
+                assertFalse("isFlying must clear", s.isFlying.value)
+                assertFalse("locomotion.isFlying must clear", s.locomotion.value.isFlying)
+                assertEquals("AutoPilot forward must be cleared", 0, s.locomotion.value.forward)
+                assertEquals("AutoPilot strafe must be cleared", 0, s.locomotion.value.strafe)
+                assertEquals("AutoPilot up must be cleared", 0, s.locomotion.value.up)
+
+                val landedFlags = sim.awaitState(what = "AgentUpdate after setFlying(false) cancelling AutoPilot") { f ->
+                    if (f.agentUpdates.size > beforeLand) {
+                        controlFlagsOf(f.agentUpdates.last())
+                    } else {
+                        null
+                    }
+                }
+                assertEquals(0L, landedFlags and AgentControl.FLY)
+                assertEquals(0L, landedFlags and AgentControl.AT_POS)
+                assertEquals(0L, landedFlags and AgentControl.UP_POS)
+                assertEquals(0L, landedFlags and AgentControl.FAST_AT)
+
+                // Subsequent stepAutoPilot ticks must not re-enable flight.
+                s.stepAutoPilot()
+                assertEquals(AutoPilotState.Idle, s.autoPilot.value)
+                assertFalse(s.isFlying.value)
+
+                // Sanity check: while AutoPilot is Idle, setFlying(false) still preserves manual horizontal movement.
+                s.setMovement(forward = 1, strafe = 1, up = 1, fly = true)
+                assertEquals(AutoPilotState.Idle, s.autoPilot.value)
+                s.setFlying(false)
+                assertFalse(s.isFlying.value)
+                assertEquals(0, s.locomotion.value.up)
+                assertEquals(1, s.locomotion.value.forward)
+                assertEquals(1, s.locomotion.value.strafe)
+            } finally {
+                s.logout()
+                sc.cancel()
+            }
+        }
+    }
 }

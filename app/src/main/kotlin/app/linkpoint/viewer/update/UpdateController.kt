@@ -1,10 +1,16 @@
 package app.linkpoint.viewer.update
 
 import android.app.Application
+import android.content.Context
+import android.os.StatFs
+import android.os.storage.StorageManager
+import app.linkpoint.core.cache.AssetCacheManager
+import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.viewer.AppVersion
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.ui.UiText
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -78,6 +84,12 @@ class UpdateController(
     private val launchInstaller: (File) -> Unit = { UpdateInstaller.launchInstall(app, it) },
     private val doNotDisturb: StateFlow<Boolean> = MutableStateFlow(false),
     private val notifyAppUpdates: StateFlow<Boolean> = MutableStateFlow(true),
+    private val freeSpaceProvider: (File) -> Long = { dir -> queryAllocatableSpaceBytes(app, dir) },
+    private val reclaimSpace: (bytesToFree: Long) -> Long = { 0L },
+    private val minFreeDiskBytesProvider: () -> Long = {
+        prefs.cacheMinFreeDiskMb.toLong().coerceAtLeast(0L) * AssetCacheManager.BYTES_PER_MIB
+    },
+    private val installerStagingHeadroomBytes: Long = UpdateChecker.INSTALLER_STAGING_HEADROOM_BYTES,
 ) {
     private val _state = MutableStateFlow<UpdateUiState>(UpdateUiState.Idle)
     val state: StateFlow<UpdateUiState> = _state
@@ -87,6 +99,9 @@ class UpdateController(
 
     @Volatile
     private var autoCheckSuppressed = false
+
+    @Volatile
+    private var activeDownloadFile: File? = null
 
     internal val isAutoCheckSuppressed: Boolean
         get() = autoCheckSuppressed
@@ -146,9 +161,105 @@ class UpdateController(
             }
             return deleted
         }
+
+        /**
+         * Queries allocatable bytes on [dir]'s storage volume using
+         * [StorageManager.getAllocatableBytes], falling back to [StatFs.getAvailableBytes] and
+         * [File.getUsableSpace].
+         */
+        internal fun queryAllocatableSpaceBytes(
+            context: Context,
+            dir: File,
+        ): Long {
+            var target: File? = dir
+            while (target != null && !target.exists()) target = target.parentFile
+            val resolved = target ?: context.cacheDir
+            val androidReported = runCatching {
+                val sm = context.getSystemService(StorageManager::class.java)
+                if (sm != null) {
+                    sm.getAllocatableBytes(sm.getUuidForPath(resolved))
+                } else {
+                    StatFs(resolved.absolutePath).availableBytes
+                }
+            }.getOrElse {
+                runCatching { StatFs(resolved.absolutePath).availableBytes }.getOrDefault(0L)
+            }
+            return if (androidReported > 0L) androidReported else resolved.usableSpace.coerceAtLeast(0L)
+        }
+
+        /** Returns the total bytes currently occupied by regular files in [updatesDir]. */
+        internal fun cachedUpdateBytes(updatesDir: File): Long {
+            if (!updatesDir.isDirectory) return 0L
+            var total = 0L
+            for (file in updatesDir.listFiles().orEmpty()) {
+                if (file.isFile) {
+                    total += file.length().coerceAtLeast(0L)
+                }
+            }
+            return total
+        }
+
+        /**
+         * Reclaims up to [bytesToFree] bytes of idle APK files in [updatesDir] (oldest first),
+         * never deleting [keepFile].
+         */
+        internal fun reclaimUpdateApks(
+            updatesDir: File,
+            bytesToFree: Long,
+            keepFile: File? = null,
+        ): PurgeResult {
+            if (bytesToFree <= 0L || !updatesDir.isDirectory) return PurgeResult()
+            val keepPath = keepFile?.let { f ->
+                runCatching { f.canonicalPath }.getOrElse { f.absolutePath }
+            }
+            val candidates = updatesDir.listFiles()
+                .orEmpty()
+                .filter { it.isFile }
+                .sortedBy { it.lastModified() }
+            var filesRemoved = 0
+            var bytesFreed = 0L
+            for (file in candidates) {
+                if (bytesFreed >= bytesToFree) break
+                val path = runCatching { file.canonicalPath }.getOrElse { file.absolutePath }
+                if (keepPath != null && path == keepPath) continue
+                val size = file.length().coerceAtLeast(0L)
+                if (runCatching { file.delete() }.getOrDefault(false)) {
+                    filesRemoved++
+                    bytesFreed += size
+                }
+            }
+            return PurgeResult(filesRemoved = filesRemoved, bytesFreed = bytesFreed)
+        }
     }
 
     private fun updatesDir(): File = File(app.cacheDir, "updates")
+
+    /** Returns the total bytes currently stored under `cacheDir/updates`. */
+    fun cachedUpdateBytes(): Long = cachedUpdateBytes(updatesDir())
+
+    /**
+     * Reclaims up to [bytesToFree] bytes of idle update APKs while preserving any APK that is
+     * actively downloading or referenced by [UpdateUiState.ReadyToInstall] /
+     * [UpdateUiState.NeedsInstallPermission].
+     */
+    fun reclaimUpdateApks(bytesToFree: Long): PurgeResult {
+        if (bytesToFree <= 0L) return PurgeResult()
+        val current = _state.value
+        val protectedFile = when (current) {
+            is UpdateUiState.ReadyToInstall -> current.apk
+            is UpdateUiState.NeedsInstallPermission -> current.apk
+            is UpdateUiState.Downloading -> activeDownloadFile ?: return PurgeResult()
+            else -> null
+        }
+        return reclaimUpdateApks(
+            updatesDir = updatesDir(),
+            bytesToFree = bytesToFree,
+            keepFile = protectedFile,
+        )
+    }
+
+    /** Clears all idle APKs under `cacheDir/updates` while preserving any in-use APK. */
+    fun clearIdleUpdateApks(): PurgeResult = reclaimUpdateApks(Long.MAX_VALUE)
 
     private fun currentVersion() = AppVersion.read(app)
 
@@ -245,7 +356,8 @@ class UpdateController(
                         val _ = pruneUpdateApks(dir)
                         resolved
                     }
-                }.getOrElse { _ ->
+                }.getOrElse { error ->
+                    if (error is CancellationException) throw error
                     _state.value =
                         UpdateUiState.Failed(
                             UiText.StringResource(R.string.shell_update_failed_invalid_file_name),
@@ -253,14 +365,34 @@ class UpdateController(
                         )
                     return@launch
                 }
+            val preflightFailure =
+                withContext(ioDispatcher) {
+                    checkStoragePreflight(dir = dir, expectedApkBytes = asset.sizeBytes)
+                }
+            if (preflightFailure != null) {
+                _state.value =
+                    UpdateUiState.Failed(
+                        UiText.StringResource(
+                            R.string.shell_update_failed_download_detail,
+                            downloadDetail(preflightFailure),
+                        ),
+                        release,
+                    )
+                return@launch
+            }
             var lastPercent = -1
+            activeDownloadFile = dest
             val result =
-                checker.download(asset, dest) { downloaded, total ->
-                    val pct = if (total > 0) (downloaded * 100 / total).toInt() else 0
-                    if (pct != lastPercent) {
-                        lastPercent = pct
-                        _state.value = UpdateUiState.Downloading(release, downloaded, total)
+                try {
+                    checker.download(asset, dest) { downloaded, total ->
+                        val pct = if (total > 0) (downloaded * 100 / total).toInt() else 0
+                        if (pct != lastPercent) {
+                            lastPercent = pct
+                            _state.value = UpdateUiState.Downloading(release, downloaded, total)
+                        }
                     }
+                } finally {
+                    activeDownloadFile = null
                 }
             result.fold(
                 onSuccess = { file ->
@@ -333,6 +465,38 @@ class UpdateController(
 
         UpdateDownloadException.Kind.ChecksumMismatch ->
             UiText.StringResource(R.string.shell_update_download_detail_checksum)
+
+        is UpdateDownloadException.Kind.InsufficientStorage ->
+            UiText.StringResource(
+                R.string.shell_update_download_detail_insufficient_storage,
+                AssetCacheManager.formatBytes(kind.requiredBytes),
+                AssetCacheManager.formatBytes(kind.availableBytes),
+            )
+    }
+
+    private fun checkStoragePreflight(
+        dir: File,
+        expectedApkBytes: Long,
+    ): UpdateDownloadException.Kind.InsufficientStorage? {
+        val required = UpdateChecker.requiredStorageBytes(
+            expectedApkBytes = expectedApkBytes,
+            minFreeDiskBytes = minFreeDiskBytesProvider(),
+            stagingHeadroomBytes = installerStagingHeadroomBytes,
+        )
+        var available = freeSpaceProvider(dir).coerceAtLeast(0L)
+        if (available < required) {
+            val deficit = (required - available).coerceAtLeast(0L)
+            val _ = reclaimSpace(deficit)
+            available = freeSpaceProvider(dir).coerceAtLeast(0L)
+        }
+        return if (available < required) {
+            UpdateDownloadException.Kind.InsufficientStorage(
+                availableBytes = available,
+                requiredBytes = required,
+            )
+        } else {
+            null
+        }
     }
 
     private fun Long.toPluralQuantity(): Int = coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()

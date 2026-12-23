@@ -2532,6 +2532,23 @@
     <string name="world_lsl_script_editor_discard_keep">继续编辑</string>
     <string name="world_lsl_script_editor_discard_title">丢弃未保存的更改 ?</string>
     <string name="world_lsl_script_editor_download_failed">下载失败: %1$s</string>
+    <string name="world_lsl_script_editor_file_load">从文件加载…</string>
+    <string name="world_lsl_script_editor_file_load_binary">文件似乎包含二进制数据，无法作为脚本加载。</string>
+    <string name="world_lsl_script_editor_file_load_failed">加载文件失败：%1$s</string>
+    <string name="world_lsl_script_editor_file_load_invalid_utf8">文件不是有效的 UTF-8 文本，无法作为脚本加载。</string>
+    <string name="world_lsl_script_editor_file_load_open_failed">无法打开所选文件。</string>
+    <string name="world_lsl_script_editor_file_load_too_large">文件过大，无法加载（最大 %1$d KiB）。</string>
+    <string name="world_lsl_script_editor_file_loaded">已加载 %1$s</string>
+    <string name="world_lsl_script_editor_file_menu">文件操作</string>
+    <string name="world_lsl_script_editor_file_overwrite_body">您对“%1$s”的编辑尚未保存。加载文件将替换当前编辑器缓冲区（仍可撤销）。</string>
+    <string name="world_lsl_script_editor_file_overwrite_cancel">取消</string>
+    <string name="world_lsl_script_editor_file_overwrite_confirm">替换</string>
+    <string name="world_lsl_script_editor_file_overwrite_title">替换未保存的脚本？</string>
+    <string name="world_lsl_script_editor_file_save">保存到文件…</string>
+    <string name="world_lsl_script_editor_file_save_failed">保存文件失败：%1$s</string>
+    <string name="world_lsl_script_editor_file_save_open_failed">无法打开目标文件进行写入。</string>
+    <string name="world_lsl_script_editor_file_save_preprocessed">保存预处理后的 LSL…</string>
+    <string name="world_lsl_script_editor_file_saved">已保存 %1$s</string>
     <string name="world_lsl_script_editor_find_next">下一个匹配项</string>
     <string name="world_lsl_script_editor_find_placeholder">查找…</string>
     <string name="world_lsl_script_editor_find_prev">上一个匹配项</string>
@@ -3039,6 +3056,9 @@
         <item quantity="other">导入 %1$d 个图元后失败：%2$s</item>
     </plurals>
     <string name="world_oxp_import_interrupted_summary">已在 %1$d 个图元、%2$d 项上传和 %3$d 项内容后断开连接。</string>
+    <string name="world_oxp_import_legacy_coords_banner">检测到旧版 Linkpoint 存档：子图元似乎使用了父级局部坐标。请启用恢复以基于根图元合成子图元变换。</string>
+    <string name="world_oxp_import_legacy_coords_summary">在放置前相对于根图元合成子图元的位置与旋转。</string>
+    <string name="world_oxp_import_legacy_coords_toggle">恢复旧版父级局部坐标</string>
     <string name="world_oxp_import_load_error">无法加载 .oxp 归档：%1$s</string>
     <string name="world_oxp_import_parcel_label">地块：%1$s</string>
     <string name="world_oxp_import_permission_allowed">对象创建：允许</string>
@@ -3074,9 +3094,9 @@
     <string name="world_parcel_section_allowed_banned">允许与禁止的居民</string>
     <string name="world_parcel_section_rights_flags">地块权限与标志</string>
     <string name="world_parcel_section_terraform_brush">地形编辑画笔（化身周围）</string>
-    <string name="world_perf_overlay_asset_cache">缓存: RAM %1$s · 磁盘 %2$s · 未命中 %3$s · 错误 %4$s (%5$s 活动)</string>
+    <string name="world_perf_overlay_asset_cache">缓存: RAM %1$s · 磁盘 %2$s · 未命中 %3$s · 合并 %4$s · 错误 %5$s (%6$s 活动)</string>
     <string name="world_perf_overlay_asset_decode">解码: 纹理 %1$s · 网格 %2$s · 材质 %3$s</string>
-    <string name="world_perf_overlay_asset_http">HTTP: 纹理 %1$s · 网格 %2$s · 材质 %3$s</string>
+    <string name="world_perf_overlay_asset_http">HTTP: 纹理 %1$s · 网格 %2$s · 材质 %3$s · 雕塑 %4$s</string>
     <string name="world_perf_overlay_asset_streamer">流式: %1$s 队列 · %2$s 活动 · %3$s GPU (%4$sMB) · %5$s 失败</string>
     <string name="world_perf_overlay_hide_cd">隐藏性能监控悬浮层</string>
     <string name="world_perf_overlay_network_eq">Ping: %1$s · EQ: %2$s (均值 %3$s, 峰值 %4$s)</string>
@@ -4017,7 +4037,7 @@
     <string name="world_world_minimap_tap_walk_hold_tp">磁带:走 · 握住 : TP</string>
     <string name="world_world_objs_fps_mb">[%1$s] %2$s/%3$s 物体%4$s · %5$s fps%6$s · %7$sMB</string>
     <string name="world_world_performance_avatars_att_gpu_skin_jelly">阿凡达人:%1$s → ATT:%2$s → GPU-皮肤:%3$s → Jelly:%4$s</string>
-    <string name="world_world_performance_cpu_gpu_ui_source">CPU: %1$s · GPU: %2$s · HUD UI→Swap: %3$s [%4$s]</string>
+    <string name="world_world_performance_cpu_gpu_ui_source">CPU: %1$s · GPU: %2$s [%3$s]</string>
     <string name="world_world_performance_draw_calls_ktris">绘制: %1$s 调用 · %2$s KTris</string>
     <string name="world_world_performance_memory_gpu_pss">GPU: %1$s/%2$sMB (T:%3$s G:%4$s S:%5$s) · PSS: %6$s/%7$s/%8$sMB</string>
     <string name="world_world_performance_pacing_percentiles_jank">P50/95/99: %1$s/%2$s/%3$s · 卡顿: %4$s</string>

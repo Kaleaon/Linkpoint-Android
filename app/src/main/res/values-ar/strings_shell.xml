@@ -2199,6 +2199,7 @@
         <item quantity="many">التنزيل غير مكتمل: تم الحصول على %1$d من %2$d بايتًا</item>
         <item quantity="other">التنزيل غير مكتمل: تم الحصول على %1$d من %2$d بايت</item>
     </plurals>
+    <string name="shell_update_download_detail_insufficient_storage">مساحة التخزين الحرة غير كافية (المطلوب %1$s، المتوفر %2$s)</string>
     <string name="shell_update_downloading_indeterminate">تحميل Linkpoint %1$s…</string>
     <string name="shell_update_downloading_progress">%1$d%% من Linkpoint %2$s</string>
     <string name="shell_update_downloading_title">تحديث المعلومات</string>
