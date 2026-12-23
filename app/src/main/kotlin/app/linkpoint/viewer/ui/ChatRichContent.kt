@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
@@ -1181,7 +1180,7 @@ internal fun GroupRosterPanel(
                                     Box(
                                         modifier = Modifier
                                             .size(10.dp)
-                                            .clip(CircleShape)
+                                            .clip(LocalLinkpointLook.current.hudStatusIndicatorShape)
                                             .background(if (p.isOnline) okColor else cs.outlineVariant),
                                     )
                                 },

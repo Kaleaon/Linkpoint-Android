@@ -15,7 +15,6 @@ import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -1801,7 +1800,7 @@ private fun WorldMapCanvasPanel(
                     }
                     ThemedSurface(
                         role = ThemedSurfaceRole.BADGE,
-                        shape = CircleShape,
+                        shape = mapLook.badgeShape,
                         containerColor = cs.tertiaryContainer,
                         contentColor = cs.onTertiaryContainer,
                         borderColor = cs.tertiary,
@@ -1850,7 +1849,7 @@ private fun WorldMapCanvasPanel(
                         )
                         onDestinationChange("$regionName/${lm.localX.toInt()}/${lm.localY.toInt()}/${lm.localZ.toInt()}")
                     },
-                    shape = CircleShape,
+                    shape = mapLook.badgeShape,
                     color = if (lm.isFavorite) cs.tertiaryContainer else cs.secondaryContainer,
                     contentColor = if (lm.isFavorite) cs.onTertiaryContainer else cs.onSecondaryContainer,
                     borderColor = if (lm.isFavorite) cs.tertiary else cs.secondary,
@@ -1900,7 +1899,7 @@ private fun WorldMapCanvasPanel(
                     }
                     ThemedSurface(
                         role = ThemedSurfaceRole.BADGE,
-                        shape = CircleShape,
+                        shape = mapLook.badgeShape,
                         containerColor = cs.primaryContainer,
                         contentColor = cs.onPrimaryContainer,
                         modifier = Modifier.size(28.dp),

@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.AlignHorizontalLeft
 import androidx.compose.material.icons.automirrored.filled.AlignHorizontalRight
@@ -430,7 +429,7 @@ private fun AlignAxisButton(
             Box(
                 modifier = Modifier
                     .size(10.dp)
-                    .clip(CircleShape)
+                    .clip(LocalLinkpointLook.current.hudStatusIndicatorShape)
                     .background(dotColor),
             )
             Text(

@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -40,6 +39,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
@@ -137,11 +137,12 @@ internal fun WorldCameraPassthroughOverlay(
                         .testTag("ar_passthrough_status_title"),
                 )
 
+                val look = LocalLinkpointLook.current
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .clip(CircleShape)
+                        .clip(look.buttonShape)
                         .audioClickable(
                             role = Role.Button,
                             onClick = if (state.isArCoreActive) onResetAnchor else onRecenter,
@@ -163,7 +164,7 @@ internal fun WorldCameraPassthroughOverlay(
             if (!notice.isNullOrBlank()) {
                 Spacer(modifier = Modifier.height(6.dp))
                 Surface(
-                    shape = CircleShape,
+                    shape = LocalLinkpointLook.current.badgeShape,
                     color = ArViewfinderGlassFill,
                     border = BorderStroke(1.dp, ArViewfinderGlassBorder),
                     modifier = Modifier.testTag("ar_passthrough_notice"),
@@ -273,17 +274,18 @@ private fun ArViewfinderPillButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val look = LocalLinkpointLook.current
     val containerColor = if (active) ArViewfinderAccentCyan else ArViewfinderGlassFill
     val contentColor = if (active) ArViewfinderOnAccent else Color.White
     val borderColor = if (active) ArViewfinderAccentCyan else ArViewfinderGlassBorder
 
     Surface(
-        shape = CircleShape,
+        shape = look.buttonShape,
         color = containerColor,
         border = BorderStroke(1.dp, borderColor),
         modifier = modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-            .clip(CircleShape)
+            .clip(look.buttonShape)
             .semantics { selected = active }
             .audioClickable(role = Role.Button, onClick = onClick),
     ) {
@@ -296,7 +298,7 @@ private fun ArViewfinderPillButton(
                 Box(
                     modifier = Modifier
                         .size(8.dp)
-                        .clip(CircleShape)
+                        .clip(look.hudStatusIndicatorShape)
                         .background(if (active) ArViewfinderOnAccent else ArViewfinderAccentCyan),
                 )
             } else if (icon != null) {
@@ -325,7 +327,7 @@ private fun ArCaptureModeToggle(
     onSelectCaptureMode: (PhototoolsCaptureMode) -> Unit,
 ) {
     Surface(
-        shape = CircleShape,
+        shape = LocalLinkpointLook.current.badgeShape,
         color = ArViewfinderGlassFill,
         border = BorderStroke(1.dp, ArViewfinderGlassBorder),
         modifier = Modifier.testTag("ar_passthrough_mode_switch"),
@@ -362,7 +364,7 @@ private fun ArCaptureModeSegment(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .defaultMinSize(minWidth = 76.dp, minHeight = 48.dp)
-            .clip(CircleShape)
+            .clip(LocalLinkpointLook.current.buttonShape)
             .background(if (selected) Color(0x3DFFFFFF) else Color.Transparent)
             .audioSelectable(
                 selected = selected,
@@ -399,12 +401,13 @@ private fun ArShutterButton(
             stringResource(R.string.world_phototools_arcore_shutter_photo_cd)
     }
 
+    val shutterShape = LocalLinkpointLook.current.buttonShape
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .size(72.dp)
-            .clip(CircleShape)
-            .border(width = 4.dp, color = Color.White, shape = CircleShape)
+            .clip(shutterShape)
+            .border(width = 4.dp, color = Color.White, shape = shutterShape)
             .semantics { contentDescription = cd }
             .audioClickable(
                 enabled = !isCapturingPhoto,
@@ -427,7 +430,7 @@ private fun ArShutterButton(
                 Box(
                     modifier = Modifier
                         .size(56.dp)
-                        .clip(CircleShape)
+                        .clip(shutterShape)
                         .background(ArViewfinderRecordRed),
                 )
             }
@@ -436,7 +439,7 @@ private fun ArShutterButton(
                 Box(
                     modifier = Modifier
                         .size(56.dp)
-                        .clip(CircleShape)
+                        .clip(shutterShape)
                         .background(if (isCapturingPhoto) Color(0x99FFFFFF) else Color.White),
                 )
             }

@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -110,6 +109,7 @@ import app.linkpoint.viewer.security.findActivity
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
@@ -933,8 +933,9 @@ private fun LoginFormCardContainer(
 internal fun loginHeaderDotShape(
     headerStyle: LoginHeaderStyle,
     badgeShape: Shape,
+    statusIndicatorShape: Shape = LookResolver.hudStatusIndicatorShapeFor(LayoutPacks.PSP_XMB),
 ): Shape = when (headerStyle) {
-    LoginHeaderStyle.PSP_XMB_DOT -> CircleShape
+    LoginHeaderStyle.PSP_XMB_DOT -> statusIndicatorShape
     else -> badgeShape
 }
 
@@ -1188,7 +1189,13 @@ private fun ColumnScope.LoginBrandHeader(
                 Box(
                     modifier = Modifier
                         .size(8.dp)
-                        .clip(loginHeaderDotShape(LoginHeaderStyle.PSP_XMB_DOT, look.badgeShape))
+                        .clip(
+                            loginHeaderDotShape(
+                                LoginHeaderStyle.PSP_XMB_DOT,
+                                look.badgeShape,
+                                look.hudStatusIndicatorShape,
+                            ),
+                        )
                         .background(cs.primary),
                 )
                 Text(
@@ -1321,7 +1328,7 @@ private fun ColumnScope.LoginBrandHeader(
                     Box(
                         modifier = Modifier
                             .size(7.dp)
-                            .clip(CircleShape)
+                            .clip(look.hudStatusIndicatorShape)
                             .background(cs.primary),
                     )
                     Text(

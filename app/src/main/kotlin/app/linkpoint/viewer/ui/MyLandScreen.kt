@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -472,11 +471,12 @@ private fun LandTierAllowanceCard(
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 val progress = if (tier.hasReceivedTier) tier.usageFraction else 0f
+                val progressTrackShape = LocalLinkpointLook.current.progressTrackShape
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(10.dp)
-                        .clip(CircleShape)
+                        .clip(progressTrackShape)
                         .background(cs.surfaceContainerHigh)
                         .semantics {
                             progressBarRangeInfo = ProgressBarRangeInfo(
@@ -491,7 +491,7 @@ private fun LandTierAllowanceCard(
                             modifier = Modifier
                                 .fillMaxHeight()
                                 .fillMaxWidth(progress)
-                                .clip(CircleShape)
+                                .clip(progressTrackShape)
                                 .background(cs.primaryContainer),
                         )
                     }

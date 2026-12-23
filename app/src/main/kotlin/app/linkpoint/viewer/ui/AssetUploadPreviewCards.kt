@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
@@ -703,12 +702,13 @@ internal fun NonMeshAssetInspectionCard(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
+                        val swatchShape = LocalLinkpointLook.current.swatchShape
                         Box(
                             modifier = Modifier
                                 .size(24.dp)
-                                .clip(CircleShape)
+                                .clip(swatchShape)
                                 .background(swatchColor)
-                                .border(1.dp, cs.outline, CircleShape),
+                                .border(1.dp, cs.outline, swatchShape),
                         )
                         Text(
                             text = stringResource(
