@@ -32,10 +32,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.filled.VolumeOff
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.ColorScheme
@@ -1845,6 +1841,7 @@ fun ThemedToolPanel(
     weightBody: Boolean = false,
     bodyPaddingOverride: PaddingValues? = null,
     bodySpacingOverride: Dp? = null,
+    applyReadingMeasure: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val pack = LocalLinkpointLayout.current
@@ -1915,7 +1912,7 @@ fun ThemedToolPanel(
                 collapseToggleTestTag = collapseToggleTestTag,
                 headerActions = headerActions,
             )
-            val maxMeasure = resolvedLook.measure
+            val maxMeasure = if (applyReadingMeasure) resolvedLook.measure else null
             if (collapsible && !fillHeight) {
                 val themeMotion = LocalLinkpointMotion.current
                 val effectiveMotion = if (reducedMotion && !themeMotion.isMotionCollapsed) {
@@ -2162,7 +2159,7 @@ internal fun PanelChromeHeader(
         }
         if (isCollapsible) {
             Icon(
-                imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                imageVector = if (expanded) Icons.Filled.ExpandLess else LinkpointIcons.Nav.ChevronRight,
                 contentDescription = null,
                 tint = style.closeIconTint,
                 modifier = Modifier.size(20.dp),
@@ -2701,7 +2698,7 @@ fun ThemedHudChip(
             }
             if (showStatefulActiveCue) {
                 Icon(
-                    imageVector = Icons.Filled.Check,
+                    imageVector = LinkpointIcons.Status.Confirm,
                     contentDescription = null,
                     tint = effectiveFg,
                     modifier = Modifier.size(14.dp),
@@ -2741,7 +2738,7 @@ fun AudioMuteHudChip(
     val performUiAudio = rememberUiAudioPerformer()
     ThemedHudChip(
         label = stringResource(if (muted) R.string.shell_chrome_audio_off else R.string.shell_chrome_audio_on),
-        icon = if (muted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+        icon = if (muted) LinkpointIcons.Media.VolumeMuted else LinkpointIcons.Media.VolumeOn,
         active = !muted,
         accent = if (muted) cs.error else cs.primary,
         role = Role.Switch,
