@@ -149,6 +149,8 @@
     <string name="automation_trigger_battery_thermal">배터리 / 발열</string>
     <string name="automation_trigger_bt_connected">Bluetooth 연결됨</string>
     <string name="automation_trigger_bt_disconnected">Bluetooth 연결 해제됨</string>
+    <string name="automation_trigger_car_connected">Android Auto 연결됨</string>
+    <string name="automation_trigger_car_disconnected">Android Auto 연결 해제됨</string>
     <string name="automation_trigger_cat_device">기기</string>
     <string name="automation_trigger_cat_location">위치</string>
     <string name="automation_trigger_cat_schedule">일정</string>
@@ -164,6 +166,8 @@
     <string name="automation_trigger_desc_bt_connected_device">트리거: Bluetooth 오디오 연결 시(%1$s)</string>
     <string name="automation_trigger_desc_bt_disconnected">트리거: Bluetooth 오디오 연결 해제 시</string>
     <string name="automation_trigger_desc_bt_disconnected_device">트리거: Bluetooth 오디오 연결 해제 시(%1$s)</string>
+    <string name="automation_trigger_desc_car_connected">Android Auto가 연결될 때</string>
+    <string name="automation_trigger_desc_car_disconnected">Android Auto 연결이 해제될 때</string>
     <string name="automation_trigger_desc_crowd_high" tools:ignore="PluralsCandidate">트리거: 주변 아바타 %1$d명 이상</string>
     <string name="automation_trigger_desc_crowd_low" tools:ignore="PluralsCandidate">트리거: 주변 아바타 %1$d명 이하</string>
     <string name="automation_trigger_desc_friend_nearby_any">트리거: 친구가 근처에 도착했을 때</string>
@@ -1274,6 +1278,18 @@
     <string name="world_build_rez_studio_plan_capacity_unknown">프림 용량: %1$d 필요 / — 남음</string>
     <string name="world_build_rez_studio_plan_change_file">플랜 변경</string>
     <string name="world_build_rez_studio_plan_close_button">닫기</string>
+    <plurals name="world_build_rez_studio_plan_compat_hover_text">
+        <item quantity="other">프림 %1$d개에 프로토콜로 동기화할 수 없는 호버 텍스트가 있어 생략됩니다.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_particles">
+        <item quantity="other">프림 %1$d개에 프로토콜로 동기화할 수 없는 파티클 시스템이 있어 생략됩니다.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_sculpt">
+        <item quantity="other">프림 %1$d개에 프로토콜로 동기화할 수 없는 스컬프트 지오메트리가 있어 생략됩니다.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_texture_anim">
+        <item quantity="other">프림 %1$d개에 프로토콜로 동기화할 수 없는 텍스처 애니메이션이 있어 생략됩니다.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_completed_linked">
         <item quantity="other">프림 %1$d개를 레즈하고 연결했습니다.</item>
     </plurals>
@@ -1282,6 +1298,11 @@
     </plurals>
     <plurals name="world_build_rez_studio_plan_completed_unlinked">
         <item quantity="other">프림 %1$d개를 레즈했습니다.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_conflict_overwrite_button">원격 덮어쓰기</string>
+    <string name="world_build_rez_studio_plan_conflict_skip_button">충돌 건너뛰기</string>
+    <plurals name="world_build_rez_studio_plan_conflict_summary">
+        <item quantity="other">마지막 동기화 이후 인월드에서 프림 %1$d개가 편집되었습니다. 진행 방법을 선택하세요.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_connected_li_warning">참고 추정치(~%1$d LI)가 남은 구획 용량(%2$d)을 초과합니다. 레즈 후 공식 GetObjectCost를 확인하세요.</string>
     <string name="world_build_rez_studio_plan_empty_hint">저장된 PrimForge Studio(.pfs) 파일을 선택해 레즈 전에 구획 권한과 업로드 비용을 확인하세요.</string>
@@ -1302,6 +1323,7 @@
     <plurals name="world_build_rez_studio_plan_interrupted_before_linking">
         <item quantity="other">레즈된 프림 %1$d개를 링크하기 전에 연결이 끊어졌습니다.</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_interrupted_before_material_upload">PBR 재질 업로드(%1$d / %2$d) 전에 연결이 끊어졌습니다.</string>
     <string name="world_build_rez_studio_plan_interrupted_before_texture_upload">텍스처 업로드 %1$d/%2$d 전에 연결이 끊어졌습니다.</string>
     <string name="world_build_rez_studio_plan_interrupted_connection_lost">레즈 중 연결이 끊어졌습니다.</string>
     <plurals name="world_build_rez_studio_plan_interrupted_summary">
@@ -1313,26 +1335,37 @@
     </plurals>
     <string name="world_build_rez_studio_plan_parcel_label">구획: %1$s</string>
     <string name="world_build_rez_studio_plan_parse_empty_file">스튜디오 플랜 파일이 비어 있습니다.</string>
+    <string name="world_build_rez_studio_plan_parse_invalid_archive">.pfs 스튜디오 프로젝트 아카이브가 잘못되었거나 읽을 수 없습니다.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_json">잘못된 .pfs 스튜디오 플랜 JSON입니다.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_local_texture_id">로컬 텍스처 항목에 유효한 localTextureId UUID가 없습니다.</string>
     <plurals name="world_build_rez_studio_plan_parse_root_index_out_of_range">
         <item quantity="other">루트 프림 인덱스 %1$d이(가) %2$d개 프림 범위를 벗어났습니다.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_parse_unsupported_version">지원되지 않는 .pfs 스키마 버전 %1$d입니다(필요 버전: %2$d).</string>
+    <plurals name="world_build_rez_studio_plan_pbr_material_count">
+        <item quantity="other">PBR 재질 %1$d개</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_permission_allowed">오브젝트 생성: 허용됨</string>
     <string name="world_build_rez_studio_plan_permission_denied">오브젝트 생성: 거부됨</string>
     <string name="world_build_rez_studio_plan_phase_linking">링크셋 연결 중: %1$s</string>
     <string name="world_build_rez_studio_plan_phase_rezzing">프림 %1$d/%2$d 레즈 중: %3$s</string>
+    <string name="world_build_rez_studio_plan_phase_updating">프림 업데이트 중 (%1$d / %2$d): %3$s</string>
     <string name="world_build_rez_studio_plan_phase_uploading">텍스처 %1$d/%2$d 업로드 중: %3$s</string>
+    <string name="world_build_rez_studio_plan_phase_uploading_materials">PBR 재질 업로드 중 (%1$d / %2$d): %3$s</string>
     <string name="world_build_rez_studio_plan_pick_file">.pfs 플랜 선택</string>
     <plurals name="world_build_rez_studio_plan_prim_count">
         <item quantity="other">프림 %1$d개</item>
     </plurals>
     <string name="world_build_rez_studio_plan_progress_step">단계 %1$d / %2$d</string>
+    <string name="world_build_rez_studio_plan_queue_offline_button">동기화 대기열에 추가</string>
+    <string name="world_build_rez_studio_plan_queued_offline_status">재연결 시 동기화하도록 \"%1$s\"을(를) 오프라인 보낼 편지함에 추가했습니다.</string>
     <string name="world_build_rez_studio_plan_quote_button">업로드 비용 견적</string>
     <string name="world_build_rez_studio_plan_quote_error">업로드 비용을 조회할 수 없습니다: %1$s</string>
     <string name="world_build_rez_studio_plan_quote_total">예상 업로드 비용: L$%1$d</string>
     <string name="world_build_rez_studio_plan_quoting">텍스처 업로드 비용 조회 중…</string>
+    <plurals name="world_build_rez_studio_plan_reconciled_summary">
+        <item quantity="other">프림 %1$d개 동기화됨 (업데이트 %2$d, 건너뜀 %3$d).</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_rez_button">플랜 레즈</string>
     <string name="world_build_rez_studio_plan_section_plan">선택한 플랜</string>
     <string name="world_build_rez_studio_plan_section_preflight">구획 사전 점검</string>

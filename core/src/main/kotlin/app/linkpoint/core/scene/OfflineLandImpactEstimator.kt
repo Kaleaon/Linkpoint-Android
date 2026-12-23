@@ -1,5 +1,6 @@
 package app.linkpoint.core.scene
 
+import app.linkpoint.core.sim.PrimforgeProject
 import kotlin.math.abs
 import kotlin.math.ln
 import kotlin.math.max
@@ -224,6 +225,42 @@ object OfflineLandImpactEstimator {
         }
         return AdvisoryLandImpactEstimate(
             primCount = plan.prims.size,
+            downloadWeight = totalDownload,
+            physicsWeight = totalPhysics,
+            serverWeight = totalServer,
+        )
+    }
+
+    /** Estimate combined advisory Land Impact weights for a [PrimforgeProject]. */
+    fun estimatePrimforgeProject(project: PrimforgeProject): AdvisoryLandImpactEstimate {
+        if (project.prims.isEmpty()) return AdvisoryLandImpactEstimate.EMPTY
+        var totalDownload = 0.0
+        var totalPhysics = 0.0
+        var totalServer = 0.0
+        for (prim in project.prims) {
+            val scale = Vec3(prim.sx, prim.sy, prim.sz)
+            val usePhysics = (prim.updateFlags and FLAGS_USE_PHYSICS) != 0L
+            val isPhantom = (prim.updateFlags and FLAGS_PHANTOM) != 0L
+            val isFlexible = prim.flexible != null
+            val isSculptOrMesh = prim.sculpt != null && prim.sculpt.kind != SculptKind.NONE
+            totalDownload += computeDownloadWeight(
+                params = prim.params,
+                scale = scale,
+                isFlexible = isFlexible,
+                isSculptOrMesh = isSculptOrMesh,
+            )
+            totalPhysics += computePhysicsWeight(
+                params = prim.params,
+                scale = scale,
+                usePhysics = usePhysics,
+                isPhantom = isPhantom,
+                isFlexible = isFlexible,
+                isSculptOrMesh = isSculptOrMesh,
+            )
+            totalServer += computeServerWeight(usePhysics = usePhysics)
+        }
+        return AdvisoryLandImpactEstimate(
+            primCount = project.prims.size,
             downloadWeight = totalDownload,
             physicsWeight = totalPhysics,
             serverWeight = totalServer,

@@ -149,6 +149,8 @@
     <string name="automation_trigger_battery_thermal">省電力 / 発熱</string>
     <string name="automation_trigger_bt_connected">Bluetooth 接続時</string>
     <string name="automation_trigger_bt_disconnected">Bluetooth 切断時</string>
+    <string name="automation_trigger_car_connected">Android Auto 接続時</string>
+    <string name="automation_trigger_car_disconnected">Android Auto 切断時</string>
     <string name="automation_trigger_cat_device">デバイス</string>
     <string name="automation_trigger_cat_location">場所</string>
     <string name="automation_trigger_cat_schedule">時間</string>
@@ -164,6 +166,8 @@
     <string name="automation_trigger_desc_bt_connected_device">トリガー: Bluetooth オーディオ接続時（%1$s）</string>
     <string name="automation_trigger_desc_bt_disconnected">トリガー: Bluetooth オーディオ切断時</string>
     <string name="automation_trigger_desc_bt_disconnected_device">トリガー: Bluetooth オーディオ切断時（%1$s）</string>
+    <string name="automation_trigger_desc_car_connected">Android Auto に接続したとき</string>
+    <string name="automation_trigger_desc_car_disconnected">Android Auto から切断したとき</string>
     <string name="automation_trigger_desc_crowd_high" tools:ignore="PluralsCandidate">トリガー: 周囲が %1$d 人以上</string>
     <string name="automation_trigger_desc_crowd_low" tools:ignore="PluralsCandidate">トリガー: 周囲が %1$d 人以下</string>
     <string name="automation_trigger_desc_friend_nearby_any">トリガー: フレンドが近くに来たとき</string>
@@ -1274,6 +1278,18 @@
     <string name="world_build_rez_studio_plan_capacity_unknown">プリム容量：%1$d 必要 / — 残り</string>
     <string name="world_build_rez_studio_plan_change_file">プランを変更</string>
     <string name="world_build_rez_studio_plan_close_button">閉じる</string>
+    <plurals name="world_build_rez_studio_plan_compat_hover_text">
+        <item quantity="other">%1$d 個のプリムにホバーテキストがありますが、プロトコル経由では同期できないため省略されます。</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_particles">
+        <item quantity="other">%1$d 個のプリムにパーティクルがありますが、プロトコル経由では同期できないため省略されます。</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_sculpt">
+        <item quantity="other">%1$d 個のプリムにスカルプト形状がありますが、プロトコル経由では同期できないため省略されます。</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_texture_anim">
+        <item quantity="other">%1$d 個のプリムにテクスチャアニメーションがありますが、プロトコル経由では同期できないため省略されます。</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_completed_linked">
         <item quantity="other">%1$d 個のプリムをRezしてリンクしました。</item>
     </plurals>
@@ -1282,6 +1298,11 @@
     </plurals>
     <plurals name="world_build_rez_studio_plan_completed_unlinked">
         <item quantity="other">%1$d 個のプリムをRezしました。</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_conflict_overwrite_button">リモートを上書き</string>
+    <string name="world_build_rez_studio_plan_conflict_skip_button">競合をスキップ</string>
+    <plurals name="world_build_rez_studio_plan_conflict_summary">
+        <item quantity="other">前回の同期以降に %1$d 個のプリムがインワールドで編集されました。続行方法を選択してください。</item>
     </plurals>
     <string name="world_build_rez_studio_plan_connected_li_warning">参考推定値 (~%1$d LI) が区画の残り容量 (%2$d) を超えています。レズ後に GetObjectCost を確認してください。</string>
     <string name="world_build_rez_studio_plan_empty_hint">保存済みのPrimForge Studio（.pfs）ファイルを選択し、Rez前に区画の権限とアップロード料金を確認してください。</string>
@@ -1302,6 +1323,7 @@
     <plurals name="world_build_rez_studio_plan_interrupted_before_linking">
         <item quantity="other">Rez済みの %1$d 個のプリムをリンクする前に切断されました。</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_interrupted_before_material_upload">PBR マテリアルのアップロード（%1$d / %2$d）の前に切断されました。</string>
     <string name="world_build_rez_studio_plan_interrupted_before_texture_upload">テクスチャのアップロード（%1$d / %2$d）の前に切断されました。</string>
     <string name="world_build_rez_studio_plan_interrupted_connection_lost">Rez中に接続が失われました。</string>
     <plurals name="world_build_rez_studio_plan_interrupted_summary">
@@ -1313,26 +1335,37 @@
     </plurals>
     <string name="world_build_rez_studio_plan_parcel_label">区画：%1$s</string>
     <string name="world_build_rez_studio_plan_parse_empty_file">スタジオプランファイルが空です。</string>
+    <string name="world_build_rez_studio_plan_parse_invalid_archive">.pfs スタジオプロジェクトアーカイブが無効または読み取り不可です。</string>
     <string name="world_build_rez_studio_plan_parse_invalid_json">.pfs スタジオプランの JSON が無効です。</string>
     <string name="world_build_rez_studio_plan_parse_invalid_local_texture_id">ローカルテクスチャ項目に有効な localTextureId UUID がありません。</string>
     <plurals name="world_build_rez_studio_plan_parse_root_index_out_of_range">
         <item quantity="other">ルートプリムインデックス %1$d は %2$d 個のプリムに対して範囲外です。</item>
     </plurals>
     <string name="world_build_rez_studio_plan_parse_unsupported_version">未対応の .pfs スキーマバージョン %1$d です（対応バージョン: %2$d）。</string>
+    <plurals name="world_build_rez_studio_plan_pbr_material_count">
+        <item quantity="other">PBR マテリアル %1$d 件</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_permission_allowed">オブジェクト作成：許可</string>
     <string name="world_build_rez_studio_plan_permission_denied">オブジェクト作成：不可</string>
     <string name="world_build_rez_studio_plan_phase_linking">リンクセットを結合中：%1$s</string>
     <string name="world_build_rez_studio_plan_phase_rezzing">プリム %1$d / %2$d をRez中：%3$s</string>
+    <string name="world_build_rez_studio_plan_phase_updating">プリムを更新中 (%1$d / %2$d): %3$s</string>
     <string name="world_build_rez_studio_plan_phase_uploading">テクスチャ %1$d / %2$d をアップロード中：%3$s</string>
+    <string name="world_build_rez_studio_plan_phase_uploading_materials">PBR マテリアルをアップロード中 (%1$d / %2$d): %3$s</string>
     <string name="world_build_rez_studio_plan_pick_file">.pfsプランを選択</string>
     <plurals name="world_build_rez_studio_plan_prim_count">
         <item quantity="other">%1$d プリム</item>
     </plurals>
     <string name="world_build_rez_studio_plan_progress_step">ステップ %1$d / %2$d</string>
+    <string name="world_build_rez_studio_plan_queue_offline_button">同期キューに追加</string>
+    <string name="world_build_rez_studio_plan_queued_offline_status">再接続時の同期のため「%1$s」をオフライン送信トレイに追加しました。</string>
     <string name="world_build_rez_studio_plan_quote_button">アップロード料金を見積もる</string>
     <string name="world_build_rez_studio_plan_quote_error">アップロード料金を取得できませんでした：%1$s</string>
     <string name="world_build_rez_studio_plan_quote_total">推定アップロード料金：L$%1$d</string>
     <string name="world_build_rez_studio_plan_quoting">テクスチャのアップロード料金を見積もり中…</string>
+    <plurals name="world_build_rez_studio_plan_reconciled_summary">
+        <item quantity="other">%1$d 個のプリムを同期しました（更新 %2$d、スキップ %3$d）。</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_rez_button">プランをRez</string>
     <string name="world_build_rez_studio_plan_section_plan">選択中のプラン</string>
     <string name="world_build_rez_studio_plan_section_preflight">区画の事前確認</string>

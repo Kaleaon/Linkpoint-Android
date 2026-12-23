@@ -148,6 +148,70 @@ class OfflineOutboxStoreTest {
     }
 
     @Test
+    fun deferredStudioBuildSyncEncryptsMetadataDeduplicatesByProjectIdAndUpdatesApproval() {
+        val rootDir = File(tempFolder.root, "offline_outbox_studio_build")
+        val key = newAesKey()
+        val store1 = OfflineOutboxStore(rootDir = rootDir, keyProvider = { key })
+        val scope = "agni_builder"
+
+        val first = store1.enqueueStudioBuildSync(
+            accountScope = scope,
+            projectId = "proj-tower-1",
+            projectName = "Clock Tower",
+            pfsFilePath = "/app/files/offline_outbox_builds/proj-tower-1.pfs",
+            targetRegionName = "Sandbox Alpha",
+            targetRegionHandle = 42L,
+            uploadBundledAssets = true,
+            approvedUploadFeeLinden = 20,
+        )
+        assertTrue(first is OfflineOutboxResult.Ok)
+
+        // Re-queuing the same projectId replaces the prior entry instead of duplicating.
+        val second = store1.enqueueStudioBuildSync(
+            accountScope = scope,
+            projectId = "proj-tower-1",
+            projectName = "Clock Tower v2",
+            pfsFilePath = "/app/files/offline_outbox_builds/proj-tower-1.pfs",
+            targetRegionName = "Sandbox Alpha",
+            targetRegionHandle = 42L,
+            uploadBundledAssets = true,
+            approvedUploadFeeLinden = 30,
+        )
+        assertTrue(second is OfflineOutboxResult.Ok)
+        val itemId = (second as OfflineOutboxResult.Ok).value.id
+
+        // Update approval cap & conflict policy.
+        val updated = store1.updateStudioBuildSync(
+            accountScope = scope,
+            itemId = itemId,
+            uploadBundledAssets = true,
+            approvedUploadFeeLinden = 50,
+            conflictResolution = app.linkpoint.core.scene.StudioBuildConflictResolution.OVERWRITE_REMOTE,
+        )
+        assertTrue(updated is OfflineOutboxResult.Ok)
+
+        // Verify encrypted on disk (no plaintext project name or path).
+        val encFile = File(File(rootDir, OfflineOutboxStore.sanitizeScope(scope)), "outbox.enc")
+        val rawText = String(encFile.readBytes(), Charsets.ISO_8859_1)
+        assertFalse(rawText.contains("Clock Tower v2"))
+        assertFalse(rawText.contains("proj-tower-1.pfs"))
+
+        // Re-load from disk with fresh store instance.
+        val store2 = OfflineOutboxStore(rootDir = rootDir, keyProvider = { key })
+        val loaded = store2.loadItems(scope)
+        assertEquals(1, loaded.size)
+        val payload = loaded[0].payload as OfflineOutboxPayload.DeferredStudioBuildSync
+        assertEquals("proj-tower-1", payload.projectId)
+        assertEquals("Clock Tower v2", payload.projectName)
+        assertEquals(50, payload.approvedUploadFeeLinden)
+        assertEquals(
+            app.linkpoint.core.scene.StudioBuildConflictResolution.OVERWRITE_REMOTE,
+            payload.conflictResolution,
+        )
+        assertTrue(store2.loadItems("agni_other_alt").isEmpty())
+    }
+
+    @Test
     fun enforcesBoundedQueueLimitAndStaleDetectionAndClearAccount() {
         val rootDir = File(tempFolder.root, "offline_outbox_bounds")
         val key = newAesKey()

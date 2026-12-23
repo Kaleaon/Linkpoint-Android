@@ -160,7 +160,8 @@ class AppLanguageAndPickerContractTest {
     fun loginScreenAndSettingsScreenShareLanguagePickerAndKeepScrollIndicesAccurate() {
         val loginSrc = readAppFile("src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt") +
             "\n" + readAppFile("src/main/kotlin/app/linkpoint/viewer/ui/LoginScreenLogic.kt") +
-            "\n" + readAppFile("src/main/kotlin/app/linkpoint/viewer/ui/LoginTopBar.kt")
+            "\n" + readAppFile("src/main/kotlin/app/linkpoint/viewer/ui/LoginTopBar.kt") +
+            "\n" + readAppFile("src/main/kotlin/app/linkpoint/viewer/ui/LoginModalDialogs.kt")
         assertTrue(loginSrc.contains("login_language_button"))
         assertTrue(loginSrc.contains("Icons.Filled.Language"))
         assertTrue(loginSrc.contains("LanguagePickerSheet(host = host"))

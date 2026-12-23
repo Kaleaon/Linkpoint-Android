@@ -397,6 +397,11 @@
     <string name="quick_routine_club_arrival_step_1">Graphismes de lieu</string>
     <string name="quick_routine_club_arrival_step_2">Style néon cyber</string>
     <string name="quick_routine_club_arrival_summary">Statut en ligne, graphismes équilibrés pour club et style néon</string>
+    <string name="quick_routine_commute_mode_name">Mode trajet</string>
+    <string name="quick_routine_commute_mode_step_0">Statut Absent</string>
+    <string name="quick_routine_commute_mode_step_1">Graphismes bas</string>
+    <string name="quick_routine_commute_mode_step_2">Activer la lecture vocale</string>
+    <string name="quick_routine_commute_mode_summary">Statut Absent, graphismes bas et lecture vocale pour la conduite</string>
     <string name="quick_routine_photo_studio_name">Studio photo</string>
     <string name="quick_routine_photo_studio_step_0">Caméra avant</string>
     <string name="quick_routine_photo_studio_step_1">Style portrait</string>

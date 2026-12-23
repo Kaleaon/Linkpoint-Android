@@ -152,6 +152,8 @@
     <string name="automation_trigger_battery_thermal">Батарея / Нагрев</string>
     <string name="automation_trigger_bt_connected">Bluetooth подключен</string>
     <string name="automation_trigger_bt_disconnected">Bluetooth отключен</string>
+    <string name="automation_trigger_car_connected">Android Auto подключен</string>
+    <string name="automation_trigger_car_disconnected">Android Auto отключен</string>
     <string name="automation_trigger_cat_device">Устройство</string>
     <string name="automation_trigger_cat_location">Локация</string>
     <string name="automation_trigger_cat_schedule">Расписание</string>
@@ -167,6 +169,8 @@
     <string name="automation_trigger_desc_bt_connected_device">Триггер: При подключении Bluetooth-аудио (%1$s)</string>
     <string name="automation_trigger_desc_bt_disconnected">Триггер: При отключении Bluetooth-аудио</string>
     <string name="automation_trigger_desc_bt_disconnected_device">Триггер: При отключении Bluetooth-аудио (%1$s)</string>
+    <string name="automation_trigger_desc_car_connected">При подключении Android Auto</string>
+    <string name="automation_trigger_desc_car_disconnected">При отключении Android Auto</string>
     <string name="automation_trigger_desc_crowd_high" tools:ignore="PluralsCandidate">Триггер: Рядом не менее %1$d аватаров</string>
     <string name="automation_trigger_desc_crowd_low" tools:ignore="PluralsCandidate">Триггер: Рядом не более %1$d аватаров</string>
     <string name="automation_trigger_desc_friend_nearby_any">Триггер: Когда любой друг появляется рядом</string>
@@ -1430,6 +1434,30 @@
     <string name="world_build_rez_studio_plan_capacity_unknown">Ёмкость примов: требуется %1$d / свободно —</string>
     <string name="world_build_rez_studio_plan_change_file">Сменить план</string>
     <string name="world_build_rez_studio_plan_close_button">Закрыть</string>
+    <plurals name="world_build_rez_studio_plan_compat_hover_text">
+        <item quantity="one">У %1$d примов есть всплывающий текст, который нельзя синхронизировать по протоколу; он будет пропущен.</item>
+        <item quantity="few">У %1$d примов есть всплывающий текст, который нельзя синхронизировать по протоколу; он будет пропущен.</item>
+        <item quantity="many">У %1$d примов есть всплывающий текст, который нельзя синхронизировать по протоколу; он будет пропущен.</item>
+        <item quantity="other">У %1$d примов есть всплывающий текст, который нельзя синхронизировать по протоколу; он будет пропущен.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_particles">
+        <item quantity="one">У %1$d примов есть система частиц, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
+        <item quantity="few">У %1$d примов есть система частиц, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
+        <item quantity="many">У %1$d примов есть система частиц, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
+        <item quantity="other">У %1$d примов есть система частиц, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_sculpt">
+        <item quantity="one">У %1$d примов используется скульпт-геометрия, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
+        <item quantity="few">У %1$d примов используется скульпт-геометрия, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
+        <item quantity="many">У %1$d примов используется скульпт-геометрия, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
+        <item quantity="other">У %1$d примов используется скульпт-геометрия, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_texture_anim">
+        <item quantity="one">У %1$d примов есть анимация текстур, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
+        <item quantity="few">У %1$d примов есть анимация текстур, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
+        <item quantity="many">У %1$d примов есть анимация текстур, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
+        <item quantity="other">У %1$d примов есть анимация текстур, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_completed_linked">
         <item quantity="one">Создан и связан %1$d прим.</item>
         <item quantity="few">Создано и связано %1$d прима.</item>
@@ -1447,6 +1475,14 @@
         <item quantity="few">Создано %1$d прима.</item>
         <item quantity="many">Создано %1$d примов.</item>
         <item quantity="other">Создано %1$d примов.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_conflict_overwrite_button">Перезаписать удалённые</string>
+    <string name="world_build_rez_studio_plan_conflict_skip_button">Пропустить конфликты</string>
+    <plurals name="world_build_rez_studio_plan_conflict_summary">
+        <item quantity="one">После последней синхронизации в мире изменено примов: %1$d. Выберите действие.</item>
+        <item quantity="few">После последней синхронизации в мире изменено примов: %1$d. Выберите действие.</item>
+        <item quantity="many">После последней синхронизации в мире изменено примов: %1$d. Выберите действие.</item>
+        <item quantity="other">После последней синхронизации в мире изменено примов: %1$d. Выберите действие.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_connected_li_warning">Справочная оценка (~%1$d LI) превышает свободную ёмкость участка (%2$d). Проверьте GetObjectCost после создания.</string>
     <string name="world_build_rez_studio_plan_empty_hint">Выберите сохранённый файл PrimForge Studio (.pfs), чтобы проверить права участка и стоимость загрузки.</string>
@@ -1476,6 +1512,7 @@
         <item quantity="many">Отключено перед связыванием %1$d созданных примов.</item>
         <item quantity="other">Отключено перед связыванием %1$d созданных примов.</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_interrupted_before_material_upload">Соединение разорвано перед загрузкой PBR-материала %1$d из %2$d.</string>
     <string name="world_build_rez_studio_plan_interrupted_before_texture_upload">Отключено перед загрузкой текстуры %1$d из %2$d.</string>
     <string name="world_build_rez_studio_plan_interrupted_connection_lost">Соединение потеряно во время создания.</string>
     <plurals name="world_build_rez_studio_plan_interrupted_summary">
@@ -1493,6 +1530,7 @@
     </plurals>
     <string name="world_build_rez_studio_plan_parcel_label">Участок: %1$s</string>
     <string name="world_build_rez_studio_plan_parse_empty_file">Файл плана студии пуст.</string>
+    <string name="world_build_rez_studio_plan_parse_invalid_archive">Недопустимый или нечитаемый архив проекта студии .pfs.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_json">Некорректный JSON в плане студии .pfs.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_local_texture_id">В записи локальной текстуры отсутствует корректный UUID localTextureId.</string>
     <plurals name="world_build_rez_studio_plan_parse_root_index_out_of_range">
@@ -1502,11 +1540,19 @@
         <item quantity="other">Индекс корневого прима %1$d вне диапазона для %2$d примов.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_parse_unsupported_version">Неподдерживаемая версия схемы .pfs: %1$d (ожидается %2$d).</string>
+    <plurals name="world_build_rez_studio_plan_pbr_material_count">
+        <item quantity="one">PBR-материалов: %1$d</item>
+        <item quantity="few">PBR-материалов: %1$d</item>
+        <item quantity="many">PBR-материалов: %1$d</item>
+        <item quantity="other">PBR-материалов: %1$d</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_permission_allowed">Создание объектов: Разрешено</string>
     <string name="world_build_rez_studio_plan_permission_denied">Создание объектов: Запрещено</string>
     <string name="world_build_rez_studio_plan_phase_linking">Связывание набора: %1$s</string>
     <string name="world_build_rez_studio_plan_phase_rezzing">Создание прима %1$d из %2$d: %3$s</string>
+    <string name="world_build_rez_studio_plan_phase_updating">Обновление прима %1$d из %2$d: %3$s</string>
     <string name="world_build_rez_studio_plan_phase_uploading">Загрузка текстуры %1$d из %2$d: %3$s</string>
+    <string name="world_build_rez_studio_plan_phase_uploading_materials">Загрузка PBR-материала %1$d из %2$d: %3$s</string>
     <string name="world_build_rez_studio_plan_pick_file">Выбрать план .pfs</string>
     <plurals name="world_build_rez_studio_plan_prim_count">
         <item quantity="one">%1$d прим</item>
@@ -1515,10 +1561,18 @@
         <item quantity="other">%1$d примов</item>
     </plurals>
     <string name="world_build_rez_studio_plan_progress_step">Шаг %1$d из %2$d</string>
+    <string name="world_build_rez_studio_plan_queue_offline_button">В очередь синхронизации</string>
+    <string name="world_build_rez_studio_plan_queued_offline_status">«%1$s» добавлен в исходящие для синхронизации при переподключении.</string>
     <string name="world_build_rez_studio_plan_quote_button">Оценить стоимость загрузки</string>
     <string name="world_build_rez_studio_plan_quote_error">Не удалось оценить стоимость загрузки: %1$s</string>
     <string name="world_build_rez_studio_plan_quote_total">Ориентировочная стоимость загрузки: L$%1$d</string>
     <string name="world_build_rez_studio_plan_quoting">Оценка стоимости загрузки текстур…</string>
+    <plurals name="world_build_rez_studio_plan_reconciled_summary">
+        <item quantity="one">Синхронизировано примов: %1$d (обновлено: %2$d, пропущено: %3$d).</item>
+        <item quantity="few">Синхронизировано примов: %1$d (обновлено: %2$d, пропущено: %3$d).</item>
+        <item quantity="many">Синхронизировано примов: %1$d (обновлено: %2$d, пропущено: %3$d).</item>
+        <item quantity="other">Синхронизировано примов: %1$d (обновлено: %2$d, пропущено: %3$d).</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_rez_button">Создать план</string>
     <string name="world_build_rez_studio_plan_section_plan">Выбранный план</string>
     <string name="world_build_rez_studio_plan_section_preflight">Проверка участка</string>
