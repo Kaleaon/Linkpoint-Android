@@ -31,7 +31,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandLess
@@ -2006,7 +2005,7 @@ internal fun PanelLeadingDecoration(
         PanelLeadingBadge.PSP_DOT -> Box(
             Modifier
                 .size(8.dp)
-                .clip(CircleShape)
+                .clip(LocalLinkpointLook.current.hudStatusIndicatorShape)
                 .background(accentColor)
                 .testTag("panel_leading_psp_dot")
                 .clearAndSetSemantics {},
@@ -3513,7 +3512,7 @@ fun ThemedHudChip(
                 Box(
                     modifier = Modifier
                         .size(6.dp)
-                        .clip(CircleShape)
+                        .clip(resolvedLook.hudStatusIndicatorShape)
                         .background(
                             if (isActive) {
                                 effectiveFg
@@ -3656,7 +3655,7 @@ fun ThemedSectionTitle(
                 SectionTitleLeadingIndicator.CIRCLE_DOT -> Box(
                     Modifier
                         .size(width = 8.dp, height = 8.dp)
-                        .clip(CircleShape)
+                        .clip(LocalLinkpointLook.current.hudStatusIndicatorShape)
                         .background(titleColor),
                 )
 
@@ -3686,7 +3685,7 @@ fun ThemedSectionTitle(
                 SectionTitleLeadingIndicator.WINAMP_LED_DOT -> Box(
                     Modifier
                         .size(6.dp)
-                        .clip(CircleShape)
+                        .clip(LocalLinkpointLook.current.hudStatusIndicatorShape)
                         .background(titleColor),
                 )
 

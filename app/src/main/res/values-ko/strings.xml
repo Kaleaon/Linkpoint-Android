@@ -182,6 +182,8 @@
     <string name="core_login_xmlrpc_fault">로그인 서버 XML-RPC 오류: %1$s</string>
     <string name="core_notice_ancestor_contains_protected_folder">%1$s 폴더에 보호된 폴더 %2$s이(가) 포함되어 있어 수정할 수 없습니다.</string>
     <string name="core_notice_ancestor_contains_worn_item">%1$s 폴더에 착용 중인 항목 %2$s이(가) 포함되어 있어 휴지통으로 이동할 수 없습니다. 먼저 해제하세요.</string>
+    <string name="core_notice_ancestor_contains_worn_item_delete">%1$s 폴더에 착용 중인 항목 %2$s이(가) 포함되어 있어 삭제할 수 없습니다. 먼저 해제하세요.</string>
+    <string name="core_notice_ancestor_contains_worn_item_empty">%1$s 폴더에 착용 중인 항목 %2$s이(가) 포함되어 있어 비울 수 없습니다. 먼저 해제하세요.</string>
     <plurals name="core_notice_broken_outfit_links_skipped">
         <item quantity="other">의상에서 손상된 링크 %1$d개를 건너뛰었습니다.</item>
     </plurals>
@@ -386,6 +388,8 @@
     <string name="core_notice_user_folder_cannot_empty">보호된 폴더 %1$s은(는) 비울 수 없습니다. 먼저 보호를 해제하세요.</string>
     <string name="core_notice_user_folder_protected">보호된 폴더 %1$s은(는) 수정할 수 없습니다. 먼저 보호를 해제하세요.</string>
     <string name="core_notice_wearables_syncing">서버에서 착용 아이템을 동기화하는 중입니다. 잠시 후 다시 시도하세요.</string>
+    <string name="core_notice_worn_item_cannot_delete">%1$s은(는) 현재 착용 중이므로 삭제할 수 없습니다. 먼저 해제하세요.</string>
+    <string name="core_notice_worn_item_cannot_delete_generic">착용 중인 항목은 삭제할 수 없습니다. 먼저 해제하세요.</string>
     <string name="core_notice_worn_item_cannot_trash">%1$s은(는) 현재 착용 중이므로 휴지통으로 이동할 수 없습니다. 먼저 해제하세요.</string>
     <string name="core_notice_worn_item_cannot_trash_generic">착용 중인 항목은 휴지통으로 이동할 수 없습니다. 먼저 해제하세요.</string>
     <string name="core_recovery_attempts_progress">시도 %1$d / %2$d</string>
@@ -1135,6 +1139,9 @@
     <string name="inventory_multi_select_done">출구 선택 형태</string>
     <string name="inventory_multi_select_select_all">모든 제품</string>
     <string name="inventory_multi_select_toggle">제품 선택</string>
+    <string name="inventory_nav_back_cd">뒤로</string>
+    <string name="inventory_nav_forward_cd">앞으로</string>
+    <string name="inventory_nav_target_missing">이전 폴더를 더 이상 사용할 수 없습니다.</string>
     <string name="inventory_open_folder_action">폴더 열기</string>
     <string name="inventory_open_item_action">항목 열기</string>
     <string name="inventory_picker_root_my_inventory">내 인벤토리</string>
@@ -1187,6 +1194,8 @@
     <string name="inventory_protected_folders_unprotect_cd">%1$s 보호 해제</string>
     <string name="inventory_quick_recents_collapse_cd">최근 항목 접기</string>
     <string name="inventory_quick_recents_expand_cd">최근 항목 펼치기</string>
+    <string name="inventory_redo_applied">%1$s 다시 실행됨</string>
+    <string name="inventory_redo_target_missing">다시 실행할 수 없음: 항목 또는 폴더가 더 이상 존재하지 않습니다.</string>
     <string name="inventory_search_placeholder">모든 재고를 검색 …</string>
     <string name="inventory_section_library">라이브러리</string>
     <string name="inventory_section_marketplace">Marketplace 등록 항목</string>
@@ -1265,6 +1274,14 @@
     <string name="inventory_tab_recent">최근</string>
     <string name="inventory_tab_worn">착용 중</string>
     <string name="inventory_takeoff_failed">%1$s을(를) 벗을 수 없습니다. 다시 시도해 주세요.</string>
+    <string name="inventory_undo_action_move">이동</string>
+    <string name="inventory_undo_action_rename">이름 변경</string>
+    <string name="inventory_undo_action_trash">휴지통으로 이동</string>
+    <string name="inventory_undo_applied">%1$s 실행 취소됨</string>
+    <string name="inventory_undo_moved">%1$s 이동됨</string>
+    <string name="inventory_undo_renamed">%1$s(으)로 이름 변경됨</string>
+    <string name="inventory_undo_target_missing">실행 취소할 수 없음: 항목 또는 폴더가 더 이상 존재하지 않습니다.</string>
+    <string name="inventory_undo_trashed">%1$s을(를) 휴지통으로 이동함</string>
     <string name="inventory_unprotect_folder">폴더 보호 해제</string>
     <string name="link_manager_action_clean_up">정리</string>
     <string name="link_manager_affected_folders">영향을 받는 의상 및 폴더 (%1$d)</string>
