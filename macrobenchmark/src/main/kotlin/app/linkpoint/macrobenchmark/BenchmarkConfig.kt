@@ -15,14 +15,19 @@ import androidx.test.uiautomator.Until
 import app.linkpoint.core.DeviceTierThresholds
 import java.io.ByteArrayOutputStream
 
-internal enum class BenchmarkBackend(val argValue: String) {
-    FILAMENT("filament"),
-    OPENGL_ES("opengl_es"),
+internal enum class BenchmarkBackend(
+    val argValue: String,
+    val renderEngineKey: String,
+    val filamentApiKey: String? = null,
+) {
+    FILAMENT("filament", renderEngineKey = "filament", filamentApiKey = "opengl_es"),
+    FILAMENT_VULKAN("filament_vulkan", renderEngineKey = "filament", filamentApiKey = "vulkan"),
+    OPENGL_ES("opengl_es", renderEngineKey = "opengl_es"),
     ;
 
     companion object {
         fun parseOrNull(raw: String?): BenchmarkBackend? {
-            val normalized = raw?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: return null
+            val normalized = raw?.trim()?.lowercase()?.replace('-', '_')?.takeIf { it.isNotEmpty() } ?: return null
             return entries.firstOrNull { it.argValue == normalized }
         }
     }
@@ -124,6 +129,7 @@ internal object BenchmarkConfig {
     private const val ARG_FILAMENT_API = "linkpoint.benchmark.filamentApi"
     private const val ARG_WORKLOAD = "linkpoint.benchmark.workload"
     private const val ARG_SUITE_TIER = "linkpoint.benchmark.suiteTier"
+    private const val ARG_REQUIRE_HARDWARE_VULKAN = "linkpoint.requireHardwareVulkan"
 
     private const val VULKAN_1_1_VERSION: Int = (1 shl 22) or (1 shl 12)
     private const val VULKAN_1_2_VERSION: Int = (1 shl 22) or (2 shl 12)
@@ -199,6 +205,11 @@ internal object BenchmarkConfig {
     fun resolveSuiteTier(): BenchmarkSuiteTier = BenchmarkSuiteTier.parse(
         InstrumentationRegistry.getArguments().getString(ARG_SUITE_TIER),
     )
+
+    fun resolveRequireHardwareVulkan(): Boolean = InstrumentationRegistry.getArguments()
+        .getString(ARG_REQUIRE_HARDWARE_VULKAN)
+        ?.trim()
+        .equals("true", ignoreCase = true)
 
     /**
      * Returns true when running on an Android emulator / SwiftShader build rather than
@@ -294,10 +305,24 @@ internal object BenchmarkConfig {
         val backendFilter = resolveBackendFilter()
         val filamentApiFilter = resolveFilamentApiFilter()
         val workloadFilter = resolveWorkloadFilter()
-        if (backendFilter != null && backend != null && backend != backendFilter) {
-            return false
+        if (backendFilter != null && backend != null) {
+            val matchesBackend = when (backendFilter) {
+                BenchmarkBackend.FILAMENT_VULKAN ->
+                    backend == BenchmarkBackend.FILAMENT_VULKAN ||
+                        (backend == BenchmarkBackend.FILAMENT && filamentApi == BenchmarkFilamentApi.VULKAN)
+
+                else -> backend == backendFilter
+            }
+            if (!matchesBackend) {
+                return false
+            }
         }
-        if (filamentApiFilter != null && filamentApi != filamentApiFilter) {
+        val effectiveFilamentApi = when {
+            filamentApi != null -> filamentApi
+            backend == BenchmarkBackend.FILAMENT_VULKAN -> BenchmarkFilamentApi.VULKAN
+            else -> null
+        }
+        if (filamentApiFilter != null && effectiveFilamentApi != filamentApiFilter) {
             return false
         }
         if (workloadFilter != null && workload != null && workload != workloadFilter) {
@@ -337,8 +362,13 @@ internal object BenchmarkConfig {
     ) {
         applyBenchmarkModeExtras(intent)
         val _ = intent.putExtra(EXTRA_BENCHMARK_BACKEND, backend.argValue)
-        if (backend == BenchmarkBackend.FILAMENT) {
-            val _ = intent.putExtra(EXTRA_BENCHMARK_FILAMENT_API, filamentApi.argValue)
+        val resolvedFilamentApiKey = when (backend) {
+            BenchmarkBackend.FILAMENT_VULKAN -> BenchmarkFilamentApi.VULKAN.argValue
+            BenchmarkBackend.FILAMENT -> filamentApi.argValue
+            BenchmarkBackend.OPENGL_ES -> null
+        }
+        resolvedFilamentApiKey?.let { apiKey ->
+            val _ = intent.putExtra(EXTRA_BENCHMARK_FILAMENT_API, apiKey)
         }
         val _ = intent.putExtra(EXTRA_BENCHMARK_WORKLOAD, workload.argValue)
         val _ = intent.putExtra(EXTRA_BENCHMARK_TAB, "WORLD")
