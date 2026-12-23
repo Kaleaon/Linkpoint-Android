@@ -11,9 +11,7 @@ import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -40,7 +38,6 @@ import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -1550,7 +1547,7 @@ fun AssetUploadScreen(
     }
 
     val sourceAndConversionPane: @Composable () -> Unit = {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
             UploadCategorySelectorSection(
                 selectedKind = kind,
                 onSelectKind = { assetKind ->
@@ -1689,7 +1686,7 @@ fun AssetUploadScreen(
     }
 
     val metadataAndUploadPane: @Composable () -> Unit = {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
             ThemedSectionTitle(stringResource(R.string.upload_section_details))
 
             UploadGridCapabilityPill(
@@ -1797,7 +1794,7 @@ fun AssetUploadScreen(
             ) {
                 Column(
                     modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     promotingLocalTextureName?.let { localName ->
                         LocalTexturePromotionBanner(localName = localName)
@@ -1977,7 +1974,7 @@ private fun UploadStudioFolderAndMetadataFields(
             modifier = Modifier
                 .fillMaxWidth()
                 .selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
             ThemedHudChip(
                 label = stringResource(R.string.upload_folder_current),
@@ -2048,7 +2045,7 @@ private fun UploadGridCapabilityPill(
         Row(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Icon(
                 imageVector = if (hasUploadCap) Icons.Filled.CheckCircle else LinkpointIcons.Status.CloudOffline,
@@ -2085,11 +2082,11 @@ private fun AssetUploadFilePickerControls(
         UploadAssetKind.IMAGE -> {
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     ThemedButton(
                         onClick = onPickPhoto,
@@ -2133,7 +2130,7 @@ private fun AssetUploadFilePickerControls(
         UploadAssetKind.SOUND -> {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 ThemedButton(
                     onClick = onRecordMic,
@@ -2283,7 +2280,7 @@ private fun LocalTexturePromotionBanner(localName: String) {
     ThemedSurface(
         shape = MaterialTheme.shapes.small,
         containerColor = cs.subtleContainerTint(ContainerTone.TERTIARY),
-        border = BorderStroke(1.dp, cs.tertiary.copy(alpha = 0.4f)),
+        border = LocalLinkpointLook.current.borderStroke(color = cs.tertiary.copy(alpha = 0.4f)),
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
         modifier = Modifier
@@ -2295,7 +2292,7 @@ private fun LocalTexturePromotionBanner(localName: String) {
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Icon(
                 imageVector = LinkpointIcons.Inventory.Texture,
@@ -2325,10 +2322,10 @@ private fun UploadStudioSharedSourceBanner(
             stringResource(R.string.inbound_share_banner_from_app, appLabel)
         } ?: stringResource(R.string.inbound_share_banner_generic)
     }
-    Surface(
+    ThemedSurface(
         shape = MaterialTheme.shapes.small,
-        color = cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f),
-        border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.3f)),
+        containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f),
+        border = LocalLinkpointLook.current.borderStroke(color = cs.primary.copy(alpha = 0.3f)),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("upload_shared_source_banner"),
@@ -2338,7 +2335,7 @@ private fun UploadStudioSharedSourceBanner(
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Icon(
                 imageVector = if (bannerKind == UploadAssetKind.TEXT) {
@@ -2572,7 +2569,7 @@ private fun UploadStudioResponsivePanes(
                 modifier = Modifier
                     .fillMaxSize()
                     .testTag("upload_studio_two_pane_layout"),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
             ) {
                 Box(
                     modifier = Modifier
@@ -2598,7 +2595,7 @@ private fun UploadStudioResponsivePanes(
                     .verticalScroll(rememberScrollState())
                     .shellOverlayBottomPadding()
                     .testTag("upload_studio_single_column_layout"),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
             ) {
                 sourcePane()
                 ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)

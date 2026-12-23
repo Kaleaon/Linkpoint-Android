@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
@@ -176,7 +177,7 @@ internal fun SwissGridShell(
                         Row(
                             modifier = itemModifier,
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing, Alignment.CenterHorizontally),
                         ) {
                             ShellBadgedTabIcon(
                                 destination = dest,
@@ -201,7 +202,7 @@ internal fun SwissGridShell(
                         Column(
                             modifier = itemModifier,
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                         ) {
                             ShellBadgedTabIcon(
                                 destination = dest,
@@ -294,7 +295,7 @@ internal fun SwissGridShell(
                                     horizontal = if (isScrollable) 10.dp else 2.dp,
                                 ),
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                             ) {
                                 ShellBadgedTabIcon(
                                     destination = dest,
@@ -387,7 +388,7 @@ internal fun BrutalistShell(
                             Row(
                                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing, Alignment.CenterHorizontally),
                             ) {
                                 ShellBadgedTabIcon(
                                     destination = dest,
@@ -558,6 +559,18 @@ internal fun SkeuomorphShell(
     val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth)
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
     val compactPolicy = rememberShellCompactHeightPolicy(state)
+    val railShape = RoundedCornerShape(
+        topEnd = pack.cornerLarge,
+        bottomEnd = pack.cornerLarge,
+    )
+    val topBarShape = if (compactPolicy.useStartRail) {
+        RoundedCornerShape(bottomEnd = pack.cornerLarge)
+    } else {
+        RoundedCornerShape(
+            bottomStart = pack.cornerLarge,
+            bottomEnd = pack.cornerLarge,
+        )
+    }
 
     Row(
         modifier = Modifier
@@ -569,7 +582,7 @@ internal fun SkeuomorphShell(
             DecoratedScrollableShellRail(
                 color = cs.surfaceContainerHigh,
                 baseWidth = resolvePackRailBaseWidth(packGeometry),
-                shape = state.look.panelShape,
+                shape = railShape,
                 border = chromeBorder ?: state.look.borderStroke(cs.outlineVariant, chromeRuleWidth),
                 tonalElevation = chromeElevation,
                 shadowElevation = chromeElevation,
@@ -611,7 +624,7 @@ internal fun SkeuomorphShell(
                             Row(
                                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing, Alignment.CenterHorizontally),
                             ) {
                                 ShellBadgedTabIcon(
                                     destination = dest,
@@ -669,6 +682,7 @@ internal fun SkeuomorphShell(
                     host = state.host,
                     applySurfaceTreatment = true,
                     containerColor = cs.surfaceContainerHigh,
+                    shape = topBarShape,
                     tonalElevation = chromeElevation,
                     shadowElevation = chromeElevation,
                     border = chromeBorder ?: state.look.borderStroke(cs.outlineVariant.copy(alpha = 0.7f), chromeRuleWidth),
@@ -712,7 +726,7 @@ internal fun SkeuomorphShell(
                                 selected = active,
                                 shape = navShape,
                                 color = if (active) cs.primary else cs.surfaceContainer,
-                                contentColor = if (active) cs.onPrimary else cs.onSurfaceVariant,
+                                contentColor = if (active) cs.onPrimary else cs.onSurface,
                                 border = state.look.borderStroke(if (active) cs.primary else cs.outlineVariant, chromeRuleWidth),
                                 onClick = { state.onSelectDestination(dest) },
                                 modifier = itemModifier
@@ -724,6 +738,7 @@ internal fun SkeuomorphShell(
                                         raised = !active,
                                         drawRim = false,
                                     )
+                                    .shellChatDropTarget(state, dest, navShape)
                                     .compactTabFullLabelSemantics(destination = dest, isScrollable = scrollableBar)
                                     .semantics { selected = active }
                                     .testTag("nav_tab_${dest.testTagKey}"),
@@ -739,7 +754,7 @@ internal fun SkeuomorphShell(
                                     ShellBadgedTabIcon(
                                         destination = dest,
                                         badgeCount = state.badgeCount(dest),
-                                        tint = if (active) cs.onPrimary else cs.onSurfaceVariant,
+                                        tint = if (active) cs.onPrimary else cs.onSurface,
                                         iconSize = 18.dp,
                                         active = active,
                                     )
@@ -980,7 +995,7 @@ internal fun CyberpunkShell(
                             Row(
                                 modifier = Modifier.padding(vertical = 2.dp, horizontal = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing, Alignment.CenterHorizontally),
                             ) {
                                 ShellBadgedTabIcon(
                                     destination = dest,
@@ -1175,7 +1190,7 @@ private fun CyberpunkRailTelemetryStrip(
         Column(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             Box(
                 modifier = Modifier

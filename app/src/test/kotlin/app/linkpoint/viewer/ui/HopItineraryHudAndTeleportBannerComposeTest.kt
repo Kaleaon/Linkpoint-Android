@@ -1,14 +1,24 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.TeleportAutoRetryState
@@ -18,14 +28,20 @@ import app.linkpoint.core.model.TeleportSessionState
 import app.linkpoint.core.tools.HopItinerary
 import app.linkpoint.core.tools.HopItineraryStop
 import app.linkpoint.core.tools.HopStopStatus
+import app.linkpoint.viewer.HopItineraryController
 import app.linkpoint.viewer.HopItineraryUiState
+import app.linkpoint.viewer.data.HopItineraryStore
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
+import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.crystal.TeleportModalSheetContent
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
@@ -34,6 +50,9 @@ class HopItineraryHudAndTeleportBannerComposeTest {
 
     @get:Rule
     val composeRule = createComposeRule()
+
+    @get:Rule
+    val tempFolder = TemporaryFolder()
 
     @Test
     fun hudPillRendersProgressControlsWith48DpTouchTargetsAndTriggersCallbacks() {
@@ -189,5 +208,210 @@ class HopItineraryHudAndTeleportBannerComposeTest {
         val _ = composeRule.onNodeWithTag("hop_itinerary_start_tour-panel-1").performClick()
 
         assertEquals("tour-panel-1", startedId)
+    }
+
+    @Test
+    fun tourDeletionOpensConfirmDialogCancelPreservesTourAndConfirmDeletesWithUndo() {
+        val store = HopItineraryStore(tempFolder.newFolder("hop_ui_tour_undo"))
+        val controller = HopItineraryController(
+            store = store,
+            activeGridScopeProvider = { "secondlife" },
+            launchTeleport = {},
+            cancelActiveTeleport = {},
+        )
+        controller.bindAccount("secondlife:alice.resident")
+        val tour = controller.createItinerary("Friday Hunt")
+        val _ = controller.addStop(
+            tour.id,
+            HopItineraryStop(id = "stop-1", title = "Gallery A", regionName = "Alpha"),
+        )
+        val _ = controller.addStop(
+            tour.id,
+            HopItineraryStop(id = "stop-2", title = "Gallery B", regionName = "Beta"),
+        )
+        controller.toggleStopVisited(tour.id, "stop-1")
+        controller.startItinerary(tour.id)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                val uiState by controller.state.collectAsState()
+                val snackbarHostState = remember { SnackbarHostState() }
+                val scope = rememberCoroutineScope()
+                val context = LocalContext.current
+                CompositionLocalProvider(LocalSnackbarHostState provides snackbarHostState) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            HopItineraryPanel(
+                                state = uiState,
+                                canTeleport = true,
+                                onCreateItinerary = { val _ = controller.createItinerary(it) },
+                                onRenameItinerary = controller::renameItinerary,
+                                onMoveItinerary = controller::moveItinerary,
+                                onDuplicateItinerary = { val _ = controller.duplicateItinerary(it) },
+                                onDeleteItinerary = { itineraryId ->
+                                    deleteHopItineraryWithUndo(
+                                        controller = controller,
+                                        scope = scope,
+                                        context = context,
+                                        snack = snackbarHostState,
+                                        itineraryId = itineraryId,
+                                    )
+                                },
+                                onStartItinerary = controller::startItinerary,
+                                onExitItinerary = controller::exitActiveItinerary,
+                                onToggleStopVisited = controller::toggleStopVisited,
+                                onMoveStop = controller::moveStop,
+                                onRemoveStop = { itineraryId, stopId ->
+                                    removeHopStopWithUndo(
+                                        controller = controller,
+                                        scope = scope,
+                                        context = context,
+                                        snack = snackbarHostState,
+                                        itineraryId = itineraryId,
+                                        stopId = stopId,
+                                    )
+                                },
+                                onTeleportToStop = { _, _ -> },
+                                onImportTour = { val _ = controller.importTour(it) },
+                                onStatusMessage = { _, _ -> },
+                            )
+                        }
+                        LinkpointSnackbarHost(
+                            hostState = snackbarHostState,
+                            modifier = Modifier.align(Alignment.BottomCenter),
+                        )
+                    }
+                }
+            }
+        }
+
+        // Open tour overflow menu and tap Delete -> ConfirmDestructiveDialog opens with tour name, stop count, and active warning.
+        val _ = composeRule.onNodeWithTag("hop_itinerary_more_${tour.id}").performClick()
+        val _ = composeRule.onNodeWithTag("hop_itinerary_delete_action_${tour.id}").performClick()
+
+        val _ = composeRule.onNodeWithText("Delete “Friday Hunt” and its 2 stops?", substring = true)
+            .assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("currently active", substring = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("hop_itinerary_delete_confirm")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("hop_itinerary_delete_dismiss")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+
+        // Cancel preserves the tour and its active status.
+        val _ = composeRule.onNodeWithTag("hop_itinerary_delete_dismiss").performClick()
+        assertEquals(1, controller.state.value.itineraries.size)
+        assertEquals(tour.id, controller.state.value.activeItineraryId)
+        val _ = composeRule.onNodeWithTag("hop_itinerary_card_${tour.id}").assertIsDisplayed()
+
+        // Confirm deletes the tour and shows the Undo snackbar.
+        val _ = composeRule.onNodeWithTag("hop_itinerary_more_${tour.id}").performClick()
+        val _ = composeRule.onNodeWithTag("hop_itinerary_delete_action_${tour.id}").performClick()
+        val _ = composeRule.onNodeWithTag("hop_itinerary_delete_confirm").performClick()
+
+        assertTrue(controller.state.value.itineraries.isEmpty())
+        assertNull(controller.state.value.activeItineraryId)
+        val _ = composeRule.onNodeWithTag("hop_itinerary_empty_state").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("undo_snackbar_action")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+
+        // Tapping Undo restores the tour, its active flag, and its visited stop.
+        assertEquals(1, controller.state.value.itineraries.size)
+        assertEquals(tour.id, controller.state.value.activeItineraryId)
+        assertEquals(HopStopStatus.VISITED, controller.state.value.itineraries.single().stops.first().status)
+        val _ = composeRule.onNodeWithTag("hop_itinerary_card_${tour.id}").assertIsDisplayed()
+    }
+
+    @Test
+    fun stopRemovalShowsUndoSnackbarAndRestoresStop() {
+        val store = HopItineraryStore(tempFolder.newFolder("hop_ui_stop_undo"))
+        val controller = HopItineraryController(
+            store = store,
+            activeGridScopeProvider = { "secondlife" },
+            launchTeleport = {},
+            cancelActiveTeleport = {},
+        )
+        controller.bindAccount("secondlife:alice.resident")
+        val tour = controller.createItinerary("Weekend Shops")
+        val _ = controller.addStop(
+            tour.id,
+            HopItineraryStop(id = "stop-1", title = "Mainstore", regionName = "ShopSim"),
+        )
+        val _ = controller.addStop(
+            tour.id,
+            HopItineraryStop(id = "stop-2", title = "Cafe", regionName = "CafeSim"),
+        )
+        controller.toggleStopVisited(tour.id, "stop-1")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                val uiState by controller.state.collectAsState()
+                val snackbarHostState = remember { SnackbarHostState() }
+                val scope = rememberCoroutineScope()
+                val context = LocalContext.current
+                CompositionLocalProvider(LocalSnackbarHostState provides snackbarHostState) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            HopItineraryPanel(
+                                state = uiState,
+                                canTeleport = true,
+                                onCreateItinerary = { val _ = controller.createItinerary(it) },
+                                onRenameItinerary = controller::renameItinerary,
+                                onMoveItinerary = controller::moveItinerary,
+                                onDuplicateItinerary = { val _ = controller.duplicateItinerary(it) },
+                                onDeleteItinerary = { itineraryId ->
+                                    deleteHopItineraryWithUndo(
+                                        controller = controller,
+                                        scope = scope,
+                                        context = context,
+                                        snack = snackbarHostState,
+                                        itineraryId = itineraryId,
+                                    )
+                                },
+                                onStartItinerary = controller::startItinerary,
+                                onExitItinerary = controller::exitActiveItinerary,
+                                onToggleStopVisited = controller::toggleStopVisited,
+                                onMoveStop = controller::moveStop,
+                                onRemoveStop = { itineraryId, stopId ->
+                                    removeHopStopWithUndo(
+                                        controller = controller,
+                                        scope = scope,
+                                        context = context,
+                                        snack = snackbarHostState,
+                                        itineraryId = itineraryId,
+                                        stopId = stopId,
+                                    )
+                                },
+                                onTeleportToStop = { _, _ -> },
+                                onImportTour = { val _ = controller.importTour(it) },
+                                onStatusMessage = { _, _ -> },
+                            )
+                        }
+                        LinkpointSnackbarHost(
+                            hostState = snackbarHostState,
+                            modifier = Modifier.align(Alignment.BottomCenter),
+                        )
+                    }
+                }
+            }
+        }
+
+        // Remove stop-1 -> removed immediately and Undo snackbar is displayed.
+        val _ = composeRule.onNodeWithTag("hop_stop_more_stop-1").performClick()
+        val _ = composeRule.onNodeWithTag("hop_stop_remove_action_stop-1").performClick()
+
+        assertEquals(listOf("stop-2"), controller.state.value.itineraries.single().stops.map { it.id })
+        val _ = composeRule.onNodeWithTag("undo_snackbar_action")
+            .assertIsDisplayed()
+            .performClick()
+
+        // Tapping Undo restores stop-1 at index 0 with its visited status preserved.
+        val restoredStops = controller.state.value.itineraries.single().stops
+        assertEquals(listOf("stop-1", "stop-2"), restoredStops.map { it.id })
+        assertEquals(HopStopStatus.VISITED, restoredStops.first().status)
+        val _ = composeRule.onNodeWithTag("hop_stop_row_stop-1").assertIsDisplayed()
     }
 }

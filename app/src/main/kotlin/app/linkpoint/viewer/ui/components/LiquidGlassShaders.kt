@@ -594,25 +594,12 @@ internal fun applyLiquidGlassOverlayTint(
     overlayColor: Color,
     overlayOpacity: Float,
     overlayBlendMode: String? = "screen",
-): Color {
-    val opacity = overlayOpacity.coerceIn(0f, 1f)
-    if (overlayColor == Color.Unspecified || opacity <= 0f) return tint
-    val mode = overlayBlendMode?.trim()?.lowercase()
-    fun blendChannel(base: Float, overlay: Float): Float {
-        val blended = when (mode) {
-            "screen", null, "" -> 1f - (1f - base) * (1f - overlay)
-            "multiply" -> base * overlay
-            else -> overlay
-        }
-        return (base + (blended - base) * opacity).coerceIn(0f, 1f)
-    }
-    return Color(
-        red = blendChannel(tint.red, overlayColor.red),
-        green = blendChannel(tint.green, overlayColor.green),
-        blue = blendChannel(tint.blue, overlayColor.blue),
-        alpha = tint.alpha,
-    )
-}
+): Color = ColorContrast.applyLiquidGlassOverlayTint(
+    tint = tint,
+    overlayColor = overlayColor,
+    overlayOpacity = overlayOpacity,
+    overlayBlendMode = overlayBlendMode,
+)
 
 /**
  * Pure policy helper computing the pixel blur radius for an API 31+ 2D Compose `RenderEffect`
@@ -1483,6 +1470,145 @@ internal data class MacAquaGelPalette(
     val bottomBounceStops: List<Color>,
     val flatFillColor: Color?,
 )
+
+/**
+ * Luminance-safe resolved styling for Mac OS X Aqua liquid-gel capsules, controls, and chrome.
+ *
+ * Light containers (`relativeLuminance >= 0.45`) are grounded and their specular highlight alpha
+ * is attenuated so foreground glyphs and labels maintain [ColorContrast.WCAG_AA_CHROME] or
+ * [ColorContrast.WCAG_AA_TEXT] contrast over both [base] and the upper [specularPeakSurface].
+ */
+@Immutable
+internal data class MacAquaGelStyle(
+    val base: Color,
+    val highlight: Color,
+    val contentColor: Color?,
+    val specularPeakSurface: Color,
+    val cornerRadius: Dp,
+)
+
+/**
+ * Computes the worst-case opaque composited surface color at the upper specular crescent peak
+ * (`0.46f * baseAlpha * highlightAlpha`) of [macAquaGelColorStops].
+ */
+internal fun macAquaGelSpecularPeak(
+    base: Color,
+    highlight: Color,
+    glassEnabled: Boolean = true,
+): Color {
+    val opaqueBase = base.copy(alpha = 1f)
+    if (!glassEnabled) return opaqueBase
+    val baseAlpha = base.alpha.coerceIn(0f, 1f)
+    val highlightScale = baseAlpha * highlight.alpha.coerceIn(0f, 1f)
+    val peakAlpha = (0.46f * highlightScale).coerceIn(0f, 1f)
+    return ColorContrast.blend(opaqueBase, highlight.copy(alpha = 1f), peakAlpha)
+}
+
+/**
+ * Shared luminance-safe resolver for Mac OS X Aqua gel containers (buttons, native controls,
+ * segmented tabs, and HUD chips).
+ *
+ * Grounds light containers (`relativeLuminance >= 0.45`), deepens pressed states, and—when
+ * [foreground] is supplied—selects a legible [MacAquaGelStyle.contentColor] via
+ * [ColorContrast.bestOnColor] and attenuates [MacAquaGelStyle.highlight] alpha whenever contrast
+ * against the upper specular crescent peak drops below [minContrastRatio].
+ */
+internal fun resolveMacAquaGelStyle(
+    containerColor: Color,
+    primary: Color,
+    scrim: Color,
+    specularHighlight: Color,
+    foreground: Color? = null,
+    alternateForeground: Color? = null,
+    minContrastRatio: Double = ColorContrast.WCAG_AA_TEXT,
+    pressed: Boolean = false,
+    cornerRadius: Dp = 999.dp,
+): MacAquaGelStyle {
+    val baseAlpha = containerColor.alpha.coerceIn(0f, 1f)
+    val opaqueContainer = containerColor.copy(alpha = 1f)
+    val opaquePrimary = primary.copy(alpha = 1f)
+    val opaqueScrim = scrim.copy(alpha = 1f)
+    val containerLuminance = ColorContrast.relativeLuminance(opaqueContainer)
+    val isLightContainer = containerLuminance >= 0.45
+
+    val groundedBase = if (isLightContainer) {
+        if (opaqueContainer != opaquePrimary && ColorContrast.relativeLuminance(opaquePrimary) < containerLuminance) {
+            ColorContrast.blend(opaqueContainer, opaquePrimary, 0.16f)
+        } else {
+            ColorContrast.blend(opaqueContainer, opaqueScrim, 0.12f)
+        }
+    } else {
+        opaqueContainer
+    }
+    val pressedBase = if (pressed) {
+        ColorContrast.blend(groundedBase, opaqueScrim, if (isLightContainer) 0.10f else 0.18f)
+    } else {
+        groundedBase
+    }
+    val resolvedBase = if (baseAlpha < 1f) {
+        pressedBase.copy(alpha = baseAlpha)
+    } else {
+        pressedBase
+    }
+
+    val baseHighlightAlpha = if (isLightContainer) {
+        specularHighlight.alpha * 0.50f
+    } else {
+        specularHighlight.alpha
+    }
+    val initialHighlightAlpha = (if (pressed) baseHighlightAlpha * 0.60f else baseHighlightAlpha).coerceIn(0f, 1f)
+
+    val resolvedForeground = foreground?.let { preferred ->
+        ColorContrast.bestOnColor(
+            container = pressedBase,
+            preferred = preferred,
+            alternate = alternateForeground,
+            minRatio = minContrastRatio,
+        )
+    }
+
+    val resolvedHighlightAlpha = if (resolvedForeground != null && initialHighlightAlpha > 0f) {
+        val initialPeak = macAquaGelSpecularPeak(
+            base = resolvedBase,
+            highlight = specularHighlight.copy(alpha = initialHighlightAlpha),
+        )
+        if (ColorContrast.contrastRatio(resolvedForeground, initialPeak) >= minContrastRatio) {
+            initialHighlightAlpha
+        } else {
+            var lo = 0f
+            var hi = initialHighlightAlpha
+            repeat(16) {
+                val mid = (lo + hi) * 0.5f
+                val candidatePeak = macAquaGelSpecularPeak(
+                    base = resolvedBase,
+                    highlight = specularHighlight.copy(alpha = mid),
+                )
+                if (ColorContrast.contrastRatio(resolvedForeground, candidatePeak) >= minContrastRatio) {
+                    lo = mid
+                } else {
+                    hi = mid
+                }
+            }
+            lo
+        }
+    } else {
+        initialHighlightAlpha
+    }
+
+    val adjustedHighlight = specularHighlight.copy(alpha = resolvedHighlightAlpha.coerceIn(0f, 1f))
+    val peakSurface = macAquaGelSpecularPeak(
+        base = resolvedBase,
+        highlight = adjustedHighlight,
+    )
+
+    return MacAquaGelStyle(
+        base = resolvedBase,
+        highlight = adjustedHighlight,
+        contentColor = resolvedForeground,
+        specularPeakSurface = peakSurface,
+        cornerRadius = cornerRadius,
+    )
+}
 
 internal fun macAquaGelColorStops(
     base: Color,
@@ -3270,7 +3396,7 @@ fun MacAquaTrafficLights(
     val dotColors = listOf(cs.error, lp.warn, lp.ok)
     Row(
         modifier = modifier.testTag("mac_aqua_traffic_lights"),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
     ) {
         dotColors.forEach { color ->
             Box(
@@ -3297,6 +3423,7 @@ fun Modifier.themedLiquidGlass(
     rimWidth: Dp = 1.dp,
     drawRim: Boolean = true,
     cornerRadii: SurfaceCornerRadii? = null,
+    isLightOverride: Boolean? = null,
 ): Modifier = this then ThemedLiquidGlassElement(
     cornerRadius = cornerRadius,
     alpha = alpha,
@@ -3307,6 +3434,7 @@ fun Modifier.themedLiquidGlass(
     rimWidth = rimWidth,
     drawRim = drawRim,
     cornerRadii = cornerRadii,
+    isLightOverride = isLightOverride,
 )
 
 private data class ThemedLiquidGlassElement(
@@ -3319,6 +3447,7 @@ private data class ThemedLiquidGlassElement(
     val rimWidth: Dp,
     val drawRim: Boolean,
     val cornerRadii: SurfaceCornerRadii?,
+    val isLightOverride: Boolean?,
 ) : ModifierNodeElement<ThemedLiquidGlassNode>() {
 
     override fun create(): ThemedLiquidGlassNode = ThemedLiquidGlassNode(
@@ -3331,6 +3460,7 @@ private data class ThemedLiquidGlassElement(
         rimWidth = rimWidth,
         drawRim = drawRim,
         cornerRadii = cornerRadii,
+        isLightOverride = isLightOverride,
     )
 
     override fun update(node: ThemedLiquidGlassNode) {
@@ -3344,6 +3474,7 @@ private data class ThemedLiquidGlassElement(
             rimWidth = rimWidth,
             drawRim = drawRim,
             cornerRadii = cornerRadii,
+            isLightOverride = isLightOverride,
         )
     }
 
@@ -3360,6 +3491,9 @@ private data class ThemedLiquidGlassElement(
         if (cornerRadii != null) {
             properties["cornerRadii"] = cornerRadii
         }
+        if (isLightOverride != null) {
+            properties["isLightOverride"] = isLightOverride
+        }
     }
 }
 
@@ -3373,6 +3507,7 @@ private class ThemedLiquidGlassNode(
     private var rimWidth: Dp,
     private var drawRim: Boolean,
     private var cornerRadii: SurfaceCornerRadii?,
+    private var isLightOverride: Boolean?,
 ) : Modifier.Node(),
     DrawModifierNode,
     CompositionLocalConsumerModifierNode {
@@ -3391,6 +3526,7 @@ private class ThemedLiquidGlassNode(
         rimWidth: Dp,
         drawRim: Boolean,
         cornerRadii: SurfaceCornerRadii?,
+        isLightOverride: Boolean?,
     ) {
         val changed = this.cornerRadius != cornerRadius ||
             this.alpha != alpha ||
@@ -3400,7 +3536,8 @@ private class ThemedLiquidGlassNode(
             this.tintOverride != tintOverride ||
             this.rimWidth != rimWidth ||
             this.drawRim != drawRim ||
-            this.cornerRadii != cornerRadii
+            this.cornerRadii != cornerRadii ||
+            this.isLightOverride != isLightOverride
         this.cornerRadius = cornerRadius
         this.alpha = alpha
         this.refractionStrength = refractionStrength
@@ -3410,6 +3547,7 @@ private class ThemedLiquidGlassNode(
         this.rimWidth = rimWidth
         this.drawRim = drawRim
         this.cornerRadii = cornerRadii
+        this.isLightOverride = isLightOverride
         if (changed && isAttached) {
             invalidateDraw()
         }
@@ -3455,7 +3593,7 @@ private class ThemedLiquidGlassNode(
         val lp = currentValueOf(LocalLinkpoint)
         val look = currentValueOf(LocalLinkpointLook)
         val highlight = lp.specularHighlight
-        val isLight = lp.isLight
+        val isLight = isLightOverride ?: lp.isLight
         val tint = drawCache.resolvedLiquidGlassTint(
             baseTint = resolvedBaseColor,
             paletteOverlayEnabled = look.paletteOverlayEnabled,
@@ -3575,6 +3713,7 @@ internal fun Modifier.themedSurfaceTreatment(
     bottomCornerRadius: Dp = cornerRadius,
     drawRim: Boolean = false,
     cornerRadii: SurfaceCornerRadii? = null,
+    bevelRaised: Boolean = true,
 ): Modifier {
     val isLightBackdrop = if (resolvedContainer == Color.Unspecified) {
         isLight
@@ -3586,13 +3725,13 @@ internal fun Modifier.themedSurfaceTreatment(
         resolvedContainer == Color.Transparent -> this
 
         surfaceTreatment == SurfaceTreatment.BEVEL && isSharpBevel ->
-            bevel3DFrame(raised = true, thickness = bevelThickness, doubleBevel = bevelThickness >= 2.dp)
+            bevel3DFrame(raised = bevelRaised, thickness = bevelThickness, doubleBevel = bevelThickness >= 2.dp)
 
         surfaceTreatment == SurfaceTreatment.BEVEL ->
             roundedTactileBevel(
                 cornerRadius = cornerRadius,
                 bottomCornerRadius = bottomCornerRadius,
-                raised = true,
+                raised = bevelRaised,
                 drawRim = drawRim,
                 cornerRadii = cornerRadii,
             )

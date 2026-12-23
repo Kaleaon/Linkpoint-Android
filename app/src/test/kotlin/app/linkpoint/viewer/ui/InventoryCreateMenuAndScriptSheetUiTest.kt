@@ -139,7 +139,12 @@ class InventoryCreateMenuAndScriptSheetUiTest {
         }
         composeRule.waitForIdle()
 
-        // Tap unified "+" create menu in writable personal root folder.
+        // Open compact overflow menu and tap unified "+" create menu in writable personal root folder.
+        composeRule.onNodeWithTag("inventory_folder_actions_menu")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("inventory_create_menu")
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
