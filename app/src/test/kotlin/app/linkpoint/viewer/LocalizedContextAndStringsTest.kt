@@ -964,12 +964,15 @@ class LocalizedContextAndStringsTest {
 
         private val AUDITED_UI_SCREEN_FILES = listOf(
             "ui/Root.kt",
+            "ui/UriParcelInspectorDialog.kt",
             "ui/ChatScreen.kt",
             "ui/ConferenceConversation.kt",
             "ui/GroupsChat.kt",
             "ui/components/AccessibleControls.kt",
             "ui/WorldActionSheet.kt",
             "ui/OutfitsAppearanceScreen.kt",
+            "ui/WornAttachmentRowCard.kt",
+            "ui/ActiveOutfitHeroCard.kt",
             "ui/WornAttachmentActionSheet.kt",
             "ui/AppearanceEditorTab.kt",
             "ui/SavedOutfitLookbookCard.kt",

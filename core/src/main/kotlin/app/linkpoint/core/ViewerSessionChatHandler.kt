@@ -1,25 +1,22 @@
 package app.linkpoint.core
 
 import app.linkpoint.core.llsd.Llsd
-import app.linkpoint.core.llsd.asLlsdList
 import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ConferenceChatEntry
-import app.linkpoint.core.model.ConferenceSession
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.GroupChatEntry
+import app.linkpoint.core.model.GroupModerationFailureReason
 import app.linkpoint.core.model.GroupModerationResult
 import app.linkpoint.core.model.GroupNotice
 import app.linkpoint.core.model.GroupSessionParticipant
 import app.linkpoint.core.model.MuteFlags
-import app.linkpoint.core.model.NoticeAttachmentState
 import app.linkpoint.core.model.NotificationStatus
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.RentalDetectionSource
 import app.linkpoint.core.model.RentalNoticeParser
-import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.net.ImDialog
 import app.linkpoint.core.net.Incoming
 import app.linkpoint.core.net.Messages
@@ -1049,18 +1046,27 @@ internal class ViewerSessionChatHandler(
     ): GroupModerationResult {
         return with(session) {
             if (_state.value != ConnectionState.CONNECTED) {
-                return GroupModerationResult(ok = false, errorMessage = "Not connected to the grid.")
+                return GroupModerationResult(
+                    ok = false,
+                    failureReason = GroupModerationFailureReason.NOT_CONNECTED,
+                )
             }
             if (groupId == Messages.NULL_UUID || targetAgentId == Messages.NULL_UUID) {
-                return GroupModerationResult(ok = false, errorMessage = "Invalid group or participant.")
+                return GroupModerationResult(
+                    ok = false,
+                    failureReason = GroupModerationFailureReason.INVALID_TARGET,
+                )
             }
             if (targetAgentId == agentIdBacking) {
-                return GroupModerationResult(ok = false, errorMessage = "You cannot group-mute yourself.")
+                return GroupModerationResult(
+                    ok = false,
+                    failureReason = GroupModerationFailureReason.SELF_MUTE_NOT_ALLOWED,
+                )
             }
             val capUrl = _capabilities.value["ChatSessionRequest"]?.takeIf { it.isNotBlank() }
                 ?: return GroupModerationResult(
                     ok = false,
-                    errorMessage = "Group moderation is unavailable on this region.",
+                    failureReason = GroupModerationFailureReason.CAPABILITY_UNAVAILABLE,
                 )
             val params = linkedMapOf<String, Any>(
                 "agent_id" to targetAgentId,
@@ -1073,7 +1079,7 @@ internal class ViewerSessionChatHandler(
             if (!res.ok) {
                 return GroupModerationResult(
                     ok = false,
-                    errorMessage = "The simulator rejected the group mute update.",
+                    failureReason = GroupModerationFailureReason.SIMULATOR_REJECTED,
                 )
             }
             val explicitError = res.body?.get("error")?.toString()?.trim()?.takeIf { it.isNotEmpty() }
@@ -1081,7 +1087,8 @@ internal class ViewerSessionChatHandler(
             if (explicitError != null || explicitSuccess == false) {
                 return GroupModerationResult(
                     ok = false,
-                    errorMessage = explicitError ?: "The simulator rejected the group mute update.",
+                    failureReason = GroupModerationFailureReason.SIMULATOR_REJECTED,
+                    diagnosticDetail = explicitError,
                 )
             }
             val maxParticipants = tierDefaults.groupSessionRosterMaxParticipantsPerGroup.coerceAtLeast(1)
