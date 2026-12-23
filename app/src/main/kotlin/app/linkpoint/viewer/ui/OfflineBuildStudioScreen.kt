@@ -37,6 +37,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -60,9 +61,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.cache.GridCacheKey
+import app.linkpoint.core.image.StudioLocalAssetStore
 import app.linkpoint.core.model.TaskInventoryLoadState
 import app.linkpoint.core.scene.BuildCoordinateFrame
+import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.ParcelBudgetPreset
 import app.linkpoint.core.scene.PrimToColladaExporter
 import app.linkpoint.core.scene.SimObject
@@ -71,6 +75,7 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ViewerHostLocalTextureController
 import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -114,6 +119,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.UUID
+
+private data class OfflineAssetPickerRequest(
+    val assetType: Int,
+    val title: String,
+    val onPicked: (UUID, String) -> Unit,
+)
 
 internal data class OfflineBuildUndoRedoUiState(
     val canUndo: Boolean,
@@ -229,6 +241,8 @@ internal fun OfflineBuildStudioScreen(
     gridKey: String = GridCacheKey.DEFAULT,
     preFlightEvaluator: ((Context, RenderEngineBackend, FilamentGraphicsApi) -> BuildStudioPreFlightDecision)? = null,
     rendererFactory: ((Context, BuildStudioPreFlightDecision) -> BuildStudioViewportRenderer)? = null,
+    localAssetStore: StudioLocalAssetStore? = null,
+    offlineBaseMaterialLookup: (suspend (UUID) -> GltfMaterial?)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -256,6 +270,40 @@ internal fun OfflineBuildStudioScreen(
         )
     }
     val memoryBudgetProfile = host?.memoryBudgetProfile ?: fallbackMemoryBudget
+    val effectiveLocalAssetStore: StudioLocalAssetStore = localAssetStore
+        ?: host?.studioLocalAssetStore
+        ?: remember(ctx, deviceTier, memoryBudgetProfile) {
+            ViewerHostLocalTextureController.createStudioLocalAssetStore(
+                filesDir = ctx.filesDir,
+                deviceTier = deviceTier,
+                localTextureCacheBytes = memoryBudgetProfile.localTextureCacheBytes,
+            )
+        }
+    LaunchedEffect(effectiveLocalAssetStore) {
+        effectiveLocalAssetStore.ensureLoadedAsync()
+    }
+    val localTextureEntries by effectiveLocalAssetStore.activeEntries.collectAsStateWithLifecycle()
+    val assetDisplayNames: Map<UUID, String> = remember(localTextureEntries) {
+        localTextureEntries.associate { it.id to it.displayName }
+    }
+    val resolvedOfflineBaseMaterialLookup: (suspend (UUID) -> GltfMaterial?)? =
+        offlineBaseMaterialLookup ?: remember(host, gridKey) {
+            val cache = host?.caches ?: return@remember null
+            val effectiveGrid = GridCacheKey.sanitize(gridKey)
+            val lookup: suspend (UUID) -> GltfMaterial? = { matId: UUID ->
+                val bytes = cache.readCachedBytesForGrid(effectiveGrid, CacheBucket.GLTF_ASSETS, "mat_$matId")
+                bytes?.let { runCatching { GltfMaterial.parseAsset(it) }.getOrNull() }
+            }
+            lookup
+        }
+    var activeAssetPicker by remember { mutableStateOf<OfflineAssetPickerRequest?>(null) }
+    val openOfflineAssetPicker: (Int, String, (UUID, String) -> Unit) -> Unit = { assetType, title, onPicked ->
+        activeAssetPicker = OfflineAssetPickerRequest(
+            assetType = assetType,
+            title = title,
+            onPicked = onPicked,
+        )
+    }
     val registerAsActiveEngine: ((RenderMemoryTrimmable) -> Unit)? = remember(host) {
         host?.let { h -> { engine -> h.registerActiveRenderEngine(engine) } }
     }
@@ -491,6 +539,7 @@ internal fun OfflineBuildStudioScreen(
                 viewportContentDescription = viewportContentDescription,
                 modifier = viewportModifier.clip(look.cardShape),
                 assetCacheManager = host?.caches,
+                localAssetStore = effectiveLocalAssetStore,
                 gridKey = gridKey,
                 lightingPreset = lightingPreset,
                 sceneGeometryVersion = state.sceneGeometryVersion,
@@ -1146,6 +1195,10 @@ internal fun OfflineBuildStudioScreen(
                     state = state,
                     backend = backend,
                     prim = selectedPrim,
+                    host = host,
+                    assetDisplayNames = assetDisplayNames,
+                    offlineBaseMaterialLookup = resolvedOfflineBaseMaterialLookup,
+                    onOpenAssetPicker = openOfflineAssetPicker,
                     onStatus = setStatus,
                 )
 
@@ -1179,9 +1232,9 @@ internal fun OfflineBuildStudioScreen(
                         backend = backend,
                         selectedObject = selectedPrim,
                         inspectInfo = state.inspectInfoFor(selectedPrim.localId),
-                        assetDisplayNames = emptyMap(),
+                        assetDisplayNames = assetDisplayNames,
                         capabilities = emptyMap(),
-                        onOpenAssetPicker = { _, _, _ -> },
+                        onOpenAssetPicker = openOfflineAssetPicker,
                         onStatus = setStatus,
                     )
                 }
@@ -1271,6 +1324,22 @@ internal fun OfflineBuildStudioScreen(
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
         }
+    }
+
+    activeAssetPicker?.let { pickerReq ->
+        LocalTexturePickerSheet(
+            textureStore = effectiveLocalAssetStore,
+            onApplyLocalTexture = { entry ->
+                pickerReq.onPicked(entry.id, entry.displayName)
+                state.notifySceneVersionChanged()
+                true
+            },
+            onPromoteToUpload = {
+                setStatus(backend.disconnectedMessage, true)
+            },
+            onDismiss = { activeAssetPicker = null },
+            host = host,
+        )
     }
 }
 
@@ -1873,9 +1942,14 @@ private fun OfflineBuildTexturePanel(
     state: OfflineBuildStudioState,
     backend: BuildMutationBackend,
     prim: SimObject?,
+    host: ViewerHost?,
+    assetDisplayNames: Map<UUID, String>,
+    offlineBaseMaterialLookup: (suspend (UUID) -> GltfMaterial?)?,
+    onOpenAssetPicker: (assetType: Int, title: String, onPicked: (UUID, String) -> Unit) -> Unit,
     onStatus: (String, Boolean) -> Unit,
 ) {
     val density = LocalLinkpointLook.current.densityTokens
+    val _ = state.revision
     if (prim == null) {
         return
     }
@@ -1952,10 +2026,12 @@ private fun OfflineBuildTexturePanel(
                 faceCount = faceCount,
                 sceneVersion = backend.sceneVersion,
                 capabilities = emptyMap(),
-                assetDisplayNames = emptyMap(),
-                onOpenAssetPicker = { _, _, _ -> },
+                assetDisplayNames = assetDisplayNames,
+                host = host,
+                offlineBaseMaterialLookup = offlineBaseMaterialLookup,
+                onOpenAssetPicker = onOpenAssetPicker,
                 onStatus = onStatus,
-                onSceneVersionRefresh = {},
+                onSceneVersionRefresh = { state.notifySceneVersionChanged() },
             )
             return
         }
@@ -1970,9 +2046,11 @@ private fun OfflineBuildTexturePanel(
                 capabilities = emptyMap(),
                 canModifyObject = true,
                 readOnlyMsg = stringResource(R.string.world_build_studio_features_read_only),
-                onTextureEntryUpdated = { _, _ -> },
+                onTextureEntryUpdated = { _, updatedTe ->
+                    val _ = backend.updateObjectTextureEntry(prim.localId, updatedTe) { onStatus(it, true) }
+                },
                 onStatus = onStatus,
-                onSceneVersionRefresh = {},
+                onSceneVersionRefresh = { state.notifySceneVersionChanged() },
             )
             return
         }

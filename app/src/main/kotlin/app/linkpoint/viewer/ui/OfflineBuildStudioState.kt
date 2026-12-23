@@ -307,8 +307,18 @@ internal class OfflineBuildStudioState(
             beforeTaskInventory = beforeContents,
             afterTaskInventory = afterContents,
         )
+        sceneGeometryVersion++
         revision++
         return true
+    }
+
+    /**
+     * Triggers an explicit Compose and 3D viewport geometry/material refresh for edits that
+     * mutate scene overrides or textures outside direct state setters.
+     */
+    fun notifySceneVersionChanged() {
+        sceneGeometryVersion++
+        revision++
     }
 
     internal fun setInspectInfoInternal(localId: Long, info: ObjectInspectInfo) {

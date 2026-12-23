@@ -15,9 +15,13 @@ import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.image.MinimalRgbaPngCodec
+import app.linkpoint.core.image.StudioLocalAssetStore
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.PrimParams
+import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
@@ -33,6 +37,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.nio.file.Files
+import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 class OfflineBuildStudioComposeRobolectricTest {
@@ -547,5 +553,170 @@ class OfflineBuildStudioComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("offline_build_collada_dialog").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("offline_build_collada_face_warning").assertIsDisplayed()
+    }
+
+    @Test
+    fun offlinePbrAndProjectorPickersOpenLocalTexturePickerSheetAndApplyUuid() {
+        val tempDir = Files.createTempDirectory("offline-studio-ui-pickers").toFile()
+        try {
+            val localStore = StudioLocalAssetStore(
+                projectDir = tempDir,
+                pngCodec = MinimalRgbaPngCodec,
+            )
+            val rgba = ByteArray(4 * 4 * 4) { (-1).toByte() }
+            val (localEntry, _) = localStore.register(
+                displayName = "Studio Brick Albedo",
+                width = 4,
+                height = 4,
+                rgbaBottomUp = rgba,
+                hasAlpha = false,
+                pngBytes = ByteArray(0),
+            )
+            val state = OfflineBuildStudioState()
+            val prim = state.createPrim(preset = OfflinePrimShapePreset.BOX)
+            val baseMatId = UUID.randomUUID()
+            state.scene.updateObjectLocal(prim.localId) {
+                it.copy(materialIds = listOf(baseMatId))
+            }
+            val initialGeomVersion = state.sceneGeometryVersion
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                    OfflineBuildStudioScreen(
+                        state = state,
+                        localAssetStore = localStore,
+                    )
+                }
+            }
+
+            // Switch to Texture tab -> PBR mode -> tap Base Color picker -> select local texture
+            val textureTab = composeRule.onNodeWithTag("offline_build_tab_texture")
+            val _ = textureTab.performScrollTo()
+            val _ = textureTab.performClick()
+            composeRule.waitForIdle()
+
+            val pbrModeBtn = composeRule.onNodeWithTag("build_texture_mode_pbr")
+            val _ = pbrModeBtn.performScrollTo()
+            val _ = pbrModeBtn.performClick()
+            composeRule.waitForIdle()
+
+            val baseBrowseBtn = composeRule.onNodeWithTag("build_pbr_tex_base_browse")
+            val _ = baseBrowseBtn.performScrollTo()
+            val _ = baseBrowseBtn.performClick()
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("local_texture_picker_sheet").assertExists()
+            val entryNode = composeRule.onNodeWithTag("local_texture_entry_${localEntry.id}")
+            val _ = entryNode.performScrollTo()
+            val _ = entryNode.assertIsDisplayed()
+            val applyBtn1 = composeRule.onNodeWithTag("local_texture_apply_btn")
+            val _ = applyBtn1.performScrollTo()
+            val _ = applyBtn1.performClick()
+            composeRule.waitForIdle()
+
+            val override0 = state.scene.overridesFor(prim.localId)?.get(0)
+            assertNotNull("Expected PBR override on face 0 after picking local texture", override0)
+            assertEquals(localEntry.id, override0!!.textures.getOrNull(TextureSlot.BASE_COLOR.ordinal))
+            assertTrue(state.sceneGeometryVersion > initialGeomVersion)
+
+            // Switch to Features tab -> tap Projector picker -> select local texture
+            val featuresTab = composeRule.onNodeWithTag("offline_build_tab_features")
+            val _ = featuresTab.performScrollTo()
+            val _ = featuresTab.performClick()
+            composeRule.waitForIdle()
+
+            val projectorPickBtn = composeRule.onNodeWithTag("features_projector_pick")
+            val _ = projectorPickBtn.performScrollTo()
+            val _ = projectorPickBtn.performClick()
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("local_texture_picker_sheet").assertExists()
+            val applyBtn2 = composeRule.onNodeWithTag("local_texture_apply_btn")
+            val _ = applyBtn2.performScrollTo()
+            val _ = applyBtn2.performClick()
+            composeRule.waitForIdle()
+
+            val updatedPrim = state.scene.get(prim.localId)
+            assertNotNull(updatedPrim?.lightImage)
+            assertEquals(localEntry.id, updatedPrim?.lightImage?.texture)
+        } finally {
+            val _ = tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun offlinePbrBaseMaterialLookupWorksWithNullHost() {
+        val state = OfflineBuildStudioState()
+        val prim = state.createPrim(preset = OfflinePrimShapePreset.BOX)
+        val baseMatId = UUID.randomUUID()
+        val baseTexId = UUID.randomUUID()
+        state.scene.updateObjectLocal(prim.localId) {
+            it.copy(materialIds = listOf(baseMatId))
+        }
+        var lookupCalledFor: UUID? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                OfflineBuildStudioScreen(
+                    state = state,
+                    host = null,
+                    offlineBaseMaterialLookup = { id ->
+                        lookupCalledFor = id
+                        GltfMaterial(
+                            metallicFactor = 0.25f,
+                            roughnessFactor = 0.75f,
+                            textures = mapOf(TextureSlot.BASE_COLOR to baseTexId),
+                        )
+                    },
+                )
+            }
+        }
+
+        val textureTab = composeRule.onNodeWithTag("offline_build_tab_texture")
+        val _ = textureTab.performScrollTo()
+        val _ = textureTab.performClick()
+        composeRule.waitForIdle()
+
+        val pbrModeBtn = composeRule.onNodeWithTag("build_texture_mode_pbr")
+        val _ = pbrModeBtn.performScrollTo()
+        val _ = pbrModeBtn.performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(baseMatId, lookupCalledFor)
+    }
+
+    @Test
+    fun offlineMediaSectionApplyUpdatesOfflinePrimAndRefreshesSceneVersion() {
+        val state = OfflineBuildStudioState()
+        val prim = state.createPrim(preset = OfflinePrimShapePreset.BOX)
+        val initialGeomVersion = state.sceneGeometryVersion
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                OfflineBuildStudioScreen(state = state)
+            }
+        }
+
+        val textureTab = composeRule.onNodeWithTag("offline_build_tab_texture")
+        val _ = textureTab.performScrollTo()
+        val _ = textureTab.performClick()
+        composeRule.waitForIdle()
+
+        val mediaModeBtn = composeRule.onNodeWithTag("build_texture_mode_media")
+        val _ = mediaModeBtn.performScrollTo()
+        val _ = mediaModeBtn.performClick()
+        composeRule.waitForIdle()
+
+        val urlInput = composeRule.onNodeWithTag("build_media_home_url")
+        val _ = urlInput.performScrollTo()
+        urlInput.performTextInput("https://example.com/studio")
+        val applyBtn = composeRule.onNodeWithTag("build_media_apply")
+        val _ = applyBtn.performScrollTo()
+        val _ = applyBtn.performClick()
+        composeRule.waitForIdle()
+
+        val updatedPrim = state.scene.get(prim.localId)
+        assertEquals("https://example.com/studio", updatedPrim?.mediaEntries?.firstOrNull()?.homeUrl)
+        assertTrue(state.sceneGeometryVersion > initialGeomVersion)
     }
 }
