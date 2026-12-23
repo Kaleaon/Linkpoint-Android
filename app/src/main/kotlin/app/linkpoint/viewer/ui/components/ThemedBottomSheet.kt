@@ -146,20 +146,23 @@ val LocalAdaptiveSheetSpec = compositionLocalOf {
 }
 
 /**
- * Pure breakpoint resolver mapping [windowWidthDp], [archetype], [windowHeightDp], and optional
- * [safePaneWidthDp] to an [AdaptiveSheetSpec].
+ * Pure breakpoint resolver mapping [windowWidthDp], [archetype], [windowHeightDp], optional
+ * [safePaneWidthDp], and optional reading [lookMeasure] to an [AdaptiveSheetSpec].
  *
  * Compact-height viewports (`< 480.dp`, such as phones in landscape) stay in single-column
- * [AdaptiveSheetPresentation.BOTTOM_SHEET] mode. When [safePaneWidthDp] is specified (separating
- * foldable posture), `TRAILING_SIDE_SHEET` and `CENTERED_MODAL` widths are clamped to
- * [safePaneWidthDp], and `CREATIVE_STUDIO` drops back to single-column layout when the safe pane
- * is narrower than [ADAPTIVE_SHEET_TABLET_MIN_WIDTH_DP].
+ * [AdaptiveSheetPresentation.BOTTOM_SHEET] mode. For [AdaptiveSheetArchetype.CONTENT_READER],
+ * tablet and desktop widths are clamped to [lookMeasure] via [effectiveResponsiveMaxWidth] so
+ * editorial packs like Press honor their reading measure (520dp). When [safePaneWidthDp] is
+ * specified (separating foldable posture), `TRAILING_SIDE_SHEET` and `CENTERED_MODAL` widths are
+ * clamped to [safePaneWidthDp], and `CREATIVE_STUDIO` drops back to single-column layout when the
+ * safe pane is narrower than [ADAPTIVE_SHEET_TABLET_MIN_WIDTH_DP].
  */
 fun resolveAdaptiveSheetSpec(
     windowWidthDp: Dp,
     archetype: AdaptiveSheetArchetype,
     windowHeightDp: Dp = COMPACT_HEIGHT_MIN_DP.dp,
     safePaneWidthDp: Dp = Dp.Unspecified,
+    lookMeasure: Dp? = null,
 ): AdaptiveSheetSpec {
     if (windowHeightDp < COMPACT_HEIGHT_MIN_DP.dp) {
         return AdaptiveSheetSpec(
@@ -204,13 +207,13 @@ fun resolveAdaptiveSheetSpec(
 
             windowWidthDp < ADAPTIVE_SHEET_DESKTOP_MIN_WIDTH_DP -> AdaptiveSheetSpec(
                 presentation = AdaptiveSheetPresentation.TRAILING_SIDE_SHEET,
-                maxWidth = 480.dp,
+                maxWidth = effectiveResponsiveMaxWidth(maxWidth = 480.dp, lookMeasure = lookMeasure),
                 twoColumn = false,
             )
 
             else -> AdaptiveSheetSpec(
                 presentation = AdaptiveSheetPresentation.CENTERED_MODAL,
-                maxWidth = 560.dp,
+                maxWidth = effectiveResponsiveMaxWidth(maxWidth = 560.dp, lookMeasure = lookMeasure),
                 twoColumn = false,
             )
         }
@@ -430,7 +433,7 @@ internal fun sheetDragHandleStyleFor(pack: LayoutPack): SheetDragHandleStyle = w
         else -> SheetDragHandleStyle.ROUNDED_PILL
     }
 
-    CardStyle.RULE, CardStyle.QUIET -> if (pack.isSharpCorners) {
+    CardStyle.RULE, CardStyle.QUIET -> if (pack.cornerSmall == 0.dp) {
         SheetDragHandleStyle.SHARP_BAR
     } else {
         SheetDragHandleStyle.ROUNDED_PILL
@@ -863,6 +866,7 @@ private fun ThemedBottomSheetImpl(
         archetype = archetype,
         windowHeightDp = windowHeightDp,
         safePaneWidthDp = if (safePane.isConstrained) safePane.paneWidthDp else Dp.Unspecified,
+        lookMeasure = resolvedLook.measure,
     )
     val adaptiveSheetShape = adaptiveSheetShapeFor(
         pack = pack,
@@ -953,8 +957,7 @@ private fun ThemedBottomSheetImpl(
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .weight(1f, fill = false)
-                                            .background(cs.surfaceDim.copy(alpha = 0.18f)),
+                                            .weight(1f, fill = false),
                                         contentAlignment = Alignment.TopCenter,
                                     ) {
                                         Column(
