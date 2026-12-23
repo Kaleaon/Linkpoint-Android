@@ -1,16 +1,20 @@
 package app.linkpoint.viewer.audio
 
+import android.app.ForegroundServiceStartNotAllowedException
 import android.app.Notification
 import android.app.PendingIntent
 import android.app.SearchManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
+import android.util.Log
 import android.view.KeyEvent
 import androidx.annotation.OptIn
+import androidx.annotation.VisibleForTesting
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.IntentCompat
@@ -549,6 +553,9 @@ class ParcelAudioBridgePlayer(
     private var playing: Boolean = false
 
     @Volatile
+    private var standby: Boolean = false
+
+    @Volatile
     private var currentMediaId: String = ParcelAudioBrowseTree.MEDIA_ID_PARCEL_MUSIC
 
     @Volatile
@@ -570,10 +577,14 @@ class ParcelAudioBridgePlayer(
         isPlaying: Boolean,
         metadata: MediaMetadata?,
         mediaId: String? = null,
+        standby: Boolean = false,
     ) {
         active = isActive
         playing = isActive && isPlaying
-        if (metadata != null) {
+        this.standby = !isActive && standby
+        if (!isActive && standby) {
+            currentMetadata = MediaMetadata.EMPTY
+        } else if (metadata != null) {
             currentMetadata = metadata
         } else if (!isActive) {
             currentMetadata = MediaMetadata.EMPTY
@@ -626,15 +637,21 @@ class ParcelAudioBridgePlayer(
             .build()
         val effectiveActive = briefingActive || active
         val effectivePlaying = if (briefingActive) briefingPlaying else playing
+        val effectiveStandby = !effectiveActive && standby
         val effectiveMediaId = if (briefingActive) {
             ParcelAudioBrowseTree.MEDIA_ID_COMMUTE_BRIEFING
         } else {
             currentMediaId
         }
-        val effectiveMetadata = if (briefingActive) briefingMetadata else currentMetadata
+        val effectiveMetadata = when {
+            briefingActive -> briefingMetadata
+            effectiveStandby -> MediaMetadata.EMPTY
+            else -> currentMetadata
+        }
         val playbackState = when {
             effectivePlaying -> Player.STATE_READY
             effectiveActive -> Player.STATE_READY
+            effectiveStandby -> Player.STATE_READY
             else -> Player.STATE_IDLE
         }
         val builder = State.Builder()
@@ -653,6 +670,19 @@ class ParcelAudioBridgePlayer(
                 .setIsDynamic(true)
                 .build()
             val _ = builder.setPlaylist(listOf(itemData))
+        } else if (effectiveStandby) {
+            // Media3 SimpleBasePlayer requires a non-empty playlist whenever playbackState is
+            // STATE_READY; use an empty-metadata standby placeholder so no stale track is shown.
+            val standbyItem = MediaItem.Builder()
+                .setMediaId(MEDIA_ID_HEADSET_PTT_STANDBY)
+                .setMediaMetadata(MediaMetadata.EMPTY)
+                .build()
+            val standbyItemData = MediaItemData.Builder(MEDIA_ID_HEADSET_PTT_STANDBY)
+                .setMediaItem(standbyItem)
+                .setMediaMetadata(MediaMetadata.EMPTY)
+                .setIsDynamic(true)
+                .build()
+            val _ = builder.setPlaylist(listOf(standbyItemData))
         }
         return builder.build()
     }
@@ -716,6 +746,11 @@ class ParcelAudioMediaLibraryService : MediaLibraryService() {
 
     var mediaButtonHandler: (Intent) -> Boolean = { intent ->
         MediaAudioHostBridge.dispatchBackgroundHeadsetPttMediaButton(applicationContext, intent)
+    }
+
+    @VisibleForTesting
+    var startForegroundCompat: (Int, Notification, Int) -> Unit = { id, notification, fgsType ->
+        ServiceCompat.startForeground(this, id, notification, fgsType)
     }
 
     var librarySession: MediaLibrarySession? = null
@@ -842,11 +877,14 @@ class ParcelAudioMediaLibraryService : MediaLibraryService() {
         // contract without triggering Media3's duplicate media-button dispatch or
         // long-lived notification ownership (handled by routeStartIntent below).
         val _ = super.onStartCommand(null, flags, startId)
-        promoteTransientForeground()
+        var promoted = false
         try {
+            promoted = promoteTransientForeground()
             routeStartIntent(intent)
         } finally {
-            releaseTransientForeground()
+            if (promoted) {
+                releaseTransientForeground()
+            }
             stopSelf(startId)
         }
         return START_NOT_STICKY
@@ -863,8 +901,9 @@ class ParcelAudioMediaLibraryService : MediaLibraryService() {
             // long-lived owner of MEDIA_NOTIFICATION_ID = 4 and Media3 never posts ID 1001.
             return
         }
-        promoteTransientForeground(session)
-        releaseTransientForeground()
+        if (promoteTransientForeground(session)) {
+            releaseTransientForeground()
+        }
     }
 
     override fun onDestroy() {
@@ -889,17 +928,30 @@ class ParcelAudioMediaLibraryService : MediaLibraryService() {
         super.onDestroy()
     }
 
-    private fun promoteTransientForeground(session: MediaSession? = librarySession) {
+    private fun promoteTransientForeground(session: MediaSession? = librarySession): Boolean {
         val notification = buildTransientForegroundNotification(session)
-        lastTransientForegroundNotification = notification
-        lastTransientForegroundNotificationId = TRANSIENT_MEDIA_NOTIFICATION_ID
-        lastTransientForegroundServiceType = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
-        ServiceCompat.startForeground(
-            this,
-            TRANSIENT_MEDIA_NOTIFICATION_ID,
-            notification,
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
-        )
+        val fgsType = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+        return try {
+            startForegroundCompat(
+                TRANSIENT_MEDIA_NOTIFICATION_ID,
+                notification,
+                fgsType,
+            )
+            lastTransientForegroundNotification = notification
+            lastTransientForegroundNotificationId = TRANSIENT_MEDIA_NOTIFICATION_ID
+            lastTransientForegroundServiceType = fgsType
+            true
+        } catch (e: SecurityException) {
+            val _ = Log.w(TAG, "Transient startForeground rejected for type=$fgsType", e)
+            false
+        } catch (e: IllegalStateException) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && e is ForegroundServiceStartNotAllowedException) {
+                val _ = Log.w(TAG, "Transient startForeground not allowed from background for type=$fgsType", e)
+            } else {
+                val _ = Log.w(TAG, "Transient startForeground failed with IllegalStateException for type=$fgsType", e)
+            }
+            false
+        }
     }
 
     private fun releaseTransientForeground() {
@@ -937,6 +989,9 @@ class ParcelAudioMediaLibraryService : MediaLibraryService() {
         val router = commandRouter ?: return
         when (action) {
             Intent.ACTION_MEDIA_BUTTON -> {
+                if (mediaButtonHandler(intent)) {
+                    return
+                }
                 val keyEvent = IntentCompat.getParcelableExtra(
                     intent,
                     Intent.EXTRA_KEY_EVENT,
@@ -1013,11 +1068,12 @@ class ParcelAudioMediaLibraryService : MediaLibraryService() {
     ) {
         if (attachedParcelAudio === parcelAudio) return
         attachedParcelAudio = parcelAudio
-        parcelAudio.attachLibrarySession(session) { isActive, isPlaying, metadata ->
+        parcelAudio.attachLibrarySession(session) { isActive, isPlaying, metadata, standby ->
             player.updatePlaybackState(
                 isActive = isActive,
                 isPlaying = isPlaying,
                 metadata = metadata,
+                standby = standby,
             )
         }
     }
@@ -1265,6 +1321,7 @@ class ParcelAudioMediaLibraryService : MediaLibraryService() {
     }
 
     companion object {
+        private const val TAG = "ParcelAudioLibrary"
         private const val REQ_SESSION_ACTIVITY = 4002
         const val TRANSIENT_MEDIA_NOTIFICATION_ID = 5
     }

@@ -190,6 +190,7 @@ class LLWearableCodecAndUploadTest {
         assertTrue(VisualParams.slidersFor(WearableType.HAIR).isNotEmpty())
         assertTrue(VisualParams.slidersFor(WearableType.EYES).isNotEmpty())
         assertTrue(VisualParams.slidersFor(WearableType.SHIRT).isNotEmpty())
+        assertTrue(VisualParams.slidersFor(WearableType.SOCKS).isNotEmpty())
         assertTrue(VisualParams.slidersFor(WearableType.SKIRT).isNotEmpty())
         assertTrue(VisualParams.slidersFor(WearableType.PHYSICS).isNotEmpty())
         // Universal, Tattoo, and Alpha have no group="0" wire parameters in avatar_lad.xml.

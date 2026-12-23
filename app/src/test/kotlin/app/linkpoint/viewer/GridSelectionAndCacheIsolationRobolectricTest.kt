@@ -20,6 +20,7 @@ import app.linkpoint.core.scene.AvatarRenderOverride
 import app.linkpoint.core.tools.Contact
 import app.linkpoint.core.tools.HopItinerary
 import app.linkpoint.core.tools.HopItineraryStop
+import app.linkpoint.viewer.data.CachedFavoriteLandmark
 import app.linkpoint.viewer.data.FakeWebViewProfileBackend
 import app.linkpoint.viewer.data.HopItinerarySnapshot
 import app.linkpoint.viewer.data.HopItineraryStore
@@ -1390,6 +1391,63 @@ class GridSelectionAndCacheIsolationRobolectricTest {
             host.offlineOutboxStore = originalOutbox
             host.caches.setDiskSpacePolicy(originalPolicy)
             host.caches.setTotalLimitBytes(originalLimit)
+        }
+    }
+
+    @Test
+    fun clearingInactiveGridCacheIncrementsCachedFavoritesRevisionAndPreservesActiveGridFavorites() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val originalBackend = host.webViewStorage.backend
+        host.webViewStorage.backend = FakeWebViewProfileBackend()
+        val residentName = "Favorites Revision Resident"
+        val activeFavorite = CachedFavoriteLandmark(
+            name = "Agni Home",
+            regionName = "Ahern",
+            x = 128,
+            y = 128,
+            z = 25,
+        )
+        val inactiveFavorite = CachedFavoriteLandmark(
+            name = "Aditi Sandbox",
+            regionName = "Morris",
+            x = 64,
+            y = 96,
+            z = 30,
+        )
+        try {
+            host.selectActiveGrid(Grid.AGNI.key)
+            awaitActiveGridCacheKey(host, GridCacheKey.fromGrid(Grid.AGNI))
+
+            host.prefs.saveCachedFavoriteLandmarks(Grid.AGNI.key, residentName, listOf(activeFavorite))
+            host.prefs.saveCachedFavoriteLandmarks(Grid.ADITI.key, residentName, listOf(inactiveFavorite))
+
+            assertEquals(listOf(activeFavorite), host.prefs.loadCachedFavoriteLandmarks(Grid.AGNI.key, residentName))
+            assertEquals(listOf(inactiveFavorite), host.prefs.loadCachedFavoriteLandmarks(Grid.ADITI.key, residentName))
+
+            val revisionBefore = host.cachedFavoritesRevision.value
+            val inactiveKey = GridCacheKey.fromGrid(Grid.ADITI)
+            host.clearGridCache(inactiveKey)
+            awaitCacheOperationIdleBlocking(host)
+
+            assertEquals(
+                "Clearing an inactive grid cache must increment cachedFavoritesRevision",
+                revisionBefore + 1L,
+                host.cachedFavoritesRevision.value,
+            )
+            assertTrue(
+                "Inactive grid cached favorites must be cleared",
+                host.prefs.loadCachedFavoriteLandmarks(Grid.ADITI.key, residentName).isEmpty(),
+            )
+            assertEquals(
+                "Active grid cached favorites must remain intact",
+                listOf(activeFavorite),
+                host.prefs.loadCachedFavoriteLandmarks(Grid.AGNI.key, residentName),
+            )
+        } finally {
+            host.prefs.clearCachedFavoriteLandmarks(Grid.AGNI.key, residentName)
+            host.prefs.clearCachedFavoriteLandmarks(Grid.ADITI.key, residentName)
+            host.webViewStorage.backend = originalBackend
         }
     }
 }
