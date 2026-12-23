@@ -45,6 +45,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.layout.LpLayoutPackDescriptors
 import app.linkpoint.viewer.theme.ColorContrast
@@ -57,6 +58,7 @@ import app.linkpoint.viewer.theme.NavIndicatorRadius
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.ui.components.applyLiquidGlassOverlayTint
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -76,6 +78,13 @@ class LiquidGlassShellOverlayComposeRobolectricTest {
 
     @get:Rule
     val composeRule = createComposeRule()
+
+    private fun setHostOnlineStatus(host: ViewerHost, online: Boolean) {
+        host.networkMonitor.setOnlineStatus(online)
+        runBlocking {
+            val _ = host.errorRecoveryManager.isOnline.first { it == online }
+        }
+    }
 
     private fun dispatchInsets(
         view: View,
@@ -799,7 +808,7 @@ class LiquidGlassShellOverlayComposeRobolectricTest {
     fun compactHeightMergedHeaderLeavesTopAndBottomSafeAreaUnconsumed() {
         RuntimeEnvironment.setQualifiers("w844dp-h390dp-land")
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        runBlocking { app.host.errorRecoveryManager.setOnlineStatus(true) }
+        setHostOnlineStatus(app.host, online = true)
         lateinit var hostView: View
         var measuredInsets = PaddingValues(0.dp)
 
@@ -964,7 +973,7 @@ class LiquidGlassShellOverlayComposeRobolectricTest {
     fun landscapeNonWorldContentClearsStatusNavAndEndCutoutWithoutDoubleCountingStartRail() {
         RuntimeEnvironment.setQualifiers("w844dp-h390dp-land")
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        runBlocking { app.host.errorRecoveryManager.setOnlineStatus(true) }
+        setHostOnlineStatus(app.host, online = true)
         lateinit var hostView: View
         var measuredInsets = PaddingValues(0.dp)
 
@@ -1342,7 +1351,7 @@ class LiquidGlassShellOverlayComposeRobolectricTest {
     fun landscapeMergedHeaderErrorRecoveryBannerClearsStatusBarAndPushesNonWorldContent() {
         RuntimeEnvironment.setQualifiers("w844dp-h390dp-land")
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        runBlocking { app.host.errorRecoveryManager.setOnlineStatus(true) }
+        setHostOnlineStatus(app.host, online = true)
         lateinit var hostView: View
         var measuredInsets = PaddingValues(0.dp)
         var reportedTopInsetDp = 0.dp
@@ -1412,7 +1421,7 @@ class LiquidGlassShellOverlayComposeRobolectricTest {
         composeRule.onNodeWithTag("error_recovery_banner").assertDoesNotExist()
 
         try {
-            runBlocking { app.host.errorRecoveryManager.setOnlineStatus(false) }
+            setHostOnlineStatus(app.host, online = false)
             composeRule.waitForIdle()
 
             val bannerBounds = composeRule.onNodeWithTag("error_recovery_banner")
@@ -1445,7 +1454,7 @@ class LiquidGlassShellOverlayComposeRobolectricTest {
                 1f,
             )
         } finally {
-            runBlocking { app.host.errorRecoveryManager.setOnlineStatus(true) }
+            setHostOnlineStatus(app.host, online = true)
             composeRule.waitForIdle()
         }
 
