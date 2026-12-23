@@ -2711,10 +2711,13 @@ class ViewerHost(
     @Volatile
     private var activeWorldGrid: Grid? = null
 
+    private val worldTransitionEpoch = java.util.concurrent.atomic.AtomicLong(0L)
+
     /** Enter an offline manifold world destination. No password, MFA or ToS — that is SL-only. */
     fun enterWorld(grid: Grid, displayName: String) {
         require(grid.kind == DestinationKind.LINKPOINT_WORLD) { "not a world destination" }
-        abortInFlightLindenLoginAndConnection(markUserInitiatedLogout = true)
+        val disconnectJob = abortInFlightLindenLoginAndConnection(markUserInitiatedLogout = true)
+        val transitionEpoch = worldTransitionEpoch.incrementAndGet()
         retainedGrid = null
         outboundChatQueue.clear()
         clearSessionNotifications()
@@ -2729,12 +2732,18 @@ class ViewerHost(
                 localizedHostString(R.string.world_traveller_fallback_name)
             },
         )
-        scope.launch {
-            switchActiveGridCache(grid, updateLindenSession = false)
-        }
+        trackGridCacheJob(
+            scope.launch(Dispatchers.IO) {
+                disconnectJob?.join()
+                switchActiveGridCache(grid, updateLindenSession = false) {
+                    worldTransitionEpoch.get() == transitionEpoch && activeWorldGrid == grid
+                }
+            },
+        )
     }
 
     fun leaveWorld() {
+        val _ = worldTransitionEpoch.incrementAndGet()
         worldSession.value?.leave()
         worldSession.value = null
         activeWorldGrid = null
@@ -7591,7 +7600,7 @@ class ViewerHost(
         }
     }
 
-    private fun abortInFlightLindenLoginAndConnection(markUserInitiatedLogout: Boolean = false) {
+    private fun abortInFlightLindenLoginAndConnection(markUserInitiatedLogout: Boolean = false): Job? {
         userWantsConnected = false
         autoReconnectController.cancel()
         loginJob?.cancel()
@@ -7600,7 +7609,7 @@ class ViewerHost(
         session.clearReconnectSnapshot()
         session.clearVoiceContinuity()
         parcelAudio.clearReconnectMediaContinuity()
-        if (session.state.value != ConnectionState.DISCONNECTED) {
+        return if (session.state.value != ConnectionState.DISCONNECTED) {
             if (markUserInitiatedLogout) {
                 userInitiatedLogout = true
             }
@@ -7610,6 +7619,7 @@ class ViewerHost(
             }
         } else {
             stopViewerService()
+            null
         }
     }
 
@@ -7857,8 +7867,10 @@ class ViewerHost(
         grid: Grid,
         updateLindenSession: Boolean = grid.kind != DestinationKind.LINKPOINT_WORLD,
         clearUntilRelogGroupSnoozes: Boolean = true,
+        shouldProceedLocked: () -> Boolean = { true },
     ) {
         gridCacheMutex.withLock {
+            if (!shouldProceedLocked()) return
             switchActiveGridCacheLocked(
                 grid = grid,
                 updateLindenSession = updateLindenSession,
@@ -15567,6 +15579,7 @@ class ViewerHost(
         loginJob?.cancel()
         loginJob = null
         loginUi.value = LoginUi.Idle
+        val _ = worldTransitionEpoch.incrementAndGet()
         if (worldSession.value != null) {
             worldSession.value?.leave()
             worldSession.value = null
