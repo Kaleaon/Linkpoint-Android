@@ -1163,8 +1163,7 @@ exit 2
         self.assertNotIn("contents: write", push_guard_text)
         self.assertNotIn("pull-requests: write", push_guard_text)
         self.assertIn("concurrency:", push_guard_text)
-        self.assertIn("main-push-guardrail-${{ github.ref }}", push_guard_text)
-        self.assertNotIn("main-push-guardrail-${{ github.ref }}-${{ github.sha }}", push_guard_text)
+        self.assertIn("main-push-guardrail-${{ github.ref }}-${{ github.sha }}", push_guard_text)
         self.assertIn("cancel-in-progress: false", push_guard_text)
         self.assertIn("fetch-depth: 50", push_guard_text)
         self.assertNotIn("fetch-depth: 0", push_guard_text)
@@ -1227,13 +1226,13 @@ exit 2
         )
         self.assertEqual(
             parsed_workflows["guard_group"],
-            "main-push-guardrail-${{ github.ref }}",
-            "main-push-guardrail.yml must scope concurrency group to github.ref",
+            "main-push-guardrail-${{ github.ref }}-${{ github.sha }}",
+            "main-push-guardrail.yml must scope concurrency group to github.ref and github.sha",
         )
         self.assertIs(
             parsed_workflows["guard_cancel"],
             False,
-            "main-push-guardrail.yml must set concurrency.cancel-in-progress: false so rapid pushes queue instead of cancelling",
+            "main-push-guardrail.yml must set concurrency.cancel-in-progress: false so same-SHA runs queue instead of cancelling",
         )
         verify_run = parsed_workflows["guard_verify_run"] or ""
         self.assertIn("\nelse\n", verify_run)

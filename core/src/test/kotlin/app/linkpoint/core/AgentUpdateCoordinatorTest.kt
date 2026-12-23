@@ -12,6 +12,7 @@ import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
+import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.Vec3
@@ -988,6 +989,122 @@ class AgentUpdateCoordinatorTest {
                     scope.cancel()
                 }
             }
+        }
+    }
+
+    @Test
+    fun coordinatorPropagatesCameraRigRollAndNeutralizesUnderLookAtPrivacy() {
+        val now = AtomicLong(1_000L)
+        val coord = AgentUpdateCoordinator(clock = { now.get() }, minUpdateIntervalMs = 100L)
+        val rig = CameraRig()
+        val avatarPos = Vec3(128f, 128f, 25f)
+
+        rig.rollDegrees = 0f
+        val levelPose = rig.resolveMono(avatarPos, avatarEyeHeight = 1.7f)
+        assertTrue(coord.updateCameraPose(levelPose.eye, levelPose.center, levelPose.up))
+        val levelSnap = coord.currentSnapshot!!
+        assertOrthonormal(levelSnap)
+        assertEquals("unrolled pose must have level horizon", 0f, levelSnap.leftAxis.z, 1e-4f)
+
+        // Roll-only change: eye and center stay identical while pose.up rotates around forward.
+        rig.rollDegrees = 30f
+        val rolledPose = rig.resolveMono(avatarPos, avatarEyeHeight = 1.7f)
+        assertVec3Equals(levelPose.eye, rolledPose.eye, 1e-5f)
+        assertVec3Equals(levelPose.center, rolledPose.center, 1e-5f)
+        assertTrue("rolled pose.up must differ from level up", rolledPose.up.dot(levelSnap.upAxis) < 0.95f)
+
+        now.addAndGet(150L)
+        assertTrue(
+            "roll-only change must trigger AgentUpdate via upAxis dot product",
+            coord.updateCameraPose(rolledPose.eye, rolledPose.center, rolledPose.up),
+        )
+        val rolledSnap = coord.currentSnapshot!!
+        assertOrthonormal(rolledSnap)
+        assertVec3Equals(rolledPose.up.normalized(), rolledSnap.upAxis, 1e-3f)
+        assertVec3Equals(rolledSnap.upAxis, rolledSnap.headRotation.rotate(Vec3(0f, 0f, 1f)), 1e-3f)
+
+        // Under LookAt privacy, roll-only changes must stay neutralized to level avatar heading.
+        val privateCoord = AgentUpdateCoordinator(clock = { now.get() }, minUpdateIntervalMs = 100L)
+        val privatePolicy = LookAtPrivacyPolicy(dontSendLookAtToOthers = true, dontSendAnyLookAt = false)
+        val bodyYaw = 0.75f
+        assertTrue(
+            privateCoord.updateCameraPose(
+                eye = levelPose.eye,
+                center = levelPose.center,
+                up = levelPose.up,
+                bodyYaw = bodyYaw,
+                lookAtPrivacy = privatePolicy,
+            ),
+        )
+        now.addAndGet(150L)
+        assertFalse(
+            "roll-only change under LookAt privacy must not emit when effective pose is unchanged",
+            privateCoord.updateCameraPose(
+                eye = rolledPose.eye,
+                center = rolledPose.center,
+                up = rolledPose.up,
+                bodyYaw = bodyYaw,
+                lookAtPrivacy = privatePolicy,
+            ),
+        )
+        val transmitted =
+            privateCoord.resolveSnapshot(
+                fallbackPosition = avatarPos,
+                bodyYaw = bodyYaw,
+                lookAtPrivacy = privatePolicy,
+            )
+        assertOrthonormal(transmitted)
+        assertVec3Equals(rolledPose.eye, transmitted.center, 1e-4f)
+        assertVec3Equals(Vec3(0f, 0f, 1f), transmitted.upAxis, 1e-4f)
+    }
+
+    @Test
+    fun viewerSessionTransmitsRolledCameraUpInAgentUpdateAndRespectsLookAtPrivacy() = runBlocking {
+        FakeSim("RollSim", 1000, 1001).use { sim ->
+            val caps = ScriptedCaps()
+            val scope = CoroutineScope(coroutineContext + SupervisorJob())
+            val s = ViewerSession(caps.http(), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            s.connect(loginResult(sim, caps.seed("roll")))
+            val _ = s.region.awaitStateValue(what = "RollSim region") { it?.takeIf { r -> r.name == "RollSim" } }
+
+            val rig = CameraRig()
+            val avatarPos = Vec3(128f, 128f, 25f)
+            rig.rollDegrees = 35f
+            val rolledPose = rig.resolveMono(avatarPos, avatarEyeHeight = 1.7f)
+            val expectedSnap =
+                AgentUpdateCoordinator.buildSnapshot(
+                    eye = rolledPose.eye,
+                    target = rolledPose.center,
+                    up = rolledPose.up,
+                )
+
+            sim.agentUpdates.clear()
+            s.updateCameraPose(rolledPose.eye, rolledPose.center, rolledPose.up)
+            val rolledUpdate =
+                sim.awaitState(what = "rolled camera AgentUpdate") {
+                    sim.agentUpdates.map(::decodeAgentUpdate).lastOrNull {
+                        it.upAxis.dot(expectedSnap.upAxis) > 0.999f
+                    }
+                }
+            assertVec3Equals(expectedSnap.upAxis, rolledUpdate.upAxis, 1e-3f)
+            assertVec3Equals(expectedSnap.upAxis, rolledUpdate.headRot.rotate(Vec3(0f, 0f, 1f)), 1e-3f)
+            assertTrue("transmitted upAxis must reflect non-zero camera roll", rolledUpdate.upAxis.z < 0.9f)
+
+            // Enabling LookAt privacy neutralizes outgoing camera roll back to level Z-up.
+            sim.agentUpdates.clear()
+            s.setLookAtPrivacyPolicy(LookAtPrivacyPolicy(dontSendLookAtToOthers = true, dontSendAnyLookAt = false))
+            val movedEye = rolledPose.eye + Vec3(2f, 0f, 0f)
+            s.updateCameraPose(movedEye, rolledPose.center, rolledPose.up)
+            val privateUpdate =
+                sim.awaitState(what = "LookAt-private AgentUpdate") {
+                    sim.agentUpdates.map(::decodeAgentUpdate).lastOrNull {
+                        abs(it.cameraCenter.x - movedEye.x) < 0.1f && it.upAxis.z > 0.999f
+                    }
+                }
+            assertVec3Equals(Vec3(0f, 0f, 1f), privateUpdate.upAxis, 1e-3f)
+
+            s.logout()
+            scope.cancel()
         }
     }
 }
