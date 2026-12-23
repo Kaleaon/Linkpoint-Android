@@ -32,6 +32,8 @@ import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.VisualParams
+import app.linkpoint.viewer.world.gles.GlesAvatarSyncCoordinator
+import app.linkpoint.viewer.world.gles.GlesDrawnObject
 import app.linkpoint.viewer.world.shared.LocalLightBudgeter
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
@@ -1063,8 +1065,122 @@ class FilamentSharedCoreTest {
             glesRenderer.contains("avatarTracker.refreshHiddenClassicSlots(") &&
                 glesRenderer.contains("baseColorResolver = ::resolveBaseColorNoFetch") &&
                 glesRenderer.contains(").isNotEmpty()") &&
-                glesRenderer.contains("retainedDrawCache.invalidate()"),
+                glesRenderer.contains("retainedDrawCache.invalidate()") &&
+                glesRenderer.contains("lastBomMaterialVersion"),
         )
+    }
+
+    @Test
+    fun glesAvatarSyncCoordinatorRefreshesBomHiddenSlotsOnMaterialVersionChange() {
+        val scene = SceneStore()
+        val avatar = SimObject(
+            localId = 100L,
+            fullId = UUID.randomUUID(),
+            pcode = PCode.AVATAR,
+            position = Vec3(128f, 128f, 25f),
+        )
+        val pbrHead = SimObject(
+            localId = 201L,
+            fullId = UUID.randomUUID(),
+            parentId = 100L,
+            attachmentPoint = 2, // skull (non-HUD)
+            pcode = PCode.PRIM,
+            textures = TextureEntry(
+                FaceAppearance(FaceAppearance.BLANK_ID, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                emptyMap(),
+            ),
+            materialIds = listOf(UUID.randomUUID()),
+        )
+        scene.putForTest(avatar)
+        scene.putForTest(pbrHead)
+
+        val drawn = mapOf(
+            100L to GlesDrawnObject(
+                localId = 100L,
+                signature = 1,
+                faces = emptyList(),
+                apps = emptyList(),
+                ownerAvatarLocalId = 100L,
+            ),
+            201L to GlesDrawnObject(
+                localId = 201L,
+                signature = 2,
+                faces = emptyList(),
+                apps = emptyList(),
+                ownerAvatarLocalId = 100L,
+                isBodyAttachment = true,
+            ),
+        )
+
+        val coordinator = SharedAvatarPoseCoordinator()
+        // Initial pose update while PBR material is still loading: classic head stays visible.
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_000_000_000L,
+            readyAttachmentIds = drawn.keys,
+            readyAttachmentsVersion = 1L,
+            materialVersion = 1L,
+            baseColorResolver = { _, _ -> null },
+        )
+        assertFalse(coordinator.isClassicSlotHidden(100L, AvatarTextureSlots.HEAD_BAKED))
+
+        // PBR material finishes loading with BoM head base color.
+        var resolverCalls = 0
+        val resolvedBaseColor: (SimObject, Int) -> UUID? = { obj, faceIdx ->
+            resolverCalls++
+            if (obj.localId == 201L && faceIdx == 0) AvatarTextureSlots.BOM_HEAD else null
+        }
+
+        // Steady-state frame (neither drawSetMutated nor materialVersionChanged): skips work.
+        val skipped = GlesAvatarSyncCoordinator.syncJointOverridesAndBom(
+            drawn = drawn,
+            avatarTracker = coordinator,
+            scene = scene,
+            drawSetMutated = false,
+            readyAttachmentsVersion = 1L,
+            materialVersion = 2L,
+            baseColorResolver = resolvedBaseColor,
+            faceCountLookup = { 1 },
+            materialVersionChanged = false,
+        )
+        assertFalse(skipped)
+        assertEquals(0, resolverCalls)
+        assertFalse(coordinator.isClassicSlotHidden(100L, AvatarTextureSlots.HEAD_BAKED))
+
+        // Material completion advances while draw set is unchanged: hides classic head slot.
+        val refreshed = GlesAvatarSyncCoordinator.syncJointOverridesAndBom(
+            drawn = drawn,
+            avatarTracker = coordinator,
+            scene = scene,
+            drawSetMutated = false,
+            readyAttachmentsVersion = 1L,
+            materialVersion = 2L,
+            baseColorResolver = resolvedBaseColor,
+            faceCountLookup = { 1 },
+            materialVersionChanged = true,
+        )
+        assertTrue(refreshed)
+        assertTrue(resolverCalls > 0)
+        assertTrue(coordinator.isClassicSlotHidden(100L, AvatarTextureSlots.HEAD_BAKED))
+        assertFalse(coordinator.isClassicSlotHidden(100L, AvatarTextureSlots.UPPER_BAKED))
+
+        // Subsequent steady-state frame with unchanged material version skips work again.
+        val callsAfterRefresh = resolverCalls
+        val steadyAgain = GlesAvatarSyncCoordinator.syncJointOverridesAndBom(
+            drawn = drawn,
+            avatarTracker = coordinator,
+            scene = scene,
+            drawSetMutated = false,
+            readyAttachmentsVersion = 1L,
+            materialVersion = 2L,
+            baseColorResolver = resolvedBaseColor,
+            faceCountLookup = { 1 },
+            materialVersionChanged = false,
+        )
+        assertFalse(steadyAgain)
+        assertEquals(callsAfterRefresh, resolverCalls)
+        assertTrue(coordinator.isClassicSlotHidden(100L, AvatarTextureSlots.HEAD_BAKED))
     }
 
     @Test

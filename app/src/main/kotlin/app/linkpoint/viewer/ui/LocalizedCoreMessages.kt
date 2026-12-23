@@ -28,6 +28,7 @@ import app.linkpoint.core.model.CofSyncFailureKind
 import app.linkpoint.core.model.CurrentOutfitItemAction
 import app.linkpoint.core.model.DisconnectReason
 import app.linkpoint.core.model.EditableInventoryItemIssue
+import app.linkpoint.core.model.GroupModerationFailureReason
 import app.linkpoint.core.model.InvalidObjectSaleReason
 import app.linkpoint.core.model.InventoryCreationKind
 import app.linkpoint.core.model.InventoryMutationOp
@@ -595,6 +596,21 @@ private fun SessionNoticeReason.toSpec(locale: Locale = Locale.getDefault()): Lo
         LocalizedStringSpec(
             R.string.core_notice_ancestor_contains_protected_folder,
             listOf(folderName, protectedChildName),
+        )
+
+    is SessionNoticeReason.WornItemCannotTrash -> {
+        val name = itemName?.takeIf { it.isNotBlank() }
+        if (name != null) {
+            LocalizedStringSpec(R.string.core_notice_worn_item_cannot_trash, listOf(name))
+        } else {
+            LocalizedStringSpec(R.string.core_notice_worn_item_cannot_trash_generic)
+        }
+    }
+
+    is SessionNoticeReason.AncestorContainsWornItem ->
+        LocalizedStringSpec(
+            R.string.core_notice_ancestor_contains_worn_item,
+            listOf(folderName, wornItemName),
         )
 
     is SessionNoticeReason.UserFolderCannotEmpty ->
@@ -1814,3 +1830,17 @@ internal fun StudioPlanRezOutcome.Failed.formatLocalized(): String {
         failureReason.formatLocalized()
     }
 }
+
+@StringRes
+internal fun GroupModerationFailureReason.toStringResId(): Int = when (this) {
+    GroupModerationFailureReason.NOT_CONNECTED -> R.string.social_chat_group_moderation_not_connected
+    GroupModerationFailureReason.INVALID_TARGET -> R.string.social_chat_group_moderation_invalid_target
+    GroupModerationFailureReason.SELF_MUTE_NOT_ALLOWED -> R.string.social_chat_group_moderation_self_mute_not_allowed
+    GroupModerationFailureReason.CAPABILITY_UNAVAILABLE -> R.string.social_chat_group_moderation_capability_unavailable
+    GroupModerationFailureReason.SIMULATOR_REJECTED -> R.string.social_chat_group_moderation_simulator_rejected
+}
+
+internal fun GroupModerationFailureReason.formatLocalized(context: Context): String = context.getString(toStringResId())
+
+@Composable
+internal fun GroupModerationFailureReason.formatLocalized(): String = stringResource(toStringResId())

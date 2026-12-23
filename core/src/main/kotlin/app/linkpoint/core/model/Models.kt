@@ -567,6 +567,11 @@ sealed interface SessionNoticeReason {
         val folderName: String,
         val protectedChildName: String,
     ) : SessionNoticeReason
+    data class WornItemCannotTrash(val itemName: String? = null) : SessionNoticeReason
+    data class AncestorContainsWornItem(
+        val folderName: String,
+        val wornItemName: String,
+    ) : SessionNoticeReason
     data class UserFolderCannotEmpty(val folderName: String) : SessionNoticeReason
     data object CurrentOutfitFoldersProtected : SessionNoticeReason
     data class CannotCreateInLibrary(val kind: InventoryCreationKind) : SessionNoticeReason
@@ -1829,6 +1834,24 @@ data class InventoryState(
     }
 
     /**
+     * Resolve the active base outfit folder UUID from Current Outfit Folder `AT_LINK_FOLDER`
+     * (`assetType == 25`) entries using [resolveLinkedFolderId], skipping any folder located
+     * under Trash via [isFolderInTrash].
+     */
+    fun activeBaseOutfitFolderId(cofId: UUID? = currentOutfitFolderId()): UUID? {
+        if (cofId == null) return null
+        val cofItems = items[cofId].orEmpty()
+        for (item in cofItems) {
+            if (item.assetType != 25) continue
+            val resolvedFolderId = resolveLinkedFolderId(item)
+            if (resolvedFolderId != null && !isFolderInTrash(resolvedFolderId)) {
+                return resolvedFolderId
+            }
+        }
+        return null
+    }
+
+    /**
      * Determine the effective asset type of [item], resolving `AT_LINK` targets when loaded
      * and falling back to [InventoryItem.invType] when the target folder has not been fetched.
      */
@@ -2416,6 +2439,92 @@ data class InventoryState(
 
     /** True when [item] resides directly in Current Outfit or inside a subfolder under Current Outfit. */
     fun isItemInCurrentOutfit(item: InventoryItem): Boolean = isCurrentOutfitFolder(item.parentId)
+
+    /**
+     * Returns the set of actively worn inventory item IDs by unioning:
+     * 1. [wornWearables] entry item IDs and their resolved `AT_LINK` targets when loaded,
+     * 2. [wornAttachmentIds] and their resolved `AT_LINK` targets when loaded, and
+     * 3. items and resolved `AT_LINK` targets inside the Current Outfit folder (`FT_CURRENT_OUTFIT = 46`),
+     *    skipping folder links (`AT_LINK_FOLDER = 25`).
+     */
+    fun activeWornItemIds(
+        wornWearables: Map<WearableType, List<WornWearable>> = emptyMap(),
+        wornAttachmentIds: Set<UUID> = emptySet(),
+    ): Set<UUID> {
+        val result = LinkedHashSet<UUID>()
+        val zeroUuid = UUID(0L, 0L)
+        fun addWithResolved(id: UUID) {
+            if (id == zeroUuid) return
+            val _ = result.add(id)
+            val found = findItem(id) ?: return
+            if (found.assetType == 24) {
+                val targetId = linkTargetId(found)
+                if (targetId != zeroUuid) {
+                    val _ = result.add(targetId)
+                }
+            }
+        }
+        for (entries in wornWearables.values) {
+            for (entry in entries) {
+                addWithResolved(entry.itemId)
+            }
+        }
+        for (attachmentId in wornAttachmentIds) {
+            addWithResolved(attachmentId)
+        }
+        val cofId = currentOutfitFolderId()
+        if (cofId != null) {
+            for (folderId in subtreeFolderIds(cofId)) {
+                for (raw in items[folderId].orEmpty()) {
+                    if (raw.assetType == 25 || effectiveAssetType(raw) == 25) continue
+                    if (raw.id != zeroUuid) {
+                        val _ = result.add(raw.id)
+                    }
+                    if (raw.assetType == 24) {
+                        val targetId = linkTargetId(raw)
+                        if (targetId != zeroUuid) {
+                            val _ = result.add(targetId)
+                        }
+                    }
+                }
+            }
+        }
+        return result
+    }
+
+    /**
+     * Returns the first loaded item inside [folderId]'s subtree whose ID is in [activeWornItemIds],
+     * or `null` when no loaded descendant item is actively worn.
+     *
+     * Unloaded subfolders cannot be inspected for worn descendants until synced; this check
+     * evaluates loaded subtree state only.
+     */
+    fun firstWornDescendantItem(
+        folderId: UUID,
+        activeWornItemIds: Set<UUID>,
+    ): InventoryItem? {
+        if (activeWornItemIds.isEmpty()) return null
+        for (subId in subtreeFolderIds(folderId)) {
+            val folderItems = items[subId] ?: continue
+            for (item in folderItems) {
+                if (item.id in activeWornItemIds) {
+                    return item
+                }
+            }
+        }
+        return null
+    }
+
+    /**
+     * True when any loaded item inside [folderId]'s subtree is in [activeWornItemIds].
+     *
+     * Unloaded subfolders cannot be inspected for worn descendants until synced; this check
+     * evaluates loaded subtree state only.
+     */
+    fun hasWornDescendant(
+        folderId: UUID,
+        activeWornItemIds: Set<UUID>,
+    ): Boolean = firstWornDescendantItem(folderId, activeWornItemIds) != null
 
     /**
      * Typed counterpart of [destinationValidationError] for localized UI notices.
@@ -3738,10 +3847,20 @@ data class GroupSessionParticipant(
     val isVoiceMuted: Boolean = false,
 )
 
+/** Typed failure reasons for group chat moderation (`ChatSessionRequest` `"mute update"`). */
+enum class GroupModerationFailureReason {
+    NOT_CONNECTED,
+    INVALID_TARGET,
+    SELF_MUTE_NOT_ALLOWED,
+    CAPABILITY_UNAVAILABLE,
+    SIMULATOR_REJECTED,
+}
+
 /** Result of a group chat moderation `ChatSessionRequest` (`"mute update"`). */
 data class GroupModerationResult(
     val ok: Boolean,
-    val errorMessage: String? = null,
+    val failureReason: GroupModerationFailureReason? = null,
+    val diagnosticDetail: String? = null,
 )
 
 /**
@@ -5989,7 +6108,7 @@ data class GroupProfile(
     val money: Int = 0,
 )
 
-/** Group-owned parcel entry returned by `PlacesReply` (Low 30). */
+/** Parcel entry returned by `PlacesReply` (Low 30) for both agent-owned and group-owned land queries. */
 data class GroupParcelInfo(
     val ownerId: UUID,
     val name: String,
@@ -6005,6 +6124,7 @@ data class GroupParcelInfo(
     val dwell: Float = 0f,
     val price: Int = 0,
     val parcelId: UUID = UUID(0L, 0L),
+    val productSku: String = "",
 ) {
     /** 64-bit simulator region handle derived from [globalX] and [globalY], or `0L` when unknown. */
     val regionHandle: Long
@@ -6018,7 +6138,63 @@ data class GroupParcelInfo(
     val localX: Float get() = if (globalX > 0f) globalX % 256f else 128f
     val localY: Float get() = if (globalY > 0f) globalY % 256f else 128f
     val localZ: Float get() = globalZ
+
+    /** Human-readable land type decoded from [productSku], or `"—"` when unavailable. */
+    val landTypeLabel: String get() = resolveLandTypeFromProductSku(productSku)
 }
+
+/**
+ * Resolve a Second Life `PlacesReply` `ProductSKU` value into a human-readable land type label.
+ * Returns `"—"` when [productSku] is blank (never invents unknown land types).
+ */
+fun resolveLandTypeFromProductSku(productSku: String): String {
+    val trimmed = productSku.trim()
+    if (trimmed.isEmpty()) return "—"
+    return when (trimmed.lowercase()) {
+        "056", "066", "mainland" -> "Mainland"
+        "023", "estate", "full region", "full" -> "Estate"
+        "127", "homestead" -> "Homestead"
+        "129", "openspace", "open space" -> "OpenSpace"
+        else -> trimmed
+    }
+}
+
+/**
+ * Resident land tier allowance totals parsed from `MoneyBalanceReply` (Low 314):
+ * - [allowedSqm]: `SquareMetersCredit` (allowed land holdings at current payment plan)
+ * - [committedSqm]: `SquareMetersCommitted` (current holdings + group contributions)
+ */
+data class LandTierSummary(
+    val allowedSqm: Int = 0,
+    val committedSqm: Int = 0,
+    val hasReceivedTier: Boolean = false,
+) {
+    /** Remaining square meters available for land purchases. */
+    val availableSqm: Int get() = (allowedSqm - committedSqm).coerceAtLeast(0)
+
+    /** Fraction of allowed tier currently used in `[0f, 1f]`, or `0f` when [allowedSqm] <= 0. */
+    val usageFraction: Float
+        get() = if (allowedSqm > 0) (committedSqm.toFloat() / allowedSqm.toFloat()).coerceIn(0f, 1f) else 0f
+}
+
+/**
+ * Aggregated My Land overview state combining:
+ * - personal owned parcels (`PlacesQuery` / `PlacesReply` with `DFQ_AGENT_OWNED = 0x08`)
+ * - tier allowance totals (`MoneyBalanceReply` `SquareMetersCredit` / `SquareMetersCommitted`)
+ * - active group tier contributions (`GroupInfo.contribution > 0`)
+ */
+data class LandHoldingsState(
+    val parcels: List<GroupParcelInfo> = emptyList(),
+    val totalParcelArea: Int = 0,
+    val totalBillableArea: Int = 0,
+    val tier: LandTierSummary = LandTierSummary(),
+    val groupContributions: List<GroupInfo> = emptyList(),
+    val totalGroupContribution: Int = 0,
+    val loading: Boolean = false,
+    val complete: Boolean = false,
+    val hasReceivedReply: Boolean = false,
+    val error: String? = null,
+)
 
 /** Per-group parcel listing state assembled from `PlacesQuery` / `PlacesReply` (Low 29/30). */
 data class GroupParcelsState(
