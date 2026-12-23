@@ -966,7 +966,7 @@ internal fun SettingsScreen(
             .background(cs.background)
             .testTag("settings_screen_root"),
         maxWidth = 760.dp,
-        contentPadding = PaddingValues(0.dp),
+        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: inner settings header and LazyColumn own scroll insets
         contentModifier = Modifier.testTag("settings_screen_content"),
     ) {
         Column(
@@ -2557,6 +2557,7 @@ private fun SettingsHudOverlayLayoutPanel(
             onTopPaddingChange = host::setHudTopPadding,
             onBottomPaddingChange = host::setHudBottomPadding,
             onSelectPreset = host::applyHudPaddingPreset,
+            onOneHandedModeChange = host::setHudOneHandedMode,
             onReset = {
                 resetHudOverlayLayoutSettingsWithUndo(host, ctx, scope, snackbarHost)
             },
