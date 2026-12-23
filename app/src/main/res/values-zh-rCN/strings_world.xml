@@ -631,10 +631,14 @@
     <string name="render_fallback_vulkan_unsupported">这个设备报告Vulkan %1$d. %2$d,而Linkpoint则需要Vulkan 1.1+. Filament自动切换到OpenGL ES.</string>
     <string name="sketchpad_brush_size_label">大小：%1$dpx</string>
     <string name="sketchpad_clear_cd">清空画板画布</string>
+    <string name="sketchpad_clear_undo_action">撤销</string>
+    <string name="sketchpad_cleared_undo_banner">画布已清空</string>
     <string name="sketchpad_color_swatch_cd">选择画笔颜色 %1$d</string>
     <string name="sketchpad_opacity_label">不透明度：%1$d%%</string>
     <string name="sketchpad_promote_action">提升</string>
     <string name="sketchpad_redo_cd">重做笔划</string>
+    <string name="sketchpad_reload_error">无法更新实时纹理预览。您的笔触已保留 — 请重试。</string>
+    <string name="sketchpad_reload_retry_action">重试</string>
     <string name="sketchpad_reset_view_cd">重置缩放和平移</string>
     <string name="sketchpad_resolution_status">画布：%1$d×%2$d 像素（等级上限 %3$d 像素）· L$0 实时重载</string>
     <string name="sketchpad_status_finger_fallback">触控绘制 · 双指平移/缩放 · 实时重载：%1$d</string>
@@ -2959,7 +2963,9 @@
     <string name="world_oxp_import_estimated_fee_label">预计上传费用：</string>
     <string name="world_oxp_import_estimated_fee_unquoted">未报价</string>
     <string name="world_oxp_import_estimated_fee_value">L$ %1$d</string>
-    <string name="world_oxp_import_failed_summary">导入 %1$d 个图元后失败：%2$s</string>
+    <plurals name="world_oxp_import_failed_summary">
+        <item quantity="other">导入 %1$d 个图元后失败：%2$s</item>
+    </plurals>
     <string name="world_oxp_import_interrupted_summary">已在 %1$d 个图元、%2$d 项上传和 %3$d 项内容后断开连接。</string>
     <string name="world_oxp_import_load_error">无法加载 .oxp 归档：%1$s</string>
     <string name="world_oxp_import_parcel_label">地块：%1$s</string>

@@ -29,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
@@ -59,7 +60,6 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import java.time.Instant
-import java.time.LocalDate
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import java.util.Locale
@@ -438,7 +438,13 @@ internal fun AvatarRenderSettingsScreen(
                 }
             },
         ) {
-            Text(stringResource(R.string.avatar_render_settings_clear_all_message, allRows.size))
+            Text(
+                pluralStringResource(
+                    R.plurals.avatar_render_settings_clear_all_message,
+                    allRows.size,
+                    allRows.size,
+                ),
+            )
         }
     }
 }
@@ -569,14 +575,18 @@ private fun formatAvatarOverrideUpdatedLabel(
     if (updatedAtMs <= 0L) return null
     return runCatching {
         val updatedDate = Instant.ofEpochMilli(updatedAtMs).atZone(zoneId).toLocalDate()
-        val today = LocalDate.ofInstant(Instant.ofEpochMilli(nowMs), zoneId)
+        val today = Instant.ofEpochMilli(nowMs).atZone(zoneId).toLocalDate()
         val days = ChronoUnit.DAYS.between(updatedDate, today)
         when {
             days <= 0L -> context.getString(R.string.avatar_render_settings_updated_today)
 
             days == 1L -> context.getString(R.string.avatar_render_settings_updated_yesterday)
 
-            days in 2L..6L -> context.getString(R.string.avatar_render_settings_updated_days_ago, days.toInt())
+            days in 2L..6L -> context.resources.getQuantityString(
+                R.plurals.avatar_render_settings_updated_days_ago,
+                days.toInt(),
+                days.toInt(),
+            )
 
             days in 7L..13L -> context.getString(R.string.avatar_render_settings_updated_last_week)
 

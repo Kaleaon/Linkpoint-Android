@@ -635,10 +635,14 @@
     <string name="render_fallback_vulkan_unsupported">Dieses Gerät meldet Vulkan %1$d.%2$d, während Linkpoint Vulkan 1.1+ benötigt. Filament wechselt automatisch zu OpenGL ES.</string>
     <string name="sketchpad_brush_size_label">Größe: %1$d px</string>
     <string name="sketchpad_clear_cd">Skizzenblock-Leinwand leeren</string>
+    <string name="sketchpad_clear_undo_action">Rückgängig</string>
+    <string name="sketchpad_cleared_undo_banner">Leinwand geleert</string>
     <string name="sketchpad_color_swatch_cd">Pinselfarbe %1$d auswählen</string>
     <string name="sketchpad_opacity_label">Deckkraft: %1$d%%</string>
     <string name="sketchpad_promote_action">Hochladen</string>
     <string name="sketchpad_redo_cd">Strich wiederholen</string>
+    <string name="sketchpad_reload_error">Die Live-Texturvorschau konnte nicht aktualisiert werden. Deine Striche sind sicher — versuche es erneut.</string>
+    <string name="sketchpad_reload_retry_action">Erneut versuchen</string>
     <string name="sketchpad_reset_view_cd">Zoom und Ansicht zurücksetzen</string>
     <string name="sketchpad_resolution_status">Leinwand: %1$d×%2$d px (Stufenlimit %3$d px) · L$0 Live-Reload</string>
     <string name="sketchpad_status_finger_fallback">Tippen zeichnet · 2 Finger schwenken/zoomen · Live-Reloads: %1$d</string>
@@ -3069,7 +3073,10 @@
     <string name="world_oxp_import_estimated_fee_label">Geschätzte Upload-Gebühr:</string>
     <string name="world_oxp_import_estimated_fee_unquoted">Nicht berechnet</string>
     <string name="world_oxp_import_estimated_fee_value">L$ %1$d</string>
-    <string name="world_oxp_import_failed_summary">Import nach %1$d Prims fehlgeschlagen: %2$s</string>
+    <plurals name="world_oxp_import_failed_summary">
+        <item quantity="one">Import nach %1$d Prim fehlgeschlagen: %2$s</item>
+        <item quantity="other">Import nach %1$d Prims fehlgeschlagen: %2$s</item>
+    </plurals>
     <string name="world_oxp_import_interrupted_summary">Verbindung getrennt nach %1$d Prims, %2$d Uploads und %3$d Inhalten.</string>
     <string name="world_oxp_import_load_error">.oxp-Archiv konnte nicht geladen werden: %1$s</string>
     <string name="world_oxp_import_parcel_label">Parzelle: %1$s</string>

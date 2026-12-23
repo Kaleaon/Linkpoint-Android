@@ -203,6 +203,9 @@ string:world_xray_pill_arc
 string:world_xray_pill_arc_jellydoll
 string:snapshot_preview_postcard_to_placeholder
 string:shell_desktop_dock_ao
+string:avatar_render_settings_filter_jellydoll
+string:offline_build_studio_viewport_mode_2d
+string:offline_build_studio_viewport_mode_3d
 [values-es]
 string:settings_theme_combo_cyberpunk_vaporwave_label
 string:settings_theme_combo_mac_aqua_gel_label
@@ -475,6 +478,7 @@ string:world_lag_meter_severity_normal
 string:shell_desktop_dock_inv
 string:shell_desktop_dock_mini
 string:shell_desktop_dock_radar
+string:inventory_bulk_permissions_asset_scripts
 [values-fr]
 string:settings_theme_combo_cyberpunk_vaporwave_label
 string:settings_theme_combo_mac_aqua_gel_label
@@ -722,6 +726,10 @@ string:world_lag_meter_severity_normal
 string:shell_desktop_dock_inv
 string:shell_desktop_dock_mini
 string:shell_desktop_dock_radar
+string:inventory_bulk_permissions
+string:inventory_bulk_permissions_asset_animations
+string:inventory_bulk_permissions_asset_scripts
+string:inventory_bulk_permissions_asset_textures
 [values-de]
 string:settings_theme_combo_cyberpunk_vaporwave_label
 string:settings_theme_combo_mac_aqua_gel_label

@@ -374,9 +374,7 @@ private fun LiveWinampEqVisualizer(
                 .map { stats -> stats.fps.takeIf { it > 0 } }
                 .distinctUntilChanged()
         }
-        val collectedFps by fpsFlow.collectAsStateWithLifecycle(
-            initialValue = state.host.latestWorldStats.value.fps.takeIf { it > 0 },
-        )
+        val collectedFps by fpsFlow.collectAsStateWithLifecycle(initialValue = null)
         collectedFps
     }
     val eqTelemetry = remember(parcelAudio, audioSettings, connectionState, liveFps, bars) {

@@ -471,6 +471,9 @@
     <string name="radar_action_freeze">Blocca</string>
     <string name="radar_action_moderation">Moderazione</string>
     <string name="radar_action_mute_owner">Silenzia proprietario</string>
+    <string name="radar_always_render_toggle_enable">Renderizza sempre</string>
+    <string name="radar_always_render_toggle_enable_cd">Renderizza sempre %1$s con tutti i dettagli</string>
+    <string name="radar_always_render_toggle_restore_cd">Ripristina il rendering automatico per %1$s</string>
     <string name="radar_arc_badge_jellydoll_label">ARC %1$s · JD</string>
     <string name="radar_arc_badge_label">ARC %1$s</string>
     <plurals name="radar_avatar_census">
@@ -696,6 +699,7 @@
     <string name="social_chat_lure_from">Da %1$s</string>
     <plurals name="social_chat_many_typing">
         <item quantity="one">%1$s e %2$d altra persona stanno scrivendo…</item>
+        <item quantity="many">%1$s e altre %2$d persone stanno scrivendo…</item>
         <item quantity="other">%1$s e altre %2$d persone stanno scrivendo…</item>
     </plurals>
     <string name="social_chat_mention_chip_cd">Menziona %1$s</string>

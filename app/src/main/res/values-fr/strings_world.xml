@@ -639,10 +639,14 @@
     <string name="render_fallback_vulkan_unsupported">Ce périphérique rapporte Vulkan %1$d.%2$d, alors que Linkpoint nécessite Vulkan 1.1+. Filament est automatiquement passé à OpenGL ES.</string>
     <string name="sketchpad_brush_size_label">Taille : %1$d px</string>
     <string name="sketchpad_clear_cd">Effacer la toile d\'esquisse</string>
+    <string name="sketchpad_clear_undo_action">Annuler</string>
+    <string name="sketchpad_cleared_undo_banner">Toile effacée</string>
     <string name="sketchpad_color_swatch_cd">Sélectionner la couleur de pinceau %1$d</string>
     <string name="sketchpad_opacity_label">Opacité : %1$d%%</string>
     <string name="sketchpad_promote_action">Promouvoir</string>
     <string name="sketchpad_redo_cd">Rétablir le trait</string>
+    <string name="sketchpad_reload_error">Impossible d\'actualiser l\'aperçu de texture en direct. Vos traits sont en sécurité — réessayez.</string>
+    <string name="sketchpad_reload_retry_action">Réessayer</string>
     <string name="sketchpad_reset_view_cd">Réinitialiser le zoom et le déplacement</string>
     <string name="sketchpad_resolution_status">Toile : %1$d×%2$d px (plafond %3$d px) · Rechargement en direct L$0</string>
     <string name="sketchpad_status_finger_fallback">Toucher dessine · 2 doigts déplacent/zooment · Rechargements : %1$d</string>
@@ -3179,7 +3183,11 @@
     <string name="world_oxp_import_estimated_fee_label">Frais d\'envoi estimés :</string>
     <string name="world_oxp_import_estimated_fee_unquoted">Non estimé</string>
     <string name="world_oxp_import_estimated_fee_value">L$ %1$d</string>
-    <string name="world_oxp_import_failed_summary">Échec de l\'importation après %1$d prims : %2$s</string>
+    <plurals name="world_oxp_import_failed_summary">
+        <item quantity="one">Échec de l\'importation après %1$d prim : %2$s</item>
+        <item quantity="many">Échec de l\'importation après %1$d prims : %2$s</item>
+        <item quantity="other">Échec de l\'importation après %1$d prims : %2$s</item>
+    </plurals>
     <string name="world_oxp_import_interrupted_summary">Déconnecté après %1$d prims, %2$d envois et %3$d éléments.</string>
     <string name="world_oxp_import_load_error">Impossible de charger l\'archive .oxp : %1$s</string>
     <string name="world_oxp_import_parcel_label">Parcelle : %1$s</string>

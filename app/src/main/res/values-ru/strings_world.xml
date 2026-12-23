@@ -643,10 +643,14 @@
     <string name="render_fallback_vulkan_unsupported">Устройство сообщает Vulkan %1$d.%2$d, а для Linkpoint требуется Vulkan 1.1+. Filament автоматически переключился на OpenGL ES.</string>
     <string name="sketchpad_brush_size_label">Размер: %1$d px</string>
     <string name="sketchpad_clear_cd">Очистить холст блокнота</string>
+    <string name="sketchpad_clear_undo_action">Отменить</string>
+    <string name="sketchpad_cleared_undo_banner">Холст очищен</string>
     <string name="sketchpad_color_swatch_cd">Выбрать цвет кисти %1$d</string>
     <string name="sketchpad_opacity_label">Непрозрачность: %1$d%%</string>
     <string name="sketchpad_promote_action">Опубликовать</string>
     <string name="sketchpad_redo_cd">Повторить штрих</string>
+    <string name="sketchpad_reload_error">Не удалось обновить предпросмотр текстуры в реальном времени. Ваши штрихи сохранены — попробуйте снова.</string>
+    <string name="sketchpad_reload_retry_action">Повторить</string>
     <string name="sketchpad_reset_view_cd">Сбросить масштаб и сдвиг</string>
     <string name="sketchpad_resolution_status">Холст: %1$d×%2$d px (лимит %3$d px) · Обновление L$0</string>
     <string name="sketchpad_status_finger_fallback">Касание рисует · 2 пальца сдвиг/масштаб · Обновлений: %1$d</string>
@@ -3289,7 +3293,12 @@
     <string name="world_oxp_import_estimated_fee_label">Оценка стоимости загрузки:</string>
     <string name="world_oxp_import_estimated_fee_unquoted">Не оценено</string>
     <string name="world_oxp_import_estimated_fee_value">L$ %1$d</string>
-    <string name="world_oxp_import_failed_summary">Ошибка импорта после %1$d примов: %2$s</string>
+    <plurals name="world_oxp_import_failed_summary">
+        <item quantity="one">Ошибка импорта после %1$d прима: %2$s</item>
+        <item quantity="few">Ошибка импорта после %1$d примов: %2$s</item>
+        <item quantity="many">Ошибка импорта после %1$d примов: %2$s</item>
+        <item quantity="other">Ошибка импорта после %1$d примов: %2$s</item>
+    </plurals>
     <string name="world_oxp_import_interrupted_summary">Разрыв связи после %1$d примов, %2$d загрузок и %3$d элементов.</string>
     <string name="world_oxp_import_load_error">Не удалось загрузить архив .oxp: %1$s</string>
     <string name="world_oxp_import_parcel_label">Участок: %1$s</string>

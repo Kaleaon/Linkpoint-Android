@@ -915,6 +915,7 @@
     <string name="inventory_bulk_past_deleted">Удалено навсегда</string>
     <string name="inventory_bulk_past_detached">Снято</string>
     <string name="inventory_bulk_past_moved">Перемещено</string>
+    <string name="inventory_bulk_past_permissions">Обновлено</string>
     <string name="inventory_bulk_past_restored">Восстановлено</string>
     <string name="inventory_bulk_past_shared">Отправлено</string>
     <string name="inventory_bulk_past_trashed">Перемещено в Корзину</string>
@@ -927,6 +928,68 @@
     </plurals>
     <string name="inventory_bulk_permanent_delete_confirm">Удалить навсегда</string>
     <string name="inventory_bulk_permanent_delete_title">Удалить навсегда?</string>
+    <string name="inventory_bulk_permissions">Права</string>
+    <plurals name="inventory_bulk_permissions_apply">
+        <item quantity="one">Применить к %1$d элементу</item>
+        <item quantity="few">Применить к %1$d элементам</item>
+        <item quantity="many">Применить к %1$d элементам</item>
+        <item quantity="other">Применить к %1$d элементам</item>
+    </plurals>
+    <string name="inventory_bulk_permissions_apply_none">Нет подходящих элементов</string>
+    <string name="inventory_bulk_permissions_asset_all">Все</string>
+    <string name="inventory_bulk_permissions_asset_animations">Анимации</string>
+    <string name="inventory_bulk_permissions_asset_body_parts">Части тела</string>
+    <string name="inventory_bulk_permissions_asset_clothing">Одежда</string>
+    <string name="inventory_bulk_permissions_asset_gestures">Жесты</string>
+    <string name="inventory_bulk_permissions_asset_materials">Материалы</string>
+    <string name="inventory_bulk_permissions_asset_notecards">Заметки</string>
+    <string name="inventory_bulk_permissions_asset_objects">Объекты</string>
+    <string name="inventory_bulk_permissions_asset_scripts">Скрипты</string>
+    <string name="inventory_bulk_permissions_asset_settings">Настройки</string>
+    <string name="inventory_bulk_permissions_asset_sounds">Звуки</string>
+    <string name="inventory_bulk_permissions_asset_textures">Текстуры</string>
+    <string name="inventory_bulk_permissions_asset_types">Типы ассетов</string>
+    <plurals name="inventory_bulk_permissions_cancelled">
+        <item quantity="one">Отменено после обновления %1$d из %2$d элементов</item>
+        <item quantity="few">Отменено после обновления %1$d из %2$d элементов</item>
+        <item quantity="many">Отменено после обновления %1$d из %2$d элементов</item>
+        <item quantity="other">Отменено после обновления %1$d из %2$d элементов</item>
+    </plurals>
+    <string name="inventory_bulk_permissions_cancelled_zero">Отменено до обновления каких-либо элементов</string>
+    <string name="inventory_bulk_permissions_copy_or_transfer_hint">Копирование или передача должны оставаться включёнными</string>
+    <string name="inventory_bulk_permissions_everyone_copy">Копирование для всех</string>
+    <string name="inventory_bulk_permissions_failed">Не удалось обновить права. Попробуйте ещё раз.</string>
+    <plurals name="inventory_bulk_permissions_folders_count">
+        <item quantity="one">%1$d папка</item>
+        <item quantity="few">%1$d папки</item>
+        <item quantity="many">%1$d папок</item>
+        <item quantity="other">%1$d папок</item>
+    </plurals>
+    <string name="inventory_bulk_permissions_group_everyone">Группа и все</string>
+    <plurals name="inventory_bulk_permissions_items_found">
+        <item quantity="one">Найден %1$d элемент</item>
+        <item quantity="few">Найдено %1$d элемента</item>
+        <item quantity="many">Найдено %1$d элементов</item>
+        <item quantity="other">Найдено %1$d элементов</item>
+    </plurals>
+    <plurals name="inventory_bulk_permissions_items_matched">
+        <item quantity="one">%1$d подходящий элемент</item>
+        <item quantity="few">%1$d подходящих элемента</item>
+        <item quantity="many">%1$d подходящих элементов</item>
+        <item quantity="other">%1$d подходящих элементов</item>
+    </plurals>
+    <string name="inventory_bulk_permissions_loading_subfolders">Загрузка подпапок…</string>
+    <string name="inventory_bulk_permissions_next_owner">Следующий владелец</string>
+    <string name="inventory_bulk_permissions_progress">Обновление прав (%1$d/%2$d)…</string>
+    <plurals name="inventory_bulk_permissions_readonly_skipped">
+        <item quantity="one">Пропущен %1$d элемент только для чтения</item>
+        <item quantity="few">Пропущено %1$d элемента только для чтения</item>
+        <item quantity="many">Пропущено %1$d элементов только для чтения</item>
+        <item quantity="other">Пропущено %1$d элементов только для чтения</item>
+    </plurals>
+    <string name="inventory_bulk_permissions_share_with_group">Поделиться с группой</string>
+    <string name="inventory_bulk_permissions_subtree_load_failed">Не удалось загрузить подпапки для проверки прав.</string>
+    <string name="inventory_bulk_permissions_title">Массовые права</string>
     <string name="inventory_bulk_progress">%1$s (%2$d/%3$d)…</string>
     <string name="inventory_bulk_protected_hint">Системные папки нельзя перемещать или удалять.</string>
     <string name="inventory_bulk_restore">Восстановить</string>
@@ -946,6 +1009,7 @@
     <string name="inventory_bulk_verb_deleting">Перемещение в Корзину</string>
     <string name="inventory_bulk_verb_detaching">Снятие</string>
     <string name="inventory_bulk_verb_moving">Перемещение</string>
+    <string name="inventory_bulk_verb_permissions">Обновление прав</string>
     <string name="inventory_bulk_verb_purging">Безвозвратное удаление</string>
     <string name="inventory_bulk_verb_restoring">Восстановление</string>
     <string name="inventory_bulk_verb_sharing">Отправка</string>
