@@ -58,6 +58,7 @@ import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
@@ -166,13 +167,13 @@ internal fun BoxScope.WorldMovementPadOverlay(
                     enabled = inputEnabled,
                     shape = look.buttonShape,
                     colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = cs.hudOverlaySurface(),
+                        containerColor = cs.hudOverlaySurface(look),
                         contentColor = cs.onSurface,
                     ),
                     modifier = Modifier
                         .size(movementButtonSize)
                         .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
-                        .themedBorder(color = cs.outlineVariant.copy(alpha = 0.7f), width = layout.borderWidth.coerceAtLeast(1.dp), shape = look.buttonShape)
+                        .themedBorder(color = cs.hudOverlayBorderColor(look), width = layout.borderWidth.coerceAtLeast(1.dp), shape = look.buttonShape)
                         .testTag("world_movement_reveal_button"),
                 ) {
                     Icon(
@@ -197,13 +198,13 @@ internal fun BoxScope.WorldMovementPadOverlay(
                         enabled = inputEnabled,
                         shape = look.buttonShape,
                         colors = IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = cs.hudOverlaySurface(),
+                            containerColor = cs.hudOverlaySurface(look),
                             contentColor = cs.onSurface,
                         ),
                         modifier = Modifier
                             .size(movementButtonSize)
                             .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
-                            .themedBorder(color = cs.outlineVariant.copy(alpha = 0.7f), width = layout.borderWidth.coerceAtLeast(1.dp), shape = look.buttonShape)
+                            .themedBorder(color = cs.hudOverlayBorderColor(look), width = layout.borderWidth.coerceAtLeast(1.dp), shape = look.buttonShape)
                             .testTag("world_movement_style_toggle"),
                     ) {
                         Icon(
@@ -268,7 +269,7 @@ internal fun BoxScope.WorldMovementPadOverlay(
                             containerColor = if (isStrafe) {
                                 cs.primaryContainer
                             } else {
-                                cs.hudOverlaySurface()
+                                cs.hudOverlaySurface(look)
                             },
                             contentColor = if (isStrafe) cs.onPrimaryContainer else cs.onSurface,
                             disabledContainerColor = cs.primaryContainer.copy(alpha = 0.78f), // guardrail-allow-container-alpha: disabled button container alpha over 3D viewport HUD
@@ -279,9 +280,9 @@ internal fun BoxScope.WorldMovementPadOverlay(
                             .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
                             .themedBorder(
                                 color = if (isStrafe) {
-                                    cs.primary.copy(alpha = 0.7f)
+                                    cs.hudOverlayBorderColor(look, cs.primary)
                                 } else {
-                                    cs.outlineVariant.copy(alpha = 0.7f)
+                                    cs.hudOverlayBorderColor(look)
                                 },
                                 width = layout.borderWidth.coerceAtLeast(1.dp),
                                 shape = look.buttonShape,
@@ -313,7 +314,7 @@ internal fun BoxScope.WorldMovementPadOverlay(
                         enabled = inputEnabled,
                         shape = look.buttonShape,
                         colors = IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = cs.hudOverlaySurface(),
+                            containerColor = cs.hudOverlaySurface(look),
                             contentColor = cs.onSurface,
                         ),
                         modifier = Modifier
@@ -526,7 +527,7 @@ internal fun AlwaysRunToggleButton(
             enabled = enabled,
             shape = look.buttonShape,
             colors = IconButtonDefaults.filledTonalIconButtonColors(
-                containerColor = if (alwaysRun) cs.primaryContainer else cs.hudOverlaySurface(),
+                containerColor = if (alwaysRun) cs.primaryContainer else cs.hudOverlaySurface(look),
                 contentColor = if (alwaysRun) cs.onPrimaryContainer else cs.onSurface,
                 disabledContainerColor = cs.surfaceContainerLow.copy(alpha = 0.42f),
                 disabledContentColor = cs.onSurface.copy(alpha = 0.38f),
@@ -536,9 +537,9 @@ internal fun AlwaysRunToggleButton(
                 .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
                 .themedBorder(
                     color = when {
-                        !enabled -> cs.outlineVariant.copy(alpha = 0.35f)
-                        alwaysRun -> cs.primary.copy(alpha = 0.7f)
-                        else -> cs.outlineVariant.copy(alpha = 0.7f)
+                        !enabled -> cs.outlineVariant.copy(alpha = if (look.hudOverlayBorderAlpha >= 1f) 1f else 0.35f)
+                        alwaysRun -> cs.hudOverlayBorderColor(look, cs.primary)
+                        else -> cs.hudOverlayBorderColor(look)
                     },
                     width = layout.borderWidth.coerceAtLeast(1.dp),
                     shape = look.buttonShape,
@@ -564,7 +565,7 @@ internal fun AlwaysRunToggleButton(
             ThemedSurface(
                 role = ThemedSurfaceRole.BADGE,
                 containerColor = cs.surfaceContainerHigh,
-                borderColor = cs.outlineVariant.copy(alpha = 0.6f),
+                borderColor = cs.hudOverlayBorderColor(look),
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .size(16.dp)
@@ -592,7 +593,7 @@ internal fun DirectionalPadButton(
     testTag: String,
     buttonSize: Dp = HUD_MIN_TOUCH_TARGET,
     enabled: Boolean = true,
-    containerColor: Color = MaterialTheme.colorScheme.hudOverlaySurface(),
+    containerColor: Color = MaterialTheme.colorScheme.hudOverlaySurface(LocalLinkpointLook.current),
 ) {
     val cs = MaterialTheme.colorScheme
     val performHaptic = rememberHapticPerformer()

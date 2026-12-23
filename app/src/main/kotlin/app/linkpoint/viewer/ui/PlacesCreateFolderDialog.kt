@@ -1,0 +1,121 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import app.linkpoint.core.model.LandmarkFolderTree
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.worldTextInputFocus
+import java.util.UUID
+
+@Composable
+internal fun PlacesCreateFolderDialog(
+    host: ViewerHost,
+    landmarkTree: LandmarkFolderTree,
+    isConnected: Boolean,
+    newFolderNameInput: String,
+    onNewFolderNameChange: (String) -> Unit,
+    newFolderParentId: UUID?,
+    onNewFolderParentChange: (UUID) -> Unit,
+    disconnectedMsg: String,
+    onDismiss: () -> Unit,
+    onFolderExpanded: (UUID) -> Unit,
+    onStatus: (isError: Boolean, message: String) -> Unit,
+) {
+    val destinationFolders = landmarkTree.destinationFolders
+    val effectiveParentId = newFolderParentId
+        ?.takeIf { id -> destinationFolders.any { it.folderId == id } }
+        ?: landmarkTree.rootFolderId
+    var parentMenuExpanded by remember { mutableStateOf(false) }
+    val selectedParentLabel = destinationFolders.firstOrNull { it.folderId == effectiveParentId }?.path
+        ?: stringResource(R.string.world_places_tab_landmarks)
+    val cleanFolderName = PlacesUiLogic.sanitizeLandmarkName(newFolderNameInput)
+    val folderCreatedTemplate = stringResource(R.string.world_places_folder_created, cleanFolderName)
+
+    ThemedDialog(
+        title = stringResource(R.string.world_places_create_folder_title),
+        onDismissRequest = onDismiss,
+        modifier = Modifier.testTag("places_create_folder_dialog"),
+        confirmButton = {
+            ThemedButton(
+                enabled = isConnected && effectiveParentId != null && cleanFolderName.isNotEmpty(),
+                onClick = {
+                    val parentId = effectiveParentId ?: return@ThemedButton
+                    if (runConnectedSessionAction(
+                            session = host.session,
+                            disconnectedMessage = disconnectedMsg,
+                            onDisconnected = { msg -> onStatus(true, msg) },
+                        ) {
+                            val _ = host.session.createInventoryFolder(parentId, cleanFolderName)
+                        }
+                    ) {
+                        onDismiss()
+                        if (parentId != landmarkTree.rootFolderId) {
+                            onFolderExpanded(parentId)
+                        }
+                        onStatus(false, folderCreatedTemplate)
+                    }
+                },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("places_create_folder_confirm_button"),
+            ) {
+                Text(stringResource(R.string.world_places_create_folder_button))
+            }
+        },
+        dismissButton = {
+            ThemedButton(
+                onClick = onDismiss,
+                variant = ThemedButtonVariant.TEXT,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("places_create_folder_cancel_button"),
+            ) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        },
+    ) {
+        ThemedTextField(
+            value = newFolderNameInput,
+            onValueChange = { onNewFolderNameChange(it.take(PlacesUiLogic.MAX_LANDMARK_NAME_LENGTH)) },
+            label = { Text(stringResource(R.string.world_places_create_folder_name_label)) },
+            singleLine = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .worldTextInputFocus(host.worldInput)
+                .testTag("places_create_folder_name_input"),
+        )
+        if (destinationFolders.size > 1) {
+            Spacer(Modifier.height(8.dp))
+            LandmarkDestinationFolderPicker(
+                label = stringResource(R.string.world_places_create_folder_parent_label),
+                selectedPath = selectedParentLabel,
+                folders = destinationFolders,
+                expanded = parentMenuExpanded,
+                onExpandedChange = { parentMenuExpanded = it },
+                onSelect = { folder ->
+                    onNewFolderParentChange(folder.folderId)
+                    parentMenuExpanded = false
+                },
+                selectorTag = "places_create_folder_parent_selector",
+                optionTagPrefix = "places_create_folder_parent_option_",
+            )
+        }
+    }
+}
