@@ -866,15 +866,49 @@ class InventoryRepository(
     private fun deleteAllOverUdp(
         itemIds: List<String>,
         parentFolderId: String?,
-    ): AisMutationResult<List<Boolean>> = AisMutationResult(
-        value = itemIds.map { itemId ->
-            udpDataSource.deleteItem(itemId).also { deleted ->
-                if (deleted && parentFolderId != null) onUdpFolderMutated?.invoke(parentFolderId)
+    ): AisMutationResult<List<Boolean>> {
+        val finalValues = BooleanArray(itemIds.size)
+        var firstError: Throwable? = null
+        val failedIndices = LinkedHashSet<Int>()
+
+        for (idx in itemIds.indices) {
+            try {
+                val deleted = udpDataSource.deleteItem(itemIds[idx])
+                if (deleted && parentFolderId != null) {
+                    onUdpFolderMutated?.invoke(parentFolderId)
+                }
+                finalValues[idx] = deleted
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                if (firstError == null) {
+                    firstError = e
+                }
+                failedIndices += idx
             }
-        },
-        categoryVersions = emptyMap(),
-        usedAis = false,
-    )
+        }
+
+        firstError?.let { error ->
+            if (finalValues.any { it }) {
+                throw PartialBatchDeleteException(
+                    partialResult = AisMutationResult(
+                        value = finalValues.toList(),
+                        categoryVersions = emptyMap(),
+                        usedAis = false,
+                    ),
+                    firstError = error,
+                    failedIndices = failedIndices,
+                )
+            }
+            throw error
+        }
+
+        return AisMutationResult(
+            value = finalValues.toList(),
+            categoryVersions = emptyMap(),
+            usedAis = false,
+        )
+    }
 
     private suspend fun createLinkChunkOverUdp(
         folderId: String,
