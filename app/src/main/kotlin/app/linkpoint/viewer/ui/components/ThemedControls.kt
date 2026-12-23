@@ -2501,23 +2501,23 @@ fun ThemedSurface(
         allowSurfaceTreatment = effectiveSurfaceTreatment,
         allowRuleBorderRouting = allowRuleBorderRouting,
     )
-    val cornerRadius = when {
+    val defaultCornerRadius = when {
         style.shape == RectangleShape -> 0.dp
         role == ThemedSurfaceRole.BADGE -> layout.cornerSmall
         role == ThemedSurfaceRole.PANEL -> layout.cornerLarge
         else -> layout.cornerMedium
     }
     val asymmetricCornerRadii = resolveThemedSurfaceCornerRadii(style.shape)
-    val resolvedUniformCornerRadius = resolveThemedSurfaceUniformCornerRadius(style.shape)
+    val uniformCornerRadius = resolveThemedSurfaceUniformCornerRadius(style.shape) ?: defaultCornerRadius
     val effectiveCornerRadius = if (asymmetricCornerRadii != null) {
         maxOf(asymmetricCornerRadii.topStart, asymmetricCornerRadii.topEnd)
     } else {
-        resolvedUniformCornerRadius ?: cornerRadius
+        uniformCornerRadius
     }
     val effectiveBottomCornerRadius = if (asymmetricCornerRadii != null) {
         maxOf(asymmetricCornerRadii.bottomStart, asymmetricCornerRadii.bottomEnd)
     } else {
-        resolvedUniformCornerRadius ?: cornerRadius
+        uniformCornerRadius
     }
     val ruleStyle = resolveThemedSurfaceRuleStyle(
         look = look,
@@ -2751,6 +2751,19 @@ fun ThemedCard(
         }
     }
 
+    val asymmetricCornerRadii = resolveThemedSurfaceCornerRadii(resolvedShape)
+    val uniformCornerRadius = resolveThemedSurfaceUniformCornerRadius(resolvedShape) ?: layout.cornerMedium
+    val effectiveCornerRadius = if (asymmetricCornerRadii != null) {
+        maxOf(asymmetricCornerRadii.topStart, asymmetricCornerRadii.topEnd)
+    } else {
+        uniformCornerRadius
+    }
+    val effectiveBottomCornerRadius = if (asymmetricCornerRadii != null) {
+        maxOf(asymmetricCornerRadii.bottomStart, asymmetricCornerRadii.bottomEnd)
+    } else {
+        uniformCornerRadius
+    }
+
     val body: @Composable () -> Unit = {
         Column(
             modifier = Modifier
@@ -2760,7 +2773,7 @@ fun ThemedCard(
                     resolvedContainer = resolvedContainer,
                     isLight = lp.isLight,
                     colorScheme = cs,
-                    cornerRadius = layout.cornerMedium,
+                    cornerRadius = effectiveCornerRadius,
                     bevelThickness = bevelThicknessFor(look, layout),
                     glassEnabled = glassEnabled,
                     useShaderBackdrop = surfacePolicy.useShaderBackdrop,
@@ -2770,7 +2783,9 @@ fun ThemedCard(
                     overlayOpacity = look.paletteOverlayOpacity,
                     overlayBlendMode = look.paletteOverlayBlendMode,
                     isSharpBevel = LookResolver.isSharpBevel(layout),
+                    bottomCornerRadius = effectiveBottomCornerRadius,
                     drawRim = surfacePolicy.surfaceBorder == null,
+                    cornerRadii = asymmetricCornerRadii,
                 )
                 .then(decorationModifier)
                 .padding(start = accentWidth)
@@ -3190,6 +3205,14 @@ internal fun resolveThemedDropdownSurfacePolicy(
     return style to policy
 }
 
+internal fun resolveThemedDropdownCornerRadius(
+    shape: Shape,
+    layout: LayoutPack,
+): Dp {
+    val defaultCornerRadius = if (layout.cornerLarge > 0.dp) layout.cornerLarge else 12.dp
+    return resolveThemedSurfaceUniformCornerRadius(shape) ?: defaultCornerRadius
+}
+
 @Composable
 internal fun Modifier.themedDropdownSurfaceTreatment(
     style: ThemedDropdownContainerStyle,
@@ -3203,11 +3226,17 @@ internal fun Modifier.themedDropdownSurfaceTreatment(
     val cs = MaterialTheme.colorScheme
     val glassEnabled = LocalGlassEffectsEnabled.current
     val asymmetricCornerRadii = resolveThemedSurfaceCornerRadii(shape)
-    val effectiveCornerRadius = asymmetricCornerRadii?.let { maxOf(it.topStart, it.topEnd) }
-        ?: resolveThemedSurfaceUniformCornerRadius(shape)
-        ?: layout.cornerLarge
-    val effectiveBottomCornerRadius = asymmetricCornerRadii?.let { maxOf(it.bottomStart, it.bottomEnd) }
-        ?: effectiveCornerRadius
+    val uniformCornerRadius = resolveThemedDropdownCornerRadius(shape, layout)
+    val effectiveCornerRadius = if (asymmetricCornerRadii != null) {
+        maxOf(asymmetricCornerRadii.topStart, asymmetricCornerRadii.topEnd)
+    } else {
+        uniformCornerRadius
+    }
+    val effectiveBottomCornerRadius = if (asymmetricCornerRadii != null) {
+        maxOf(asymmetricCornerRadii.bottomStart, asymmetricCornerRadii.bottomEnd)
+    } else {
+        uniformCornerRadius
+    }
     val treatmentModifier = Modifier.themedSurfaceTreatment(
         surfaceTreatment = style.surfaceTreatment,
         resolvedContainer = containerColor,
