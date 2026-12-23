@@ -1515,7 +1515,7 @@
         <item quantity="other">バグ報告を送信 (%1$d件保存済み)</item>
     </plurals>
     <string name="shell_login_settings">設定</string>
-    <string name="shell_login_sgc_dialing_console_grid_link">SGCダイリングコンソル // グリッドリンク</string>
+    <string name="shell_login_sgc_dialing_console_grid_link">SGCダイヤリングコンソール // グリッドリンク</string>
     <string name="shell_login_show_password_cd">パスワードを表示</string>
     <string name="shell_login_skeuomorph_grid_access">Linkpoint・グリッドサインイン</string>
     <string name="shell_login_sound">サウンド</string>

@@ -1623,7 +1623,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
         <item quantity="other">Envoyer un rapport de bogue (%1$d enregistrés)</item>
     </plurals>
     <string name="shell_login_settings">Paramètres</string>
-    <string name="shell_login_sgc_dialing_console_grid_link">CONSOLE DE DIALOGAGE DE L\'AGC // LIENS GRID</string>
+    <string name="shell_login_sgc_dialing_console_grid_link">CONSOLE DE NUMÉROTATION SGC // LIEN GRID</string>
     <string name="shell_login_show_password_cd">Afficher le mot de passe</string>
     <string name="shell_login_skeuomorph_grid_access">Linkpoint · Connexion de la grille</string>
     <string name="shell_login_sound">Son</string>
