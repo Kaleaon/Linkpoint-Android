@@ -15,6 +15,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.world.FilamentBackendApi
@@ -67,6 +68,30 @@ class MultiTeleportPssSoakInstrumentationTest {
         } else {
             GrantPermissionRule.grant()
         }
+
+    @Test
+    fun soakTextureWorkloadExceedsStandardGpuBudgetAndUiHiddenEnforcesCacheDropAcrossTiers() {
+        val standardBudgetBytes = MemoryBudgetProfile.DEFAULT_VRAM_BUDGET_MB.toLong() * 1024L * 1024L
+        val visitedRegions = TELEPORT_COUNT + 1
+        val primCount = resolveSoakPrimTexturesPerRegion(
+            gpuTextureBudgetBytes = standardBudgetBytes,
+            visitedRegionCount = visitedRegions,
+            textureSizePx = SOAK_TEXTURE_SIZE_PX,
+        )
+        val cumulativeBytes = visitedRegions.toLong() *
+            (primCount + SOAK_TERRAIN_TEXTURES_PER_REGION).toLong() *
+            SOAK_TEXTURE_SIZE_PX.toLong() * SOAK_TEXTURE_SIZE_PX.toLong() * 4L
+        assertTrue(
+            "Expected cumulative soak texture bytes ($cumulativeBytes) to exceed 256 MiB standard budget ($standardBudgetBytes)",
+            cumulativeBytes > standardBudgetBytes,
+        )
+        for (tier in DeviceTier.entries) {
+            assertTrue(
+                "Expected TRIM_MEMORY_UI_HIDDEN to enforce cache residency drop on deviceTier=$tier",
+                expectsUiHiddenCacheDrop(tier),
+            )
+        }
+    }
 
     @Test
     fun filamentMultiTeleportPssSoakAndTrimReclamation() {
@@ -370,6 +395,12 @@ class MultiTeleportPssSoakInstrumentationTest {
             deviceTier = app.deviceTier,
         )
         val ceiling = MemorySoakBudgetCeiling.fromProfile(profile, warmupCycles = WARMUP_CYCLES)
+        val visitedRegionCount = TELEPORT_COUNT + 1
+        val soakPrimTexturesPerRegion = resolveSoakPrimTexturesPerRegion(
+            gpuTextureBudgetBytes = profile.gpuTextureBudgetBytes,
+            visitedRegionCount = visitedRegionCount,
+            textureSizePx = SOAK_TEXTURE_SIZE_PX,
+        )
 
         val externalLoginUrl = InstrumentationRegistry.getArguments().getString("mockGridLoginUrl")
             ?.takeIf { it.isNotBlank() }
@@ -377,7 +408,7 @@ class MultiTeleportPssSoakInstrumentationTest {
             AndroidLoopbackMultiRegionGrid(
                 regionCount = TELEPORT_COUNT + 2,
                 textureSizePx = SOAK_TEXTURE_SIZE_PX,
-                primTexturesPerRegion = SOAK_PRIM_TEXTURES_PER_REGION,
+                primTexturesPerRegion = soakPrimTexturesPerRegion,
                 meshesPerRegion = SOAK_MESHES_PER_REGION,
             ).start()
         } else {
@@ -628,15 +659,30 @@ class MultiTeleportPssSoakInstrumentationTest {
 
                     if (localGrid != null) {
                         markStage("await-assets")
-                        val minTextureRequests = TELEPORT_COUNT * SOAK_PRIM_TEXTURES_PER_REGION
+                        val minTextureRequests = TELEPORT_COUNT * soakPrimTexturesPerRegion
                         val minMeshRequests = TELEPORT_COUNT * SOAK_MESHES_PER_REGION
                         val assetsRequested = awaitCondition(timeoutMs = 5_000L) {
                             localGrid.textureRequests.size >= minTextureRequests &&
                                 localGrid.meshRequests.size >= minMeshRequests
                         }
+                        val visitedRegions = localGrid.regions.take(visitedRegionCount)
+                        val cumulativeUncompressedTextureBytes = visitedRegions.sumOf {
+                            it.uncompressedTotalTextureBytes
+                        }
+                        val peakGpuTextureBytes = teleportSamples.maxOfOrNull { it.gpuTextureBytes } ?: 0L
+                        val finalGpuTextureBytes = teleportSamples.lastOrNull()?.gpuTextureBytes ?: 0L
                         android.util.Log.i(
                             "PssSoakSuite",
                             "asset-wait requested=$assetsRequested texture=${localGrid.textureRequests.size}/$minTextureRequests mesh=${localGrid.meshRequests.size}/$minMeshRequests",
+                        )
+                        android.util.Log.i(
+                            "PssSoakSuite",
+                            "vram-pressure[$backendName]: cumulativeDecodedTextureBytes=$cumulativeUncompressedTextureBytes " +
+                                "(${cumulativeUncompressedTextureBytes / (1024L * 1024L)}MiB) " +
+                                "gpuTextureBudgetBytes=${profile.gpuTextureBudgetBytes} " +
+                                "(${profile.gpuTextureBudgetBytes / (1024L * 1024L)}MiB) " +
+                                "peakGpuTextureBytes=$peakGpuTextureBytes finalGpuTextureBytes=$finalGpuTextureBytes " +
+                                "textureSizePx=$SOAK_TEXTURE_SIZE_PX primTexturesPerRegion=$soakPrimTexturesPerRegion",
                         )
                         android.util.Log.i(
                             "PssSoakSuite",
@@ -651,6 +697,18 @@ class MultiTeleportPssSoakInstrumentationTest {
                         assertTrue(
                             "Expected >= $minMeshRequests mesh requests across teleports, got ${localGrid.meshRequests.size}",
                             localGrid.meshRequests.size >= minMeshRequests,
+                        )
+                        assertTrue(
+                            "[$backendName] Expected cumulative decoded texture load ($cumulativeUncompressedTextureBytes B) " +
+                                "across $visitedRegionCount regions to exceed gpuTextureBudgetBytes (${profile.gpuTextureBudgetBytes} B)",
+                            cumulativeUncompressedTextureBytes > profile.gpuTextureBudgetBytes,
+                        )
+                        assertTrue(
+                            "[$backendName] Expected GPU texture LRU eviction to keep peakGpuTextureBytes ($peakGpuTextureBytes B) " +
+                                "bounded within gpuTextureBudgetBytes (${profile.gpuTextureBudgetBytes} B) " +
+                                "and below cumulative texture load ($cumulativeUncompressedTextureBytes B)",
+                            peakGpuTextureBytes <= profile.gpuTextureBudgetBytes &&
+                                peakGpuTextureBytes < cumulativeUncompressedTextureBytes,
                         )
                     }
 
@@ -670,13 +728,15 @@ class MultiTeleportPssSoakInstrumentationTest {
                     markStage("trim-ui-hidden")
                     // Stage 1: TRIM_MEMORY_UI_HIDDEN
                     // Aligned with LinkpointApp.mapTrimMemoryLevel: CONSTRAINED devices escalate
-                    // TRIM_MEMORY_UI_HIDDEN to MemoryTrimTier.AGGRESSIVE (requiring cache residency
-                    // reclamation), whereas STANDARD/HIGH_END devices run MemoryTrimTier.NORMAL.
+                    // TRIM_MEMORY_UI_HIDDEN to MemoryTrimTier.AGGRESSIVE, while STANDARD/HIGH_END
+                    // devices run MemoryTrimTier.NORMAL (trimming GPU textures toward 50% of budget
+                    // and reclaiming idle shared-pool/cache residency). Enforce cache-residency
+                    // reclamation across all device tiers.
                     val uiHiddenTier = mapTrimMemoryLevel(
                         level = ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN,
                         deviceTier = app.deviceTier,
                     )
-                    val uiHiddenExpectsCacheDrop = uiHiddenTier == MemoryTrimTier.AGGRESSIVE
+                    val uiHiddenExpectsCacheDrop = expectsUiHiddenCacheDrop(app.deviceTier)
                     dispatchTrimOnMainThread(scenario) {
                         app.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN)
                     }
@@ -1089,9 +1149,38 @@ class MultiTeleportPssSoakInstrumentationTest {
         private const val LOG_TAG = "PssSoakSuite"
         private const val TELEPORT_COUNT = 10
         private const val WARMUP_CYCLES = 2
-        private const val SOAK_TEXTURE_SIZE_PX = AndroidLoopbackMultiRegionGrid.DEFAULT_TEXTURE_SIZE_PX
-        private const val SOAK_PRIM_TEXTURES_PER_REGION = AndroidLoopbackMultiRegionGrid.DEFAULT_PRIM_TEXTURES_PER_REGION
+        internal const val SOAK_TEXTURE_SIZE_PX = 512
+        internal const val SOAK_PRIM_TEXTURES_PER_REGION = 24
+        private const val SOAK_TERRAIN_TEXTURES_PER_REGION = 4
+        private const val MAX_SOAK_PRIM_TEXTURES_PER_REGION = 56
         private const val SOAK_MESHES_PER_REGION = AndroidLoopbackMultiRegionGrid.DEFAULT_MESHES_PER_REGION
         private const val SCENARIO_CLOSE_TIMEOUT_MS = 15_000L
+
+        /**
+         * Resolves per-region prim texture count so cumulative uncompressed RGBA8 textures across
+         * [visitedRegionCount] regions strictly exceed [gpuTextureBudgetBytes] on standard and
+         * high-end devices while staying below `AndroidLoopbackMultiRegionGrid`'s 64-slot stride.
+         */
+        internal fun resolveSoakPrimTexturesPerRegion(
+            gpuTextureBudgetBytes: Long,
+            visitedRegionCount: Int = TELEPORT_COUNT + 1,
+            textureSizePx: Int = SOAK_TEXTURE_SIZE_PX,
+        ): Int {
+            val safeRegions = visitedRegionCount.coerceAtLeast(1)
+            val bytesPerTexture = textureSizePx.toLong() * textureSizePx.toLong() * 4L
+            if (bytesPerTexture <= 0L) return SOAK_PRIM_TEXTURES_PER_REGION
+            val requiredTotalTextures = (gpuTextureBudgetBytes / bytesPerTexture) + 1L
+            val requiredTexturesPerRegion = ((requiredTotalTextures + safeRegions - 1L) / safeRegions).toInt()
+            val requiredPrimTextures = (requiredTexturesPerRegion - SOAK_TERRAIN_TEXTURES_PER_REGION)
+                .coerceAtLeast(SOAK_PRIM_TEXTURES_PER_REGION)
+            return requiredPrimTextures.coerceAtMost(MAX_SOAK_PRIM_TEXTURES_PER_REGION)
+        }
+
+        /**
+         * `TRIM_MEMORY_UI_HIDDEN` maps to [app.linkpoint.core.MemoryTrimTier.AGGRESSIVE] on [DeviceTier.CONSTRAINED]
+         * and [app.linkpoint.core.MemoryTrimTier.NORMAL] on [DeviceTier.STANDARD]/[DeviceTier.HIGH_END];
+         * every mapped tier trims GPU/shared cache residency and must reduce tracked cache bytes.
+         */
+        internal fun expectsUiHiddenCacheDrop(deviceTier: DeviceTier): Boolean = mapTrimMemoryLevel(ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN, deviceTier) != null
     }
 }

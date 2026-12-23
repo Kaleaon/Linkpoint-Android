@@ -26,11 +26,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.Build
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -784,7 +780,7 @@ internal fun OfflineBuildStudioScreen(
                             modifier = Modifier.weight(1f),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Build,
+                                imageVector = LinkpointIcons.World.BuildTools,
                                 contentDescription = null,
                                 tint = cs.primary,
                                 modifier = Modifier.size(20.dp),
@@ -1126,7 +1122,7 @@ internal fun OfflineBuildStudioScreen(
                                 .testTag("offline_build_create_prim_button"),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Add,
+                                imageVector = LinkpointIcons.Action.Add,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )
@@ -1337,7 +1333,7 @@ internal fun OfflineBuildStudioScreen(
                                 .testTag("offline_build_delete_prim_button"),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Delete,
+                                imageVector = LinkpointIcons.Action.Trash,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )
@@ -2186,7 +2182,7 @@ private fun OfflineVec3TransformSection(
                                     .testTag("${tagPrefix}_nudge_${axis.name.lowercase()}_minus"),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.Remove,
+                                    imageVector = LinkpointIcons.Action.Decrease,
                                     contentDescription = "-${axis.name}",
                                 )
                             }
@@ -2197,7 +2193,7 @@ private fun OfflineVec3TransformSection(
                                     .testTag("${tagPrefix}_nudge_${axis.name.lowercase()}_plus"),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.Add,
+                                    imageVector = LinkpointIcons.Action.Add,
                                     contentDescription = "+${axis.name}",
                                 )
                             }
