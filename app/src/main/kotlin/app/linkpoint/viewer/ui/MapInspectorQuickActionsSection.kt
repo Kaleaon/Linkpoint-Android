@@ -2,10 +2,8 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.BookmarkAdd
-import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -18,6 +16,7 @@ import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.model.TeleportHistoryState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -64,7 +63,7 @@ internal fun MapInspectorQuickActionsSection(
                     .testTag("map_teleport_back_button"),
                 variant = ThemedButtonVariant.OUTLINED,
             ) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(LinkpointIcons.Nav.Back, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(4.dp))
                 Text(stringResource(R.string.world_map_back))
             }
@@ -104,7 +103,7 @@ internal fun MapInspectorQuickActionsSection(
                     .testTag("map_teleport_home_button"),
                 variant = ThemedButtonVariant.OUTLINED,
             ) {
-                Icon(Icons.Filled.Home, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(LinkpointIcons.Nav.Home, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(stringResource(R.string.world_map_teleport_home))
             }
