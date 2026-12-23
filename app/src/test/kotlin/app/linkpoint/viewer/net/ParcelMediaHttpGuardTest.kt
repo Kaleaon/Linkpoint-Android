@@ -20,18 +20,18 @@ class ParcelMediaHttpGuardTest {
 
     @Test
     fun parcelMediaCleartextScopeAllowsPublicStreamsAndDeniesGridAndPrivate() {
-        // Legitimate parcel streams: plain HTTP on arbitrary public hosts plays.
+        // Legitimate parcel streams: plain HTTP on arbitrary public hosts (including OpenSim grids) plays.
         assertTrue(ParcelMediaHttpGuard.isAllowedParcelMediaUrl("http://peace.str3am.com:8000/stream"))
         assertTrue(ParcelMediaHttpGuard.isAllowedParcelMediaUrl("http://93.184.216.34:8000/stream"))
+        assertTrue(ParcelMediaHttpGuard.isAllowedParcelMediaUrl("http://login.osgrid.org/stream"))
+        assertTrue(ParcelMediaHttpGuard.isAllowedParcelMediaUrl("http://login.kitely.com/stream"))
         assertTrue(ParcelMediaHttpGuard.isAllowedParcelMediaUrl("https://streams.example.org/live"))
-        // Cleartext to known HTTPS-only grid and GitHub domains stays denied; HTTPS is fine.
+        // Cleartext to known HTTPS-only Second Life and GitHub domains stays denied; HTTPS is fine.
         for (httpsOnlyUrl in listOf(
             "http://login.agni.lindenlab.com/stream",
             "http://secondlife.com/stream",
             "http://assets.secondlife.io/stream",
             "http://status.secondlifegrid.net/stream",
-            "http://login.osgrid.org/stream",
-            "http://login.kitely.com/stream",
             "http://github.com/stream",
             "http://api.github.com/stream",
             "http://raw.githubusercontent.com/stream",
