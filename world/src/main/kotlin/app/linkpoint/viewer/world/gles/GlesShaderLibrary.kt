@@ -371,7 +371,7 @@ object GlesShaderCatalog {
             }
         val toneMapExpr =
             if (linearSpace) {
-                "if (uToneMapEnabled > 0.5) outCol = linearToSrgb(acesFilm(outCol));"
+                "outCol = max(outCol, vec3(0.0));\n            if (uToneMapEnabled > 0.5) outCol = linearToSrgb(acesFilm(outCol));"
             } else {
                 "if (uToneMapEnabled > 0.5) outCol = acesFilm(outCol);"
             }
@@ -3015,6 +3015,7 @@ object GlesShaderCatalog {
                     vec3 accum = uAmbientColor * mix(0.74, 1.14, hemi) + uLightColor * (ndl * shadow);
                     ${blinnPhongPointLightsSnippet(d.highp, "                    ")}
                     vec3 shaded = base.rgb * accum + evalSpotProjectorsDiffuse(vWorldPos, n, base.rgb);
+                    ${GlesSkyIblShaderSnippets.legacyPlanarMirrorCompositeSnippet("                    ")}
                     lit = mix(shaded, base.rgb, clamp(uFullbright, 0.0, 1.0)) + emissive + base.rgb * (uGlow * (0.85 + uBloomStrength * 0.55));
                 }
                 ${litFogAndToneMapTailSnippet(d.highp, d.outAssign, "                ", linearSpace = true)}

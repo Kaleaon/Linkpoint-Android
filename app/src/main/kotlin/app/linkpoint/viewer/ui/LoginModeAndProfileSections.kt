@@ -10,8 +10,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CloudOff
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.SwitchAccount
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
@@ -42,6 +40,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SavedAccountProfile
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -206,7 +205,7 @@ internal fun LoginOfflineWorldsSelector(
                     modifier = Modifier.size(48.dp).testTag("login_delete_grid_${world.key}"),
                 ) {
                     Icon(
-                        Icons.Filled.Delete,
+                        LinkpointIcons.Action.Trash,
                         contentDescription = stringResource(R.string.shell_login_delete_grid_cd, world.label),
                         tint = cs.onSurfaceVariant,
                         modifier = Modifier.size(18.dp),
@@ -234,7 +233,7 @@ internal fun LoginOfflineBrowseButton(
             .testTag("login_browse_offline_button"),
     ) {
         Icon(
-            imageVector = Icons.Filled.CloudOff,
+            imageVector = LinkpointIcons.Status.CloudOffline,
             contentDescription = null,
             modifier = Modifier.size(18.dp),
         )

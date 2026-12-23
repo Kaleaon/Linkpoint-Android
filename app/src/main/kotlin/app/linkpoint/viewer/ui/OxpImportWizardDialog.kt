@@ -1090,8 +1090,9 @@ private fun OxpImportOutcomeSection(outcome: OxpImportOutcome) {
             is OxpImportOutcome.Failed -> {
                 val detail = outcome.cause.toUserFacingError(context = context, logTag = "OxpImportWizard")
                 ThemedInlineStatusBanner(
-                    message = stringResource(
-                        R.string.world_oxp_import_failed_summary,
+                    message = pluralStringResource(
+                        R.plurals.world_oxp_import_failed_summary,
+                        outcome.rezzedPrimsCount,
                         outcome.rezzedPrimsCount,
                         detail,
                     ),

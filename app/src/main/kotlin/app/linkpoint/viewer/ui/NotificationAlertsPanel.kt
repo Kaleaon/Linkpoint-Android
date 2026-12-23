@@ -12,7 +12,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -31,10 +33,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.IntentCompat
 import androidx.core.net.toUri
@@ -48,8 +52,11 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
@@ -126,6 +133,127 @@ internal fun launchChannelSettingsAsync(
                 intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(intent)
+        }
+    }
+}
+
+/**
+ * Queries Android's live `NotificationChannel.canBypassDnd()` state for
+ * [BackgroundNotificationChannel.VIP_FRIEND_IM] on [Dispatchers.IO] and refreshes automatically
+ * whenever the host lifecycle hits [Lifecycle.Event.ON_RESUME] (for example when returning from
+ * Android's system notification channel settings).
+ */
+@Composable
+internal fun rememberVipDndBypassEnabled(
+    host: ViewerHost,
+    enabled: Boolean = true,
+): Boolean? {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val revisions by host.notificationChannelRevisions.collectAsStateWithLifecycle()
+    val vipRevision = (revisions[BackgroundNotificationChannel.VIP_FRIEND_IM] ?: 1).coerceAtLeast(1)
+    var resumeRefreshTick by remember { mutableIntStateOf(0) }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                resumeRefreshTick++
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    val canBypass by produceState<Boolean?>(
+        initialValue = null,
+        keys = arrayOf(host, enabled, vipRevision, resumeRefreshTick),
+    ) {
+        if (!enabled) {
+            value = null
+        } else {
+            value = withContext(Dispatchers.IO) {
+                host.backgroundNotifications.canChannelBypassDnd(BackgroundNotificationChannel.VIP_FRIEND_IM)
+            }
+        }
+    }
+    return canBypass
+}
+
+@Composable
+internal fun VipDndOverrideStatusBanner(
+    canBypassDnd: Boolean,
+    onOpenChannelSettings: () -> Unit,
+    testTagPrefix: String,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val listSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
+    if (canBypassDnd) {
+        Row(
+            modifier = modifier
+                .fillMaxWidth()
+                .testTag("${testTagPrefix}_active"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(listSpacing),
+        ) {
+            Icon(
+                imageVector = LinkpointIcons.Status.Confirm,
+                contentDescription = null,
+                tint = lp.ok,
+                modifier = Modifier.size(16.dp),
+            )
+            Text(
+                text = stringResource(R.string.notif_vip_dnd_override_active),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+            )
+        }
+    } else {
+        ThemedCard(
+            accentBarColor = lp.warn,
+            modifier = modifier
+                .fillMaxWidth()
+                .testTag("${testTagPrefix}_required"),
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(listSpacing),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(listSpacing),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Comms.NotificationsMuted,
+                        contentDescription = null,
+                        tint = lp.warn,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.notif_vip_dnd_override_required_title),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = cs.onSurface,
+                    )
+                }
+                Text(
+                    text = stringResource(R.string.notif_vip_dnd_override_required_body),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                )
+                ThemedButton(
+                    onClick = onOpenChannelSettings,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("${testTagPrefix}_open_settings"),
+                ) {
+                    Text(text = stringResource(R.string.notif_vip_dnd_override_open_settings))
+                }
+            }
         }
     }
 }
@@ -424,6 +552,10 @@ internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
 
     val defaultToneLabel = stringResource(R.string.sound_notif_tone_default)
     val silentToneLabel = stringResource(R.string.sound_notif_tone_silent)
+    val vipDndBypassEnabled = rememberVipDndBypassEnabled(
+        host = host,
+        enabled = notifyVipFriendIm,
+    )
     val categories = listOf(
         NotificationCategoryRowSpec(
             channel = BackgroundNotificationChannel.PRIVATE_IM,
@@ -616,6 +748,17 @@ internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
                     null
                 },
             )
+            if (
+                spec.channel == BackgroundNotificationChannel.VIP_FRIEND_IM &&
+                notifyVipFriendIm &&
+                vipDndBypassEnabled != null
+            ) {
+                VipDndOverrideStatusBanner(
+                    canBypassDnd = vipDndBypassEnabled,
+                    onOpenChannelSettings = { openChannelSettings(BackgroundNotificationChannel.VIP_FRIEND_IM) },
+                    testTagPrefix = "sound_notif_vip_friend_im_dnd",
+                )
+            }
         }
         ThemedHorizontalDivider()
         NotificationToneChannelRow(
@@ -818,9 +961,10 @@ private fun NotificationToneChannelRow(
     )
     val pickerTitle = stringResource(R.string.sound_notif_picker_title, title)
     val previewCd = stringResource(R.string.sound_notif_preview_cd, title)
+    val listSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(listSpacing),
     ) {
         ThemedSwitchRow(
             title = title,

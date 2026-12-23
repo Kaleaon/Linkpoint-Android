@@ -685,6 +685,8 @@ internal class WorldScreenState(
             arCoreSessionFailed = arCoreSessionFailed,
             arCoreTrackingStatus = arCoreTrackingStatus,
             liveLightMatchRequested = liveLightMatchRequested,
+            rendererSupportsArCore = renderer.supportsArCorePassthrough,
+            stereoPreviewEnabled = stereoEnabled,
         )
     val cameraPassthroughNotice: String?
         get() = passthroughCameraError
@@ -2193,6 +2195,7 @@ internal fun WorldScreenState.solveActive2dClusterPlacements(
     trailingDrawerClearance: Dp,
     effectiveOneHandedMode: OneHandedHudMode = OneHandedHudMode.OFF,
     imeBottomInsetDp: Dp = 0.dp,
+    keypadActive: Boolean = false,
 ): Map<Hud2dClusterId, WorldHudSlotLayout.Hud2dResolvedClusterPlacement> {
     if (zenMode || effectiveOneHandedMode.isActive || (!hud2dEditLayoutMode && hudOverlayLayout.clusterPositions.isEmpty())) {
         return emptyMap()
@@ -2213,10 +2216,19 @@ internal fun WorldScreenState.solveActive2dClusterPlacements(
     for (clusterId in Hud2dClusterId.entries) {
         val isClusterActive = when (clusterId) {
             Hud2dClusterId.TOP_ESSENTIALS -> hudVisibility.showTopEssentialsBar || hud2dEditLayoutMode
+
             Hud2dClusterId.PERF_LAG -> hudVisibility.showPerformanceOverlays || hud2dEditLayoutMode
+
             Hud2dClusterId.MINIMAP -> (miniMapState.visible && !anyBottomSheetExpanded && !dockedTrailingDrawerActive) || hud2dEditLayoutMode
-            Hud2dClusterId.MOVEMENT_PAD -> !imeVisible && (hudVisibility.showMovementPad || hud2dEditLayoutMode)
+
+            Hud2dClusterId.MOVEMENT_PAD -> !imeVisible && shouldReserveMovementPadCluster(
+                showMovementPadSetting = hudVisibility.showMovementPad,
+                keypadActive = keypadActive,
+                hud2dEditLayoutMode = hud2dEditLayoutMode,
+            )
+
             Hud2dClusterId.ACTION_CLUSTER -> !imeVisible && (hudVisibility.showActionCluster || hud2dEditLayoutMode)
+
             Hud2dClusterId.CHAT_BAR -> (chatBarVisible && activeTool.presentationMode != WorldToolPresentationMode.DOCKED_VIEWPORT && !camControlsExpanded) || liveCaptionHeightPx > 0 || hud2dEditLayoutMode
         }
         if (!isClusterActive) continue
