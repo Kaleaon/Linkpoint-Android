@@ -1107,6 +1107,7 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/MeshAssetIntegrityScannerPanel.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/ParcelAdminScreen.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/WornAttachmentActionSheet.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/AppearanceEditorTab.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/AppearanceEditorSupport.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceActions.kt",

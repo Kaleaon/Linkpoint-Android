@@ -338,7 +338,7 @@ object BugReportSanitizer {
             }
         }
         val digest = MessageDigest.getInstance("SHA-256").digest(seed.toByteArray(Charsets.UTF_8))
-        return digest.take(12).joinToString("") { "%02x".format(it) }
+        return digest.toHexString(0, 12)
     }
 
     private val nativeFrameRegex =
