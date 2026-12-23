@@ -12,6 +12,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -19,6 +20,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -40,6 +42,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import kotlin.math.abs
 
 /**
  * Behavioral Robolectric Compose UI tests for Compact Dock ([NavChrome.COMPACT_DOCK])
@@ -290,6 +293,42 @@ class CompactDockShellComposeRobolectricTest {
             assertTrue(
                 "Wide rail tab ${dest.testTagKey} height (${bounds.height}) must be >= 48.dp",
                 bounds.height >= 47.5.dp,
+            )
+
+            val iconNode = composeRule.onNodeWithTag("nav_tab_icon_${dest.testTagKey}", useUnmergedTree = true)
+            val labelNode = composeRule.onNodeWithTag("nav_tab_label_${dest.testTagKey}", useUnmergedTree = true)
+            val iconBounds = iconNode.getUnclippedBoundsInRoot()
+            val labelBounds = labelNode.getUnclippedBoundsInRoot()
+            assertTrue(
+                "Wide rail tab ${dest.testTagKey} must stack icon above label " +
+                    "(icon bottom=${iconBounds.bottom}, label top=${labelBounds.top})",
+                iconBounds.bottom <= labelBounds.top + 0.5.dp,
+            )
+            val iconCenterX = (iconBounds.left.value + iconBounds.right.value) / 2f
+            val labelCenterX = (labelBounds.left.value + labelBounds.right.value) / 2f
+            assertTrue(
+                "Wide rail tab ${dest.testTagKey} icon ($iconCenterX dp) and label ($labelCenterX dp) " +
+                    "must remain horizontally centered in a vertical Column",
+                abs(iconCenterX - labelCenterX) <= 2f,
+            )
+
+            val textLayouts = mutableListOf<TextLayoutResult>()
+            val labelSemantics = labelNode.fetchSemanticsNode()
+            val resolvedLayout = labelSemantics.config[SemanticsActions.GetTextLayoutResult].action?.invoke(textLayouts) == true
+            assertTrue(
+                "Wide rail tab ${dest.testTagKey} must expose a TextLayoutResult",
+                resolvedLayout && textLayouts.isNotEmpty(),
+            )
+            val textLayout = textLayouts.first()
+            val maxTextWidthDp = with(composeRule.density) { textLayout.layoutInput.constraints.maxWidth.toDp() }
+            assertTrue(
+                "Wide rail tab ${dest.testTagKey} label maxWidth ($maxTextWidthDp) must be >= 50.dp (not crushed to ~38.dp)",
+                maxTextWidthDp >= 50.dp,
+            )
+            assertEquals(
+                "Compressed wide rail tab ${dest.testTagKey} label must render on a single line",
+                1,
+                textLayout.lineCount,
             )
         }
 

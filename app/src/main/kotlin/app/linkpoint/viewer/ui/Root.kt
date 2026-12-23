@@ -5796,51 +5796,43 @@ private fun CompactDockShell(
                         .shellChatDropTarget(state, dest, navShape)
                         .padding(vertical = if (isCompressed) 2.dp else 6.dp, horizontal = 2.dp)
                         .testTag("nav_tab_${dest.testTagKey}")
-                    if (isCompressed) {
-                        Row(
-                            modifier = itemModifier,
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
-                        ) {
-                            ShellBadgedTabIcon(
-                                destination = dest,
-                                badgeCount = badgeCount,
-                                tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                                iconSize = 18.dp,
-                                active = active,
-                            )
+                    Column(
+                        modifier = itemModifier,
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        ShellBadgedTabIcon(
+                            destination = dest,
+                            badgeCount = badgeCount,
+                            tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                            modifier = Modifier.testTag("nav_tab_icon_${dest.testTagKey}"),
+                            iconSize = 18.dp,
+                            active = active,
+                        )
+                        val labelText = localizedTabLabel(dest, useRailLabel = true)
+                        val labelColor = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant
+                        val labelModifier = Modifier.testTag("nav_tab_label_${dest.testTagKey}")
+                        if (isCompressed) {
                             Text(
-                                text = localizedTabLabel(dest, useRailLabel = true),
+                                text = labelText,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                color = labelColor,
+                                maxLines = 1,
+                                softWrap = true,
+                                textAlign = TextAlign.Center,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = labelModifier,
+                            )
+                        } else {
+                            Text(
+                                text = labelText,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = labelColor,
                                 maxLines = 2,
                                 softWrap = true,
                                 textAlign = TextAlign.Center,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false),
-                            )
-                        }
-                    } else {
-                        Column(
-                            modifier = itemModifier,
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center,
-                        ) {
-                            ShellBadgedTabIcon(
-                                destination = dest,
-                                badgeCount = badgeCount,
-                                tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                                iconSize = 18.dp,
-                                active = active,
-                            )
-                            Text(
-                                text = localizedTabLabel(dest, useRailLabel = true),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                                maxLines = 2,
-                                softWrap = true,
-                                textAlign = TextAlign.Center,
-                                overflow = TextOverflow.Ellipsis,
+                                modifier = labelModifier,
                             )
                         }
                     }
