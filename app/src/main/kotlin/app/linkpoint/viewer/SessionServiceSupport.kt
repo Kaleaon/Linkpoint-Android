@@ -14,6 +14,7 @@ import android.os.SystemClock
 import app.linkpoint.core.BackgroundPowerProfile
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.net.AutoReconnectState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -824,9 +825,11 @@ internal class AndroidBackgroundKeepaliveAlarmBackend(
 
 /**
  * Schedules one-shot `AlarmManager.ELAPSED_REALTIME_WAKEUP` heartbeats while a session is
- * background-paused and online so UDP `AgentUpdate` / `StartPingCheck`, watchdog liveness checks,
- * `EventQueue` retry backoffs, and `AutoReconnectController` backoffs keep running across Android
- * screen-off CPU sleep without holding a continuous `PARTIAL_WAKE_LOCK`.
+ * background-paused and online, and deadline-matched wakeup alarms while a backgrounded
+ * session is waiting in [AutoReconnectState.Scheduled], so UDP `AgentUpdate` /
+ * `StartPingCheck`, watchdog liveness checks, `EventQueue` retry backoffs, and
+ * `AutoReconnectController` backoffs keep running across Android screen-off CPU sleep
+ * without holding a continuous `PARTIAL_WAKE_LOCK`.
  */
 internal class BackgroundKeepaliveScheduler(
     private val scope: CoroutineScope,
@@ -834,6 +837,8 @@ internal class BackgroundKeepaliveScheduler(
     private val connectionStateProvider: () -> ConnectionState,
     private val isAgentPausedProvider: () -> Boolean,
     private val isOnlineProvider: () -> Boolean,
+    private val autoReconnectStateProvider: () -> AutoReconnectState = { AutoReconnectState.Idle },
+    private val isInForegroundProvider: () -> Boolean = { false },
     private val withWakeLock: suspend (reason: String, timeoutMs: Long, block: suspend () -> Unit) -> Unit,
     private val onHeartbeat: suspend () -> Unit,
     private val wakeAutoReconnect: suspend () -> Unit,
@@ -842,36 +847,88 @@ internal class BackgroundKeepaliveScheduler(
     private val intervalMs: Long = BackgroundPowerProfile.BACKGROUND_IDLE_AGENT_UPDATE_INTERVAL_MS,
     private val workTimeoutMs: Long = BACKGROUND_KEEPALIVE_WORK_TIMEOUT_MS,
 ) {
+    private enum class ScheduleMode {
+        KEEPALIVE,
+        RECONNECT_BACKOFF,
+    }
+
+    private data class ScheduleTarget(
+        val mode: ScheduleMode,
+        val delayMs: Long,
+    )
+
     private val lock = Any()
     private var armed = false
-    private var stopped = false
+    private var armedTarget: ScheduleTarget? = null
+
+    @Volatile private var stopped = false
     private var activeHeartbeatJob: Job? = null
 
     val isArmed: Boolean
         get() = synchronized(lock) { armed }
 
+    private fun resolveScheduleTarget(
+        state: ConnectionState,
+        agentPaused: Boolean,
+        online: Boolean,
+        autoReconnectState: AutoReconnectState,
+        inForeground: Boolean,
+    ): ScheduleTarget? {
+        if (stopped || !online || inForeground || state == ConnectionState.LOGGING_OUT) {
+            return null
+        }
+        if (autoReconnectState is AutoReconnectState.Scheduled) {
+            return ScheduleTarget(
+                mode = ScheduleMode.RECONNECT_BACKOFF,
+                delayMs = autoReconnectState.delayMs.coerceAtLeast(0L),
+            )
+        }
+        if ((state == ConnectionState.CONNECTED || state == ConnectionState.RECONNECTING) && agentPaused) {
+            return ScheduleTarget(
+                mode = ScheduleMode.KEEPALIVE,
+                delayMs = intervalMs,
+            )
+        }
+        return null
+    }
+
     fun isEligible(
         state: ConnectionState = connectionStateProvider(),
         agentPaused: Boolean = isAgentPausedProvider(),
         online: Boolean = isOnlineProvider(),
-    ): Boolean = !stopped &&
-        (state == ConnectionState.CONNECTED || state == ConnectionState.RECONNECTING) &&
-        agentPaused &&
-        online
+        autoReconnectState: AutoReconnectState = autoReconnectStateProvider(),
+        inForeground: Boolean = isInForegroundProvider(),
+    ): Boolean = resolveScheduleTarget(
+        state = state,
+        agentPaused = agentPaused,
+        online = online,
+        autoReconnectState = autoReconnectState,
+        inForeground = inForeground,
+    ) != null
 
     /**
-     * Synchronizes the pending alarm with the current session, pause, and connectivity state.
-     * Arms a one-shot alarm when eligible and not already armed; cancels immediately otherwise.
+     * Synchronizes the pending alarm with the current session, pause, foreground, reconnect,
+     * and connectivity state. Arms or reschedules a one-shot alarm when eligible and either
+     * unarmed or the active mode / target delay changed; cancels immediately otherwise.
      */
     fun sync(
         state: ConnectionState = connectionStateProvider(),
         agentPaused: Boolean = isAgentPausedProvider(),
         online: Boolean = isOnlineProvider(),
+        autoReconnectState: AutoReconnectState = autoReconnectStateProvider(),
+        inForeground: Boolean = isInForegroundProvider(),
     ) {
         synchronized(lock) {
-            if (isEligible(state, agentPaused, online)) {
-                if (!armed && activeHeartbeatJob?.isActive != true) {
-                    val _ = scheduleOneShotLocked()
+            val target = resolveScheduleTarget(
+                state = state,
+                agentPaused = agentPaused,
+                online = online,
+                autoReconnectState = autoReconnectState,
+                inForeground = inForeground,
+            )
+            if (target != null) {
+                if (activeHeartbeatJob?.isActive != true && (!armed || armedTarget != target)) {
+                    val _ = scheduleOneShotLocked(target)
                 }
             } else {
                 cancelLocked()
@@ -881,9 +938,10 @@ internal class BackgroundKeepaliveScheduler(
 
     /**
      * Handles an incoming wakeup alarm: coalesces overlapping triggers, runs suspending
-     * [onHeartbeat] and [wakeAutoReconnect] under a bounded 5,000ms `"background_keepalive"` wake
-     * lock capped by an inner [workTimeoutMs] budget so woken network loops flush before the wake
-     * lock releases, then reconciles scheduling and invokes [onComplete] exactly once.
+     * [onHeartbeat] (when not `DISCONNECTED` or `LOGGING_OUT`) and [wakeAutoReconnect] under a
+     * bounded 5,000ms `"background_keepalive"` wake lock capped by an inner [workTimeoutMs]
+     * budget so woken network loops flush before the wake lock releases, then reconciles
+     * scheduling and invokes [onComplete] exactly once.
      */
     fun onAlarmTriggered(onComplete: () -> Unit = {}) {
         val completeOnce = AtomicBoolean(false)
@@ -894,7 +952,15 @@ internal class BackgroundKeepaliveScheduler(
         }
         val jobToStart: Job? = synchronized(lock) {
             armed = false
-            if (stopped || !isEligible()) {
+            armedTarget = null
+            val initialTarget = resolveScheduleTarget(
+                state = connectionStateProvider(),
+                agentPaused = isAgentPausedProvider(),
+                online = isOnlineProvider(),
+                autoReconnectState = autoReconnectStateProvider(),
+                inForeground = isInForegroundProvider(),
+            )
+            if (stopped || initialTarget == null) {
                 cancelLocked()
                 null
             } else if (activeHeartbeatJob?.isActive == true) {
@@ -909,9 +975,12 @@ internal class BackgroundKeepaliveScheduler(
                             BACKGROUND_KEEPALIVE_WAKE_LOCK_TIMEOUT_MS,
                         ) {
                             val budgetMs = workTimeoutMs.coerceIn(1L, BACKGROUND_KEEPALIVE_WAKE_LOCK_TIMEOUT_MS - 1L)
+                            val currentState = connectionStateProvider()
                             val _ = withTimeoutOrNull(budgetMs) {
                                 coroutineScope {
-                                    val _ = launch { onHeartbeat() }
+                                    if (currentState != ConnectionState.DISCONNECTED && currentState != ConnectionState.LOGGING_OUT) {
+                                        val _ = launch { onHeartbeat() }
+                                    }
                                     val _ = launch { wakeAutoReconnect() }
                                 }
                             }
@@ -926,8 +995,15 @@ internal class BackgroundKeepaliveScheduler(
                             if (activeHeartbeatJob === launched) {
                                 activeHeartbeatJob = null
                             }
-                            if (isEligible()) {
-                                val _ = scheduleOneShotLocked()
+                            val nextTarget = resolveScheduleTarget(
+                                state = connectionStateProvider(),
+                                agentPaused = isAgentPausedProvider(),
+                                online = isOnlineProvider(),
+                                autoReconnectState = autoReconnectStateProvider(),
+                                inForeground = isInForegroundProvider(),
+                            )
+                            if (nextTarget != null) {
+                                val _ = scheduleOneShotLocked(nextTarget)
                             } else {
                                 cancelLocked()
                             }
@@ -965,14 +1041,15 @@ internal class BackgroundKeepaliveScheduler(
         jobToCancel?.cancel()
     }
 
-    private fun scheduleOneShotLocked(): Boolean {
-        val triggerAtMs = elapsedRealtimeMs() + intervalMs
+    private fun scheduleOneShotLocked(target: ScheduleTarget): Boolean {
+        val triggerAtMs = elapsedRealtimeMs() + target.delayMs
         val sdkInt = sdkIntProvider()
         val useExact = sdkInt < Build.VERSION_CODES.S || alarmBackend.canScheduleExactAlarms(sdkInt)
         if (useExact) {
             try {
                 alarmBackend.setExactAndAllowWhileIdle(triggerAtMs)
                 armed = true
+                armedTarget = target
                 return true
             } catch (_: SecurityException) {
                 // Fall back cleanly if exact alarm permission was revoked concurrently.
@@ -980,11 +1057,13 @@ internal class BackgroundKeepaliveScheduler(
         }
         alarmBackend.setAndAllowWhileIdle(triggerAtMs)
         armed = true
+        armedTarget = target
         return false
     }
 
     private fun cancelLocked() {
         armed = false
+        armedTarget = null
         alarmBackend.cancel()
     }
 
