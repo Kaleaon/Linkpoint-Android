@@ -5,7 +5,6 @@ import android.view.View
 import android.view.ViewParent
 import android.view.Window
 import androidx.annotation.StringRes
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,7 +25,6 @@ import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -82,6 +80,7 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
@@ -810,11 +809,11 @@ private fun BindingRow(
     val secondaryState = if (secondaryKey != null) boundLabel else unboundLabel
     val gamepadState = if (gamepadCode != 0) boundLabel else unboundLabel
 
-    Surface(
+    ThemedSurface(
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.small,
-        color = cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.55f)),
+        containerColor = cs.surfaceContainerLow,
+        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.55f)),
     ) {
         Column(
             modifier = Modifier.padding(horizontal = density.cardPadding, vertical = density.rowVerticalPadding),

@@ -1,17 +1,27 @@
 package app.linkpoint.viewer.theme
 
+import android.content.ContextWrapper
 import android.content.res.Configuration
+import android.content.res.Resources
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
@@ -20,12 +30,18 @@ import androidx.core.view.WindowCompat
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.BubbleChatActivity
 import app.linkpoint.viewer.MainActivity
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ui.AppearanceBottomSheet
+import app.linkpoint.viewer.ui.SettingsHeroBanner
+import app.linkpoint.viewer.ui.rememberMaterialYouPreviewSwatches
+import app.linkpoint.viewer.ui.settingsPanelSearchText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -197,5 +213,174 @@ class MaterialYouThemeRobolectricTest {
         assertNull("Selecting Material You must clear active customTheme", app.host.customTheme.value)
         assertEquals("", app.host.prefs.customThemeJson)
         val _ = composeRule.onNodeWithTag("palette_material_you").assertIsSelected()
+        composeRule.onNodeWithTag("palette_family_dynamic").assertDoesNotExist()
+        val dynamicLabel = composeRule.activity.getString(R.string.enum_palette_family_dynamic)
+        assertTrue(
+            "Appearance Studio active theme badge must display Dynamic label when Material You is active",
+            composeRule.onAllNodesWithText(dynamicLabel, substring = true).fetchSemanticsNodes().isNotEmpty(),
+        )
+    }
+
+    @Test
+    fun samePolarityWallpaperUpdateRefreshesDynamicThemeAndPreviewSwatchesWithoutRebuildingOnRotation() {
+        val baseContext = composeRule.activity
+        val initialPrimaryArgb = 0xFF1E4E8C.toInt()
+        val colorOverrides = mutableMapOf(
+            android.R.color.system_accent1_500 to 0xFF2B6CB0.toInt(),
+            android.R.color.system_accent1_600 to initialPrimaryArgb,
+            android.R.color.system_primary_light to initialPrimaryArgb,
+            android.R.color.system_accent2_500 to 0xFF4A5568.toInt(),
+            android.R.color.system_accent2_600 to 0xFF2D3748.toInt(),
+            android.R.color.system_secondary_light to 0xFF2D3748.toInt(),
+            android.R.color.system_neutral1_500 to 0xFF718096.toInt(),
+        )
+        val mutableResources = MutableSystemColorsResources(baseContext.resources, colorOverrides)
+        val wrappedContext = object : ContextWrapper(baseContext) {
+            override fun getResources(): Resources = mutableResources
+        }
+
+        var configState by mutableStateOf(Configuration(baseContext.resources.configuration))
+        var observedRawDynamic: ColorScheme? = null
+        var observedThemeScheme: ColorScheme? = null
+        var observedSwatches: List<Color> = emptyList()
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalContext provides wrappedContext,
+                LocalConfiguration provides configState,
+            ) {
+                observedRawDynamic = rememberPlatformDynamicColorScheme(darkTheme = false)
+                observedSwatches = rememberMaterialYouPreviewSwatches()
+                LinkpointTheme(
+                    palette = Palettes.MATERIAL_YOU,
+                    layout = LayoutPacks.M3_EXPRESSIVE,
+                ) {
+                    observedThemeScheme = MaterialTheme.colorScheme
+                    Text("Material You Live Tokens")
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val initialRawDynamic = checkNotNull(observedRawDynamic)
+        val initialPrimary = checkNotNull(observedThemeScheme).primary
+        val initialSwatchPrimary = observedSwatches[2]
+        assertEquals(initialPrimaryArgb, initialRawDynamic.primary.toArgb())
+        assertEquals(initialPrimaryArgb, initialSwatchPrimary.toArgb())
+
+        // Unrelated configuration change (orientation flip) with unchanged system color tokens
+        // must reuse the cached ColorScheme instance rather than rebuilding it.
+        composeRule.runOnUiThread {
+            configState = Configuration(configState).apply {
+                orientation = if (orientation == Configuration.ORIENTATION_LANDSCAPE) {
+                    Configuration.ORIENTATION_PORTRAIT
+                } else {
+                    Configuration.ORIENTATION_LANDSCAPE
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        assertSame(
+            "Unrelated orientation config change with identical system tokens must not rebuild dynamic ColorScheme",
+            initialRawDynamic,
+            observedRawDynamic,
+        )
+
+        // Same-polarity wallpaper change: uiMode stays identical while live system color resources change.
+        val updatedPrimaryArgb = 0xFF2F855A.toInt()
+        composeRule.runOnUiThread {
+            colorOverrides[android.R.color.system_accent1_500] = 0xFF38A169.toInt()
+            colorOverrides[android.R.color.system_accent1_600] = updatedPrimaryArgb
+            colorOverrides[android.R.color.system_primary_light] = updatedPrimaryArgb
+            colorOverrides[android.R.color.system_accent2_500] = 0xFF319795.toInt()
+            colorOverrides[android.R.color.system_accent2_600] = 0xFF2C7A7B.toInt()
+            colorOverrides[android.R.color.system_secondary_light] = 0xFF2C7A7B.toInt()
+            colorOverrides[android.R.color.system_neutral1_500] = 0xFF68786C.toInt()
+            configState = Configuration(configState).apply {
+                // Keep uiMode unchanged; bump densityDpi/screenLayout-independent field to simulate
+                // a same-polarity Configuration update dispatched on wallpaper change.
+                fontScale += 0.01f
+            }
+        }
+        composeRule.waitForIdle()
+
+        val refreshedRawDynamic = checkNotNull(observedRawDynamic)
+        val refreshedThemePrimary = checkNotNull(observedThemeScheme).primary
+        val refreshedSwatchPrimary = observedSwatches[2]
+
+        assertEquals(updatedPrimaryArgb, refreshedRawDynamic.primary.toArgb())
+        assertEquals(updatedPrimaryArgb, refreshedSwatchPrimary.toArgb())
+        assertNotEquals(
+            "LinkpointTheme primary color must refresh after same-polarity wallpaper update",
+            initialPrimary,
+            refreshedThemePrimary,
+        )
+        assertNotEquals(
+            "Appearance Studio preview swatches must refresh after same-polarity wallpaper update",
+            initialSwatchPrimary,
+            refreshedSwatchPrimary,
+        )
+    }
+
+    @Test
+    fun settingsHeroBannerAndSearchSubtitleDisplayDynamicFamilyForMaterialYou() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val dynamicLabel = composeRule.activity.getString(R.string.enum_palette_family_dynamic)
+        val metalJewelLabel = composeRule.activity.getString(R.string.enum_palette_family_metal_jewel)
+        var observedPanelSubtitles: Map<String, String> = emptyMap()
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.MATERIAL_YOU,
+                layout = LayoutPacks.M3_EXPRESSIVE,
+            ) {
+                SettingsHeroBanner(
+                    host = app.host,
+                    palette = Palettes.MATERIAL_YOU,
+                    layout = LayoutPacks.M3_EXPRESSIVE,
+                    activeGraphicsLabel = "High",
+                )
+                val activeGroup = Palettes.MATERIAL_YOU.family()
+                val brandSubtitle = "M3 Expressive · Material You · ${composeRule.activity.getString(activeGroup.labelRes)}"
+                val (panelSubtitles, _) = settingsPanelSearchText(
+                    brandSubtitle = brandSubtitle,
+                    graphicsLabel = "High",
+                    lovenseSubtitle = "Disabled",
+                    advancedSubtitle = "Off",
+                    diagnosticsSubtitle = "Ready",
+                )
+                observedPanelSubtitles = panelSubtitles
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertTrue(
+            "SettingsHeroBanner must display Dynamic label for Material You",
+            composeRule.onAllNodesWithText(dynamicLabel, substring = true).fetchSemanticsNodes().isNotEmpty(),
+        )
+        assertTrue(
+            "SettingsHeroBanner must not display Metal & Jewel for Material You",
+            composeRule.onAllNodesWithText(metalJewelLabel, substring = true).fetchSemanticsNodes().isEmpty(),
+        )
+
+        assertTrue(
+            "Settings search subtitles must include Dynamic label for Material You",
+            observedPanelSubtitles.values.any { it.contains(dynamicLabel) },
+        )
+        assertFalse(
+            "Settings search subtitles must not include Metal & Jewel for Material You",
+            observedPanelSubtitles.values.any { it.contains(metalJewelLabel) },
+        )
+    }
+
+    @Suppress("DEPRECATION")
+    private class MutableSystemColorsResources(
+        base: Resources,
+        private val overrides: Map<Int, Int>,
+    ) : Resources(base.assets, base.displayMetrics, base.configuration) {
+        override fun getColor(id: Int, theme: Theme?): Int = overrides[id] ?: super.getColor(id, theme)
+
+        @Deprecated("Deprecated in Java")
+        override fun getColor(id: Int): Int = overrides[id] ?: super.getColor(id)
     }
 }

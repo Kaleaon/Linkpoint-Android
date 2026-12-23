@@ -31,6 +31,7 @@ import app.linkpoint.core.model.EditableInventoryItemIssue
 import app.linkpoint.core.model.GroupModerationFailureReason
 import app.linkpoint.core.model.InvalidObjectSaleReason
 import app.linkpoint.core.model.InventoryCreationKind
+import app.linkpoint.core.model.InventoryGuardException
 import app.linkpoint.core.model.InventoryMutationOp
 import app.linkpoint.core.model.LibraryItemAction
 import app.linkpoint.core.model.OutfitFolderAction
@@ -38,6 +39,7 @@ import app.linkpoint.core.model.SaveOutfitResult
 import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.model.TrashBlockedAction
 import app.linkpoint.core.model.WorldObjectAction
+import app.linkpoint.core.model.WornItemBlockedAction
 import app.linkpoint.core.net.AutoReconnectState
 import app.linkpoint.core.net.RecoveryErrorCode
 import app.linkpoint.core.net.TerrainRawXferException
@@ -609,11 +611,26 @@ private fun SessionNoticeReason.toSpec(locale: Locale = Locale.getDefault()): Lo
         }
     }
 
-    is SessionNoticeReason.AncestorContainsWornItem ->
+    is SessionNoticeReason.WornItemCannotDelete -> {
+        val name = itemName?.takeIf { it.isNotBlank() }
+        if (name != null) {
+            LocalizedStringSpec(R.string.core_notice_worn_item_cannot_delete, listOf(name))
+        } else {
+            LocalizedStringSpec(R.string.core_notice_worn_item_cannot_delete_generic)
+        }
+    }
+
+    is SessionNoticeReason.AncestorContainsWornItem -> {
+        val resId = when (action) {
+            WornItemBlockedAction.TRASH -> R.string.core_notice_ancestor_contains_worn_item
+            WornItemBlockedAction.DELETE -> R.string.core_notice_ancestor_contains_worn_item_delete
+            WornItemBlockedAction.EMPTY -> R.string.core_notice_ancestor_contains_worn_item_empty
+        }
         LocalizedStringSpec(
-            R.string.core_notice_ancestor_contains_worn_item,
+            resId,
             listOf(folderName, wornItemName),
         )
+    }
 
     is SessionNoticeReason.UserFolderCannotEmpty ->
         LocalizedStringSpec(R.string.core_notice_user_folder_cannot_empty, listOf(folderName))
@@ -1306,6 +1323,23 @@ private fun Throwable.classifyUserFacingErrorResId(
     return fallbackResId
 }
 
+internal fun SessionNoticeReason.toLocalizedMessage(context: Context): String = toSpec().resolve(context)
+
+@Composable
+internal fun SessionNoticeReason.toLocalizedMessage(): String = toSpec().resolveComposable()
+
+private fun Throwable.findInventoryGuardReason(): SessionNoticeReason? {
+    val visited = HashSet<Throwable>()
+    var current: Throwable? = this
+    var depth = 0
+    while (current != null && depth < 6 && visited.add(current)) {
+        if (current is InventoryGuardException) return current.noticeReason
+        current = current.cause
+        depth++
+    }
+    return null
+}
+
 /**
  * Logs [this] exception internally with full diagnostic detail and maps it to a plain,
  * localized user-facing error message without leaking raw exception text, UUIDs, capability
@@ -1321,6 +1355,7 @@ internal fun Throwable.toUserFacingError(
     } catch (_: Throwable) {
         // Non-Android unit tests without android.util.Log stubbing.
     }
+    findInventoryGuardReason()?.let { return it.toLocalizedMessage(context) }
     return context.getString(classifyUserFacingErrorResId(fallbackResId))
 }
 
@@ -1334,6 +1369,7 @@ internal fun Throwable.toUserFacingError(
     } catch (_: Throwable) {
         // Non-Android unit tests without android.util.Log stubbing.
     }
+    findInventoryGuardReason()?.let { return it.toLocalizedMessage(context) }
     val classified = classifyUserFacingErrorResId(R.string.core_error_generic)
     return if (classified != R.string.core_error_generic) {
         context.getString(classified)
@@ -1345,7 +1381,10 @@ internal fun Throwable.toUserFacingError(
 @Composable
 internal fun Throwable.toUserFacingError(
     @StringRes fallbackResId: Int = R.string.core_error_generic,
-): String = stringResource(classifyUserFacingErrorResId(fallbackResId))
+): String {
+    findInventoryGuardReason()?.let { return it.toLocalizedMessage() }
+    return stringResource(classifyUserFacingErrorResId(fallbackResId))
+}
 
 internal fun CapabilityResourceResult.Error.toUserFacingError(
     context: Context,
@@ -1883,6 +1922,12 @@ internal fun StudioPlanCompatibilityWarning.formatLocalized(context: Context): S
 internal fun StudioPlanCompatibilityWarning.formatLocalized(): String = toSpec().resolveComposable()
 
 private fun StudioPlanRezFailureReason.toSpec(): LocalizedMessageSpec = when (this) {
+    is StudioPlanRezFailureReason.MissingBundledAssetPayload ->
+        LocalizedStringSpec(
+            R.string.world_build_rez_studio_plan_failed_missing_asset_payload,
+            listOf(missingTextureIds.size + missingMaterialIds.size),
+        )
+
     is StudioPlanRezFailureReason.RezBlockedBySession ->
         LocalizedStringSpec(
             R.string.world_build_rez_studio_plan_failed_blocked_by_session,

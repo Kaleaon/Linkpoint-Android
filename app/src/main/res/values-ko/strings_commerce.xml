@@ -146,6 +146,9 @@
     <string name="commerce_grid_search_region_dialog_title">지역별 필터</string>
     <string name="commerce_grid_search_region_input_label">지역 이름</string>
     <string name="commerce_grid_search_reset_filters">초기화</string>
+    <plurals name="commerce_grid_search_results_count">
+        <item quantity="other">결과 %1$s건</item>
+    </plurals>
     <plurals name="commerce_grid_search_roles_count">
         <item quantity="other">역할 %1$s개</item>
     </plurals>
@@ -261,6 +264,7 @@
     <string name="commerce_linden_payment_modal_please_confirm_upload_fee">견적 요청 L$ 업로드 수수료</string>
     <string name="commerce_linden_payment_modal_quick_amounts">빠른 금액</string>
     <string name="commerce_linden_payment_modal_recipient">의논하기</string>
+    <string name="commerce_linden_payment_modal_recipient_uuid">수신자 UUID</string>
     <string name="commerce_linden_payment_modal_refresh">지원하다</string>
     <string name="commerce_linden_payment_modal_resident_transfer_subtitle">주민 송금</string>
     <string name="commerce_linden_payment_modal_review_amount">%1$s 검토</string>
@@ -271,6 +275,9 @@
     <string name="commerce_linden_payment_modal_transaction_history">거래 내역</string>
     <string name="commerce_linden_payment_modal_upload_fee">관련 상품</string>
     <string name="commerce_linden_payment_modal_vendor_amounts">벤더 금액</string>
+    <string name="commerce_linden_payment_modal_verifying_recipient">수신자 확인 중…</string>
+    <string name="commerce_linden_payment_modal_verifying_recipient_hint">결제를 계속하기 전에 시뮬레이터의 이름 확인을 기다리고 있습니다.</string>
+    <string name="commerce_linden_payment_modal_verifying_recipient_timeout">아직 수신자 이름을 확인하지 못했습니다. 다시 시도하거나 취소할 수 있습니다.</string>
     <string name="commerce_linden_placeholder">L$ —</string>
     <string name="commerce_mesh_pipeline_step_gltf_source">glTF 원본</string>
     <string name="commerce_mesh_upload_description">의 특징</string>

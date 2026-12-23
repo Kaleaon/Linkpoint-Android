@@ -876,6 +876,7 @@ class UiLocalizationCoverageTest {
         WrapperSpec("PipelineStepPill", setOf("label"), setOf(0)),
         WrapperSpec("TelemetryStatRow", setOf("label", "value"), setOf(0, 1)),
         WrapperSpec("SettingsAccentBadge", setOf("text"), setOf(0)),
+        WrapperSpec("TelemetryStatRow", setOf("label", "value"), setOf(0, 1)),
         WrapperSpec("runConnectedSessionAction", setOf("disconnectedMessage"), emptySet()),
     )
 
@@ -1128,6 +1129,7 @@ class UiLocalizationCoverageTest {
             "ShapeSlider" to """ShapeSlider("Height", value = 50, onChange = {})""",
             "TelemetryStatRow" to """TelemetryStatRow("Source Format", "RIFF WAVE (.wav)")""",
             "SettingsAccentBadge" to """SettingsAccentBadge(text = if (enabled) "3D HUD: ON" else "3D HUD: OFF", accent = Color.Green)""",
+            "TelemetryStatRow" to """TelemetryStatRow("Source Format", "RIFF WAVE (.wav)")""",
             "runConnectedSessionAction" to """runConnectedSessionAction(host, disconnectedMessage = "Not connected to grid.") {}""",
         )
 
