@@ -221,7 +221,6 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                 val isTabletViewport = hudWindowClass.useTabletHud
                 val isNarrowActionStack = maxWidth < HUD_NARROW_ACTION_STACK_MAX_WIDTH
                 val isCompactMinimap = maxWidth < HUD_COMPACT_MINIMAP_MAX_WIDTH
-                val isCompactChatBar = maxWidth < HUD_COMPACT_CHAT_BAR_MAX_WIDTH
                 val viewportMaxHeight = maxHeight
                 val extraHudPadH = hudOverlayLayout.overlayExtraHorizontalInsetDp.dp
                 val extraHudPadTop = hudOverlayLayout.overlayExtraTopInsetDp.dp
@@ -252,6 +251,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     scale = hudOverlayLayout.chatBarScale,
                     extraHorizontalInsetDp = extraHudPadH,
                 )
+                val isCompactChatBar = minOf(maxWidth, chatBarMaxWidth) < HUD_COMPACT_CHAT_BAR_MAX_WIDTH
                 val chatBarMinHeight = computeScaledTouchTargetDp(scale = hudOverlayLayout.chatBarScale)
                 val effectiveOneHandedMode = resolveEffectiveOneHandedHudMode(
                     requestedMode = hudOverlayLayout.oneHandedMode,
