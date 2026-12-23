@@ -39112,21 +39112,28 @@ class ViewerSession(
         flags = 0L,
     )
 
+    // Leaf lock (order: sitStateLock -> autoPilotLock -> agentUpdateSendLock -> Circuit.sendLock)
+    // serializing AgentUpdate snapshot/flag reads with root/child circuit transmission so an
+    // earlier agentUpdateLoop() snapshot cannot overtake a newer state transition on the wire.
+    private val agentUpdateSendLock = Any()
+
     /** Transmit the active camera pose, draw distance, and movement flags to root and (when foreground) active child circuits. */
     private fun sendAgentUpdate(includeChildrenWhenPaused: Boolean = false) {
-        if (tearingDown) return
-        val identity = snapshotSessionIdentity() ?: return
-        val root = circuit ?: return
-        val snapshot = currentAgentCameraSnapshot()
-        root.send(buildAgentUpdate(identity, snapshot, effectiveControlFlags()))
-        buildOutgoingLookAtPacket(identity.agentId, identity.sessionId)?.let { root.send(it) }
-        if ((!_agentPaused.value || includeChildrenWhenPaused) && children.isNotEmpty()) {
-            val rootHandle = currentRootRegionHandle()
-            for (child in children.values) {
-                child.circuit.send(buildChildAgentUpdate(identity, snapshot, child, rootHandle))
+        synchronized(agentUpdateSendLock) {
+            if (tearingDown) return
+            val identity = snapshotSessionIdentity() ?: return
+            val root = circuit ?: return
+            val snapshot = currentAgentCameraSnapshot()
+            root.send(buildAgentUpdate(identity, snapshot, effectiveControlFlags()))
+            buildOutgoingLookAtPacket(identity.agentId, identity.sessionId)?.let { root.send(it) }
+            if ((!_agentPaused.value || includeChildrenWhenPaused) && children.isNotEmpty()) {
+                val rootHandle = currentRootRegionHandle()
+                for (child in children.values) {
+                    child.circuit.send(buildChildAgentUpdate(identity, snapshot, child, rootHandle))
+                }
             }
+            agentUpdateCoordinator.recordSent(snapshot)
         }
-        agentUpdateCoordinator.recordSent(snapshot)
     }
 
     /** The simulator tells us where our avatar is through ordinary object updates; compose parent transforms when seated. */
