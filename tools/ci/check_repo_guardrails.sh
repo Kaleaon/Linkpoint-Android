@@ -3735,9 +3735,71 @@ def find_benchmark_test_spans(source: str) -> list[tuple[int, int]]:
     )
 
 
+ANDROID_LIBRARY_CONVENTION_PLUGIN = (
+    "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryConventionPlugin.kt"
+)
+CONVENTION_PLUGIN_REQUIRED_TOKENS = (
+    ("-XX:+UseG1GC", "G1GC flag (-XX:+UseG1GC)"),
+    ("-XX:MaxMetaspaceSize=1024m", "metaspace cap (-XX:MaxMetaspaceSize=1024m)"),
+    ("-XX:SoftRefLRUPolicyMSPerMB=50", "soft-reference cap (-XX:SoftRefLRUPolicyMSPerMB=50)"),
+    ("linkpoint.maxTestForks", "-Plinkpoint.maxTestForks support"),
+    (
+        "linkpoint.${camelModuleName}TestMaxParallelForks",
+        "per-module TestMaxParallelForks property support",
+    ),
+    (
+        "linkpoint.${camelModuleName}TestMaxHeapSize",
+        "per-module TestMaxHeapSize property support",
+    ),
+)
+
 errors: list[str] = []
 verified_modules: list[tuple[str, str]] = []
 skipped_modules: list[tuple[str, str]] = []
+convention_plugin_checked = False
+
+
+def check_convention_plugin() -> None:
+    global convention_plugin_checked
+    if convention_plugin_checked:
+        return
+    convention_plugin_checked = True
+
+    plugin_file = repo_root / ANDROID_LIBRARY_CONVENTION_PLUGIN
+    if not plugin_file.is_file():
+        errors.append(
+            f"check_repo_guardrails error: {ANDROID_LIBRARY_CONVENTION_PLUGIN}: missing AndroidLibraryConventionPlugin required by linkpoint.android-library modules."
+        )
+        return
+
+    plugin_raw = plugin_file.read_text(encoding="utf-8")
+    plugin_stripped = strip_gradle_comments(plugin_raw)
+
+    plugin_benchmark_spans = find_benchmark_test_spans(plugin_stripped)
+    for hardcoded_2g in re.finditer(r"\bmaxHeapSize\s*=\s*\"2[gG]\"", plugin_stripped):
+        pos = hardcoded_2g.start()
+        if any(start <= pos < end for start, end in plugin_benchmark_spans):
+            continue
+        line_no = plugin_stripped.count("\n", 0, pos) + 1
+        errors.append(
+            f"check_repo_guardrails error: {ANDROID_LIBRARY_CONVENTION_PLUGIN}:{line_no}: must not hardcode maxHeapSize = \"2g\"; use linkpoint.${{camelModuleName}}TestMaxHeapSize with 1536m default."
+        )
+
+    plugin_do_first_spans = find_do_first_spans(plugin_stripped)
+    for match in re.finditer(r"\bavailableProcessors\s*\(\s*\)", plugin_stripped):
+        pos = match.start()
+        if not any(start <= pos < end for start, end in plugin_do_first_spans):
+            line_no = plugin_stripped.count("\n", 0, pos) + 1
+            errors.append(
+                f"check_repo_guardrails error: {ANDROID_LIBRARY_CONVENTION_PLUGIN}:{line_no}: availableProcessors() must be evaluated inside doFirst to keep the Gradle configuration cache portable."
+            )
+
+    for token, label in CONVENTION_PLUGIN_REQUIRED_TOKENS:
+        if f"\"{token}\"" not in plugin_stripped:
+            errors.append(
+                f"check_repo_guardrails error: {ANDROID_LIBRARY_CONVENTION_PLUGIN}: missing required {label}."
+            )
+
 
 for module_name, rel_path, heap_prop, required_tokens in module_specs:
     gradle_file = repo_root / rel_path
@@ -3767,11 +3829,17 @@ for module_name, rel_path, heap_prop, required_tokens in module_specs:
                 f"check_repo_guardrails error: {rel_path}:{line_no}: availableProcessors() must be evaluated inside doFirst to keep the Gradle configuration cache portable."
             )
 
-    for token, label in required_tokens:
-        if f"\"{token}\"" not in stripped:
-            errors.append(
-                f"check_repo_guardrails error: {rel_path}: missing required {label}."
-            )
+    uses_android_library_convention = (
+        re.search(r"\bid\s*\(\s*\"linkpoint\.android-library\"\s*\)", stripped) is not None
+    )
+    if uses_android_library_convention:
+        check_convention_plugin()
+    else:
+        for token, label in required_tokens:
+            if f"\"{token}\"" not in stripped:
+                errors.append(
+                    f"check_repo_guardrails error: {rel_path}: missing required {label}."
+                )
 
     verified_modules.append((module_name, rel_path))
 
