@@ -68,12 +68,15 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.cache.AssetCacheManager
+import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.core.image.LocalTextureStore
+import app.linkpoint.core.image.StudioLocalAssetStore
 import app.linkpoint.core.model.TaskInventoryLoadState
 import app.linkpoint.core.scene.BuildCoordinateFrame
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LocalScenePrimMapper
 import app.linkpoint.core.scene.ParcelBudgetPreset
 import app.linkpoint.core.scene.PrimToColladaExporter
@@ -91,9 +94,12 @@ import app.linkpoint.viewer.OfflineBuildStudioController
 import app.linkpoint.viewer.OfflineBuildStudioPersistenceState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ViewerHostLocalTextureController
 import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
+import app.linkpoint.viewer.ui.components.AdaptiveCoordinateInputGroup
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -137,6 +143,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileNotFoundException
+import java.util.UUID
+
+private data class OfflineAssetPickerRequest(
+    val assetType: Int,
+    val title: String,
+    val onPicked: (UUID, String) -> Unit,
+)
 
 internal data class OfflineBuildUndoRedoUiState(
     val canUndo: Boolean,
@@ -254,6 +267,8 @@ internal fun OfflineBuildStudioScreen(
     gridKey: String = GridCacheKey.DEFAULT,
     preFlightEvaluator: ((Context, RenderEngineBackend, FilamentGraphicsApi) -> BuildStudioPreFlightDecision)? = null,
     rendererFactory: ((Context, BuildStudioPreFlightDecision) -> BuildStudioViewportRenderer)? = null,
+    localAssetStore: StudioLocalAssetStore? = null,
+    offlineBaseMaterialLookup: (suspend (UUID) -> GltfMaterial?)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -265,7 +280,6 @@ internal fun OfflineBuildStudioScreen(
     val fallbackSnack = remember { SnackbarHostState() }
     val snack = hostSnack ?: fallbackSnack
     val scope = rememberCoroutineScope()
-    val effectiveTextureStore = textureStore ?: host?.studioLocalAssetStore
     val tierDefaults = remember(ctx) { LocalGridRuntime.resolveDeviceTierDefaults(ctx) }
     val persistenceState by if (controller != null) {
         controller.persistenceState.collectAsStateWithLifecycle()
@@ -297,6 +311,42 @@ internal fun OfflineBuildStudioScreen(
         )
     }
     val memoryBudgetProfile = host?.memoryBudgetProfile ?: fallbackMemoryBudget
+    val effectiveLocalAssetStore: StudioLocalAssetStore = localAssetStore
+        ?: (textureStore as? StudioLocalAssetStore)
+        ?: host?.studioLocalAssetStore
+        ?: remember(ctx, deviceTier, memoryBudgetProfile) {
+            ViewerHostLocalTextureController.createStudioLocalAssetStore(
+                filesDir = ctx.filesDir,
+                deviceTier = deviceTier,
+                localTextureCacheBytes = memoryBudgetProfile.localTextureCacheBytes,
+            )
+        }
+    val effectiveTextureStore: LocalTextureStore = textureStore ?: effectiveLocalAssetStore
+    LaunchedEffect(effectiveLocalAssetStore) {
+        effectiveLocalAssetStore.ensureLoadedAsync()
+    }
+    val localTextureEntries by effectiveLocalAssetStore.activeEntries.collectAsStateWithLifecycle()
+    val assetDisplayNames: Map<UUID, String> = remember(localTextureEntries) {
+        localTextureEntries.associate { it.id to it.displayName }
+    }
+    val resolvedOfflineBaseMaterialLookup: (suspend (UUID) -> GltfMaterial?)? =
+        offlineBaseMaterialLookup ?: remember(host, gridKey) {
+            val cache = host?.caches ?: return@remember null
+            val effectiveGrid = GridCacheKey.sanitize(gridKey)
+            val lookup: suspend (UUID) -> GltfMaterial? = { matId: UUID ->
+                val bytes = cache.readCachedBytesForGrid(effectiveGrid, CacheBucket.GLTF_ASSETS, "mat_$matId")
+                bytes?.let { runCatching { GltfMaterial.parseAsset(it) }.getOrNull() }
+            }
+            lookup
+        }
+    var activeAssetPicker by remember { mutableStateOf<OfflineAssetPickerRequest?>(null) }
+    val openOfflineAssetPicker: (Int, String, (UUID, String) -> Unit) -> Unit = { assetType, title, onPicked ->
+        activeAssetPicker = OfflineAssetPickerRequest(
+            assetType = assetType,
+            title = title,
+            onPicked = onPicked,
+        )
+    }
     val registerAsActiveEngine: ((RenderMemoryTrimmable) -> Unit)? = remember(host) {
         host?.let { h -> { engine -> h.registerActiveRenderEngine(engine) } }
     }
@@ -405,11 +455,10 @@ internal fun OfflineBuildStudioScreen(
                         val prims = state.scene.snapshot()
                             .sortedBy { it.localId }
                             .map { it.toLocalScenePrim() }
-                        val assets = if (effectiveTextureStore != null) {
-                            LocalScenePrimMapper.collectReferencedLocalTextureAssets(prims, effectiveTextureStore)
-                        } else {
-                            emptyMap()
-                        }
+                        val assets = LocalScenePrimMapper.collectReferencedLocalTextureAssets(
+                            prims,
+                            effectiveTextureStore,
+                        )
                         PrimforgeProjectCodec.write(
                             project = PrimforgeProject(
                                 manifest = PfsManifest(projectName = OfflineBuildStudioController.DEFAULT_PROJECT_NAME),
@@ -726,6 +775,7 @@ internal fun OfflineBuildStudioScreen(
                 viewportContentDescription = viewportContentDescription,
                 modifier = viewportModifier.clip(look.cardShape),
                 assetCacheManager = host?.caches,
+                localAssetStore = effectiveLocalAssetStore,
                 gridKey = gridKey,
                 lightingPreset = lightingPreset,
                 sceneGeometryVersion = state.sceneGeometryVersion,
@@ -1043,53 +1093,54 @@ internal fun OfflineBuildStudioScreen(
                                     )
                                 }
                             }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                ThemedTextField(
-                                    value = customBudgetInput,
-                                    onValueChange = { input ->
-                                        customBudgetInput = input.filter { it.isDigit() }
-                                    },
-                                    label = { Text(stringResource(R.string.offline_build_budget_custom_label)) },
-                                    singleLine = true,
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .preserveBuildStudioFocus()
-                                        .testTag("offline_build_budget_custom_input"),
-                                )
-                                val parsedCustomBudget = customBudgetInput.toIntOrNull()?.takeIf { it > 0 }
-                                ThemedButton(
-                                    onClick = {
-                                        if (parsedCustomBudget != null) {
-                                            state.updateTargetParcelBudget(parsedCustomBudget)
-                                        }
-                                    },
-                                    enabled = parsedCustomBudget != null,
-                                    variant = ThemedButtonVariant.TONAL,
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("offline_build_budget_apply_button"),
-                                ) {
-                                    Text(stringResource(R.string.offline_build_budget_apply))
-                                }
-                                ThemedButton(
-                                    onClick = {
-                                        state.clearTargetParcelBudget()
-                                        customBudgetInput = ""
-                                    },
-                                    enabled = state.targetParcelBudget != null,
-                                    variant = ThemedButtonVariant.OUTLINED,
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("offline_build_budget_clear_button"),
-                                ) {
-                                    Text(stringResource(R.string.offline_build_budget_clear))
-                                }
-                            }
+                            AdaptiveContentActionRow(
+                                horizontalSpacing = 6.dp,
+                                content = {
+                                    ThemedTextField(
+                                        value = customBudgetInput,
+                                        onValueChange = { input ->
+                                            customBudgetInput = input.filter { it.isDigit() }
+                                        },
+                                        label = { Text(stringResource(R.string.offline_build_budget_custom_label)) },
+                                        singleLine = true,
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .preserveBuildStudioFocus()
+                                            .testTag("offline_build_budget_custom_input"),
+                                    )
+                                },
+                                actions = {
+                                    val parsedCustomBudget = customBudgetInput.toIntOrNull()?.takeIf { it > 0 }
+                                    ThemedButton(
+                                        onClick = {
+                                            if (parsedCustomBudget != null) {
+                                                state.updateTargetParcelBudget(parsedCustomBudget)
+                                            }
+                                        },
+                                        enabled = parsedCustomBudget != null,
+                                        variant = ThemedButtonVariant.TONAL,
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("offline_build_budget_apply_button"),
+                                    ) {
+                                        Text(stringResource(R.string.offline_build_budget_apply))
+                                    }
+                                    ThemedButton(
+                                        onClick = {
+                                            state.clearTargetParcelBudget()
+                                            customBudgetInput = ""
+                                        },
+                                        enabled = state.targetParcelBudget != null,
+                                        variant = ThemedButtonVariant.OUTLINED,
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("offline_build_budget_clear_button"),
+                                    ) {
+                                        Text(stringResource(R.string.offline_build_budget_clear))
+                                    }
+                                },
+                            )
                         }
                     }
 
@@ -1508,6 +1559,9 @@ internal fun OfflineBuildStudioScreen(
                     prim = selectedPrim,
                     textureStore = effectiveTextureStore,
                     host = host,
+                    assetDisplayNames = assetDisplayNames,
+                    offlineBaseMaterialLookup = resolvedOfflineBaseMaterialLookup,
+                    onOpenAssetPicker = openOfflineAssetPicker,
                     onStatus = setStatus,
                 )
 
@@ -1541,9 +1595,9 @@ internal fun OfflineBuildStudioScreen(
                         backend = backend,
                         selectedObject = selectedPrim,
                         inspectInfo = state.inspectInfoFor(selectedPrim.localId),
-                        assetDisplayNames = emptyMap(),
+                        assetDisplayNames = assetDisplayNames,
                         capabilities = emptyMap(),
-                        onOpenAssetPicker = { _, _, _ -> },
+                        onOpenAssetPicker = openOfflineAssetPicker,
                         onStatus = setStatus,
                     )
                 }
@@ -1667,6 +1721,22 @@ internal fun OfflineBuildStudioScreen(
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
         }
+    }
+
+    activeAssetPicker?.let { pickerReq ->
+        LocalTexturePickerSheet(
+            textureStore = effectiveLocalAssetStore,
+            onApplyLocalTexture = { entry ->
+                pickerReq.onPicked(entry.id, entry.displayName)
+                state.notifySceneVersionChanged()
+                true
+            },
+            onPromoteToUpload = {
+                setStatus(backend.disconnectedMessage, true)
+            },
+            onDismiss = { activeAssetPicker = null },
+            host = host,
+        )
     }
 }
 
@@ -2211,44 +2281,45 @@ private fun OfflineVec3TransformSection(
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             ThemedSectionTitle(title)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                ThemedTextField(
-                    value = xText,
-                    onValueChange = { xText = it },
-                    label = { Text("X") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier
-                        .weight(1f)
-                        .preserveBuildStudioFocus()
-                        .testTag("${tagPrefix}_x"),
-                )
-                ThemedTextField(
-                    value = yText,
-                    onValueChange = { yText = it },
-                    label = { Text("Y") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier
-                        .weight(1f)
-                        .preserveBuildStudioFocus()
-                        .testTag("${tagPrefix}_y"),
-                )
-                ThemedTextField(
-                    value = zText,
-                    onValueChange = { zText = it },
-                    label = { Text("Z") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier
-                        .weight(1f)
-                        .preserveBuildStudioFocus()
-                        .testTag("${tagPrefix}_z"),
-                )
-            }
+            AdaptiveCoordinateInputGroup(
+                spacing = 6.dp,
+                xField = { fieldModifier ->
+                    ThemedTextField(
+                        value = xText,
+                        onValueChange = { xText = it },
+                        label = { Text("X") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = fieldModifier
+                            .preserveBuildStudioFocus()
+                            .testTag("${tagPrefix}_x"),
+                    )
+                },
+                yField = { fieldModifier ->
+                    ThemedTextField(
+                        value = yText,
+                        onValueChange = { yText = it },
+                        label = { Text("Y") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = fieldModifier
+                            .preserveBuildStudioFocus()
+                            .testTag("${tagPrefix}_y"),
+                    )
+                },
+                zField = { fieldModifier ->
+                    ThemedTextField(
+                        value = zText,
+                        onValueChange = { zText = it },
+                        label = { Text("Z") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = fieldModifier
+                            .preserveBuildStudioFocus()
+                            .testTag("${tagPrefix}_z"),
+                    )
+                },
+            )
 
             if (onNudge != null) {
                 Row(
@@ -2314,10 +2385,14 @@ private fun OfflineBuildTexturePanel(
     prim: SimObject?,
     textureStore: LocalTextureStore? = null,
     host: ViewerHost? = null,
+    assetDisplayNames: Map<UUID, String> = emptyMap(),
+    offlineBaseMaterialLookup: (suspend (UUID) -> GltfMaterial?)? = null,
+    onOpenAssetPicker: (assetType: Int, title: String, onPicked: (UUID, String) -> Unit) -> Unit = { _, _, _ -> },
     onStatus: (String, Boolean) -> Unit = { _, _ -> },
 ) {
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
+    val _ = state.revision
     val resources = LocalContext.current.resources
     if (prim == null) {
         return
@@ -2445,10 +2520,12 @@ private fun OfflineBuildTexturePanel(
                 faceCount = faceCount,
                 sceneVersion = backend.sceneVersion,
                 capabilities = emptyMap(),
-                assetDisplayNames = emptyMap(),
-                onOpenAssetPicker = { _, _, _ -> },
+                assetDisplayNames = assetDisplayNames,
+                host = host,
+                offlineBaseMaterialLookup = offlineBaseMaterialLookup,
+                onOpenAssetPicker = onOpenAssetPicker,
                 onStatus = onStatus,
-                onSceneVersionRefresh = {},
+                onSceneVersionRefresh = { state.notifySceneVersionChanged() },
             )
             return
         }
@@ -2463,9 +2540,11 @@ private fun OfflineBuildTexturePanel(
                 capabilities = emptyMap(),
                 canModifyObject = true,
                 readOnlyMsg = stringResource(R.string.world_build_studio_features_read_only),
-                onTextureEntryUpdated = { _, _ -> },
+                onTextureEntryUpdated = { _, updatedTe ->
+                    val _ = backend.updateObjectTextureEntry(prim.localId, updatedTe) { onStatus(it, true) }
+                },
                 onStatus = onStatus,
-                onSceneVersionRefresh = {},
+                onSceneVersionRefresh = { state.notifySceneVersionChanged() },
             )
             return
         }
