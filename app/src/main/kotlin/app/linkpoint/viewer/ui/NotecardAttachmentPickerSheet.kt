@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -101,9 +100,9 @@ internal fun NotecardAttachmentPickerSheet(
     modifier: Modifier = Modifier,
 ) {
     val session = host.session
-    val inv by session.inventory.collectAsState()
-    val crawlProgress by session.inventoryCrawlProgress.collectAsState()
-    val sessionState by session.state.collectAsState()
+    val inv by session.inventory.collectAsStateWithLifecycle()
+    val crawlProgress by session.inventoryCrawlProgress.collectAsStateWithLifecycle()
+    val sessionState by session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
     val rlvaRestrictions by session.rlvaRestrictions.collectAsStateWithLifecycle()
