@@ -679,6 +679,10 @@ class ParcelAudioMediaLibraryService : MediaLibraryService() {
     ): Int {
         promoteTransientForeground()
         try {
+            // Satisfy MediaSessionService's @CallSuper contract without triggering Media3's
+            // async ACTION_MEDIA_BUTTON / MediaNotificationManager dispatch; routeStartIntent
+            // handles incoming intents synchronously while preserving ViewerService ownership.
+            val _ = super.onStartCommand(null, flags, startId)
             routeStartIntent(intent)
         } finally {
             releaseTransientForeground()
