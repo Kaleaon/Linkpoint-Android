@@ -30,6 +30,8 @@ import androidx.wear.compose.material3.TimeText
 import app.linkpoint.core.wear.WearCameraStatusSnapshot
 import app.linkpoint.core.wear.WearCommand
 import app.linkpoint.core.wear.WearImUnreadSnapshot
+import app.linkpoint.core.wear.WearOffersSnapshot
+import app.linkpoint.core.wear.WearOutfitsSnapshot
 import app.linkpoint.core.wear.WearPresenceSnapshot
 import app.linkpoint.core.wear.WearRadarSnapshot
 import app.linkpoint.core.wear.WearRoutinesSnapshot
@@ -45,6 +47,8 @@ enum class WearDestination {
     RADAR,
     ROUTINES,
     CAMERA,
+    OFFERS,
+    OUTFITS,
 }
 
 object WearCompanionTestTags {
@@ -66,6 +70,8 @@ object WearCompanionTestTags {
     const val NAV_RADAR_CHIP = "wear_nav_radar_chip"
     const val NAV_ROUTINES_CHIP = "wear_nav_routines_chip"
     const val NAV_CAMERA_CHIP = "wear_nav_camera_chip"
+    const val NAV_OFFERS_CHIP = "wear_nav_offers_chip"
+    const val NAV_OUTFITS_CHIP = "wear_nav_outfits_chip"
     const val BACK_CHIP = "wear_back_chip"
 
     const val IM_LIST = "wear_im_list"
@@ -88,6 +94,22 @@ object WearCompanionTestTags {
     const val CAMERA_STATUS_CARD = "wear_camera_status_card"
     const val CAMERA_SHUTTER_CHIP = "wear_camera_shutter_chip"
     const val CAMERA_TIMER_CHIP = "wear_camera_timer_chip"
+
+    const val OFFERS_LIST = "wear_offers_list"
+    const val OFFERS_EMPTY_TEXT = "wear_offers_empty_text"
+    const val OFFERS_OFFLINE_TEXT = "wear_offers_offline_text"
+    const val OFFER_ITEM_PREFIX = "wear_offer_item_"
+    const val OFFER_ACCEPT_PREFIX = "wear_offer_accept_"
+    const val OFFER_DECLINE_PREFIX = "wear_offer_decline_"
+    const val OFFER_CONFIRM_DIALOG = "wear_offer_confirm_dialog"
+    const val OFFER_CONFIRM_YES = "wear_offer_confirm_yes"
+    const val OFFER_CONFIRM_CANCEL = "wear_offer_confirm_cancel"
+
+    const val OUTFITS_LIST = "wear_outfits_list"
+    const val OUTFITS_ACTIVE_CARD = "wear_outfits_active_card"
+    const val OUTFITS_EMPTY_TEXT = "wear_outfits_empty_text"
+    const val OUTFITS_OFFLINE_TEXT = "wear_outfits_offline_text"
+    const val OUTFIT_ITEM_PREFIX = "wear_outfit_item_"
 }
 
 private const val SENT_FEEDBACK_DURATION_MS = 2_500L
@@ -190,6 +212,8 @@ fun WearCompanionScreen(
     nearbyRadar: WearRadarSnapshot = WearRadarSnapshot.EMPTY,
     routines: WearRoutinesSnapshot = WearRoutinesSnapshot.EMPTY,
     cameraStatus: WearCameraStatusSnapshot = WearCameraStatusSnapshot.IDLE,
+    pendingOffers: WearOffersSnapshot = WearOffersSnapshot.EMPTY,
+    savedOutfits: WearOutfitsSnapshot = WearOutfitsSnapshot.EMPTY,
     initialDestination: WearDestination = WearDestination.OVERVIEW,
 ) {
     val norm = snapshot.normalized()
@@ -263,6 +287,8 @@ fun WearCompanionScreen(
                             unreadIms = unreadIms,
                             nearbyRadar = nearbyRadar,
                             routines = routines,
+                            pendingOffers = pendingOffers,
+                            savedOutfits = savedOutfits,
                             listState = listState,
                             commandFeedback = commandFeedback,
                             inFlightCommand = inFlightCommand,
@@ -311,6 +337,30 @@ fun WearCompanionScreen(
                             isSending = isSending,
                             feedbackBanner = feedbackBanner,
                             onCapture = ::dispatchCommand,
+                            onBack = { destination = WearDestination.OVERVIEW },
+                        )
+                    }
+
+                    WearDestination.OFFERS -> {
+                        WearOffersScreen(
+                            isConnected = norm.connected,
+                            offersSnapshot = pendingOffers,
+                            listState = listState,
+                            isSending = isSending,
+                            feedbackBanner = feedbackBanner,
+                            onRespondToOffer = ::dispatchCommand,
+                            onBack = { destination = WearDestination.OVERVIEW },
+                        )
+                    }
+
+                    WearDestination.OUTFITS -> {
+                        WearOutfitsScreen(
+                            isConnected = norm.connected,
+                            outfitsSnapshot = savedOutfits,
+                            listState = listState,
+                            isSending = isSending,
+                            feedbackBanner = feedbackBanner,
+                            onWearOutfit = ::dispatchCommand,
                             onBack = { destination = WearDestination.OVERVIEW },
                         )
                     }

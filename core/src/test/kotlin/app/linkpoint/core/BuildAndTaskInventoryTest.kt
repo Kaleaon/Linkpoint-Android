@@ -29,10 +29,13 @@ import app.linkpoint.core.tools.GestureAsset
 import app.linkpoint.core.tools.GestureStep
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.TestCoroutineScheduler
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -2959,6 +2962,185 @@ class BuildAndTaskInventoryTest {
                 session.logout()
                 sc.cancel()
             }
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun copyInventoryToTaskRejectsLinksTrashAndNonDroppableTypesWithoutPacketOrNotice() = runBlocking {
+        val sim = FakeSim()
+        val rootId = UUID.fromString("00000000-0000-4000-8000-000000000101")
+        val objectsId = UUID.fromString("00000000-0000-4000-8000-000000000102")
+        val trashId = UUID.fromString("00000000-0000-4000-8000-000000000103")
+        val trashSubId = UUID.fromString("00000000-0000-4000-8000-000000000104")
+
+        val http = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ) = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ) = HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
+        }
+        val scheduler = TestCoroutineScheduler()
+        val scope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(scheduler))
+        val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+        try {
+            val login = LoginResult(
+                agentId = sim.agent.toString(),
+                sessionId = UUID.randomUUID().toString(),
+                secureSessionId = "",
+                circuitCode = 95,
+                simIp = "127.0.0.1",
+                simPort = sim.socket.localPort,
+                seedCapability = "https://fake.local/seed",
+                firstName = "Drop",
+                lastName = "Validator",
+                regionX = 256000,
+                regionY = 256256,
+                message = "",
+                buddies = emptyList(),
+                inventoryRootId = rootId.toString(),
+                inventorySkeleton = listOf(
+                    InventoryFolder(rootId, UUID(0, 0), "My Inventory", 8, 1),
+                    InventoryFolder(objectsId, rootId, "Objects", 6, 1),
+                    InventoryFolder(trashId, rootId, "Trash", 14, 1),
+                    InventoryFolder(trashSubId, trashId, "Old Stuff", -1, 1),
+                ),
+                mfaHash = null,
+                raw = emptyMap(),
+            )
+            session.connect(login)
+            val _ = session.region.awaitState(what = "region") { it != null }
+            sim.packets.clear()
+            val chatCountBefore = session.chat.value.size
+
+            val invalidCases = listOf(
+                "item link" to InventoryItem(
+                    id = UUID.randomUUID(),
+                    parentId = objectsId,
+                    name = "Outfit Link",
+                    assetType = 24,
+                    invType = 6,
+                    description = "",
+                    assetId = UUID.randomUUID(),
+                ),
+                "folder link" to InventoryItem(
+                    id = UUID.randomUUID(),
+                    parentId = objectsId,
+                    name = "Folder Link",
+                    assetType = 25,
+                    invType = 8,
+                    description = "",
+                    assetId = UUID.randomUUID(),
+                ),
+                "direct trash item" to InventoryItem(
+                    id = UUID.randomUUID(),
+                    parentId = trashId,
+                    name = "Trashed Script",
+                    assetType = 10,
+                    invType = 10,
+                    description = "",
+                    assetId = UUID.randomUUID(),
+                ),
+                "nested trash item" to InventoryItem(
+                    id = UUID.randomUUID(),
+                    parentId = trashSubId,
+                    name = "Nested Trashed Notecard",
+                    assetType = 7,
+                    invType = 7,
+                    description = "",
+                    assetId = UUID.randomUUID(),
+                ),
+                "calling card" to InventoryItem(
+                    id = UUID.randomUUID(),
+                    parentId = objectsId,
+                    name = "Friend Card",
+                    assetType = 2,
+                    invType = 2,
+                    description = "",
+                    assetId = UUID.randomUUID(),
+                ),
+                "category folder" to InventoryItem(
+                    id = UUID.randomUUID(),
+                    parentId = objectsId,
+                    name = "Folder Entry",
+                    assetType = 8,
+                    invType = 8,
+                    description = "",
+                    assetId = UUID.randomUUID(),
+                ),
+                "simstate" to InventoryItem(
+                    id = UUID.randomUUID(),
+                    parentId = objectsId,
+                    name = "Region State",
+                    assetType = 22,
+                    invType = 6,
+                    description = "",
+                    assetId = UUID.randomUUID(),
+                ),
+                "unknown asset type" to InventoryItem(
+                    id = UUID.randomUUID(),
+                    parentId = objectsId,
+                    name = "Mystery Item",
+                    assetType = -1,
+                    invType = -1,
+                    description = "",
+                    assetId = UUID.randomUUID(),
+                ),
+            )
+
+            for ((label, invalidItem) in invalidCases) {
+                val err = assertThrows(IllegalArgumentException::class.java) {
+                    session.copyInventoryToTask(localId = 555L, item = invalidItem)
+                }
+                assertTrue(
+                    "Expected clear validation message for $label, got: ${err.message}",
+                    !err.message.isNullOrBlank(),
+                )
+            }
+
+            assertTrue(
+                "Invalid drops must send zero UpdateTaskInventory packets",
+                sim.packets.none { it.first == Msg.UpdateTaskInventory },
+            )
+            assertTrue(
+                "Invalid drops must not emit any success system notice, got: ${session.chat.value.map { it.text }}",
+                session.chat.value.drop(chatCountBefore).none {
+                    it.text.contains("Added \"") || it.text.contains("Moved \"")
+                },
+            )
+
+            // Synthetic OXP item with parentId == Llsd.NIL_UUID must pass trash checks and send UpdateTaskInventory.
+            val syntheticOxpScript = InventoryItem(
+                id = UUID.randomUUID(),
+                parentId = Llsd.NIL_UUID,
+                name = "Restored OXP Script",
+                assetType = 10,
+                invType = 10,
+                description = "",
+                assetId = UUID.randomUUID(),
+            )
+            session.copyInventoryToTask(localId = 555L, item = syntheticOxpScript)
+            val _ = sim.awaitPacket(Msg.UpdateTaskInventory)
+            assertEquals(1, sim.packets.count { it.first == Msg.UpdateTaskInventory })
+            assertTrue(
+                "Valid drop must emit success system notice",
+                session.chat.value.drop(chatCountBefore).any { it.text.contains("Added \"Restored OXP Script\" to object #555") },
+            )
+        } finally {
+            session.logout()
+            scope.cancel()
+            sim.close()
         }
     }
 }

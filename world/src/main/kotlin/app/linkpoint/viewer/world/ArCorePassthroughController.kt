@@ -193,6 +193,7 @@ internal class ArCorePassthroughSession(
     private var lastViewportWidth = 0
     private var lastViewportHeight = 0
     private var boundTextureId = 0
+    private var appliedLightEstimationMode: Config.LightEstimationMode? = null
     private var consecutiveTransientErrors = 0
 
     val isResumed: Boolean
@@ -227,7 +228,10 @@ internal class ArCorePassthroughSession(
         get() = activeAnchor != null
 
     /** Create (if needed) and resume the ARCore session. Returns error message on failure, else null. */
-    fun resume(cameraTextureId: Int): String? {
+    fun resume(
+        cameraTextureId: Int,
+        lightEstimationEnabled: Boolean = true,
+    ): String? {
         if (cameraTextureId <= 0) {
             val _ = runCatching {
                 Log.w(TAG, "ARCore session resume rejected invalid cameraTextureId=$cameraTextureId")
@@ -236,15 +240,21 @@ internal class ArCorePassthroughSession(
             return "Invalid ARCore camera texture ID ($cameraTextureId)"
         }
         return runCatching {
-            val activeSession = session ?: Session(context).also { created ->
+            val desiredLightMode = resolveLightEstimationMode(lightEstimationEnabled)
+            val existingSession = session
+            val activeSession = existingSession ?: Session(context).also { created ->
                 val config = Config(created).apply {
                     planeFindingMode = Config.PlaneFindingMode.HORIZONTAL
-                    lightEstimationMode = Config.LightEstimationMode.ENVIRONMENTAL_HDR
+                    lightEstimationMode = desiredLightMode
                     updateMode = Config.UpdateMode.LATEST_CAMERA_IMAGE
                     focusMode = Config.FocusMode.AUTO
                 }
                 created.configure(config)
                 session = created
+                appliedLightEstimationMode = desiredLightMode
+            }
+            if (existingSession != null) {
+                setLightEstimationEnabled(lightEstimationEnabled)
             }
             val bindAndResume = {
                 if (cameraTextureId != boundTextureId) {
@@ -271,6 +281,24 @@ internal class ArCorePassthroughSession(
             }
             close()
             err.message?.takeIf { it.isNotBlank() } ?: "ARCore session unavailable"
+        }
+    }
+
+    /**
+     * Toggle ARCore light estimation between [Config.LightEstimationMode.ENVIRONMENTAL_HDR] and
+     * [Config.LightEstimationMode.DISABLED], reconfiguring the [Session] only when the desired
+     * mode differs from the currently applied mode.
+     */
+    fun setLightEstimationEnabled(enabled: Boolean) {
+        val activeSession = session ?: return
+        appliedLightEstimationMode = applyLightEstimationModeIfChanged(
+            currentMode = appliedLightEstimationMode,
+            enabled = enabled,
+        ) { desiredMode ->
+            val config = activeSession.config.apply {
+                lightEstimationMode = desiredMode
+            }
+            activeSession.configure(config)
         }
     }
 
@@ -310,6 +338,7 @@ internal class ArCorePassthroughSession(
         }
         session = null
         boundTextureId = 0
+        appliedLightEstimationMode = null
         consecutiveTransientErrors = 0
         lastDisplayRotation = -1
         lastViewportWidth = 0
@@ -501,6 +530,38 @@ internal class ArCorePassthroughSession(
 
     companion object {
         private const val TAG = "ArCorePassthrough"
+
+        /** Map live-light-match state to ARCore's [Config.LightEstimationMode]. */
+        internal fun resolveLightEstimationMode(enabled: Boolean): Config.LightEstimationMode = if (enabled) {
+            Config.LightEstimationMode.ENVIRONMENTAL_HDR
+        } else {
+            Config.LightEstimationMode.DISABLED
+        }
+
+        /**
+         * Pure-JVM testable helper that reconfigures ARCore light estimation only when the desired
+         * mode differs from [currentMode], rethrowing [CancellationException] and preserving
+         * [currentMode] if driver reconfiguration throws.
+         */
+        internal inline fun applyLightEstimationModeIfChanged(
+            currentMode: Config.LightEstimationMode?,
+            enabled: Boolean,
+            configure: (Config.LightEstimationMode) -> Unit,
+        ): Config.LightEstimationMode? {
+            val desired = resolveLightEstimationMode(enabled)
+            if (currentMode == desired) return currentMode
+            return try {
+                configure(desired)
+                desired
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (err: Throwable) {
+                val _ = runCatching {
+                    Log.w(TAG, "Failed to update ARCore light estimation mode to $desired", err)
+                }
+                currentMode
+            }
+        }
 
         /**
          * Maximum consecutive transient `Session.update()` errors (e.g. [NotYetAvailableException]
