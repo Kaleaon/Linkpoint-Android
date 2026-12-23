@@ -3207,6 +3207,9 @@
         <item quantity="other">Import failed after %1$d prims: %2$s</item>
     </plurals>
     <string name="world_oxp_import_interrupted_summary" tools:ignore="PluralsCandidate">Disconnected after %1$d prims, %2$d uploads, and %3$d items.</string>
+    <string name="world_oxp_import_legacy_coords_banner">Legacy Linkpoint archive detected: child prims appear to use parent-local coordinates. Enable recovery to compose child transforms against the root prim.</string>
+    <string name="world_oxp_import_legacy_coords_summary">Composes child prim positions and rotations relative to the root prim before rezzing.</string>
+    <string name="world_oxp_import_legacy_coords_toggle">Recover legacy parent-local coordinates</string>
     <string name="world_oxp_import_load_error">Could not load .oxp archive: %1$s</string>
     <string name="world_oxp_import_parcel_label">Parcel: %1$s</string>
     <string name="world_oxp_import_permission_allowed">Object creation: Allowed</string>

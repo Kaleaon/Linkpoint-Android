@@ -3056,6 +3056,9 @@
         <item quantity="other">导入 %1$d 个图元后失败：%2$s</item>
     </plurals>
     <string name="world_oxp_import_interrupted_summary">已在 %1$d 个图元、%2$d 项上传和 %3$d 项内容后断开连接。</string>
+    <string name="world_oxp_import_legacy_coords_banner">检测到旧版 Linkpoint 存档：子图元似乎使用了父级局部坐标。请启用恢复以基于根图元合成子图元变换。</string>
+    <string name="world_oxp_import_legacy_coords_summary">在放置前相对于根图元合成子图元的位置与旋转。</string>
+    <string name="world_oxp_import_legacy_coords_toggle">恢复旧版父级局部坐标</string>
     <string name="world_oxp_import_load_error">无法加载 .oxp 归档：%1$s</string>
     <string name="world_oxp_import_parcel_label">地块：%1$s</string>
     <string name="world_oxp_import_permission_allowed">对象创建：允许</string>
