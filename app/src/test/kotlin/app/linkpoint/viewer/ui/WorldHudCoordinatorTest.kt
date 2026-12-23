@@ -1,8 +1,10 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.material3.Typography
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.Hud2dClusterPosition
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
@@ -2218,5 +2220,36 @@ class WorldHudCoordinatorTest {
                 viewportHeight = viewportHeight,
             ),
         )
+    }
+
+    @Test
+    fun scaledForHudOverlayClampsToMinMetadataDpFloorAndPreservesUnclampedPacks() {
+        val base12 = TextStyle(fontSize = 12.sp, lineHeight = 16.sp)
+
+        // Terminal pack floor (minMetadataDp = 12): 0.75x scale must not shrink below 12.sp / 16.sp.
+        val terminalScaledDown = base12.scaledForHudOverlay(scale = 0.75f, minMetadataDp = 12)
+        assertEquals(12f, terminalScaledDown.fontSize.value, 1e-3f)
+        assertEquals(16f, terminalScaledDown.lineHeight.value, 1e-3f)
+
+        // Default pack (minMetadataDp = 0): 0.75x scale preserves 9.sp / 12.sp.
+        val defaultScaledDown = base12.scaledForHudOverlay(scale = 0.75f, minMetadataDp = 0)
+        assertEquals(9f, defaultScaledDown.fontSize.value, 1e-3f)
+        assertEquals(12f, defaultScaledDown.lineHeight.value, 1e-3f)
+
+        // Default argument (minMetadataDp omitted) matches minMetadataDp = 0.
+        val omittedFloor = base12.scaledForHudOverlay(scale = 0.75f)
+        assertEquals(9f, omittedFloor.fontSize.value, 1e-3f)
+        assertEquals(12f, omittedFloor.lineHeight.value, 1e-3f)
+
+        // At 1.0x scale with minMetadataDp > 0, styles smaller than the floor must still clamp up.
+        val subFloor = TextStyle(fontSize = 10.sp, lineHeight = 14.sp)
+        val clampedAtOneX = subFloor.scaledForHudOverlay(scale = 1.0f, minMetadataDp = 12)
+        assertEquals(12f, clampedAtOneX.fontSize.value, 1e-3f)
+        assertEquals(16.8f, clampedAtOneX.lineHeight.value, 1e-3f)
+
+        // Scaling above 1.0x still enlarges past the floor.
+        val terminalScaledUp = base12.scaledForHudOverlay(scale = 1.25f, minMetadataDp = 12)
+        assertEquals(15f, terminalScaledUp.fontSize.value, 1e-3f)
+        assertEquals(20f, terminalScaledUp.lineHeight.value, 1e-3f)
     }
 }

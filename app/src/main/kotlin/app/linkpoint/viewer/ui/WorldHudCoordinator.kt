@@ -10,6 +10,8 @@ import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.Hud2dClusterPosition
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.ThumbstickPlacement
+import app.linkpoint.viewer.theme.clampMetadataFontSize
+import app.linkpoint.viewer.theme.clampMetadataLineHeight
 import kotlin.math.PI
 import kotlin.math.abs
 
@@ -240,16 +242,24 @@ internal fun computePerfOverlayMaxWidthCeiling(
 
 /**
  * Scales typography proportionally for 2D HUD overlays while respecting the clamped cluster scale
- * range (`0.75f..1.40f`).
+ * range (`0.75f..1.40f`) and optional pack [minMetadataDp] legibility floor.
  */
-internal fun TextStyle.scaledForHudOverlay(scale: Float): TextStyle {
+internal fun TextStyle.scaledForHudOverlay(
+    scale: Float,
+    minMetadataDp: Int = 0,
+): TextStyle {
     val clampedScale = HudOverlayLayoutSettings.clampClusterScale(scale)
-    if (abs(clampedScale - HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE) < 1e-3f) {
+    val scaleChanged = abs(clampedScale - HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE) >= 1e-3f
+    val scaledFontSize = if (scaleChanged && fontSize.isSpecified) fontSize * clampedScale else fontSize
+    val scaledLineHeight = if (scaleChanged && lineHeight.isSpecified) lineHeight * clampedScale else lineHeight
+    val finalFontSize = clampMetadataFontSize(scaledFontSize, minMetadataDp)
+    val finalLineHeight = clampMetadataLineHeight(scaledFontSize, scaledLineHeight, minMetadataDp)
+    if (finalFontSize == fontSize && finalLineHeight == lineHeight) {
         return this
     }
     return copy(
-        fontSize = if (fontSize.isSpecified) fontSize * clampedScale else fontSize,
-        lineHeight = if (lineHeight.isSpecified) lineHeight * clampedScale else lineHeight,
+        fontSize = finalFontSize,
+        lineHeight = finalLineHeight,
     )
 }
 
