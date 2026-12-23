@@ -320,8 +320,6 @@
     <string name="more_outfits_subtitle">Olha, anexos e forma.</string>
     <string name="more_parcel_label">Land &amp; pacote admin</string>
     <string name="more_parcel_subtitle">Informações, mídia e ferramentas de acesso.</string>
-    <string name="more_places_label">Lugares</string>
-    <string name="more_places_subtitle">Favoritos, marcos, histórico, SLurl e destinos</string>
     <string name="more_report_abuse_label">Relate Abuso</string>
     <string name="more_report_abuse_subtitle">Relatar assédio, luto e violações de TOS</string>
     <string name="more_section_social_and_grid">Social e Grid</string>
@@ -896,11 +894,13 @@ Região: %4$s · Tema: %5$s/%6$s · Materiais: %7$d</string>
 • Escala negativa / determinante Bind-Shape: %3$d</string>
     <string name="shell_bug_report_mesh_asset_detail">ID do ativo: %1$s
 Escala: (%2$s, %3$s, %4$s)%5$s</string>
+    <string name="shell_bug_report_mesh_bind_shape_det">Det. de forma de vínculo: %1$s</string>
     <plurals name="shell_bug_report_mesh_face_detail">
         <item quantity="one">%1$sFace %2$d: %3$dv/%4$dt (degen=%5$d) · normInv=%6$s (diverg=%7$d, int=%8$d) · UVinv=%9$s (%10$d tri) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
         <item quantity="many">%1$sFace %2$d: %3$dv/%4$dt (degen=%5$d) · normInv=%6$s (diverg=%7$d, int=%8$d) · UVinv=%9$s (%10$d tris) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
         <item quantity="other">%1$sFace %2$d: %3$dv/%4$dt (degen=%5$d) · normInv=%6$s (diverg=%7$d, int=%8$d) · UVinv=%9$s (%10$d tris) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
     </plurals>
+    <string name="shell_bug_report_mesh_negative_inv_bind_joints">Articulações de vínculo inverso negativas: %1$s</string>
     <string name="shell_bug_report_mesh_scan_clipboard_label">Verificação de integridade de malhas 3D do Linkpoint</string>
     <string name="shell_bug_report_mesh_scan_copied">Relatório de diagnóstico de malha 3D copiado para a área de transferência.</string>
     <string name="shell_bug_report_mesh_scan_github_opened">Issue pré-preenchida do GitHub aberta com varredura de metadados de malha 3D.</string>
@@ -916,6 +916,20 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="other">%1$d verificados · %2$d sinalizados · Normais: %3$d · UVs: %4$d · Escala: %5$d</item>
     </plurals>
     <string name="shell_bug_report_mesh_scanner_title">Scanner de metadados 3D e integridade de malhas</string>
+    <string name="shell_bug_report_mesh_scanning">Verificando ativos 3D…</string>
+    <string name="shell_bug_report_mesh_show_all">Mostrar tudo (%1$d)</string>
+    <plurals name="shell_bug_report_mesh_show_more">
+        <item quantity="one">Mostrar mais %1$d ativo</item>
+        <item quantity="many">Mostrar mais %1$d ativos</item>
+        <item quantity="other">Mostrar mais %1$d ativos</item>
+    </plurals>
+    <plurals name="shell_bug_report_mesh_showing_count">
+        <item quantity="one">Mostrando %1$d de %2$d ativo correspondente</item>
+        <item quantity="many">Mostrando %1$d de %2$d ativos correspondentes</item>
+        <item quantity="other">Mostrando %1$d de %2$d ativos correspondentes</item>
+    </plurals>
+    <string name="shell_bug_report_mesh_upload_error_unknown">Erro desconhecido</string>
+    <string name="shell_bug_report_mesh_upload_failed_fallback">Falha ao enviar o relatório de malha 3D: %1$s</string>
     <string name="shell_bug_report_meshes_only">Apenas malhas</string>
     <string name="shell_bug_report_metadata">Metadados</string>
     <string name="shell_bug_report_mobile_shaders_subtitle">filamat-android %1$s · Cache %2$d KB</string>

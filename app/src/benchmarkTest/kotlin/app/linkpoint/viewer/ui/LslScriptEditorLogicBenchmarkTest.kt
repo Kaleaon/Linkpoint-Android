@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
+import app.linkpoint.core.benchmark.BenchmarkBlackhole
 import app.linkpoint.core.benchmark.BenchmarkReporter
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -47,9 +48,12 @@ class LslScriptEditorLogicBenchmarkTest {
             commentColor = Color.Gray,
         )
 
+        val blackhole = BenchmarkBlackhole()
+        val initialBlackholeState = blackhole.flush()
+
         // Warm up JIT
         repeat(15) {
-            val _ = createFreshTransformation().filter(annotated)
+            blackhole.consume(createFreshTransformation().filter(annotated).text.spanStyles.size)
         }
 
         val samplesNanos = LongArray(25)
@@ -58,9 +62,13 @@ class LslScriptEditorLogicBenchmarkTest {
             val transformation = createFreshTransformation()
             val start = System.nanoTime()
             val transformed = transformation.filter(annotated)
+            blackhole.consume(transformed.text.spanStyles.size)
             samplesNanos[i] = System.nanoTime() - start
             lastSpanCount = transformed.text.spanStyles.size
         }
+        val flushedBlackhole = blackhole.flush()
+        assertTrue("Expected blackhole to consume syntax highlight results", blackhole.consumedCount > 0L)
+        assertTrue("Expected blackhole accumulator to diverge from initial seed", flushedBlackhole != initialBlackholeState)
         samplesNanos.sort()
         val medianMs = samplesNanos[samplesNanos.size / 2] / 1_000_000.0
         BenchmarkReporter.recordNanos(

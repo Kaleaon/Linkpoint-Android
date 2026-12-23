@@ -1,5 +1,6 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.benchmark.BenchmarkBlackhole
 import app.linkpoint.core.benchmark.BenchmarkReporter
 import app.linkpoint.core.image.TextureEviction
 import app.linkpoint.core.image.TextureLruTracker
@@ -16,6 +17,8 @@ class TextureEvictionBenchmarkTest {
         val uploadsPerFrame = 8
         val measureFrames = 160
         val warmupFrames = 40
+        val blackhole = BenchmarkBlackhole()
+        val initialBlackholeState = blackhole.flush()
 
         data class BenchResult(
             val label: String,
@@ -65,6 +68,7 @@ class TextureEvictionBenchmarkTest {
                             val _ = bytes.remove(v)
                             sink++
                         }
+                        blackhole.consume(sink)
                         if (atCap) {
                             val uid = id(nextId++)
                             lastUsed[uid] = frame
@@ -97,6 +101,7 @@ class TextureEvictionBenchmarkTest {
                         if (atCap) {
                             tracker.recordInsert(id(nextId++), perTexBytes, markUsedThisFrame = true)
                         }
+                        blackhole.consume(sink)
                     }
                     val frameNs = System.nanoTime() - frameStartNs
                     totalNs += frameNs
@@ -133,6 +138,10 @@ class TextureEvictionBenchmarkTest {
                 samples = r.trackerFrameUsPerUpload,
             )
         }
+
+        val flushedBlackhole = blackhole.flush()
+        assertTrue("Expected benchmark blackhole to consume results", blackhole.consumedCount > 0L)
+        assertTrue("Expected benchmark blackhole state to advance", flushedBlackhole != initialBlackholeState)
 
         val t2000AtCap = results.first { it.label == "T=2000 at-256MiB-cap" }
         val t2000Under = results.first { it.label == "T=2000 under-budget" }
