@@ -42,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -581,7 +582,7 @@ internal fun AlwaysRunToggleButton(
 }
 
 @Composable
-private fun DirectionalPadButton(
+internal fun DirectionalPadButton(
     icon: ImageVector,
     label: String,
     interactionSource: MutableInteractionSource,
@@ -589,6 +590,7 @@ private fun DirectionalPadButton(
     testTag: String,
     buttonSize: Dp = HUD_MIN_TOUCH_TARGET,
     enabled: Boolean = true,
+    containerColor: Color = MaterialTheme.colorScheme.hudOverlaySurface(),
 ) {
     val cs = MaterialTheme.colorScheme
     val performHaptic = rememberHapticPerformer()
@@ -601,7 +603,7 @@ private fun DirectionalPadButton(
         }
     }
     LaunchedEffect(isPressed) {
-        if (isPressed) {
+        if (isPressed && enabled) {
             pressStartedAtMs = SystemClock.uptimeMillis()
             performHaptic(HapticEffect.MOVEMENT_PRESS)
         }
@@ -617,7 +619,7 @@ private fun DirectionalPadButton(
         enabled = enabled,
         interactionSource = interactionSource,
         colors = IconButtonDefaults.filledTonalIconButtonColors(
-            containerColor = cs.hudOverlaySurface(),
+            containerColor = containerColor,
             contentColor = cs.onSurface,
         ),
         modifier = Modifier

@@ -1,0 +1,495 @@
+package app.linkpoint.viewer.ui
+
+import android.graphics.Bitmap
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.ThemedAlertDialog
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedTextField
+import kotlin.math.roundToInt
+
+internal const val HUD_LOUPE_ZOOM_FACTOR = 4f
+private val HUD_LOUPE_DIAMETER_DP = 144.dp
+private val HUD_LOUPE_OFFSET_ABOVE_FINGER_DP = 96.dp
+private val HUD_LOUPE_EDGE_MARGIN_DP = 12.dp
+
+/**
+ * Pure-Kotlin geometry solver for placing the 4x circular HUD loupe above the fingertip while
+ * keeping both the loupe and its attached action pill cleanly inside the safe-area viewport bounds.
+ */
+internal fun computeHudLoupeCenterPx(
+    fingerX: Float,
+    fingerY: Float,
+    viewportWidthPx: Float,
+    viewportHeightPx: Float,
+    loupeRadiusPx: Float,
+    offsetAboveFingerPx: Float,
+    edgeMarginPx: Float,
+    pillClearancePx: Float,
+    safeInsetLeftPx: Float = 0f,
+    safeInsetTopPx: Float = 0f,
+    safeInsetRightPx: Float = 0f,
+    safeInsetBottomPx: Float = 0f,
+): Pair<Float, Float> {
+    val safeW = viewportWidthPx.coerceAtLeast(1f)
+    val safeH = viewportHeightPx.coerceAtLeast(1f)
+    val insetLeft = safeInsetLeftPx.coerceIn(0f, safeW)
+    val insetRight = safeInsetRightPx.coerceIn(0f, (safeW - insetLeft).coerceAtLeast(0f))
+    val insetTop = safeInsetTopPx.coerceIn(0f, safeH)
+    val insetBottom = safeInsetBottomPx.coerceIn(0f, (safeH - insetTop).coerceAtLeast(0f))
+    val safeCenterX = insetLeft + (safeW - insetLeft - insetRight) * 0.5f
+    val safeCenterY = insetTop + (safeH - insetTop - insetBottom) * 0.5f
+    val minX = (insetLeft + loupeRadiusPx + edgeMarginPx).coerceAtMost(safeCenterX)
+    val maxX = (safeW - insetRight - loupeRadiusPx - edgeMarginPx).coerceAtLeast(minX)
+    val minY = (insetTop + loupeRadiusPx + edgeMarginPx).coerceAtMost(safeCenterY)
+    val maxY = (safeH - insetBottom - loupeRadiusPx - pillClearancePx - edgeMarginPx).coerceAtLeast(minY)
+    val desiredY = fingerY - offsetAboveFingerPx
+    val centerY = if (desiredY >= minY) {
+        desiredY.coerceIn(minY, maxY)
+    } else {
+        (fingerY + offsetAboveFingerPx).coerceIn(minY, maxY)
+    }
+    val centerX = fingerX.coerceIn(minX, maxX)
+    return centerX to centerY
+}
+
+/**
+ * Computed bitmap crop and lens-local crosshair projection for the 4x HUD precision loupe.
+ */
+internal data class HudLoupeProjection(
+    val srcOffset: IntOffset,
+    val srcSize: IntSize,
+    val crosshairOffset: Offset,
+)
+
+/**
+ * Pure-Kotlin solver that computes the normalized bitmap crop (`srcOffset`, `srcSize`) from
+ * full-bleed viewport dimensions and projects (`reticleX`, `reticleY`) to the exact lens-local
+ * crosshair offset so the crosshair stays locked to the committed pixel even when the crop clamps
+ * near screen edges or corners.
+ */
+internal fun computeHudLoupeProjection(
+    reticleX: Float,
+    reticleY: Float,
+    viewportWidthPx: Float,
+    viewportHeightPx: Float,
+    bitmapWidthPx: Int,
+    bitmapHeightPx: Int,
+    lensWidthPx: Float,
+    lensHeightPx: Float,
+    zoomFactor: Float = HUD_LOUPE_ZOOM_FACTOR,
+): HudLoupeProjection {
+    val safeViewportW = viewportWidthPx.coerceAtLeast(1f)
+    val safeViewportH = viewportHeightPx.coerceAtLeast(1f)
+    val safeBmpW = bitmapWidthPx.coerceAtLeast(1)
+    val safeBmpH = bitmapHeightPx.coerceAtLeast(1)
+    val safeLensW = lensWidthPx.coerceAtLeast(1f)
+    val safeLensH = lensHeightPx.coerceAtLeast(1f)
+    val safeZoom = zoomFactor.coerceAtLeast(1f)
+
+    val normX = (reticleX / safeViewportW).coerceIn(0f, 1f)
+    val normY = (reticleY / safeViewportH).coerceIn(0f, 1f)
+    val targetBmpX = normX * safeBmpW
+    val targetBmpY = normY * safeBmpH
+
+    val srcWidth = (safeBmpW / safeZoom * (safeLensW / safeViewportW))
+        .roundToInt()
+        .coerceIn(1, safeBmpW)
+    val srcHeight = (safeBmpH / safeZoom * (safeLensH / safeViewportH))
+        .roundToInt()
+        .coerceIn(1, safeBmpH)
+    val srcLeft = (targetBmpX - srcWidth * 0.5f)
+        .roundToInt()
+        .coerceIn(0, (safeBmpW - srcWidth).coerceAtLeast(0))
+    val srcTop = (targetBmpY - srcHeight * 0.5f)
+        .roundToInt()
+        .coerceIn(0, (safeBmpH - srcHeight).coerceAtLeast(0))
+
+    val crosshairX = ((targetBmpX - srcLeft) / srcWidth.toFloat() * safeLensW).coerceIn(0f, safeLensW)
+    val crosshairY = ((targetBmpY - srcTop) / srcHeight.toFloat() * safeLensH).coerceIn(0f, safeLensH)
+
+    return HudLoupeProjection(
+        srcOffset = IntOffset(srcLeft, srcTop),
+        srcSize = IntSize(srcWidth, srcHeight),
+        crosshairOffset = Offset(crosshairX, crosshairY),
+    )
+}
+
+/**
+ * Floating 4x circular HUD precision magnifier overlay over a frozen `WorldSurfaceView` bitmap.
+ *
+ * Renders:
+ * - A 4x magnified circular viewport lens offset above the fingertip with a `4x` badge and fine
+ *   projected crosshair reticle.
+ * - A subtle touch-point ring at the active finger coordinate.
+ * - A slim translucent pill directly below the loupe showing "Release to Tap" and a "Pin Macro"
+ *   toggle button.
+ */
+@Composable
+internal fun HudPrecisionLoupeOverlay(
+    snapshotBitmap: Bitmap?,
+    reticleX: Float,
+    reticleY: Float,
+    pinOnRelease: Boolean,
+    onTogglePinOnRelease: () -> Unit,
+    modifier: Modifier = Modifier,
+    safeAreaInsets: WindowInsets = WindowInsets.safeDrawing,
+    shellOverlayInsets: PaddingValues = LocalShellOverlayInsets.current,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val density = LocalDensity.current
+    val layoutDirection = LocalLayoutDirection.current
+    val imageBitmap = remember(snapshotBitmap) {
+        snapshotBitmap?.takeIf { !it.isRecycled }?.asImageBitmap()
+    }
+    val loupeDesc = stringResource(R.string.world_hud_loupe_overlay_cd)
+    val badgeLabel = stringResource(R.string.world_hud_loupe_zoom_badge)
+    val safeInsetLeftPx = (
+        safeAreaInsets.getLeft(density, layoutDirection).toFloat() +
+            with(density) { shellOverlayInsets.calculateLeftPadding(layoutDirection).toPx() }
+        ).coerceAtLeast(0f)
+    val safeInsetTopPx = (
+        safeAreaInsets.getTop(density).toFloat() +
+            with(density) { shellOverlayInsets.calculateTopPadding().toPx() }
+        ).coerceAtLeast(0f)
+    val safeInsetRightPx = (
+        safeAreaInsets.getRight(density, layoutDirection).toFloat() +
+            with(density) { shellOverlayInsets.calculateRightPadding(layoutDirection).toPx() }
+        ).coerceAtLeast(0f)
+    val safeInsetBottomPx = (
+        safeAreaInsets.getBottom(density).toFloat() +
+            with(density) { shellOverlayInsets.calculateBottomPadding().toPx() }
+        ).coerceAtLeast(0f)
+
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxSize()
+            .semantics { contentDescription = loupeDesc }
+            .testTag("world_hud_loupe_overlay"),
+    ) {
+        val viewportWidthPx = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
+        val viewportHeightPx = with(density) { maxHeight.toPx() }.coerceAtLeast(1f)
+        val loupeDiameterPx = with(density) { HUD_LOUPE_DIAMETER_DP.toPx() }
+        val loupeRadiusPx = loupeDiameterPx * 0.5f
+        val offsetAbovePx = with(density) { HUD_LOUPE_OFFSET_ABOVE_FINGER_DP.toPx() }
+        val edgeMarginPx = with(density) { HUD_LOUPE_EDGE_MARGIN_DP.toPx() }
+        val pillClearancePx = with(density) { 56.dp.toPx() }
+
+        val (centerX, centerY) = computeHudLoupeCenterPx(
+            fingerX = reticleX,
+            fingerY = reticleY,
+            viewportWidthPx = viewportWidthPx,
+            viewportHeightPx = viewportHeightPx,
+            loupeRadiusPx = loupeRadiusPx,
+            offsetAboveFingerPx = offsetAbovePx,
+            edgeMarginPx = edgeMarginPx,
+            pillClearancePx = pillClearancePx,
+            safeInsetLeftPx = safeInsetLeftPx,
+            safeInsetTopPx = safeInsetTopPx,
+            safeInsetRightPx = safeInsetRightPx,
+            safeInsetBottomPx = safeInsetBottomPx,
+        )
+
+        val fingerRingRadiusPx = with(density) { 14.dp.toPx() }
+        val fingerRingStroke = remember(density) { Stroke(width = with(density) { 2.dp.toPx() }) }
+        val fingerRingFillColor = cs.primary.copy(alpha = 0.16f)
+        val fingerRingStrokeColor = cs.primary.copy(alpha = 0.78f)
+        val fingerCenter = Offset(reticleX, reticleY)
+
+        // Subtle touch-point ring at the raw full-bleed finger coordinate on the viewport.
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            drawCircle(
+                color = fingerRingFillColor,
+                radius = fingerRingRadiusPx,
+                center = fingerCenter,
+            )
+            drawCircle(
+                color = fingerRingStrokeColor,
+                radius = fingerRingRadiusPx,
+                center = fingerCenter,
+                style = fingerRingStroke,
+            )
+        }
+
+        val clipOval = remember(loupeDiameterPx) {
+            val radius = loupeDiameterPx * 0.5f
+            Path().apply {
+                addOval(Rect(center = Offset(radius, radius), radius = radius))
+            }
+        }
+        val lensCenter = Offset(loupeRadiusPx, loupeRadiusPx)
+        val dstSize = IntSize(
+            loupeDiameterPx.roundToInt().coerceAtLeast(1),
+            loupeDiameterPx.roundToInt().coerceAtLeast(1),
+        )
+        val projection = computeHudLoupeProjection(
+            reticleX = reticleX,
+            reticleY = reticleY,
+            viewportWidthPx = viewportWidthPx,
+            viewportHeightPx = viewportHeightPx,
+            bitmapWidthPx = imageBitmap?.width ?: viewportWidthPx.roundToInt(),
+            bitmapHeightPx = imageBitmap?.height ?: viewportHeightPx.roundToInt(),
+            lensWidthPx = loupeDiameterPx,
+            lensHeightPx = loupeDiameterPx,
+        )
+        val lensBgColor = cs.surfaceContainerLowest.copy(alpha = 0.92f)
+        val crosshairStrokePx = with(density) { 1.dp.toPx() }
+        val crosshairColor = cs.primary.copy(alpha = 0.78f)
+        val reticleFillColor = cs.primary.copy(alpha = 0.22f)
+        val reticleStrokeColor = cs.primary
+        val reticleRadiusPx = with(density) { 6.dp.toPx() }
+        val reticleStroke = remember(density) { Stroke(width = with(density) { 1.5.dp.toPx() }) }
+        val outerRingColor = cs.primary.copy(alpha = 0.85f)
+        val outerRingRadiusPx = (loupeRadiusPx - with(density) { 1.dp.toPx() }).coerceAtLeast(0f)
+        val outerRingStroke = remember(density) { Stroke(width = with(density) { 2.dp.toPx() }) }
+
+        // Circular 4x Loupe + attached translucent pill below it.
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier
+                .offset {
+                    val left = (centerX - loupeRadiusPx).roundToInt()
+                    val top = (centerY - loupeRadiusPx).roundToInt()
+                    IntOffset(left, top)
+                }
+                .testTag("world_hud_loupe_lens_group"),
+        ) {
+            Box(
+                contentAlignment = Alignment.TopCenter,
+                modifier = Modifier
+                    .size(HUD_LOUPE_DIAMETER_DP)
+                    .testTag("world_hud_loupe_circle"),
+            ) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    drawCircle(
+                        color = lensBgColor,
+                        radius = loupeRadiusPx,
+                        center = lensCenter,
+                    )
+                    clipPath(clipOval) {
+                        if (imageBitmap != null) {
+                            drawImage(
+                                image = imageBitmap,
+                                srcOffset = projection.srcOffset,
+                                srcSize = projection.srcSize,
+                                dstOffset = IntOffset.Zero,
+                                dstSize = dstSize,
+                            )
+                        }
+
+                        // Projected crosshair reticle clipped to the circular lens path.
+                        val crosshair = projection.crosshairOffset
+                        drawLine(
+                            color = crosshairColor,
+                            start = Offset(0f, crosshair.y),
+                            end = Offset(size.width, crosshair.y),
+                            strokeWidth = crosshairStrokePx,
+                        )
+                        drawLine(
+                            color = crosshairColor,
+                            start = Offset(crosshair.x, 0f),
+                            end = Offset(crosshair.x, size.height),
+                            strokeWidth = crosshairStrokePx,
+                        )
+                        drawCircle(
+                            color = reticleFillColor,
+                            radius = reticleRadiusPx,
+                            center = crosshair,
+                        )
+                        drawCircle(
+                            color = reticleStrokeColor,
+                            radius = reticleRadiusPx,
+                            center = crosshair,
+                            style = reticleStroke,
+                        )
+                    }
+
+                    // Outer primary ring.
+                    drawCircle(
+                        color = outerRingColor,
+                        radius = outerRingRadiusPx,
+                        center = lensCenter,
+                        style = outerRingStroke,
+                    )
+                }
+
+                // 4x magnification badge anchored near top of lens.
+                ThemedSurface(
+                    role = ThemedSurfaceRole.TILE,
+                    containerColor = cs.surfaceContainer.copy(alpha = 0.9f),
+                    shape = look.badgeShape,
+                    borderColor = cs.outlineVariant.copy(alpha = 0.55f),
+                    modifier = Modifier
+                        .padding(top = 8.dp)
+                        .testTag("world_hud_loupe_zoom_badge"),
+                ) {
+                    Text(
+                        text = badgeLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = cs.primary,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                }
+            }
+
+            // Slim translucent pill attached directly below the circular loupe.
+            val densityTokens = look.densityTokens
+            ThemedSurface(
+                role = ThemedSurfaceRole.TILE,
+                containerColor = cs.surfaceContainer.copy(alpha = 0.92f),
+                shape = look.chipShape,
+                borderColor = cs.outlineVariant.copy(alpha = 0.65f),
+                modifier = Modifier
+                    .padding(top = 4.dp)
+                    .testTag("world_hud_loupe_action_pill"),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                    modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.world_hud_loupe_release_to_tap),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    ThemedChip(
+                        onClick = onTogglePinOnRelease,
+                        selected = pinOnRelease,
+                        leadingIcon = {
+                            Icon(
+                                imageVector = LinkpointIcons.Action.Pin,
+                                contentDescription = null,
+                                modifier = Modifier.size(14.dp),
+                            )
+                        },
+                        label = {
+                            Text(
+                                text = stringResource(R.string.world_hud_loupe_pin_macro),
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        modifier = Modifier.testTag("world_hud_loupe_pin_macro_btn"),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Dialog for naming a newly recorded [app.linkpoint.viewer.world.HudTapMacro] or renaming an existing one. */
+@Composable
+internal fun HudTapMacroNameDialog(
+    title: String,
+    initialLabel: String,
+    hudLabel: String,
+    confirmLabel: String,
+    onConfirm: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var draftName by remember(initialLabel) { mutableStateOf(initialLabel) }
+    val canConfirm = draftName.trim().isNotEmpty()
+    val densityTokens = LocalLinkpointLook.current.densityTokens
+    ThemedAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+            ) {
+                Text(
+                    text = stringResource(R.string.world_hud_macro_dialog_target_hud, hudLabel),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                ThemedTextField(
+                    value = draftName,
+                    onValueChange = { draftName = it.take(64) },
+                    label = { Text(stringResource(R.string.world_hud_macro_name_label)) },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("world_hud_macro_name_input"),
+                )
+            }
+        },
+        confirmButton = {
+            ThemedButton(
+                onClick = { onConfirm(draftName.trim()) },
+                enabled = canConfirm,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("world_hud_macro_name_confirm"),
+            ) {
+                Text(confirmLabel)
+            }
+        },
+        dismissButton = {
+            ThemedButton(
+                onClick = onDismiss,
+                variant = ThemedButtonVariant.TEXT,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("world_hud_macro_name_cancel"),
+            ) {
+                Text(stringResource(R.string.settings_cache_settings_cancel))
+            }
+        },
+    )
+}

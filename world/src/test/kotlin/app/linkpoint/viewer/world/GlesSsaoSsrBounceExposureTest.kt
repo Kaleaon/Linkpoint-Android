@@ -24,6 +24,7 @@ import app.linkpoint.viewer.world.gles.GlesShaderLibrary
 import app.linkpoint.viewer.world.gles.GlesShaderProgramId
 import app.linkpoint.viewer.world.gles.isGlesOptionalPostAllowed
 import app.linkpoint.viewer.world.gles.resolveGlesOffscreenPostProgram
+import app.linkpoint.viewer.world.gles.resolveGlesQualityPostOptions
 import app.linkpoint.viewer.world.gles.syncGlesInteriorLighting
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -830,5 +831,165 @@ class GlesSsaoSsrBounceExposureTest {
         for (unit in 1..6) {
             assertEquals("GL_TEXTURE$unit must be unbound after composite", 0, boundTextures[unit])
         }
+    }
+
+    @Test
+    fun isGlesOptionalPostAllowedShedsOnThermalPreThrottling() {
+        assertTrue(
+            isGlesOptionalPostAllowed(
+                batterySaverEnabled = false,
+                deviceTier = DeviceTier.STANDARD,
+                allowOptionalPostFx = true,
+                gpuOverloaded = false,
+                thermalThrottling = false,
+            ),
+        )
+        assertTrue(
+            isGlesOptionalPostAllowed(
+                batterySaverEnabled = false,
+                deviceTier = DeviceTier.HIGH_END,
+                allowOptionalPostFx = true,
+                gpuOverloaded = false,
+                thermalThrottling = false,
+            ),
+        )
+        for (tier in listOf(ThermalHeadroomTier.PRE_THROTTLE, ThermalHeadroomTier.THROTTLED)) {
+            val thermalThrottling = tier != ThermalHeadroomTier.NORMAL
+            assertFalse(
+                "Optional post must be shed under thermal tier $tier",
+                isGlesOptionalPostAllowed(
+                    batterySaverEnabled = false,
+                    deviceTier = DeviceTier.HIGH_END,
+                    allowOptionalPostFx = true,
+                    gpuOverloaded = false,
+                    thermalThrottling = thermalThrottling,
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun resolveGlesQualityPostOptionsShedsSsaoAndSsrUnderPolicyGuards() {
+        // Unthrottled ES 3.0 with dynamicSkyIbl = true keeps requested SSAO quality and SSR enabled.
+        for (quality in listOf(SsaoQuality.LOW, SsaoQuality.MEDIUM, SsaoQuality.HIGH)) {
+            val unthrottled = resolveGlesQualityPostOptions(
+                ssaoQuality = quality,
+                ssrEnabled = true,
+                dynamicSkyIbl = true,
+                batterySaverEnabled = false,
+                thermalThrottling = false,
+                allowOptionalPostFx = true,
+                deviceTier = DeviceTier.STANDARD,
+                gpuOverloaded = false,
+                postProcessingSupported = true,
+            )
+            assertEquals(quality, unthrottled.ssaoQuality)
+            assertTrue(unthrottled.ssrEnabled)
+        }
+
+        // Thermal pre-throttling sheds both SSAO and SSR even if governor allowOptionalPostFx stays true.
+        val thermalPreThrottle = resolveGlesQualityPostOptions(
+            ssaoQuality = SsaoQuality.HIGH,
+            ssrEnabled = true,
+            dynamicSkyIbl = true,
+            batterySaverEnabled = false,
+            thermalThrottling = ThermalHeadroomTier.PRE_THROTTLE != ThermalHeadroomTier.NORMAL,
+            allowOptionalPostFx = true,
+            deviceTier = DeviceTier.HIGH_END,
+            gpuOverloaded = false,
+            postProcessingSupported = true,
+        )
+        assertEquals(SsaoQuality.OFF, thermalPreThrottle.ssaoQuality)
+        assertFalse(thermalPreThrottle.ssrEnabled)
+
+        // Battery saver sheds both SSAO and SSR.
+        val batterySaver = resolveGlesQualityPostOptions(
+            ssaoQuality = SsaoQuality.HIGH,
+            ssrEnabled = true,
+            dynamicSkyIbl = true,
+            batterySaverEnabled = true,
+            thermalThrottling = false,
+            allowOptionalPostFx = true,
+            deviceTier = DeviceTier.HIGH_END,
+            gpuOverloaded = false,
+            postProcessingSupported = true,
+        )
+        assertEquals(SsaoQuality.OFF, batterySaver.ssaoQuality)
+        assertFalse(batterySaver.ssrEnabled)
+
+        // Constrained device tier sheds both SSAO and SSR.
+        val constrained = resolveGlesQualityPostOptions(
+            ssaoQuality = SsaoQuality.MEDIUM,
+            ssrEnabled = true,
+            dynamicSkyIbl = true,
+            batterySaverEnabled = false,
+            thermalThrottling = false,
+            allowOptionalPostFx = true,
+            deviceTier = DeviceTier.CONSTRAINED,
+            gpuOverloaded = false,
+            postProcessingSupported = true,
+        )
+        assertEquals(SsaoQuality.OFF, constrained.ssaoQuality)
+        assertFalse(constrained.ssrEnabled)
+
+        // Governor pressure (allowOptionalPostFx = false) sheds both SSAO and SSR.
+        val governorPressure = resolveGlesQualityPostOptions(
+            ssaoQuality = SsaoQuality.HIGH,
+            ssrEnabled = true,
+            dynamicSkyIbl = true,
+            batterySaverEnabled = false,
+            thermalThrottling = false,
+            allowOptionalPostFx = false,
+            deviceTier = DeviceTier.HIGH_END,
+            gpuOverloaded = false,
+            postProcessingSupported = true,
+        )
+        assertEquals(SsaoQuality.OFF, governorPressure.ssaoQuality)
+        assertFalse(governorPressure.ssrEnabled)
+
+        // GPU overload sheds both SSAO and SSR.
+        val gpuOverloaded = resolveGlesQualityPostOptions(
+            ssaoQuality = SsaoQuality.HIGH,
+            ssrEnabled = true,
+            dynamicSkyIbl = true,
+            batterySaverEnabled = false,
+            thermalThrottling = false,
+            allowOptionalPostFx = true,
+            deviceTier = DeviceTier.HIGH_END,
+            gpuOverloaded = true,
+            postProcessingSupported = true,
+        )
+        assertEquals(SsaoQuality.OFF, gpuOverloaded.ssaoQuality)
+        assertFalse(gpuOverloaded.ssrEnabled)
+
+        // Unsupported post-processing (e.g. ES 2.0 / software rasterizer / broken FBO) sheds both.
+        val unsupportedPost = resolveGlesQualityPostOptions(
+            ssaoQuality = SsaoQuality.HIGH,
+            ssrEnabled = true,
+            dynamicSkyIbl = true,
+            batterySaverEnabled = false,
+            thermalThrottling = false,
+            allowOptionalPostFx = true,
+            deviceTier = DeviceTier.HIGH_END,
+            gpuOverloaded = false,
+            postProcessingSupported = false,
+        )
+        assertEquals(SsaoQuality.OFF, unsupportedPost.ssaoQuality)
+        assertFalse(unsupportedPost.ssrEnabled)
+
+        // Disabled dynamicSkyIbl sheds SSR while keeping unthrottled SSAO active.
+        val noIbl = resolveGlesQualityPostOptions(
+            ssaoQuality = SsaoQuality.HIGH,
+            ssrEnabled = true,
+            dynamicSkyIbl = false,
+            batterySaverEnabled = false,
+            thermalThrottling = false,
+            allowOptionalPostFx = true,
+            deviceTier = DeviceTier.HIGH_END,
+            gpuOverloaded = false,
+            postProcessingSupported = true,
+        )
+        assertEquals(SsaoQuality.HIGH, noIbl.ssaoQuality)
+        assertFalse(noIbl.ssrEnabled)
     }
 }
