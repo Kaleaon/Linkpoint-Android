@@ -344,8 +344,6 @@
     <string name="more_outfits_subtitle">يبدو، شكل ملحقات</string>
     <string name="more_parcel_label">صالون الأرض</string>
     <string name="more_parcel_subtitle">معلومات موجزة، أدوات الوصول إلى وسائط الإعلام</string>
-    <string name="more_places_label">الأماكن</string>
-    <string name="more_places_subtitle">المفضلة، المعالم، السجل، SLurl والوجهات</string>
     <string name="more_report_abuse_label">الإساءات</string>
     <string name="more_report_abuse_subtitle">الإبلاغ عن المضايقة والحزن</string>
     <string name="more_section_social_and_grid">التواصل الاجتماعي والشبكة</string>
@@ -983,6 +981,7 @@
 • التحجيم السالب / محدّد Bind-Shape: %3$d</string>
     <string name="shell_bug_report_mesh_asset_detail">معرّف الأصل: %1$s
 المقياس: (%2$s، %3$s، %4$s)%5$s</string>
+    <string name="shell_bug_report_mesh_bind_shape_det">محدِّد شكل الربط: %1$s</string>
     <plurals name="shell_bug_report_mesh_face_detail">
         <item quantity="zero">%1$sالوجه %2$d: %3$d نقطة/%4$d مثلث (منحل=%5$d) · عمودي معكوس=%6$s (تباين=%7$d، داخلي=%8$d) · UV معكوس=%9$s (%10$d مثلث) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
         <item quantity="one">%1$sالوجه %2$d: %3$d نقطة/%4$d مثلث (منحل=%5$d) · عمودي معكوس=%6$s (تباين=%7$d، داخلي=%8$d) · UV معكوس=%9$s (%10$d مثلث) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
@@ -991,6 +990,7 @@
         <item quantity="many">%1$sالوجه %2$d: %3$d نقطة/%4$d مثلث (منحل=%5$d) · عمودي معكوس=%6$s (تباين=%7$d، داخلي=%8$d) · UV معكوس=%9$s (%10$d مثلث) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
         <item quantity="other">%1$sالوجه %2$d: %3$d نقطة/%4$d مثلث (منحل=%5$d) · عمودي معكوس=%6$s (تباين=%7$d، داخلي=%8$d) · UV معكوس=%9$s (%10$d مثلث) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
     </plurals>
+    <string name="shell_bug_report_mesh_negative_inv_bind_joints">مفاصل الربط العكسي السالبة: %1$s</string>
     <string name="shell_bug_report_mesh_scan_clipboard_label">فحص سلامة شبكات Linkpoint ثلاثية الأبعاد</string>
     <string name="shell_bug_report_mesh_scan_copied">تم نسخ تقرير تشخيص الشبكة ثلاثية الأبعاد إلى الحافظة.</string>
     <string name="shell_bug_report_mesh_scan_github_opened">تم فتح مشكلة GitHub مملوءة مسبقًا مع فحص بيانات الشبكة ثلاثية الأبعاد.</string>
@@ -1012,6 +1012,26 @@
         <item quantity="other">تم فحص %1$d من الأصول · تم تمييز %2$d · النواظم: %3$d · UV: %4$d · المقياس: %5$d</item>
     </plurals>
     <string name="shell_bug_report_mesh_scanner_title">ماسح بيانات 3D وسلامة الشبكات</string>
+    <string name="shell_bug_report_mesh_scanning">جارٍ فحص أصول 3D…</string>
+    <string name="shell_bug_report_mesh_show_all">عرض الكل (%1$d)</string>
+    <plurals name="shell_bug_report_mesh_show_more">
+        <item quantity="zero">عرض %1$d أصل إضافي</item>
+        <item quantity="one">عرض أصل إضافي واحد (%1$d)</item>
+        <item quantity="two">عرض أصلين إضافيين (%1$d)</item>
+        <item quantity="few">عرض %1$d أصول إضافية</item>
+        <item quantity="many">عرض %1$d أصلًا إضافيًا</item>
+        <item quantity="other">عرض %1$d أصل إضافي آخر</item>
+    </plurals>
+    <plurals name="shell_bug_report_mesh_showing_count">
+        <item quantity="zero">عرض %1$d من %2$d أصل مطابق</item>
+        <item quantity="one">عرض %1$d من أصل مطابق واحد (%2$d)</item>
+        <item quantity="two">عرض %1$d من أصلين مطابقين (%2$d)</item>
+        <item quantity="few">عرض %1$d من %2$d أصول مطابقة</item>
+        <item quantity="many">عرض %1$d من %2$d أصلًا مطابقًا</item>
+        <item quantity="other">عرض %1$d من إجمالي %2$d أصل مطابق</item>
+    </plurals>
+    <string name="shell_bug_report_mesh_upload_error_unknown">خطأ غير معروف</string>
+    <string name="shell_bug_report_mesh_upload_failed_fallback">فشل إرسال تقرير الشبكة ثلاثية الأبعاد: %1$s</string>
     <string name="shell_bug_report_meshes_only">الشبكات فقط</string>
     <string name="shell_bug_report_metadata">البيانات الوصفية</string>
     <string name="shell_bug_report_mobile_shaders_subtitle">filamat-android %1$s · المؤقتة %2$d ك.ب</string>

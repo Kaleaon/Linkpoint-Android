@@ -28,6 +28,7 @@ import app.linkpoint.viewer.ui.components.ChromeSurfaceDecorationKind
 import app.linkpoint.viewer.ui.components.FRUTIGER_AERO_GLOSS_DEFAULT_CORNER_RADIUS
 import app.linkpoint.viewer.ui.components.LiquidGlassShaderSources
 import app.linkpoint.viewer.ui.components.SheetDragHandleStyle
+import app.linkpoint.viewer.ui.components.SurfaceCornerRadii
 import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -38,6 +39,7 @@ import app.linkpoint.viewer.ui.components.resolveChromeSurfaceDecorationKind
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossColors
 import app.linkpoint.viewer.ui.components.resolveRoundedSliderTrackHeight
 import app.linkpoint.viewer.ui.components.resolveSheetShaderBottomCornerRadius
+import app.linkpoint.viewer.ui.components.resolveSheetShaderCornerRadii
 import app.linkpoint.viewer.ui.components.resolveSkinSliderAlpha
 import app.linkpoint.viewer.ui.components.resolveThemedCardContentPadding
 import app.linkpoint.viewer.ui.components.resolveThemedCardRuleStyle
@@ -69,6 +71,7 @@ import app.linkpoint.viewer.ui.previewCardUsesEditorialInkRules
 import app.linkpoint.viewer.ui.previewCardUsesShaderBackdrop
 import app.linkpoint.viewer.ui.resolveOrbitalCanopySubtitleColor
 import app.linkpoint.viewer.ui.wireframeOuterCornerRadius
+import app.linkpoint.viewer.ui.worldDockedViewportHostShapeFor
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
@@ -1478,7 +1481,8 @@ class LookTokenAndControlContractTest {
             }
         }
 
-        // Press keeps rounded buttons, badges, inputs, and floating tool panels while preserving 0.dp tool panel bodySpacing
+        // Press keeps rounded buttons, badges, inputs, and floating tool panels while decoupling
+        // panel chrome bodySpacing (6.dp compact floor) from its 0.dp quiet card stack gap
         val pressScheme = buildLinkpointColorScheme(palette, LayoutPacks.PRESS)
         val pressExtra = buildLinkpointExtraColors(palette, LayoutPacks.PRESS)
         val pressResolved = LookResolver.resolve(LayoutPacks.PRESS, pressScheme, pressExtra)
@@ -1494,7 +1498,7 @@ class LookTokenAndControlContractTest {
             extra = pressExtra,
             resolvedLook = pressResolved,
         )
-        assertEquals("press panelChromeStyle bodySpacing must be 0.dp", 0.dp, pressPanelStyle.bodySpacing)
+        assertEquals("press panelChromeStyle bodySpacing must use 6.dp floor", 6.dp, pressPanelStyle.bodySpacing)
         val polishedScheme = buildLinkpointColorScheme(palette, LayoutPacks.POLISHED)
         val polishedExtra = buildLinkpointExtraColors(palette, LayoutPacks.POLISHED)
         val polishedResolved = LookResolver.resolve(LayoutPacks.POLISHED, polishedScheme, polishedExtra)
@@ -2449,13 +2453,85 @@ class LookTokenAndControlContractTest {
                 0.dp,
                 resolveSheetShaderBottomCornerRadius(pack, topShape),
             )
+            val topRadii = resolveSheetShaderCornerRadii(pack, topShape)
+            assertEquals(
+                "${pack.key} bottom sheet shader bottomStart must be 0.dp",
+                0.dp,
+                topRadii.bottomStart,
+            )
+            assertEquals(
+                "${pack.key} bottom sheet shader bottomEnd must be 0.dp",
+                0.dp,
+                topRadii.bottomEnd,
+            )
+
+            val sideShape = sheetLeadingEdgeShapeFor(pack)
+            val sideRadii = resolveSheetShaderCornerRadii(pack, sideShape)
+            assertEquals(
+                "${pack.key} trailing side sheet shader topEnd must be 0.dp",
+                0.dp,
+                sideRadii.topEnd,
+            )
+            assertEquals(
+                "${pack.key} trailing side sheet shader bottomEnd must be 0.dp",
+                0.dp,
+                sideRadii.bottomEnd,
+            )
+            if (pack.look.card == CardStyle.CAP) {
+                assertEquals(
+                    "${pack.key} CAP trailing side sheet shader must preserve asymmetric 24dp/10dp leading radii",
+                    SurfaceCornerRadii(topStart = 24.dp, topEnd = 0.dp, bottomEnd = 0.dp, bottomStart = 10.dp),
+                    sideRadii,
+                )
+            } else {
+                assertEquals(
+                    "${pack.key} trailing side sheet shader topStart must match bottomStart",
+                    sideRadii.topStart,
+                    sideRadii.bottomStart,
+                )
+            }
+
+            val palette = Palettes.ALL.first()
+            val look = LookResolver.resolve(
+                pack,
+                buildLinkpointColorScheme(palette, pack),
+                buildLinkpointExtraColors(palette, pack),
+            )
+            assertEquals(
+                "${pack.key} floating world drawer must use pack panelShape",
+                look.panelShape,
+                worldDockedViewportHostShapeFor(
+                    pack = pack,
+                    panelShape = look.panelShape,
+                    dockedTrailingDrawerActive = true,
+                ),
+            )
+            assertEquals(
+                "${pack.key} bottom-docked world drawer must keep sheetTopShapeFor(pack)",
+                topShape,
+                worldDockedViewportHostShapeFor(
+                    pack = pack,
+                    panelShape = look.panelShape,
+                    dockedTrailingDrawerActive = false,
+                ),
+            )
         }
+        assertEquals(
+            "RectangleShape must resolve to SurfaceCornerRadii.Zero",
+            SurfaceCornerRadii.Zero,
+            resolveSheetShaderCornerRadii(LayoutPacks.POLISHED, RectangleShape),
+        )
         for (pack in shaderPacks) {
             val modalShape = RoundedCornerShape(pack.cornerLarge)
             assertEquals(
                 "${pack.key} centered modal shape must preserve rounded bottomCornerRadius",
                 pack.cornerLarge,
                 resolveSheetShaderBottomCornerRadius(pack, modalShape),
+            )
+            assertEquals(
+                "${pack.key} centered modal shape must preserve all four rounded corners",
+                SurfaceCornerRadii.all(pack.cornerLarge),
+                resolveSheetShaderCornerRadii(pack, modalShape),
             )
         }
 

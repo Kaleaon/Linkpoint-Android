@@ -304,8 +304,6 @@
     <string name="more_outfits_subtitle">外观、附件形状( F)</string>
     <string name="more_parcel_label">地块管理员( P)</string>
     <string name="more_parcel_subtitle">Parcel 信息、媒体和访问工具</string>
-    <string name="more_places_label">地点</string>
-    <string name="more_places_subtitle">收藏、地标、历史记录、SLurl 与目的地</string>
     <string name="more_report_abuse_label">举报虐待</string>
     <string name="more_report_abuse_subtitle">举报骚扰、悲伤和TOS违规事件</string>
     <string name="more_section_social_and_grid">社交与网格</string>
@@ -838,9 +836,11 @@
 • 负缩放 / Bind-Shape 行列式：%3$d</string>
     <string name="shell_bug_report_mesh_asset_detail">资源 ID：%1$s
 缩放：(%2$s, %3$s, %4$s)%5$s</string>
+    <string name="shell_bug_report_mesh_bind_shape_det">绑定形状行列式：%1$s</string>
     <plurals name="shell_bug_report_mesh_face_detail">
         <item quantity="other">%1$s面 %2$d：%3$d 顶点/%4$d 三角 (退化=%5$d) · 法线反转=%6$s (不匹配=%7$d, 向内=%8$d) · UV反转=%9$s (%10$d 三角) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
     </plurals>
+    <string name="shell_bug_report_mesh_negative_inv_bind_joints">负逆绑定骨骼：%1$s</string>
     <string name="shell_bug_report_mesh_scan_clipboard_label">Linkpoint 3D 网格完整性扫描</string>
     <string name="shell_bug_report_mesh_scan_copied">3D 网格诊断报告已复制到剪贴板。</string>
     <string name="shell_bug_report_mesh_scan_github_opened">已打开预填的 GitHub issue，含 3D 网格元数据扫描。</string>
@@ -852,6 +852,16 @@
         <item quantity="other">已扫描 %1$d · 已标记 %2$d · 法线：%3$d · UV：%4$d · 缩放：%5$d</item>
     </plurals>
     <string name="shell_bug_report_mesh_scanner_title">3D 资源元数据与网格完整性扫描器</string>
+    <string name="shell_bug_report_mesh_scanning">正在扫描 3D 资源…</string>
+    <string name="shell_bug_report_mesh_show_all">全部显示 (%1$d)</string>
+    <plurals name="shell_bug_report_mesh_show_more">
+        <item quantity="other">再显示 %1$d 项</item>
+    </plurals>
+    <plurals name="shell_bug_report_mesh_showing_count">
+        <item quantity="other">正在显示 %2$d 个匹配资源中的 %1$d 个</item>
+    </plurals>
+    <string name="shell_bug_report_mesh_upload_error_unknown">未知错误</string>
+    <string name="shell_bug_report_mesh_upload_failed_fallback">无法发送 3D 网格报告：%1$s</string>
     <string name="shell_bug_report_meshes_only">仅网格</string>
     <string name="shell_bug_report_metadata">元数据</string>
     <string name="shell_bug_report_mobile_shaders_subtitle">filamat-android %1$s · 缓存 %2$d KB</string>

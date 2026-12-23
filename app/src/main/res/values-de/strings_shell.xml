@@ -312,8 +312,6 @@
     <string name="more_outfits_subtitle">Outfits, Anhänge &amp; Form</string>
     <string name="more_parcel_label">Land- und Paketadministrator</string>
     <string name="more_parcel_subtitle">Paket-Infos, Medien &amp; Access Tools</string>
-    <string name="more_places_label">Orte</string>
-    <string name="more_places_subtitle">Favoriten, Landmarken, Verlauf, SLurl &amp; Reiseziele</string>
     <string name="more_report_abuse_label">Missbrauch melden</string>
     <string name="more_report_abuse_subtitle">Melden Sie Belästigung, Trauer und TOS-Verstöße</string>
     <string name="more_section_social_and_grid">Soziales und Grid</string>
@@ -867,10 +865,12 @@ Region: %4$s · Design: %5$s/%6$s · Materialien: %7$d</string>
 • Negative Skalierung / Bind-Shape-Determinante: %3$d</string>
     <string name="shell_bug_report_mesh_asset_detail">Asset-ID: %1$s
 Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
+    <string name="shell_bug_report_mesh_bind_shape_det">Bind-Shape-Det.: %1$s</string>
     <plurals name="shell_bug_report_mesh_face_detail">
         <item quantity="one">%1$sFläche %2$d: %3$dv/%4$dt (degen=%5$d) · invNorm=%6$s (Abw=%7$d, innen=%8$d) · invUV=%9$s (%10$d Tri) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
         <item quantity="other">%1$sFläche %2$d: %3$dv/%4$dt (degen=%5$d) · invNorm=%6$s (Abw=%7$d, innen=%8$d) · invUV=%9$s (%10$d Tris) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
     </plurals>
+    <string name="shell_bug_report_mesh_negative_inv_bind_joints">Negative Inv-Bind-Gelenke: %1$s</string>
     <string name="shell_bug_report_mesh_scan_clipboard_label">Linkpoint 3D-Mesh-Integritätsprüfung</string>
     <string name="shell_bug_report_mesh_scan_copied">3D-Mesh-Diagnosebericht in Zwischenablage kopiert.</string>
     <string name="shell_bug_report_mesh_scan_github_opened">Vorausgefülltes GitHub-Issue mit 3D-Mesh-Metadaten-Scan geöffnet.</string>
@@ -884,6 +884,18 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="other">%1$d geprüft · %2$d markiert · Normalen: %3$d · UVs: %4$d · Skalierung: %5$d</item>
     </plurals>
     <string name="shell_bug_report_mesh_scanner_title">3D-Asset-Metadaten- &amp; Mesh-Integritätsscanner</string>
+    <string name="shell_bug_report_mesh_scanning">3D-Assets werden gescannt…</string>
+    <string name="shell_bug_report_mesh_show_all">Alle anzeigen (%1$d)</string>
+    <plurals name="shell_bug_report_mesh_show_more">
+        <item quantity="one">%1$d weiteres Asset anzeigen</item>
+        <item quantity="other">%1$d weitere Assets anzeigen</item>
+    </plurals>
+    <plurals name="shell_bug_report_mesh_showing_count">
+        <item quantity="one">%1$d von %2$d passendem Asset angezeigt</item>
+        <item quantity="other">%1$d von %2$d passenden Assets angezeigt</item>
+    </plurals>
+    <string name="shell_bug_report_mesh_upload_error_unknown">Unbekannter Fehler</string>
+    <string name="shell_bug_report_mesh_upload_failed_fallback">3D-Mesh-Bericht konnte nicht gesendet werden: %1$s</string>
     <string name="shell_bug_report_meshes_only">Nur Meshes</string>
     <string name="shell_bug_report_metadata">Metadaten</string>
     <string name="shell_bug_report_mobile_shaders_subtitle">filamat-android %1$s · Cache %2$d KB</string>

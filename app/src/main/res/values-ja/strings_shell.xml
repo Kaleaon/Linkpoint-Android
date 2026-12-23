@@ -304,8 +304,6 @@
     <string name="more_outfits_subtitle">外観、添付ファイル、形状</string>
     <string name="more_parcel_label">土地及び小包のadmin</string>
     <string name="more_parcel_subtitle">パーセル情報、メディア、アクセスツール</string>
-    <string name="more_places_label">場所</string>
-    <string name="more_places_subtitle">お気に入り、ランドマーク、履歴、SLurl、行き先</string>
     <string name="more_report_abuse_label">レポート 虐待</string>
     <string name="more_report_abuse_subtitle">ハラスメント、悲嘆、TOS違反の報告</string>
     <string name="more_section_social_and_grid">ソーシャルとグリッド</string>
@@ -838,9 +836,11 @@
 • 負のスケール / Bind-Shape 行列式: %3$d</string>
     <string name="shell_bug_report_mesh_asset_detail">アセット ID: %1$s
 スケール: (%2$s, %3$s, %4$s)%5$s</string>
+    <string name="shell_bug_report_mesh_bind_shape_det">バインド形状行列式: %1$s</string>
     <plurals name="shell_bug_report_mesh_face_detail">
         <item quantity="other">%1$s面%2$d: 頂点%3$d/面%4$d (縮退=%5$d) · 法線反転=%6$s (不一致=%7$d, 内向き=%8$d) · UV反転=%9$s (%10$d三角) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
     </plurals>
+    <string name="shell_bug_report_mesh_negative_inv_bind_joints">負の逆バインドジョイント: %1$s</string>
     <string name="shell_bug_report_mesh_scan_clipboard_label">Linkpoint 3D メッシュ整合性スキャン</string>
     <string name="shell_bug_report_mesh_scan_copied">3Dメッシュ診断レポートをクリップボードにコピーしました。</string>
     <string name="shell_bug_report_mesh_scan_github_opened">3Dメッシュメタデータスキャン付きで入力済み GitHub イシューを開きました。</string>
@@ -852,6 +852,16 @@
         <item quantity="other">%1$d 件スキャン · %2$d 件フラグ · 法線: %3$d · UV: %4$d · スケール: %5$d</item>
     </plurals>
     <string name="shell_bug_report_mesh_scanner_title">3Dアセットメタデータ・メッシュ整合性スキャナー</string>
+    <string name="shell_bug_report_mesh_scanning">3Dアセットをスキャン中…</string>
+    <string name="shell_bug_report_mesh_show_all">すべて表示 (%1$d)</string>
+    <plurals name="shell_bug_report_mesh_show_more">
+        <item quantity="other">さらに %1$d 件表示</item>
+    </plurals>
+    <plurals name="shell_bug_report_mesh_showing_count">
+        <item quantity="other">一致するアセット %2$d 件中 %1$d 件を表示</item>
+    </plurals>
+    <string name="shell_bug_report_mesh_upload_error_unknown">不明なエラー</string>
+    <string name="shell_bug_report_mesh_upload_failed_fallback">3Dメッシュレポートの送信に失敗しました: %1$s</string>
     <string name="shell_bug_report_meshes_only">メッシュのみ</string>
     <string name="shell_bug_report_metadata">メタデータ</string>
     <string name="shell_bug_report_mobile_shaders_subtitle">filamat-android %1$s · キャッシュ %2$d KB</string>

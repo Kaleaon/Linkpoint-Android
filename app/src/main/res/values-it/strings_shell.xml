@@ -320,8 +320,6 @@
     <string name="more_outfits_subtitle">Look, accessori e forma</string>
     <string name="more_parcel_label">Gestione terreno e lotto</string>
     <string name="more_parcel_subtitle">Info lotto, media e strumenti di accesso</string>
-    <string name="more_places_label">Luoghi</string>
-    <string name="more_places_subtitle">Preferiti, segnaposto, cronologia, SLurl e destinazioni</string>
     <string name="more_report_abuse_label">Segnala abuso</string>
     <string name="more_report_abuse_subtitle">Segnala molestie, griefing e violazioni dei TdS</string>
     <string name="more_section_social_and_grid">Social e Grid</string>
@@ -896,11 +894,13 @@ Regione: %4$s · Tema: %5$s/%6$s · Materiali: %7$d</string>
 • Scala negativa / determinante Bind-Shape: %3$d</string>
     <string name="shell_bug_report_mesh_asset_detail">ID risorsa: %1$s
 Scala: (%2$s, %3$s, %4$s)%5$s</string>
+    <string name="shell_bug_report_mesh_bind_shape_det">Det. forma di collegamento: %1$s</string>
     <plurals name="shell_bug_report_mesh_face_detail">
         <item quantity="one">%1$sFaccia %2$d: %3$dv/%4$dt (degen=%5$d) · normInv=%6$s (scarto=%7$d, int=%8$d) · UVinv=%9$s (%10$d tri) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
         <item quantity="many">%1$sFaccia %2$d: %3$dv/%4$dt (degen=%5$d) · normInv=%6$s (scarto=%7$d, int=%8$d) · UVinv=%9$s (%10$d tris) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
         <item quantity="other">%1$sFaccia %2$d: %3$dv/%4$dt (degen=%5$d) · normInv=%6$s (scarto=%7$d, int=%8$d) · UVinv=%9$s (%10$d tris) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
     </plurals>
+    <string name="shell_bug_report_mesh_negative_inv_bind_joints">Giunti di collegamento inverso negativi: %1$s</string>
     <string name="shell_bug_report_mesh_scan_clipboard_label">Scansione integrità mesh 3D Linkpoint</string>
     <string name="shell_bug_report_mesh_scan_copied">Report diagnostico mesh 3D copiato negli appunti.</string>
     <string name="shell_bug_report_mesh_scan_github_opened">Issue GitHub precompilata aperta con scansione metadati mesh 3D.</string>
@@ -916,6 +916,20 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="other">%1$d analizzati · %2$d segnalati · Normali: %3$d · UV: %4$d · Scala: %5$d</item>
     </plurals>
     <string name="shell_bug_report_mesh_scanner_title">Scanner metadati 3D e integrità mesh</string>
+    <string name="shell_bug_report_mesh_scanning">Scansione delle risorse 3D…</string>
+    <string name="shell_bug_report_mesh_show_all">Mostra tutto (%1$d)</string>
+    <plurals name="shell_bug_report_mesh_show_more">
+        <item quantity="one">Mostra %1$d altra risorsa</item>
+        <item quantity="many">Mostra altre %1$d risorse</item>
+        <item quantity="other">Mostra altre %1$d risorse</item>
+    </plurals>
+    <plurals name="shell_bug_report_mesh_showing_count">
+        <item quantity="one">Visualizzazione di %1$d su %2$d risorsa corrispondente</item>
+        <item quantity="many">Visualizzazione di %1$d su %2$d risorse corrispondenti</item>
+        <item quantity="other">Visualizzazione di %1$d su %2$d risorse corrispondenti</item>
+    </plurals>
+    <string name="shell_bug_report_mesh_upload_error_unknown">Errore sconosciuto</string>
+    <string name="shell_bug_report_mesh_upload_failed_fallback">Invio del rapporto mesh 3D non riuscito: %1$s</string>
     <string name="shell_bug_report_meshes_only">Solo mesh</string>
     <string name="shell_bug_report_metadata">Metadati</string>
     <string name="shell_bug_report_mobile_shaders_subtitle">filamat-android %1$s · Cache %2$d KB</string>
