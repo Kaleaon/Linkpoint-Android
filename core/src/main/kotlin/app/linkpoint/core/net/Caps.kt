@@ -186,30 +186,16 @@ object Caps {
             } catch (_: Exception) {
                 return@mapNotNull null
             }
-            // Capability URLs are opaque and used verbatim (official viewer):
-            // never scheme-rewrite. Cleartext caps are kept only for loopback,
-            // a per-grid cleartext opt-in, or the one official cleartext path —
-            // ViewerAsset on Linden Lab's own asset CDN
-            // (http://asset-cdn.glb.agni.lindenlab.com on Agni), without which
-            // sound/material/EEP asset fetch dies on Second Life.
-            val isOfficialViewerAssetCleartext = k == "ViewerAsset" &&
-                EndpointPolicy.isTrustedGridHost(parsedUri.host)
-            val uri = try {
-                EndpointPolicy.requireHttpsOrLoopback(
-                    url,
-                    allowCleartext = endpointPolicy.allowCleartextCaps || isOfficialViewerAssetCleartext,
-                )
-            } catch (_: IllegalArgumentException) {
-                if (parsedUri.scheme.equals("http", ignoreCase = true) && !EndpointPolicy.isLoopbackHost(parsedUri.host)) {
-                    droppedCleartextCaps += k
-                }
-                return@mapNotNull null
-            }
-            val isHttps = uri.scheme.equals("https", ignoreCase = true)
-            val cacheKey = "${uri.scheme.lowercase()}:${normalizeHost(uri.host)}"
+            // Capability URLs returned by a seed capability are opaque and MUST be
+            // used verbatim (official SL viewer): never drop, filter, or rewrite
+            // http:// capability URLs (e.g. GetTexture, GetMesh, GetMesh2, ViewerAsset
+            // on http://asset-cdn.glb.*.lindenlab.com, or OpenSim http:// caps).
+            // Keep SSRF/private-IP validation via per-grid EndpointPolicy.
+            val isHttps = parsedUri.scheme.equals("https", ignoreCase = true)
+            val cacheKey = "${parsedUri.scheme.lowercase()}:${normalizeHost(parsedUri.host)}"
             val allowed = hostAllowedCache.getOrPut(cacheKey) {
                 try {
-                    val _ = endpointPolicy.resolveAndValidate(uri.host, allowTrustedGridPrivateProxy = isHttps)
+                    val _ = endpointPolicy.resolveAndValidate(parsedUri.host, allowTrustedGridPrivateProxy = isHttps)
                     true
                 } catch (_: java.net.UnknownHostException) {
                     true
@@ -230,6 +216,21 @@ object Caps {
         endpointPolicy: EndpointPolicy = EndpointPolicy.PUBLIC_ONLY,
         maxResponseBytes: Int = MAX_SEED_RESPONSE_BYTES,
     ): Map<String, String> = fetchWithFeatures(http, seedUrl, names, endpointPolicy, maxResponseBytes).caps
+
+    /**
+     * Resolves the texture/sculpt fetch capability URL from [caps], preferring `GetTexture` and
+     * falling back to `ViewerAsset` (matching `ViewerSession.kt` and SL Viewer `lltexturefetch.cpp`).
+     */
+    fun resolveTextureCapability(caps: Map<String, String>): String? = caps["GetTexture"]?.takeIf { it.isNotBlank() }
+        ?: caps["ViewerAsset"]?.takeIf { it.isNotBlank() }
+
+    /**
+     * Resolves the mesh fetch capability URL from [caps], preferring `GetMesh2`, then `GetMesh`,
+     * and falling back to `ViewerAsset` (matching SL Viewer `llmeshrepository.cpp`).
+     */
+    fun resolveMeshCapability(caps: Map<String, String>): String? = caps["GetMesh2"]?.takeIf { it.isNotBlank() }
+        ?: caps["GetMesh"]?.takeIf { it.isNotBlank() }
+        ?: caps["ViewerAsset"]?.takeIf { it.isNotBlank() }
 }
 
 class SimEvent(val message: String, val body: Map<String, Any?>)
@@ -245,7 +246,7 @@ data class EventQueuePollTelemetry(
     val idleTimeoutCount: Long = 0L,
     val errorPollCount: Long = 0L,
 ) {
-    /** Alias for [idleTimeoutCount] (held HTTP 499/502 idle long-poll expirations). */
+    /** Alias for [idleTimeoutCount] (held HTTP 499/502/504 idle long-poll expirations). */
     val idleHoldCount: Long get() = idleTimeoutCount
 }
 
@@ -429,15 +430,23 @@ class EventQueue(
                 try {
                     val req = Llsd.toXml(mapOf("ack" to ack, "done" to false))
                     pollStartedAt = clock()
-                    backoffState.update { it.copy(inBackoff = false, pollAttemptCount = it.pollAttemptCount + 1L) }
+                    backoffState.update { it.copy(inBackoff = false) }
+                    val attemptRecorded = java.util.concurrent.atomic.AtomicBoolean(false)
                     val r = app.linkpoint.core.diagnostics.CoreTrace.section("Linkpoint.EventQueuePoll") {
-                        http.post(
+                        http.postWithQueuedHook(
                             url,
                             req.toByteArray(),
                             "application/llsd+xml",
                             mapOf("Accept" to "application/llsd+xml"),
                             pollTimeoutMs,
                             maxResponseBytes = maxResponseBytes,
+                            onQueued = {
+                                if (attemptRecorded.compareAndSet(false, true)) {
+                                    backoffState.update {
+                                        it.copy(inBackoff = false, pollAttemptCount = it.pollAttemptCount + 1L)
+                                    }
+                                }
+                            },
                         )
                     }
                     val elapsedMs = (clock() - pollStartedAt).coerceAtLeast(0L)
@@ -450,7 +459,7 @@ class EventQueue(
                             return EventQueueExit.GONE_404
                         }
 
-                        (r.status == 499 || r.status == 502) && elapsedMs >= minHeldPollMs -> {
+                        (r.status == 499 || r.status == 502 || r.status == 504) && elapsedMs >= minHeldPollMs -> {
                             // Held-poll timed out with no events; keep ack and continue without
                             // skewing poll latency averages with normal 20-30s idle waits.
                             val _ = idleTimeoutCounter.incrementAndGet()
@@ -495,7 +504,7 @@ class EventQueue(
                     throw e
                 } catch (e: Exception) {
                     // Treat all transport errors—including both connect and read SocketTimeoutExceptions—
-                    // as transient failures. Healthy idle long-polls return held HTTP 499/502 responses
+                    // as transient failures. Healthy idle long-polls return held HTTP 499/502/504 responses
                     // above; a silent read timeout indicates a half-open or blackholed socket and must
                     // not refresh liveness or reset the failure counter.
                     if (isOnline != null && !isOnline.value) {
