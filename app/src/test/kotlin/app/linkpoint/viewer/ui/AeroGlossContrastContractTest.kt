@@ -74,6 +74,14 @@ class AeroGlossContrastContractTest {
             "FRUTIGER_AERO_GLOSS_AGSL must not use fixed 0.34 additive specular washout",
             agsl.contains("0.34") || agsl.contains("+ uHighlight.rgb"),
         )
+        assertTrue(
+            "FRUTIGER_AERO_GLOSS_AGSL must return premultiplied RGBA matching Skia SRC_OVER rules",
+            agsl.contains("return half4(clamp(rgb, 0.0, 1.0) * uBase.a, uBase.a);"),
+        )
+        assertFalse(
+            "FRUTIGER_AERO_GLOSS_AGSL must not return unpremultiplied RGBA",
+            agsl.contains("return half4(clamp(rgb, 0.0, 1.0), uBase.a);"),
+        )
     }
 
     @Test
