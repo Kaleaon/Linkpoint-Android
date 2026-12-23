@@ -633,15 +633,25 @@ def format_job_summary(job: str, flags: dict[str, bool], reason: str) -> str:
             if skipped:
                 msg += f" Skipping: {', '.join(skipped)}."
             lines.append(msg)
-    elif job == "app-test-and-lint":
+    elif job == "app-checks":
         if not flags["app"] and not flags["filament_matc"]:
             lines.append("No app, core main, or material changes detected; skipping Android SDK, Filament matc, and Gradle checks.")
         elif not flags["app"] and flags["filament_matc"]:
             lines.append("Only Filament material tooling changed; provisioning matc and skipping Android SDK/Gradle.")
         elif flags["app"] and not flags["filament_matc"]:
-            lines.append("Running Filament matc setup, Android app unit tests, and lint.")
+            lines.append("Running Filament matc setup, Android app checks, and library unit tests.")
         else:
-            lines.append("Running Filament matc setup, Android app unit tests, and lint (shader/material changes detected).")
+            lines.append("Running Filament matc setup, Android app checks, and library unit tests (shader/material changes detected).")
+    elif job == "app-unit-tests":
+        if not flags["app"]:
+            lines.append("No app, core main, or material changes detected; skipping Android SDK and app unit tests.")
+        else:
+            lines.append("Running Android SDK setup, Filament matc setup, and Android app unit tests.")
+    elif job == "lib-lint-debug":
+        if not flags["app"]:
+            lines.append("No app, core main, or material changes detected; skipping Android SDK and library debug lint.")
+        else:
+            lines.append("Running Android SDK setup and Android library debug lint.")
     elif job == "app-lint-debug":
         if not flags["app"]:
             lines.append("No app, core main, or material changes detected; skipping Android SDK and debug lint.")
@@ -921,7 +931,9 @@ def main(argv: list[str] | None = None) -> int:
         "--job",
         choices=(
             "core-and-mockgrid",
-            "app-test-and-lint",
+            "app-checks",
+            "app-unit-tests",
+            "lib-lint-debug",
             "app-lint-debug",
             "app-lint-release",
             "app-build",

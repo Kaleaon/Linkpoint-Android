@@ -112,7 +112,11 @@ object LlMesh {
         val order = if (preferred != null && preferred in LODS) {
             val i = LODS.indexOf(preferred)
             LODS.drop(i) + LODS.take(i).reversed()
-        } else if (preferred != null) listOf(preferred) + LODS else LODS
+        } else if (preferred != null) {
+            listOf(preferred) + LODS
+        } else {
+            LODS
+        }
         // A level whose block is cut off or corrupt (seen in real archives) is skipped in favour of the next one.
         var failure: Exception? = null
         for (lod in order) {

@@ -32,10 +32,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.filled.VolumeOff
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.ColorScheme
@@ -1646,6 +1642,8 @@ fun ThemedHudSurface(
     containerColorOverride: Color? = null,
     contentColorOverride: Color? = null,
     borderOverride: BorderStroke? = null,
+    shapeOverride: Shape? = null,
+    shadowElevationOverride: Dp? = null,
     showTopStrip: Boolean = false,
     content: @Composable () -> Unit,
 ) {
@@ -1732,13 +1730,13 @@ fun ThemedHudSurface(
     ThemedSurface(
         modifier = surfaceModifier,
         role = ThemedSurfaceRole.PANEL,
-        shape = style.shape,
+        shape = shapeOverride ?: style.shape,
         containerColor = effectiveContainerColor,
         contentColor = contentColor,
         border = borderPolicy.surfaceBorder,
         useDefaultBorder = false,
         tonalElevation = elevation.tonal,
-        shadowElevation = elevation.shadow,
+        shadowElevation = shadowElevationOverride ?: elevation.shadow,
         applySurfaceTreatment = false,
         allowSurfaceTreatment = false,
     ) {
@@ -1843,6 +1841,7 @@ fun ThemedToolPanel(
     weightBody: Boolean = false,
     bodyPaddingOverride: PaddingValues? = null,
     bodySpacingOverride: Dp? = null,
+    applyReadingMeasure: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val pack = LocalLinkpointLayout.current
@@ -1913,7 +1912,7 @@ fun ThemedToolPanel(
                 collapseToggleTestTag = collapseToggleTestTag,
                 headerActions = headerActions,
             )
-            val maxMeasure = resolvedLook.measure
+            val maxMeasure = if (applyReadingMeasure) resolvedLook.measure else null
             if (collapsible && !fillHeight) {
                 val themeMotion = LocalLinkpointMotion.current
                 val effectiveMotion = if (reducedMotion && !themeMotion.isMotionCollapsed) {
@@ -2160,7 +2159,7 @@ internal fun PanelChromeHeader(
         }
         if (isCollapsible) {
             Icon(
-                imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                imageVector = if (expanded) Icons.Filled.ExpandLess else LinkpointIcons.Nav.ChevronRight,
                 contentDescription = null,
                 tint = style.closeIconTint,
                 modifier = Modifier.size(20.dp),
@@ -2622,10 +2621,10 @@ fun ThemedHudChip(
                         Modifier
                     },
                 )
-                .skeuomorphRoundedBevel(
+                .roundedTactileBevel(
                     cornerRadius = if (pack.look.chips) 999.dp else pack.cornerSmall,
                     raised = !isActive,
-                    thickness = 1.5.dp,
+                    drawRim = chipBorderPolicy.modifierBorder == null,
                     enabled = enabled,
                 )
 
@@ -2696,7 +2695,7 @@ fun ThemedHudChip(
             }
             if (showStatefulActiveCue) {
                 Icon(
-                    imageVector = Icons.Filled.Check,
+                    imageVector = LinkpointIcons.Status.Confirm,
                     contentDescription = null,
                     tint = effectiveFg,
                     modifier = Modifier.size(14.dp),
@@ -2736,7 +2735,7 @@ fun AudioMuteHudChip(
     val performUiAudio = rememberUiAudioPerformer()
     ThemedHudChip(
         label = stringResource(if (muted) R.string.shell_chrome_audio_off else R.string.shell_chrome_audio_on),
-        icon = if (muted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+        icon = if (muted) LinkpointIcons.Media.VolumeMuted else LinkpointIcons.Media.VolumeOn,
         active = !muted,
         accent = if (muted) cs.error else cs.primary,
         role = Role.Switch,
@@ -2996,9 +2995,35 @@ fun ThemedLinearTrack(
     decorative: Boolean = false,
 ) {
     val look = LocalLinkpointLook.current
+    val lp = LocalLinkpoint.current
+    val cs = MaterialTheme.colorScheme
     val resolvedShape = shape ?: look.progressTrackShape
     val borderWidth = look.controlBorderWidth
     val clamped = if (progress.isNaN()) 0f else progress.coerceIn(0f, 1f)
+    val isSkeuomorphBevel = look.usesSkeuomorphTactileBevel()
+    val grooveCornerRadius = if (resolvedShape == RectangleShape) 0.dp else height / 2
+    val recessedWellBrush = if (isSkeuomorphBevel) {
+        skeuomorphRecessedWellBrush(
+            resolveSkeuomorphRecessedLighting(
+                isLight = lp.isLight,
+                scrim = cs.scrim,
+                specularHighlight = lp.specularHighlight,
+            ),
+        )
+    } else {
+        null
+    }
+    val fillSheenBrush = if (isSkeuomorphBevel) {
+        Brush.verticalGradient(
+            colorStops = arrayOf(
+                0.0f to lp.specularHighlight.copy(alpha = if (lp.isLight) 0.32f else 0.20f),
+                0.5f to Color.Transparent,
+                1.0f to cs.scrim.copy(alpha = if (lp.isLight) 0.14f else 0.22f),
+            ),
+        )
+    } else {
+        null
+    }
     val semanticsModifier = if (decorative) {
         Modifier.clearAndSetSemantics {}
     } else {
@@ -3019,6 +3044,19 @@ fun ThemedLinearTrack(
             .height(height)
             .clip(resolvedShape)
             .background(trackFillColor)
+            .then(
+                if (recessedWellBrush != null) {
+                    Modifier
+                        .background(recessedWellBrush)
+                        .roundedTactileBevel(
+                            cornerRadius = grooveCornerRadius,
+                            raised = false,
+                            drawRim = false,
+                        )
+                } else {
+                    Modifier
+                },
+            )
             .border(borderWidth, borderColor, resolvedShape),
     ) {
         if (clamped > 0f) {
@@ -3026,7 +3064,14 @@ fun ThemedLinearTrack(
                 modifier = Modifier
                     .fillMaxHeight()
                     .fillMaxWidth(fraction = clamped)
-                    .background(fillColor),
+                    .background(fillColor)
+                    .then(
+                        if (fillSheenBrush != null) {
+                            Modifier.background(fillSheenBrush)
+                        } else {
+                            Modifier
+                        },
+                    ),
             )
         }
     }
@@ -3048,14 +3093,53 @@ fun ThemedStackedTrack(
     minSegmentWidth: Dp = 3.dp,
 ) {
     val look = LocalLinkpointLook.current
+    val lp = LocalLinkpoint.current
+    val cs = MaterialTheme.colorScheme
     val resolvedShape = shape ?: look.progressTrackShape
     val borderWidth = look.controlBorderWidth
+    val isSkeuomorphBevel = look.usesSkeuomorphTactileBevel()
+    val grooveCornerRadius = if (resolvedShape == RectangleShape) 0.dp else height / 2
+    val recessedWellBrush = if (isSkeuomorphBevel) {
+        skeuomorphRecessedWellBrush(
+            resolveSkeuomorphRecessedLighting(
+                isLight = lp.isLight,
+                scrim = cs.scrim,
+                specularHighlight = lp.specularHighlight,
+            ),
+        )
+    } else {
+        null
+    }
+    val segmentSheenBrush = if (isSkeuomorphBevel) {
+        Brush.verticalGradient(
+            colorStops = arrayOf(
+                0.0f to lp.specularHighlight.copy(alpha = if (lp.isLight) 0.32f else 0.20f),
+                0.5f to Color.Transparent,
+                1.0f to cs.scrim.copy(alpha = if (lp.isLight) 0.14f else 0.22f),
+            ),
+        )
+    } else {
+        null
+    }
     Canvas(
         modifier = modifier
             .fillMaxWidth()
             .height(height)
             .clip(resolvedShape)
             .background(trackFillColor)
+            .then(
+                if (recessedWellBrush != null) {
+                    Modifier
+                        .background(recessedWellBrush)
+                        .roundedTactileBevel(
+                            cornerRadius = grooveCornerRadius,
+                            raised = false,
+                            drawRim = false,
+                        )
+                } else {
+                    Modifier
+                },
+            )
             .border(borderWidth, borderColor, resolvedShape),
     ) {
         var cursorX = 0f
@@ -3070,6 +3154,13 @@ fun ThemedStackedTrack(
                     topLeft = Offset(cursorX, 0f),
                     size = Size(w, size.height),
                 )
+                if (segmentSheenBrush != null) {
+                    drawRect(
+                        brush = segmentSheenBrush,
+                        topLeft = Offset(cursorX, 0f),
+                        size = Size(w, size.height),
+                    )
+                }
                 cursorX += w
             }
         }
