@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world.gles
 
+import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.BeaconClassifier
 import app.linkpoint.core.scene.CategoryBeacon
 import app.linkpoint.core.scene.FrustumCuller
@@ -162,6 +163,7 @@ internal class GlesParticleBatchPacker(
         camX: Float = 0f,
         camY: Float = 0f,
         camZ: Float = 0f,
+        shouldRenderTexture: ((UUID) -> Boolean)? = null,
     ): Int {
         val prevBatchCount = particleBatchCount
         for (i in 0 until prevBatchCount) {
@@ -187,6 +189,9 @@ internal class GlesParticleBatchPacker(
                 val sprites = particleBatches.bufferAt(b)
                 if (sprites.isEmpty) continue
                 if (spriteCount >= spriteBudget) break
+                val texId = particleBatches.textureIdAt(b)
+                if (AvatarTextureSlots.isInvisibleTexture(texId)) continue
+                if (shouldRenderTexture != null && !shouldRenderTexture(texId)) continue
                 val batchBlendMode = particleBatches.blendModeAt(b)
                 var activeRibbonStart = -1
                 var activeRibbonSegments = 0

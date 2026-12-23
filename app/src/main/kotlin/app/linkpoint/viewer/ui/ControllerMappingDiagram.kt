@@ -817,6 +817,7 @@ private fun ShoulderButtonHotspot(
                     fontWeight = FontWeight.Bold,
                     color = if (pressed) cs.onPrimary else cs.primary,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = boundLabel,
@@ -1002,7 +1003,7 @@ private fun PadNodeButton(
         else -> cs.onSurfaceVariant
     }
     val subColor = when {
-        pressed -> cs.onPrimary.copy(alpha = 0.92f)
+        pressed -> cs.onPrimary
         selected -> cs.onSecondaryContainer
         isBound -> cs.onSurface
         else -> cs.onSurfaceVariant
@@ -1074,6 +1075,7 @@ private fun PadNodeButton(
                 fontWeight = FontWeight.Bold,
                 color = glyphColor,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = shortAction,
@@ -1169,6 +1171,7 @@ private fun AnalogStickCard(
                     fontWeight = FontWeight.Bold,
                     color = cs.onSurface,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = roleLabel,

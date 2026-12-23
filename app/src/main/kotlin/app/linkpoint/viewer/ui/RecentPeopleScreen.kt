@@ -300,12 +300,13 @@ internal fun RecentPeopleScreen(host: ViewerHost) {
         )
     }
 
+    val windowLayoutClass = LocalWindowLayoutClass.current
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .testTag("recent_people_screen"),
     ) {
-        val isExpanded = maxWidth >= 600.dp
+        val isExpanded = windowLayoutClass.supportsTwoPaneForContainer(maxWidth)
         val cs = MaterialTheme.colorScheme
 
         val listContent: @Composable (Modifier) -> Unit = { listMod ->
@@ -685,6 +686,7 @@ private fun RecentPersonRow(
                     style = MaterialTheme.typography.titleSmall,
                     color = avatarTextColor,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
             Column(
@@ -714,6 +716,7 @@ private fun RecentPersonRow(
                             style = MaterialTheme.typography.labelSmall,
                             color = statusContentColor,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                         )
                     }
@@ -1117,6 +1120,7 @@ internal fun PeopleSearchResultRow(
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                             color = cs.onPrimaryContainer,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     } else {
                         Icon(

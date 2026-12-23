@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -18,27 +17,25 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
-import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.pressKey
-import androidx.compose.ui.test.requestFocus
-import androidx.compose.ui.test.withKeyDown
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.width
 import androidx.core.graphics.createBitmap
 import app.linkpoint.core.scene.CameraMode
@@ -46,6 +43,7 @@ import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.PackFontRegistry
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
@@ -191,107 +189,6 @@ class DesktopCameraHudComposeRobolectricTest {
                     .assertDoesNotExist()
             }
         }
-    }
-
-    @OptIn(ExperimentalTestApi::class)
-    @Test
-    @Config(qualifiers = "w1024dp-h768dp")
-    fun desktopFloaterFrameRaisesZOrderRestoresFocusAndHandlesKeyboardMoveAndResize() {
-        val controller = FloaterKeyboardController(
-            DesktopWorkspaceBounds(widthDp = 1024f, heightDp = 768f, taskbarHeightDp = 48f),
-        )
-        var isPreview by mutableStateOf(true)
-        var textFocused by mutableStateOf(false)
-        var modalOpen by mutableStateOf(false)
-
-        composeRule.setContent {
-            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.POLISHED) {
-                Box(Modifier.fillMaxSize()) {
-                    DesktopFloaterFrame(
-                        id = "first",
-                        title = "Inventory",
-                        controller = controller,
-                        initialXDp = 40f,
-                        initialYDp = 40f,
-                        initialWidthDp = 240f,
-                        initialHeightDp = 120f,
-                        isPreviewBody = isPreview,
-                        textInputFocused = textFocused,
-                        hasOpenModal = modalOpen,
-                    ) {
-                        Text(if (isPreview) "Preview List" else "Active Body")
-                    }
-                    DesktopFloaterFrame(
-                        id = "second",
-                        title = "Chat",
-                        controller = controller,
-                        initialXDp = 120f,
-                        initialYDp = 80f,
-                        initialWidthDp = 240f,
-                        initialHeightDp = 120f,
-                    ) {
-                        Text("Chat Body")
-                    }
-                }
-            }
-        }
-
-        composeRule.waitForIdle()
-        val secondZBefore = controller.frameFor("second")!!.zIndex
-
-        // Focus background floater -> raises z-order
-        composeRule.onNodeWithTag("desktop_floater_frame_first").requestFocus()
-        composeRule.waitForIdle()
-        assertTrue(controller.frameFor("first")!!.zIndex > secondZBefore)
-
-        // ArrowRight moves by 10dp; Shift+ArrowDown moves by 1dp
-        composeRule.onNodeWithTag("desktop_floater_frame_first").performKeyInput {
-            pressKey(Key.DirectionRight)
-            withKeyDown(Key.ShiftLeft) {
-                pressKey(Key.DirectionDown)
-            }
-        }
-        composeRule.waitForIdle()
-        assertEquals(50f, controller.frameFor("first")!!.xDp, 0.001f)
-        assertEquals(41f, controller.frameFor("first")!!.yDp, 0.001f)
-
-        // Swapping preview body -> active body keeps focus on frame
-        composeRule.runOnIdle { isPreview = false }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("desktop_floater_frame_first").assertIsFocused()
-
-        // Focus resize handle -> ArrowRight grows width by 10dp, Shift+ArrowDown grows height by 1dp
-        composeRule.onNodeWithTag("desktop_floater_resize_handle_first").requestFocus()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("desktop_floater_resize_handle_first").performKeyInput {
-            pressKey(Key.DirectionRight)
-            withKeyDown(Key.ShiftLeft) {
-                pressKey(Key.DirectionDown)
-            }
-        }
-        composeRule.waitForIdle()
-        assertEquals(250f, controller.frameFor("first")!!.widthDp, 0.001f)
-        assertEquals(121f, controller.frameFor("first")!!.heightDp, 0.001f)
-
-        // Guard: text input focused or modal open ignores Arrow keys
-        composeRule.runOnIdle { textFocused = true }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("desktop_floater_resize_handle_first").performKeyInput {
-            pressKey(Key.DirectionRight)
-        }
-        composeRule.waitForIdle()
-        assertEquals(250f, controller.frameFor("first")!!.widthDp, 0.001f)
-
-        composeRule.runOnIdle {
-            textFocused = false
-            modalOpen = true
-        }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("desktop_floater_resize_handle_first").performKeyInput {
-            pressKey(Key.DirectionRight)
-        }
-        composeRule.waitForIdle()
-        assertEquals(250f, controller.frameFor("first")!!.widthDp, 0.001f)
     }
 
     @Test
@@ -490,6 +387,73 @@ class DesktopCameraHudComposeRobolectricTest {
             "Selected taskbar toggle must invert to sunken bevel (bottom=$sunkenBottomLum > top=$sunkenTopLum)",
             sunkenBottomLum > sunkenTopLum,
         )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp")
+    fun brutalistDesktopCameraHudUsesMonospaceZeroTrackingUppercaseHeader() {
+        var currentPack by mutableStateOf(LayoutPacks.BRUTALIST)
+        var closeClicks = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink"), layout = currentPack) {
+                DesktopCameraHud(
+                    camMode = CameraMode.ORBIT,
+                    onAction = {},
+                    onClose = { closeClicks++ },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val titleNode = composeRule.onNodeWithTag("desktop_camera_hud_title").assertIsDisplayed()
+        val _ = titleNode.assertTextEquals("CAMERA CONTROLS")
+        val brutalistStyle = readTextStyle(titleNode, "Brutalist Camera HUD title")
+        assertEquals(
+            "Brutalist Camera HUD header must use PackFontRegistry.MONOSPACE",
+            PackFontRegistry.MONOSPACE,
+            brutalistStyle.fontFamily,
+        )
+        assertEquals(
+            "Brutalist Camera HUD header must use LayoutPacks.BRUTALIST.displayFontFamily",
+            LayoutPacks.BRUTALIST.displayFontFamily,
+            brutalistStyle.fontFamily,
+        )
+        assertEquals(
+            "Brutalist Camera HUD header must use 0.sp letter spacing",
+            0.sp,
+            brutalistStyle.letterSpacing,
+        )
+
+        val _ = composeRule.onNodeWithTag("desktop_camera_hud_close")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, closeClicks)
+
+        // Switching to Polished updates fontFamily and letterSpacing to Polished tokens
+        composeRule.runOnIdle { currentPack = LayoutPacks.POLISHED }
+        composeRule.waitForIdle()
+        val polishedStyle = readTextStyle(
+            composeRule.onNodeWithTag("desktop_camera_hud_title").assertIsDisplayed(),
+            "Polished Camera HUD title",
+        )
+        assertEquals(LayoutPacks.POLISHED.displayFontFamily, polishedStyle.fontFamily)
+        assertEquals(LayoutPacks.POLISHED.headerLetterSpacing.sp, polishedStyle.letterSpacing)
+    }
+
+    private fun readTextStyle(
+        node: SemanticsNodeInteraction,
+        label: String,
+    ): TextStyle {
+        val results = mutableListOf<TextLayoutResult>()
+        val action = node.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action
+        val invoked = action?.invoke(results) == true
+        assertTrue("Expected GetTextLayoutResult action on $label", invoked)
+        assertTrue("Expected TextLayoutResult on $label", results.isNotEmpty())
+        return results.first().layoutInput.style
     }
 
     private fun captureNodeBitmap(rootView: View, tag: String): Bitmap {

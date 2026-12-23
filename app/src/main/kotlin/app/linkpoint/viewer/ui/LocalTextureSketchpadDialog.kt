@@ -6,7 +6,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -80,6 +79,8 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.CancellationException
@@ -799,7 +800,7 @@ internal fun LocalTextureSketchpadDialog(
                         for (c in 0 until cols) {
                             val light = ((r + c) and 1) == 0
                             drawRect(
-                                color = if (light) Color(0xFFD9DCE0) else Color(0xFFB5BAC2),
+                                color = if (light) Color(0xFFD9DCE0) else Color(0xFFB5BAC2), // guardrail-allow-hardcoded-color: neutral alpha checkerboard backdrop for paint contrast
                                 topLeft = Offset(c * tilePx, r * tilePx),
                                 size = Size(tilePx, tilePx),
                             )
@@ -855,7 +856,10 @@ internal fun LocalTextureSketchpadDialog(
                         modifier = Modifier
                             .size(48.dp)
                             .clip(CircleShape)
-                            .clickable(role = Role.Button) {
+                            .audioClickable(
+                                role = Role.Button,
+                                sound = UiInteractionSound.SELECTION_TICK,
+                            ) {
                                 selectedColorArgb = argb
                                 isEraser = false
                             }

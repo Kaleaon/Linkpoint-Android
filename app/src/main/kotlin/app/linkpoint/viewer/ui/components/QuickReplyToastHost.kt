@@ -30,7 +30,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
@@ -52,6 +51,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.viewer.ChatDraftKey
 import app.linkpoint.viewer.ChatDraftStore
 import app.linkpoint.viewer.QuickReplySendFailure
 import app.linkpoint.viewer.QuickReplySendResult
@@ -60,6 +61,7 @@ import app.linkpoint.viewer.QuickReplyToastItem
 import app.linkpoint.viewer.QuickReplyToastKind
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.ChatDraftRecompositionHooks
 import app.linkpoint.viewer.ui.safeAreaChromePadding
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -128,6 +130,20 @@ private fun quickReplyErrorText(failure: QuickReplySendFailure): String = when (
     is QuickReplySendFailure.TransportError -> stringResource(R.string.quick_reply_error_transport)
 }
 
+@Composable
+private fun QuickReplyToastDraftSync(
+    draftKey: ChatDraftKey,
+    draftStore: ChatDraftStore,
+    controller: QuickReplyToastController,
+) {
+    val draft by remember(draftStore, draftKey) {
+        draftStore.draftFlow(draftKey)
+    }.collectAsStateWithLifecycle()
+    LaunchedEffect(draftKey, draft) {
+        controller.syncDraft(draftKey, draft)
+    }
+}
+
 /**
  * Renders the foreground quick-reply toasts owned by [controller] and
  * drives their expiry: whenever the visible list changes, a timer is
@@ -153,13 +169,8 @@ fun QuickReplyToastHost(
     sendUnavailableReason: (QuickReplyToastItem) -> QuickReplySendFailure? = { null },
     applyTopInsetPadding: Boolean = true,
 ) {
-    val items by controller.items.collectAsState()
-    if (draftStore != null) {
-        val drafts by draftStore.drafts.collectAsState()
-        LaunchedEffect(drafts) {
-            controller.syncDrafts(drafts)
-        }
-    }
+    ChatDraftRecompositionHooks.onQuickReplyToastHostComposed?.invoke()
+    val items by controller.items.collectAsStateWithLifecycle()
     LaunchedEffect(items) {
         val nextExpiry = controller.nextExpiryMs() ?: return@LaunchedEffect
         delay((nextExpiry - System.currentTimeMillis()).coerceAtLeast(0L))
@@ -193,6 +204,14 @@ fun QuickReplyToastHost(
     ) {
         items.forEach { item ->
             key(item.coalesceKey) {
+                val draftKey = item.draftKey()
+                if (draftStore != null && draftKey != null) {
+                    QuickReplyToastDraftSync(
+                        draftKey = draftKey,
+                        draftStore = draftStore,
+                        controller = controller,
+                    )
+                }
                 val unavailableReason = sendUnavailableReason(item)
                 QuickReplyToastCard(
                     item = item,
@@ -345,6 +364,7 @@ private fun QuickReplyToastCard(
                             style = MaterialTheme.typography.labelSmall,
                             color = channelTint,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                         )
                     }

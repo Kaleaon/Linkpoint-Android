@@ -126,6 +126,8 @@ import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
 import app.linkpoint.viewer.ui.components.skeuomorphRoundedBevel
+import app.linkpoint.viewer.ui.components.stargateTacticalColors
+import app.linkpoint.viewer.ui.components.stargateTacticalFrame
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 
 internal enum class MoreSection(
@@ -158,12 +160,7 @@ internal fun toggleMoreSectionCollapsed(
 internal fun metroMoreTileColumnsForWidth(
     availableWidth: Dp,
     fontScale: Float = 1f,
-): Int = when {
-    availableWidth < SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT || fontScale >= 1.5f -> 1
-    availableWidth >= 840.dp -> 4
-    availableWidth >= 600.dp -> 3
-    else -> 2
-}
+): Int = moreHubTileColumnsForWidth(availableWidth = availableWidth, fontScale = fontScale)
 
 internal fun metroMoreTileColorPairs(cs: ColorScheme): List<Pair<Color, Color>> = listOf(
     cs.primary to cs.onPrimary,
@@ -183,14 +180,18 @@ internal fun resolveMetroTileSubtitleColor(
 }
 
 /**
- * Computes the adaptive tile grid column count for the 20 non-Metro layout packs:
- * - `< 360.dp` -> 1 column (ultra-compact)
+ * Computes the adaptive tile grid column count for the More hub tile grids across all layout packs
+ * from the available container width and active [fontScale]:
+ * - `< SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT` (`360.dp`) or `fontScale >= 1.5f` -> 1 column
  * - `360.dp..599.dp` -> 2 columns (phone)
  * - `600.dp..839.dp` -> 3 columns (medium / foldable)
  * - `>= 840.dp` -> 4 columns (expanded tablet / desktop)
  */
-internal fun moreHubTileColumnsForWidth(availableWidth: Dp): Int = when {
-    availableWidth < SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT -> 1
+internal fun moreHubTileColumnsForWidth(
+    availableWidth: Dp,
+    fontScale: Float = 1f,
+): Int = when {
+    availableWidth < SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT || fontScale >= 1.5f -> 1
     availableWidth >= 840.dp -> 4
     availableWidth >= 600.dp -> 3
     else -> 2
@@ -584,7 +585,7 @@ fun MoreScreen(
         val metroTileColors = metroMoreTileColorPairs(cs)
         val fontScale = currentEffectiveFontScale()
         val cacheBytesUsed =
-            cacheOverview.allGridsBytesUsed.coerceAtLeast(cacheOverview.totalBytesUsed)
+            cacheOverview.enforcedGlobalBytesUsed.coerceAtLeast(cacheOverview.totalBytesUsed)
 
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val availableWidth =
@@ -594,7 +595,7 @@ fun MoreScreen(
                     maxWidth
                 }
             val metroColumns = metroMoreTileColumnsForWidth(availableWidth, fontScale = fontScale)
-            val tileColumns = moreHubTileColumnsForWidth(availableWidth)
+            val tileColumns = moreHubTileColumnsForWidth(availableWidth, fontScale = fontScale)
 
             ResponsiveLazyColumn(
                 modifier = Modifier.fillMaxSize(),
@@ -952,6 +953,19 @@ private fun MoreHubTile(
                 } else {
                     Modifier
                 }
+            }
+
+            navChrome == NavChrome.STARGATE_COMMAND -> {
+                val tactical = stargateTacticalColors(
+                    colorScheme = cs,
+                    accentColor = cs.primary,
+                    surfaceBackground = tileSurfaceColor,
+                )
+                Modifier.stargateTacticalFrame(
+                    borderColor = tactical.border,
+                    chevronColor = tactical.chevronActive,
+                    chamferSize = 5.dp,
+                )
             }
 
             else -> {
@@ -1312,6 +1326,7 @@ private fun MetroMoreLiveTile(
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                     )
                 }
@@ -1366,6 +1381,7 @@ private fun MoreCountBadge(
             fontWeight = FontWeight.Bold,
             color = cs.onPrimaryContainer,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
         )
     }
@@ -1397,6 +1413,7 @@ private fun MoreSectionToggleHeader(
             fontWeight = FontWeight.Medium,
             color = cs.onSurfaceVariant,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.testTag("more_section_count_${section.name.lowercase()}"),
         )
         Icon(
@@ -1572,12 +1589,24 @@ private fun MoreProfileCard(
                     )
             }
 
+            PreviewCardChrome.STARGATE_COMMAND -> {
+                val tactical = stargateTacticalColors(
+                    colorScheme = cs,
+                    accentColor = cs.primary,
+                    surfaceBackground = hubChrome.profileSurfaceColor,
+                )
+                Modifier.stargateTacticalFrame(
+                    borderColor = tactical.border,
+                    chevronColor = tactical.chevronActive,
+                    chamferSize = layout.cornerMedium.coerceAtLeast(6.dp),
+                )
+            }
+
             PreviewCardChrome.MAC_AQUA_PINSTRIPE,
             PreviewCardChrome.PSP_XMB_FROSTED,
             PreviewCardChrome.SWISS_HAIRLINE,
             PreviewCardChrome.BRUTALIST_FRAME,
             PreviewCardChrome.CYBERPUNK_CHAMFER,
-            PreviewCardChrome.STARGATE_COMMAND,
             PreviewCardChrome.LCARS_CAP,
             PreviewCardChrome.CRT_TERMINAL,
             PreviewCardChrome.METRO_FLAT,
@@ -1772,7 +1801,7 @@ internal fun resolveMoreHubChromeConfig(
             look.surfaceTreatment == SurfaceTreatment.FROSTED -> look.sectionSurface.copy(alpha = 1f)
             else -> look.sectionSurface
         },
-        profileAndTileBorder = if (aeroGlossActive) null else sectionCardBorder,
+        profileAndTileBorder = if (aeroGlossActive || navChrome == NavChrome.STARGATE_COMMAND) null else sectionCardBorder,
         sectionCardBorder = sectionCardBorder,
         useAeroProfileGloss = look.previewCardChrome == PreviewCardChrome.FRUTIGER_AERO_GLOSS && glassEnabled,
         useAeroTileGloss = aeroGlossActive,

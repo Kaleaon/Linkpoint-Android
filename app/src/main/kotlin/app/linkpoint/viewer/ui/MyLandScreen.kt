@@ -585,6 +585,7 @@ private fun TierSummaryRow(
             fontWeight = fontWeight,
             color = valueColor,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.testTag(valueTag),
         )
     }

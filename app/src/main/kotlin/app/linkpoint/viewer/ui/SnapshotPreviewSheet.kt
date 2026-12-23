@@ -24,10 +24,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -70,6 +66,7 @@ import app.linkpoint.core.scene.StudioBackdropMode
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -1416,7 +1413,7 @@ private fun SnapshotPreviewDeviceSection(
             enabled = hasValidBitmap && !retaking && !sharingSnapshot && !savingToDevice && !isBusySubmitting,
         ) {
             Icon(
-                imageVector = Icons.Filled.Share,
+                imageVector = LinkpointIcons.Action.Share,
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
             )
@@ -1782,7 +1779,7 @@ private fun SnapshotPreviewHeader(
             ),
         ) {
             Icon(
-                imageVector = Icons.Filled.Refresh,
+                imageVector = LinkpointIcons.Action.Refresh,
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
                 tint = cs.primary,
@@ -1799,7 +1796,7 @@ private fun SnapshotPreviewHeader(
             playInteractionSound = false,
         ) {
             Icon(
-                imageVector = Icons.Filled.Close,
+                imageVector = LinkpointIcons.Action.Close,
                 contentDescription = stringResource(R.string.snapshot_preview_close_cd),
                 tint = cs.onSurfaceVariant,
             )

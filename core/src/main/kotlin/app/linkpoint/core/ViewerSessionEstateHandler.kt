@@ -47,6 +47,7 @@ internal suspend fun ViewerSession.updateEstateInfoInternal(
             "allow_direct_teleport" to ((estateFlags and RegionFlags.ALLOW_DIRECT_TELEPORT) != 0L),
             "deny_anonymous" to ((estateFlags and RegionFlags.DENY_ANONYMOUS) != 0L),
             "deny_age_unverified" to ((estateFlags and RegionFlags.DENY_AGEUNVERIFIED) != 0L),
+            "block_bots" to ((estateFlags and RegionFlags.DENY_BOTS) != 0L),
             "allow_voice_chat" to ((estateFlags and RegionFlags.ALLOW_VOICE) != 0L),
             "override_public_access" to ((estateFlags and RegionFlags.ALLOW_ACCESS_OVERRIDE) != 0L),
             "block_fly_over" to ((estateFlags and RegionFlags.BLOCK_FLYOVER) != 0L),

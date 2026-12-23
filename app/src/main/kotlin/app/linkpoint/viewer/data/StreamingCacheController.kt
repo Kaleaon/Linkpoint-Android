@@ -454,6 +454,46 @@ class StreamingCacheController(
     }
 
     /**
+     * Purge stale entries older than [cutoffEpochMs] from OkHttp HTTP response cache and Coil disk
+     * cache without holding [lock] across disk I/O. When a cache instance is closed, deletes
+     * individual files older than [cutoffEpochMs]; when open, clears the cache via its public API
+     * only if every non-journal data file is older than [cutoffEpochMs].
+     */
+    fun purgeDownloadsExtraOlderThan(cutoffEpochMs: Long): PurgeResult {
+        if (cutoffEpochMs <= 0L) return PurgeResult()
+        val snapshot = lock.withLock {
+            if (streamingResetDepth > 0) return PurgeResult()
+            activeDownloadsReclaimers++
+            DownloadsReclaimSnapshot(
+                httpCache = okHttpCache,
+                coilCache = coilDiskCache,
+                httpDir = File(rootDir, HTTP_CACHE_DIR),
+                coilDir = File(rootDir, COIL_CACHE_DIR),
+            )
+        }
+        return try {
+            val httpRes = if (snapshot.httpCache != null) {
+                purgeOpenOkHttpCacheIfAllOlderThan(snapshot.httpCache, snapshot.httpDir, cutoffEpochMs)
+            } else {
+                deleteFilesOlderThanInDirectory(snapshot.httpDir, cutoffEpochMs)
+            }
+            val coilRes = if (snapshot.coilCache != null) {
+                purgeOpenCoilDiskCacheIfAllOlderThan(snapshot.coilCache, snapshot.coilDir, cutoffEpochMs)
+            } else {
+                deleteFilesOlderThanInDirectory(snapshot.coilDir, cutoffEpochMs)
+            }
+            httpRes + coilRes
+        } finally {
+            lock.withLock {
+                activeDownloadsReclaimers = (activeDownloadsReclaimers - 1).coerceAtLeast(0)
+                if (activeDownloadsReclaimers == 0) {
+                    reclaimIdleCondition.signalAll()
+                }
+            }
+        }
+    }
+
+    /**
      * Reclaim up to [bytesToFree] bytes from the streaming cache without disrupting active parcel
      * audio streams. Uses key-level removal when [SimpleCache] is active, and trims oldest files in
      * `streaming/` when [SimpleCache] is inactive and no media session is active.
@@ -484,6 +524,46 @@ class StreamingCacheController(
             return PurgeResult()
         }
         val result = deleteOldestFilesInDirectory(streamingDir, bytesToFree)
+        if (result.filesRemoved > 0) {
+            lock.withLock {
+                cachedStreamingFallbackBytes = null
+            }
+        }
+        return result
+    }
+
+    /**
+     * Purge stale streaming cache entries older than [cutoffEpochMs]. When [SimpleCache] is open,
+     * removes keys whose newest [androidx.media3.datasource.cache.CacheSpan.lastTouchTimestamp] is
+     * strictly less than [cutoffEpochMs]; when closed and no media session is active, deletes files
+     * in `streaming/` older than [cutoffEpochMs] and clears the cached fallback byte count.
+     */
+    fun purgeStreamingOlderThan(cutoffEpochMs: Long): PurgeResult {
+        if (cutoffEpochMs <= 0L) return PurgeResult()
+        val (activeCache, streamingDir) = lock.withLock {
+            if (streamingResetDepth > 0) return PurgeResult()
+            val cache = simpleCache
+            if (cache != null) {
+                activeSimpleCacheReclaimers++
+            }
+            cache to File(rootDir, STREAMING_DIR)
+        }
+        if (activeCache != null) {
+            return try {
+                purgeOlderFromSimpleCache(activeCache, cutoffEpochMs)
+            } finally {
+                lock.withLock {
+                    activeSimpleCacheReclaimers = (activeSimpleCacheReclaimers - 1).coerceAtLeast(0)
+                    if (activeSimpleCacheReclaimers == 0) {
+                        reclaimIdleCondition.signalAll()
+                    }
+                }
+            }
+        }
+        if (isMediaSessionActive()) {
+            return PurgeResult()
+        }
+        val result = deleteFilesOlderThanInDirectory(streamingDir, cutoffEpochMs)
         if (result.filesRemoved > 0) {
             lock.withLock {
                 cachedStreamingFallbackBytes = null
@@ -847,6 +927,101 @@ class StreamingCacheController(
             }
         }
         return PurgeResult(filesRemoved = removed, bytesFreed = freed)
+    }
+
+    private fun purgeOpenOkHttpCacheIfAllOlderThan(
+        cache: Cache,
+        httpDir: File,
+        cutoffEpochMs: Long,
+    ): PurgeResult = runCatching {
+        if (!allNonJournalFilesOlderThan(httpDir, cutoffEpochMs)) return PurgeResult()
+        val before = cache.size().coerceAtLeast(0L)
+        if (before <= 0L) return PurgeResult()
+        val filesBefore = countNonJournalFiles(httpDir)
+        cache.evictAll()
+        val after = cache.size().coerceAtLeast(0L)
+        val freed = (before - after).coerceAtLeast(0L)
+        val filesAfter = countNonJournalFiles(httpDir)
+        val removed = (filesBefore - filesAfter).coerceAtLeast(if (freed > 0L) 1 else 0)
+        PurgeResult(filesRemoved = removed, bytesFreed = freed)
+    }.getOrDefault(PurgeResult())
+
+    private fun purgeOpenCoilDiskCacheIfAllOlderThan(
+        cache: CoilDiskCache,
+        coilDir: File,
+        cutoffEpochMs: Long,
+    ): PurgeResult = runCatching {
+        if (!allNonJournalFilesOlderThan(coilDir, cutoffEpochMs)) return PurgeResult()
+        evictFromCoilDiskCache(cache, coilDir)
+    }.getOrDefault(PurgeResult())
+
+    private fun purgeOlderFromSimpleCache(cache: SimpleCache, cutoffEpochMs: Long): PurgeResult = runCatching {
+        val keys = cache.keys.toList()
+        if (keys.isEmpty()) return PurgeResult()
+        var removed = 0
+        var freed = 0L
+        for (key in keys) {
+            val spans = runCatching { cache.getCachedSpans(key) }.getOrNull().orEmpty()
+            val newestTouch = spans.maxOfOrNull { it.lastTouchTimestamp } ?: continue
+            if (newestTouch >= cutoffEpochMs) continue
+            val before = cache.cacheSpace.coerceAtLeast(0L)
+            val _ = runCatching { cache.removeResource(key) }
+            val after = cache.cacheSpace.coerceAtLeast(0L)
+            val delta = (before - after).coerceAtLeast(0L)
+            if (delta > 0L) {
+                removed += spans.size.coerceAtLeast(1)
+                freed += delta
+            }
+        }
+        PurgeResult(filesRemoved = removed, bytesFreed = freed)
+    }.getOrDefault(PurgeResult())
+
+    private fun deleteFilesOlderThanInDirectory(dir: File, cutoffEpochMs: Long): PurgeResult {
+        if (cutoffEpochMs <= 0L || !dir.exists()) return PurgeResult()
+        val files = ArrayList<File>()
+        dir.walkTopDown().forEach { f ->
+            if (f.isFile && f.lastModified() < cutoffEpochMs) {
+                files.add(f)
+            }
+        }
+        if (files.isEmpty()) return PurgeResult()
+        var removed = 0
+        var freed = 0L
+        for (file in files) {
+            val len = file.length().coerceAtLeast(0L)
+            if (runCatching { file.delete() }.getOrDefault(false)) {
+                removed++
+                freed += len
+            }
+        }
+        return PurgeResult(filesRemoved = removed, bytesFreed = freed)
+    }
+
+    private fun isJournalFile(file: File): Boolean {
+        val name = file.name
+        return name == "journal" || name.startsWith("journal.")
+    }
+
+    private fun allNonJournalFilesOlderThan(dir: File, cutoffEpochMs: Long): Boolean {
+        if (cutoffEpochMs <= 0L || !dir.isDirectory) return false
+        var foundDataFile = false
+        for (file in dir.walkTopDown()) {
+            if (!file.isFile || isJournalFile(file)) continue
+            foundDataFile = true
+            if (file.lastModified() >= cutoffEpochMs) {
+                return false
+            }
+        }
+        return foundDataFile
+    }
+
+    private fun countNonJournalFiles(dir: File): Int {
+        if (!dir.exists()) return 0
+        var count = 0
+        dir.walkTopDown().forEach { f ->
+            if (f.isFile && !isJournalFile(f)) count++
+        }
+        return count
     }
 
     private fun countRegularFiles(dir: File): Int {

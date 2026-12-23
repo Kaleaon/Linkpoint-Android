@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui.components
 
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -21,6 +23,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
@@ -70,12 +73,15 @@ import app.linkpoint.viewer.audio.AudioSettings
 import app.linkpoint.viewer.data.GroupSilenceDuration
 import app.linkpoint.viewer.data.GroupSilenceRule
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.layout.LpRect
+import app.linkpoint.viewer.layout.LpViewport
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.AdaptiveSplitCockpitPane
 import app.linkpoint.viewer.ui.AppearanceBottomSheet
+import app.linkpoint.viewer.ui.FloaterWindowFrame
 import app.linkpoint.viewer.ui.FolderRow
 import app.linkpoint.viewer.ui.GroupChatSilencePreferenceRow
 import app.linkpoint.viewer.ui.GroupLandAndMoneyTab
@@ -114,6 +120,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowLooper
 import java.io.File
+import java.time.LocalDateTime
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
@@ -2611,5 +2618,287 @@ class ControlAudioCuesComposeTest {
         composeRule.waitForIdle()
         assertEquals(2, selectedIndex)
         assertEquals(emptyList<UiInteractionSound>(), captured)
+    }
+
+    @Test
+    fun audioToggleableOverloadWithInteractionSourceAndIndicationEmitsToggleAndCustomCues() {
+        val captured = mutableListOf<UiInteractionSound>()
+        var defaultChecked by mutableStateOf(false)
+        var customChecked by mutableStateOf(false)
+        var disabledChecked by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                CompositionLocalProvider(LocalUiAudioFeedback provides { captured += it }) {
+                    val defaultInteraction = remember { MutableInteractionSource() }
+                    val customInteraction = remember { MutableInteractionSource() }
+                    val disabledInteraction = remember { MutableInteractionSource() }
+                    Column {
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .audioToggleable(
+                                    value = defaultChecked,
+                                    interactionSource = defaultInteraction,
+                                    indication = LocalIndication.current,
+                                    role = Role.Checkbox,
+                                    onValueChange = { defaultChecked = it },
+                                )
+                                .testTag("audio_toggleable_default"),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .audioToggleable(
+                                    value = customChecked,
+                                    interactionSource = customInteraction,
+                                    indication = LocalIndication.current,
+                                    role = Role.Checkbox,
+                                    sound = { next -> if (next) UiInteractionSound.SELECTION_TICK else null },
+                                    onValueChange = { customChecked = it },
+                                )
+                                .testTag("audio_toggleable_custom"),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .audioToggleable(
+                                    value = disabledChecked,
+                                    interactionSource = disabledInteraction,
+                                    indication = LocalIndication.current,
+                                    enabled = false,
+                                    role = Role.Checkbox,
+                                    onValueChange = { disabledChecked = it },
+                                )
+                                .testTag("audio_toggleable_disabled"),
+                        )
+                    }
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("audio_toggleable_default").assertIsOff()
+        val _ = composeRule.onNodeWithTag("audio_toggleable_default").performClick()
+        composeRule.waitForIdle()
+        assertTrue(defaultChecked)
+        val _ = composeRule.onNodeWithTag("audio_toggleable_default").assertIsOn()
+        assertEquals(listOf(UiInteractionSound.TOGGLE_ON), captured)
+
+        val _ = composeRule.onNodeWithTag("audio_toggleable_default").performClick()
+        composeRule.waitForIdle()
+        assertFalse(defaultChecked)
+        val _ = composeRule.onNodeWithTag("audio_toggleable_default").assertIsOff()
+        assertEquals(listOf(UiInteractionSound.TOGGLE_ON, UiInteractionSound.TOGGLE_OFF), captured)
+
+        // Custom sound mapping: SELECTION_TICK when toggling on, null (quiet) when toggling off.
+        captured.clear()
+        val _ = composeRule.onNodeWithTag("audio_toggleable_custom").performClick()
+        composeRule.waitForIdle()
+        assertTrue(customChecked)
+        assertEquals(listOf(UiInteractionSound.SELECTION_TICK), captured)
+
+        val _ = composeRule.onNodeWithTag("audio_toggleable_custom").performClick()
+        composeRule.waitForIdle()
+        assertFalse(customChecked)
+        assertEquals(listOf(UiInteractionSound.SELECTION_TICK), captured)
+
+        // Disabled toggleable stays quiet and does not invoke onValueChange.
+        captured.clear()
+        val _ = composeRule.onNodeWithTag("audio_toggleable_disabled").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("audio_toggleable_disabled").performClick()
+        composeRule.waitForIdle()
+        assertFalse(disabledChecked)
+        assertEquals(emptyList<UiInteractionSound>(), captured)
+    }
+
+    @Test
+    fun desktopChromeControlsEmitExpectedAudioCuesAndRespectOverrides() {
+        val captured = mutableListOf<UiInteractionSound>()
+        var menuToggleChecked by mutableStateOf(false)
+        var taskbarToggleActive by mutableStateOf(false)
+        var saySubmits = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                CompositionLocalProvider(LocalUiAudioFeedback provides { captured += it }) {
+                    val toggleFocus = remember { FocusRequester() }
+                    val actionFocus = remember { FocusRequester() }
+                    Column {
+                        DesktopMenuBarTrigger(
+                            label = "File",
+                            expanded = false,
+                            onClick = {},
+                            modifier = Modifier.testTag("test_desktop_menu_trigger"),
+                        )
+                        DesktopDropdownMenuItemRow(
+                            id = "chat",
+                            label = "Chat Floater",
+                            shortcutLabel = null,
+                            checked = menuToggleChecked,
+                            isActive = false,
+                            enabled = true,
+                            minHeight = 32.dp,
+                            focusRequester = toggleFocus,
+                            onFocused = {},
+                            onClick = { menuToggleChecked = !menuToggleChecked },
+                            modifier = Modifier.testTag("test_desktop_menu_toggle"),
+                        )
+                        DesktopDropdownMenuItemRow(
+                            id = "prefs",
+                            label = "Preferences",
+                            shortcutLabel = "Ctrl+P",
+                            checked = null,
+                            isActive = false,
+                            enabled = true,
+                            minHeight = 32.dp,
+                            focusRequester = actionFocus,
+                            onFocused = {},
+                            onClick = {},
+                            modifier = Modifier.testTag("test_desktop_menu_action"),
+                        )
+                        DesktopStatusActionButton(
+                            onClick = {},
+                            modifier = Modifier.testTag("test_desktop_status_btn"),
+                        ) {
+                            Text("L$ 100")
+                        }
+                        DesktopInlineChatInput(
+                            value = "Hello",
+                            onValueChange = {},
+                            onSubmit = { saySubmits++ },
+                            onFocusChanged = {},
+                            minWidth = 200.dp,
+                            maxWidth = 260.dp,
+                            height = 28.dp,
+                        )
+                        DesktopTaskbarWindowPill(
+                            title = "Inventory",
+                            isFocused = false,
+                            isMinimized = false,
+                            onClick = {},
+                            modifier = Modifier.testTag("test_desktop_pill"),
+                        )
+                        DesktopTaskbarWindowPill(
+                            title = "Silent Pill",
+                            isFocused = false,
+                            isMinimized = false,
+                            onClick = {},
+                            sound = null,
+                            modifier = Modifier.testTag("test_desktop_pill_silent"),
+                        )
+                        DesktopTaskbarToggleButton(
+                            accessibleLabel = "Camera HUD",
+                            active = taskbarToggleActive,
+                            enabled = true,
+                            onClick = { taskbarToggleActive = !taskbarToggleActive },
+                            modifier = Modifier.testTag("test_desktop_toggle_btn"),
+                        ) {
+                            Text("CAM")
+                        }
+                    }
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("test_desktop_menu_trigger").performClick()
+        val _ = composeRule.onNodeWithTag("test_desktop_menu_toggle").performClick()
+        val _ = composeRule.onNodeWithTag("test_desktop_menu_toggle").performClick()
+        val _ = composeRule.onNodeWithTag("test_desktop_menu_action").performClick()
+        val _ = composeRule.onNodeWithTag("test_desktop_status_btn").performClick()
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_chat_say").performClick()
+        val _ = composeRule.onNodeWithTag("test_desktop_pill").performClick()
+        val _ = composeRule.onNodeWithTag("test_desktop_pill_silent").performClick()
+        val _ = composeRule.onNodeWithTag("test_desktop_toggle_btn").performClick()
+        val _ = composeRule.onNodeWithTag("test_desktop_toggle_btn").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(1, saySubmits)
+        assertEquals(
+            listOf(
+                UiInteractionSound.BUTTON_TAP, // menu trigger
+                UiInteractionSound.TOGGLE_ON, // menu toggle on
+                UiInteractionSound.TOGGLE_OFF, // menu toggle off
+                UiInteractionSound.BUTTON_TAP, // menu action
+                UiInteractionSound.BUTTON_TAP, // status action button
+                UiInteractionSound.BUTTON_TAP, // Say button
+                UiInteractionSound.BUTTON_TAP, // taskbar window pill (silent pill emits nothing)
+                UiInteractionSound.TOGGLE_ON, // taskbar toggle on
+                UiInteractionSound.TOGGLE_OFF, // taskbar toggle off
+            ),
+            captured,
+        )
+    }
+
+    @Test
+    fun floaterCaptionButtonsEmitSingleShadeMinimiseAndCloseAudioCues() {
+        val captured = mutableListOf<UiInteractionSound>()
+        var shaded by mutableStateOf(false)
+        var minimisedCount = 0
+        var closedCount = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                CompositionLocalProvider(LocalUiAudioFeedback provides { captured += it }) {
+                    FloaterWindowFrame(
+                        panelId = "chat",
+                        title = "Nearby Chat",
+                        rect = LpRect(xDp = 0, yDp = 0, widthDp = 360, heightDp = 240),
+                        viewport = LpViewport(widthDp = 411, heightDp = 891),
+                        stackIndex = 1,
+                        isFocused = true,
+                        shaded = shaded,
+                        canMinimise = true,
+                        canClose = true,
+                        onFocus = {},
+                        onRectChange = {},
+                        onToggleShade = { shaded = !shaded },
+                        onMinimise = { minimisedCount++ },
+                        onClose = { closedCount++ },
+                    ) {
+                        Text("Floater body")
+                    }
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("floater_shade_chat").performClick()
+        composeRule.waitForIdle()
+        assertTrue(shaded)
+        assertEquals(listOf(UiInteractionSound.SELECTION_TICK), captured)
+
+        captured.clear()
+        val _ = composeRule.onNodeWithTag("floater_minimise_chat").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, minimisedCount)
+        assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), captured)
+
+        captured.clear()
+        val _ = composeRule.onNodeWithTag("floater_close_chat").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, closedCount)
+        assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), captured)
+    }
+
+    @Test
+    fun dateTimePickerTriggerCardEmitsButtonTap() {
+        val captured = mutableListOf<UiInteractionSound>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                CompositionLocalProvider(LocalUiAudioFeedback provides { captured += it }) {
+                    ThemedDateTimePickerRow(
+                        dateTime = LocalDateTime.of(2026, 6, 15, 14, 30),
+                        onDateTimeChange = {},
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("date_picker_trigger").performClick()
+        composeRule.waitForIdle()
+        assertTrue(
+            "Date picker trigger card must emit BUTTON_TAP on click",
+            captured.firstOrNull() == UiInteractionSound.BUTTON_TAP,
+        )
     }
 }

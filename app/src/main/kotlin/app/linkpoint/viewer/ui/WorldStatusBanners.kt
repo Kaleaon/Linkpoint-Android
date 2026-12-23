@@ -6,10 +6,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AcUnit
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -22,11 +18,13 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.scene.CameraFocusTarget
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.opaqueContainerColors
@@ -71,7 +69,7 @@ internal fun DecoupledCameraResetPill(
     val contentDesc = stringResource(R.string.world_cam_reset_pill_cd, label)
     ThemedHudChip(
         label = label,
-        icon = Icons.Filled.Refresh,
+        icon = LinkpointIcons.Action.Refresh,
         active = true,
         accent = MaterialTheme.colorScheme.primary,
         contentDescription = contentDesc,
@@ -108,7 +106,7 @@ internal fun WorldFrozenBanner(
             modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 2.dp, bottom = 2.dp),
         ) {
             Icon(
-                imageVector = Icons.Filled.AcUnit,
+                imageVector = LinkpointIcons.Action.ScrollFreeze,
                 contentDescription = null,
                 tint = cs.secondary,
                 modifier = Modifier.size(18.dp),
@@ -118,6 +116,7 @@ internal fun WorldFrozenBanner(
                 style = MaterialTheme.typography.labelMedium,
                 color = cs.onSurface,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
             val resumeCd = stringResource(R.string.world_frozen_banner_resume_cd)
             ThemedClickableSurface(
@@ -140,6 +139,7 @@ internal fun WorldFrozenBanner(
                         style = MaterialTheme.typography.labelMedium,
                         color = resumeColors.content,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -188,7 +188,7 @@ internal fun WorldCaptureStatusBanner(
                         .testTag("world_capture_status_dismiss_button"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Close,
+                        imageVector = LinkpointIcons.Action.Close,
                         contentDescription = stringResource(R.string.capture_status_dismiss_cd),
                         tint = bannerColors.content,
                     )

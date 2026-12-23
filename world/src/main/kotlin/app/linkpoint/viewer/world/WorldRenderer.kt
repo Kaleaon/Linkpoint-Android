@@ -1582,12 +1582,8 @@ class WorldRenderer(
         }
         val tierClampedResolution = VideoResolution.clampForTier(resolution, deviceTier)
         val requestedCap = tierClampedResolution.toPolicyCap()
-        val policyClampedResolution = decision.resolveResolution(requestedCap).toVideoResolution()
-        val effectiveResolution = if (tierClampedResolution.ordinal <= policyClampedResolution.ordinal) {
-            tierClampedResolution
-        } else {
-            policyClampedResolution
-        }
+        val policyCap = decision.resolveResolution(requestedCap)
+        val effectiveResolution = VideoResolution.clampForPolicyCap(tierClampedResolution, policyCap)
         val effectiveBitrateBps = minOf(
             decision.resolveBitrateBps(requestedCap),
             effectiveResolution.bitrateBps,
@@ -1657,12 +1653,8 @@ class WorldRenderer(
         }
         val tierClampedResolution = VideoResolution.clampForTier(resolution, deviceTier)
         val requestedCap = tierClampedResolution.toPolicyCap()
-        val policyClampedResolution = decision.resolveResolution(requestedCap).toVideoResolution()
-        val effectiveResolution = if (tierClampedResolution.ordinal <= policyClampedResolution.ordinal) {
-            tierClampedResolution
-        } else {
-            policyClampedResolution
-        }
+        val policyCap = decision.resolveResolution(requestedCap)
+        val effectiveResolution = VideoResolution.clampForPolicyCap(tierClampedResolution, policyCap)
         val effectiveBitrateBps = minOf(
             decision.resolveBitrateBps(requestedCap),
             effectiveResolution.bitrateBps,
@@ -15157,7 +15149,7 @@ class WorldRenderer(
         firstFrameGate.markDestroyed()
         trimDispatcher.cancel()
         cancelPendingMaterialWarmups()
-        videoRecorder?.destroy()
+        val recorder = videoRecorder
         videoRecorder = null
         attachedSurface?.holder?.removeCallback(this)
         attachedSurface = null
@@ -15190,6 +15182,7 @@ class WorldRenderer(
                 )
             },
             destroySceneResources = {
+                recorder?.destroy()
                 for (d in drawn.values) destroyDrawn(d)
                 drawn.clear()
                 preparedStaticCandidateCache.clear()
@@ -15307,6 +15300,7 @@ class WorldRenderer(
                 }
             },
             abandonResourcesCpuOnly = {
+                recorder?.destroy(abandonSwapChain = true)
                 abandonStalledEngineOnDestroy()
             },
             flushAllTextures = { textureDestroyer.flushAll() },
