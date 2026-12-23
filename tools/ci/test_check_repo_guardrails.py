@@ -4133,21 +4133,10 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
     def test_extracted_module_unit_test_memory_and_fork_guardrails(self) -> None:
         modules = (
-            (
-                ":viewer-data",
-                "viewer-data/build.gradle.kts",
-                "linkpoint.viewerDataTestMaxParallelForks",
-                "linkpoint.viewerDataTestMaxHeapSize",
-            ),
-            (
-                ":media-audio",
-                "media-audio/build.gradle.kts",
-                "linkpoint.mediaAudioTestMaxParallelForks",
-                "linkpoint.mediaAudioTestMaxHeapSize",
-            ),
+            (":viewer-data", "viewer-data/build.gradle.kts"),
+            (":media-audio", "media-audio/build.gradle.kts"),
         )
-        plugin_rel = "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryConventionPlugin.kt"
-        for module_name, rel_path, fork_prop, heap_prop in modules:
+        for module_name, rel_path in modules:
             with self.subTest(module=module_name, case="rejects_hardcoded_2g_heap"):
                 fixture = self._create_repo_fixture()
                 gradle_path = fixture / rel_path
@@ -4167,7 +4156,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 content = gradle_path.read_text(encoding="utf-8")
                 gradle_path.write_text(
                     content
-                    + "\nval badForks = (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)\n",
+                    + "\ntasks.withType<Test>().configureEach { maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1) }\n",
                     encoding="utf-8",
                 )
                 result = self._run_guardrails(fixture)
@@ -4175,7 +4164,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 self.assertIn(f"{rel_path}:", result.stderr)
                 self.assertIn("availableProcessors() must be evaluated inside doFirst", result.stderr)
 
-            with self.subTest(module=module_name, case="rejects_missing_convention_plugin"):
+            with self.subTest(module=module_name, case="rejects_removing_convention_plugin_without_inline_flags"):
                 fixture = self._create_repo_fixture()
                 gradle_path = fixture / rel_path
                 content = gradle_path.read_text(encoding="utf-8")
@@ -4189,24 +4178,33 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 self.assertIn(f"{rel_path}:", result.stderr)
                 self.assertIn("G1GC flag (-XX:+UseG1GC)", result.stderr)
 
-            for target, replacement, expected_err in (
-                ('"-XX:+UseG1GC",', "", "G1GC flag (-XX:+UseG1GC)"),
-                ('"-XX:MaxMetaspaceSize=1024m",', "", "metaspace cap (-XX:MaxMetaspaceSize=1024m)"),
-                ('"-XX:SoftRefLRUPolicyMSPerMB=50",', "", "soft-reference cap (-XX:SoftRefLRUPolicyMSPerMB=50)"),
-                ('"linkpoint.maxTestForks"', '"linkpoint.otherProp"', "-Plinkpoint.maxTestForks support"),
-                ('"linkpoint.${camelModuleName}TestMaxParallelForks"', '"linkpoint.otherProp"', f"-P{fork_prop} support"),
-                ('"linkpoint.${camelModuleName}TestMaxHeapSize"', '"linkpoint.otherProp"', f"-P{heap_prop} support"),
-            ):
-                with self.subTest(module=module_name, case=expected_err):
-                    fixture = self._create_repo_fixture()
-                    plugin_path = fixture / plugin_rel
-                    content = plugin_path.read_text(encoding="utf-8")
-                    self.assertIn(target, content)
-                    plugin_path.write_text(content.replace(target, replacement), encoding="utf-8")
-                    result = self._run_guardrails(fixture)
-                    self.assertNotEqual(result.returncode, 0)
-                    self.assertIn(f"{rel_path}:", result.stderr)
-                    self.assertIn(expected_err, result.stderr)
+        plugin_rel = "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryConventionPlugin.kt"
+        for target, replacement, expected_err in (
+            ('"-XX:+UseG1GC",', "", "G1GC flag (-XX:+UseG1GC)"),
+            ('"-XX:MaxMetaspaceSize=1024m",', "", "metaspace cap (-XX:MaxMetaspaceSize=1024m)"),
+            ('"-XX:SoftRefLRUPolicyMSPerMB=50",', "", "soft-reference cap (-XX:SoftRefLRUPolicyMSPerMB=50)"),
+            ('"linkpoint.maxTestForks"', '"linkpoint.otherProp"', "-Plinkpoint.maxTestForks support"),
+            (
+                '"linkpoint.${camelModuleName}TestMaxParallelForks"',
+                '"linkpoint.otherProp"',
+                "per-module TestMaxParallelForks support",
+            ),
+            (
+                '"linkpoint.${camelModuleName}TestMaxHeapSize"',
+                '"linkpoint.otherProp"',
+                "per-module TestMaxHeapSize support",
+            ),
+        ):
+            with self.subTest(plugin=plugin_rel, case=expected_err):
+                fixture = self._create_repo_fixture()
+                plugin_path = fixture / plugin_rel
+                content = plugin_path.read_text(encoding="utf-8")
+                self.assertIn(target, content)
+                plugin_path.write_text(content.replace(target, replacement), encoding="utf-8")
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(f"{plugin_rel}:", result.stderr)
+                self.assertIn(expected_err, result.stderr)
 
     def test_fails_when_world_main_kotlin_uses_forbidden_android10_version_code(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=("world/src/main/kotlin",))
