@@ -2,8 +2,9 @@
 """CI guardrail enforcing static Kotlin production source invariants.
 
 Runs fast static checks across app/src/main/kotlin/, world/src/main/kotlin/,
-viewer-data/src/main/kotlin/, and media-audio/src/main/kotlin/ that previously
-lived as source-scraping unit tests under app/src/test/kotlin/:
+viewer-contracts/src/main/kotlin/, viewer-data/src/main/kotlin/, and
+media-audio/src/main/kotlin/ that previously lived as source-scraping unit tests
+under app/src/test/kotlin/:
 
   1. Raw androidx.compose.ui.window.Dialog imports and Dialog(...) calls under
      app/src/main/kotlin/app/linkpoint/viewer/ui/ outside
@@ -18,8 +19,9 @@ lived as source-scraping unit tests under app/src/test/kotlin/:
      in Compose modifier chains under
      app/src/main/kotlin/app/linkpoint/viewer/ui/.
   5. References to Build.VERSION_CODES.O, O_MR1, P, or Q under
-     app/src/main/kotlin/, world/src/main/kotlin/, viewer-data/src/main/kotlin/,
-     and media-audio/src/main/kotlin/ (enforcing the Android 10 / minSdk >= 29
+     app/src/main/kotlin/, world/src/main/kotlin/,
+     viewer-contracts/src/main/kotlin/, viewer-data/src/main/kotlin/, and
+     media-audio/src/main/kotlin/ (enforcing the Android 10 / minSdk >= 29
      baseline).
   6. Direct localized enum .label/.shortLabel reads and hardcoded
      "${routine.name} Copy" suffixes under
@@ -49,10 +51,12 @@ lived as source-scraping unit tests under app/src/test/kotlin/:
      allowlisted file's site budget, or leaving stale zero-count allowlist
      entries behind.
  14. compose_stability.conf hygiene and non-Compose library coverage (:world,
-     :viewer-data, and :media-audio): forbids package-level wildcards, forbids
-     excluded mutable or array-backed classes, and requires every immutable
-     data class from :world, :viewer-data, and :media-audio referenced as a
-     direct parameter in :app @Composable functions to be allowlisted.
+     :viewer-contracts, :viewer-data, and :media-audio): forbids package-level
+     wildcards, forbids excluded mutable, Bitmap-backed, or array-backed
+     classes, and requires every immutable :world, :viewer-contracts,
+     :viewer-data, and :media-audio data/sealed model referenced as a direct
+     parameter in :app @Composable functions to be allowlisted (including
+     `Type.*` for sealed types).
 """
 
 from __future__ import annotations
@@ -65,16 +69,24 @@ from pathlib import Path
 
 MAIN_KOTLIN_REL_PATH = Path("app/src/main/kotlin")
 WORLD_MAIN_KOTLIN_REL_PATH = Path("world/src/main/kotlin")
+VIEWER_CONTRACTS_MAIN_KOTLIN_REL_PATH = Path("viewer-contracts/src/main/kotlin")
 VIEWER_DATA_MAIN_KOTLIN_REL_PATH = Path("viewer-data/src/main/kotlin")
 MEDIA_AUDIO_MAIN_KOTLIN_REL_PATH = Path("media-audio/src/main/kotlin")
 NON_COMPOSE_LIBRARY_MAIN_KOTLIN_REL_PATHS = (
     WORLD_MAIN_KOTLIN_REL_PATH,
+    VIEWER_CONTRACTS_MAIN_KOTLIN_REL_PATH,
     VIEWER_DATA_MAIN_KOTLIN_REL_PATH,
     MEDIA_AUDIO_MAIN_KOTLIN_REL_PATH,
 )
 MAIN_KOTLIN_REL_PATHS = (
     MAIN_KOTLIN_REL_PATH,
     *NON_COMPOSE_LIBRARY_MAIN_KOTLIN_REL_PATHS,
+)
+STABILITY_MODULE_MAIN_KOTLIN_REL_PATHS = (
+    (":world", WORLD_MAIN_KOTLIN_REL_PATH),
+    (":viewer-contracts", VIEWER_CONTRACTS_MAIN_KOTLIN_REL_PATH),
+    (":viewer-data", VIEWER_DATA_MAIN_KOTLIN_REL_PATH),
+    (":media-audio", MEDIA_AUDIO_MAIN_KOTLIN_REL_PATH),
 )
 UI_KOTLIN_REL_PATH = Path("app/src/main/kotlin/app/linkpoint/viewer/ui")
 COLLECT_AS_STATE_ALLOWLIST_REL_PATH = Path("tools/ci/collect_as_state_allowlist.txt")
@@ -88,6 +100,10 @@ EXCLUDED_STABILITY_MUTABLE_CLASSES = frozenset(
         "app.linkpoint.core.model.ParcelOverlayGrid",
         "app.linkpoint.core.model.RegionInfo",
         "app.linkpoint.core.model.TerrainInfo",
+        "app.linkpoint.viewer.data.DecodedMapTile",
+        "app.linkpoint.viewer.data.OutfitAppearanceSnapshot",
+        "app.linkpoint.viewer.data.SafDocumentReadResult",
+        "app.linkpoint.viewer.data.SnapshotAttachment",
         "app.linkpoint.viewer.world.ReplayMicroVideoClip",
     }
 )
@@ -285,10 +301,18 @@ _WORLD_PUBLIC_DATA_CLASS_RE = re.compile(
     r"^(?:public\s+)?data\s+class\s+([A-Z][A-Za-z0-9_]*)\s*(?:<[^>]+>)?\s*\(",
     re.MULTILINE,
 )
+_PUBLIC_SEALED_TYPE_RE = re.compile(
+    r"^(?:public\s+)?sealed\s+(?:class|interface)\s+([A-Z][A-Za-z0-9_]*)\b",
+    re.MULTILINE,
+)
 _WORLD_CLASS_DECL_RE = re.compile(
     r"^(?:public\s+)?(?:(?:open|abstract|final)\s+)?class\s+([A-Z][A-Za-z0-9_]*)\b",
     re.MULTILINE,
 )
+_COMPANION_OBJECT_RE = re.compile(r"\bcompanion\s+object\b")
+_FUN_KEYWORD_RE = re.compile(r"\bfun\b")
+_INIT_BLOCK_RE = re.compile(r"\binit\s*\{")
+_ACCESSOR_BLOCK_RE = re.compile(r"\b(?:get|set)\s*\([^)]*\)\s*\{")
 _MUTABLE_OR_ARRAY_MEMBER_RE = re.compile(
     r"\b(?:"
     r"var\s+"
@@ -821,23 +845,123 @@ def _extract_class_body_after(masked: str, start_idx: int) -> str:
     return ""
 
 
-def collect_library_model_classes(
-    source_dir: Path,
-    source_rel_path: Path,
-) -> tuple[dict[str, str], dict[str, str]]:
-    """Scan a non-Compose library Kotlin source tree for public top-level data and mutable classes.
+def _strip_companion_objects_and_method_bodies(body: str) -> str:
+    """Strip companion object blocks and method/init/accessor block bodies from a masked class body.
 
-    Returns ``(immutable_data_classes, mutable_or_array_classes)`` mapping FQN -> repo-relative path.
+    Preserves member property declarations and nested class headers/properties so mutability
+    checks inspect stored state rather than local variables or companion helper collections.
     """
-    immutable_data_classes: dict[str, str] = {}
-    mutable_or_array_classes: dict[str, str] = {}
+    out: list[str] = []
+    i = 0
+    n = len(body)
+    while i < n:
+        prev_is_ident = i > 0 and (body[i - 1].isalnum() or body[i - 1] == "_")
+        if not prev_is_ident:
+            comp_match = _COMPANION_OBJECT_RE.match(body, i)
+            if comp_match is not None:
+                pos = comp_match.end()
+                while pos < n and body[pos] not in "{;\n":
+                    pos += 1
+                while pos < n and body[pos] in " \t\r\n":
+                    pos += 1
+                if pos < n and body[pos] == "{":
+                    end_idx = _skip_balanced_braces(body, pos)
+                    i = end_idx if end_idx > pos else n
+                    out.append(" ")
+                    continue
 
-    source_files = sorted(
-        (p for p in source_dir.rglob("*.kt") if p.is_file()),
-        key=lambda p: p.relative_to(source_dir).as_posix(),
+            init_match = _INIT_BLOCK_RE.match(body, i)
+            if init_match is not None:
+                brace_idx = init_match.end() - 1
+                end_idx = _skip_balanced_braces(body, brace_idx)
+                i = end_idx if end_idx > brace_idx else n
+                out.append(" ")
+                continue
+
+            accessor_match = _ACCESSOR_BLOCK_RE.match(body, i)
+            if accessor_match is not None:
+                brace_idx = accessor_match.end() - 1
+                end_idx = _skip_balanced_braces(body, brace_idx)
+                i = end_idx if end_idx > brace_idx else n
+                out.append(" ")
+                continue
+
+            fun_match = _FUN_KEYWORD_RE.match(body, i)
+            if fun_match is not None:
+                pos = fun_match.end()
+                # Skip optional type parameters, receiver/name, and parameter list up to '('
+                angle = 0
+                while pos < n:
+                    ch = body[pos]
+                    if ch == "<":
+                        angle += 1
+                    elif ch == ">":
+                        angle = max(0, angle - 1)
+                    elif ch == "(" and angle == 0:
+                        close_paren = _skip_balanced_parens(body, pos)
+                        pos = close_paren if close_paren > pos else n
+                        break
+                    elif ch in "{;\n" and angle == 0:
+                        break
+                    pos += 1
+                # Scan return type / where clause until '{' or '=' or next declaration
+                scan = pos
+                while scan < n:
+                    ch = body[scan]
+                    if ch == "{":
+                        end_idx = _skip_balanced_braces(body, scan)
+                        out.append(body[i:scan])
+                        out.append(" ")
+                        i = end_idx if end_idx > scan else n
+                        break
+                    if ch == "=" or ch == ";":
+                        out.append(body[i])
+                        i += 1
+                        break
+                    if ch == "\n":
+                        look = scan + 1
+                        while look < n and body[look] in " \t\r\n":
+                            look += 1
+                        if look < n and body[look] != "{":
+                            line_end = body.find("\n", look)
+                            next_line = body[look : n if line_end < 0 else line_end]
+                            if re.match(
+                                r"^(?:public|internal|private|protected|override|open|abstract|final|data|sealed|enum|value|class|interface|object|companion|fun|val|var|typealias|@|})\b",
+                                next_line,
+                            ):
+                                out.append(body[i])
+                                i += 1
+                                break
+                    scan += 1
+                else:
+                    out.append(body[i])
+                    i += 1
+                continue
+
+        out.append(body[i])
+        i += 1
+    return "".join(out)
+
+
+def collect_module_model_classes(
+    module_dir: Path,
+    module_rel_path: Path,
+) -> tuple[dict[str, str], dict[str, str], set[str]]:
+    """Scan a module's Kotlin source tree for public top-level data/sealed models and mutable classes.
+
+    Returns ``(immutable_models, mutable_or_array_classes, sealed_models)`` where the first two
+    map FQN -> relative path and ``sealed_models`` contains FQNs of immutable sealed types.
+    """
+    immutable_models: dict[str, str] = {}
+    mutable_or_array_classes: dict[str, str] = {}
+    sealed_models: set[str] = set()
+
+    kt_files = sorted(
+        (p for p in module_dir.rglob("*.kt") if p.is_file()),
+        key=lambda p: p.relative_to(module_dir).as_posix(),
     )
-    for kt_file in source_files:
-        rel_path = f"{source_rel_path.as_posix()}/{kt_file.relative_to(source_dir).as_posix()}"
+    for kt_file in kt_files:
+        rel_path = f"{module_rel_path.as_posix()}/{kt_file.relative_to(module_dir).as_posix()}"
         source = kt_file.read_text(encoding="utf-8")
         masked = mask_kotlin_strings_and_comments(source)
         pkg_match = _PACKAGE_DECL_RE.search(masked)
@@ -845,29 +969,47 @@ def collect_library_model_classes(
             continue
         pkg = pkg_match.group(1)
 
-        seen_data_classes: set[str] = set()
+        seen_model_types: set[str] = set()
         for match in _WORLD_PUBLIC_DATA_CLASS_RE.finditer(masked):
             name = match.group(1)
             fqn = f"{pkg}.{name}"
-            seen_data_classes.add(fqn)
+            seen_model_types.add(fqn)
             open_paren = match.end() - 1
             close_paren = _skip_balanced_parens(masked, open_paren)
             params = masked[open_paren + 1 : close_paren - 1] if close_paren > open_paren else ""
-            body = _extract_class_body_after(masked, close_paren) if close_paren > 0 else ""
+            raw_body = _extract_class_body_after(masked, close_paren) if close_paren > 0 else ""
+            body = _strip_companion_objects_and_method_bodies(raw_body)
             if (
                 _MUTABLE_OR_ARRAY_MEMBER_RE.search(params) is not None
                 or _MUTABLE_OR_ARRAY_MEMBER_RE.search(body) is not None
             ):
                 mutable_or_array_classes[fqn] = rel_path
             else:
-                immutable_data_classes[fqn] = rel_path
+                immutable_models[fqn] = rel_path
+
+        for match in _PUBLIC_SEALED_TYPE_RE.finditer(masked):
+            name = match.group(1)
+            fqn = f"{pkg}.{name}"
+            seen_model_types.add(fqn)
+            header_slice = masked[match.end() : match.end() + 400].split("{", 1)[0]
+            raw_body = _extract_class_body_after(masked, match.end())
+            body = _strip_companion_objects_and_method_bodies(raw_body)
+            if (
+                _MUTABLE_OR_ARRAY_MEMBER_RE.search(header_slice) is not None
+                or _MUTABLE_OR_ARRAY_MEMBER_RE.search(body) is not None
+            ):
+                mutable_or_array_classes[fqn] = rel_path
+            else:
+                immutable_models[fqn] = rel_path
+                sealed_models.add(fqn)
 
         for match in _WORLD_CLASS_DECL_RE.finditer(masked):
             name = match.group(1)
             fqn = f"{pkg}.{name}"
-            if fqn in seen_data_classes:
+            if fqn in seen_model_types:
                 continue
-            body = _extract_class_body_after(masked, match.end())
+            raw_body = _extract_class_body_after(masked, match.end())
+            body = _strip_companion_objects_and_method_bodies(raw_body)
             header_slice = masked[match.end() : match.end() + 400]
             if (
                 _MUTABLE_OR_ARRAY_MEMBER_RE.search(header_slice.split("{", 1)[0]) is not None
@@ -875,7 +1017,21 @@ def collect_library_model_classes(
             ):
                 mutable_or_array_classes[fqn] = rel_path
 
-    return immutable_data_classes, mutable_or_array_classes
+    return immutable_models, mutable_or_array_classes, sealed_models
+
+
+def collect_library_model_classes(
+    source_dir: Path,
+    source_rel_path: Path,
+) -> tuple[dict[str, str], dict[str, str]]:
+    """Scan a non-Compose library Kotlin source tree for public top-level data/sealed and mutable classes.
+
+    Returns ``(immutable_models, mutable_or_array_classes)`` mapping FQN -> repo-relative path.
+    """
+    immutable_models, mutable_or_array_classes, _ = collect_module_model_classes(
+        source_dir, source_rel_path
+    )
+    return immutable_models, mutable_or_array_classes
 
 
 def collect_world_model_classes(
@@ -1084,18 +1240,19 @@ def find_compose_stability_config_violations(
     violations: list[str] = []
 
     immutable_models: dict[str, str] = {}
-    immutable_model_modules: dict[str, str] = {}
     mutable_models: dict[str, str] = {}
-    for rel_path in NON_COMPOSE_LIBRARY_MAIN_KOTLIN_REL_PATHS:
-        lib_dir = repo_root / rel_path
-        if not lib_dir.is_dir():
+    sealed_models: set[str] = set()
+    module_by_fqn: dict[str, str] = {}
+    for module_name, rel_root in STABILITY_MODULE_MAIN_KOTLIN_REL_PATHS:
+        module_dir = repo_root / rel_root
+        if not module_dir.is_dir():
             continue
-        module_label = f":{rel_path.parts[0]}"
-        lib_immutable, lib_mutable = collect_library_model_classes(lib_dir, rel_path)
-        immutable_models.update(lib_immutable)
-        for fqn in lib_immutable:
-            immutable_model_modules[fqn] = module_label
-        mutable_models.update(lib_mutable)
+        mod_immutable, mod_mutable, mod_sealed = collect_module_model_classes(module_dir, rel_root)
+        for fqn, rel_path in mod_immutable.items():
+            immutable_models[fqn] = rel_path
+            module_by_fqn[fqn] = module_name
+        mutable_models.update(mod_mutable)
+        sealed_models.update(mod_sealed)
 
     excluded_mutable = EXCLUDED_STABILITY_MUTABLE_CLASSES | set(mutable_models.keys())
 
@@ -1113,7 +1270,8 @@ def find_compose_stability_config_violations(
                 f"must not be listed in {config_rel}"
             )
 
-    if immutable_models:
+    required_immutable_fqns = set(immutable_models.keys()) - excluded_mutable
+    if required_immutable_fqns:
         sources: Mapping[str, str]
         if main_sources is not None:
             sources = main_sources
@@ -1130,20 +1288,26 @@ def find_compose_stability_config_violations(
                     )
             sources = loaded
 
-        model_fqns = set(immutable_models.keys())
         used_model_refs: dict[str, list[tuple[str, int]]] = {}
         for rel_repo, source in sources.items():
-            file_refs = _find_composable_world_param_references(source, rel_repo, model_fqns)
+            file_refs = _find_composable_world_param_references(
+                source, rel_repo, required_immutable_fqns
+            )
             for fqn, sites in file_refs.items():
                 used_model_refs.setdefault(fqn, []).extend(sites)
 
         for fqn in sorted(used_model_refs):
+            first_file, first_line = used_model_refs[fqn][0]
+            module_name = module_by_fqn.get(fqn, ":world")
             if fqn not in configured_types:
-                first_file, first_line = used_model_refs[fqn][0]
-                module_label = immutable_model_modules.get(fqn, ":world")
                 violations.append(
-                    f"{config_rel}: missing immutable {module_label} model '{fqn}' referenced by "
+                    f"{config_rel}: missing immutable {module_name} model '{fqn}' referenced by "
                     f"@Composable parameter at {first_file}:{first_line}"
+                )
+            elif fqn in sealed_models and f"{fqn}.*" not in configured_types:
+                violations.append(
+                    f"{config_rel}: missing sealed subtype wildcard '{fqn}.*' for {module_name} "
+                    f"model referenced by @Composable parameter at {first_file}:{first_line}"
                 )
 
     return violations
