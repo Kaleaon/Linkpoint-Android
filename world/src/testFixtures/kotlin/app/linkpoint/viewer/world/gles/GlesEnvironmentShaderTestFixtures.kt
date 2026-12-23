@@ -66,6 +66,9 @@ object GlesEnvironmentShaderTestFixtures : GlesShaderUniformFixtureGroup {
             "uTerrainHeightMap",
             "uUseTerrainHeight",
             "uTerrainHeightRange",
+            "uRippleMap",
+            "uRippleBounds",
+            "uUseRippleMap",
             "uTime",
             "uCameraPos",
             "uWaterHeight",
@@ -137,6 +140,9 @@ object GlesEnvironmentShaderTestFixtures : GlesShaderUniformFixtureGroup {
             "uRefractionParams",
             "uViewportNearFar",
             "uViewMatrix",
+            "uLightViewProj",
+            "uShadowMap",
+            "uShadowParams",
         )
 
         GlesShaderProgramId.WEATHER_PRECIP -> listOf("uLinearOutput")

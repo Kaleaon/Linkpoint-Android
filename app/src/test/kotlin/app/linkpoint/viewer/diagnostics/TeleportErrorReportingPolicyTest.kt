@@ -41,6 +41,8 @@ class TeleportErrorReportingPolicyTest {
     fun expectedTeleportInvalidTportAndCanonicalRejectionsAreNotAutoReported() {
         for (token in listOf(
             "invalid_tport",
+            "blocked_tport",
+            "some_future_tport",
             "noaccess_tport",
             "no_access_tport",
             "estate_banned",
@@ -154,6 +156,10 @@ class TeleportErrorReportingPolicyTest {
         assertEquals(
             R.string.teleport_error_sitting,
             teleportFailureReasonResId(TeleportMessages.CODE_CANNOT_TELEPORT_SITTING),
+        )
+        assertEquals(
+            R.string.teleport_error_access_denied,
+            teleportFailureReasonResId(TeleportMessages.CODE_BLOCKED),
         )
         assertNull(teleportFailureReasonResId(null))
         assertNull(teleportFailureReasonResId("unknown_code"))

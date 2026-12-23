@@ -2,14 +2,22 @@ package app.linkpoint.viewer.ui
 
 import android.graphics.Bitmap
 import android.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
-import androidx.compose.ui.test.isEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.image.LocalTextureRegistry
@@ -26,6 +34,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
 @RunWith(RobolectricTestRunner::class)
@@ -214,6 +224,277 @@ class LocalTextureSketchpadComposeRobolectricTest {
         assertEquals(1L, updated.contentVersion)
         assertEquals(1, host.session.localTextures.activeEntries.value.size)
 
+        val _ = host.session.localTextures.clear()
+    }
+
+    @Test
+    fun sketchpadClearIsDisabledWhenEmptyAndUndoableViaBannerAndToolbar() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val _ = host.session.localTextures.clear()
+
+        val hotReloadCalls = AtomicInteger(0)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                LocalTextureSketchpadDialog(
+                    host = host,
+                    displayName = "Clear Undo Test",
+                    onBoundLocalTexture = {},
+                    onPromoteToUpload = {},
+                    onDismiss = {},
+                    hotReloadLocalTexture = { id, width, height, rgba, hasAlpha, png ->
+                        val _ = hotReloadCalls.incrementAndGet()
+                        host.hotReloadLocalTexture(
+                            localTextureId = id,
+                            width = width,
+                            height = height,
+                            rgbaBottomUp = rgba,
+                            hasAlpha = hasAlpha,
+                            pngBytes = png,
+                        )
+                    },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.waitUntil(timeoutMillis = 10_000L) {
+            host.session.localTextures.activeEntries.value.isNotEmpty()
+        }
+        composeRule.waitForIdle()
+
+        // Empty canvas disables Clear and Undo, and does not show the clear undo banner.
+        composeRule.onNodeWithTag("sketchpad_clear_btn").assertIsDisplayed().assertIsNotEnabled()
+        composeRule.onNodeWithTag("sketchpad_undo_btn").assertIsDisplayed().assertIsNotEnabled()
+        assertEquals(0, composeRule.onAllNodesWithTag("sketchpad_clear_undo_banner").fetchSemanticsNodes().size)
+
+        // Draw a stroke on the canvas.
+        composeRule.onNodeWithTag("sketchpad_canvas").performTouchInput {
+            down(center)
+            advanceEventTime(32L)
+            moveTo(Offset(center.x + 24f, center.y))
+            advanceEventTime(32L)
+            up()
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("sketchpad_clear_btn").assertIsEnabled()
+        composeRule.onNodeWithTag("sketchpad_undo_btn").assertIsEnabled()
+        composeRule.waitUntil(timeoutMillis = 10_000L) { hotReloadCalls.get() >= 1 }
+        composeRule.waitForIdle()
+
+        // Clear the canvas: Clear becomes disabled, Undo stays enabled, and inline banner appears.
+        val reloadsBeforeClear = hotReloadCalls.get()
+        composeRule.onNodeWithTag("sketchpad_clear_btn").performClick()
+        composeRule.waitForIdle()
+        composeRule.waitUntil(timeoutMillis = 10_000L) { hotReloadCalls.get() > reloadsBeforeClear }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("sketchpad_clear_btn").assertIsNotEnabled()
+        composeRule.onNodeWithTag("sketchpad_undo_btn").assertIsEnabled()
+        composeRule.onNodeWithTag("sketchpad_clear_undo_banner").assertIsDisplayed()
+        composeRule.onNodeWithTag("sketchpad_clear_undo_btn")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .assertWidthIsAtLeast(48.dp)
+
+        // Tap Undo on the inline banner: restores strokes, dismisses banner, and triggers hot-reload.
+        val reloadsBeforeBannerUndo = hotReloadCalls.get()
+        composeRule.onNodeWithTag("sketchpad_clear_undo_btn").performClick()
+        composeRule.waitForIdle()
+        composeRule.waitUntil(timeoutMillis = 10_000L) { hotReloadCalls.get() > reloadsBeforeBannerUndo }
+        composeRule.waitForIdle()
+
+        assertEquals(0, composeRule.onAllNodesWithTag("sketchpad_clear_undo_banner").fetchSemanticsNodes().size)
+        composeRule.onNodeWithTag("sketchpad_clear_btn").assertIsEnabled()
+        composeRule.onNodeWithTag("sketchpad_redo_btn").assertIsEnabled()
+
+        // Tap Redo: re-clears canvas and triggers hot-reload.
+        val reloadsBeforeRedo = hotReloadCalls.get()
+        composeRule.onNodeWithTag("sketchpad_redo_btn").performClick()
+        composeRule.waitForIdle()
+        composeRule.waitUntil(timeoutMillis = 10_000L) { hotReloadCalls.get() > reloadsBeforeRedo }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("sketchpad_clear_btn").assertIsNotEnabled()
+        composeRule.onNodeWithTag("sketchpad_undo_btn").assertIsEnabled()
+
+        // Tap toolbar Undo: restores strokes again.
+        val reloadsBeforeToolbarUndo = hotReloadCalls.get()
+        composeRule.onNodeWithTag("sketchpad_undo_btn").performClick()
+        composeRule.waitForIdle()
+        composeRule.waitUntil(timeoutMillis = 10_000L) { hotReloadCalls.get() > reloadsBeforeToolbarUndo }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("sketchpad_clear_btn").assertIsEnabled()
+
+        // Clear again and start a new stroke: banner auto-dismisses.
+        composeRule.onNodeWithTag("sketchpad_clear_btn").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("sketchpad_clear_undo_banner").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("sketchpad_canvas").performTouchInput {
+            down(Offset(width * 0.2f, height * 0.5f))
+            moveTo(Offset(width * 0.6f, height * 0.5f))
+            up()
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(0, composeRule.onAllNodesWithTag("sketchpad_clear_undo_banner").fetchSemanticsNodes().size)
+        composeRule.onNodeWithTag("sketchpad_clear_btn").assertIsEnabled()
+        val _ = host.session.localTextures.clear()
+    }
+
+    @Test
+    fun sketchpadInitialRegistrationFailureShowsAssertiveErrorAndRecoversOnRetry() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val _ = host.session.localTextures.clear()
+
+        val registerAttempts = AtomicInteger(0)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                LocalTextureSketchpadDialog(
+                    host = host,
+                    displayName = "Registration Recovery Test",
+                    onBoundLocalTexture = {},
+                    onPromoteToUpload = {},
+                    onDismiss = {},
+                    registerLocalTexture = { name, width, height, rgba, hasAlpha, png ->
+                        if (registerAttempts.incrementAndGet() == 1) {
+                            throw IllegalStateException("Simulated initial registration failure")
+                        }
+                        host.session.localTextures.register(
+                            displayName = name,
+                            width = width,
+                            height = height,
+                            rgbaBottomUp = rgba,
+                            hasAlpha = hasAlpha,
+                            pngBytes = png,
+                        )
+                    },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.waitUntil(timeoutMillis = 10_000L) {
+            composeRule.onAllNodesWithTag("sketchpad_reload_error_banner").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("sketchpad_dialog_root").assertIsDisplayed()
+        composeRule.onNodeWithTag("sketchpad_reload_error_text")
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Assertive))
+        composeRule.onNodeWithTag("sketchpad_reload_retry_btn")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .assertWidthIsAtLeast(48.dp)
+            .assertIsEnabled()
+            .performClick()
+        composeRule.waitForIdle()
+
+        composeRule.waitUntil(timeoutMillis = 10_000L) {
+            host.session.localTextures.activeEntries.value.isNotEmpty() &&
+                composeRule.onAllNodesWithTag("sketchpad_reload_error_banner").fetchSemanticsNodes().isEmpty()
+        }
+        assertEquals(2, registerAttempts.get())
+        val _ = host.session.localTextures.clear()
+    }
+
+    @Test
+    fun sketchpadExtractionAndHotReloadFailuresShowErrorAndRecoverOnRetry() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val _ = host.session.localTextures.clear()
+
+        val failExtract = AtomicBoolean(true)
+        val failReload = AtomicBoolean(true)
+        val extractAttempts = AtomicInteger(0)
+        val reloadAttempts = AtomicInteger(0)
+        val reloadSuccesses = AtomicInteger(0)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                LocalTextureSketchpadDialog(
+                    host = host,
+                    displayName = "Hot Reload Recovery Test",
+                    onBoundLocalTexture = {},
+                    onPromoteToUpload = {},
+                    onDismiss = {},
+                    extractRgbaBottomUp = { bitmap, maxDim ->
+                        val _ = extractAttempts.incrementAndGet()
+                        if (failExtract.get()) {
+                            throw OutOfMemoryError("Simulated bitmap extraction OOM")
+                        }
+                        LocalTextureBitmapHelper.extractRgbaBottomUp(bitmap = bitmap, maxDimension = maxDim)
+                    },
+                    hotReloadLocalTexture = { id, width, height, rgba, hasAlpha, png ->
+                        val _ = reloadAttempts.incrementAndGet()
+                        if (failReload.get()) {
+                            throw IllegalStateException("Simulated hot-reload failure")
+                        }
+                        val updated = host.hotReloadLocalTexture(
+                            localTextureId = id,
+                            width = width,
+                            height = height,
+                            rgbaBottomUp = rgba,
+                            hasAlpha = hasAlpha,
+                            pngBytes = png,
+                        )
+                        if (updated != null) {
+                            val _ = reloadSuccesses.incrementAndGet()
+                        }
+                        updated
+                    },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.waitUntil(timeoutMillis = 10_000L) {
+            host.session.localTextures.activeEntries.value.isNotEmpty()
+        }
+        composeRule.waitForIdle()
+
+        // First stroke fails during extractRgbaBottomUp; dialog stays open and preserves strokes.
+        composeRule.onNodeWithTag("sketchpad_canvas").performTouchInput {
+            down(center)
+            advanceEventTime(32L)
+            moveTo(Offset(center.x + 24f, center.y))
+            advanceEventTime(32L)
+            up()
+        }
+        composeRule.waitForIdle()
+        composeRule.waitUntil(timeoutMillis = 10_000L) {
+            composeRule.onAllNodesWithTag("sketchpad_reload_error_banner").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("sketchpad_clear_btn").assertIsEnabled()
+        composeRule.onNodeWithTag("sketchpad_reload_error_text")
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Assertive))
+
+        // First Retry succeeds at extraction but fails at hotReloadLocalTexture.
+        failExtract.set(false)
+        composeRule.onNodeWithTag("sketchpad_reload_retry_btn").assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+        composeRule.waitUntil(timeoutMillis = 10_000L) { reloadAttempts.get() >= 1 }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("sketchpad_reload_error_banner").assertIsDisplayed()
+        composeRule.onNodeWithTag("sketchpad_clear_btn").assertIsEnabled()
+
+        // Second Retry succeeds and clears the error banner.
+        failReload.set(false)
+        composeRule.onNodeWithTag("sketchpad_reload_retry_btn").assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+        composeRule.waitUntil(timeoutMillis = 10_000L) {
+            reloadSuccesses.get() == 1 &&
+                composeRule.onAllNodesWithTag("sketchpad_reload_error_banner").fetchSemanticsNodes().isEmpty()
+        }
+        assertTrue(extractAttempts.get() >= 3)
+        assertTrue(reloadAttempts.get() >= 2)
         val _ = host.session.localTextures.clear()
     }
 }

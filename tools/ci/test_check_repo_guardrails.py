@@ -31,6 +31,7 @@ SNAPSHOT_DIRS = (
     "app/src/main/res",
     "app/src/test/kotlin",
     "wear/src/main/res",
+    "world/src/main/kotlin",
 )
 
 FIXTURE_FILES = (
@@ -54,6 +55,7 @@ FIXTURE_FILES = (
     "tools/opensim/install_libgdiplus.sh",
     "wear/build.gradle.kts",
     "wear/src/main/AndroidManifest.xml",
+    "world/build.gradle.kts",
 )
 
 STUB_STRINGS_XML = (
@@ -121,6 +123,9 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 parents=True, exist_ok=True
             )
             (root / "app/src/main/kotlin/app/linkpoint/viewer/ui").mkdir(
+                parents=True, exist_ok=True
+            )
+            (root / "world/src/main/kotlin").mkdir(
                 parents=True, exist_ok=True
             )
 
@@ -1446,6 +1451,8 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             "gradlew.bat",
             "gradle/wrapper/",
             "gradle/signing.gradle.kts",
+            "app/build.gradle.kts",
+            "world/build.gradle.kts",
             "core/build.gradle.kts",
             "mockgrid/build.gradle.kts",
             "wear/build.gradle.kts",
@@ -3691,6 +3698,100 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(expected_err, result.stderr)
 
+    def test_fails_when_world_gradle_reintroduces_hardcoded_2g_heap(self) -> None:
+        fixture = self._create_repo_fixture()
+        world_gradle = fixture / "world/build.gradle.kts"
+        content = world_gradle.read_text(encoding="utf-8")
+        target = "test.maxHeapSize = worldTestMaxHeapSize"
+        self.assertIn(target, content)
+        world_gradle.write_text(
+            content.replace(target, 'test.maxHeapSize = "2g"', 1),
+            encoding="utf-8",
+        )
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("world/build.gradle.kts:", result.stderr)
+        self.assertIn('must not hardcode maxHeapSize = "2g"', result.stderr)
+
+    def test_fails_when_world_gradle_reads_available_processors_outside_do_first(self) -> None:
+        fixture = self._create_repo_fixture()
+        world_gradle = fixture / "world/build.gradle.kts"
+        content = world_gradle.read_text(encoding="utf-8")
+        target = "test.enabled = hasWorldTestSources"
+        self.assertIn(target, content)
+        world_gradle.write_text(
+            content.replace(
+                target,
+                target + "\n            test.maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)",
+                1,
+            ),
+            encoding="utf-8",
+        )
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("world/build.gradle.kts:", result.stderr)
+        self.assertIn("availableProcessors() must be evaluated inside doFirst", result.stderr)
+
+    def test_fails_when_world_gradle_omits_required_gc_metaspace_or_fork_tokens(self) -> None:
+        cases = (
+            ('"-XX:+UseG1GC",', "", "G1GC flag (-XX:+UseG1GC)"),
+            ('"-XX:MaxMetaspaceSize=1024m",', "", "metaspace cap (-XX:MaxMetaspaceSize=1024m)"),
+            ('"-XX:SoftRefLRUPolicyMSPerMB=50",', "", "soft-reference cap (-XX:SoftRefLRUPolicyMSPerMB=50)"),
+            ('"linkpoint.maxTestForks"', '"linkpoint.otherProp"', "-Plinkpoint.maxTestForks support"),
+            ('"linkpoint.worldTestMaxParallelForks"', '"linkpoint.otherProp"', "-Plinkpoint.worldTestMaxParallelForks support"),
+            ('"linkpoint.worldTestMaxHeapSize"', '"linkpoint.otherProp"', "-Plinkpoint.worldTestMaxHeapSize support"),
+        )
+        for target, replacement, expected_err in cases:
+            with self.subTest(expected_err=expected_err):
+                fixture = self._create_repo_fixture()
+                world_gradle = fixture / "world/build.gradle.kts"
+                content = world_gradle.read_text(encoding="utf-8")
+                self.assertIn(target, content)
+                world_gradle.write_text(
+                    content.replace(target, replacement),
+                    encoding="utf-8",
+                )
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("world/build.gradle.kts:", result.stderr)
+                self.assertIn(expected_err, result.stderr)
+
+    def test_skips_world_unit_test_guardrail_when_world_gradle_is_absent(self) -> None:
+        fixture = self._create_repo_fixture()
+        (fixture / "world/build.gradle.kts").unlink()
+
+        result = self._run_guardrails(fixture)
+        self.assertEqual(
+            result.returncode,
+            0,
+            msg=f"Expected exit code 0.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
+        )
+        self.assertIn(
+            "world/build.gradle.kts not present; skipping :world unit test guardrail.",
+            result.stdout,
+        )
+
+    def test_fails_when_world_main_kotlin_uses_forbidden_android10_version_code(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=("world/src/main/kotlin",))
+        legacy_file = fixture / "world/src/main/kotlin/app/linkpoint/viewer/world/LegacyApi.kt"
+        legacy_file.parent.mkdir(parents=True, exist_ok=True)
+        legacy_file.write_text(
+            "package app.linkpoint.viewer.world\n"
+            "val bad = Build.VERSION_CODES.Q\n",
+            encoding="utf-8",
+        )
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(
+            "world/src/main/kotlin/app/linkpoint/viewer/world/LegacyApi.kt:2:",
+            result.stderr,
+        )
+        self.assertIn("Build.VERSION_CODES.Q", result.stderr)
+
     def test_validates_android_string_apostrophe_escapes(self) -> None:
         with self.subTest(case="rejects_double_backslash_in_app_strings"):
             fixture = self._create_repo_fixture(writable_dirs=("app/src/main/res",))
@@ -4406,6 +4507,76 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 result = self._run_guardrails(fixture)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn("Duplicate JSON key", result.stderr)
+
+    def test_fails_when_pss_soak_or_thermal_baseline_drifts_from_refresh_workflow(self) -> None:
+        cases = (
+            ("tools/ci/pss_soak_baseline.json", '"hardThresholdPct": 50.0', '"hardThresholdPct": 99.0'),
+            ("tools/ci/thermal_stability_baseline.json", '"hardThresholdPct": 30.0', '"hardThresholdPct": 99.0'),
+        )
+        for rel_path, old_str, new_str in cases:
+            with self.subTest(baseline=rel_path):
+                fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
+                target = fixture / rel_path
+                content = target.read_text(encoding="utf-8")
+                self.assertIn(old_str, content)
+                target.write_text(content.replace(old_str, new_str, 1), encoding="utf-8")
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("drifted from", result.stderr)
+
+    def test_fails_when_distinct_jobs_share_unallowlisted_config_cache_save_key(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        target = fixture / ".github/workflows/baseline-profile-refresh.yml"
+        original = target.read_text(encoding="utf-8")
+        needle = "gradle-config-cache-v2-${{ runner.os }}-baseline-profile-refresh-"
+        replacement = "gradle-config-cache-v2-${{ runner.os }}-app-macrobenchmark-full-"
+        self.assertIn(needle, original)
+        target.write_text(original.replace(needle, replacement), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("gradle configuration-cache: duplicate static save key", result.stderr)
+        self.assertIn("baseline-profile-refresh.yml", result.stderr)
+        self.assertIn("macrobenchmark-baseline-refresh.yml", result.stderr)
+
+    def test_allows_explicitly_allowlisted_shared_config_cache_save_key_pair(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        reusable = fixture / ".github/workflows/reusable-verify.yml"
+        bench_refresh = fixture / ".github/workflows/benchmark-baseline-refresh.yml"
+        needle = "gradle-config-cache-v2-${{ runner.os }}-benchmarks-"
+        shared_key_prefix = "gradle-config-cache-v2-${{ runner.os }}-benchmarks-allowlisted-probe-"
+
+        reusable_original = reusable.read_text(encoding="utf-8")
+        bench_original = bench_refresh.read_text(encoding="utf-8")
+        self.assertIn(needle, reusable_original)
+        self.assertIn(needle, bench_original)
+        reusable.write_text(reusable_original.replace(needle, shared_key_prefix), encoding="utf-8")
+        bench_refresh.write_text(bench_original.replace(needle, shared_key_prefix), encoding="utf-8")
+
+        allowed_result = self._run_guardrails(fixture)
+        self.assertEqual(
+            allowed_result.returncode,
+            0,
+            msg=(
+                "Expected allowlisted shared config-cache save key pair to pass.\n"
+                f"stdout:\n{allowed_result.stdout}\nstderr:\n{allowed_result.stderr}"
+            ),
+        )
+
+        # Adding an unallowlisted job to the same shared key must still fail.
+        baseline_profile = fixture / ".github/workflows/baseline-profile-refresh.yml"
+        bp_original = baseline_profile.read_text(encoding="utf-8")
+        bp_needle = "gradle-config-cache-v2-${{ runner.os }}-baseline-profile-refresh-"
+        self.assertIn(bp_needle, bp_original)
+        baseline_profile.write_text(
+            bp_original.replace(bp_needle, shared_key_prefix),
+            encoding="utf-8",
+        )
+
+        rejected_result = self._run_guardrails(fixture)
+        self.assertNotEqual(rejected_result.returncode, 0)
+        self.assertIn("gradle configuration-cache: duplicate static save key", rejected_result.stderr)
+        self.assertIn("baseline-profile-refresh.yml", rejected_result.stderr)
 
 
 class _SynchronizedTestResult:
