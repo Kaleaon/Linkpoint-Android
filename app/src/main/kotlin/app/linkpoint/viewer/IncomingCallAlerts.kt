@@ -2,6 +2,7 @@ package app.linkpoint.viewer
 
 import app.linkpoint.viewer.audio.SystemAudioPolicyGate
 import app.linkpoint.viewer.voice.VoiceTelecomCoordinator
+import java.util.UUID
 
 internal enum class IncomingCallAlertMode {
     NONE,
@@ -20,7 +21,21 @@ internal data class IncomingCallAlertSnapshot(
         isCacheWarm = true,
         revision = 0L,
     ),
+    val isVipCaller: Boolean = false,
 )
+
+/**
+ * Returns true only when [incoming] is a direct P2P voice call whose non-null [callerId]
+ * belongs to [vipFriendIds]. Group voice calls are never treated as VIP breakthroughs.
+ */
+internal fun isVipIncomingVoiceCall(
+    incoming: app.linkpoint.core.voice.IncomingVoiceCall?,
+    vipFriendIds: Set<UUID>,
+): Boolean {
+    if (incoming == null || incoming.isGroupCall) return false
+    val callerId = incoming.callerId ?: return false
+    return callerId in vipFriendIds
+}
 
 internal fun incomingCallAlertSnapshots(
     incomingCall: kotlinx.coroutines.flow.Flow<app.linkpoint.core.voice.IncomingVoiceCall?>,
@@ -29,6 +44,7 @@ internal fun incomingCallAlertSnapshots(
     appInForeground: kotlinx.coroutines.flow.Flow<Boolean>,
     silencedIncomingCallId: kotlinx.coroutines.flow.Flow<String?>,
     audioPolicyState: kotlinx.coroutines.flow.Flow<SystemAudioPolicyGate.PolicyState>,
+    vipFriendIds: kotlinx.coroutines.flow.Flow<Set<UUID>> = kotlinx.coroutines.flow.flowOf(emptySet()),
 ): kotlinx.coroutines.flow.Flow<IncomingCallAlertSnapshot> {
     val base = kotlinx.coroutines.flow.combine(
         incomingCall,
@@ -45,26 +61,35 @@ internal fun incomingCallAlertSnapshots(
             silencedCallId = silencedId,
         )
     }
-    return kotlinx.coroutines.flow.combine(base, audioPolicyState) { snap, policyState ->
-        snap.copy(audioPolicyState = policyState)
+    return kotlinx.coroutines.flow.combine(base, audioPolicyState, vipFriendIds) { snap, policyState, vips ->
+        snap.copy(
+            audioPolicyState = policyState,
+            isVipCaller = isVipIncomingVoiceCall(snap.incoming, vips),
+        )
     }
 }
 
-/** Returns true only when an incoming voice call is ringing and Do Not Disturb is off. */
+/**
+ * Returns true when an incoming voice call is ringing and either Do Not Disturb is off
+ * or the caller is a starred VIP friend on a direct P2P call.
+ */
 internal fun shouldShowIncomingVoiceCallNotification(
     incoming: app.linkpoint.core.voice.IncomingVoiceCall?,
     doNotDisturb: Boolean,
-): Boolean = incoming != null && !doNotDisturb
+    isVipCaller: Boolean = false,
+): Boolean = incoming != null && (!doNotDisturb || (isVipCaller && !incoming.isGroupCall))
 
 /**
  * Returns true when a missed voice call may post an Android notification:
- * Do Not Disturb is off, missed voice call alerts are enabled, and the app is backgrounded.
+ * either Do Not Disturb is off or the caller is a starred VIP friend, missed voice call alerts
+ * are enabled, and the app is backgrounded.
  */
 internal fun shouldPostMissedVoiceCallNotification(
     doNotDisturb: Boolean,
     notifyMissedVoiceCalls: Boolean,
     appInForeground: Boolean,
-): Boolean = !doNotDisturb && notifyMissedVoiceCalls && !appInForeground
+    isVipCaller: Boolean = false,
+): Boolean = (!doNotDisturb || isVipCaller) && notifyMissedVoiceCalls && !appInForeground
 
 /** Returns true only when [requestedCallId] is non-blank and matches the pending incoming [pendingCallId]. */
 internal fun matchesIncomingCallForAccept(
@@ -78,8 +103,8 @@ internal fun matchesIncomingCallForAccept(
 
 /**
  * Resolves how an incoming WebRTC voice call should alert the user based on in-app Do Not Disturb,
- * the Incoming Voice Calls preference, foreground/background state, OS audio policy readiness, and
- * foreground Silence state.
+ * VIP caller status, the Incoming Voice Calls preference, foreground/background state, OS audio
+ * policy readiness, and foreground Silence state.
  */
 internal fun resolveIncomingCallAlertMode(
     incoming: app.linkpoint.core.voice.IncomingVoiceCall?,
@@ -88,8 +113,16 @@ internal fun resolveIncomingCallAlertMode(
     appInForeground: Boolean,
     silencedCallId: String?,
     audioPolicyWarm: Boolean = true,
+    isVipCaller: Boolean = false,
 ): IncomingCallAlertMode {
-    if (!shouldShowIncomingVoiceCallNotification(incoming, doNotDisturb) || !notifyIncomingVoiceCalls) {
+    if (
+        !shouldShowIncomingVoiceCallNotification(
+            incoming = incoming,
+            doNotDisturb = doNotDisturb,
+            isVipCaller = isVipCaller,
+        ) ||
+        !notifyIncomingVoiceCalls
+    ) {
         return IncomingCallAlertMode.NONE
     }
     if (silencedCallId != null && silencedCallId == incoming?.callId) return IncomingCallAlertMode.NONE
@@ -106,16 +139,25 @@ internal fun resolveIncomingCallAlertMode(
 
 /**
  * Filters [incoming] before syncing with [VoiceTelecomCoordinator]: returns `null` when
- * Do Not Disturb is active, Incoming Voice Calls alerts are disabled, or [silencedCallId]
- * matches [incoming.callId], so Android Telecom does not ring or cancels an unanswered invite.
+ * Do Not Disturb is active (unless [isVipCaller] is true for a direct P2P call), Incoming Voice
+ * Calls alerts are disabled, or [silencedCallId] matches [incoming.callId], so Android Telecom
+ * does not ring or cancels an unanswered invite.
  */
 internal fun resolveTelecomIncomingCall(
     incoming: app.linkpoint.core.voice.IncomingVoiceCall?,
     doNotDisturb: Boolean,
     notifyIncomingVoiceCalls: Boolean,
     silencedCallId: String?,
+    isVipCaller: Boolean = false,
 ): app.linkpoint.core.voice.IncomingVoiceCall? {
-    if (!shouldShowIncomingVoiceCallNotification(incoming, doNotDisturb) || !notifyIncomingVoiceCalls) {
+    if (
+        !shouldShowIncomingVoiceCallNotification(
+            incoming = incoming,
+            doNotDisturb = doNotDisturb,
+            isVipCaller = isVipCaller,
+        ) ||
+        !notifyIncomingVoiceCalls
+    ) {
         return null
     }
     if (silencedCallId != null && silencedCallId == incoming?.callId) return null

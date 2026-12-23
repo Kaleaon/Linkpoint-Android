@@ -108,7 +108,7 @@ class WorldRenderOptimizationTest {
 
         for (preset in listOf(GraphicsPreset.HIGH, GraphicsPreset.HIGH_ULTRA, GraphicsPreset.ULTRA)) {
             assertEquals(24, preset.maxFilamentLocalLights)
-            assertEquals(8, preset.maxGlesLocalLights)
+            assertEquals(24, preset.maxGlesLocalLights)
             assertEquals(1536, preset.maxParticles)
             assertEquals(1024, preset.maxWeatherDrops)
         }
@@ -1676,6 +1676,59 @@ class WorldRenderOptimizationTest {
     }
 
     @Test
+    fun `selectFilamentFaceShader and faceRequiresCpuSkinning route KHR_materials_unlit to unlit shaders`() {
+        val opaque = AlphaResolver.resolve(hud = false, isInvisibleTexture = false, faceAlpha = 1f, pbrAlphaMode = AlphaMode.OPAQUE)
+        val masked = AlphaResolver.resolve(hud = false, isInvisibleTexture = false, faceAlpha = 1f, pbrAlphaMode = AlphaMode.MASK, pbrAlphaCutoff = 0.5f)
+        val blended = AlphaResolver.resolve(hud = false, isInvisibleTexture = false, faceAlpha = 0.5f, pbrAlphaMode = AlphaMode.BLEND)
+        val hidden = AlphaResolver.resolve(hud = false, isInvisibleTexture = true, faceAlpha = 1f, pbrAlphaMode = AlphaMode.BLEND)
+
+        assertEquals(
+            WorldRenderOptimization.FilamentFaceShader.UNLIT_OPAQUE,
+            WorldRenderOptimization.selectFilamentFaceShader(opaque, fullbright = false, isUnlit = true),
+        )
+        assertEquals(
+            WorldRenderOptimization.FilamentFaceShader.UNLIT_MASK,
+            WorldRenderOptimization.selectFilamentFaceShader(masked, fullbright = false, isUnlit = true),
+        )
+        assertEquals(
+            WorldRenderOptimization.FilamentFaceShader.UNLIT_BLEND,
+            WorldRenderOptimization.selectFilamentFaceShader(blended, fullbright = false, allowLitBlend = true, isUnlit = true),
+        )
+        assertEquals(
+            WorldRenderOptimization.FilamentFaceShader.HIDDEN,
+            WorldRenderOptimization.selectFilamentFaceShader(hidden, fullbright = false, isUnlit = true),
+        )
+
+        // CPU skinning fallback respects unlit skinned shader availability when KHR_materials_unlit is set.
+        assertFalse(
+            WorldRenderOptimization.faceRequiresCpuSkinning(
+                fullbright = false,
+                alpha = 1f,
+                isInvisible = false,
+                isBom = false,
+                textureHasAlpha = false,
+                textureFullyTransparent = false,
+                alphaMode = AlphaMode.OPAQUE,
+                hasUnlitSkinnedShader = true,
+                isUnlit = true,
+            ),
+        )
+        assertTrue(
+            WorldRenderOptimization.faceRequiresCpuSkinning(
+                fullbright = false,
+                alpha = 1f,
+                isInvisible = false,
+                isBom = false,
+                textureHasAlpha = false,
+                textureFullyTransparent = false,
+                alphaMode = AlphaMode.OPAQUE,
+                hasUnlitSkinnedShader = false,
+                isUnlit = true,
+            ),
+        )
+    }
+
+    @Test
     fun `shouldEmitParticles enforces mouselook self-hide, JellyDoll, layer toggles, 3D distance, and isolation`() {
         val defaultFilter = RenderDebugFilter()
         // Self attachment in mouselook is hidden by default hideSelfInMouselook = true.
@@ -2643,11 +2696,14 @@ class WorldRenderOptimizationTest {
             "WorldRenderer must preserve explicit ToneMapperCurve.LINEAR selection",
             rendererSrc.contains("ToneMapperCurve.LINEAR -> ToneMapper.Linear()"),
         )
+        val envRendererSrc = readWorldSource("EnvironmentRenderer.kt")
         assertTrue(
             "WorldRenderer must route adaptive exposure to camera.setExposure via resolveCameraExposure and gate qualityPostDirty without folding adaptiveExposureEv into ColorGrading",
-            "camera.setExposure(" in rendererSrc &&
-                "FilamentRenderPolicy.resolveCameraExposure(" in rendererSrc &&
+            "applyCameraExposureForSky(" in rendererSrc &&
+                "camera.setExposure(" in envRendererSrc &&
+                "FilamentRenderPolicy.resolveCameraExposure(" in envRendererSrc &&
                 "FilamentRenderPolicy.applyAdaptiveExposure(" !in rendererSrc &&
+                "FilamentRenderPolicy.applyAdaptiveExposure(" !in envRendererSrc &&
                 "WorldRenderOptimization.shouldMarkQualityPostDirtyAfterGlowSync(" in rendererSrc,
         )
         assertTrue(

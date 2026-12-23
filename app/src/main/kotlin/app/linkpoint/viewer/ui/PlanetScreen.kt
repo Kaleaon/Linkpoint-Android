@@ -302,6 +302,20 @@ fun PlanetScreen(
         )
     }
     var showLeaveConfirm by remember(session) { mutableStateOf(false) }
+    val planetSelectSoftKeyLabel = stringResource(R.string.shell_soft_key_select)
+    val planetBackSoftKeyLabel = stringResource(R.string.shell_soft_key_back)
+    RegisterSoftKeys(
+        left = null,
+        center = SoftKeyAction(
+            label = planetSelectSoftKeyLabel,
+            legendOnly = true,
+        ),
+        right = SoftKeyAction(
+            label = planetBackSoftKeyLabel,
+            onInvoke = { showLeaveConfirm = true },
+        ),
+        enabled = !isInPip,
+    )
     var retryNonce by remember(session) { mutableIntStateOf(0) }
     var rendererErrorDetail by remember(session) { mutableStateOf<String?>(null) }
     var activeRenderer by remember { mutableStateOf<PlanetRenderSurface?>(null) }
@@ -587,6 +601,39 @@ fun PlanetScreen(
         readoutSnapshot.z,
         groundedLabel,
     )
+    val planetSoftKeyHudLabel = stringResource(R.string.world_soft_key_hud)
+    val planetSoftKeyMoveLabel = stringResource(R.string.world_soft_key_move)
+    val planetSoftKeySelectLabel = stringResource(R.string.shell_soft_key_select)
+    val planetSoftKeyBackLabel = stringResource(R.string.shell_soft_key_back)
+
+    RegisterSoftKeys(
+        left = if (hudControlFocused) {
+            SoftKeyAction(
+                label = planetSoftKeyMoveLabel,
+                onInvoke = { requestViewportFocus(clearComposeFocus = true) },
+            )
+        } else {
+            SoftKeyAction(
+                label = planetSoftKeyHudLabel,
+                onInvoke = { releaseViewportFocusToHud() },
+            )
+        },
+        center = SoftKeyAction(
+            label = planetSoftKeySelectLabel,
+            enabled = false,
+            onInvoke = {},
+        ),
+        right = SoftKeyAction(
+            label = planetSoftKeyBackLabel,
+            onInvoke = { requestLeaveConfirm() },
+        ),
+        enabled = shouldEnablePlanetSoftKeys(
+            isInPip = isInPip,
+            showLeaveConfirm = showLeaveConfirm,
+            textInputFocused = host.worldInput.textInputFocused,
+        ),
+    )
+
     val subtitleText = stringResource(
         R.string.planet_status_subtitle,
         session.displayName,

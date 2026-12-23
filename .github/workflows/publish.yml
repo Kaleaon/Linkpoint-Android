@@ -35,6 +35,7 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
+      actions: read
     outputs:
       should_publish: ${{ steps.check.outputs.should_publish }}
     steps:
@@ -44,6 +45,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           EVENT_NAME: ${{ github.event_name }}
           HEAD_SHA: ${{ github.sha }}
+          CURRENT_RUN_ID: ${{ github.run_id }}
         run: |
           set -euo pipefail
           if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
@@ -58,43 +60,89 @@ jobs:
           )"
 
           if [ -z "$LATEST_TAG" ]; then
-            echo "No existing v2.0.0.* release found; proceeding with release."
-            echo "should_publish=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          LATEST_COMMIT="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${LATEST_TAG}" --jq '.sha')"
-          echo "Latest release tag: ${LATEST_TAG} (target commit: ${LATEST_COMMIT}), current main: ${HEAD_SHA}"
-
-          if [ "$LATEST_COMMIT" = "$HEAD_SHA" ]; then
-            echo "No new commits on main since ${LATEST_TAG}; skipping release."
-            echo "should_publish=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          COMPARE_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/compare/${LATEST_COMMIT}...${HEAD_SHA}")"
-          COMPARE_STATUS="$(printf '%s' "$COMPARE_JSON" | jq -r '.status')"
-          if [ "$COMPARE_STATUS" = "identical" ] || [ "$COMPARE_STATUS" = "behind" ]; then
-            echo "main is ${COMPARE_STATUS} relative to ${LATEST_TAG}; skipping release."
-            echo "should_publish=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          FILE_COUNT="$(printf '%s' "$COMPARE_JSON" | jq '.files | length')"
-          if [ "$FILE_COUNT" -ge 300 ]; then
-            echo "${FILE_COUNT} changed files since ${LATEST_TAG} (API cap); proceeding with release."
-            echo "should_publish=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          NON_DOC="$(printf '%s' "$COMPARE_JSON" | jq -r '.files[].filename' | grep -vE '(\.md$|^docs/)' || true)"
-          if [ -z "$NON_DOC" ]; then
-            echo "Only docs/Markdown changes since ${LATEST_TAG}; skipping release."
-            echo "should_publish=false" >> "$GITHUB_OUTPUT"
+            echo "No existing v2.0.0.* release found; checking commit verification status."
           else
-            echo "Non-docs changes detected since ${LATEST_TAG}; proceeding with release."
-            echo "should_publish=true" >> "$GITHUB_OUTPUT"
+            LATEST_COMMIT="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${LATEST_TAG}" --jq '.sha')"
+            echo "Latest release tag: ${LATEST_TAG} (target commit: ${LATEST_COMMIT}), current main: ${HEAD_SHA}"
+
+            if [ "$LATEST_COMMIT" = "$HEAD_SHA" ]; then
+              echo "No new commits on main since ${LATEST_TAG}; skipping release."
+              echo "should_publish=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+
+            COMPARE_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/compare/${LATEST_COMMIT}...${HEAD_SHA}")"
+            COMPARE_STATUS="$(printf '%s' "$COMPARE_JSON" | jq -r '.status')"
+            if [ "$COMPARE_STATUS" = "identical" ] || [ "$COMPARE_STATUS" = "behind" ]; then
+              echo "main is ${COMPARE_STATUS} relative to ${LATEST_TAG}; skipping release."
+              echo "should_publish=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+
+            FILE_COUNT="$(printf '%s' "$COMPARE_JSON" | jq '.files | length')"
+            if [ "$FILE_COUNT" -ge 300 ]; then
+              echo "${FILE_COUNT} changed files since ${LATEST_TAG} (API cap); checking commit verification status."
+            else
+              NON_DOC="$(printf '%s' "$COMPARE_JSON" | jq -r '.files[].filename' | grep -vE '(\.md$|^docs/)' || true)"
+              if [ -z "$NON_DOC" ]; then
+                echo "Only docs/Markdown changes since ${LATEST_TAG}; skipping release."
+                echo "should_publish=false" >> "$GITHUB_OUTPUT"
+                exit 0
+              fi
+              echo "Non-docs changes detected since ${LATEST_TAG}; checking commit verification status."
+            fi
           fi
+
+          CI_RUNS_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?head_sha=${HEAD_SHA}&per_page=100")"
+          LATEST_CI_RUN="$(
+            printf '%s' "$CI_RUNS_JSON" | jq -c '
+              (.workflow_runs // [])
+              | map(select((.conclusion // "") != "cancelled" and (.status // "") != "cancelled"))
+              | sort_by(.created_at // "", (.id // 0))
+              | last // empty
+            '
+          )"
+          if [ -n "$LATEST_CI_RUN" ]; then
+            CI_RUN_ID="$(printf '%s' "$LATEST_CI_RUN" | jq -r '.id // ""')"
+            CI_RUN_STATUS="$(printf '%s' "$LATEST_CI_RUN" | jq -r '.status // ""')"
+            CI_RUN_CONCLUSION="$(printf '%s' "$LATEST_CI_RUN" | jq -r '.conclusion // ""')"
+            if [ "$CI_RUN_STATUS" != "completed" ] || [ "$CI_RUN_CONCLUSION" != "success" ]; then
+              echo "Latest non-cancelled ci.yml run ${CI_RUN_ID} for ${HEAD_SHA} is not green (status=${CI_RUN_STATUS}, conclusion=${CI_RUN_CONCLUSION:-none}); skipping scheduled release."
+              echo "should_publish=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "Latest non-cancelled ci.yml run ${CI_RUN_ID} for ${HEAD_SHA} succeeded."
+          else
+            echo "No non-cancelled ci.yml run found for ${HEAD_SHA}; continuing to verify."
+          fi
+
+          PUBLISH_RUNS_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/publish.yml/runs?head_sha=${HEAD_SHA}&per_page=100")"
+          LATEST_PRIOR_PUBLISH_RUN="$(
+            printf '%s' "$PUBLISH_RUNS_JSON" | jq -c --arg current_run_id "${CURRENT_RUN_ID:-}" '
+              (.workflow_runs // [])
+              | map(select(
+                  ((.id | tostring) != $current_run_id)
+                  and ((.conclusion // "") != "cancelled")
+                  and ((.status // "") != "cancelled")
+                ))
+              | sort_by(.created_at // "", (.id // 0))
+              | last // empty
+            '
+          )"
+          if [ -n "$LATEST_PRIOR_PUBLISH_RUN" ]; then
+            PRIOR_PUBLISH_ID="$(printf '%s' "$LATEST_PRIOR_PUBLISH_RUN" | jq -r '.id // ""')"
+            PRIOR_PUBLISH_STATUS="$(printf '%s' "$LATEST_PRIOR_PUBLISH_RUN" | jq -r '.status // ""')"
+            PRIOR_PUBLISH_CONCLUSION="$(printf '%s' "$LATEST_PRIOR_PUBLISH_RUN" | jq -r '.conclusion // ""')"
+            if [ "$PRIOR_PUBLISH_STATUS" != "completed" ] || [ "$PRIOR_PUBLISH_CONCLUSION" != "success" ]; then
+              echo "Latest prior non-cancelled publish.yml run ${PRIOR_PUBLISH_ID} for ${HEAD_SHA} is active or failed (status=${PRIOR_PUBLISH_STATUS}, conclusion=${PRIOR_PUBLISH_CONCLUSION:-none}); skipping scheduled release."
+              echo "should_publish=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "Latest prior non-cancelled publish.yml run ${PRIOR_PUBLISH_ID} for ${HEAD_SHA} succeeded."
+          fi
+
+          echo "Commit ${HEAD_SHA} passed release-worthiness and verification status checks; proceeding with release."
+          echo "should_publish=true" >> "$GITHUB_OUTPUT"
 
   verify:
     needs: [check-changes]
@@ -217,6 +265,7 @@ jobs:
           echo "path=${KEYSTORE_PATH}" >> "$GITHUB_OUTPUT"
 
       - name: Build release APK and symbols
+        id: build-release-apk
         env:
           LINKPOINT_VERSION_CODE: ${{ steps.version.outputs.code }}
           LINKPOINT_VERSION_NAME: ${{ steps.version.outputs.name }}
@@ -267,8 +316,20 @@ jobs:
             app/build/reports/lint-results-*.*
           if-no-files-found: ignore
 
+      - name: Check local ccache (publish-release)
+        id: check-ccache
+        if: always() && !cancelled() && github.event_name != 'pull_request' && steps.build-release-apk.outcome != 'skipped' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          CCACHE_DIR_PATH="${CCACHE_DIR:-${HOME}/.cache/ccache}"
+          if [ -d "$CCACHE_DIR_PATH" ] && [ -n "$(find "$CCACHE_DIR_PATH" -type f ! -name 'ccache.conf' ! -name 'CACHEDIR.TAG' ! -name 'stats' ! -name '*.lock' ! -path "${CCACHE_DIR_PATH}/tmp/*" -print -quit)" ]; then
+            echo "has_entries=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_entries=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Save ccache (publish-release)
-        if: success() && github.event_name != 'pull_request' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true'
+        if: always() && !cancelled() && github.event_name != 'pull_request' && steps.build-release-apk.outcome != 'skipped' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true' && steps.check-ccache.outputs.has_entries == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ccache
