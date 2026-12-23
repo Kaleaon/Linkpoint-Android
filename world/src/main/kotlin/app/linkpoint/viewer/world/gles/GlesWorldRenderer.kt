@@ -2296,8 +2296,65 @@ class GlesWorldRenderer(
 
         val syncFilter = resolveEffectiveGlesRenderFilter(renderDebugFilter, cinematicLook.isolateSelfOnly, selfAv?.localId)
         val allowPostSync = softwareRendererCaps.allowOffscreenPostProcessing && isGlesOptionalPostAllowed(effectiveBatterySaver, deviceTier, currentBudget.allowOptionalPostFx, framePacing.isGpuOverloaded)
+        val drawDistSync = effectiveDrawDistanceMeters()
+        val safeAspectSync = aspect.coerceAtLeast(0.1f)
         val reflEligible = GlesWaterPlanarReflectionPass.shouldRenderPlanarReflection(useEs3Pipeline, postBloomPass?.isFboBroken == true || waterReflectionPass?.isBroken == true, allowPostSync, pictureInPictureMode, stereoPreviewEnabled, activeCubemapPose != null, syncFilter.showWater, syncFilter.isolatedLocalId, camPos[2], waterHeight)
-        reflectionCulling.updateFrustum(reflEligible, pose, fovDegrees, aspect.coerceAtLeast(0.1f), CAMERA_NEAR, effectiveDrawDistanceMeters(), waterHeight)
+        reflectionCulling.updateFrustum(reflEligible, pose, fovDegrees, safeAspectSync, CAMERA_NEAR, drawDistSync, waterHeight)
+        val localProbeEligible = localProbeCapturePass != null && GlesLocalProbeCapturePass.shouldRunLocalProbeCapture(
+            isEs3 = useEs3Pipeline,
+            fboBroken = postBloomPass?.isFboBroken == true || localProbeCapturePass?.isBroken == true,
+            optionalPostAllowed = allowPostSync,
+            dynamicSkyIbl = dynamicSkyIbl,
+            pictureInPictureMode = pictureInPictureMode,
+            stereoPreviewEnabled = stereoPreviewEnabled,
+            cubemapOverrideActive = activeCubemapPose != null,
+            isolatedLocalId = syncFilter.isolatedLocalId,
+            deviceTier = deviceTier,
+            allowLocalProbeCaptureBudget = currentBudget.allowLocalProbeCapture,
+        )
+        val enclosingProbeTransform = if (localProbeEligible && enclosingProbe != null && enclosingProbe.reflectionProbe?.isMirror != true) {
+            session.scene.worldTransform(enclosingProbe)
+        } else {
+            null
+        }
+        reflectionCulling.updateLocalProbeVolume(
+            eligible = localProbeEligible,
+            probeLocalId = enclosingProbe?.localId,
+            probeCenter = enclosingProbeTransform?.first,
+            probeScale = enclosingProbe?.scale,
+            drawDistanceMeters = drawDistSync,
+        )
+        val mirrorEligible = planarMirrorPass != null && GlesPlanarMirrorPass.shouldRenderPlanarMirror(
+            isEs3 = useEs3Pipeline,
+            fboBroken = postBloomPass?.isFboBroken == true || planarMirrorPass?.isBroken == true,
+            optionalPostAllowed = allowPostSync,
+            pictureInPictureMode = pictureInPictureMode,
+            stereoPreviewEnabled = stereoPreviewEnabled,
+            cubemapOverrideActive = activeCubemapPose != null,
+            isolatedLocalId = syncFilter.isolatedLocalId,
+            hasReflectionProbes = session.scene.hasReflectionProbes,
+            deviceTier = deviceTier,
+            allowPlanarMirrorsBudget = currentBudget.allowPlanarMirrors,
+        )
+        val visibleMirrorForSync = if (mirrorEligible) {
+            PlanarMirrorMath.findNearestVisibleMirror(
+                scene = session.scene,
+                cameraEye = pose.eye,
+                drawDistanceMeters = drawDistSync,
+                culler = frustumCuller,
+            )
+        } else {
+            null
+        }
+        reflectionCulling.updatePlanarMirrorFrustum(
+            eligible = mirrorEligible,
+            mirror = visibleMirrorForSync,
+            pose = pose,
+            fovDegrees = fovDegrees,
+            safeAspect = safeAspectSync,
+            near = CAMERA_NEAR,
+            farDist = drawDistSync,
+        )
         val currentBounceLevel = bounceLightLevel
         val currentAdaptiveExposure = adaptiveExposureEnabled
         val envSynced =
@@ -2802,6 +2859,9 @@ class GlesWorldRenderer(
             maxDrawnObjects = effectiveMaxDrawnObjects(),
             reflectionCuller = reflectionCulling.reflectionFrustumCuller,
             waterHeight = session.region.value?.waterHeight ?: lighting.waterHeight,
+            localProbeVolume = reflectionCulling.localProbeCullingVolume,
+            planarMirrorCuller = reflectionCulling.planarMirrorFrustumCuller,
+            planarMirrorLocalId = reflectionCulling.activePlanarMirror?.localId,
         )
     }
 
@@ -2856,6 +2916,9 @@ class GlesWorldRenderer(
         val jellyStateVer = avatarTracker.jellyDollStateVersion
         val reflCuller = reflectionCulling.reflectionFrustumCuller
         val reflWaterHeight = session.region.value?.waterHeight ?: lighting.waterHeight
+        val localProbeVol = reflectionCulling.localProbeCullingVolume
+        val mirrorCuller = reflectionCulling.planarMirrorFrustumCuller
+        val mirrorLocalId = if (mirrorCuller != null) reflectionCulling.activePlanarMirror?.localId else null
         val culling =
             (
                 if (cullingParams.bypassBackgroundPrepCache) {
@@ -2881,6 +2944,8 @@ class GlesWorldRenderer(
                         minWorldGeometryShare = crowdBudget.minWorldGeometryShare,
                         reflectionEnabled = reflCuller != null,
                         waterHeight = reflWaterHeight,
+                        localProbeLocalId = localProbeVol?.probeLocalId,
+                        planarMirrorLocalId = mirrorLocalId,
                     )
                 }
                 ) ?: SharedSceneCuller.collectCandidates(
@@ -2906,6 +2971,8 @@ class GlesWorldRenderer(
                 cullWorldAnimeshByScreenSize = crowdBudget.cullWorldAnimeshByScreenSize,
                 reflectionCuller = reflCuller,
                 mouselookSelfVisibility = mouselookSelfVisibilitySnapshot,
+                localProbeVolume = localProbeVol,
+                planarMirrorCuller = mirrorCuller,
             )
         cubemapCapture.markSceneSynced(activeFrameCubemapToken)
         val candidates = culling.candidates
@@ -5223,6 +5290,7 @@ class GlesWorldRenderer(
                     restoreHeight = vh,
                 ) { faceVp, faceSkyVp, faceCamPos ->
                     capturedFace = true
+                    val probeCaptureColor = GlesReflectionCaptureColorPolicy.resolveCaptureOutputMode(directToneMap)
                     GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
                     GLES20.glEnable(GLES20.GL_DEPTH_TEST)
                     GLES20.glDepthFunc(GLES20.GL_LESS)
@@ -5236,7 +5304,7 @@ class GlesWorldRenderer(
                             fogDensity = aurora.skyFogDensity,
                             fogHeightFalloff = aurora.skyFogHeightFalloff,
                             bloomStrength = aurora.bloomStrength,
-                            toneMapEnabled = if (directToneMap) 1f else 0f,
+                            toneMapEnabled = probeCaptureColor.toneMapEnabled,
                             fogInscatter = aurora.fogInscatterColor,
                             waterFogColor = lighting.fogColor,
                             waterFogDensity = lighting.fogDensity,
@@ -5257,7 +5325,7 @@ class GlesWorldRenderer(
                             faceSkyVp,
                             shaderTimeSeconds,
                             aurora,
-                            directToneMap = directToneMap,
+                            directToneMap = probeCaptureColor.directToneMap,
                             allowAurora = false,
                             counters = frameCounters,
                         )
@@ -5269,7 +5337,7 @@ class GlesWorldRenderer(
                             lighting,
                             faceCamPos,
                             aurora,
-                            linearOutput = linearSceneOutput,
+                            linearOutput = probeCaptureColor.linearOutput,
                             frustumCuller = null,
                             maxDrawDistance = effectiveDrawDistanceMeters(),
                             uboReady = es3Pipeline && uniformBuffers.isReady,
@@ -5288,9 +5356,10 @@ class GlesWorldRenderer(
                     GLES20.glDepthMask(true)
                     GLES20.glEnable(GLES20.GL_CULL_FACE)
                     GLES20.glCullFace(GLES20.GL_BACK)
-                    val probeOpaque = GlesPlanarMirrorPass.filterOpaqueDrawItemsForMirrorPass(
+                    val probeOpaque = GlesPlanarMirrorPass.filterOpaqueDrawItemsForLocalProbePass(
                         buckets.opaque,
                         mirrorOpaqueScratch,
+                        probeVolume = reflectionCulling.localProbeCullingVolume,
                     )
                     offscreenReflectionPassActive = true
                     try {
@@ -5300,7 +5369,7 @@ class GlesWorldRenderer(
                             tex,
                             env,
                             aurora,
-                            directToneMap,
+                            probeCaptureColor.directToneMap,
                             isTransparentPass = false,
                             cameraPos = faceCamPos,
                             viewProj = faceVp,
@@ -5388,7 +5457,7 @@ class GlesWorldRenderer(
             } else if (!canRunMirror) {
                 mirrorPass.markSkippedThisFrame()
             } else {
-                val visibleMirror = PlanarMirrorMath.findNearestVisibleMirror(
+                val visibleMirror = reflectionCulling.activePlanarMirror ?: PlanarMirrorMath.findNearestVisibleMirror(
                     scene = session.scene,
                     cameraEye = pose.eye,
                     drawDistanceMeters = effectiveDrawDistanceMeters(),
@@ -5403,6 +5472,7 @@ class GlesWorldRenderer(
                         restoreFbo = mirrorRestoreFbo,
                     )
                 ) {
+                    val mirrorCaptureColor = GlesReflectionCaptureColorPolicy.resolveCaptureOutputMode(directToneMap)
                     val _ = mirrorPass.prepareMatrices(
                         mainCameraPose = pose,
                         fovYDegrees = fov.toDouble(),
@@ -5423,7 +5493,7 @@ class GlesWorldRenderer(
                             fogDensity = aurora.skyFogDensity,
                             fogHeightFalloff = aurora.skyFogHeightFalloff,
                             bloomStrength = aurora.bloomStrength,
-                            toneMapEnabled = if (directToneMap) 1f else 0f,
+                            toneMapEnabled = mirrorCaptureColor.toneMapEnabled,
                             fogInscatter = aurora.fogInscatterColor,
                             waterFogColor = lighting.fogColor,
                             waterFogDensity = lighting.fogDensity,
@@ -5445,7 +5515,7 @@ class GlesWorldRenderer(
                             mirrorPass.mirrorSkyViewProjMat,
                             shaderTimeSeconds,
                             aurora,
-                            directToneMap = directToneMap,
+                            directToneMap = mirrorCaptureColor.directToneMap,
                             allowAurora = false,
                             counters = frameCounters,
                         )
@@ -5457,7 +5527,7 @@ class GlesWorldRenderer(
                             lighting,
                             mirrorPass.mirrorCamPos,
                             aurora,
-                            linearOutput = linearSceneOutput,
+                            linearOutput = mirrorCaptureColor.linearOutput,
                             frustumCuller = null,
                             maxDrawDistance = effectiveDrawDistanceMeters(),
                             uboReady = es3Pipeline && uniformBuffers.isReady,
@@ -5479,6 +5549,7 @@ class GlesWorldRenderer(
                     val mirrorOpaque = GlesPlanarMirrorPass.filterOpaqueDrawItemsForMirrorPass(
                         buckets.opaque,
                         mirrorOpaqueScratch,
+                        frustumCuller = reflectionCulling.planarMirrorFrustumCuller,
                     )
                     offscreenReflectionPassActive = true
                     try {
@@ -5488,7 +5559,7 @@ class GlesWorldRenderer(
                             tex,
                             env,
                             aurora,
-                            directToneMap,
+                            mirrorCaptureColor.directToneMap,
                             isTransparentPass = false,
                             cameraPos = mirrorPass.mirrorCamPos,
                             viewProj = mirrorPass.mirrorViewProjMat,

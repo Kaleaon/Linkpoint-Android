@@ -16,6 +16,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
@@ -35,8 +36,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -45,6 +49,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.net.toUri
@@ -69,6 +74,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
+import app.linkpoint.viewer.ui.components.HingeSafeModalFrame
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -84,6 +90,7 @@ import app.linkpoint.viewer.ui.components.applyThemedWebViewSurface
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.resolveTabletModalBounds
 import kotlinx.coroutines.CancellationException
 import java.io.ByteArrayInputStream
 import java.net.URI
@@ -444,55 +451,91 @@ fun GridSplashPanel(
         }
         val webController = rememberSlurlWebViewController()
         val appLanguageTag by host.appLanguageTag.collectAsStateWithLifecycle()
+        val density = LocalDensity.current
+        val containerSize = LocalWindowInfo.current.containerSize
+        val windowWidthDp = with(density) { containerSize.width.toDp() }
+        val windowHeightDp = with(density) { containerSize.height.toDp() }
+        val tabletMaxHeightDp = if (windowHeightDp > 0.dp) {
+            (windowHeightDp * 0.85f).coerceAtMost(760.dp)
+        } else {
+            760.dp
+        }
         AccessibleModalOverlayHost(
             paneTitle = dialogTitle,
             onDismiss = { openWebDialogTab = null },
             overlayTestTag = "grid_splash_web_dialog_overlay",
         ) { headerFocusRequester, dismissOverlay ->
-            ThemedToolPanel(
-                title = dialogTitle,
-                subtitle = stringResource(R.string.shell_grid_splash_web_dialog_subtitle),
-                onClose = dismissOverlay,
-                headerFocusRequester = headerFocusRequester,
-                fillHeight = true,
-                headerActions = {
-                    ThemedIconButton(
-                        onClick = { webController.goBack() },
-                        enabled = webController.canGoBack,
+            HingeSafeModalFrame(
+                paneContentAlignment = Alignment.Center,
+                fillWindowWhenUnconstrained = false,
+                paneTestTag = "hinge_safe_grid_splash_web_dialog_pane",
+            ) { activePane ->
+                val bounds = resolveTabletModalBounds(
+                    windowWidthDp = windowWidthDp,
+                    windowHeightDp = windowHeightDp,
+                    safePaneWidthDp = if (activePane.isConstrained) activePane.paneWidthDp else Dp.Unspecified,
+                    safePaneHeightDp = if (activePane.isConstrained) activePane.paneHeightDp else Dp.Unspecified,
+                    tabletMaxWidthDp = 720.dp,
+                    desktopMaxWidthDp = 840.dp,
+                    tabletMaxHeightDp = tabletMaxHeightDp,
+                    phoneMaxHeightDp = Dp.Unspecified,
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .safeAreaChromePadding()
+                        .padding(if (bounds.isBoundedTabletModal) 24.dp else 12.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    ThemedToolPanel(
+                        title = dialogTitle,
+                        subtitle = stringResource(R.string.shell_grid_splash_web_dialog_subtitle),
+                        onClose = dismissOverlay,
+                        headerFocusRequester = headerFocusRequester,
+                        fillHeight = true,
+                        headerActions = {
+                            ThemedIconButton(
+                                onClick = { webController.goBack() },
+                                enabled = webController.canGoBack,
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("grid_splash_webview_back"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = stringResource(R.string.shell_slurl_webview_back_cd),
+                                )
+                            }
+                        },
                         modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("grid_splash_webview_back"),
+                            .then(if (bounds.maxWidth != Dp.Unspecified) Modifier.widthIn(max = bounds.maxWidth) else Modifier)
+                            .then(if (bounds.maxHeight != Dp.Unspecified) Modifier.heightIn(max = bounds.maxHeight) else Modifier)
+                            .fillMaxSize()
+                            .pointerInput(Unit) {
+                                detectTapGestures {}
+                            }
+                            .testTag("grid_splash_web_dialog"),
                     ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.shell_slurl_webview_back_cd),
+                        SlurlWebView(
+                            url = targetUrl,
+                            reloadKey = "${grid.key}:$reloadPrefix:$refreshNonce",
+                            gridCacheKey = GridCacheKey.fromGrid(grid),
+                            webViewStorage = host.webViewStorage,
+                            audioFocusCoordinator = host.audioFocusCoordinator,
+                            controller = webController,
+                            contentDescription = webViewDescription,
+                            appLanguageTag = appLanguageTag,
+                            onSlurlSelected = { dest ->
+                                onSelectDestination(dest)
+                                dismissOverlay()
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                                .testTag(webTag),
                         )
                     }
-                },
-                modifier = Modifier
-                    .fillMaxSize()
-                    .safeAreaChromePadding()
-                    .padding(12.dp)
-                    .testTag("grid_splash_web_dialog"),
-            ) {
-                SlurlWebView(
-                    url = targetUrl,
-                    reloadKey = "${grid.key}:$reloadPrefix:$refreshNonce",
-                    gridCacheKey = GridCacheKey.fromGrid(grid),
-                    webViewStorage = host.webViewStorage,
-                    audioFocusCoordinator = host.audioFocusCoordinator,
-                    controller = webController,
-                    contentDescription = webViewDescription,
-                    appLanguageTag = appLanguageTag,
-                    onSlurlSelected = { dest ->
-                        onSelectDestination(dest)
-                        dismissOverlay()
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .testTag(webTag),
-                )
+                }
             }
         }
     }
