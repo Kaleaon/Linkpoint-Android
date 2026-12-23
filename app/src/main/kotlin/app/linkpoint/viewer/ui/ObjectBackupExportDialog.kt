@@ -41,7 +41,6 @@ import app.linkpoint.core.scene.ViewerSessionOxpExportAdapter
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
-import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -464,7 +463,7 @@ private fun OxpBackupAuditChecklist(report: OxpExportAuditReport) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(density.cardPadding),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             ) {
                 for ((idx, entry) in blockedRows.take(12).withIndex()) {
                     val (label, reason) = entry
@@ -473,7 +472,7 @@ private fun OxpBackupAuditChecklist(report: OxpExportAuditReport) {
                             .fillMaxWidth()
                             .semantics(mergeDescendants = true) {}
                             .testTag("oxp_backup_restricted_item_$idx"),
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
@@ -512,12 +511,12 @@ private fun OxpBackupAuditChecklist(report: OxpExportAuditReport) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(density.cardPadding),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             ) {
                 for (prim in report.permittedPrims.take(8)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(

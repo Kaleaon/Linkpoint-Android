@@ -15,7 +15,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
-import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.SkeletonDetail
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -149,7 +149,8 @@ internal fun UriInspectorErrorSheet(
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
         modifier = modifier.testTag(sheetTestTag),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing)) {
+        val listSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
+        Column(verticalArrangement = Arrangement.spacedBy(listSpacing)) {
             Text(
                 text = message.ifBlank { fallbackMessage },
                 style = MaterialTheme.typography.bodyMedium,
@@ -157,7 +158,7 @@ internal fun UriInspectorErrorSheet(
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
+                horizontalArrangement = Arrangement.spacedBy(listSpacing),
             ) {
                 ThemedButton(
                     onClick = onDismiss,

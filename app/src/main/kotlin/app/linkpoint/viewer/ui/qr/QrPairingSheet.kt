@@ -6,7 +6,6 @@ import android.content.ContextWrapper
 import android.nfc.NfcAdapter
 import android.view.Window
 import android.view.WindowManager
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -61,7 +60,6 @@ import app.linkpoint.viewer.NfcWriteResult
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
-import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
@@ -248,7 +246,7 @@ fun QrPairingSheet(
             Modifier
                 .fillMaxWidth()
                 .padding(top = 4.dp, bottom = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.sectionSpacing),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             headerContent?.invoke()
@@ -363,7 +361,7 @@ fun QrPairingSheet(
                         role = ThemedSurfaceRole.PANEL,
                         shape = panelShape,
                         containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
-                        border = BorderStroke(LocalLinkpointLook.current.controlBorderWidth, cs.error),
+                        border = LocalLinkpointLook.current.borderStroke(color = cs.error),
                         modifier =
                         Modifier
                             .fillMaxWidth()
@@ -374,7 +372,7 @@ fun QrPairingSheet(
                     ) {
                         Column(
                             modifier = Modifier.padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             Text(
                                 text = stringResource(R.string.qr_mcp_secrets_warning_title),
@@ -388,7 +386,7 @@ fun QrPairingSheet(
                             )
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing, Alignment.End),
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
                             ) {
                                 ThemedButton(
                                     onClick = {
@@ -435,7 +433,7 @@ fun QrPairingSheet(
                 ) {
                     Column(
                         modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         summaryRows.forEachIndexed { index, row ->
                             Column(
@@ -444,7 +442,7 @@ fun QrPairingSheet(
                                     .fillMaxWidth()
                                     .semantics(mergeDescendants = true) {}
                                     .testTag("qr_summary_row_$index"),
-                                verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
+                                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                             ) {
                                 Text(
                                     text = row.label,
@@ -494,7 +492,7 @@ fun QrPairingSheet(
             // Bottom 48dp action buttons
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ThemedButton(
@@ -550,7 +548,7 @@ fun QrPairingSheet(
                         role = ThemedSurfaceRole.PANEL,
                         shape = panelShape,
                         containerColor = cs.surfaceContainer,
-                        border = BorderStroke(LocalLinkpointLook.current.controlBorderWidth, cs.primary),
+                        border = LocalLinkpointLook.current.borderStroke(color = cs.primary),
                         modifier = Modifier
                             .fillMaxWidth()
                             .linkpointPoliteStatus(mergeDescendants = true)
@@ -558,11 +556,11 @@ fun QrPairingSheet(
                     ) {
                         Column(
                             modifier = Modifier.padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.Nfc,
@@ -632,7 +630,7 @@ fun QrPairingSheet(
                         shape = panelShape,
                         containerColor = if (nfcStatusIsError) cs.subtleContainerTint(ContainerTone.ERROR) else cs.surfaceContainer,
                         border = if (nfcStatusIsError) {
-                            BorderStroke(LocalLinkpointLook.current.controlBorderWidth, cs.error)
+                            LocalLinkpointLook.current.borderStroke(color = cs.error)
                         } else {
                             null
                         },
@@ -712,7 +710,7 @@ fun ScannedLocalRegionConfirmDialog(
         ) {
             Column(
                 modifier = Modifier.padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             ) {
                 Text(
                     text = stringResource(R.string.qr_summary_login_url),

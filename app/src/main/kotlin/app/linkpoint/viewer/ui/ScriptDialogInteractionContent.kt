@@ -26,7 +26,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.ScriptDialog
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.input.WorldInputController
-import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
@@ -96,7 +96,7 @@ internal fun ScriptDialogInteractionContent(
 ) {
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         if (!isConnected) {
             SimulatorReconnectingBanner(testTag = "script_dialog_reconnecting_banner")
@@ -129,7 +129,7 @@ internal fun ScriptDialogInteractionContent(
                 isError = byteState.isOverLimit,
                 errorMessage = overLimitMessage,
                 supportingText = {
-                    Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
                         Text(
                             text = pluralStringResource(
                                 R.plurals.world_script_dialog_byte_count,
@@ -164,7 +164,7 @@ internal fun ScriptDialogInteractionContent(
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 ThemedButton(
                     onClick = {
@@ -188,14 +188,14 @@ internal fun ScriptDialogInteractionContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("script_dialog_button_grid"),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             ) {
                 rows.forEachIndexed { rowIndex, row ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("script_dialog_button_row_$rowIndex"),
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     ) {
                         row.forEach { item ->
                             ThemedButton(

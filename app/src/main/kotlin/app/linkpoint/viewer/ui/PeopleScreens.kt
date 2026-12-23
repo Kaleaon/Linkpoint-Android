@@ -11,7 +11,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -139,7 +138,6 @@ import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
 import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalLinkpoint
-import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
@@ -191,6 +189,7 @@ import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.rememberFrozenOrderList
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
+import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -549,16 +548,16 @@ internal fun PeopleSubScreenFilterStrip(
         else -> cs.surfaceContainerLow
     }
     val trackBorder = when {
-        isPipBoy -> BorderStroke(
-            width = pipBoyRuleWidth,
+        isPipBoy -> look.borderStroke(
             color = cs.primary.copy(alpha = 0.55f),
+            width = pipBoyRuleWidth,
         )
 
         isPivot -> null
 
-        else -> BorderStroke(
-            width = look.controlBorderWidth,
+        else -> look.borderStroke(
             color = cs.outlineVariant.copy(alpha = 0.45f),
+            width = look.controlBorderWidth,
         )
     }
     val selectedBg = if (isPipBoy) {
@@ -645,9 +644,7 @@ internal fun PeopleSubScreenFilterStrip(
             }
             Row(
                 modifier = rowModifier,
-                horizontalArrangement = Arrangement.spacedBy(
-                    if (isPivot) densityTokens.listSpacing else LocalLinkpointDensity.current.itemSpacing,
-                ),
+                horizontalArrangement = Arrangement.spacedBy(if (isPivot) densityTokens.listSpacing else densityTokens.microSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 entries.forEach { entry ->
@@ -688,7 +685,13 @@ internal fun PeopleSubScreenFilterStrip(
                         } else {
                             Modifier
                                 .background(selectedBg, segmentShape)
-                                .border(BorderStroke(if (isPipBoy) pipBoyRuleWidth else 1.dp, selectedBorderColor), segmentShape)
+                                .themedBorder(
+                                    border = look.borderStroke(
+                                        color = selectedBorderColor,
+                                        width = if (isPipBoy) pipBoyRuleWidth else 1.dp,
+                                    ),
+                                    shape = segmentShape,
+                                )
                         }
                     } else {
                         Modifier

@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,7 +20,6 @@ import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -277,10 +275,10 @@ internal fun SelfAvatarComplexitySummaryCard(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
-    Surface(
+    ThemedSurface(
         shape = look.cardShape,
-        color = cs.surfaceContainer,
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.5f)),
+        containerColor = cs.surfaceContainer,
+        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.5f)),
         modifier = modifier
             .fillMaxWidth()
             .testTag(cardTestTag),
@@ -368,10 +366,10 @@ internal fun SelfAvatarComplexityMetricsContent(
                 fontWeight = FontWeight.Bold,
                 color = cs.onSurface,
             )
-            Surface(
+            ThemedSurface(
                 shape = look.badgeShape,
-                color = complexityColors.badgeContainerColor,
-                border = BorderStroke(1.dp, complexityColors.badgeBorderColor),
+                containerColor = complexityColors.badgeContainerColor,
+                border = LocalLinkpointLook.current.borderStroke(color = complexityColors.badgeBorderColor),
             ) {
                 Text(
                     text = badgeLabel,

@@ -30,7 +30,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
-import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 
@@ -137,7 +137,6 @@ fun LinkpointLoadingState(
     )
     val crystalVariant = LinkpointLoadingStateDefaults.resolveCrystalVariant(layout)
     val targetSize = LinkpointLoadingStateDefaults.resolveIndicatorSize(layout, size)
-    val density = LocalLinkpointDensity.current
 
     val resolvedLabelStyle = labelStyle ?: when (layout) {
         LinkpointLoadingLayout.Inline -> MaterialTheme.typography.labelMedium
@@ -148,6 +147,7 @@ fun LinkpointLoadingState(
         resolvedLabelStyle.color != Color.Unspecified -> resolvedLabelStyle.color
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
+    val density = LocalLinkpointLook.current.densityTokens
 
     when (layout) {
         LinkpointLoadingLayout.Inline -> {
@@ -158,7 +158,7 @@ fun LinkpointLoadingState(
                         .linkpointLoadingStatusSemantics(resolvedDescription, liveRegionMode),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(
-                        density.itemSpacing,
+                        density.listSpacing,
                         Alignment.CenterHorizontally,
                     ),
                 ) {
@@ -186,7 +186,7 @@ fun LinkpointLoadingState(
                             .weight(1f, fill = false)
                             .linkpointLoadingStatusSemantics(resolvedDescription, liveRegionMode),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(density.itemSpacing),
+                        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                     ) {
                         CrystalLoader(
                             size = targetSize,
@@ -201,7 +201,7 @@ fun LinkpointLoadingState(
                             )
                         }
                     }
-                    Spacer(Modifier.width(density.itemSpacing))
+                    Spacer(Modifier.width(density.listSpacing))
                     ActionSlot(action)
                 }
             }
@@ -238,14 +238,14 @@ fun LinkpointLoadingState(
                     modifier = modifier.padding(contentPadding),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(
-                        density.listSpacing,
+                        LinkpointLoadingStateDefaults.BLOCK_SPACING,
                         Alignment.CenterVertically,
                     ),
                 ) {
                     Column(
                         modifier = Modifier.linkpointLoadingStatusSemantics(resolvedDescription, liveRegionMode),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                        verticalArrangement = Arrangement.spacedBy(LinkpointLoadingStateDefaults.BLOCK_SPACING),
                     ) {
                         CrystalLoader(
                             size = targetSize,

@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -45,7 +44,6 @@ import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.localizedShortLabel
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
-import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.PoseStandControlCard
@@ -62,6 +60,7 @@ import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
+import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.world.FrameRateCap
 import kotlin.math.roundToInt
 
@@ -146,7 +145,7 @@ fun QuickPrefsDrawer(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             // Curated on-device Quick Routines strip
             QuickRoutinesSection(host = host)
@@ -461,7 +460,7 @@ fun QuickPrefsDrawer(
                 Modifier
                     .clip(constraintsShape)
                     .background(cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.14f), constraintsShape)
-                    .border(1.dp, cs.primary.copy(alpha = 0.35f), constraintsShape)
+                    .themedBorder(color = cs.primary.copy(alpha = 0.35f), shape = constraintsShape)
             } else {
                 Modifier
             }.padding(horizontal = 10.dp, vertical = 2.dp)
@@ -564,8 +563,8 @@ fun QuickPrefsDrawer(
             )
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             ) {
                 val beaconCategories = listOf(
                     BeaconCategory.SCRIPTED to R.string.world_beacon_scripted,
@@ -653,11 +652,11 @@ private fun QuickPrefsHudLayoutSection(
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
             ) {
                 Text(
                     text = stringResource(R.string.hud_layout_section_title),

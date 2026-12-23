@@ -58,7 +58,6 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.UnpackProgressState
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
-import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.BuildStudioExtendedFields
@@ -99,7 +98,7 @@ internal fun TransformSectionHeader(
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
     ) {
         ThemedSectionTitle(
             title = title,
@@ -1147,7 +1146,7 @@ fun BuildStudioSheet(
                     modifier = Modifier.testTag("build_multiselect_bar"),
                     summary = {
                         Column(
-                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                         ) {
                             Text(
                                 text = summaryText,
@@ -1159,7 +1158,7 @@ fun BuildStudioSheet(
                             if (selectedObject != null) {
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
+                                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                                     itemVerticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Text(

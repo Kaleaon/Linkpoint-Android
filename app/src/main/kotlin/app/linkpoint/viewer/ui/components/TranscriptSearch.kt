@@ -6,7 +6,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -25,7 +24,6 @@ import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -69,7 +67,6 @@ import app.linkpoint.viewer.ChatNavigationStateStore
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.LinkpointIcons
-import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.effectiveFontScale
@@ -546,11 +543,7 @@ fun InlineTranscriptSearchBar(
                                 Modifier
                                     .clip(inputShape)
                                     .background(inputCs.surfaceContainerHigh)
-                                    .border(
-                                        width = 1.dp,
-                                        color = if (currentHasQuery.value) inputCs.secondary else inputCs.outlineVariant,
-                                        shape = inputShape,
-                                    )
+                                    .themedBorder(color = if (currentHasQuery.value) inputCs.secondary else inputCs.outlineVariant, shape = inputShape)
                                     .padding(start = 12.dp, end = 2.dp)
                             },
                         ),
@@ -608,8 +601,8 @@ fun InlineTranscriptSearchBar(
             }
         }
 
-        Surface(
-            color = cs.surfaceContainerLow,
+        ThemedSurface(
+            containerColor = cs.surfaceContainerLow,
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("${testTagPrefix}_search_bar"),
@@ -634,7 +627,7 @@ fun InlineTranscriptSearchBar(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(top = 6.dp, bottom = bottomPadding),
-                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                         ) {
                             searchInputField(
                                 Modifier
@@ -646,7 +639,7 @@ fun InlineTranscriptSearchBar(
                                     .fillMaxWidth()
                                     .padding(start = 12.dp, end = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                             ) {
                                 Text(
                                     text = counterText,
@@ -675,7 +668,7 @@ fun InlineTranscriptSearchBar(
                                 .fillMaxWidth()
                                 .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = bottomPadding),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                         ) {
                             searchInputField(Modifier.weight(1f))
 

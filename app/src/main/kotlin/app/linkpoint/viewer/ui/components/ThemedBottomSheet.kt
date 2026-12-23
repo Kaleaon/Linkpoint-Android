@@ -67,7 +67,6 @@ import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
-import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
@@ -533,7 +532,7 @@ internal fun ThemedSheetDragHandle(
             )
 
             SheetDragHandleStyle.TERMINAL_RULE -> Row(
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(Modifier.width(6.dp).height(3.dp).background(color))
