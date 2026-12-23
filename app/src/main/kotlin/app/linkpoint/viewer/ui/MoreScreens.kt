@@ -678,7 +678,7 @@ fun MoreScreen(
             glassEnabled = glassEnabled,
         )
         val tileSurfaceColor = hubChrome.tileSurfaceColor
-        val sectionSurfaceColor = look.sectionSurface
+        val sectionSurfaceColor = hubChrome.sectionSurfaceColor
         val cardBorder = hubChrome.sectionCardBorder
         val profileAndTileBorder = hubChrome.profileAndTileBorder
         val listMaxWidth = MORE_HUB_MAX_WIDTH
@@ -842,14 +842,24 @@ fun MoreScreen(
                                             0.dp
                                         }
                                     val sectionDecor =
-                                        if (navChrome == NavChrome.SKEUOMORPH) {
-                                            Modifier.skeuomorphRoundedBevel(
-                                                cornerRadius = layout.cornerMedium,
-                                                raised = true,
-                                                thickness = 1.5.dp,
-                                            )
-                                        } else {
-                                            Modifier
+                                        when {
+                                            isFrosted -> {
+                                                Modifier.themedLiquidGlass(
+                                                    cornerRadius = layout.cornerMedium,
+                                                    alpha = 0.78f,
+                                                    refractionStrength = 0.85f,
+                                                )
+                                            }
+
+                                            navChrome == NavChrome.SKEUOMORPH -> {
+                                                Modifier.skeuomorphRoundedBevel(
+                                                    cornerRadius = layout.cornerMedium,
+                                                    raised = true,
+                                                    thickness = 1.5.dp,
+                                                )
+                                            }
+
+                                            else -> Modifier
                                         }
                                     Surface(
                                         shape = sectionShape,
@@ -1822,6 +1832,7 @@ private fun MoreProfileCard(
 internal data class MoreHubChromeConfig(
     val profileSurfaceColor: Color,
     val tileSurfaceColor: Color,
+    val sectionSurfaceColor: Color,
     val profileAndTileBorder: BorderStroke?,
     val sectionCardBorder: BorderStroke?,
     val useAeroProfileGloss: Boolean,
@@ -1857,6 +1868,11 @@ internal fun resolveMoreHubChromeConfig(
             isFrosted || aeroGlossActive -> Color.Transparent
             look.surfaceTreatment == SurfaceTreatment.FROSTED -> look.tileSurface.copy(alpha = 1f)
             else -> look.tileSurface
+        },
+        sectionSurfaceColor = when {
+            isFrosted -> Color.Transparent
+            look.surfaceTreatment == SurfaceTreatment.FROSTED -> look.sectionSurface.copy(alpha = 1f)
+            else -> look.sectionSurface
         },
         profileAndTileBorder = if (aeroGlossActive) null else sectionCardBorder,
         sectionCardBorder = sectionCardBorder,
