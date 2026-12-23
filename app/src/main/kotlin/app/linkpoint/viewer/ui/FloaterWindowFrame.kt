@@ -981,8 +981,7 @@ private fun MacAquaTrafficLightButton(
     val cs = MaterialTheme.colorScheme
     val interactionSource = remember { MutableInteractionSource() }
     val minTouchTarget = look.densityTokens.minTouchTarget
-    val density = LocalDensity.current
-    val enforceFullTouchHeight = density.fontScale > 1.0f
+    val enforceFullTouchHeight = currentEffectiveFontScale() > 1.0f
     val rimColor = ColorContrast.ensureMinContrast(
         fg = cs.outline,
         bg = chrome.titleBarBackground,
