@@ -565,6 +565,19 @@ internal class FilamentGpuCompletionTracker(
     }
 
     /**
+     * Discards the most recently recorded pending submission when `renderer.endFrame()` throws
+     * before submitting the frame to Filament's backend, preventing an orphaned FIFO slot from
+     * shifting subsequent frame pairings. Performs zero heap allocations.
+     */
+    fun discardLatestSubmission(): Boolean = synchronized(lock) {
+        if (pendingCount <= 0) return false
+        pendingCount--
+        val tail = (head + pendingCount) % slotCount
+        pendingSubmittedNanos[tail] = 0L
+        true
+    }
+
+    /**
      * Records a backend frame completion timestamp at [completedAtNanos] from
      * `SwapChain.setFrameCompletedCallback`. Matches the oldest pending submission in FIFO order
      * and returns the measured GPU duration in nanoseconds, or
