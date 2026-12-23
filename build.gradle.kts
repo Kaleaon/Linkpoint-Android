@@ -15,6 +15,7 @@ plugins {
 
 val hasLocalTestSuites =
     layout.projectDirectory.dir("app/src/test").asFile.isDirectory ||
+        layout.projectDirectory.dir("viewer-contracts/src/test").asFile.isDirectory ||
         layout.projectDirectory.dir("world/src/test").asFile.isDirectory ||
         layout.projectDirectory.dir("viewer-data/src/test").asFile.isDirectory ||
         layout.projectDirectory.dir("media-audio/src/test").asFile.isDirectory ||
@@ -107,6 +108,7 @@ if (!isImportBuild && layout.projectDirectory.dir(".githooks").asFile.isDirector
 
     listOf(
         ":app" to "preBuild",
+        ":viewer-contracts" to "preBuild",
         ":world" to "preBuild",
         ":viewer-data" to "preBuild",
         ":media-audio" to "preBuild",
@@ -122,7 +124,8 @@ if (!isImportBuild && layout.projectDirectory.dir(".githooks").asFile.isDirector
     }
 }
 
-val verificationResolutionProjects = listOf(":world", ":viewer-data", ":media-audio", ":app", ":wear", ":macrobenchmark")
+val verificationResolutionProjects =
+    listOf(":viewer-contracts", ":world", ":viewer-data", ":media-audio", ":app", ":wear", ":macrobenchmark")
 verificationResolutionProjects.forEach { projectPath ->
     findProject(projectPath)?.pluginManager?.apply("linkpoint.verification-dependencies")
 }

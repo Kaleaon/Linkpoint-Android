@@ -12,19 +12,20 @@ import org.jetbrains.kotlin.gradle.dsl.KotlinAndroidExtension
 import java.time.Duration
 
 /**
- * Shared Android library convention plugin for Linkpoint non-Compose Android library modules.
+ * Shared Android library convention plugin for Linkpoint lightweight non-Compose Android library
+ * modules.
  *
- * Applies `linkpoint.build-logic`, `linkpoint.lint-limiter`, `linkpoint.kotlin-compile-limiter`,
- * and `com.android.library` (relying on AGP 9 built-in Kotlin; intentionally omitting
- * `org.jetbrains.kotlin.android` and `org.jetbrains.kotlin.plugin.compose`), and configures
- * common SDK, Java/Kotlin compiler, strict Android Lint, `import-build` gating, Robolectric
- * offline staging, and unit-test defaults.
+ * Applies `linkpoint.build-logic`, `linkpoint.lint-limiter`, and `com.android.library` (relying on
+ * AGP 9 built-in Kotlin; intentionally omitting `linkpoint.kotlin-compile-limiter`,
+ * `org.jetbrains.kotlin.android`, and `org.jetbrains.kotlin.plugin.compose` so lightweight library
+ * modules compile concurrently with `:world` and `:app` without Compose IR overhead), and
+ * configures common SDK, Java/Kotlin compiler, strict Android Lint, `import-build` gating,
+ * Robolectric offline staging, and unit-test defaults.
  */
 class AndroidLibraryConventionPlugin : Plugin<Project> {
     override fun apply(target: Project) {
         target.pluginManager.apply("linkpoint.build-logic")
         target.pluginManager.apply("linkpoint.lint-limiter")
-        target.pluginManager.apply("linkpoint.kotlin-compile-limiter")
         target.pluginManager.apply("com.android.library")
 
         val hasLocalTestSuites =
@@ -32,6 +33,10 @@ class AndroidLibraryConventionPlugin : Plugin<Project> {
                 .dir("app/src/test")
                 .asFile
                 .isDirectory ||
+                target.rootProject.layout.projectDirectory
+                    .dir("viewer-contracts/src/test")
+                    .asFile
+                    .isDirectory ||
                 target.rootProject.layout.projectDirectory
                     .dir("world/src/test")
                     .asFile

@@ -9,6 +9,7 @@ plugins {
 
 val hasLocalTestSuites =
     rootProject.layout.projectDirectory.dir("app/src/test").asFile.isDirectory ||
+        rootProject.layout.projectDirectory.dir("viewer-contracts/src/test").asFile.isDirectory ||
         rootProject.layout.projectDirectory.dir("world/src/test").asFile.isDirectory ||
         layout.projectDirectory.dir("src/test").asFile.isDirectory ||
         rootProject.layout.projectDirectory.dir("media-audio/src/test").asFile.isDirectory ||
@@ -28,7 +29,7 @@ android {
 
 dependencies {
     api(project(":core"))
-    api(project(":world"))
+    api(project(":viewer-contracts"))
     implementation(libs.androidx.core)
     implementation(libs.androidx.tracing)
     implementation(libs.androidx.webkit)
