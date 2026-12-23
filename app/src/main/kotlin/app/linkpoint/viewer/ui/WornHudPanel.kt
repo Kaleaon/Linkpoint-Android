@@ -372,6 +372,7 @@ internal fun WornHudPanel(
     onMoveMacro: (String, Int) -> Unit = { _, _ -> },
     onDeleteMacro: (String) -> Unit = {},
     onDetachAllHuds: () -> Unit = {},
+    macroNameFieldModifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
     var pendingDropHud by remember { mutableStateOf<HudOption?>(null) }
@@ -978,6 +979,7 @@ internal fun WornHudPanel(
                 onRenameMacro(target.id, nextLabel)
             },
             onDismiss = { renamingMacro = null },
+            textFieldModifier = macroNameFieldModifier,
         )
     }
 }
