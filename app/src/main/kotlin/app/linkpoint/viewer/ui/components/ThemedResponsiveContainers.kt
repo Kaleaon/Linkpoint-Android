@@ -67,29 +67,34 @@ fun ThemedContentColumn(
     }
 }
 
+val DEFAULT_RESPONSIVE_SCREEN_MAX_WIDTH: Dp = 760.dp
+
 /**
  * Resolves the effective maximum content width for a responsive screen container by taking the
  * smaller of [maxWidth] and the active layout pack's reading [lookMeasure] (such as Press's
- * `520.dp`) whenever both are specified.
+ * `520.dp`) whenever [respectLookMeasure] is enabled and both are specified.
  */
 fun effectiveResponsiveMaxWidth(
     maxWidth: Dp,
     lookMeasure: Dp?,
+    respectLookMeasure: Boolean = true,
 ): Dp = when {
-    lookMeasure != null && maxWidth != Dp.Unspecified -> minOf(maxWidth, lookMeasure)
-    lookMeasure != null -> lookMeasure
+    respectLookMeasure && lookMeasure != null && maxWidth != Dp.Unspecified -> minOf(maxWidth, lookMeasure)
+    respectLookMeasure && lookMeasure != null -> lookMeasure
     else -> maxWidth
 }
 
 /**
  * Shared responsive screen container that centers its child on wide viewports and applies
  * `Modifier.widthIn(max = effectiveMaxWidth)` BEFORE `fillMaxWidth()`, honoring both the screen's
- * [maxWidth] cap and `LocalLinkpointLook.current.measure` (e.g. Press `520.dp`).
+ * [maxWidth] cap and `LocalLinkpointLook.current.measure` (e.g. Press `520.dp`) unless
+ * [respectLookMeasure] is explicitly set to `false` for wide grids or full-width workspaces.
  */
 @Composable
 fun ResponsiveScreenContainer(
     modifier: Modifier = Modifier,
-    maxWidth: Dp = 760.dp,
+    maxWidth: Dp = DEFAULT_RESPONSIVE_SCREEN_MAX_WIDTH,
+    respectLookMeasure: Boolean = true,
     fillMaxHeight: Boolean = true,
     contentPadding: PaddingValues? = null,
     recessed: Boolean = false,
@@ -99,7 +104,11 @@ fun ResponsiveScreenContainer(
 ) {
     val look = LocalLinkpointLook.current
     val resolvedContentPadding = contentPadding ?: look.densityTokens.screenContentPadding
-    val effectiveMaxWidth = effectiveResponsiveMaxWidth(maxWidth = maxWidth, lookMeasure = look.measure)
+    val effectiveMaxWidth = effectiveResponsiveMaxWidth(
+        maxWidth = maxWidth,
+        lookMeasure = look.measure,
+        respectLookMeasure = respectLookMeasure,
+    )
     val backdropModifier = when {
         highlighted -> Modifier.background(look.highlightedSurface)
         recessed -> Modifier.background(look.recessedSurface)

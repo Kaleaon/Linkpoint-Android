@@ -1654,10 +1654,14 @@ class SharedRenderResourcePoolTest {
                 isEs3 = true,
                 sharedPool = pool,
             )
-            assertFalse(
-                "GlesTextureCache init must disable Filament staging preparation",
-                pool.textureStreamer.currentFilamentPreparationConfig().enabled,
+            val initConfig = pool.textureStreamer.currentFilamentPreparationConfig()
+            assertTrue(
+                "GlesTextureCache init must enable off-thread staging preparation",
+                initConfig.enabled,
             )
+            assertTrue(initConfig.supportsSrgb8A8)
+            assertTrue(initConfig.supportsRgb565)
+            assertFalse(initConfig.preferCompactOpaqueRgb565)
             val glesId = UUID.fromString("eeeeeeee-0000-0000-0000-000000000010")
             assertNull(
                 pool.requestTextureAsync(
@@ -1678,20 +1682,18 @@ class SharedRenderResourcePoolTest {
             ) { manualExecutor.pendingCount > 0 }
             assertTrue(manualExecutor.runAll() >= 1)
             val glesEntry = pool.peekTexture(glesId)!!
-            assertNull("GLES-only mode must not allocate PreparedFilamentTexture", glesEntry.currentFilamentPrepared())
-            assertEquals(0L, glesEntry.filamentPreparedBytes)
-            assertEquals(glesEntry.dataBytes, glesEntry.totalBytes)
+            assertNotNull("GLES mode must populate PreparedFilamentTexture off-thread", glesEntry.currentFilamentPrepared())
+            assertTrue(glesEntry.filamentPreparedBytes > 0L)
 
-            // Re-enable Filament preparation, then verify beginFrame() on GlesTextureCache disables it again.
-            pool.textureStreamer.updateFilamentPreparationConfig(
-                preferCompactOpaqueRgb565 = true,
-                supportsSrgb8A8 = true,
-                supportsRgb565 = true,
-                enabled = true,
-            )
-            assertTrue(pool.textureStreamer.currentFilamentPreparationConfig().enabled)
-            glesCache.beginFrame()
+            // Disable preparation, then verify beginFrame() on GlesTextureCache re-enables it with active caps.
+            pool.textureStreamer.updateFilamentPreparationConfig(enabled = false)
             assertFalse(pool.textureStreamer.currentFilamentPreparationConfig().enabled)
+            glesCache.beginFrame()
+            val frameConfig = pool.textureStreamer.currentFilamentPreparationConfig()
+            assertTrue(frameConfig.enabled)
+            assertTrue(frameConfig.supportsSrgb8A8)
+            assertTrue(frameConfig.supportsRgb565)
+            assertFalse(frameConfig.preferCompactOpaqueRgb565)
 
             // 3. Re-enable Filament with RGB565 compaction and verify a usageHint with allowCompactRgb565 = false
             //    is never shadowed by StreamTrack's default allowCompactRgb565 = true.
