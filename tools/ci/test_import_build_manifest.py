@@ -6,6 +6,7 @@ from __future__ import annotations
 import contextlib
 import io
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -58,6 +59,7 @@ class ImportBuildManifestUnitTest(unittest.TestCase):
                 "app/src/debug/",
                 "build-logic/",
                 "core/src/main/",
+                "core/src/mcpSchema/",
                 "viewer-contracts/src/main/",
                 "world/src/main/",
                 "viewer-data/src/main/",
@@ -110,6 +112,8 @@ class ImportBuildManifestUnitTest(unittest.TestCase):
             "build-logic/settings.gradle.kts",
             "build-logic/src/main/kotlin/app/linkpoint/buildlogic/LinkpointBuildLogicPlugin.kt",
             "core/src/main/kotlin/Core.kt",
+            "core/src/mcpSchema/kotlin/app/linkpoint/core/mcp/McpProtocol.kt",
+            "core/src/mcpSchema/kotlin/app/linkpoint/core/mcp/McpAppFunctionsSchema.kt",
             "gradle/libs.versions.toml",
             "materials/prim.mat",
             "materials/include/atmosphere.glsl",
@@ -347,6 +351,60 @@ class ImportBuildManifestUnitTest(unittest.TestCase):
                 "app/src/main/res/values/strings.xml",
                 "app/src/main/res/values/themes.xml",
             ],
+        )
+
+    def test_all_core_production_source_sets_are_in_import_build_manifest(self) -> None:
+        core_build_gradle = (REPO_ROOT / "core/build.gradle.kts").read_text(encoding="utf-8")
+        excluded_test_source_sets = set(
+            re.findall(
+                r'!isImportBuild\s*&&\s*layout\.projectDirectory\.dir\("src/([^"/]+)"\)',
+                core_build_gradle,
+            )
+        )
+        self.assertTrue(
+            {"test", "testFixtures", "liveTest", "benchmarkTest", "settingsTest"}.issubset(
+                excluded_test_source_sets
+            ),
+            msg=f"unexpected !isImportBuild-gated core source sets: {sorted(excluded_test_source_sets)}",
+        )
+
+        created_source_sets = set(re.findall(r'sourceSets\.create\("([^"]+)"\)', core_build_gradle))
+        actual_core_src_dirs = {
+            entry.name for entry in (REPO_ROOT / "core/src").iterdir() if entry.is_dir()
+        }
+        production_source_sets = (actual_core_src_dirs | created_source_sets) - excluded_test_source_sets
+        self.assertTrue(
+            {"main", "mcpSchema"}.issubset(production_source_sets),
+            msg=f"expected main and mcpSchema in production core source sets: {sorted(production_source_sets)}",
+        )
+
+        for source_set in sorted(production_source_sets):
+            sample_path = f"core/src/{source_set}/kotlin/Sample.kt"
+            with self.subTest(production_source_set=source_set):
+                self.assertTrue(
+                    manifest.is_import_build_path(sample_path),
+                    msg=(
+                        f"Production core source set 'core/src/{source_set}/' is missing from "
+                        "IMPORT_BUILD_PREFIXES in tools/ci/import_build_manifest.py"
+                    ),
+                )
+
+        for source_set in sorted(excluded_test_source_sets):
+            sample_path = f"core/src/{source_set}/kotlin/Sample.kt"
+            with self.subTest(excluded_source_set=source_set):
+                self.assertFalse(
+                    manifest.is_import_build_path(sample_path),
+                    msg=(
+                        f"Test/fixture core source set 'core/src/{source_set}/' must stay excluded "
+                        "from IMPORT_BUILD_PREFIXES"
+                    ),
+                )
+
+        repo_files = manifest.enumerate_import_build_files(REPO_ROOT)
+        self.assertIn("core/src/mcpSchema/kotlin/app/linkpoint/core/mcp/McpProtocol.kt", repo_files)
+        self.assertIn(
+            "core/src/mcpSchema/kotlin/app/linkpoint/core/mcp/McpAppFunctionsSchema.kt",
+            repo_files,
         )
 
 
