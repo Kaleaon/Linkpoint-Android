@@ -3070,7 +3070,6 @@ class ViewerHost(
         spokenReadout = spokenReadout,
         isPrivacyShieldActive = { privacyShieldState.value.isActive },
         isHideLocationActive = { privacyShieldState.value.effectiveHideLocation(rlvaEnabled.value && !session.rlva.canShowLocation()) },
-        isMasterMuted = { audioSettings.value.masterMuted },
         stringsProvider = { CommuteBriefingStrings.fromContext(app) },
     )
     val chatLogStore = ChatLogStore(
@@ -5571,9 +5570,10 @@ class ViewerHost(
         uiAudioSurfaceActive: Boolean = this.uiAudioSurfaceActive.value,
         spokenReadoutEnabled: Boolean = audioSettings.value.spokenReadoutEnabled,
         dndPresenceSyncEnabled: Boolean = syncAndroidDndToBusy.value,
+        commuteBriefingActive: Boolean = commuteBriefingController.state.value.isActive,
     ) {
         if (resourcesReleased.get()) return
-        if (uiAudioSurfaceActive || spokenReadoutEnabled || dndPresenceSyncEnabled) {
+        if (uiAudioSurfaceActive || spokenReadoutEnabled || dndPresenceSyncEnabled || commuteBriefingActive) {
             systemAudioPolicyGate.startObserving()
             systemAudioPolicyGate.warmUpAsync()
         } else {
@@ -5747,6 +5747,15 @@ class ViewerHost(
                 } else {
                     initialized = true
                 }
+            }
+        }
+        val _ = scope.launch {
+            var initialized = false
+            commuteBriefingController.state.map { it.isActive }.distinctUntilChanged().collect { active ->
+                if (initialized || active) {
+                    syncSystemAudioPolicyObservation(commuteBriefingActive = active)
+                }
+                initialized = true
             }
         }
         val _ = scope.launch {
@@ -7399,7 +7408,7 @@ class ViewerHost(
                 hardwarePttActive to standbyNeeded
             }.collect { (hardwarePttActive, standbyNeeded) ->
                 if (!hardwarePttActive) {
-                    releaseHardwarePttHold()
+                    releaseHardwarePttHold(clearToggleDownTracking = true)
                 }
                 backgroundHeadsetPttStandbyActive.value = standbyNeeded
             }
@@ -8035,13 +8044,14 @@ class ViewerHost(
         session.voice.pttEnabled.value &&
         voiceHardwarePttBinding.value == HardwarePttBinding.HEADSET_HOOK
 
-    internal fun releaseHardwarePttHold() {
+    internal fun releaseHardwarePttHold(clearToggleDownTracking: Boolean = false) {
         val voice = session.voice
         val isHoldModeActive = voice.pttEnabled.value &&
             !voice.pttToggleMode.value &&
             voice.pttActive.value
         val _ = hardwarePttKeyRouter.releaseHold(
             isHoldModePttActive = isHoldModeActive,
+            clearToggleDownTracking = clearToggleDownTracking,
             onSetUserPttState = voice::setUserPttState,
         )
     }
@@ -8051,11 +8061,13 @@ class ViewerHost(
         router = hardwarePttKeyRouter,
         binding = voiceHardwarePttBinding.value,
         voice = session.voice,
+        context = app,
+        hapticsEnabled = hapticFeedbackEnabled.value,
     )
 
     fun setVoiceHardwarePttBinding(binding: HardwarePttBinding) {
         if (voiceHardwarePttBinding.value != binding) {
-            releaseHardwarePttHold()
+            releaseHardwarePttHold(clearToggleDownTracking = true)
         }
         prefs.voiceHardwarePttBinding = binding
         voiceHardwarePttBinding.value = binding
