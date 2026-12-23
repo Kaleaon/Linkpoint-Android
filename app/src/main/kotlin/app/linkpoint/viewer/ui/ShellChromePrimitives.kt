@@ -1860,20 +1860,28 @@ private fun AdaptiveRailOverflowOverlay(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .fillMaxWidth()
-                    .height(24.dp)
-                    .background(Brush.verticalGradient(topColors))
+                    .minimumInteractiveComponentSize()
+                    .defaultMinSize(minHeight = 48.dp)
                     .clickable(role = Role.Button) {
                         val _ = scope.launch { scrollState.animateScrollBy(-stepPx) }
                     }
                     .testTag("adaptive_rail_overflow_top"),
                 contentAlignment = Alignment.TopCenter,
             ) {
-                Icon(
-                    imageVector = Icons.Filled.KeyboardArrowUp,
-                    contentDescription = null,
-                    tint = chevronTint,
-                    modifier = Modifier.size(16.dp),
-                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(24.dp)
+                        .background(Brush.verticalGradient(topColors)),
+                    contentAlignment = Alignment.TopCenter,
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.KeyboardArrowUp,
+                        contentDescription = null,
+                        tint = chevronTint,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
             }
         }
         if (showBottom) {
@@ -1881,20 +1889,28 @@ private fun AdaptiveRailOverflowOverlay(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .height(24.dp)
-                    .background(Brush.verticalGradient(bottomColors))
+                    .minimumInteractiveComponentSize()
+                    .defaultMinSize(minHeight = 48.dp)
                     .clickable(role = Role.Button) {
                         val _ = scope.launch { scrollState.animateScrollBy(stepPx) }
                     }
                     .testTag("adaptive_rail_overflow_bottom"),
                 contentAlignment = Alignment.BottomCenter,
             ) {
-                Icon(
-                    imageVector = Icons.Filled.KeyboardArrowDown,
-                    contentDescription = null,
-                    tint = chevronTint,
-                    modifier = Modifier.size(16.dp),
-                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(24.dp)
+                        .background(Brush.verticalGradient(bottomColors)),
+                    contentAlignment = Alignment.BottomCenter,
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.KeyboardArrowDown,
+                        contentDescription = null,
+                        tint = chevronTint,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
             }
         }
     }
@@ -2493,6 +2509,7 @@ internal fun ShellTopBarFrame(
     host: ViewerHost,
     modifier: Modifier = Modifier,
     containerModifier: Modifier = Modifier,
+    contentModifier: Modifier = Modifier,
     applyStatusBarsPadding: Boolean = true,
     applySurfaceTreatment: Boolean = false,
     containerColor: Color = Color.Unspecified,
@@ -2512,7 +2529,16 @@ internal fun ShellTopBarFrame(
                 .then(if (applyStatusBarsPadding) Modifier.safeTopBarPadding() else Modifier),
         ) {
             ErrorRecoveryBanner(host)
-            content()
+            if (contentModifier === Modifier) {
+                content()
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(contentModifier),
+                    content = content,
+                )
+            }
         }
         return
     }
@@ -2539,7 +2565,16 @@ internal fun ShellTopBarFrame(
                 .then(if (applyStatusBarsPadding) Modifier.safeTopBarPadding() else Modifier),
         ) {
             ErrorRecoveryBanner(host)
-            content()
+            if (contentModifier === Modifier) {
+                content()
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(contentModifier),
+                    content = content,
+                )
+            }
         }
     }
 }

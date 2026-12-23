@@ -1495,7 +1495,7 @@ internal fun Main(
                 TopOverlayStack(
                     host = host,
                     privacyShield = privacyShield,
-                    topChromeInsetDp = if (layout.navChrome == NavChrome.LIQUID_GLASS && !zenMode) shellTopOverlayInsetDp else 0.dp,
+                    topChromeInsetDp = if (!zenMode) shellTopOverlayInsetDp else 0.dp,
                     modifier = Modifier.align(Alignment.TopCenter),
                 )
             }
@@ -3618,20 +3618,35 @@ internal fun ShellHeaderRow(
     minHeight: Dp = state.packGeometry.toolbarHeightDp.dp,
 ) {
     val compactHeight = state.isCompactHeight
+    val density = LocalDensity.current
+    val effectiveFontScale = density.fontScale.coerceAtLeast(1f)
+    val scaledTitleLineHeightDp = with(density) {
+        val lineHeight = titleStyle.lineHeight
+        when {
+            lineHeight.isSp -> lineHeight.toDp()
+            titleStyle.fontSize.isSp -> titleStyle.fontSize.toDp() * 1.25f
+            else -> 0.dp
+        }
+    }
+    val compactMinHeight = (SHELL_COMPACT_HEADER_MIN_HEIGHT * effectiveFontScale)
+        .coerceAtLeast(scaledTitleLineHeightDp)
+    val compactMaxHeight = (SHELL_COMPACT_HEADER_MAX_HEIGHT * effectiveFontScale)
+        .coerceAtLeast(compactMinHeight)
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .then(
                 if (compactHeight) {
-                    Modifier.heightIn(
-                        min = SHELL_COMPACT_HEADER_MIN_HEIGHT,
-                        max = SHELL_COMPACT_HEADER_MAX_HEIGHT,
+                    modifier.heightIn(
+                        min = compactMinHeight,
+                        max = compactMaxHeight,
                     )
                 } else {
-                    Modifier.heightIn(min = minHeight)
+                    Modifier
+                        .heightIn(min = minHeight)
+                        .then(modifier)
                 },
-            )
-            .then(modifier),
+            ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         leadingContent?.invoke()
@@ -4116,19 +4131,12 @@ private fun TerminalWireframeShell(
             topBar = {
                 ShellTopBarFrame(
                     host = state.host,
-                    modifier =
-                    Modifier
-                        .background(cs.surface)
-                        .then(
-                            if (compactPolicy.collapseHeaderToSingleLine) {
-                                Modifier.heightIn(
-                                    min = SHELL_COMPACT_HEADER_MIN_HEIGHT,
-                                    max = SHELL_COMPACT_HEADER_MAX_HEIGHT,
-                                )
-                            } else {
-                                Modifier.heightIn(min = packGeometry.toolbarHeightDp.dp)
-                            },
-                        ),
+                    modifier = Modifier.background(cs.surface),
+                    contentModifier = if (compactPolicy.collapseHeaderToSingleLine) {
+                        Modifier
+                    } else {
+                        Modifier.heightIn(min = packGeometry.toolbarHeightDp.dp)
+                    },
                 ) {
                     ShellHeaderWithBottomRule(
                         overlayRule = compactPolicy.collapseHeaderToSingleLine,
@@ -5782,6 +5790,22 @@ private fun OrbitalHudShell(
     val canopyVerticalMargin = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else (panelGap * 0.6f).coerceAtLeast(4.dp)
     var canopyHeightPx by remember { mutableIntStateOf(0) }
     var dockHeightPx by remember { mutableIntStateOf(0) }
+    val reportedTopOverlayInsetDp = if (floatOverWorld && !compactPolicy.mergeHeaderIntoRail) {
+        if (canopyHeightPx > 0) {
+            with(density) { canopyHeightPx.toDp() }
+        } else {
+            packGeometry.toolbarHeightDp.dp + canopyVerticalMargin * 2
+        }
+    } else {
+        0.dp
+    }
+    val topInsetReporter = LocalShellTopOverlayInsetReporter.current
+    DisposableEffect(topInsetReporter, reportedTopOverlayInsetDp) {
+        topInsetReporter?.invoke(reportedTopOverlayInsetDp)
+        onDispose {
+            topInsetReporter?.invoke(0.dp)
+        }
+    }
 
     val orbitalRail: @Composable (Modifier) -> Unit = { railModifier ->
         DecoratedScrollableShellRail(
@@ -5935,6 +5959,7 @@ private fun OrbitalHudShell(
             modifier =
             dockWrapperModifier
                 .fillMaxWidth()
+                .onSizeChanged { dockHeightPx = it.height }
                 .safeBottomBarPadding()
                 .padding(horizontal = panelGap, vertical = canopyVerticalMargin),
         ) {
@@ -5949,9 +5974,7 @@ private fun OrbitalHudShell(
                 applySystemBarPadding = false,
                 applySurfaceTreatment = true,
                 verticalArrangement = Arrangement.Center,
-                containerModifier = Modifier
-                    .testTag("shell_orbital_dock")
-                    .onSizeChanged { dockHeightPx = it.height },
+                containerModifier = Modifier.testTag("shell_orbital_dock"),
             ) {
                 AdaptiveCompactNavBar(
                     items = NavDestination.COMPACT_ITEMS,
@@ -6011,14 +6034,9 @@ private fun OrbitalHudShell(
     }
 
     if (floatOverWorld) {
-        val topInset = if (compactPolicy.mergeHeaderIntoRail) {
-            0.dp
-        } else {
-            (if (canopyHeightPx > 0) with(density) { canopyHeightPx.toDp() } else packGeometry.toolbarHeightDp.dp) +
-                canopyVerticalMargin * 2
-        }
+        val topInset = reportedTopOverlayInsetDp
         val bottomInset = if (!compactPolicy.useStartRail && !imeVisible) {
-            (if (dockHeightPx > 0) with(density) { dockHeightPx.toDp() } else dockBarHeight) + canopyVerticalMargin * 2
+            if (dockHeightPx > 0) with(density) { dockHeightPx.toDp() } else dockBarHeight + canopyVerticalMargin * 2
         } else {
             0.dp
         }
@@ -6052,12 +6070,13 @@ private fun OrbitalHudShell(
                     Box(
                         modifier = Modifier
                             .align(Alignment.TopStart)
+                            .onSizeChanged { canopyHeightPx = it.height }
                             .padding(start = adaptiveRailWidth)
                             .safeTopBarPadding()
                             .padding(horizontal = panelGap, vertical = canopyVerticalMargin)
                             .widthIn(max = ORBITAL_WIDE_CANOPY_MAX_WIDTH),
                     ) {
-                        orbitalCanopy(Modifier.onSizeChanged { canopyHeightPx = it.height })
+                        orbitalCanopy(Modifier)
                     }
                 }
             } else {
@@ -6065,10 +6084,11 @@ private fun OrbitalHudShell(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .fillMaxWidth()
+                        .onSizeChanged { canopyHeightPx = it.height }
                         .safeTopBarPadding()
                         .padding(horizontal = panelGap, vertical = canopyVerticalMargin),
                 ) {
-                    orbitalCanopy(Modifier.onSizeChanged { canopyHeightPx = it.height })
+                    orbitalCanopy(Modifier)
                 }
                 if (!imeVisible) {
                     orbitalDock(Modifier.align(Alignment.BottomCenter))
