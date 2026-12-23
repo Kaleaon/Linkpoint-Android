@@ -1,6 +1,7 @@
 package app.linkpoint.core.mcp
 
 import app.linkpoint.core.net.NetworkTransport
+import app.linkpoint.core.tools.RegionRatingKind
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -17,10 +18,24 @@ import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import java.util.Locale
 
+/** High-level grouping for [AutomationTriggerType] in the rule editor UI. */
+enum class AutomationTriggerCategory {
+    LOCATION,
+    SOCIAL_CROWD,
+    DEVICE,
+    SCHEDULE,
+}
+
 /** Trigger event categories supported by [AutomationRuleEngine]. */
 enum class AutomationTriggerType {
     REGION_ENTER,
     PARCEL_ENTER,
+    REGION_MATURITY_ENTER,
+    CROWD_COUNT_HIGH,
+    CROWD_COUNT_LOW,
+    FRIEND_NEARBY,
+    FRIEND_ONLINE,
+    SCHEDULE_WINDOW_START,
     BATTERY_SAVER,
     THERMAL_THROTTLE,
     BATTERY_OR_THERMAL,
@@ -31,15 +46,60 @@ enum class AutomationTriggerType {
     NETWORK_CELLULAR,
     ;
 
+    val category: AutomationTriggerCategory
+        get() = when (this) {
+            REGION_ENTER, PARCEL_ENTER, REGION_MATURITY_ENTER -> AutomationTriggerCategory.LOCATION
+
+            CROWD_COUNT_HIGH, CROWD_COUNT_LOW, FRIEND_NEARBY, FRIEND_ONLINE -> AutomationTriggerCategory.SOCIAL_CROWD
+
+            SCHEDULE_WINDOW_START -> AutomationTriggerCategory.SCHEDULE
+
+            BATTERY_SAVER,
+            THERMAL_THROTTLE,
+            BATTERY_OR_THERMAL,
+            APP_BACKGROUND,
+            BLUETOOTH_AUDIO_CONNECTED,
+            BLUETOOTH_AUDIO_DISCONNECTED,
+            NETWORK_WIFI,
+            NETWORK_CELLULAR,
+            -> AutomationTriggerCategory.DEVICE
+        }
+
     val requiresLocationMatch: Boolean
         get() = this == REGION_ENTER || this == PARCEL_ENTER
 
+    val usesMatchValue: Boolean
+        get() = when (this) {
+            REGION_ENTER,
+            PARCEL_ENTER,
+            REGION_MATURITY_ENTER,
+            CROWD_COUNT_HIGH,
+            CROWD_COUNT_LOW,
+            FRIEND_NEARBY,
+            FRIEND_ONLINE,
+            SCHEDULE_WINDOW_START,
+            BLUETOOTH_AUDIO_CONNECTED,
+            BLUETOOTH_AUDIO_DISCONNECTED,
+            -> true
+
+            BATTERY_SAVER,
+            THERMAL_THROTTLE,
+            BATTERY_OR_THERMAL,
+            APP_BACKGROUND,
+            NETWORK_WIFI,
+            NETWORK_CELLULAR,
+            -> false
+        }
+
     val blocksTeleportSteps: Boolean
-        get() = this == REGION_ENTER || this == PARCEL_ENTER
+        get() = this == REGION_ENTER || this == PARCEL_ENTER || this == REGION_MATURITY_ENTER
 
     val defaultDebounceMs: Long
         get() = when (this) {
-            REGION_ENTER, PARCEL_ENTER -> DEFAULT_LOCATION_DEBOUNCE_MS
+            REGION_ENTER, PARCEL_ENTER, REGION_MATURITY_ENTER -> DEFAULT_LOCATION_DEBOUNCE_MS
+            CROWD_COUNT_HIGH, CROWD_COUNT_LOW -> DEFAULT_CROWD_DEBOUNCE_MS
+            FRIEND_NEARBY, FRIEND_ONLINE -> DEFAULT_SOCIAL_DEBOUNCE_MS
+            SCHEDULE_WINDOW_START -> DEFAULT_SCHEDULE_DEBOUNCE_MS
             BATTERY_SAVER, THERMAL_THROTTLE, BATTERY_OR_THERMAL -> DEFAULT_POWER_DEBOUNCE_MS
             APP_BACKGROUND -> DEFAULT_BACKGROUND_DEBOUNCE_MS
             BLUETOOTH_AUDIO_CONNECTED, BLUETOOTH_AUDIO_DISCONNECTED -> DEFAULT_BLUETOOTH_DEBOUNCE_MS
@@ -48,6 +108,9 @@ enum class AutomationTriggerType {
 
     companion object {
         const val DEFAULT_LOCATION_DEBOUNCE_MS: Long = 3_000L
+        const val DEFAULT_CROWD_DEBOUNCE_MS: Long = 5_000L
+        const val DEFAULT_SOCIAL_DEBOUNCE_MS: Long = 3_000L
+        const val DEFAULT_SCHEDULE_DEBOUNCE_MS: Long = 0L
         const val DEFAULT_POWER_DEBOUNCE_MS: Long = 5_000L
         const val DEFAULT_BACKGROUND_DEBOUNCE_MS: Long = 15_000L
         const val DEFAULT_BLUETOOTH_DEBOUNCE_MS: Long = 3_000L
@@ -58,6 +121,203 @@ enum class AutomationTriggerType {
         const val MIN_COOLDOWN_MS: Long = 5_000L
         const val MAX_COOLDOWN_MS: Long = 3_600_000L
     }
+}
+
+/** How multiple guard conditions attached to an [AutomationRule] are combined. */
+enum class AutomationConditionMatchMode {
+    ALL,
+    ANY,
+}
+
+/** Typed live-context guard condition evaluated before scheduling and executing an [AutomationRule]. */
+enum class AutomationConditionType {
+    REGION_NAME,
+    PARCEL_NAME,
+    REGION_MATURITY,
+    CROWD_AT_LEAST,
+    CROWD_AT_MOST,
+    FRIEND_NEARBY,
+    FRIEND_ONLINE,
+    LOCAL_SCHEDULE,
+    BATTERY_SAVER_ACTIVE,
+    THERMAL_THROTTLE_ACTIVE,
+    NETWORK_WIFI,
+    NETWORK_CELLULAR,
+    BLUETOOTH_AUDIO_CONNECTED,
+}
+
+/** Single guard condition attached to an [AutomationRule]. */
+data class AutomationCondition(
+    val type: AutomationConditionType,
+    val matchValue: String = "",
+) {
+    fun sanitized(): AutomationCondition = copy(
+        matchValue = matchValue.trim().take(96),
+    )
+}
+
+/**
+ * Local time-of-day schedule window with optional ISO day-of-week filter (`1` = Monday .. `7` = Sunday).
+ *
+ * Canonical string encoding:
+ * - `"20:00-02:00"` (every day, wraps across midnight)
+ * - `"20:00-02:00@5,6"` (Friday & Saturday evenings, including after-midnight tail)
+ */
+data class AutomationScheduleWindow(
+    val startMinuteOfDay: Int,
+    val endMinuteOfDay: Int,
+    val daysOfWeek: Set<Int> = emptySet(),
+) {
+    fun isActiveAt(minuteOfDay: Int?, dayOfWeek: Int?): Boolean {
+        if (minuteOfDay == null || minuteOfDay !in 0 until MINUTES_PER_DAY) return false
+        if (daysOfWeek.isNotEmpty() && (dayOfWeek == null || dayOfWeek !in 1..7)) return false
+        if (startMinuteOfDay == endMinuteOfDay) {
+            return daysOfWeek.isEmpty() || dayOfWeek in daysOfWeek
+        }
+        return if (startMinuteOfDay < endMinuteOfDay) {
+            minuteOfDay in startMinuteOfDay until endMinuteOfDay &&
+                (daysOfWeek.isEmpty() || dayOfWeek in daysOfWeek)
+        } else {
+            // Overnight window (e.g. 20:00–02:00): post-midnight belongs to the previous day's evening.
+            when {
+                minuteOfDay >= startMinuteOfDay -> daysOfWeek.isEmpty() || dayOfWeek in daysOfWeek
+
+                minuteOfDay < endMinuteOfDay -> {
+                    if (daysOfWeek.isEmpty()) {
+                        true
+                    } else {
+                        val prevDay = if (dayOfWeek == 1) 7 else (dayOfWeek!! - 1)
+                        prevDay in daysOfWeek
+                    }
+                }
+
+                else -> false
+            }
+        }
+    }
+
+    fun format(): String {
+        val base = "${formatMinute(startMinuteOfDay)}-${formatMinute(endMinuteOfDay)}"
+        if (daysOfWeek.isEmpty()) return base
+        val sortedDays = daysOfWeek.filter { it in 1..7 }.sorted().joinToString(",")
+        return if (sortedDays.isEmpty()) base else "$base@$sortedDays"
+    }
+
+    companion object {
+        const val MINUTES_PER_DAY: Int = 24 * 60
+        const val DEFAULT_START_MINUTE: Int = 20 * 60
+        const val DEFAULT_END_MINUTE: Int = 2 * 60
+        const val DEFAULT_ENCODED: String = "20:00-02:00"
+
+        fun formatMinute(minuteOfDay: Int): String {
+            val clamped = minuteOfDay.coerceIn(0, MINUTES_PER_DAY - 1)
+            val hour = clamped / 60
+            val minute = clamped % 60
+            return "${hour.toString().padStart(2, '0')}:${minute.toString().padStart(2, '0')}"
+        }
+
+        fun parseTimeToMinute(raw: String): Int? {
+            val parts = raw.trim().split(':')
+            if (parts.size != 2) return null
+            val hour = parts[0].toIntOrNull() ?: return null
+            val minute = parts[1].toIntOrNull() ?: return null
+            if (hour !in 0..23 || minute !in 0..59) return null
+            return hour * 60 + minute
+        }
+
+        fun parse(raw: String): AutomationScheduleWindow? {
+            val trimmed = raw.trim()
+            if (trimmed.isEmpty()) return null
+            val atParts = trimmed.split('@', limit = 2)
+            val rangePart = atParts[0].trim()
+            val sepIdx = rangePart.indexOf('-')
+            if (sepIdx <= 0 || sepIdx >= rangePart.lastIndex) return null
+            val start = parseTimeToMinute(rangePart.substring(0, sepIdx)) ?: return null
+            val end = parseTimeToMinute(rangePart.substring(sepIdx + 1)) ?: return null
+            val days = if (atParts.size == 2 && atParts[1].isNotBlank()) {
+                val parsed = atParts[1]
+                    .split(',')
+                    .mapNotNull { token -> token.trim().toIntOrNull()?.takeIf { it in 1..7 } }
+                    .toSet()
+                if (parsed.isEmpty()) return null
+                parsed
+            } else {
+                emptySet()
+            }
+            return AutomationScheduleWindow(
+                startMinuteOfDay = start,
+                endMinuteOfDay = end,
+                daysOfWeek = days,
+            )
+        }
+    }
+}
+
+/** Parsing and formatting helpers for region maturity filter strings (e.g. `"MODERATE,ADULT"`). */
+object AutomationMaturityMatcher {
+    val SELECTABLE_TIERS: List<RegionRatingKind> = listOf(
+        RegionRatingKind.GENERAL,
+        RegionRatingKind.MODERATE,
+        RegionRatingKind.ADULT,
+    )
+
+    fun parseTiers(raw: String): Set<RegionRatingKind> {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return emptySet()
+        return trimmed.split(',', '|', ' ')
+            .mapNotNull { token ->
+                when (token.trim().uppercase(Locale.ROOT)) {
+                    "GENERAL", "PG", "G" -> RegionRatingKind.GENERAL
+                    "MODERATE", "MATURE", "M" -> RegionRatingKind.MODERATE
+                    "ADULT", "A" -> RegionRatingKind.ADULT
+                    else -> null
+                }
+            }
+            .toSet()
+    }
+
+    fun formatTiers(tiers: Set<RegionRatingKind>): String = SELECTABLE_TIERS
+        .filter { it in tiers }
+        .joinToString(",") { it.name }
+
+    fun matches(raw: String, actual: RegionRatingKind): Boolean {
+        if (actual !in SELECTABLE_TIERS) return false
+        val tiers = parseTiers(raw)
+        return tiers.isEmpty() || actual in tiers
+    }
+}
+
+/** Helpers for encoding/decoding Contact Set targets inside `matchValue`. */
+object AutomationContactSetMatch {
+    const val CONTACT_SET_PREFIX: String = "contact_set:"
+
+    fun forContactSet(setId: String): String = "$CONTACT_SET_PREFIX${setId.trim()}"
+
+    fun extractContactSetId(matchValue: String): String? {
+        val trimmed = matchValue.trim()
+        if (!trimmed.startsWith(CONTACT_SET_PREFIX, ignoreCase = true)) return null
+        return trimmed.substring(CONTACT_SET_PREFIX.length).trim().takeIf { it.isNotEmpty() }
+    }
+}
+
+/** Helpers for parsing crowd-count thresholds and computing hysteresis margins. */
+object AutomationCrowdThreshold {
+    const val MIN_THRESHOLD: Int = 1
+    const val MAX_THRESHOLD: Int = 200
+    const val DEFAULT_HIGH_THRESHOLD: Int = 20
+    const val DEFAULT_LOW_THRESHOLD: Int = 5
+
+    fun parseThreshold(raw: String, defaultValue: Int): Int {
+        val parsed = raw.trim().toIntOrNull() ?: defaultValue
+        return parsed.coerceIn(MIN_THRESHOLD, MAX_THRESHOLD)
+    }
+
+    /**
+     * Hysteresis band preventing oscillating avatar counts near [threshold] from re-firing rules.
+     * For thresholds `>= 3`, requires a 2-avatar swing past the threshold to re-arm; for smaller
+     * thresholds (`1..2`), requires a 1-avatar swing.
+     */
+    fun hysteresisMargin(threshold: Int): Int = if (threshold >= 3) 2 else 1
 }
 
 /**
@@ -73,6 +333,8 @@ data class AutomationRule(
     val debounceMs: Long = triggerType.defaultDebounceMs,
     val cooldownMs: Long = AutomationTriggerType.DEFAULT_COOLDOWN_MS,
     val gridScope: String = "",
+    val conditions: List<AutomationCondition> = emptyList(),
+    val conditionMatchMode: AutomationConditionMatchMode = AutomationConditionMatchMode.ALL,
 ) {
     fun sanitized(): AutomationRule = copy(
         id = id.trim().take(64).ifBlank { "rule_${System.currentTimeMillis()}" },
@@ -88,16 +350,22 @@ data class AutomationRule(
             AutomationTriggerType.MAX_COOLDOWN_MS,
         ),
         gridScope = gridScope.trim().lowercase(Locale.ROOT).take(64),
+        conditions = conditions.take(MAX_CONDITIONS).map { it.sanitized() },
     )
+
+    companion object {
+        const val MAX_CONDITIONS: Int = 8
+    }
 }
 
 /**
- * Immutable snapshot of live session, parcel, power/thermal, device audio, network transport,
- * and lifecycle context fed into [AutomationRuleEngine].
+ * Immutable snapshot of live session, parcel, maturity, crowd, social, schedule, power/thermal,
+ * device audio, network transport, and lifecycle context fed into [AutomationRuleEngine].
  */
 data class AutomationContextSnapshot(
     val regionName: String? = null,
     val regionHandle: Long? = null,
+    val regionMaturity: RegionRatingKind = RegionRatingKind.UNKNOWN,
     val parcelLocalId: Int? = null,
     val parcelName: String? = null,
     val batterySaverActive: Boolean = false,
@@ -107,6 +375,15 @@ data class AutomationContextSnapshot(
     val bluetoothAudioConnected: Boolean = false,
     val bluetoothAudioDeviceLabel: String? = null,
     val networkTransport: NetworkTransport = NetworkTransport.NONE,
+    val nearbyAvatarCount: Int = 0,
+    val nearbyFriendIds: Set<String> = emptySet(),
+    val nearbyFriendNames: Set<String> = emptySet(),
+    val onlineFriendIds: Set<String> = emptySet(),
+    val onlineFriendNames: Set<String> = emptySet(),
+    val nearbyContactSetIds: Set<String> = emptySet(),
+    val onlineContactSetIds: Set<String> = emptySet(),
+    val localMinuteOfDay: Int? = null,
+    val localDayOfWeek: Int? = null,
 )
 
 /**
@@ -479,6 +756,22 @@ object AutomationStorageCodec {
                                 if (rule.gridScope.isNotEmpty()) {
                                     put("gridScope", rule.gridScope)
                                 }
+                                if (rule.conditions.isNotEmpty()) {
+                                    put("conditionMatchMode", rule.conditionMatchMode.name)
+                                    put(
+                                        "conditions",
+                                        buildJsonArray {
+                                            for (condition in rule.conditions) {
+                                                add(
+                                                    buildJsonObject {
+                                                        put("type", condition.type.name)
+                                                        put("matchValue", condition.matchValue)
+                                                    },
+                                                )
+                                            }
+                                        },
+                                    )
+                                }
                             },
                         )
                     }
@@ -509,6 +802,20 @@ object AutomationStorageCodec {
                     runCatching { AutomationTriggerType.valueOf(it) }.getOrNull()
                 } ?: return@mapNotNull null
                 if (id.isEmpty() || name.isEmpty() || routineId.isEmpty()) return@mapNotNull null
+                val conditions = (obj["conditions"] as? JsonArray)?.mapNotNull { condElem ->
+                    val condObj = condElem as? JsonObject ?: return@mapNotNull null
+                    val typeRaw = condObj["type"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+                    val condType = runCatching { AutomationConditionType.valueOf(typeRaw) }.getOrNull()
+                        ?: return@mapNotNull null
+                    AutomationCondition(
+                        type = condType,
+                        matchValue = condObj["matchValue"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                    )
+                }.orEmpty()
+                val matchModeRaw = obj["conditionMatchMode"]?.jsonPrimitive?.contentOrNull
+                val conditionMatchMode = matchModeRaw?.let {
+                    runCatching { AutomationConditionMatchMode.valueOf(it) }.getOrNull()
+                } ?: AutomationConditionMatchMode.ALL
                 AutomationRule(
                     id = id,
                     name = name,
@@ -521,6 +828,8 @@ object AutomationStorageCodec {
                     cooldownMs = obj["cooldownMs"]?.jsonPrimitive?.longOrNull
                         ?: AutomationTriggerType.DEFAULT_COOLDOWN_MS,
                     gridScope = obj["gridScope"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                    conditions = conditions,
+                    conditionMatchMode = conditionMatchMode,
                 ).sanitized()
             }
         }.getOrDefault(emptyList())

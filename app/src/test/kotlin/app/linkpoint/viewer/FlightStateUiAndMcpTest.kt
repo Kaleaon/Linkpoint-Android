@@ -194,7 +194,14 @@ class FlightStateUiAndMcpTest {
 
     @Test
     fun worldScreenAndQuickPrefsDrawerDriveFlightExclusivelyFromViewerSession() {
-        val worldSrc = listOf("WorldScreen.kt", "WorldScreenStateHost.kt", "WorldOverlaySheetHost.kt").joinToString("\n") { appSourceFile("app/linkpoint/viewer/ui/$it").readText() }
+        val worldSrc = listOf(
+            "WorldScreen.kt",
+            "WorldScreenStateHost.kt",
+            "WorldOverlaySheetHost.kt",
+            "WorldCamFlyActionCluster.kt",
+            "WorldInputHandlerEffects.kt",
+            "WorldTheaterAndSnapshotOverlays.kt",
+        ).joinToString("\n") { appSourceFile("app/linkpoint/viewer/ui/$it").readText() }
         val quickPrefsSrc = appSourceFile("app/linkpoint/viewer/ui/QuickPrefsDrawer.kt").readText()
 
         assertFalse(
