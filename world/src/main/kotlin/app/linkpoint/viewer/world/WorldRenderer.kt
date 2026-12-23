@@ -1922,6 +1922,7 @@ class WorldRenderer(
     private var frameSwapPhaseNs: Long = 0L
     private var cachedDrawnDrawCalls: Int = 0
     private var cachedDrawnTriangleCount: Int = 0
+    private val frameDrawLoad = FilamentDrawLoadAccumulator()
     private val currentBudget: AdaptiveFrameGovernor.BudgetSnapshot get() = framePacing.currentBudget
     private val performanceHintController = RenderPerformanceHintController.create(context)
     private val bgPrepWorker = BackgroundFramePrepWorker(
@@ -5353,6 +5354,28 @@ class WorldRenderer(
         cachedDrawnTriangleCount = tris
     }
 
+    private fun computeTotalFrameDrawLoad(out: FilamentDrawLoadAccumulator = frameDrawLoad): FilamentDrawLoadAccumulator {
+        var particleCalls = weatherRenderer.activeDrawCalls
+        var particleTris = weatherRenderer.activeTriangleCount
+        for (i in 0 until particleBatches.size) {
+            val batch = particleBatches[i].batch
+            particleCalls += batch.activeDrawCalls
+            particleTris += batch.activeTriangleCount
+        }
+        return out.populate(
+            primAndAvatarDrawCalls = cachedDrawnDrawCalls,
+            primAndAvatarTriangles = cachedDrawnTriangleCount,
+            terrainDrawCalls = terrain.activeDrawCalls,
+            terrainTriangles = terrain.activeTriangleCount,
+            skyAndWaterDrawCalls = environmentRenderer.activeDrawCalls + waterPrimRenderer.activeDrawCalls,
+            skyAndWaterTriangles = environmentRenderer.activeTriangleCount + waterPrimRenderer.activeTriangleCount,
+            particleDrawCalls = particleCalls,
+            particleTriangles = particleTris,
+            hudDrawCalls = hudRenderer.activeDrawCalls,
+            hudTriangles = hudRenderer.activeTriangleCount,
+        )
+    }
+
     private fun estimateShadowAndPassBufferBytes(): Long {
         var bytes = 0L
         if (stats.sunShadowsActive) {
@@ -6235,6 +6258,7 @@ class WorldRenderer(
                 meshCache.totalEstimatedBytes +
                 riggedMeshCache.totalEstimatedBytes +
                 sculptCache.totalEstimatedBytes
+        val drawLoad = computeTotalFrameDrawLoad()
         PostFrameGovernorReconciliation.recordRenderedTelemetry(
             frameTelemetry = frameTelemetry,
             frameResult = frameResult,
@@ -6242,8 +6266,8 @@ class WorldRenderer(
             avatarSkinNanos = frameAvatarSkinPhaseNs,
             uiNanos = frameUiPhaseNs,
             swapNanos = frameSwapPhaseNs,
-            drawCalls = cachedDrawnDrawCalls,
-            triangleCount = cachedDrawnTriangleCount,
+            drawCalls = drawLoad.drawCalls,
+            triangleCount = drawLoad.triangleCount,
             textureBytes = gpuTextures.textureBytesUsed + gpuTextures.mediaTextureBytesUsed,
             geometryBytes = geometryBytes,
             shadowBufferBytes = estimateShadowAndPassBufferBytes(),
