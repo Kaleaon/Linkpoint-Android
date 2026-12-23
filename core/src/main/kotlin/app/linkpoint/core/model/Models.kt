@@ -75,6 +75,12 @@ data class ChatEntry(
     val isHistorical: Boolean = false,
     /** Server-assigned UUIDv1 message identifier when known (e.g. Second Life 26.5 direct message history). */
     val serverMessageId: String? = null,
+    /**
+     * Wire OwnerID provenance for live local/object chat (ChatFromSimulator); null when absent
+     * (zero UUID), system, IM, history, or outbound. Never substituted from [fromId]: shells use
+     * it to purge overhead bubbles by object owner and anchor llSay-object chat.
+     */
+    val ownerId: UUID? = null,
 )
 
 /** Session-scoped unread chat counts derived from per-channel message ID read cursors. */
@@ -1699,6 +1705,18 @@ data class InventoryState(
         inTrash
     }
 
+    private val trashDescendantCountCached: Int by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        val trashId = trashFolderIdCached ?: return@lazy 0
+        var total = 0
+        for (folderId in trashSubtreeIds) {
+            if (folderId != trashId && !isSystemProtectedFolder(folderId)) {
+                total++
+            }
+            total += items[folderId]?.size ?: 0
+        }
+        total
+    }
+
     private val loadedItemCount: Int by lazy(LazyThreadSafetyMode.PUBLICATION) {
         if (items.isEmpty()) return@lazy 0
         var total = 0
@@ -1928,6 +1946,12 @@ data class InventoryState(
 
     /** Returns the Trash system folder (`FT_TRASH = 14`), if present in the folder skeleton. */
     fun trashFolderId(): UUID? = trashFolderIdCached
+
+    /**
+     * Total number of non-system subfolders and loaded items residing inside Trash
+     * (directly in Trash or inside any subfolder under Trash), excluding the Trash root itself.
+     */
+    fun trashDescendantCount(): Int = trashDescendantCountCached
 
     /** Returns the Lost And Found system folder (`FT_LOST_AND_FOUND = 16`), if present in the folder skeleton. */
     fun lostAndFoundFolderId(): UUID? = lostAndFoundFolderIdCached
@@ -3714,10 +3738,20 @@ data class GroupSessionParticipant(
     val isVoiceMuted: Boolean = false,
 )
 
+/** Typed failure reasons for group chat moderation (`ChatSessionRequest` `"mute update"`). */
+enum class GroupModerationFailureReason {
+    NOT_CONNECTED,
+    INVALID_TARGET,
+    SELF_MUTE_NOT_ALLOWED,
+    CAPABILITY_UNAVAILABLE,
+    SIMULATOR_REJECTED,
+}
+
 /** Result of a group chat moderation `ChatSessionRequest` (`"mute update"`). */
 data class GroupModerationResult(
     val ok: Boolean,
-    val errorMessage: String? = null,
+    val failureReason: GroupModerationFailureReason? = null,
+    val diagnosticDetail: String? = null,
 )
 
 /**
@@ -3943,6 +3977,10 @@ object TeleportMessages {
         "destination is restarting",
         "region is shutting down",
         "teleport refused",
+        "teleport is blocked",
+        "teleports are blocked",
+        "teleporting is blocked",
+        "blocked from teleporting",
         "you are banned",
         "not allowed to enter",
         "not allowed to teleport",
@@ -3973,6 +4011,9 @@ object TeleportMessages {
         val normalized = trimmed.lowercase().replace('-', '_').replace(' ', '_')
         return when (normalized) {
             "no_host",
+            "nohost_tport",
+            "offline_tport",
+            "tport_offline",
             "cannot_find_destination",
             "could_not_find_destination",
             "no_destination",
@@ -3999,8 +4040,10 @@ object TeleportMessages {
 
             "could_not_find_landmark",
             "no_landmark",
+            "no_landmark_tport",
             "landmark_not_found",
             "invalid_landmark",
+            "invalid_landmark_tport",
             "bad_landmark",
             -> ClassifiedFailure(
                 message = "The landmark destination could not be found.",
@@ -4009,7 +4052,10 @@ object TeleportMessages {
             )
 
             "region_full",
+            "region_full_tport",
             "destination_full",
+            "full_tport",
+            "tport_full",
             -> ClassifiedFailure(
                 message = "The destination region is full.",
                 reasonCode = CODE_REGION_FULL,
@@ -4017,6 +4063,7 @@ object TeleportMessages {
             )
 
             "parcel_full",
+            "parcel_full_tport",
             "parcel_at_capacity",
             -> ClassifiedFailure(
                 message = "The destination parcel is full.",
@@ -4028,6 +4075,8 @@ object TeleportMessages {
             "region_shutting_down",
             "sim_restarting",
             "restarting",
+            "restarting_tport",
+            "tport_restarting",
             -> ClassifiedFailure(
                 message = "The destination region is restarting. Please try again in a few minutes.",
                 reasonCode = CODE_REGION_RESTARTING,
@@ -4035,8 +4084,9 @@ object TeleportMessages {
             )
 
             "blocked_tport",
-            "teleport_blocked",
             "blocked_teleport",
+            "tport_blocked",
+            "teleport_blocked",
             -> ClassifiedFailure(
                 message = "Teleporting into that region is blocked right now. Try again later or choose another destination.",
                 reasonCode = CODE_BLOCKED,
@@ -4048,11 +4098,26 @@ object TeleportMessages {
             "noaccess_teleport",
             "no_access",
             "banned",
+            "banned_tport",
+            "tport_banned",
+            "teleport_banned",
             "estate_banned",
             "parcel_banned",
             "blocked",
             "telehub_blocked",
+            "telehub_only",
+            "direct_teleport_blocked",
+            "parcel_teleport_blocked",
+            "region_teleport_blocked",
+            "estate_teleport_blocked",
+            "experience_teleport_blocked",
             "access_denied",
+            "denied_tport",
+            "tport_denied",
+            "teleport_denied",
+            "refused_tport",
+            "tport_refused",
+            "teleport_refused",
             "access_list",
             "not_on_access_list",
             "parcel_access_denied",
@@ -4159,6 +4224,8 @@ object TeleportMessages {
             )
 
             "sitting",
+            "sitting_tport",
+            "tport_sitting",
             "cannot_teleport_while_sitting",
             "avatar_sitting",
             -> ClassifiedFailure(
@@ -4169,12 +4236,18 @@ object TeleportMessages {
 
             else -> {
                 val lower = trimmed.lowercase()
-                // Any other simulator *_tport token is still a known-shape server
+                // Any other simulator *_tport / tport_* token is still a known-shape server
                 // refusal: never surface the raw code or auto-file it as a bug.
-                if (normalized.endsWith("_tport")) {
+                val isRawTportToken =
+                    trimmed.all { it.isLetterOrDigit() || it == '_' || it == '-' } &&
+                        (
+                            (normalized.endsWith("_tport") && normalized.removeSuffix("_tport").any { it.isLetterOrDigit() }) ||
+                                (normalized.startsWith("tport_") && normalized.removePrefix("tport_").any { it.isLetterOrDigit() })
+                            )
+                if (isRawTportToken) {
                     ClassifiedFailure(
-                        message = "The region refused the teleport. Please try again in a moment.",
-                        reasonCode = normalized,
+                        message = "Problem encountered processing your teleport request. Please try again, or log out and back in if the issue persists.",
+                        reasonCode = CODE_INVALID_TELEPORT,
                         expectedUserError = true,
                     )
                 } else {
@@ -5926,7 +5999,7 @@ data class GroupProfile(
     val money: Int = 0,
 )
 
-/** Group-owned parcel entry returned by `PlacesReply` (Low 30). */
+/** Parcel entry returned by `PlacesReply` (Low 30) for both agent-owned and group-owned land queries. */
 data class GroupParcelInfo(
     val ownerId: UUID,
     val name: String,
@@ -5942,6 +6015,7 @@ data class GroupParcelInfo(
     val dwell: Float = 0f,
     val price: Int = 0,
     val parcelId: UUID = UUID(0L, 0L),
+    val productSku: String = "",
 ) {
     /** 64-bit simulator region handle derived from [globalX] and [globalY], or `0L` when unknown. */
     val regionHandle: Long
@@ -5955,7 +6029,63 @@ data class GroupParcelInfo(
     val localX: Float get() = if (globalX > 0f) globalX % 256f else 128f
     val localY: Float get() = if (globalY > 0f) globalY % 256f else 128f
     val localZ: Float get() = globalZ
+
+    /** Human-readable land type decoded from [productSku], or `"—"` when unavailable. */
+    val landTypeLabel: String get() = resolveLandTypeFromProductSku(productSku)
 }
+
+/**
+ * Resolve a Second Life `PlacesReply` `ProductSKU` value into a human-readable land type label.
+ * Returns `"—"` when [productSku] is blank (never invents unknown land types).
+ */
+fun resolveLandTypeFromProductSku(productSku: String): String {
+    val trimmed = productSku.trim()
+    if (trimmed.isEmpty()) return "—"
+    return when (trimmed.lowercase()) {
+        "056", "066", "mainland" -> "Mainland"
+        "023", "estate", "full region", "full" -> "Estate"
+        "127", "homestead" -> "Homestead"
+        "129", "openspace", "open space" -> "OpenSpace"
+        else -> trimmed
+    }
+}
+
+/**
+ * Resident land tier allowance totals parsed from `MoneyBalanceReply` (Low 314):
+ * - [allowedSqm]: `SquareMetersCredit` (allowed land holdings at current payment plan)
+ * - [committedSqm]: `SquareMetersCommitted` (current holdings + group contributions)
+ */
+data class LandTierSummary(
+    val allowedSqm: Int = 0,
+    val committedSqm: Int = 0,
+    val hasReceivedTier: Boolean = false,
+) {
+    /** Remaining square meters available for land purchases. */
+    val availableSqm: Int get() = (allowedSqm - committedSqm).coerceAtLeast(0)
+
+    /** Fraction of allowed tier currently used in `[0f, 1f]`, or `0f` when [allowedSqm] <= 0. */
+    val usageFraction: Float
+        get() = if (allowedSqm > 0) (committedSqm.toFloat() / allowedSqm.toFloat()).coerceIn(0f, 1f) else 0f
+}
+
+/**
+ * Aggregated My Land overview state combining:
+ * - personal owned parcels (`PlacesQuery` / `PlacesReply` with `DFQ_AGENT_OWNED = 0x08`)
+ * - tier allowance totals (`MoneyBalanceReply` `SquareMetersCredit` / `SquareMetersCommitted`)
+ * - active group tier contributions (`GroupInfo.contribution > 0`)
+ */
+data class LandHoldingsState(
+    val parcels: List<GroupParcelInfo> = emptyList(),
+    val totalParcelArea: Int = 0,
+    val totalBillableArea: Int = 0,
+    val tier: LandTierSummary = LandTierSummary(),
+    val groupContributions: List<GroupInfo> = emptyList(),
+    val totalGroupContribution: Int = 0,
+    val loading: Boolean = false,
+    val complete: Boolean = false,
+    val hasReceivedReply: Boolean = false,
+    val error: String? = null,
+)
 
 /** Per-group parcel listing state assembled from `PlacesQuery` / `PlacesReply` (Low 29/30). */
 data class GroupParcelsState(

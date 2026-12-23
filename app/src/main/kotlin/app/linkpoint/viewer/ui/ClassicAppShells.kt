@@ -300,12 +300,12 @@ internal fun WinampClassicShell(
                     if (state.isDesktopMode) {
                         Row(
                             modifier = Modifier
+                                .testTag("shell_winamp_desktop_menu_bar")
                                 .fillMaxWidth()
-                                .height(DESKTOP_MENU_BAR_HEIGHT)
+                                .heightIn(min = DESKTOP_MENU_BAR_HEIGHT)
                                 .background(cs.surfaceContainer)
                                 .bevel3DFrame(sunken = false, doubleBevel = false)
-                                .padding(horizontal = 6.dp)
-                                .testTag("shell_winamp_desktop_menu_bar"),
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
@@ -696,7 +696,7 @@ internal fun Win95ClassicShell(
                                         desktopChrome = state.desktopChrome,
                                         modifier = Modifier
                                             .weight(1f)
-                                            .height(28.dp),
+                                            .heightIn(min = 28.dp),
                                     )
                                 } else {
                                     Win95MenuBarStrip(
@@ -1004,34 +1004,22 @@ private fun Win95MenuBarStrip(
             val interactionSource = remember { MutableInteractionSource() }
             val label = stringResource(section.labelRes)
             Box {
-                Box(
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .clip(RectangleShape)
-                        .background(if (expanded) cs.surfaceContainerHigh else cs.surface)
-                        .bevel3DFrame(sunken = expanded, doubleBevel = false)
-                        .shellTabFocusRing(interactionSource, RectangleShape)
-                        .audioClickable(
-                            interactionSource = interactionSource,
-                            indication = ripple(),
-                            role = Role.Button,
-                            sound = null,
-                        ) {
-                            openMenu = if (expanded) null else section
-                        }
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                        .testTag("win95_menu_${section.testTagKey}"),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = if (expanded) FontWeight.Bold else FontWeight.Medium,
-                        color = cs.onSurface,
-                        maxLines = 1,
-                        softWrap = false,
-                    )
-                }
+                app.linkpoint.viewer.ui.components.DesktopMenuBarTrigger(
+                    label = label,
+                    expanded = expanded,
+                    onClick = { openMenu = if (expanded) null else section },
+                    emphasized = expanded,
+                    minWidth = 48.dp,
+                    minHeight = 48.dp,
+                    shape = RectangleShape,
+                    containerColor = if (expanded) cs.surfaceContainerHigh else cs.surface,
+                    contentColor = cs.onSurface,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                    frameModifier = Modifier.bevel3DFrame(sunken = expanded, doubleBevel = false),
+                    interactionSource = interactionSource,
+                    labelStyle = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.testTag("win95_menu_${section.testTagKey}"),
+                )
 
                 ThemedDropdownMenu(
                     expanded = expanded,

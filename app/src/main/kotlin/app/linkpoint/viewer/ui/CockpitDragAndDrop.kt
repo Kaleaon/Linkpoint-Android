@@ -42,7 +42,9 @@ import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.ChatDraftKey
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import kotlinx.coroutines.CancellationException
@@ -541,12 +543,9 @@ internal fun CockpitDropZoneOverlay(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val accentColor = if (accepted) cs.primary else cs.error
-    val containerColor = if (accepted) {
-        cs.primaryContainer.copy(alpha = 0.94f) // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
-    } else {
-        cs.errorContainer.copy(alpha = 0.94f) // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
-    }
-    val contentColor = if (accepted) cs.onPrimaryContainer else cs.onErrorContainer
+    val chipColors = cs.opaqueContainerColors(
+        if (accepted) ContainerTone.PRIMARY else ContainerTone.ERROR,
+    )
 
     Box(
         modifier = modifier
@@ -563,8 +562,8 @@ internal fun CockpitDropZoneOverlay(
         ThemedSurface(
             role = ThemedSurfaceRole.CARD,
             shape = look.chipShape,
-            containerColor = containerColor,
-            contentColor = contentColor,
+            containerColor = chipColors.container,
+            contentColor = chipColors.content,
             border = BorderStroke(1.dp, accentColor.copy(alpha = 0.7f)),
             modifier = Modifier
                 .padding(top = 16.dp, start = 16.dp, end = 16.dp)
@@ -578,14 +577,14 @@ internal fun CockpitDropZoneOverlay(
                 Icon(
                     imageVector = if (accepted) icon else Icons.Filled.Block,
                     contentDescription = null,
-                    tint = contentColor,
+                    tint = chipColors.content,
                     modifier = Modifier.size(18.dp),
                 )
                 Text(
                     text = label,
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
-                    color = contentColor,
+                    color = chipColors.content,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )

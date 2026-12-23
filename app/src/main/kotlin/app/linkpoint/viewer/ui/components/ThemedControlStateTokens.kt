@@ -723,6 +723,14 @@ internal fun resolveThemedSurfaceBackdropPolicy(
     )
 }
 
+internal fun shouldRouteCardBorderColorToRule(
+    look: ResolvedLook,
+    useDefaultBorder: Boolean,
+    border: BorderStroke?,
+): Boolean = useDefaultBorder &&
+    border == null &&
+    (look.cardTopRuleWidth > 0.dp || look.cardBottomRuleWidth > 0.dp)
+
 internal fun resolveThemedCardSurfacePolicy(
     look: ResolvedLook,
     colorScheme: ColorScheme,
@@ -733,27 +741,34 @@ internal fun resolveThemedCardSurfacePolicy(
     useDefaultBorder: Boolean = true,
     tonalElevation: Dp? = null,
     shadowElevation: Dp? = null,
-): ThemedCardSurfacePolicy = resolveThemedSurfaceBackdropPolicy(
-    surfaceTreatment = look.surfaceTreatment,
-    colorScheme = colorScheme,
-    glassEnabled = glassEnabled,
-    resolvedContainerColor = containerColor ?: look.cardSurface,
-    defaultBorder = look.cardBorder,
-    callerBorder = border ?: borderColor?.let { look.borderStroke(it) },
-    useDefaultBorder = useDefaultBorder,
-    tonalElevation = resolveThemedSurfaceTonalElevation(
-        look = look,
-        styleElevation = look.cardTonalElevation,
-        tonalElevation = tonalElevation,
-        useShaderBackdrop = false,
-    ),
-    shadowElevation = resolveThemedSurfaceShadowElevation(
-        look = look,
-        styleElevation = look.cardShadowElevation,
-        shadowElevation = shadowElevation,
-        useShaderBackdrop = false,
-    ),
-)
+): ThemedCardSurfacePolicy {
+    val callerBorder = border ?: if (shouldRouteCardBorderColorToRule(look, useDefaultBorder, border)) {
+        null
+    } else {
+        borderColor?.let { look.borderStroke(it) }
+    }
+    return resolveThemedSurfaceBackdropPolicy(
+        surfaceTreatment = look.surfaceTreatment,
+        colorScheme = colorScheme,
+        glassEnabled = glassEnabled,
+        resolvedContainerColor = containerColor ?: look.cardSurface,
+        defaultBorder = look.cardBorder,
+        callerBorder = callerBorder,
+        useDefaultBorder = useDefaultBorder,
+        tonalElevation = resolveThemedSurfaceTonalElevation(
+            look = look,
+            styleElevation = look.cardTonalElevation,
+            tonalElevation = tonalElevation,
+            useShaderBackdrop = false,
+        ),
+        shadowElevation = resolveThemedSurfaceShadowElevation(
+            look = look,
+            styleElevation = look.cardShadowElevation,
+            shadowElevation = shadowElevation,
+            useShaderBackdrop = false,
+        ),
+    )
+}
 
 internal fun resolveThemedSurfacePolicy(
     look: ResolvedLook,
@@ -770,7 +785,13 @@ internal fun resolveThemedSurfacePolicy(
     shadowElevation: Dp? = null,
     allowSurfaceTreatment: Boolean = true,
 ): Pair<ThemedSurfaceStyle, ThemedSurfaceBackdropPolicy> {
-    val effectiveBorder = border ?: borderColor?.let { look.borderStroke(it) }
+    val routeBorderColorToRule = role == ThemedSurfaceRole.CARD &&
+        shouldRouteCardBorderColorToRule(look, useDefaultBorder, border)
+    val effectiveBorder = border ?: if (routeBorderColorToRule) {
+        null
+    } else {
+        borderColor?.let { look.borderStroke(it) }
+    }
     val style = resolveThemedSurfaceStyle(
         look = look,
         colorScheme = colorScheme,
