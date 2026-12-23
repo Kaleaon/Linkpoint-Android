@@ -9,6 +9,7 @@ import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.model.TaskInventoryLoadState
+import app.linkpoint.core.net.Caps
 import app.linkpoint.core.net.GridPlatform
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
@@ -233,8 +234,33 @@ class ViewerSessionOxpExportAdapter(
                 missing += id
             }
         }
-        if (missing.isNotEmpty()) {
-            resolved.putAll(session.fetchLegacyMaterialsForExport(missing))
+        if (missing.isNotEmpty() && session.state.value == ConnectionState.CONNECTED) {
+            val capUrl = session.capabilities.value["RenderMaterials"]?.takeIf { it.isNotBlank() }
+            if (capUrl != null) {
+                for (batch in missing.chunked(LegacyMaterialFetcher.DEFAULT_MAX_BATCH_SIZE)) {
+                    val decoded = try {
+                        val body = LegacyMaterialCodec.encodeRequest(batch)
+                        val resp = session.http.post(
+                            capUrl,
+                            body,
+                            "application/llsd+xml",
+                            mapOf("Accept" to "application/llsd+xml"),
+                            30_000,
+                            maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
+                        )
+                        if (resp.ok && resp.body.isNotEmpty()) {
+                            LegacyMaterialCodec.decodeResponse(resp.body)
+                        } else {
+                            emptyMap()
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        emptyMap()
+                    }
+                    resolved.putAll(decoded)
+                }
+            }
         }
         return resolved
     }
