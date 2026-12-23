@@ -16483,6 +16483,7 @@ class ViewerHost(
             selfAvatar = selfAvatar,
             appearance = appearance,
             scene = session.scene,
+            legacyMaterialLookup = legacyMaterials::peek,
         ) ?: return false
         val ok = outfitLookbookStore.saveAppearanceSnapshot(accountScope, snapshot)
         if (ok) {
