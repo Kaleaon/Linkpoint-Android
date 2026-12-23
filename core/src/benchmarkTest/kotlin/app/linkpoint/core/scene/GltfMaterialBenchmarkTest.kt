@@ -1,5 +1,6 @@
 package app.linkpoint.core.scene
 
+import app.linkpoint.core.benchmark.BenchmarkBlackhole
 import app.linkpoint.core.benchmark.BenchmarkReporter
 import app.linkpoint.core.llsd.LlsdBinary
 import org.junit.Assert.assertEquals
@@ -100,6 +101,8 @@ class GltfMaterialBenchmarkTest {
 
         val decodeSamplesNs = LongArray(sampleCount)
         val resolveSamplesNs = LongArray(sampleCount)
+        val blackhole = BenchmarkBlackhole()
+        val initialBlackholeState = blackhole.flush()
         var checksum = 0L
 
         for (s in 0 until sampleCount) {
@@ -109,7 +112,9 @@ class GltfMaterialBenchmarkTest {
                     val mat = GltfMaterial.parseAsset(assets[i])
                     val ov = parseOverridePayload(overridePayloads[i])
                     val ids = parseRenderMaterialParams(renderMaterialBytes)
-                    checksum += mat.textures.size + ov.faces.size + ids.size
+                    val sample = mat.textures.size + ov.faces.size + ids.size
+                    blackhole.consume(sample)
+                    checksum += sample
                 }
             }
             decodeSamplesNs[s] = System.nanoTime() - tDecode0
@@ -120,13 +125,18 @@ class GltfMaterialBenchmarkTest {
                 val faces = parsedOverrides[iter % parsedOverrides.size].faces
                 for ((_, ov) in faces) {
                     val resolved = ResolvedPbr.resolve(base, ov)
-                    checksum += resolved.fingerprint().toLong() and 0xFFFFL
+                    val fp = resolved.fingerprint().toLong() and 0xFFFFL
+                    blackhole.consume(fp)
+                    checksum += fp
                 }
             }
             resolveSamplesNs[s] = System.nanoTime() - tResolve0
         }
 
+        val flushedBlackhole = blackhole.flush()
         assertTrue("Expected non-zero checksum", checksum != 0L)
+        assertTrue("Expected benchmark blackhole to consume results", blackhole.consumedCount > 0L)
+        assertTrue("Expected benchmark blackhole state to advance", flushedBlackhole != initialBlackholeState)
 
         BenchmarkReporter.recordNanos(
             suite = "GltfMaterialBenchmarkTest",

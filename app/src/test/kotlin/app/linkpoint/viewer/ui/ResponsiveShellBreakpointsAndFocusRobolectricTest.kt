@@ -724,15 +724,16 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
                     startBounds.height >= 47.5.dp,
                 )
             } else {
-                // Wide rails stay within [68dp, 148dp] (or [148dp, 220dp] for Metro's text-only TOP_PIVOT rail).
+                // Wide rails stay within [68dp, 148dp] (or [148dp, 220dp] for Metro's TOP_PIVOT and Press's BOTTOM_EDITORIAL text-only rails).
                 val railTag = requireNotNull(railTags[chrome]) { "Missing rail tag for $chrome" }
                 val railBounds = composeRule.onNodeWithTag(railTag).getUnclippedBoundsInRoot()
-                val minRailWidth = if (chrome == NavChrome.TOP_PIVOT) {
+                val isTextOnlyRail = chrome == NavChrome.TOP_PIVOT || chrome == NavChrome.BOTTOM_EDITORIAL
+                val minRailWidth = if (isTextOnlyRail) {
                     SHELL_TEXT_RAIL_MIN_WIDTH
                 } else {
                     SHELL_PACK_RAIL_MIN_WIDTH
                 }
-                val maxRailWidth = if (chrome == NavChrome.TOP_PIVOT) {
+                val maxRailWidth = if (isTextOnlyRail) {
                     SHELL_TEXT_RAIL_MAX_WIDTH
                 } else {
                     SHELL_ADAPTIVE_RAIL_MAX_WIDTH
@@ -2252,12 +2253,12 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
 
     @Test
     @Config(qualifiers = "w360dp-h800dp")
-    fun moreScreen_quickTilesUseSingleColumnBelow360dpAndTwoColumnsAt360dp() {
+    fun moreScreen_sectionTilesUseSingleColumnBelow360dpAndTwoColumnsAt360dp() {
         var viewportWidth by mutableStateOf(320.dp)
-        val quickTiles = MoreScreen.entries.filter { it.isQuickTile }
-        assertTrue("Expected at least 2 quick tiles in MoreScreen", quickTiles.size >= 2)
-        val firstTileTag = "more_item_${quickTiles[0].name.lowercase()}"
-        val secondTileTag = "more_item_${quickTiles[1].name.lowercase()}"
+        val worldTiles = MoreScreen.entries.filter { it.section == MoreSection.WORLD_AND_ASSETS }
+        assertTrue("Expected at least 2 World and Assets tiles in MoreScreen", worldTiles.size >= 2)
+        val firstTileTag = "more_item_${worldTiles[0].name.lowercase()}"
+        val secondTileTag = "more_item_${worldTiles[1].name.lowercase()}"
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
@@ -2272,12 +2273,12 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         val firstNarrow = composeRule.onNodeWithTag(firstTileTag).getUnclippedBoundsInRoot()
         val secondNarrow = composeRule.onNodeWithTag(secondTileTag).getUnclippedBoundsInRoot()
         assertTrue(
-            "At 320dp quick_tiles must stack in 1 column (first=$firstNarrow, second=$secondNarrow)",
+            "At 320dp section tiles must stack in 1 column (first=$firstNarrow, second=$secondNarrow)",
             secondNarrow.top >= firstNarrow.bottom - 1.dp,
         )
         assertTrue(
-            "At 320dp quick_tiles must span full content width (firstWidth=${firstNarrow.width})",
-            firstNarrow.width >= 260.dp,
+            "At 320dp section tiles must span full content width (firstWidth=${firstNarrow.width})",
+            firstNarrow.width >= 240.dp,
         )
 
         // At 360dp: 2 columns — first and second tiles sit side-by-side on the same row.
@@ -2287,7 +2288,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         val firstStandard = composeRule.onNodeWithTag(firstTileTag).getUnclippedBoundsInRoot()
         val secondStandard = composeRule.onNodeWithTag(secondTileTag).getUnclippedBoundsInRoot()
         assertTrue(
-            "At 360dp quick_tiles must render in 2 columns (first=$firstStandard, second=$secondStandard)",
+            "At 360dp section tiles must render in 2 columns (first=$firstStandard, second=$secondStandard)",
             secondStandard.left >= firstStandard.right - 1.dp && kotlin.math.abs(secondStandard.top.value - firstStandard.top.value) <= 2f,
         )
     }

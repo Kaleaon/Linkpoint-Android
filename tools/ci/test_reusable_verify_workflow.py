@@ -3,8 +3,10 @@
 
 from __future__ import annotations
 
+import copy
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -135,6 +137,106 @@ def _load_workflow(path: Path) -> dict:
 
 def _load_reusable_verify_jobs() -> dict:
     return _load_workflow(REUSABLE_VERIFY_YML)["jobs"]
+
+
+_GRADLE_UNIT_TEST_TASK_RE = re.compile(
+    r"(?:^|[\s(\"'=]):([A-Za-z0-9_-]+):(test|settingsTest|test[A-Za-z0-9_]*UnitTest)\b"
+)
+_GRADLE_LINT_TASK_RE = re.compile(
+    r"(?:^|[\s(\"'=]):([A-Za-z0-9_-]+):(lint[A-Z][A-Za-z0-9_]*)\b"
+)
+_EXCLUDED_GRADLE_TASK_RE = re.compile(r"(?:^|\s)-x\s+:?([A-Za-z0-9_:-]+)\b")
+_RESULTS_DIR_FLAG_RE = re.compile(
+    r"--results(?:-dir)?(?:\s+|=)(?:'([^']+)'|\"([^\"]+)\"|([^\s\\]+))"
+)
+
+
+def _extract_job_gradle_tasks(job: dict) -> tuple[set[tuple[str, str]], set[tuple[str, str]]]:
+    """Return (unit_test_tasks, lint_tasks) as sets of (module, task_name) for a job."""
+    unit_test_tasks: set[tuple[str, str]] = set()
+    lint_tasks: set[tuple[str, str]] = set()
+    for step in job.get("steps", []):
+        if not isinstance(step, dict):
+            continue
+        run_script = str(step.get("run") or "")
+        if "./gradlew" not in run_script:
+            continue
+        unfolded = re.sub(r"\\\r?\n", " ", run_script)
+        excluded_tokens = set(_EXCLUDED_GRADLE_TASK_RE.findall(unfolded))
+        for match in _GRADLE_UNIT_TEST_TASK_RE.finditer(unfolded):
+            module, task = match.group(1), match.group(2)
+            if f"{module}:{task}" not in excluded_tokens and task not in excluded_tokens:
+                unit_test_tasks.add((module, task))
+        for match in _GRADLE_LINT_TASK_RE.finditer(unfolded):
+            module, task = match.group(1), match.group(2)
+            if f"{module}:{task}" not in excluded_tokens and task not in excluded_tokens:
+                lint_tasks.add((module, task))
+    return unit_test_tasks, lint_tasks
+
+
+def _extract_junit_results_dirs(job: dict) -> set[str]:
+    """Return all --results-dir / --results paths passed to report_junit.py in a job."""
+    dirs: set[str] = set()
+    for step in job.get("steps", []):
+        if not isinstance(step, dict):
+            continue
+        run_script = str(step.get("run") or "")
+        if "report_junit.py" not in run_script:
+            continue
+        unfolded = re.sub(r"\\\r?\n", " ", run_script)
+        for match in _RESULTS_DIR_FLAG_RE.finditer(unfolded):
+            value = next(g for g in match.groups() if g is not None)
+            dirs.add(value.rstrip("/"))
+    return dirs
+
+
+def _extract_failure_upload_paths(job: dict) -> set[str]:
+    """Return all artifact upload path entries from failure/cancelled upload-artifact steps."""
+    paths: set[str] = set()
+    for step in job.get("steps", []):
+        if not isinstance(step, dict):
+            continue
+        uses = str(step.get("uses") or "")
+        if not uses.startswith("actions/upload-artifact@"):
+            continue
+        step_if = str(step.get("if") or "")
+        if "failure()" not in step_if and "always()" not in step_if:
+            continue
+        raw_path = str(step.get("with", {}).get("path") or "")
+        for line in raw_path.splitlines():
+            stripped = line.strip()
+            if stripped:
+                paths.add(stripped)
+    return paths
+
+
+def _find_task_to_report_parity_gaps(job_id: str, job: dict) -> list[str]:
+    """Return human-readable parity errors for unit test JUnit reporting and lint uploads."""
+    errors: list[str] = []
+    unit_test_tasks, lint_tasks = _extract_job_gradle_tasks(job)
+
+    if unit_test_tasks:
+        reported_dirs = _extract_junit_results_dirs(job)
+        for module, task in sorted(unit_test_tasks):
+            expected_dir = f"{module}/build/test-results/{task}"
+            if expected_dir not in reported_dirs:
+                errors.append(
+                    f"{job_id}: runs :{module}:{task} but report_junit.py is missing "
+                    f"--results-dir {expected_dir} (found {sorted(reported_dirs)})"
+                )
+
+    if lint_tasks:
+        uploaded_paths = _extract_failure_upload_paths(job)
+        lint_modules = sorted({module for module, _ in lint_tasks})
+        for module in lint_modules:
+            expected_lint_glob = f"{module}/build/reports/lint-results-*.*"
+            if expected_lint_glob not in uploaded_paths:
+                errors.append(
+                    f"{job_id}: runs Android Lint for :{module} but failure/cancelled artifact "
+                    f"upload is missing {expected_lint_glob} (found {sorted(uploaded_paths)})"
+                )
+
+    return errors
 
 
 class ReusableVerifyWorkflowTest(unittest.TestCase):
@@ -1065,6 +1167,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         run_bench_cmd = str(run_bench_steps[0].get("run") or "")
         for expected_flag in (
             ":core:benchmarkTest",
+            ":world:benchmarkTest",
             ":app:benchmarkTest",
             "--continue",
             "--dependency-verification=strict",
@@ -1785,6 +1888,8 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
 
         jvm_steps = refresh_wf["jobs"]["refresh-baseline"]["steps"]
         jvm_runs = "\n".join(str(s.get("run") or "") for s in jvm_steps if isinstance(s, dict))
+        self.assertIn(":world:benchmarkTest", jvm_runs)
+        self.assertIn("--results-dir world/build/reports/benchmarks", jvm_runs)
         self.assertIn("--dependency-verification=strict", jvm_runs)
         self.assertIn("--write-baseline build/reports/benchmark_baseline_candidate.json", jvm_runs)
         self.assertIn("--validate-baseline build/reports/benchmark_baseline_candidate.json", jvm_runs)
@@ -1807,6 +1912,73 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         opensim_raw = opensim_wf_path.read_text(encoding="utf-8")
         self.assertNotIn("run-opensim-workload", opensim_raw)
         self.assertIn("run-opensim-benchmarks", str(opensim_jobs["opensim-workload-benchmarks"].get("if") or ""))
+
+    def test_verification_jobs_have_gradle_task_to_report_parity(self) -> None:
+        checked_jobs = (
+            "core-and-mockgrid",
+            "app-test-and-lint",
+            "app-lint-debug",
+            "app-lint-release",
+            "wear-test-and-lint",
+        )
+        for job_id in checked_jobs:
+            with self.subTest(job=job_id):
+                job = self._jobs[job_id]
+                unit_test_tasks, lint_tasks = _extract_job_gradle_tasks(job)
+                self.assertTrue(
+                    unit_test_tasks or lint_tasks,
+                    f"{job_id}: expected at least one Gradle unit test or Android Lint task",
+                )
+                gaps = _find_task_to_report_parity_gaps(job_id, job)
+                self.assertEqual(gaps, [], "\n".join(gaps))
+
+        # Explicit module coverage guards for :app and :world in app-test-and-lint and app-lint-release.
+        app_test_dirs = _extract_junit_results_dirs(self._jobs["app-test-and-lint"])
+        self.assertIn("app/build/test-results/testDebugUnitTest", app_test_dirs)
+        self.assertIn("world/build/test-results/testDebugUnitTest", app_test_dirs)
+
+        release_lint_job = self._jobs["app-lint-release"]
+        release_upload_steps = [
+            s
+            for s in release_lint_job["steps"]
+            if isinstance(s, dict) and str(s.get("uses") or "").startswith("actions/upload-artifact@")
+        ]
+        self.assertEqual(len(release_upload_steps), 1)
+        self.assertEqual(release_upload_steps[0].get("if"), "failure() || cancelled()")
+        release_lint_paths = _extract_failure_upload_paths(release_lint_job)
+        self.assertIn("app/build/reports/lint-results-*.*", release_lint_paths)
+        self.assertIn("world/build/reports/lint-results-*.*", release_lint_paths)
+
+    def test_task_to_report_parity_detects_missing_app_or_world_reports(self) -> None:
+        for removed_dir in (
+            "app/build/test-results/testDebugUnitTest",
+            "world/build/test-results/testDebugUnitTest",
+        ):
+            with self.subTest(removed_junit_dir=removed_dir):
+                mutated_job = copy.deepcopy(self._jobs["app-test-and-lint"])
+                for step in mutated_job["steps"]:
+                    if isinstance(step, dict) and "report_junit.py" in str(step.get("run") or ""):
+                        step["run"] = step["run"].replace(f"--results-dir {removed_dir}", "")
+                gaps = _find_task_to_report_parity_gaps("app-test-and-lint", mutated_job)
+                self.assertTrue(
+                    any(removed_dir in gap for gap in gaps),
+                    f"Expected parity check to flag missing {removed_dir}, got {gaps}",
+                )
+
+        for removed_lint_path in (
+            "app/build/reports/lint-results-*.*",
+            "world/build/reports/lint-results-*.*",
+        ):
+            with self.subTest(removed_release_lint_path=removed_lint_path):
+                mutated_job = copy.deepcopy(self._jobs["app-lint-release"])
+                for step in mutated_job["steps"]:
+                    if isinstance(step, dict) and str(step.get("uses") or "").startswith("actions/upload-artifact@"):
+                        step["with"]["path"] = step["with"]["path"].replace(removed_lint_path, "")
+                gaps = _find_task_to_report_parity_gaps("app-lint-release", mutated_job)
+                self.assertTrue(
+                    any(removed_lint_path in gap for gap in gaps),
+                    f"Expected parity check to flag missing {removed_lint_path}, got {gaps}",
+                )
 
 
 if __name__ == "__main__":
