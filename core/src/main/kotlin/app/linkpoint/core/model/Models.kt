@@ -836,6 +836,37 @@ data class InventoryItem(
         const val PERM_MOVE = 0x00080000L
         const val PERM_ALL = 0x7FFFFFFFL
 
+        /**
+         * True when [assetType] is a Second Life asset type that can be placed into an in-world
+         * prim's task inventory (`UpdateTaskInventory`). Excludes calling cards (`2`), folders/
+         * categories (`8`, `9`, `14`, `15`, `16`), simstate (`22`), inventory links (`24`, `25`),
+         * and unknown/negative types.
+         */
+        fun isTaskDroppableAssetType(assetType: Int): Boolean = when (assetType) {
+            0, // AT_TEXTURE
+            1, // AT_SOUND
+            3, // AT_LANDMARK
+            4, // AT_SCRIPT (legacy)
+            5, // AT_CLOTHING
+            6, // AT_OBJECT
+            7, // AT_NOTECARD
+            10, // AT_LSL_TEXT
+            11, // AT_LSL_BYTECODE
+            12, // AT_TEXTURE_TGA
+            13, // AT_BODYPART
+            17, // AT_SOUND_WAV
+            18, // AT_IMAGE_TGA
+            19, // AT_IMAGE_JPEG
+            20, // AT_ANIMATION
+            21, // AT_GESTURE
+            49, // AT_MESH
+            56, // AT_SETTINGS (EEP)
+            57, // AT_MATERIAL (PBR glTF)
+            -> true
+
+            else -> false
+        }
+
         private const val SALE_TYPE_CRC_MULTIPLIER = 0x07073096L
 
         private fun uuidCrc32(id: UUID): Long {

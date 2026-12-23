@@ -604,12 +604,21 @@ class LiveSessionBuildBackend(
         localId: Long,
         item: InventoryItem,
         onError: (String) -> Unit,
-    ): Boolean = runConnectedSessionAction(
-        session = session,
-        disconnectedMessage = disconnectedMessage,
-        onDisconnected = onError,
-    ) {
-        session.copyInventoryToTask(localId, item)
+    ): Boolean {
+        var succeeded = false
+        val executed = runConnectedSessionAction(
+            session = session,
+            disconnectedMessage = disconnectedMessage,
+            onDisconnected = onError,
+        ) {
+            try {
+                session.copyInventoryToTask(localId, item)
+                succeeded = true
+            } catch (e: IllegalArgumentException) {
+                onError(e.message ?: "This item cannot be added to objects.")
+            }
+        }
+        return executed && succeeded
     }
 
     companion object {

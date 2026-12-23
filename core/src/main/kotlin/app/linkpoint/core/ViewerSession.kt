@@ -2952,6 +2952,7 @@ class ViewerSession(
     private val activeTaskInvXfers = java.util.concurrent.ConcurrentHashMap<Long, PendingTaskInvXfer>()
     private val scriptRunningQueryJobs = ConcurrentHashMap<UUID, Job>()
     private val taskInventoryRefreshJobs = ConcurrentHashMap<Long, Job>()
+    private val taskDropFolderRefreshJobs = ConcurrentHashMap<UUID, Job>()
 
     private class PendingTerrainDownload(
         val filename: String,
@@ -3052,6 +3053,14 @@ class ViewerSession(
         }
     }
 
+    private fun cancelTaskDropFolderRefreshJobs() {
+        val jobs = taskDropFolderRefreshJobs.values.toList()
+        taskDropFolderRefreshJobs.clear()
+        for (job in jobs) {
+            job.cancel()
+        }
+    }
+
     private fun clearTaskInventoryXfers() {
         val entries = activeTaskInvXfers.values.toList()
         activeTaskInvXfers.clear()
@@ -3060,6 +3069,7 @@ class ViewerSession(
         }
         cancelScriptRunningQueryJobs()
         cancelTaskInventoryRefreshJobs()
+        cancelTaskDropFolderRefreshJobs()
     }
 
     /**
@@ -30890,30 +30900,60 @@ class ViewerSession(
         system("Created script \"$name\" in object #$localId")
     }
 
+    private fun scheduleTaskDropFolderRefresh(
+        folderId: UUID,
+        expectedCircuit: Circuit,
+        delayMs: Long = TASK_INVENTORY_REFRESH_DELAY_MS,
+    ) {
+        val refreshJob = scope.launch(start = CoroutineStart.LAZY) {
+            delay(delayMs)
+            if (_state.value == ConnectionState.CONNECTED && circuit === expectedCircuit) {
+                try {
+                    fetchInventoryFolder(folderId, force = true)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    // Best-effort reconciliation; source folder remains marked stale for manual retry.
+                }
+            }
+        }
+        taskDropFolderRefreshJobs.put(folderId, refreshJob)?.cancel()
+        val _ = refreshJob.invokeOnCompletion {
+            val _ = taskDropFolderRefreshJobs.remove(folderId, refreshJob)
+        }
+        val _ = refreshJob.start()
+    }
+
     /** Copy an inventory item into an in-world prim's contents (`UpdateTaskInventory`, Low 286) and refresh its contents. */
     fun copyInventoryToTask(localId: Long, item: InventoryItem) {
         requireConnected()
         requireNotLibraryItem(item, "Library items are read-only and cannot be added to objects.", SessionNoticeReason.LibraryItemReadOnly(LibraryItemAction.ADD_TO_OBJECT))
+        require(!item.isLink) { "Inventory links cannot be added to objects." }
+        val invState = _inventory.value
+        require(!invState.isItemInTrash(item)) { "Move this item out of Trash before adding it to an object." }
+        require(InventoryItem.isTaskDroppableAssetType(item.assetType)) {
+            "This item type cannot be added to objects."
+        }
         requireCanModifyTaskObject(localId)
-        circuit!!.send(Messages.updateTaskInventory(agentId, sessionId, localId, item))
+        val expectedCircuit = circuit!!
+        val reqAgentId = agentId
+        val reqSessionId = sessionId
+        expectedCircuit.send(Messages.updateTaskInventory(reqAgentId, reqSessionId, localId, item))
         val shouldRefreshSourceFolder = !item.canOwnerCopy && item.parentId != Messages.NULL_UUID
         if (shouldRefreshSourceFolder) {
             markInventoryFolderStale(item.parentId)
         }
-        scope.launch {
-            delay(TASK_INVENTORY_REFRESH_DELAY_MS)
-            if (state.value == ConnectionState.CONNECTED) {
-                circuit?.send(Messages.requestTaskInventory(agentId, sessionId, localId))
-                if (shouldRefreshSourceFolder) {
-                    try {
-                        fetchInventoryFolder(item.parentId, force = true)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Throwable) {
-                        // Best-effort reconciliation; source folder remains marked stale for manual retry.
-                    }
-                }
-            }
+        scheduleTaskInventoryRefresh(
+            localId = localId,
+            expectedCircuit = expectedCircuit,
+            reqAgentId = reqAgentId,
+            reqSessionId = reqSessionId,
+        )
+        if (shouldRefreshSourceFolder) {
+            scheduleTaskDropFolderRefresh(
+                folderId = item.parentId,
+                expectedCircuit = expectedCircuit,
+            )
         }
         system(
             if (item.canOwnerCopy) {
