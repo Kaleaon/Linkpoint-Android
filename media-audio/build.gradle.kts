@@ -9,7 +9,6 @@ import java.time.Duration
 plugins {
     id("linkpoint.build-logic")
     id("linkpoint.lint-limiter")
-    id("linkpoint.kotlin-compile-limiter")
     alias(libs.plugins.android.library)
     // AGP 9 has built-in Kotlin support; do NOT apply org.jetbrains.kotlin.android.
     // Intentionally omits alias(libs.plugins.kotlin.compose) so audio, voice, and media
@@ -19,6 +18,7 @@ plugins {
 
 val hasLocalTestSuites =
     rootProject.layout.projectDirectory.dir("app/src/test").asFile.isDirectory ||
+        rootProject.layout.projectDirectory.dir("viewer-contracts/src/test").asFile.isDirectory ||
         rootProject.layout.projectDirectory.dir("world/src/test").asFile.isDirectory ||
         rootProject.layout.projectDirectory.dir("viewer-data/src/test").asFile.isDirectory ||
         layout.projectDirectory.dir("src/test").asFile.isDirectory ||
@@ -144,8 +144,8 @@ if (isImportBuild) {
 
 dependencies {
     api(project(":core"))
-    api(project(":world"))
-    api(project(":viewer-data"))
+    api(project(":viewer-contracts"))
+    implementation(project(":viewer-data"))
     implementation(libs.androidx.core)
     implementation(libs.androidx.tracing)
     implementation(libs.androidx.core.telecom)
