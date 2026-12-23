@@ -576,6 +576,22 @@ private fun SystemDialogSheetContainer(
         dragOffsetPx = (dragOffsetPx + delta).coerceAtLeast(0f)
     }
     val dragHandleCd = stringResource(R.string.system_dialog_close)
+    val selectSoftKeyLabel = stringResource(R.string.shell_soft_key_select)
+    val closeSoftKeyLabel = stringResource(R.string.shell_soft_key_close)
+    RegisterSoftKeys(
+        left = null,
+        center = SoftKeyAction(
+            label = selectSoftKeyLabel,
+            legendOnly = true,
+        ),
+        right = SoftKeyAction(
+            label = closeSoftKeyLabel,
+            onInvoke = {
+                transitionAudio.emitCloseOnce()
+                currentOnClose()
+            },
+        ),
+    )
 
     ProvideModalTransitionAudioScope(transitionAudio) {
         HingeSafeModalFrame(
@@ -599,7 +615,8 @@ private fun SystemDialogSheetContainer(
                 safePane.postureKind == DevicePostureKind.TABLETOP &&
                 safePane.paneHeightDp > 0.dp
             ) {
-                val tabletopBodyCap = (safePane.paneHeightDp - bottomSafeInsetDp - dragHandleHeightDp)
+                val effectiveBottomInsetDp = if (safePane.isRelocatedAboveHinge) 0.dp else bottomSafeInsetDp
+                val tabletopBodyCap = (safePane.paneHeightDp - effectiveBottomInsetDp - dragHandleHeightDp)
                     .coerceAtLeast(0.dp)
                 maxSheetHeight.coerceAtMost(tabletopBodyCap)
             } else {

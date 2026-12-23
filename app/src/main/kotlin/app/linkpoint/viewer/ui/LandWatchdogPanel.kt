@@ -331,7 +331,7 @@ internal fun LandWatchdogPanel(
             }
         },
         onExportCalendarClick = { lease ->
-            val draft = EventCalendarIntents.fromRentLease(lease)
+            val draft = EventCalendarIntents.fromRentLease(lease, context = ctx)
             val _ = scope.launch {
                 val _ = EventCalendarIntents.openNativeCalendarOrFallbackIcs(ctx, draft)
             }

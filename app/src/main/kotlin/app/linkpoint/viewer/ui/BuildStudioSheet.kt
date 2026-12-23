@@ -1015,6 +1015,7 @@ fun BuildStudioSheet(
         },
         scrollableBody = false,
         embeddedInSheet = embeddedInSheet,
+        applyReadingMeasure = false,
         modifier = modifier.testTag("build_studio_sheet"),
     ) {
         if (!isConnected) {
@@ -1176,9 +1177,7 @@ fun BuildStudioSheet(
                         ThemedButton(
                             enabled = isConnected && canLink,
                             onClick = {
-                                if (!backend.canMutate) {
-                                    setStatus(disconnectedMsg, isError = true)
-                                } else {
+                                if (backend.linkObjects(effectiveSelectedIds) { setStatus(it, isError = true) }) {
                                     onLinkSelected()
                                     setStatus(
                                         resources.getQuantityString(

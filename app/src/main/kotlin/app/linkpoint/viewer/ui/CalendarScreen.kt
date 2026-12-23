@@ -602,7 +602,10 @@ internal fun CalendarScreen(
                             onClick = {
                                 if (isExporting) return@ThemedButton
                                 val draft = validateAndBuildDraft() ?: return@ThemedButton
-                                val ics = Ics.build(draft.toIcsEvent(reminders = listOf(15)))
+                                val ics = Ics.build(
+                                    e = draft.toIcsEvent(reminders = listOf(15), context = ctx),
+                                    labels = EventCalendarIntents.icsLabels(ctx),
+                                )
                                 val fileName = Ics.fileName(draft.title)
                                 isExporting = true
                                 scope.launch {

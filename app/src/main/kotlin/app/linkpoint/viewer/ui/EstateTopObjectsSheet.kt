@@ -15,8 +15,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Sort
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -49,6 +47,7 @@ import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -181,13 +180,13 @@ fun EstateTopObjectsSheet(
                     .testTag("estate_top_objects_refresh_btn"),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Refresh,
+                    imageVector = LinkpointIcons.Action.Refresh,
                     contentDescription = stringResource(R.string.settings_estate_top_objects_refresh_cd),
                 )
             }
         },
         modifier = Modifier.testTag("estate_top_objects_sheet"),
-        archetype = AdaptiveSheetArchetype.CONTENT_READER,
+        archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
     ) {
         EstateTopObjectsContent(
             reportType = selectedType,
@@ -356,7 +355,7 @@ internal fun EstateTopObjectsContent(
             label = { Text(stringResource(R.string.settings_estate_top_objects_filter_placeholder)) },
             leadingIcon = {
                 Icon(
-                    imageVector = Icons.Filled.Search,
+                    imageVector = LinkpointIcons.Action.Search,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )

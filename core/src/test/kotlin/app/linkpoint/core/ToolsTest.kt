@@ -23,6 +23,49 @@ class ToolsTest {
         assertEquals("Hello-World.ics", Ics.fileName("Hello World!"))
     }
 
+    @Test fun icsBuildAndGroupNoticeSupportLocalizedLabelsEscapingAndUtf8Folding() {
+        val notice = app.linkpoint.core.model.GroupNotice(
+            id = java.util.UUID.fromString("22222222-3333-4444-5555-666666666666"),
+            groupId = java.util.UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"),
+            groupName = "Builders Guild",
+            senderName = "Alice Resident",
+            subject = "",
+            body = "2026-12-01 18:00 UTC meetup",
+            timestampMs = 1_700_000_000_000L,
+        )
+        val defaultEvent = Ics.fromGroupNotice(notice.copy(groupName = "—"), now = Instant.parse("2026-11-30T12:00:00Z"))
+        assertEquals("Second Life group notice", defaultEvent.summary)
+        val defaultIcs = Ics.build(defaultEvent.copy(summary = ""))
+        assertTrue(defaultIcs.contains("SUMMARY:Second Life notice\r\n"))
+        assertTrue(defaultIcs.contains("DESCRIPTION:Reminder\r\n"))
+
+        val jaLabels = IcsLabels(
+            defaultSummary = "Second Life 通知",
+            defaultGroupNoticeSummary = "Second Life グループ通知",
+            reminderDescription = "リマインダー; 重要, 確認",
+            groupHeaderFormat = "グループ: %1\$s",
+            fromHeaderFormat = "送信者: %1\$s",
+        )
+        val jaEvent = Ics.fromGroupNotice(notice, now = Instant.parse("2026-11-30T12:00:00Z"), labels = jaLabels)
+        assertTrue(jaEvent.description.orEmpty().contains("グループ: Builders Guild\n"))
+        assertTrue(jaEvent.description.orEmpty().contains("送信者: Alice Resident\n"))
+
+        val jaFallback = Ics.fromGroupNotice(notice.copy(groupName = "—"), now = Instant.parse("2026-11-30T12:00:00Z"), labels = jaLabels)
+        assertEquals("Second Life グループ通知", jaFallback.summary)
+
+        val jaIcs = Ics.build(
+            jaEvent.copy(
+                summary = "",
+                description = "グループ: " + "日本語テキスト".repeat(20) + " / العربية " + "تذكير".repeat(15),
+            ),
+            labels = jaLabels,
+        )
+        assertTrue(jaIcs.contains("SUMMARY:Second Life 通知\r\n"))
+        assertTrue(jaIcs.contains("DESCRIPTION:リマインダー\\; 重要\\, 確認\r\n"))
+        val rawLines = jaIcs.trimEnd('\r', '\n').split("\r\n")
+        assertTrue(rawLines.all { it.toByteArray(Charsets.UTF_8).size <= 75 })
+    }
+
     @Test fun mapTilesAreCentredAndClipped() {
         val t = MapTiles.around(1, 1, 1)
         assertEquals(9, t.size)

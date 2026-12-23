@@ -312,6 +312,8 @@ internal fun OfflineCompanionHubScreen(
                     val buildStudioGridKey = selectedAccount?.gridCacheKey
                         ?: host.prefs.canonicalGridCacheKey(currentGridKey, customGrids)
                     OfflineBuildStudioScreen(
+                        controller = host.offlineBuildStudio,
+                        textureStore = host.studioLocalAssetStore,
                         host = host,
                         gridKey = buildStudioGridKey,
                     )
