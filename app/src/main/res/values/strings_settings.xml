@@ -562,6 +562,8 @@
         <item quantity="other">%1$s stored across %2$d grids</item>
     </plurals>
     <string name="settings_cache_cached_grids_title">Cached Grids</string>
+    <string name="settings_cache_chart_active_grid_external_label">Active Grid Data</string>
+    <string name="settings_cache_chart_inactive_grids_label">Other Grids</string>
     <string name="settings_cache_confirm_clear_bucket_message">Deletes all cached files in %1$s. Assets will be re-downloaded as needed.</string>
     <string name="settings_cache_confirm_clear_bucket_title">Clear %1$s Cache?</string>
     <string name="settings_cache_confirm_switch_root_action">Switch &amp; Wipe</string>
@@ -649,6 +651,7 @@
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">Travel Journal Thumbnails</string>
     <string name="settings_cache_shared_storage_subtitle">%1$s shared across all grids</string>
     <string name="settings_cache_shared_storage_title">Shared App Storage</string>
+    <string name="settings_cache_shared_track_journal_label">Track Journal</string>
     <string name="settings_cache_shared_translation_models_label">Offline Translation Language Packs (ML Kit)</string>
     <string name="settings_cache_shared_unknown_contributor_label">Other App Storage</string>
     <string name="settings_cache_shared_webview_overhead_label">Shared WebView Overhead</string>
@@ -656,8 +659,8 @@
     <string name="settings_cache_size_mb">%1$d MB</string>
     <string name="settings_cache_storage_panel_subtitle">%1$s · %2$s used of %3$s</string>
     <plurals name="settings_cache_storage_panel_subtitle_multigrid">
-        <item quantity="one">%1$s · %2$s used of %3$s (%4$s across %5$d grid)</item>
-        <item quantity="other">%1$s · %2$s used of %3$s (%4$s across %5$d grids)</item>
+        <item quantity="one">%1$s (%4$s) · %2$s used of %3$s (%5$d grid)</item>
+        <item quantity="other">%1$s (%4$s) · %2$s used of %3$s (%5$d grids)</item>
     </plurals>
     <string name="settings_cache_storage_panel_title">Storage, Caches (Up to 100 GB) &amp; Credentials</string>
     <string name="settings_cache_switch_root_target_external">app-private external storage</string>

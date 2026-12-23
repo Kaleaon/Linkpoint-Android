@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -90,12 +89,12 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.accessibleOverlayPane
+import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.buildFloaterMoveCustomActions
 import app.linkpoint.viewer.ui.components.buildFloaterResizeCustomActions
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.linkpointHeading
-import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import kotlin.math.roundToInt
 
 private const val KEYBOARD_STEP_DP = 16
@@ -165,7 +164,6 @@ internal fun FloaterWindowFrame(
     val look = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
     val density = LocalDensity.current
-    val performUiAudio = rememberUiAudioPerformer()
 
     val currentRect by rememberUpdatedState(rect)
     val currentViewport by rememberUpdatedState(viewport)
@@ -482,8 +480,8 @@ internal fun FloaterWindowFrame(
                             contentDescription = shadeCd,
                             stateDescription = shadeStateDescription,
                             chromeTestTag = "floater_shade_chrome_$panelId",
+                            sound = UiInteractionSound.SELECTION_TICK,
                             onClick = {
-                                performUiAudio(UiInteractionSound.SELECTION_TICK)
                                 onFocus()
                                 onToggleShade()
                             },
@@ -495,10 +493,8 @@ internal fun FloaterWindowFrame(
                                 icon = Icons.Filled.Remove,
                                 contentDescription = minimiseCd,
                                 chromeTestTag = "floater_minimise_chrome_$panelId",
-                                onClick = {
-                                    performUiAudio(UiInteractionSound.DRAWER_CLOSE)
-                                    onMinimise()
-                                },
+                                sound = UiInteractionSound.DRAWER_CLOSE,
+                                onClick = onMinimise,
                                 modifier = Modifier.testTag("floater_minimise_$panelId"),
                             )
                         }
@@ -508,10 +504,8 @@ internal fun FloaterWindowFrame(
                                 icon = Icons.Filled.Close,
                                 contentDescription = closeCd,
                                 chromeTestTag = "floater_close_chrome_$panelId",
-                                onClick = {
-                                    performUiAudio(UiInteractionSound.DRAWER_CLOSE)
-                                    onClose()
-                                },
+                                sound = UiInteractionSound.DRAWER_CLOSE,
+                                onClick = onClose,
                                 modifier = Modifier.testTag("floater_close_$panelId"),
                             )
                         }
@@ -601,6 +595,7 @@ private fun FloaterCaptionButton(
     modifier: Modifier = Modifier,
     stateDescription: String? = null,
     chromeTestTag: String? = null,
+    sound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
 ) {
     val look = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
@@ -657,10 +652,11 @@ private fun FloaterCaptionButton(
                 shape = chrome.actionButtonShape,
                 interactionSource = interactionSource,
             )
-            .clickable(
+            .audioClickable(
                 interactionSource = interactionSource,
                 indication = null,
                 role = Role.Button,
+                sound = sound,
                 onClick = onClick,
             ),
         contentAlignment = Alignment.Center,

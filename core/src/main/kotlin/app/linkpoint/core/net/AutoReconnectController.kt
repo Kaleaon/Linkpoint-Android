@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Result of a single full auto-reconnect login attempt. */
 enum class ReconnectAttemptResult {
@@ -192,6 +193,34 @@ class AutoReconnectController(
         synchronized(lock) {
             wakeGeneration.value += 1L
         }
+    }
+
+    /**
+     * Wakes any currently scheduled backoff delay and, if a reconnect attempt is actively in
+     * [AutoReconnectState.Scheduled] while online, suspends up to [timeoutMs] until the woken
+     * coroutine leaves `awaitDelayOrNetworkChange()` (entering `Attempting`, `WaitingForNetwork`,
+     * or a terminal state, or going offline).
+     */
+    suspend fun wakeScheduledBackoffAndAwait(
+        timeoutMs: Long = DEFAULT_WAKE_AWAIT_TIMEOUT_MS,
+    ): Boolean {
+        val scheduledBefore = synchronized(lock) {
+            wakeGeneration.value += 1L
+            _state.value as? AutoReconnectState.Scheduled
+        }
+        if (scheduledBefore == null || timeoutMs <= 0L || !networkMonitor.isOnline.value) {
+            return false
+        }
+        val awaited = withTimeoutOrNull(timeoutMs) {
+            combine(_state, networkMonitor.isOnline) { current, online ->
+                current !== scheduledBefore || !online
+            }.first { it }
+        }
+        return awaited != null && _state.value !== scheduledBefore
+    }
+
+    companion object {
+        const val DEFAULT_WAKE_AWAIT_TIMEOUT_MS: Long = 3_500L
     }
 
     private suspend fun awaitDelayOrNetworkChange(delayMs: Long, startGen: Long, startWakeGen: Long) {

@@ -111,6 +111,7 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.DisconnectReason
 import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.LoadUrlValidationResult
 import app.linkpoint.core.model.LoadUrlValidator
 import app.linkpoint.core.model.NotificationCategory
@@ -221,6 +222,7 @@ import app.linkpoint.core.tools.TeleportRallyState
 import app.linkpoint.core.tools.ViewerAgentVerb
 import app.linkpoint.core.tools.ZhaoAoImportResult
 import app.linkpoint.core.tools.ZhaoAoNotecardParser
+import app.linkpoint.core.voice.IncomingVoiceCall
 import app.linkpoint.core.voice.VoiceProcessingSettings
 import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.core.worlds.LocalWorldSession
@@ -258,6 +260,7 @@ import app.linkpoint.viewer.chat.TranslationModelGovernance
 import app.linkpoint.viewer.data.AvatarOverrideCodec
 import app.linkpoint.viewer.data.AvatarOverrideRecord
 import app.linkpoint.viewer.data.CachedFavoriteLandmark
+import app.linkpoint.viewer.data.CachedNotecardIndexEntry
 import app.linkpoint.viewer.data.CachedOutfitMetadata
 import app.linkpoint.viewer.data.CameraBookmarkCodec
 import app.linkpoint.viewer.data.ChatHistoryHydrator
@@ -281,6 +284,7 @@ import app.linkpoint.viewer.data.LindenSpendGuardrailConfig
 import app.linkpoint.viewer.data.MapTileLoader
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.data.NotecardDraftStore
+import app.linkpoint.viewer.data.OfflineInventorySnapshotStore
 import app.linkpoint.viewer.data.OfflineOutboxItem
 import app.linkpoint.viewer.data.OfflineOutboxLoadResult
 import app.linkpoint.viewer.data.OfflineOutboxResult
@@ -374,12 +378,15 @@ import app.linkpoint.viewer.ui.formatStatusLocalized
 import app.linkpoint.viewer.update.UpdateController
 import app.linkpoint.viewer.update.UpdateNotifications
 import app.linkpoint.viewer.voice.AndroidWebRtcVoiceEngine
+import app.linkpoint.viewer.voice.HardwarePttBinding
+import app.linkpoint.viewer.voice.HardwarePttKeyRouter
 import app.linkpoint.viewer.voice.IncomingCallRingtoneController
 import app.linkpoint.viewer.voice.VoiceAudioRoutingState
 import app.linkpoint.viewer.voice.VoiceCallNotifications
 import app.linkpoint.viewer.voice.VoiceLiveCaptionController
 import app.linkpoint.viewer.voice.VoiceTelecomCoordinator
 import app.linkpoint.viewer.voice.createVoiceLiveCaptionController
+import app.linkpoint.viewer.voice.dispatchHardwarePttMediaButtonEvent
 import app.linkpoint.viewer.wear.WearCompanionPublisher
 import app.linkpoint.viewer.wear.WearCompanionSnapshotMapper
 import app.linkpoint.viewer.world.ActiveRenderEngineRegistry
@@ -1355,7 +1362,8 @@ class ViewerHost(
     private val renderBackendProbeDispatcher: CoroutineDispatcher = Dispatchers.Default,
     credentialGatewayOverride: LoginCredentialGateway? = null,
     networkMonitorOverride: NetworkMonitor? = null,
-    notificationIoDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    @Volatile
+    internal var notificationIoDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     companion object {
         /** Default background teardown grace period aligned with `AgentPause` background throttling (~10s). */
@@ -1623,6 +1631,9 @@ class ViewerHost(
     @Volatile
     private var offlineOutboxStoreRef: OfflineOutboxStore? = null
 
+    @Volatile
+    private var offlineInventorySnapshotStoreRef: OfflineInventorySnapshotStore? = null
+
     private fun queryFreeDiskBytesFor(dir: File): Long {
         var target: File? = dir
         while (target != null && !target.exists()) target = target.parentFile
@@ -1802,6 +1813,16 @@ class ViewerHost(
                 id = AssetCacheManager.CONTRIBUTOR_TRACK_JOURNAL,
                 purgePriority = 12,
                 perGridBytesProvider = { trackJournalStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
+                clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_GRID_CLEAR,
+            ),
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_INVENTORY_SNAPSHOTS,
+                purgePriority = 13,
+                bytesUsedProvider = { offlineInventorySnapshotStoreRef?.sharedLegacyBytesOnDisk() ?: 0L },
+                perGridBytesProvider = { offlineInventorySnapshotStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
+                reclaimer = { bytesToFree ->
+                    offlineInventorySnapshotStoreRef?.reclaimBytes(bytesToFree) ?: PurgeResult()
+                },
                 clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_GRID_CLEAR,
             ),
             LocalGridRuntime.studioProjectStorageContributor(app.filesDir) { prefs.deviceTierDefaults },
@@ -2079,6 +2100,12 @@ class ViewerHost(
             sendImTypingIndicators = prefs.sendImTypingIndicators,
         ),
         studioLocalAssets = studioLocalAssetStore,
+        onBeforeInventoryReset = { snapshot ->
+            persistInventorySnapshotAsync(snapshot)
+        },
+        onNotecardCached = { assetId ->
+            recordCachedNotecardAsync(assetId)
+        },
     )
 
     private val _mapTileCacheTrimSignal = MutableStateFlow(0L)
@@ -2316,6 +2343,11 @@ class ViewerHost(
         defaultHandheldSpeaker = prefs.voiceHandheldSpeakerDefault,
     )
 
+    /** Shared hardware Push-to-Talk key state machine used by both foreground window keys and background Media3 sessions. */
+    val hardwarePttKeyRouter = HardwarePttKeyRouter()
+
+    private val backgroundHeadsetPttStandbyActive = MutableStateFlow(false)
+
     /** Jetpack Core-Telecom coordinator for incoming/outgoing calls, spatial voice, hold/resume, and endpoints. */
     val voiceTelecomCoordinator = VoiceTelecomCoordinator(
         context = app,
@@ -2343,6 +2375,7 @@ class ViewerHost(
         onTelecomRoutingChanged = { availableRoutes, activeRoute ->
             voiceEngine.updateTelecomRoutingState(availableRoutes, activeRoute)
         },
+        shouldSuppressSpatialTelecomForHeadsetPtt = ::isSpatialHeadsetHookPttActive,
     )
 
     /** Opt-in API 33+ on-device live captions and transcript controller for incoming WebRTC voice. */
@@ -2420,6 +2453,8 @@ class ViewerHost(
         autoReconnectActive = parcelAudioAutoReconnectActive,
         musicBeatProcessor = hapticsController.parcelAudioBeatProcessor,
         onMusicPlaybackInactive = hapticsController::onMusicPlaybackInactive,
+        headsetPttStandbyActive = backgroundHeadsetPttStandbyActive,
+        onMediaButtonEvent = ::dispatchBackgroundHeadsetPttMediaButton,
         mediaDomainFilter = mediaDomainFilterStore,
     ).also { parcelAudioRef = it }
 
@@ -2933,6 +2968,12 @@ class ViewerHost(
         maxDraftsPerAccount = prefs.deviceTierDefaults.notecardDraftMaxDraftsPerAccount,
         maxTotalBytes = prefs.deviceTierDefaults.notecardDraftMaxBytes,
     ).also { notecardDraftStoreRef = it }
+    val offlineInventorySnapshotStore = OfflineInventorySnapshotStore(
+        rootDir = File(app.filesDir, OfflineInventorySnapshotStore.DIRECTORY_NAME),
+        maxBytesPerAccount = prefs.deviceTierDefaults.inventorySnapshotMaxBytesPerAccount,
+        maxTotalBytes = prefs.deviceTierDefaults.inventorySnapshotMaxTotalBytes,
+        maxItemsPerAccount = prefs.deviceTierDefaults.inventorySnapshotMaxItemsPerAccount,
+    ).also { offlineInventorySnapshotStoreRef = it }
     val lindenLedgerStore = LindenLedgerStore(
         rootDir = File(app.filesDir, "linden_ledger"),
         maxRecords = prefs.deviceTierDefaults.lindenLedgerMaxRecordsPerAccount,
@@ -3683,8 +3724,12 @@ class ViewerHost(
                 block()
             }
         },
-        onHeartbeat = { session.onBackgroundHeartbeat() },
-        wakeAutoReconnect = { autoReconnectController.wakeScheduledBackoff() },
+        onHeartbeat = {
+            session.onBackgroundHeartbeatAndFlush(timeoutMs = BACKGROUND_KEEPALIVE_WORK_TIMEOUT_MS)
+        },
+        wakeAutoReconnect = {
+            autoReconnectController.wakeScheduledBackoffAndAwait(timeoutMs = BACKGROUND_KEEPALIVE_WORK_TIMEOUT_MS)
+        },
         elapsedRealtimeMs = SystemClock::elapsedRealtime,
     )
 
@@ -6549,6 +6594,18 @@ class ViewerHost(
                 }
         }
         scope.launch {
+            session.inventory
+                .collectLatest { inv ->
+                    if (session.state.value != ConnectionState.CONNECTED) return@collectLatest
+                    if (inv.folders.isEmpty() && inv.items.isEmpty()) return@collectLatest
+                    delay(1_500L)
+                    val accountScope = resolveActiveAccountScopeOrNull() ?: return@collectLatest
+                    withContext(Dispatchers.IO) {
+                        val _ = offlineInventorySnapshotStore.saveSnapshot(accountScope, inv)
+                    }
+                }
+        }
+        scope.launch {
             combine(
                 session.state,
                 session.inventory,
@@ -6794,22 +6851,35 @@ class ViewerHost(
                     silencedCallId = silencedId,
                 )
             }
+            val headsetHookPttFlow = kotlinx.coroutines.flow.combine(
+                session.voice.pttEnabled,
+                voiceHardwarePttBinding,
+            ) { pttEnabled, binding ->
+                pttEnabled && binding == HardwarePttBinding.HEADSET_HOOK
+            }
             kotlinx.coroutines.flow.combine(
                 voiceCoreFlow,
                 session.region,
                 telecomIncomingFlow,
-            ) { core, region, telecomIncoming ->
-                Triple(core, region?.name, telecomIncoming)
-            }.collect { (core, regionName, telecomIncoming) ->
-                voiceTelecomCoordinator.syncVoiceSession(
-                    voiceState = core.voiceState,
-                    voiceContinuityActive = core.voiceContinuityActive,
-                    isSpatialChannel = core.isSpatialChannel,
-                    activeCallLabel = core.activeCallLabel,
-                    regionName = regionName,
+                headsetHookPttFlow,
+            ) { core, region, telecomIncoming, headsetHookPtt ->
+                TelecomSyncSnapshot(
+                    core = core,
+                    regionName = region?.name,
                     incomingCall = telecomIncoming,
+                    headsetHookPttActive = headsetHookPtt,
                 )
-                if (telecomIncoming == null && voiceTelecomCoordinator.hasActiveTelecomCall.value) {
+            }.collect { snap ->
+                voiceTelecomCoordinator.syncVoiceSession(
+                    voiceState = snap.core.voiceState,
+                    voiceContinuityActive = snap.core.voiceContinuityActive,
+                    isSpatialChannel = snap.core.isSpatialChannel,
+                    activeCallLabel = snap.core.activeCallLabel,
+                    regionName = snap.regionName,
+                    incomingCall = snap.incomingCall,
+                    headsetHookPttActive = snap.headsetHookPttActive,
+                )
+                if (snap.incomingCall == null && voiceTelecomCoordinator.hasActiveTelecomCall.value) {
                     withContext(Dispatchers.Main) {
                         VoiceCallNotifications.syncWithTelecomState(
                             context = app,
@@ -6818,6 +6888,32 @@ class ViewerHost(
                         )
                     }
                 }
+            }
+        }
+        // Keep background headset-hook Media3 standby session synced with ViewerService's
+        // microphone foreground service and release any held hardware PTT on voice disconnect,
+        // PTT disable, or binding change even when MainActivity is backgrounded.
+        scope.launch {
+            kotlinx.coroutines.flow.combine(
+                ViewerService.microphoneForegroundServiceActive,
+                session.voice.state,
+                session.voice.isSpatialChannel,
+                session.voice.pttEnabled,
+                voiceHardwarePttBinding,
+            ) { micFgsActive, voiceState, isSpatial, pttEnabled, binding ->
+                val spatialPttActive = voiceState == VoiceSessionState.CONNECTED &&
+                    isSpatial &&
+                    pttEnabled
+                val hardwarePttActive = spatialPttActive && binding != HardwarePttBinding.OFF
+                val standbyNeeded = micFgsActive &&
+                    spatialPttActive &&
+                    binding == HardwarePttBinding.HEADSET_HOOK
+                hardwarePttActive to standbyNeeded
+            }.collect { (hardwarePttActive, standbyNeeded) ->
+                if (!hardwarePttActive) {
+                    releaseHardwarePttHold()
+                }
+                backgroundHeadsetPttStandbyActive.value = standbyNeeded
             }
         }
         // Keep ViewerService notification, foreground type, active-call controls, and master mute
@@ -7188,6 +7284,13 @@ class ViewerHost(
         val activeCallLabel: String?,
     )
 
+    private data class TelecomSyncSnapshot(
+        val core: TelecomVoiceCoreSnapshot,
+        val regionName: String?,
+        val incomingCall: IncomingVoiceCall?,
+        val headsetHookPttActive: Boolean,
+    )
+
     private data class VoiceStateSync(
         val voiceState: VoiceSessionState,
         val voiceContinuityActive: Boolean,
@@ -7363,6 +7466,13 @@ class ViewerHost(
         }
     }
 
+    /** Dismisses any active incoming voice call notification off the main thread. */
+    internal fun dismissIncomingVoiceCallNotificationAsync() {
+        val _ = scope.launch(notificationIoDispatcher) {
+            VoiceCallNotifications.dismissIncomingCall(app)
+        }
+    }
+
     /** Initiates a return P2P or group voice call from a missed-call card or notification. */
     fun callBackMissedVoiceCall(
         sessionId: UUID,
@@ -7372,7 +7482,9 @@ class ViewerHost(
         notificationId: String? = null,
     ) {
         notificationId?.let { session.markNotificationRead(it) }
-        VoiceCallNotifications.dismissMissedCall(app, sessionId.toString())
+        val _ = scope.launch(notificationIoDispatcher) {
+            VoiceCallNotifications.dismissMissedCall(app, sessionId.toString())
+        }
         openVoiceCallUi()
         scope.launch {
             val _ = runCatching {
@@ -7396,13 +7508,31 @@ class ViewerHost(
         session.voice.setPttToggleMode(toggle)
     }
 
-    fun setVoiceHardwarePttBinding(binding: app.linkpoint.viewer.voice.HardwarePttBinding) {
-        if (voiceHardwarePttBinding.value != binding &&
-            session.voice.pttEnabled.value &&
-            !session.voice.pttToggleMode.value &&
-            session.voice.pttActive.value
-        ) {
-            session.voice.setUserPttState(false)
+    internal fun isSpatialHeadsetHookPttActive(): Boolean = session.voice.isSpatialChannel.value &&
+        session.voice.pttEnabled.value &&
+        voiceHardwarePttBinding.value == HardwarePttBinding.HEADSET_HOOK
+
+    internal fun releaseHardwarePttHold() {
+        val voice = session.voice
+        val isHoldModeActive = voice.pttEnabled.value &&
+            !voice.pttToggleMode.value &&
+            voice.pttActive.value
+        val _ = hardwarePttKeyRouter.releaseHold(
+            isHoldModePttActive = isHoldModeActive,
+            onSetUserPttState = voice::setUserPttState,
+        )
+    }
+
+    internal fun dispatchBackgroundHeadsetPttMediaButton(mediaButtonIntent: Intent?): Boolean = dispatchHardwarePttMediaButtonEvent(
+        mediaButtonIntent = mediaButtonIntent,
+        router = hardwarePttKeyRouter,
+        binding = voiceHardwarePttBinding.value,
+        voice = session.voice,
+    )
+
+    fun setVoiceHardwarePttBinding(binding: HardwarePttBinding) {
+        if (voiceHardwarePttBinding.value != binding) {
+            releaseHardwarePttHold()
         }
         prefs.voiceHardwarePttBinding = binding
         voiceHardwarePttBinding.value = binding
@@ -8060,6 +8190,45 @@ class ViewerHost(
         reloadAutomationPrefs(targetKey, cancelPendingTriggers = true)
     }
 
+    private fun resolveActiveAccountScopeOrNull(): String? {
+        val gridKey = activeSessionGridKey.trim().ifEmpty { prefs.gridKey.trim() }
+        val residentName = activeSessionResidentName.trim()
+            .ifEmpty { session.selfName?.trim().orEmpty() }
+            .ifEmpty { prefs.rememberedName.trim() }
+        if (gridKey.isEmpty() || residentName.isEmpty()) return null
+        return prefs.canonicalAccountScope(gridKey, residentName)
+    }
+
+    private fun persistInventorySnapshotAsync(state: InventoryState) {
+        if (state.folders.isEmpty() && state.items.isEmpty()) return
+        val accountScope = resolveActiveAccountScopeOrNull() ?: return
+        val _ = scope.launch(Dispatchers.IO) {
+            val _ = offlineInventorySnapshotStore.saveSnapshot(accountScope, state)
+        }
+    }
+
+    private fun recordCachedNotecardAsync(assetId: UUID) {
+        val accountScope = resolveActiveAccountScopeOrNull() ?: return
+        val inv = session.inventory.value
+        val matchingItem = inv.items.values
+            .asSequence()
+            .flatten()
+            .firstOrNull { it.assetType == 7 && it.assetId == assetId }
+        val folderPath = matchingItem?.let { item ->
+            OfflineInventorySnapshotStore.resolveFolderPath(inv, item.parentId)
+        }.orEmpty()
+        val entry = CachedNotecardIndexEntry(
+            itemId = matchingItem?.id?.toString(),
+            assetId = assetId.toString(),
+            title = matchingItem?.name?.takeIf { it.isNotBlank() } ?: "Notecard",
+            folderPath = folderPath,
+            lastReadAtMs = System.currentTimeMillis(),
+        )
+        val _ = scope.launch(Dispatchers.IO) {
+            val _ = offlineInventorySnapshotStore.recordCachedNotecard(accountScope, entry)
+        }
+    }
+
     private fun clearAccountScopedState() {
         multiHudPersistence.onSessionDisconnected(clearOverrides = true)
         _hudTapMacros.value = emptyList()
@@ -8415,6 +8584,7 @@ class ViewerHost(
                 val _ = outfitLookbookStore.clearGrid(activeKey)
                 val _ = snapshotJournalStore.clearThumbnailsForGrid(activeKey)
                 val _ = trackJournalStore.clearGrid(activeKey)
+                offlineInventorySnapshotStore.clearGrid(activeKey)
                 parcelAudio.clearInMemoryTrackJournalIfGridMatches(activeKey)
                 prefs.clearGridSessionCaches(activeKey)
                 clearInMemoryRecentPeopleForPurgedStorage()
@@ -8452,6 +8622,7 @@ class ViewerHost(
                         val _ = outfitLookbookStore.clearAllGrids()
                         val _ = snapshotJournalStore.clearAllThumbnails()
                         val _ = trackJournalStore.clearAllGrids()
+                        offlineInventorySnapshotStore.clearAllGrids()
                         parcelAudio.clearInMemoryTrackJournal()
                         prefs.clearAllGridSessionCaches()
                         clearInMemoryRecentPeopleForPurgedStorage()
@@ -8512,6 +8683,7 @@ class ViewerHost(
             val _ = outfitLookbookStore.clearGrid(targetKey)
             val _ = snapshotJournalStore.clearThumbnailsForGrid(targetKey)
             val _ = trackJournalStore.clearGrid(targetKey)
+            offlineInventorySnapshotStore.clearGrid(targetKey)
             parcelAudio.clearInMemoryTrackJournalIfGridMatches(targetKey)
             prefs.clearGridSessionCaches(targetKey)
             val _ = appSearchIndexManager.clearGrid(targetKey)
@@ -10575,7 +10747,12 @@ class ViewerHost(
             prefs.appLocaleMigratedToPlatform = true
         }
         appLanguageTag.value = normalized
-        AppLocaleController.applyAppLocaleAndRefresh(app, normalized)
+        AppLocaleController.applyAppLocaleAndRefresh(
+            context = app,
+            languageTag = normalized,
+            onRefresh = (app as? LinkpointApp)?.let { it::enqueueLocaleRefresh }
+                ?: LocaleRefreshCoordinator::refresh,
+        )
         refreshChatTranslationTargetLocale(app)
     }
 
@@ -12884,6 +13061,11 @@ class ViewerHost(
             maxCachedPeersPerAccount = nextDefaults.offlineOutboxMaxCachedPeersPerAccount,
             maxTotalBytes = nextDefaults.offlineOutboxMaxBytes,
         )
+        offlineInventorySnapshotStore.updateLimits(
+            maxBytesPerAccount = nextDefaults.inventorySnapshotMaxBytesPerAccount,
+            maxTotalBytes = nextDefaults.inventorySnapshotMaxTotalBytes,
+            maxItemsPerAccount = nextDefaults.inventorySnapshotMaxItemsPerAccount,
+        )
         bugReporter.updateMaxReportsDirBytes(nextDefaults.bugReportsMaxBytes)
         MobileMaterialCompiler.updateMaxCacheBytes(nextDefaults.filamatCacheMaxBytes, app)
         appSearchIndexManager.updateLimits(
@@ -13357,6 +13539,7 @@ class ViewerHost(
                                     lindenLedger.clearAccount(accountScope)
                                     landWatchdog.clearAccount(accountScope)
                                     notecardDraftStore.clearAccount(accountScope)
+                                    offlineInventorySnapshotStore.clearAccount(accountScope)
                                 }
                                 refreshOutfitLookbookState()
                             } else {
@@ -13399,6 +13582,7 @@ class ViewerHost(
                                 lindenLedger.clearGrid(removedCacheKey)
                                 landWatchdog.clearGrid(removedCacheKey)
                                 notecardDraftStore.clearGrid(removedCacheKey)
+                                offlineInventorySnapshotStore.clearGrid(removedCacheKey)
                                 val _ = runCatching { val _ = webViewStorage.refreshStorageSnapshot() }
                             }
                             cacheOverview.value = caches.overview()
@@ -15860,6 +16044,7 @@ class ViewerHost(
         lindenLedger.clearAccount(removedScope)
         landWatchdog.clearAccount(removedScope)
         notecardDraftStore.clearAccount(removedScope)
+        offlineInventorySnapshotStore.clearAccount(removedScope)
         scheduleAppSearchClearAccount(removedScope)
         prefs.clearRecentPeople(removedScope)
         savedAccounts.value = prefs.removeSavedAccount(profile.gridKey, profile.residentName)
