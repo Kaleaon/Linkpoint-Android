@@ -517,7 +517,7 @@ internal fun GridInfoDetails(
             LinkpointLoadingState(
                 layout = LinkpointLoadingLayout.Inline,
                 label = stringResource(R.string.shell_grid_splash_querying_live_grid_status),
-                contentPadding = PaddingValues(0.dp),
+                contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: inline loading indicator inside padded parent
                 modifier = Modifier.testTag("grid_info_loading_state"),
             )
         }

@@ -59,6 +59,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Landscape
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Outbox
 import androidx.compose.material.icons.filled.Person
@@ -106,7 +107,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.toClipEntry
@@ -171,6 +171,7 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.PreviewCardChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.family
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
@@ -199,7 +200,6 @@ import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.XmbSilkWaveBackdrop
 import app.linkpoint.viewer.ui.components.artDecoSteppedFrame
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.bevel3DFrame
@@ -362,6 +362,12 @@ internal enum class MoreScreen(
         icon = Icons.Filled.Landscape,
         section = MoreSection.WORLD_AND_ASSETS,
     ),
+    MY_LAND(
+        labelRes = R.string.more_my_land_label,
+        subtitleRes = R.string.more_my_land_subtitle,
+        icon = Icons.Filled.Map,
+        section = MoreSection.WORLD_AND_ASSETS,
+    ),
     GESTURES(
         labelRes = R.string.more_gestures_label,
         subtitleRes = R.string.more_gestures_subtitle,
@@ -396,6 +402,12 @@ internal enum class MoreScreen(
         labelRes = R.string.more_asset_blacklist_label,
         subtitleRes = R.string.more_asset_blacklist_subtitle,
         icon = Icons.Filled.VisibilityOff,
+        section = MoreSection.WORLD_AND_ASSETS,
+    ),
+    AVATAR_RENDER_SETTINGS(
+        labelRes = R.string.more_avatar_render_settings_label,
+        subtitleRes = R.string.more_avatar_render_settings_subtitle,
+        icon = Icons.Filled.AccountCircle,
         section = MoreSection.WORLD_AND_ASSETS,
     ),
     PROFILE(
@@ -576,11 +588,6 @@ fun MoreScreen(
         } else {
             MoreScreen.entries.firstOrNull { it.name.equals(targetName, ignoreCase = true) }?.let { target ->
                 when (target) {
-                    MoreScreen.TELEPORT -> {
-                        backStack = emptyList()
-                        host.openPlacesDrawer(PlacesTab.LANDMARKS)
-                    }
-
                     MoreScreen.DESTINATIONS -> {
                         backStack = emptyList()
                         host.openPlacesDrawer(PlacesTab.DESTINATIONS)
@@ -647,8 +654,6 @@ fun MoreScreen(
             when (target) {
                 MoreScreen.REPORT_ABUSE -> host.openAbuseReport()
 
-                MoreScreen.TELEPORT -> host.openPlacesDrawer(PlacesTab.LANDMARKS)
-
                 MoreScreen.DESTINATIONS -> host.openPlacesDrawer(PlacesTab.DESTINATIONS)
 
                 MoreScreen.PROFILE -> {
@@ -679,7 +684,7 @@ fun MoreScreen(
         val listMaxWidth = MORE_HUB_MAX_WIDTH
         val effectiveListMaxWidth = effectiveResponsiveMaxWidth(maxWidth = listMaxWidth, lookMeasure = look.measure)
         val metroTileColors = metroMoreTileColorPairs(cs)
-        val fontScale = LocalDensity.current.fontScale
+        val fontScale = currentEffectiveFontScale()
         val cacheBytesUsed =
             cacheOverview.allGridsBytesUsed.coerceAtLeast(cacheOverview.totalBytesUsed)
 
@@ -1168,14 +1173,14 @@ private fun MoreSubscreenContent(
 
         MoreScreen.PARCEL -> ParcelAdminScreen(host)
 
+        MoreScreen.MY_LAND -> MyLandScreen(host)
+
         MoreScreen.TRANSACTIONS -> TransactionsScreen(host)
 
-        MoreScreen.TELEPORT -> {
-            LaunchedEffect(Unit) {
-                host.openPlacesDrawer(PlacesTab.LANDMARKS)
-                navigateBack()
-            }
-        }
+        MoreScreen.TELEPORT -> TeleportScreen(
+            host = host,
+            onOpenMaturitySettings = { openRoute(MoreScreen.SETTINGS, true) },
+        )
 
         MoreScreen.DESTINATIONS -> {
             LaunchedEffect(Unit) {
@@ -1192,6 +1197,8 @@ private fun MoreSubscreenContent(
 
         MoreScreen.ASSET_BLACKLIST -> AssetBlacklistScreen(host)
 
+        MoreScreen.AVATAR_RENDER_SETTINGS -> AvatarRenderSettingsScreen(host)
+
         MoreScreen.CALENDAR -> CalendarScreen(host = host)
 
         MoreScreen.SETTINGS -> SettingsScreen(
@@ -1200,6 +1207,7 @@ private fun MoreSubscreenContent(
             onOpenBugReports = { openRoute(MoreScreen.DIAGNOSTICS, true) },
             onOpenDeveloperSettings = { openRoute(MoreScreen.DEVELOPER_SETTINGS, true) },
             onOpenSoundNotifications = { openRoute(MoreScreen.SOUND, true) },
+            onOpenAvatarRenderSettings = { openRoute(MoreScreen.AVATAR_RENDER_SETTINGS, true) },
         )
 
         MoreScreen.CACHE -> CacheScreen(host)
@@ -1669,7 +1677,7 @@ private fun MoreProfileCard(
             -> {
                 if (look.surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled) {
                     Modifier.themedLiquidGlass(
-                        cornerRadius = 26.dp,
+                        cornerRadius = layout.cornerMedium,
                         alpha = 0.80f,
                         refractionStrength = 0.9f,
                     )
@@ -1696,7 +1704,7 @@ private fun MoreProfileCard(
             PreviewCardChrome.CRT_TERMINAL,
             -> BorderStroke(look.controlBorderWidth, look.controlBorder)
 
-            PreviewCardChrome.LCARS_CAP -> BorderStroke(1.5.dp, look.cardAccentBarColor)
+            PreviewCardChrome.LCARS_CAP -> BorderStroke(look.lcars.hudSurfaceBorderWidth, look.cardAccentBarColor)
 
             PreviewCardChrome.SKEUOMORPH_TACTILE,
             PreviewCardChrome.MAC_AQUA_PINSTRIPE,
@@ -1710,11 +1718,7 @@ private fun MoreProfileCard(
             PreviewCardChrome.STANDARD,
             -> null
         }
-    val profileCardBorder = if (look.previewCardChrome == PreviewCardChrome.PSP_XMB_FROSTED) {
-        look.borderStroke(cs.outlineVariant.copy(alpha = 0.55f), width = 1.dp)
-    } else {
-        hubChrome.profileAndTileBorder
-    }
+    val profileCardBorder = hubChrome.profileAndTileBorder
     val clipBackdropInsideSurface = previewCardAppliesBackdropInsideSurfaceClip(look.previewCardChrome)
     Surface(
         shape = profileShape,
@@ -1731,9 +1735,6 @@ private fun MoreProfileCard(
             .testTag("more_item_my_profile"),
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
-            if (clipBackdropInsideSurface && look.previewCardChrome == PreviewCardChrome.PSP_XMB_FROSTED) {
-                XmbSilkWaveBackdrop(modifier = Modifier.matchParentSize())
-            }
             Row(
                 modifier =
                 Modifier
@@ -1848,7 +1849,7 @@ internal fun resolveMoreHubChromeConfig(
         }
     return MoreHubChromeConfig(
         profileSurfaceColor = when {
-            isFrosted || aeroGlossActive || look.previewCardChrome == PreviewCardChrome.PSP_XMB_FROSTED -> Color.Transparent
+            isFrosted || aeroGlossActive -> Color.Transparent
             look.surfaceTreatment == SurfaceTreatment.FROSTED -> look.cardSurface.copy(alpha = 1f)
             else -> look.cardSurface
         },

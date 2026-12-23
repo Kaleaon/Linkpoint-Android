@@ -1063,6 +1063,97 @@ class SharedFramePacingCoordinatorTest {
     }
 
     @Test
+    fun `FilamentGpuCompletionTracker pairs inline endFrame callbacks without FIFO shift and rolls back on throw`() {
+        val tracker = FilamentGpuCompletionTracker(
+            maxSlots = 4,
+            maxSampleAgeNanos = 100_000_000L,
+        )
+
+        // Discarding on an empty tracker is a safe no-op.
+        assertFalse(tracker.discardLatestSubmission())
+        assertEquals(0, tracker.activeSubmissionCount)
+
+        // Helper modeling the pre-endFrame submission recording + catch rollback + post-endFrame consume contract.
+        fun submitFrame(
+            swapStartNs: Long,
+            consumeNowNs: Long,
+            useNativeCompletionCallback: Boolean = true,
+            endFrame: () -> Unit,
+        ): Long {
+            val recorded = useNativeCompletionCallback && tracker.recordSubmission(swapStartNs)
+            try {
+                endFrame()
+            } catch (t: Throwable) {
+                if (recorded) {
+                    val _ = tracker.discardLatestSubmission()
+                }
+                throw t
+            }
+            return if (useNativeCompletionCallback) {
+                tracker.consumeLatestGpuExecutionNanos(consumeNowNs)
+            } else {
+                SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
+            }
+        }
+
+        // Frame 1: inline completion fires synchronously during endFrame() -> measured on the same frame with zero pending slots left.
+        val frame1Duration = submitFrame(swapStartNs = 100_000_000L, consumeNowNs = 103_000_000L) {
+            assertEquals(2_500_000L, tracker.onFrameCompleted(102_500_000L))
+        }
+        assertEquals(2_500_000L, frame1Duration)
+        assertEquals(0, tracker.activeSubmissionCount)
+
+        // Frame 2: inline completion with identical nanosecond timestamp (0ns) pops FIFO safely and reports UNMEASURED.
+        val frame2Duration = submitFrame(swapStartNs = 116_000_000L, consumeNowNs = 116_000_000L) {
+            assertEquals(0L, tracker.onFrameCompleted(116_000_000L))
+        }
+        assertEquals(SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS, frame2Duration)
+        assertEquals(0, tracker.activeSubmissionCount)
+
+        // Frame 3: asynchronous completion does not fire during endFrame(); Frame 4 completes Frame 3 inline before Frame 4 finishes.
+        val frame3Duration = submitFrame(swapStartNs = 132_000_000L, consumeNowNs = 133_000_000L) {
+            // GPU still busy; no callback yet.
+        }
+        assertEquals(SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS, frame3Duration)
+        assertEquals(1, tracker.activeSubmissionCount)
+
+        // Frame 4: endFrame() throws while Frame 3 is still pending -> rollback removes Frame 4 without disturbing Frame 3.
+        var caught = false
+        try {
+            val _ = submitFrame(swapStartNs = 148_000_000L, consumeNowNs = 149_000_000L) {
+                throw IllegalStateException("simulated endFrame failure")
+            }
+        } catch (_: IllegalStateException) {
+            caught = true
+        }
+        assertTrue(caught)
+        assertEquals(1, tracker.activeSubmissionCount)
+
+        // Frame 5: Frame 3 finishes during Frame 5's endFrame() -> paired strictly with Frame 3's 132ms timestamp (no 1-frame shift).
+        val frame5Observed = submitFrame(swapStartNs = 164_000_000L, consumeNowNs = 166_000_000L) {
+            assertEquals(7_000_000L, tracker.onFrameCompleted(139_000_000L))
+        }
+        assertEquals(7_000_000L, frame5Observed)
+        assertEquals(1, tracker.activeSubmissionCount)
+
+        // Frame 5 then completes -> paired strictly with Frame 5's 164ms timestamp.
+        assertEquals(4_500_000L, tracker.onFrameCompleted(168_500_000L))
+        assertEquals(0, tracker.activeSubmissionCount)
+        assertEquals(4_500_000L, tracker.consumeLatestGpuExecutionNanos(170_000_000L))
+
+        // When native completion callbacks are disabled, no submission is recorded and duration remains UNMEASURED.
+        val disabledDuration = submitFrame(
+            swapStartNs = 180_000_000L,
+            consumeNowNs = 181_000_000L,
+            useNativeCompletionCallback = false,
+        ) {
+            // No callback attached.
+        }
+        assertEquals(SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS, disabledDuration)
+        assertEquals(0, tracker.activeSubmissionCount)
+    }
+
+    @Test
     fun `healthy Filament frames with asynchronous gpuExecutionNanos evaluate pipelined maxOf without false VSync step-downs`() {
         val coordinator = createCoordinator()
         val _ = coordinator.syncDisplayTelemetry(
@@ -2583,6 +2674,189 @@ class SharedFramePacingCoordinatorTest {
         assertNull(filamentSnap.gpuDurationP95Ms)
         assertNull(filamentSnap.gpuDurationSource)
         assertEquals(0f, filamentSnap.gpuFrameMs, 1e-4f)
+        adpfController.close()
+    }
+
+    @Test
+    fun `software-GL mode ignores blocking swapWaitNanos for overload attribution while hardware GPU still flags overload`() {
+        val workNs = 7_000_000L // 7 ms CPU work
+        val swapWaitNs = 89_000_000L // 89 ms SwiftShader blocking eglSwapBuffers wait
+        val onTarget30FpsIntervalNs = 33_333_333L
+
+        // 1. Direct AdaptiveFrameGovernor.effectiveFrameDurationNanos behavior.
+        assertEquals(
+            workNs,
+            AdaptiveFrameGovernor.effectiveFrameDurationNanos(
+                workNanos = workNs,
+                presentedIntervalNanos = onTarget30FpsIntervalNs,
+                targetFps = 30f,
+                displayRefreshHz = 60f,
+                swapInterval = 1,
+                swapWaitNanos = swapWaitNs,
+                isSoftwareGlRenderer = true,
+            ),
+        )
+        assertEquals(
+            workNs + swapWaitNs,
+            AdaptiveFrameGovernor.effectiveFrameDurationNanos(
+                workNanos = workNs,
+                presentedIntervalNanos = onTarget30FpsIntervalNs,
+                targetFps = 30f,
+                displayRefreshHz = 60f,
+                swapInterval = 1,
+                swapWaitNanos = swapWaitNs,
+                isSoftwareGlRenderer = false,
+            ),
+        )
+
+        // 2. SharedFramePacingCoordinator on hardware GPU (isSoftwareGlRenderer = false) flags overload and pins CONSERVE.
+        val hwCoordinator = createCoordinator()
+        val fixed60Hz = DisplayPowerTelemetry(
+            refreshRateHz = 60f,
+            powerState = DevicePowerState(isCharging = true, batteryPercent = 100),
+        )
+        val _ = hwCoordinator.syncDisplayTelemetry(
+            telemetry = fixed60Hz,
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.FPS_30,
+            batterySaverEnabled = false,
+            forceSync = true,
+        )
+        var hwNowNs = 1_000_000_000L
+        repeat(12) {
+            hwNowNs += onTarget30FpsIntervalNs
+            val result = hwCoordinator.recordRenderedFrame(
+                frameTimeNanos = hwNowNs,
+                workNanos = workNs,
+                batterySaverEnabled = false,
+                thermalPressure = ThermalPressure.NONE,
+                targetFps = 30f,
+                displayRefreshHz = 60f,
+                swapInterval = 1,
+                swapWaitNanos = swapWaitNs,
+                isSoftwareGlRenderer = false,
+            )
+            assertTrue("Hardware GPU blocking swap wait must trigger deadlineMissed", result.deadlineMissed)
+            assertEquals(workNs + swapWaitNs, result.effectiveFrameDurationNanos)
+        }
+        assertTrue("Hardware GPU must flag gpuOverloaded under blocking swap waits", hwCoordinator.isGpuOverloaded)
+        assertEquals(BudgetTier.CONSERVE, hwCoordinator.currentBudget.tier)
+
+        // 3. SharedFramePacingCoordinator on software-GL (isSoftwareGlRenderer = true) recovers from CONSERVE to FULL.
+        val swCoordinator = createCoordinator()
+        val _ = swCoordinator.syncDisplayTelemetry(
+            telemetry = fixed60Hz,
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.FPS_30,
+            batterySaverEnabled = false,
+            forceSync = true,
+        )
+        var swNowNs = 1_000_000_000L
+        // First force CONSERVE via thermal throttling.
+        val throttled = swCoordinator.recordRenderedFrame(
+            frameTimeNanos = swNowNs,
+            workNanos = workNs,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.THROTTLING,
+            targetFps = 30f,
+            displayRefreshHz = 60f,
+            swapInterval = 1,
+            swapWaitNanos = swapWaitNs,
+            isSoftwareGlRenderer = true,
+        )
+        assertEquals(BudgetTier.CONSERVE, throttled.budget.tier)
+        assertFalse("Software-GL swap wait must not flag deadlineMissed", throttled.deadlineMissed)
+
+        // Release thermal pressure while software swap waits remain 89 ms; governor recovers to FULL.
+        repeat(30) {
+            swNowNs += onTarget30FpsIntervalNs
+            val result = swCoordinator.recordRenderedFrame(
+                frameTimeNanos = swNowNs,
+                workNanos = workNs,
+                batterySaverEnabled = false,
+                thermalPressure = ThermalPressure.NONE,
+                targetFps = 30f,
+                displayRefreshHz = 60f,
+                swapInterval = 1,
+                swapWaitNanos = swapWaitNs,
+                isSoftwareGlRenderer = true,
+            )
+            assertFalse("Software-GL swap wait must not set deadlineMissed", result.deadlineMissed)
+            assertEquals(workNs, result.effectiveFrameDurationNanos)
+        }
+        assertFalse("Software-GL swap wait must not set gpuOverloaded", swCoordinator.isGpuOverloaded)
+        assertEquals(BudgetTier.FULL, swCoordinator.currentBudget.tier)
+    }
+
+    @Test
+    fun `reportGlesFramePacingAndAdpf forwards real swapWaitNanos to FramePacingTelemetry in software-GL mode`() {
+        val coordinator = createCoordinator()
+        val telemetry = FramePacingTelemetry(windowSize = 16)
+        val displayTelemetry = DisplayPowerTelemetry(
+            refreshRateHz = 60f,
+            powerState = DevicePowerState(isCharging = true, batteryPercent = 100),
+        )
+        val _ = coordinator.syncDisplayTelemetry(
+            telemetry = displayTelemetry,
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.FPS_30,
+            batterySaverEnabled = false,
+            forceSync = true,
+        )
+        val adpfController = RenderPerformanceHintController(
+            sdkInt = 35,
+            sessionFactory = { _, _ ->
+                object : PerformanceHintSessionAdapter {
+                    override fun reportActualWorkDuration(actualDurationNanos: Long) = Unit
+
+                    override fun reportActualWorkDuration(
+                        totalDurationNanos: Long,
+                        cpuDurationNanos: Long,
+                        gpuDurationNanos: Long,
+                        workPeriodStartTimestampNanos: Long,
+                    ) = Unit
+
+                    override fun updateTargetWorkDuration(targetDurationNanos: Long) = Unit
+
+                    override fun close() = Unit
+                }
+            },
+            tidProvider = { 4321 },
+        )
+
+        val workNs = 7_000_000L
+        val swapWaitNs = 89_000_000L
+        val result = reportGlesFramePacingAndAdpf(
+            framePacing = coordinator,
+            frameTelemetry = telemetry,
+            performanceHintController = adpfController,
+            frameTimeNanos = 1_000_000_000L,
+            workStartNanos = 993_000_000L,
+            workNanos = workNs,
+            swapWaitNanos = swapWaitNs,
+            measuredGpuExecutionNanos = SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS,
+            batterySaverEnabled = false,
+            telemetry = displayTelemetry,
+            capturingCubemap = false,
+            decision = coordinator.currentVSyncDecision,
+            appliedSwapInterval = 1,
+            syncNanos = 1_000_000L,
+            avatarSkinNanos = 500_000L,
+            uiNanos = 500_000L,
+            drawCalls = 50,
+            triangleCount = 10_000,
+            textureBytes = 0L,
+            geometryBytes = 0L,
+            shadowBufferBytes = 0L,
+            isSoftwareGlRenderer = true,
+        )
+        assertFalse("Software-GL swap wait must not flag deadlineMissed", result.deadlineMissed)
+        assertFalse("Software-GL swap wait must not set gpuOverloaded", coordinator.isGpuOverloaded)
+        assertEquals(workNs, result.effectiveFrameDurationNanos)
+
+        val snap = telemetry.snapshot(nowNanos = 1_000_000_000L)
+        assertEquals(1, snap.sampleCount)
+        assertEquals(89f, snap.swapPhaseMs, 0.1f)
         adpfController.close()
     }
 }

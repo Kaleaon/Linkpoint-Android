@@ -1,10 +1,14 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -47,6 +51,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /**
  * Offline Robolectric Compose & persistence tests for the interactive 2D HUD drag-to-snap
@@ -423,5 +428,347 @@ class Hud2dLayoutEditorComposeRobolectricTest {
             .assertIsDisplayed()
             .assertWidthIsAtLeast(48.dp)
             .assertHeightIsAtLeast(48.dp)
+    }
+
+    @Test
+    fun uncustomizedClusterReportsMeasuredSizeOutsideEditModeAndRemainsUnobstructedByCustomCluster() {
+        val reportedSizesDp = androidx.compose.runtime.mutableStateMapOf<Hud2dClusterId, Pair<Float, Float>>()
+        val customSettings = HudOverlayLayoutSettings.DEFAULT.withClusterPosition(
+            Hud2dClusterId.MINIMAP,
+            Hud2dClusterPosition(0f, 0f),
+        )
+        val viewportWidthDp = 400.dp
+        val viewportHeightDp = 800.dp
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                val safeArea = WorldHudSlotLayout.compute2dSafeArea(
+                    viewportWidthDp = viewportWidthDp.value,
+                    viewportHeightDp = viewportHeightDp.value,
+                    layoutSettings = customSettings,
+                )
+                val topEssentialsSize = reportedSizesDp[Hud2dClusterId.TOP_ESSENTIALS]
+                val fixedObstacles = listOf(
+                    WorldHudSlotLayout.resolveClusterBounds(
+                        position = WorldHudSlotLayout.defaultClusterPosition(Hud2dClusterId.TOP_ESSENTIALS),
+                        clusterWidthDp = topEssentialsSize?.first ?: 48f,
+                        clusterHeightDp = topEssentialsSize?.second ?: 48f,
+                        safeArea = safeArea,
+                    ),
+                )
+                val minimapSize = reportedSizesDp[Hud2dClusterId.MINIMAP]
+                val resolvedPlacements = WorldHudSlotLayout.solve2dClusterLayout(
+                    viewportWidthDp = viewportWidthDp.value,
+                    viewportHeightDp = viewportHeightDp.value,
+                    clusters = listOf(
+                        WorldHudSlotLayout.Hud2dClusterLayoutSpec(
+                            clusterId = Hud2dClusterId.MINIMAP,
+                            widthDp = minimapSize?.first ?: 48f,
+                            heightDp = minimapSize?.second ?: 48f,
+                            customPosition = customSettings.clusterPositions[Hud2dClusterId.MINIMAP],
+                        ),
+                    ),
+                    layoutSettings = customSettings,
+                    fixedObstacles = fixedObstacles,
+                )
+
+                Box(modifier = Modifier.size(width = viewportWidthDp, height = viewportHeightDp)) {
+                    // Uncustomized TOP_ESSENTIALS renders via defaultAlignment outside Edit Mode.
+                    Hud2dClusterSlotBox(
+                        clusterId = Hud2dClusterId.TOP_ESSENTIALS,
+                        editMode = false,
+                        viewportWidthDp = viewportWidthDp,
+                        viewportHeightDp = viewportHeightDp,
+                        layoutSettings = customSettings,
+                        thumbstickPlacement = ThumbstickPlacement.LEFT,
+                        protectedTopEndBounds = null,
+                        defaultAlignment = Alignment.TopStart,
+                        defaultModeModifier = Modifier.padding(start = 8.dp, top = 8.dp),
+                        onContentSizeMeasured = { wDp, hDp ->
+                            reportedSizesDp[Hud2dClusterId.TOP_ESSENTIALS] = wDp to hDp
+                        },
+                        onCommitPosition = { _, _ -> },
+                        onResetClusterPosition = {},
+                        onDragGuideChange = {},
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(width = 200.dp, height = 64.dp)
+                                .testTag("default_top_essentials_content"),
+                        )
+                    }
+
+                    // Customized MINIMAP targets the same (0f, 0f) Top-Start corner and must yield.
+                    Hud2dClusterSlotBox(
+                        clusterId = Hud2dClusterId.MINIMAP,
+                        editMode = false,
+                        viewportWidthDp = viewportWidthDp,
+                        viewportHeightDp = viewportHeightDp,
+                        layoutSettings = customSettings,
+                        thumbstickPlacement = ThumbstickPlacement.LEFT,
+                        protectedTopEndBounds = null,
+                        defaultAlignment = Alignment.TopEnd,
+                        resolvedBoundsOverride = resolvedPlacements[Hud2dClusterId.MINIMAP]?.bounds,
+                        onContentSizeMeasured = { wDp, hDp ->
+                            reportedSizesDp[Hud2dClusterId.MINIMAP] = wDp to hDp
+                        },
+                        onCommitPosition = { _, _ -> },
+                        onResetClusterPosition = {},
+                        onDragGuideChange = {},
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(width = 140.dp, height = 100.dp)
+                                .testTag("custom_minimap_content"),
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+
+        val reportedTopSize = reportedSizesDp[Hud2dClusterId.TOP_ESSENTIALS]
+        assertNotNull("Uncustomized cluster must report measured dimensions outside Edit Mode", reportedTopSize)
+        assertEquals("Uncustomized cluster must report true content width (excluding default padding)", 200f, reportedTopSize!!.first, 1.5f)
+        assertEquals("Uncustomized cluster must report true content height (excluding default padding)", 64f, reportedTopSize.second, 1.5f)
+
+        val defaultBounds = composeRule.onNodeWithTag("default_top_essentials_content").getUnclippedBoundsInRoot()
+        val customBounds = composeRule.onNodeWithTag("custom_minimap_content").getUnclippedBoundsInRoot()
+        val defaultRect = HudRect(
+            left = defaultBounds.left.value,
+            top = defaultBounds.top.value,
+            right = defaultBounds.right.value,
+            bottom = defaultBounds.bottom.value,
+        )
+        val customRect = HudRect(
+            left = customBounds.left.value,
+            top = customBounds.top.value,
+            right = customBounds.right.value,
+            bottom = customBounds.bottom.value,
+        )
+        assertTrue(
+            "Customized MINIMAP ($customRect) must not overlap default TOP_ESSENTIALS ($defaultRect)",
+            !customRect.overlaps(defaultRect),
+        )
+    }
+
+    @Test
+    fun custom2dClustersStayAboveImeWithoutTopStackingInSafeDrawingPortraitViewport() {
+        val imeHeightDp = 300.dp
+        val viewportHeightDp = 844.dp
+        val postSafeDrawingHeightDp = viewportHeightDp - imeHeightDp
+        val layoutSettings = HudOverlayLayoutSettings.DEFAULT
+            .withClusterPosition(Hud2dClusterId.MINIMAP, Hud2dClusterPosition(1f, 0.25f))
+            .withClusterPosition(Hud2dClusterId.CHAT_BAR, Hud2dClusterPosition(0.5f, 1f))
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.size(width = 390.dp, height = viewportHeightDp)) {
+                    BoxWithConstraints(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .windowInsetsPadding(WindowInsets(bottom = imeHeightDp)),
+                    ) {
+                        val unconsumedImeBottomInsetDp = 0.dp
+                        val resolved = WorldHudSlotLayout.solve2dClusterLayout(
+                            viewportWidthDp = maxWidth.value,
+                            viewportHeightDp = maxHeight.value,
+                            clusters = listOf(
+                                WorldHudSlotLayout.Hud2dClusterLayoutSpec(
+                                    clusterId = Hud2dClusterId.MINIMAP,
+                                    widthDp = 120f,
+                                    heightDp = 80f,
+                                    customPosition = layoutSettings.clusterPositions[Hud2dClusterId.MINIMAP],
+                                ),
+                                WorldHudSlotLayout.Hud2dClusterLayoutSpec(
+                                    clusterId = Hud2dClusterId.CHAT_BAR,
+                                    widthDp = 260f,
+                                    heightDp = 52f,
+                                    customPosition = layoutSettings.clusterPositions[Hud2dClusterId.CHAT_BAR],
+                                ),
+                            ),
+                            layoutSettings = layoutSettings,
+                            imeBottomInsetDp = unconsumedImeBottomInsetDp.value,
+                        )
+                        Hud2dClusterSlotBox(
+                            clusterId = Hud2dClusterId.MINIMAP,
+                            editMode = false,
+                            viewportWidthDp = maxWidth,
+                            viewportHeightDp = maxHeight,
+                            layoutSettings = layoutSettings,
+                            thumbstickPlacement = ThumbstickPlacement.LEFT,
+                            protectedTopEndBounds = null,
+                            defaultAlignment = Alignment.TopEnd,
+                            imeBottomInsetDp = unconsumedImeBottomInsetDp,
+                            resolvedBoundsOverride = resolved[Hud2dClusterId.MINIMAP]?.bounds,
+                            onCommitPosition = { _, _ -> },
+                            onResetClusterPosition = {},
+                            onDragGuideChange = {},
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(width = 120.dp, height = 80.dp)
+                                    .testTag("portrait_ime_minimap"),
+                            )
+                        }
+                        Hud2dClusterSlotBox(
+                            clusterId = Hud2dClusterId.CHAT_BAR,
+                            editMode = false,
+                            viewportWidthDp = maxWidth,
+                            viewportHeightDp = maxHeight,
+                            layoutSettings = layoutSettings,
+                            thumbstickPlacement = ThumbstickPlacement.LEFT,
+                            protectedTopEndBounds = null,
+                            defaultAlignment = Alignment.BottomCenter,
+                            imeBottomInsetDp = unconsumedImeBottomInsetDp,
+                            resolvedBoundsOverride = resolved[Hud2dClusterId.CHAT_BAR]?.bounds,
+                            onCommitPosition = { _, _ -> },
+                            onResetClusterPosition = {},
+                            onDragGuideChange = {},
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(width = 260.dp, height = 52.dp)
+                                    .testTag("portrait_ime_chat_bar"),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("portrait_ime_minimap").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("portrait_ime_chat_bar").assertIsDisplayed()
+
+        val minimapBounds = composeRule.onNodeWithTag("portrait_ime_minimap").getUnclippedBoundsInRoot()
+        val chatBounds = composeRule.onNodeWithTag("portrait_ime_chat_bar").getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "CHAT_BAR bottom (${chatBounds.bottom.value}dp) must stay above the 300dp IME (${postSafeDrawingHeightDp.value}dp)",
+            chatBounds.bottom.value <= postSafeDrawingHeightDp.value + 0.5f,
+        )
+        assertTrue(
+            "CHAT_BAR top (${chatBounds.top.value}dp) must remain near the bottom of the post-IME viewport rather than crushed into the top edge",
+            chatBounds.top.value >= 400f,
+        )
+        assertTrue(
+            "MINIMAP (${minimapBounds.bottom.value}dp) and CHAT_BAR (${chatBounds.top.value}dp) must not stack together",
+            minimapBounds.bottom.value < chatBounds.top.value,
+        )
+        assertTrue(
+            "MINIMAP top (${minimapBounds.top.value}dp) must stay below the top bar instead of collapsing to top edge",
+            minimapBounds.top.value > 80f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun custom2dClustersStayAboveImeWithoutTopStackingInSafeDrawingLandscapeViewport() {
+        val imeHeightDp = 300.dp
+        val viewportHeightDp = 360.dp
+        val postSafeDrawingHeightDp = viewportHeightDp - imeHeightDp
+        val layoutSettings = HudOverlayLayoutSettings.DEFAULT
+            .withClusterPosition(Hud2dClusterId.MINIMAP, Hud2dClusterPosition(1f, 0f))
+            .withClusterPosition(Hud2dClusterId.CHAT_BAR, Hud2dClusterPosition(0.5f, 1f))
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.size(width = 800.dp, height = viewportHeightDp)) {
+                    BoxWithConstraints(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .windowInsetsPadding(WindowInsets(bottom = imeHeightDp)),
+                    ) {
+                        val unconsumedImeBottomInsetDp = 0.dp
+                        val resolved = WorldHudSlotLayout.solve2dClusterLayout(
+                            viewportWidthDp = maxWidth.value,
+                            viewportHeightDp = maxHeight.value,
+                            clusters = listOf(
+                                WorldHudSlotLayout.Hud2dClusterLayoutSpec(
+                                    clusterId = Hud2dClusterId.MINIMAP,
+                                    widthDp = 120f,
+                                    heightDp = 36f,
+                                    customPosition = layoutSettings.clusterPositions[Hud2dClusterId.MINIMAP],
+                                ),
+                                WorldHudSlotLayout.Hud2dClusterLayoutSpec(
+                                    clusterId = Hud2dClusterId.CHAT_BAR,
+                                    widthDp = 260f,
+                                    heightDp = 36f,
+                                    customPosition = layoutSettings.clusterPositions[Hud2dClusterId.CHAT_BAR],
+                                ),
+                            ),
+                            layoutSettings = layoutSettings,
+                            imeBottomInsetDp = unconsumedImeBottomInsetDp.value,
+                        )
+                        Hud2dClusterSlotBox(
+                            clusterId = Hud2dClusterId.MINIMAP,
+                            editMode = false,
+                            viewportWidthDp = maxWidth,
+                            viewportHeightDp = maxHeight,
+                            layoutSettings = layoutSettings,
+                            thumbstickPlacement = ThumbstickPlacement.LEFT,
+                            protectedTopEndBounds = null,
+                            defaultAlignment = Alignment.TopEnd,
+                            imeBottomInsetDp = unconsumedImeBottomInsetDp,
+                            resolvedBoundsOverride = resolved[Hud2dClusterId.MINIMAP]?.bounds,
+                            onCommitPosition = { _, _ -> },
+                            onResetClusterPosition = {},
+                            onDragGuideChange = {},
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(width = 120.dp, height = 36.dp)
+                                    .testTag("landscape_ime_minimap"),
+                            )
+                        }
+                        Hud2dClusterSlotBox(
+                            clusterId = Hud2dClusterId.CHAT_BAR,
+                            editMode = false,
+                            viewportWidthDp = maxWidth,
+                            viewportHeightDp = maxHeight,
+                            layoutSettings = layoutSettings,
+                            thumbstickPlacement = ThumbstickPlacement.LEFT,
+                            protectedTopEndBounds = null,
+                            defaultAlignment = Alignment.BottomCenter,
+                            imeBottomInsetDp = unconsumedImeBottomInsetDp,
+                            resolvedBoundsOverride = resolved[Hud2dClusterId.CHAT_BAR]?.bounds,
+                            onCommitPosition = { _, _ -> },
+                            onResetClusterPosition = {},
+                            onDragGuideChange = {},
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(width = 260.dp, height = 36.dp)
+                                    .testTag("landscape_ime_chat_bar"),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("landscape_ime_minimap").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("landscape_ime_chat_bar").assertIsDisplayed()
+
+        val minimapBounds = composeRule.onNodeWithTag("landscape_ime_minimap").getUnclippedBoundsInRoot()
+        val chatBounds = composeRule.onNodeWithTag("landscape_ime_chat_bar").getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "CHAT_BAR bottom (${chatBounds.bottom.value}dp) must stay above the 300dp IME (${postSafeDrawingHeightDp.value}dp)",
+            chatBounds.bottom.value <= postSafeDrawingHeightDp.value + 0.5f,
+        )
+        assertTrue(
+            "MINIMAP bottom (${minimapBounds.bottom.value}dp) must stay above the 300dp IME (${postSafeDrawingHeightDp.value}dp)",
+            minimapBounds.bottom.value <= postSafeDrawingHeightDp.value + 0.5f,
+        )
+        assertTrue(
+            "CHAT_BAR top (${chatBounds.top.value}dp) must anchor to the bottom of the post-IME safe area instead of collapsing to padTop (8dp)",
+            chatBounds.top.value >= 15f,
+        )
+        assertTrue(
+            "MINIMAP (${minimapBounds.left.value}dp) and CHAT_BAR (${chatBounds.right.value}dp) must not overlap",
+            minimapBounds.left.value >= chatBounds.right.value - 0.5f,
+        )
     }
 }

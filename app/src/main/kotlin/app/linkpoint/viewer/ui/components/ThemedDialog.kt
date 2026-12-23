@@ -115,11 +115,13 @@ internal fun modalChromeTokens(
     )
     val (headerFg, headerBgRef) = LookResolver.headerColorsFor(pack, accentColor, colorScheme, extra)
 
-    val isGloss = LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.GLOSS
+    val surfaceTreatment = LookResolver.surfaceTreatmentFor(pack)
+    val isFrosted = surfaceTreatment == SurfaceTreatment.FROSTED
+    val isGloss = surfaceTreatment == SurfaceTreatment.GLOSS
     val glossHighlight = ColorContrast.specularHighlightFor(colorScheme, extra)
     val baseSurfaceRef = when {
         resolved.chromeProfile == ChromeProfile.TERMINAL_CRT -> colorScheme.background
-        pack.navChrome == NavChrome.LIQUID_GLASS || pack.navChrome == NavChrome.ORBITAL_HUD || isGloss -> colorScheme.surfaceContainerHigh
+        isFrosted || isGloss -> colorScheme.surfaceContainerHigh
         else -> resolved.panelSurface.copy(alpha = 1f)
     }
     val opaqueSurfaceRef = if (isGloss) {
@@ -179,7 +181,6 @@ internal fun modalChromeTokens(
         CardStyle.FROSTED, CardStyle.RULE, CardStyle.QUIET, CardStyle.CAP, CardStyle.TONAL,
         -> pack.borderWidth.coerceAtLeast(1.dp)
     }
-    val isFrosted = LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED
     val border: BorderStroke? = when {
         (isFrosted && glassEnabled) || pack.look.card == CardStyle.GLOSS -> null
         pack.look.card == CardStyle.BEVEL -> resolved.panelBorder
@@ -650,6 +651,7 @@ internal fun ThemedDialog(
                     elevatedShadow = 12.dp,
                     bevelShadow = 3.dp,
                     isTransparentSurface = resolvedSurfaceColor == Color.Transparent,
+                    flatOverlayChrome = style.flatOverlayChrome,
                 )
                 val resolvedTonalElevation = if (tonalElevation != Dp.Unspecified) {
                     tonalElevation

@@ -11,6 +11,7 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.isFocusable
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -19,6 +20,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.image.PbrMaterialSynthesizer
+import app.linkpoint.core.image.PbrSynthesisParams
 import app.linkpoint.core.image.SynthesizedPbrMaps
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -26,12 +29,16 @@ import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = TestLinkpointApp::class)
@@ -194,5 +201,149 @@ class CameraPbrScannerComposeRobolectricTest {
         val _ = applySwitch.performClick()
         composeRule.waitForIdle()
         assertFalse("Expected ThemedSwitch click to toggle applyToPreviewedFacesAfterUpload", applyAfterUpload)
+    }
+
+    @Test
+    fun `PBR scanner debounces rapid slider changes at bounded 256px preview and confirms full resolution`() {
+        val sampleBmp = testSquareBitmap(512)
+        val synthesisCalls = CopyOnWriteArrayList<Pair<Int, PbrSynthesisParams>>()
+        val confirmStarted = CountDownLatch(1)
+        val allowConfirmFinish = CountDownLatch(1)
+        var capturedMaps: SynthesizedPbrMaps? = null
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    CameraTextureCaptureDialog(
+                        mode = CameraCaptureMode.PBR_MATERIAL,
+                        maxDimension = 512,
+                        initialCapturedBitmap = sampleBmp,
+                        onCaptured = { _, _ -> },
+                        onPbrCaptured = { maps, _ -> capturedMaps = maps },
+                        onDismiss = {},
+                        pbrSynthesizer = { size, rgba, params ->
+                            synthesisCalls.add(size to params)
+                            if (size == 512) {
+                                confirmStarted.countDown()
+                                val _ = allowConfirmFinish.await(5, TimeUnit.SECONDS)
+                            }
+                            PbrMaterialSynthesizer.synthesize(size, rgba, params)
+                        },
+                    )
+                }
+            }
+
+            // Initial load synthesizes immediately at the bounded 256px preview cap.
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                runCatching {
+                    val _ = composeRule.onNodeWithTag("camera_capture_use_btn").assertIsEnabled()
+                    true
+                }.getOrDefault(false)
+            }
+            assertEquals(1, synthesisCalls.size)
+            assertEquals(PBR_INTERACTIVE_PREVIEW_MAX_DIMENSION, synthesisCalls[0].first)
+
+            // Rapid slider drags within the debounce window cancel superseded runs without synthesizing.
+            val roughnessSlider = composeRule.onNodeWithTag("camera_pbr_roughness").performScrollTo()
+            composeRule.mainClock.autoAdvance = false
+            try {
+                val _ = roughnessSlider.performSemanticsAction(SemanticsActions.SetProgress) { val _ = it(0.2f) }
+                composeRule.mainClock.advanceTimeBy(40L)
+                val _ = roughnessSlider.performSemanticsAction(SemanticsActions.SetProgress) { val _ = it(0.5f) }
+                composeRule.mainClock.advanceTimeBy(40L)
+                val _ = roughnessSlider.performSemanticsAction(SemanticsActions.SetProgress) { val _ = it(0.8f) }
+                composeRule.mainClock.advanceTimeBy(40L)
+
+                assertEquals(
+                    "Superseded slider ticks inside debounce window must not invoke synthesis",
+                    1,
+                    synthesisCalls.size,
+                )
+
+                // Advance past the debounce interval to allow the settled preview synthesis to fire once.
+                composeRule.mainClock.advanceTimeBy(PBR_SLIDER_DEBOUNCE_MS + 50L)
+            } finally {
+                composeRule.mainClock.autoAdvance = true
+            }
+
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                synthesisCalls.size >= 2 &&
+                    runCatching {
+                        val _ = composeRule.onNodeWithTag("camera_capture_use_btn").assertIsEnabled()
+                        true
+                    }.getOrDefault(false)
+            }
+            assertEquals(2, synthesisCalls.size)
+            assertEquals(PBR_INTERACTIVE_PREVIEW_MAX_DIMENSION, synthesisCalls[1].first)
+            assertEquals(0.8f, synthesisCalls[1].second.roughnessBias, 0.01f)
+
+            // Confirming when maxDimension (512) > previewCap (256) shows busy state and outputs 512px maps.
+            composeRule.mainClock.autoAdvance = false
+            try {
+                val _ = composeRule.onNodeWithTag("camera_capture_use_btn").performClick()
+                assertTrue("Full-resolution confirm synthesis did not start", confirmStarted.await(5, TimeUnit.SECONDS))
+                composeRule.mainClock.advanceTimeByFrame()
+
+                val _ = composeRule.onNodeWithTag("camera_capture_use_busy", useUnmergedTree = true).assertIsDisplayed()
+                val _ = composeRule.onNodeWithTag("camera_capture_use_btn").assertIsNotEnabled()
+
+                allowConfirmFinish.countDown()
+            } finally {
+                composeRule.mainClock.autoAdvance = true
+            }
+
+            composeRule.waitUntil(timeoutMillis = 5_000L) { capturedMaps != null }
+            assertEquals(3, synthesisCalls.size)
+            assertEquals(512, synthesisCalls[2].first)
+            assertEquals(512, capturedMaps?.size)
+            assertEquals(0.8f, capturedMaps!!.params.roughnessBias, 0.01f)
+        } finally {
+            allowConfirmFinish.countDown()
+            if (!sampleBmp.isRecycled) sampleBmp.recycle()
+        }
+    }
+
+    @Test
+    fun `PBR scanner reuses preview maps on confirm when maxDimension is within 256px`() {
+        val sampleBmp = testSquareBitmap(64)
+        val synthesisCalls = CopyOnWriteArrayList<Pair<Int, PbrSynthesisParams>>()
+        var capturedMaps: SynthesizedPbrMaps? = null
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    CameraTextureCaptureDialog(
+                        mode = CameraCaptureMode.PBR_MATERIAL,
+                        maxDimension = 64,
+                        initialCapturedBitmap = sampleBmp,
+                        onCaptured = { _, _ -> },
+                        onPbrCaptured = { maps, _ -> capturedMaps = maps },
+                        onDismiss = {},
+                        pbrSynthesizer = { size, rgba, params ->
+                            synthesisCalls.add(size to params)
+                            PbrMaterialSynthesizer.synthesize(size, rgba, params)
+                        },
+                    )
+                }
+            }
+
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                runCatching {
+                    val _ = composeRule.onNodeWithTag("camera_capture_use_btn").assertIsEnabled()
+                    true
+                }.getOrDefault(false)
+            }
+            assertEquals(1, synthesisCalls.size)
+            assertEquals(64, synthesisCalls[0].first)
+
+            val _ = composeRule.onNodeWithTag("camera_capture_use_btn").performClick()
+            composeRule.waitForIdle()
+
+            assertNotNull("Expected synthesized PBR maps callback", capturedMaps)
+            assertEquals(64, capturedMaps?.size)
+            assertEquals("Confirm should reuse preview maps when previewCap == clampedCap", 1, synthesisCalls.size)
+        } finally {
+            if (!sampleBmp.isRecycled) sampleBmp.recycle()
+        }
     }
 }

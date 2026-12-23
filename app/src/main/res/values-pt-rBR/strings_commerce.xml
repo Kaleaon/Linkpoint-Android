@@ -202,7 +202,11 @@
     <string name="commerce_inv_texture_zoom_state">Nível de zoom %1$s</string>
     <string name="commerce_inventory_properties_discard_body">Suas alterações de propriedades para \"%1$s\" ainda não foram salvas. Fechar agora irá descartá-las.</string>
     <string name="commerce_inventory_properties_discard_title">Descartar alterações não salvas?</string>
-    <string name="commerce_inventory_shopping_too_bytes_utf_8">%1$d / %2$d bytes</string>
+    <plurals name="commerce_inventory_shopping_too_bytes_utf_8">
+        <item quantity="one">%1$d / %2$d byte</item>
+        <item quantity="many">%1$d / %2$d bytes</item>
+        <item quantity="other">%1$d / %2$d bytes</item>
+    </plurals>
     <string name="commerce_inventory_shopping_too_close">Fechar</string>
     <string name="commerce_inventory_shopping_too_notecard_body_utf_8">Conteúdo da nota</string>
     <string name="commerce_inventory_shopping_too_notecard_title">Título do cartão de apontamento</string>
@@ -466,7 +470,11 @@
     <string name="transactions_guardrails_button">Limites de gasto</string>
     <string name="transactions_guardrails_daily_cap_label">Limite diário (L$, 0 = desativado)</string>
     <string name="transactions_guardrails_duplicate_window_label">Janela de pagamento duplicado (segundos, 0 = desativado)</string>
-    <string name="transactions_guardrails_duplicate_window_range_error">Informe de 0 a %1$d segundos.</string>
+    <plurals name="transactions_guardrails_duplicate_window_range_error">
+        <item quantity="one">Informe de 0 a %1$d segundo.</item>
+        <item quantity="many">Informe de 0 a %1$d segundos.</item>
+        <item quantity="other">Informe de 0 a %1$d segundos.</item>
+    </plurals>
     <string name="transactions_guardrails_limit_range_error">Informe de 0 a L$ %1$d.</string>
     <string name="transactions_guardrails_mode_hard">Bloqueio rígido</string>
     <string name="transactions_guardrails_mode_label">Aplicação do limite</string>
@@ -507,6 +515,7 @@
     <string name="upload_bulk_edit_done">Concluído</string>
     <string name="upload_bulk_edit_name_label">Nome do ativo</string>
     <string name="upload_bulk_empty_queue">Nenhum ativo na fila de envio</string>
+    <string name="upload_bulk_error_spool_missing">Os dados em cache do envio estão ausentes. Adicione o arquivo novamente.</string>
     <plurals name="upload_bulk_fee_subtext">
         <item quantity="one">%1$d item · Saldo %2$s</item>
         <item quantity="many">%1$d itens · Saldo %2$s</item>
@@ -521,6 +530,7 @@
     <string name="upload_bulk_mesh_not_supported">Malhas 3D devem ser enviadas individualmente</string>
     <string name="upload_bulk_next_owner_label">Próximo proprietário</string>
     <string name="upload_bulk_preparing">Preparando…</string>
+    <string name="upload_bulk_queue_limit_reached">Limite da fila atingido (máx. %1$d)</string>
     <string name="upload_bulk_queue_subtitle">Fila de envio em lote</string>
     <string name="upload_bulk_queue_summary">Fila de envio · %1$d compatíveis, %2$d ignorados</string>
     <string name="upload_bulk_queue_summary_compatible_only">Fila de envio · %1$d compatíveis</string>
@@ -538,6 +548,8 @@
     </plurals>
     <string name="upload_bulk_skip_item">Ignorar</string>
     <string name="upload_bulk_skipped_prefix">Ignorado · %1$s</string>
+    <string name="upload_bulk_spool_budget_exceeded">Limite de cache do lote excedido (máx. %1$s)</string>
+    <string name="upload_bulk_spool_low_storage">Armazenamento livre insuficiente para preparar o arquivo</string>
     <string name="upload_bulk_status_failed">Falha · %1$s</string>
     <string name="upload_bulk_status_uploaded">Enviado</string>
     <string name="upload_bulk_status_uploading">Enviando…</string>
