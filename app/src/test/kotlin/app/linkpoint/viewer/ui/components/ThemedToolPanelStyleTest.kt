@@ -1012,8 +1012,7 @@ class ThemedToolPanelStyleTest {
                 shadowPolicy = terminalStyle.shadowPolicy,
                 elevatedShadow = 8.dp,
                 bevelShadow = 2.dp,
-                cardStyle = terminalPack.look.card,
-                resolvedCardElevation = terminalLook.cardElevation,
+                flatOverlayChrome = terminalStyle.flatOverlayChrome,
             ),
         )
 
@@ -1038,8 +1037,7 @@ class ThemedToolPanelStyleTest {
                 shadowPolicy = pipBoyStyle.shadowPolicy,
                 elevatedShadow = 8.dp,
                 bevelShadow = 2.dp,
-                cardStyle = pipBoyPack.look.card,
-                resolvedCardElevation = pipBoyLook.cardElevation,
+                flatOverlayChrome = pipBoyStyle.flatOverlayChrome,
             ),
         )
 
@@ -1069,8 +1067,7 @@ class ThemedToolPanelStyleTest {
                 shadowPolicy = pack.shadowPolicy,
                 elevatedShadow = 8.dp,
                 bevelShadow = 2.dp,
-                cardStyle = pack.look.card,
-                resolvedCardElevation = look.cardElevation,
+                flatOverlayChrome = look.flatOverlayChrome,
             )
             assertTrue("${pack.key} must preserve non-zero shadow elevation", elevation.shadow > 0.dp)
         }
