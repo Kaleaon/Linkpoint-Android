@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.benchmark.BenchmarkBlackhole
 import app.linkpoint.core.benchmark.BenchmarkReporter
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
@@ -68,16 +69,26 @@ class InventorySearchBenchmarkTest {
         return rootId to state
     }
 
-    private fun measureTimingsNs(warmup: Int = 5, runs: Int = 15, block: () -> Int): Pair<LongArray, Int> {
+    private fun measureTimingsNs(
+        blackhole: BenchmarkBlackhole,
+        warmup: Int = 12,
+        runs: Int = 40,
+        batchSize: Int = 1,
+        block: () -> Int,
+    ): Pair<LongArray, Int> {
         var lastCount = 0
         repeat(warmup) {
             lastCount = block()
+            blackhole.consume(lastCount)
         }
         val timingsNs = LongArray(runs)
         for (i in timingsNs.indices) {
             val startNs = System.nanoTime()
-            lastCount = block()
-            timingsNs[i] = System.nanoTime() - startNs
+            repeat(batchSize) {
+                lastCount = block()
+                blackhole.consume(lastCount)
+            }
+            timingsNs[i] = (System.nanoTime() - startNs) / batchSize
         }
         return timingsNs to lastCount
     }
@@ -92,14 +103,16 @@ class InventorySearchBenchmarkTest {
             assetFilter = InventoryAssetFilter.OBJECTS,
             permissionFilters = setOf(InventoryPermissionFilter.COPYABLE),
         )
+        val blackhole = BenchmarkBlackhole()
+        val initialBlackholeState = blackhole.flush()
 
-        val (wordTimingsNs, wordCount) = measureTimingsNs {
+        val (wordTimingsNs, wordCount) = measureTimingsNs(blackhole = blackhole, batchSize = 5) {
             state.searchItems(query = "nonexistent-word-xyz").size
         }
-        val (hexTimingsNs, hexCount) = measureTimingsNs {
+        val (hexTimingsNs, hexCount) = measureTimingsNs(blackhole = blackhole, batchSize = 5) {
             state.searchItems(query = hexQuery).size
         }
-        val (allTabTimingsNs, allTabCount) = measureTimingsNs {
+        val (allTabTimingsNs, allTabCount) = measureTimingsNs(blackhole = blackhole, batchSize = 2) {
             InventoryActionLogic.resolveVisibleEntries(
                 state = state,
                 currentFolderId = rootId,
@@ -108,6 +121,10 @@ class InventorySearchBenchmarkTest {
                 sortOrder = InventorySortOrder.NAME_ASC,
             ).items.size
         }
+
+        val flushedBlackhole = blackhole.flush()
+        assertTrue("Expected blackhole to consume inventory search results", blackhole.consumedCount > 0L)
+        assertTrue("Expected blackhole accumulator to diverge from initial seed", flushedBlackhole != initialBlackholeState)
 
         BenchmarkReporter.recordNanos(
             suite = "InventorySearchBenchmarkTest",

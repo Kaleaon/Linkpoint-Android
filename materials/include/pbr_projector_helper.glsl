@@ -21,8 +21,8 @@
         float projSize,
         vec3 projCenter,
         bool useShadowMap,
-        mat4 projLightSpaceMatrix,
-        float atlasOffsetX,
+        highp mat4 projLightSpaceMatrix,
+        highp float atlasOffsetX,
         vec3 worldNormal,
         vec3 baseColorRgb,
         float metallic,
@@ -31,7 +31,7 @@
         vec3 projF0,
         float specAlphaScale
     ) {
-        vec3 projPos = getWorldPosition();
+        highp vec3 projPos = getWorldPosition();
         vec3 projToCenter = projPos - projCenter;
         float projCenterDist = length(projToCenter);
         vec3 projRel = projPos - projOrigin;
@@ -72,25 +72,29 @@
         // falls back to uProjShadow (1.0) when shadows are disabled or Battery Saver is active.
         float projShadow = materialParams.uProjShadow;
         if (useShadowMap) {
-            vec4 projClip = projLightSpaceMatrix * vec4(projPos, 1.0);
+            highp vec4 projClip = projLightSpaceMatrix * vec4(projPos, 1.0);
             if (projClip.w > 0.0) {
-                vec3 projNdc = projClip.xyz / projClip.w;
-                vec2 projTileUv = uvToRenderTargetUV(projNdc.xy * 0.5 + vec2(0.5));
+                highp vec3 projNdc = projClip.xyz / projClip.w;
+                highp vec2 projTileUv = uvToRenderTargetUV(projNdc.xy * 0.5 + vec2(0.5));
                 if (all(greaterThanEqual(projTileUv, vec2(0.0))) && all(lessThanEqual(projTileUv, vec2(1.0)))) {
-                    float projBias = max(0.005 * (1.0 - projNl), 0.001) * projNdc.z;
-                    float projRefDepth = projNdc.z + projBias;
-                    vec2 projTexel = materialParams.uProjShadowTexelSize.xy;
-                    vec2 projAtlasDims = materialParams.uProjShadowTexelSize.zw;
-                    vec2 projAtlasUv = vec2(atlasOffsetX + projTileUv.x * 0.5, projTileUv.y);
-                    vec2 projTexelPos = projAtlasUv * projAtlasDims - vec2(0.5);
-                    vec2 projFrac = fract(projTexelPos);
-                    vec2 projBaseUv = (floor(projTexelPos) + vec2(0.5)) * projTexel;
-                    vec2 projTileMin = vec2(atlasOffsetX + 0.5 * projTexel.x, 0.5 * projTexel.y);
-                    vec2 projTileMax = vec2(atlasOffsetX + 0.5 - 0.5 * projTexel.x, 1.0 - 0.5 * projTexel.y);
-                    float projS00 = step(texture(materialParams_uProjShadowMap, clamp(projBaseUv, projTileMin, projTileMax)).r, projRefDepth);
-                    float projS10 = step(texture(materialParams_uProjShadowMap, clamp(projBaseUv + vec2(projTexel.x, 0.0), projTileMin, projTileMax)).r, projRefDepth);
-                    float projS01 = step(texture(materialParams_uProjShadowMap, clamp(projBaseUv + vec2(0.0, projTexel.y), projTileMin, projTileMax)).r, projRefDepth);
-                    float projS11 = step(texture(materialParams_uProjShadowMap, clamp(projBaseUv + projTexel, projTileMin, projTileMax)).r, projRefDepth);
+                    highp float projBias = max(0.005 * (1.0 - projNl), 0.001) * projNdc.z;
+                    highp float projRefDepth = projNdc.z + projBias;
+                    highp vec2 projTexel = materialParams.uProjShadowTexelSize.xy;
+                    highp vec2 projAtlasDims = materialParams.uProjShadowTexelSize.zw;
+                    highp vec2 projAtlasUv = vec2(atlasOffsetX + projTileUv.x * 0.5, projTileUv.y);
+                    highp vec2 projTexelPos = projAtlasUv * projAtlasDims - vec2(0.5);
+                    highp vec2 projFrac = fract(projTexelPos);
+                    highp vec2 projBaseUv = (floor(projTexelPos) + vec2(0.5)) * projTexel;
+                    highp vec2 projTileMin = vec2(atlasOffsetX + 0.5 * projTexel.x, 0.5 * projTexel.y);
+                    highp vec2 projTileMax = vec2(atlasOffsetX + 0.5 - 0.5 * projTexel.x, 1.0 - 0.5 * projTexel.y);
+                    highp float projD00 = texture(materialParams_uProjShadowMap, clamp(projBaseUv, projTileMin, projTileMax)).r;
+                    highp float projD10 = texture(materialParams_uProjShadowMap, clamp(projBaseUv + vec2(projTexel.x, 0.0), projTileMin, projTileMax)).r;
+                    highp float projD01 = texture(materialParams_uProjShadowMap, clamp(projBaseUv + vec2(0.0, projTexel.y), projTileMin, projTileMax)).r;
+                    highp float projD11 = texture(materialParams_uProjShadowMap, clamp(projBaseUv + projTexel, projTileMin, projTileMax)).r;
+                    float projS00 = step(projD00, projRefDepth);
+                    float projS10 = step(projD10, projRefDepth);
+                    float projS01 = step(projD01, projRefDepth);
+                    float projS11 = step(projD11, projRefDepth);
                     projShadow = mix(mix(projS00, projS10, projFrac.x), mix(projS01, projS11, projFrac.x), projFrac.y);
                 }
             }

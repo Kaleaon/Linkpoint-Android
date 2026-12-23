@@ -18,6 +18,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -27,6 +28,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.core.graphics.Insets
@@ -480,5 +482,56 @@ class PhoneSheetHostsHardeningRobolectricTest {
         composeRule.waitForIdle()
         assertFalse("Downward fling from PEEK must clear camControlsExpanded", camControlsExpanded)
         composeRule.onNodeWithTag("world_docked_tool_host").assertDoesNotExist()
+    }
+
+    @Test
+    fun worldDockedViewportHostFrameRendersFloatingAndBottomDockedShapesInLtrAndRtl() {
+        var trailingDrawerActive by mutableStateOf(true)
+        var layoutDirection by mutableStateOf(LayoutDirection.Ltr)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.POLISHED) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        WorldDockedViewportHostFrame(
+                            dockedDetent = DockedViewportDetent.COMPACT,
+                            viewportMaxHeight = 891.dp,
+                            effectiveDockMaxHeight = 360.dp,
+                            dockedTrailingDrawerActive = trailingDrawerActive,
+                            isDockedDragging = false,
+                            dockedDragDeltaPx = 0f,
+                            onDockedDragDeltaChange = {},
+                            onDockedDragStarted = {},
+                            onDockedDragEnded = {},
+                            onApplyDetent = {},
+                            onDismissDockedTool = {},
+                            modifier = Modifier.align(
+                                if (trailingDrawerActive) Alignment.TopEnd else Alignment.BottomCenter,
+                            ),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(120.dp)
+                                    .testTag("world_docked_shape_content"),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        for (floating in listOf(true, false)) {
+            for (direction in listOf(LayoutDirection.Ltr, LayoutDirection.Rtl)) {
+                composeRule.runOnUiThread {
+                    trailingDrawerActive = floating
+                    layoutDirection = direction
+                }
+                composeRule.waitForIdle()
+                val _ = composeRule
+                    .onNodeWithTag("world_docked_shape_content")
+                    .assertIsDisplayed()
+            }
+        }
     }
 }

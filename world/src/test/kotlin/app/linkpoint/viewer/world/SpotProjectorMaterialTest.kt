@@ -90,10 +90,10 @@ class SpotProjectorMaterialTest {
             assertTrue("$name: center", src.contains("{ type : float3, name : uProjCenter }"))
             assertTrue("$name: shadow", src.contains("{ type : float,  name : uProjShadow }"))
             assertTrue("$name: use shadow map", src.contains("{ type : float,  name : uUseProjShadowMap }"))
-            assertTrue("$name: light-space matrix", src.contains("{ type : mat4,   name : uProjLightSpaceMatrix }"))
-            assertTrue("$name: slot 1 light-space matrix", src.contains("{ type : mat4,   name : uProjLightSpaceMatrix1 }"))
-            assertTrue("$name: shadow texel size", src.contains("{ type : float4, name : uProjShadowTexelSize }"))
-            assertTrue("$name: shadow map sampler", src.contains("{ type : sampler2d, name : uProjShadowMap }"))
+            assertTrue("$name: light-space matrix", src.contains("{ type : mat4,   name : uProjLightSpaceMatrix, precision : high }"))
+            assertTrue("$name: slot 1 light-space matrix", src.contains("{ type : mat4,   name : uProjLightSpaceMatrix1, precision : high }"))
+            assertTrue("$name: shadow texel size", src.contains("{ type : float4, name : uProjShadowTexelSize, precision : high }"))
+            assertTrue("$name: shadow map sampler", src.contains("{ type : sampler2d, name : uProjShadowMap, precision : high }"))
             assertTrue("$name: map sampler", src.contains("{ type : sampler2d, name : uProjMap }"))
             assertTrue("$name: slot 1 use flag", src.contains("{ type : float,  name : uUseProjector1 }"))
         }
@@ -360,5 +360,28 @@ class SpotProjectorMaterialTest {
         assertTrue("ambiance albedo over pi", ambLine.contains("(baseColorRgb / 3.14159265)"))
         assertTrue("ambiance metallic attenuation", ambLine.contains("(1.0 - metallic)"))
         assertTrue("ambiance occlusion attenuation", ambLine.contains("ambientOcclusion"))
+    }
+
+    @Test fun projectorShadowPcfBlocksUseHighpForDepth24Precision() {
+        for ((name, src) in allStaticLit) {
+            // Shared evalProjectorSlot shadow projection, bias, texel coords, and DEPTH24 fetches.
+            assertTrue("$name: evalProjectorSlot matrix param highp", src.contains("highp mat4 projLightSpaceMatrix,"))
+            assertTrue("$name: evalProjectorSlot atlasOffsetX param highp", src.contains("highp float atlasOffsetX,"))
+            assertTrue("$name: evalProjectorSlot projPos highp", src.contains("highp vec3 projPos = getWorldPosition();"))
+            assertTrue("$name: evalProjectorSlot projClip highp", src.contains("highp vec4 projClip = projLightSpaceMatrix * vec4(projPos, 1.0);"))
+            assertTrue("$name: evalProjectorSlot projNdc highp", src.contains("highp vec3 projNdc = projClip.xyz / projClip.w;"))
+            assertTrue("$name: evalProjectorSlot projTileUv highp", src.contains("highp vec2 projTileUv = uvToRenderTargetUV(projNdc.xy * 0.5 + vec2(0.5));"))
+            assertTrue("$name: evalProjectorSlot projBias highp", src.contains("highp float projBias = max(0.005 * (1.0 - projNl), 0.001) * projNdc.z;"))
+            assertTrue("$name: evalProjectorSlot projRefDepth highp", src.contains("highp float projRefDepth = projNdc.z + projBias;"))
+            assertTrue("$name: evalProjectorSlot projTexel highp", src.contains("highp vec2 projTexel = materialParams.uProjShadowTexelSize.xy;"))
+            assertTrue("$name: evalProjectorSlot projAtlasDims highp", src.contains("highp vec2 projAtlasDims = materialParams.uProjShadowTexelSize.zw;"))
+            assertTrue("$name: evalProjectorSlot projTexelPos highp", src.contains("highp vec2 projTexelPos = projAtlasUv * projAtlasDims - vec2(0.5);"))
+            assertTrue("$name: evalProjectorSlot projBaseUv highp", src.contains("highp vec2 projBaseUv = (floor(projTexelPos) + vec2(0.5)) * projTexel;"))
+            assertTrue("$name: evalProjectorSlot DEPTH24 fetches highp", src.contains("highp float projD00 = texture(materialParams_uProjShadowMap,"))
+
+            // Both slot 0 and slot 1 pass their highp light-space matrices into evalProjectorSlot.
+            assertTrue("$name: slot 0 passes uProjLightSpaceMatrix", src.contains("materialParams.uProjLightSpaceMatrix,"))
+            assertTrue("$name: slot 1 passes uProjLightSpaceMatrix1", src.contains("materialParams.uProjLightSpaceMatrix1,"))
+        }
     }
 }
