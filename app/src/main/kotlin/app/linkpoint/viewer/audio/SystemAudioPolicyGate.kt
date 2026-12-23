@@ -108,12 +108,16 @@ class SystemAudioPolicyGate internal constructor(
      *
      * Explicit user-initiated UI previews and viewer event chimes may pass
      * [respectSoundEffectsSetting] = `false` to bypass [Settings.System.SOUND_EFFECTS_ENABLED],
-     * while still respecting OS Silent, Vibrate, DND, and active call/communication/ringtone modes.
+     * and VIP alerts may pass [bypassDnd] = `true` to bypass Android Do Not Disturb while still
+     * respecting OS Silent, Vibrate, and active call/communication/ringtone modes.
      */
-    fun allowsUiChime(respectSoundEffectsSetting: Boolean = true): Boolean {
+    fun allowsUiChime(
+        respectSoundEffectsSetting: Boolean = true,
+        bypassDnd: Boolean = false,
+    ): Boolean {
         if (!isAudioModeNormal()) return false
         if (!isRingerModeAudible()) return false
-        if (!isInterruptionFilterAllowed()) return false
+        if (!bypassDnd && !isInterruptionFilterAllowed()) return false
         if (respectSoundEffectsSetting && !isSoundEffectsEnabled()) return false
         return true
     }
@@ -139,14 +143,15 @@ class SystemAudioPolicyGate internal constructor(
 
     /**
      * Evaluates OS policy for Commute Mode spoken readout (Text-to-Speech).
-     * Strictly enforces OS Silent, Vibrate, Do Not Disturb, and suppresses speech during active
-     * cellular, VoIP, or ringtone audio modes, while bypassing [Settings.System.SOUND_EFFECTS_ENABLED]
-     * because spoken readout is speech playback rather than a touch sound effect.
+     * Strictly enforces OS Silent, Vibrate, and suppresses speech during active cellular, VoIP,
+     * or ringtone audio modes, while bypassing [Settings.System.SOUND_EFFECTS_ENABLED] because
+     * spoken readout is speech playback rather than a touch sound effect. VIP alerts may pass
+     * [bypassDnd] = `true` to break through Android Do Not Disturb.
      */
-    fun allowsSpokenReadout(): Boolean {
+    fun allowsSpokenReadout(bypassDnd: Boolean = false): Boolean {
         if (!isAudioModeNormal()) return false
         if (!isRingerModeAudible()) return false
-        if (!isInterruptionFilterAllowed()) return false
+        if (!bypassDnd && !isInterruptionFilterAllowed()) return false
         return true
     }
 

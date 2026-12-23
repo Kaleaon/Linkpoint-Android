@@ -15,9 +15,11 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.SurfaceTreatment
 
 /**
  * Pure visibility gate for the auto-fading nearby chat overlay strip.
@@ -57,7 +59,8 @@ internal fun resolveWorldChatBarSurfaceConfig(
             color = if (inputFocused) look.inputFocusedBorder else look.inputUnfocusedBorder,
         )
     }
-    val isFrostedGlassBarActive = (navChrome == NavChrome.LIQUID_GLASS || navChrome == NavChrome.ORBITAL_HUD) && glassEnabled
+    val isFrostedGlassChrome = navChrome == NavChrome.LIQUID_GLASS || navChrome == NavChrome.ORBITAL_HUD
+    val isFrostedGlassBarActive = isFrostedGlassChrome && glassEnabled
     val shape = when {
         worldChatBarUsesTopPivotChrome(navChrome) -> RectangleShape
         isFrostedGlassBarActive -> CircleShape
@@ -66,7 +69,16 @@ internal fun resolveWorldChatBarSurfaceConfig(
     }
     val containerColor = when {
         isFrostedGlassBarActive || navChrome == NavChrome.MAC_AQUA -> Color.Transparent
+
         navChrome == NavChrome.M3_EXPRESSIVE -> look.panelSurface.copy(alpha = 1f)
+
+        (
+            isFrostedGlassChrome ||
+                look.surfaceTreatment == SurfaceTreatment.FROSTED ||
+                look.surfaceTreatment == SurfaceTreatment.GLOSS
+            ) && !glassEnabled ->
+            look.panelSurface.copy(alpha = 1f)
+
         else -> look.panelSurface
     }
     val border = when {
@@ -152,3 +164,19 @@ internal fun resolveWorldChatBarTonalElevation(
 } else {
     0.dp
 }
+
+/**
+ * Resolves a contrast-verified Cyberpunk corner tick accent color for [WorldChatBar] and its
+ * nearby chat toast pills, maintaining >= 3.0:1 WCAG 2.1 AA non-text contrast against
+ * [surfaceBackground]. Uses [colorScheme.primary] when [inputFocused] and
+ * [colorScheme.secondary] when unfocused.
+ */
+internal fun resolveWorldChatBarCyberpunkTickColor(
+    colorScheme: ColorScheme,
+    surfaceBackground: Color,
+    inputFocused: Boolean,
+): Color = ColorContrast.ensureMinContrast(
+    fg = if (inputFocused) colorScheme.primary else colorScheme.secondary,
+    bg = surfaceBackground.copy(alpha = 1f),
+    minRatio = ColorContrast.WCAG_AA_CHROME,
+)
