@@ -1626,7 +1626,11 @@ fun WorldChatBar(
 
     val isTopPivot = worldChatBarUsesTopPivotChrome(pack.navChrome)
     val feedShape: Shape = if (isTopPivot) RectangleShape else look.feedShape
-    val containerColor = look.panelSurface.copy(alpha = 0.90f)
+    val containerColor = if (pack.navChrome == NavChrome.M3_EXPRESSIVE) {
+        look.panelSurface.copy(alpha = 1f)
+    } else {
+        look.panelSurface
+    }
     val border: BorderStroke? = resolveWorldChatBarBorder(
         pack = pack,
         look = look,
@@ -2196,7 +2200,7 @@ fun WorldChatBar(
                         ThemedSurface(
                             role = ThemedSurfaceRole.BADGE,
                             shape = MaterialTheme.shapes.extraSmall,
-                            containerColor = cs.surfaceContainerHighest.copy(alpha = 0.72f),
+                            containerColor = resolveWorldChatChannelBadgeContainerColor(cs),
                             contentColor = cs.onSurfaceVariant,
                             modifier = Modifier.testTag("world_chat_channel_label"),
                         ) {

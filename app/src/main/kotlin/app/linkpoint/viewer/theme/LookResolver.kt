@@ -1998,7 +1998,7 @@ object LookResolver {
             else -> colorScheme.surfaceContainerLow
         }
         val panelSurface = when (look.card) {
-            CardStyle.CAP -> colorScheme.background.copy(alpha = 0.94f)
+            CardStyle.CAP -> colorScheme.background.copy(alpha = HUD_OVERLAY_SURFACE_ALPHA)
 
             CardStyle.BOX -> when {
                 layout.cornerSmall == 0.dp -> colorScheme.surfaceContainer.copy(alpha = 0.97f)
@@ -2012,13 +2012,13 @@ object LookResolver {
 
             CardStyle.CHAMFER -> colorScheme.surfaceContainerLow.copy(alpha = 0.95f)
 
-            CardStyle.SOFT -> colorScheme.surfaceContainerLow.copy(alpha = 0.86f)
+            CardStyle.SOFT -> colorScheme.surfaceContainerLow.copy(alpha = HUD_OVERLAY_SURFACE_ALPHA)
 
             CardStyle.BEVEL -> colorScheme.surfaceContainer.copy(alpha = 0.96f)
 
-            CardStyle.GLOSS -> colorScheme.surfaceContainerLow.copy(alpha = 0.92f)
+            CardStyle.GLOSS -> colorScheme.surfaceContainerLow.copy(alpha = HUD_OVERLAY_SURFACE_ALPHA)
 
-            CardStyle.FROSTED -> colorScheme.surfaceContainerLow.copy(alpha = 0.86f)
+            CardStyle.FROSTED -> colorScheme.surfaceContainerLow.copy(alpha = HUD_OVERLAY_SURFACE_ALPHA)
 
             CardStyle.TONAL -> colorScheme.surfaceContainerHigh.copy(alpha = 0.96f)
 
