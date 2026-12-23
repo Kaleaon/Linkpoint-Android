@@ -902,14 +902,19 @@ class Prefs(
         const val KEY_RADAR_ALERT_LOCAL_CHAT = "radar_alert_local_chat"
         const val KEY_RADAR_ALERT_TOAST = "radar_alert_toast"
         const val KEY_RADAR_ALERT_SOUND = "radar_alert_sound"
+        const val KEY_FRIEND_PRESENCE_TOAST = "friend_presence_toast"
+        const val KEY_FRIEND_PRESENCE_LOCAL_CHAT = "friend_presence_local_chat"
+        const val KEY_FRIEND_PRESENCE_SOUND = "friend_presence_sound"
         internal const val KEY_NOTIFY_TONE_PREFIX = "notify_tone_"
         const val KEY_NOTIFY_REVISION_PREFIX = "notify_channel_rev_"
         const val KEY_RETIRED_NOTIFICATION_CHANNELS = "retired_notification_channels"
         const val KEY_PENDING_NOTIFY_CHANNEL_RESTORE_RECONCILE = "pending_notify_channel_restore_reconcile"
         const val KEY_DND_OVERRIDE_LOST_CHANNELS = "notify_dnd_override_lost_channels"
         const val INCOMING_VOICE_CALL_TONE_CHANNEL_ID = "voice_incoming_call"
+        const val VIP_INCOMING_VOICE_CALL_TONE_CHANNEL_ID = "voice_vip_incoming_call"
         const val DEFAULT_INCOMING_VOICE_CALL_CHANNEL_REVISION = 2
         const val MISSED_VOICE_CALL_TONE_CHANNEL_ID = "voice_missed_call"
+        const val VIP_MISSED_VOICE_CALL_TONE_CHANNEL_ID = "voice_vip_missed_call"
         const val DEFAULT_MISSED_VOICE_CALL_CHANNEL_REVISION = 1
         const val APP_UPDATES_TONE_CHANNEL_ID = "app_updates"
         const val DEFAULT_APP_UPDATES_CHANNEL_REVISION = 1
@@ -941,10 +946,12 @@ class Prefs(
         internal const val KEY_OUTFIT_PINNED_PREFIX = "outfit_pinned_v1_"
         internal const val KEY_PROTECTED_FOLDERS_V1_PREFIX = "protected_folders_v1_"
         internal const val KEY_VIP_FRIENDS_V1_PREFIX = "vip_friends_v1_"
+        internal const val KEY_LAST_LOGOFF_EPOCH_SEC_V1_PREFIX = "last_logoff_epoch_sec_v1_"
         const val KEY_CONTACT_SETS_V1_PREFIX = "contact_sets_v1_"
         const val KEY_RECENT_PEOPLE_V1_PREFIX = "recent_people_v1_"
         internal const val KEY_OUTFIT_METADATA_PREFIX = "outfit_metadata_v1_"
         const val KEY_FAVORITES_ORDER_V1_PREFIX = "favorites_order_v1_"
+        const val KEY_MEDIA_FILTER_V1_PREFIX = "media_filter_v1_"
         const val KEY_BUG_UPLOAD_ENDPOINT = "bug_upload_endpoint"
         const val KEY_BUILD_GRID_FRAME = "build_grid_frame"
         const val KEY_BUILD_GRID_SNAP_ENABLED = "build_grid_snap_enabled"
@@ -1152,9 +1159,11 @@ class Prefs(
                 matchesFixedSuffixScopedKey(storedKey, KEY_HUD_TAP_MACROS_PREFIX, scopes) ||
                 matchesAccountScopedKey(storedKey, "ao_profile_", scopes) ||
                 matchesAccountScopedKey(storedKey, "asset_blacklist_v1_", scopes) ||
+                matchesAccountScopedKey(storedKey, KEY_MEDIA_FILTER_V1_PREFIX, scopes) ||
                 matchesAccountScopedKey(storedKey, KEY_OUTFIT_PINNED_PREFIX, scopes) ||
                 matchesAccountScopedKey(storedKey, KEY_PROTECTED_FOLDERS_V1_PREFIX, scopes) ||
                 matchesAccountScopedKey(storedKey, KEY_VIP_FRIENDS_V1_PREFIX, scopes) ||
+                matchesAccountScopedKey(storedKey, KEY_LAST_LOGOFF_EPOCH_SEC_V1_PREFIX, scopes) ||
                 matchesAccountScopedKey(storedKey, KEY_CONTACT_SETS_V1_PREFIX, scopes) ||
                 matchesAccountScopedKey(storedKey, KEY_RECENT_PEOPLE_V1_PREFIX, scopes) ||
                 matchesAccountScopedKey(storedKey, KEY_OUTFIT_METADATA_PREFIX, scopes) ||
@@ -2126,6 +2135,21 @@ class Prefs(
     var radarAlertSound: Boolean
         get() = sp.getBoolean(KEY_RADAR_ALERT_SOUND, true)
         set(v) = sp.edit { putBoolean(KEY_RADAR_ALERT_SOUND, v) }
+
+    /** Show non-modal floating toasts when friends come online or go offline. */
+    var friendPresenceToast: Boolean
+        get() = sp.getBoolean(KEY_FRIEND_PRESENCE_TOAST, true)
+        set(v) = sp.edit { putBoolean(KEY_FRIEND_PRESENCE_TOAST, v) }
+
+    /** Post friend online and offline presence notices as system messages in Local Chat. */
+    var friendPresenceLocalChat: Boolean
+        get() = sp.getBoolean(KEY_FRIEND_PRESENCE_LOCAL_CHAT, false)
+        set(v) = sp.edit { putBoolean(KEY_FRIEND_PRESENCE_LOCAL_CHAT, v) }
+
+    /** Play a foreground chime when a friend comes online. */
+    var friendPresenceSound: Boolean
+        get() = sp.getBoolean(KEY_FRIEND_PRESENCE_SOUND, true)
+        set(v) = sp.edit { putBoolean(KEY_FRIEND_PRESENCE_SOUND, v) }
 
     /** Play looping ringtone in-app and post CallStyle alerts when backgrounded for incoming voice calls. */
     var notifyIncomingVoiceCalls: Boolean
@@ -3398,12 +3422,12 @@ class Prefs(
         accountKey: String,
         legacyAccountKey: String? = null,
     ): app.linkpoint.core.audio.MediaFilterRules {
-        val canonicalKey = "media_filter_v1_${ChatLogStore.sanitizeKey(accountKey)}"
+        val canonicalKey = "$KEY_MEDIA_FILTER_V1_PREFIX${ChatLogStore.sanitizeKey(accountKey)}"
         if (sp.contains(canonicalKey)) {
             return app.linkpoint.core.audio.MediaFilterRulesCodec.decode(sp.getString(canonicalKey, null))
         }
         if (!legacyAccountKey.isNullOrBlank()) {
-            val legacyKey = "media_filter_v1_${ChatLogStore.sanitizeKey(legacyAccountKey)}"
+            val legacyKey = "$KEY_MEDIA_FILTER_V1_PREFIX${ChatLogStore.sanitizeKey(legacyAccountKey)}"
             if (legacyKey != canonicalKey && sp.contains(legacyKey)) {
                 val raw = sp.getString(legacyKey, null)
                 sp.edit {
@@ -3421,8 +3445,8 @@ class Prefs(
         rules: app.linkpoint.core.audio.MediaFilterRules,
         legacyAccountKey: String? = null,
     ) {
-        val canonicalKey = "media_filter_v1_${ChatLogStore.sanitizeKey(accountKey)}"
-        val legacyKey = legacyAccountKey?.takeIf { it.isNotBlank() }?.let { "media_filter_v1_${ChatLogStore.sanitizeKey(it)}" }
+        val canonicalKey = "$KEY_MEDIA_FILTER_V1_PREFIX${ChatLogStore.sanitizeKey(accountKey)}"
+        val legacyKey = legacyAccountKey?.takeIf { it.isNotBlank() }?.let { "$KEY_MEDIA_FILTER_V1_PREFIX${ChatLogStore.sanitizeKey(it)}" }
         sp.edit {
             putString(canonicalKey, app.linkpoint.core.audio.MediaFilterRulesCodec.encode(rules))
             if (legacyKey != null && legacyKey != canonicalKey && sp.contains(legacyKey)) {
@@ -3460,6 +3484,8 @@ class Prefs(
         val legacyAoProfileKey = legacyAoProfileStorageKey(gridKey, residentName)
         val assetBlacklistKey = assetBlacklistStorageKey(gridKey, residentName)
         val legacyAssetBlacklistKey = legacyAssetBlacklistStorageKey(gridKey, residentName)
+        val mediaFilterKey = mediaFilterStorageKey(gridKey, residentName)
+        val legacyMediaFilterKey = legacyMediaFilterStorageKey(gridKey, residentName)
         sp.edit {
             putString("saved_account_profiles", SavedAccountCodec.encode(updated))
             if (favKey != null) {
@@ -3504,6 +3530,12 @@ class Prefs(
             if (legacyAssetBlacklistKey != null && legacyAssetBlacklistKey != assetBlacklistKey) {
                 remove(legacyAssetBlacklistKey)
             }
+            if (mediaFilterKey != null) {
+                remove(mediaFilterKey)
+            }
+            if (legacyMediaFilterKey != null && legacyMediaFilterKey != mediaFilterKey) {
+                remove(legacyMediaFilterKey)
+            }
         }
         return updated
     }
@@ -3536,6 +3568,21 @@ class Prefs(
         val cleanName = residentName.trim()
         if (cleanGrid.isEmpty() || cleanName.isEmpty()) return null
         return "asset_blacklist_v1_${ChatLogStore.sanitizeKey("${cleanGrid}_$cleanName")}"
+    }
+
+    private fun mediaFilterStorageKey(gridKey: String, residentName: String): String? {
+        val cleanGrid = gridKey.trim().lowercase(Locale.US)
+        val cleanName = residentName.trim()
+        if (cleanGrid.isEmpty() || cleanName.isEmpty()) return null
+        val scope = canonicalAccountScope(cleanGrid, cleanName)
+        return "$KEY_MEDIA_FILTER_V1_PREFIX${ChatLogStore.sanitizeKey(scope)}"
+    }
+
+    private fun legacyMediaFilterStorageKey(gridKey: String, residentName: String): String? {
+        val cleanGrid = gridKey.trim().lowercase(Locale.US)
+        val cleanName = residentName.trim()
+        if (cleanGrid.isEmpty() || cleanName.isEmpty()) return null
+        return "$KEY_MEDIA_FILTER_V1_PREFIX${ChatLogStore.sanitizeKey("${cleanGrid}_$cleanName")}"
     }
 
     private fun lindenSpendGuardrailsStorageKey(gridKey: String, residentName: String): String? {
@@ -3685,6 +3732,29 @@ class Prefs(
         val safeScope = ChatLogStore.sanitizeKey(accountScope)
         if (safeScope.isEmpty()) return
         sp.edit { remove("$KEY_CONTACT_SETS_V1_PREFIX$safeScope") }
+    }
+
+    /** Per-account Unix epoch second when the previous session ended, or null if none recorded. */
+    fun getLastLogoffEpochSec(accountScope: String): Long? {
+        val safeScope = ChatLogStore.sanitizeKey(accountScope)
+        if (safeScope.isEmpty()) return null
+        val key = "$KEY_LAST_LOGOFF_EPOCH_SEC_V1_PREFIX$safeScope"
+        if (!sp.contains(key)) return null
+        return sp.getLong(key, 0L).takeIf { it > 0L }
+    }
+
+    /** Persists the Unix epoch second when [accountScope] logged off or disconnected without reconnect. */
+    fun setLastLogoffEpochSec(accountScope: String, epochSec: Long) {
+        val safeScope = ChatLogStore.sanitizeKey(accountScope)
+        if (safeScope.isEmpty()) return
+        val key = "$KEY_LAST_LOGOFF_EPOCH_SEC_V1_PREFIX$safeScope"
+        sp.edit {
+            if (epochSec > 0L) {
+                putLong(key, epochSec)
+            } else {
+                remove(key)
+            }
+        }
     }
 
     /** Per-account starred/VIP friend UUIDs allowed to break through Do Not Disturb. */

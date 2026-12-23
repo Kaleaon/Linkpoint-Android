@@ -154,10 +154,13 @@ class StudioPlanRezzerTest {
             return true
         }
 
+        val sentLightImages = ArrayList<Pair<Long, LightImageParams?>>()
+        var flushMaterialUpdatesResult: Boolean = true
+
         override suspend fun flushMaterialUpdates(): Boolean {
             callLog += "matFlush"
             flushedMaterialBatches += 1
-            return true
+            return flushMaterialUpdatesResult
         }
 
         override fun rezPrim(preset: PrimPreset, addFlags: Long): Vec3? {
@@ -261,6 +264,7 @@ class StudioPlanRezzerTest {
 
         override fun updateObjectLightImage(localId: Long, params: LightImageParams?) {
             callLog += "lightImage:$localId"
+            sentLightImages += localId to params
         }
 
         override fun updateObjectFlexible(localId: Long, params: FlexibleParams?) {
@@ -481,10 +485,8 @@ class StudioPlanRezzerTest {
             },
         )
         val expectedEstimate = OfflineLandImpactEstimator.estimateStudioPlan(complexPlan)
-        assertTrue(
-            "Expected twisted torus plan LI (${expectedEstimate.landImpact}) to exceed prim count (4)",
-            expectedEstimate.landImpact > complexPlan.prims.size,
-        )
+        assertFalse(expectedEstimate.usesMeshAccounting)
+        assertEquals(complexPlan.prims.size, expectedEstimate.landImpact)
 
         // Disconnected + RLVa restricted + null parcel: preserves blockers and still returns advisory LI + budget.
         val offlineResult = evaluateStudioPlanPreflight(
@@ -495,7 +497,7 @@ class StudioPlanRezzerTest {
             groups = emptyList(),
             rlvaAllowsRez = false,
             plan = complexPlan,
-            targetParcelBudget = 10,
+            targetParcelBudget = 3,
         )
         assertFalse(offlineResult.canRez)
         assertTrue(StudioPlanPreflightBlocker.NotConnected in offlineResult.blockers)
@@ -523,26 +525,35 @@ class StudioPlanRezzerTest {
         assertFalse(emptyResult.hasAdvisoryLandImpactWarning)
 
         // Connected parcel has enough raw prim slots (10 >= 4) so canRez is true,
-        // but advisory Land Impact exceeds remaining parcel capacity (expectedEstimate.landImpact > 10),
+        // but mesh-accounted advisory Land Impact exceeds remaining parcel capacity (> 10),
         // surfacing an advisory warning without replacing connected capacity checks.
+        val meshProjectBase = complexPlan.toPrimforgeProject()
+        val meshProject = meshProjectBase.copy(
+            prims = meshProjectBase.prims.mapIndexed { idx, prim ->
+                if (idx == 0) prim.copy(materialIds = listOf(UUID(1L, 1L))) else prim
+            },
+        )
+        val meshExpectedEstimate = OfflineLandImpactEstimator.estimatePrimforgeProject(meshProject)
+        assertTrue(meshExpectedEstimate.usesMeshAccounting)
+        assertTrue(meshExpectedEstimate.landImpact > 10)
         val tightParcel = defaultParcel(
             ownerId = SELF_ID,
             parcelFlags = ParcelFlags.CREATE_OBJECTS,
             maxPrims = 100,
             totalPrims = 90,
         )
-        val connectedWarning = evaluateStudioPlanPreflight(
+        val connectedWarning = evaluateStudioProjectPreflight(
             connectionState = ConnectionState.CONNECTED,
             parcel = tightParcel,
             selfId = SELF_ID,
             activeGroupId = null,
             groups = emptyList(),
             rlvaAllowsRez = true,
-            plan = complexPlan,
+            project = meshProject,
         )
         assertTrue(connectedWarning.canRez)
         assertEquals(10, connectedWarning.remainingPrims)
-        assertEquals(expectedEstimate, connectedWarning.advisoryLandImpact)
+        assertEquals(meshExpectedEstimate, connectedWarning.advisoryLandImpact)
         assertTrue(connectedWarning.exceedsConnectedRemainingCapacity)
         assertTrue(connectedWarning.hasAdvisoryLandImpactWarning)
     }
@@ -1472,9 +1483,20 @@ class StudioPlanRezzerTest {
         }
         val firstOutcome = coordinator.rezOrReconcileProject(project)
         assertTrue("Expected Interrupted, got $firstOutcome", firstOutcome is StudioPlanRezOutcome.Interrupted)
-        assertEquals(2, coordinator.loadManifest(project)?.prims?.size)
+        val manifestAfterDisconnect = coordinator.loadManifest(project)
+        assertEquals(2, manifestAfterDisconnect?.prims?.size)
+        assertTrue(
+            "Prim 1 completed property apply before disconnect",
+            manifestAfterDisconnect?.prims?.get(1L)?.lastSyncedPropertyHash?.isNotEmpty() == true,
+        )
+        assertEquals(
+            "Prim 2 disconnected before applyPrimProperties so lastSyncedPropertyHash must remain empty",
+            "",
+            manifestAfterDisconnect?.prims?.get(2L)?.lastSyncedPropertyHash,
+        )
 
-        // Reconnect and retry -> already-rezzed prims 1 and 2 are skipped; only prim 3 is rezzed, then all 3 linked.
+        // Reconnect and retry -> prim 1 is skipped, prim 2 is updated in place (properties applied),
+        // only prim 3 is rezzed, then all 3 are linked.
         session.onRezPrim = null
         session.state.value = ConnectionState.CONNECTED
         val rezCallsBeforeResume = session.callLog.count { it.startsWith("rezPrim:") }
@@ -1484,10 +1506,16 @@ class StudioPlanRezzerTest {
         assertTrue("Expected Completed, got $resumeOutcome", resumeOutcome is StudioPlanRezOutcome.Completed)
         val completed = resumeOutcome as StudioPlanRezOutcome.Completed
         assertEquals(1, completed.rezzedCount)
-        assertEquals(2, completed.skippedCount)
+        assertEquals(1, completed.updatedCount)
+        assertEquals(1, completed.skippedCount)
         assertTrue(completed.linked)
         assertEquals(3, session.callLog.count { it.startsWith("rezPrim:") })
+        assertTrue(session.callLog.any { it == "rename:1002:Left" })
         assertEquals(listOf(listOf(1001L, 1002L, 1003L)), session.sentLinkCalls)
+        assertTrue(
+            "Prim 2 should now have a populated lastSyncedPropertyHash",
+            coordinator.loadManifest(project)?.prims?.get(2L)?.lastSyncedPropertyHash?.isNotEmpty() == true,
+        )
     }
 
     @Test
@@ -1736,6 +1764,196 @@ class StudioPlanRezzerTest {
         assertFalse(
             "Deferred physics/temporary flags must not run after disconnect",
             session.detailedEvents.any { it.contains("phys=true") || it.contains("temp=true") },
+        )
+    }
+
+    @Test
+    fun fileManifestStoreIsolatesShared128CharPrefixesAndRejectsMismatchedIdentities() {
+        val tempDir = Files.createTempDirectory("sync-manifest-hash-test").toFile()
+        try {
+            val store = FileStudioBuildSyncManifestStore(tempDir)
+            val sharedPrefix = "a".repeat(130)
+            val accountA = "${sharedPrefix}_account_alpha"
+            val accountB = "${sharedPrefix}_account_beta"
+            val projectA = "${sharedPrefix}_project_one"
+            val projectB = "${sharedPrefix}_project_two"
+            val regionA = "${sharedPrefix}_region_north"
+            val regionB = "${sharedPrefix}_region_south"
+
+            val manifest1 = StudioBuildSyncManifest(
+                accountScope = accountA,
+                projectId = projectA,
+                projectName = "Alpha One North",
+                regionId = regionA,
+            )
+            val manifest2 = StudioBuildSyncManifest(
+                accountScope = accountA,
+                projectId = projectB,
+                projectName = "Alpha Two South",
+                regionId = regionB,
+            )
+            val manifest3 = StudioBuildSyncManifest(
+                accountScope = accountB,
+                projectId = projectA,
+                projectName = "Beta One North",
+                regionId = regionA,
+            )
+            store.save(manifest1)
+            store.save(manifest2)
+            store.save(manifest3)
+
+            assertEquals("Alpha One North", store.load(accountA, projectA, regionA)?.projectName)
+            assertEquals("Alpha Two South", store.load(accountA, projectB, regionB)?.projectName)
+            assertEquals("Beta One North", store.load(accountB, projectA, regionA)?.projectName)
+            assertEquals(2, store.listForAccount(accountA).size)
+            assertEquals(1, store.listForAccount(accountB).size)
+
+            // Plant a manifest with mismatched identity inside accountA's hashed directory.
+            val accountADir = java.io.File(tempDir, FileStudioBuildSyncManifestStore.hashKey(accountA))
+            val forgedFile = java.io.File(
+                accountADir,
+                "${FileStudioBuildSyncManifestStore.hashKey("proj-forged")}__${FileStudioBuildSyncManifestStore.hashKey("region-forged")}.json",
+            )
+            forgedFile.writeText(
+                """{"schemaVersion":1,"accountScope":"wrong_account","projectId":"wrong_project","projectName":"Forged","regionId":"wrong_region"}""",
+                Charsets.UTF_8,
+            )
+            assertEquals(null, store.load(accountA, "proj-forged", "region-forged"))
+            assertFalse(store.listForAccount(accountA).any { it.projectName == "Forged" })
+        } finally {
+            val _ = tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun multiRootProjectLinksEachRootOnlyWithOwnChildrenAndResumesUnlinkedLinksets() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val manifestStore = InMemoryStudioBuildSyncManifestStore()
+        val coordinator = StudioPlanRezCoordinator(
+            session = session,
+            manifestStore = manifestStore,
+            accountScope = "agni_multiroot",
+        )
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-multi-root", projectName = "Compound"),
+            prims = listOf(
+                LocalScenePrim(localId = 1L, name = "Root A", x = 128f, y = 128f, z = 25f, sx = 1f, sy = 1f, sz = 1f, parentId = 0L),
+                LocalScenePrim(localId = 2L, name = "Child A1", x = 129f, y = 128f, z = 25f, sx = 1f, sy = 1f, sz = 1f, parentId = 1L),
+                LocalScenePrim(localId = 3L, name = "Root B", x = 132f, y = 128f, z = 25f, sx = 1f, sy = 1f, sz = 1f, parentId = 0L),
+                LocalScenePrim(localId = 4L, name = "Child B1", x = 133f, y = 128f, z = 25f, sx = 1f, sy = 1f, sz = 1f, parentId = 3L),
+                LocalScenePrim(localId = 5L, name = "Child B2", x = 134f, y = 128f, z = 25f, sx = 1f, sy = 1f, sz = 1f, parentId = 3L),
+                LocalScenePrim(localId = 6L, name = "Standalone C", x = 136f, y = 128f, z = 25f, sx = 1f, sy = 1f, sz = 1f, parentId = 0L),
+            ),
+        )
+
+        val first = coordinator.rezOrReconcileProject(project)
+        assertTrue("Expected Completed, got $first", first is StudioPlanRezOutcome.Completed)
+        val completed = first as StudioPlanRezOutcome.Completed
+        assertTrue(completed.linked)
+        assertEquals(
+            listOf(
+                listOf(1001L, 1002L),
+                listOf(1003L, 1004L, 1005L),
+            ),
+            session.sentLinkCalls,
+        )
+
+        // Resume run with zero newly rezzed prims while live children still have parentId = 0L
+        // (simulating prior disconnect before linking) must still link both unlinked linksets.
+        session.sentLinkCalls.clear()
+        val resumeUnlinked = coordinator.rezOrReconcileProject(project)
+        assertTrue("Expected Completed, got $resumeUnlinked", resumeUnlinked is StudioPlanRezOutcome.Completed)
+        val resumedCompleted = resumeUnlinked as StudioPlanRezOutcome.Completed
+        assertEquals(0, resumedCompleted.rezzedCount)
+        assertTrue("Resume must link unlinked linksets even with 0 newly rezzed prims", resumedCompleted.linked)
+        assertEquals(
+            listOf(
+                listOf(1001L, 1002L),
+                listOf(1003L, 1004L, 1005L),
+            ),
+            session.sentLinkCalls,
+        )
+
+        // Once children report parentId == rootLiveId in SceneStore, re-running skips linking.
+        session.emitSimObject(localId = 1002L, fullId = session.scene.get(1002L)!!.fullId!!, parent = 1001L)
+        session.emitSimObject(localId = 1004L, fullId = session.scene.get(1004L)!!.fullId!!, parent = 1003L)
+        session.emitSimObject(localId = 1005L, fullId = session.scene.get(1005L)!!.fullId!!, parent = 1003L)
+        session.sentLinkCalls.clear()
+        val alreadyLinked = coordinator.rezOrReconcileProject(project)
+        assertTrue("Expected Completed, got $alreadyLinked", alreadyLinked is StudioPlanRezOutcome.Completed)
+        assertFalse((alreadyLinked as StudioPlanRezOutcome.Completed).linked)
+        assertTrue(session.sentLinkCalls.isEmpty())
+    }
+
+    @Test
+    fun inPlaceUpdateClearsRemovedProjectorAndPbrMaterialAndChecksFlushResult() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val manifestStore = InMemoryStudioBuildSyncManifestStore()
+        val coordinator = StudioPlanRezCoordinator(
+            session = session,
+            manifestStore = manifestStore,
+            accountScope = "agni_clear_props",
+        )
+        val spotlightTex = UUID.fromString("aaaaaaaa-1111-4111-8111-111111111111")
+        val matId = UUID.fromString("bbbbbbbb-2222-4222-8222-222222222222")
+        val initialPrim = LocalScenePrim(
+            localId = 1L,
+            name = "Lamp",
+            x = 128f,
+            y = 128f,
+            z = 25f,
+            sx = 1f,
+            sy = 1f,
+            sz = 1f,
+            lightImage = LightImageParams(texture = spotlightTex, fov = 1.2f, focus = 0f, ambiance = 0f),
+            materialIds = listOf(matId),
+        )
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-clear-props", projectName = "Lamp"),
+            prims = listOf(initialPrim),
+        )
+
+        // First run with flushMaterialUpdates() returning false must NOT persist lastSyncedPropertyHash.
+        session.flushMaterialUpdatesResult = false
+        val failedFlushOutcome = coordinator.rezOrReconcileProject(project)
+        assertTrue("Expected Completed, got $failedFlushOutcome", failedFlushOutcome is StudioPlanRezOutcome.Completed)
+        assertEquals(
+            "Failed material flush must leave lastSyncedPropertyHash empty so next run retries",
+            "",
+            coordinator.loadManifest(project)?.prims?.get(1L)?.lastSyncedPropertyHash,
+        )
+
+        // Retry with flushMaterialUpdates() returning true applies properties in place and records synced hash.
+        session.flushMaterialUpdatesResult = true
+        val retryOutcome = coordinator.rezOrReconcileProject(project)
+        assertTrue("Expected Completed, got $retryOutcome", retryOutcome is StudioPlanRezOutcome.Completed)
+        assertEquals(1, (retryOutcome as StudioPlanRezOutcome.Completed).updatedCount)
+        assertTrue(
+            "Successful material flush should record lastSyncedPropertyHash",
+            coordinator.loadManifest(project)?.prims?.get(1L)?.lastSyncedPropertyHash?.isNotEmpty() == true,
+        )
+
+        // Now remove the projector and clear face 0's PBR material to NIL_UUID.
+        session.sentLightImages.clear()
+        session.appliedFaceMaterials.clear()
+        val clearedProject = project.copy(
+            prims = listOf(
+                initialPrim.copy(
+                    lightImage = null,
+                    materialIds = listOf(app.linkpoint.core.llsd.Llsd.NIL_UUID),
+                ),
+            ),
+        )
+        val clearOutcome = coordinator.rezOrReconcileProject(clearedProject)
+        assertTrue("Expected Completed, got $clearOutcome", clearOutcome is StudioPlanRezOutcome.Completed)
+        assertEquals(1, (clearOutcome as StudioPlanRezOutcome.Completed).updatedCount)
+        assertTrue(
+            "Expected updateObjectLightImage(1001, null) to clear removed projector; got ${session.sentLightImages}",
+            session.sentLightImages.any { it.first == 1001L && it.second == null },
+        )
+        assertTrue(
+            "Expected queueFaceMaterialApply(..., 0, NIL_UUID) to clear removed PBR material; got ${session.appliedFaceMaterials}",
+            session.appliedFaceMaterials.any { it.second == 0 && it.third == app.linkpoint.core.llsd.Llsd.NIL_UUID },
         )
     }
 

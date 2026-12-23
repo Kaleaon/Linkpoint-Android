@@ -7,13 +7,20 @@ import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.NearbyAvatar
+import app.linkpoint.core.model.OutfitsInventorySnapshot
+import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.wear.WearImPreview
 import app.linkpoint.core.wear.WearImUnreadSnapshot
 import app.linkpoint.core.wear.WearNearbyAvatar
+import app.linkpoint.core.wear.WearOfferKind
+import app.linkpoint.core.wear.WearOffersSnapshot
+import app.linkpoint.core.wear.WearOutfitsSnapshot
+import app.linkpoint.core.wear.WearPendingOfferItem
 import app.linkpoint.core.wear.WearQuickRoutineItem
 import app.linkpoint.core.wear.WearRadarSnapshot
 import app.linkpoint.core.wear.WearRoutineRunState
 import app.linkpoint.core.wear.WearRoutinesSnapshot
+import app.linkpoint.core.wear.WearSavedOutfitItem
 import app.linkpoint.viewer.ui.LocalizedQuickRoutines
 import java.util.UUID
 
@@ -213,5 +220,89 @@ internal object WearCompanionSnapshotMapper {
                 ).normalized()
             }
         }
+    }
+
+    fun mapPendingOffers(
+        connectionState: ConnectionState,
+        offers: List<PendingOffer>,
+    ): WearOffersSnapshot {
+        if (connectionState != ConnectionState.CONNECTED) {
+            return WearOffersSnapshot.EMPTY
+        }
+        val items = offers.map { offer ->
+            when (offer) {
+                is PendingOffer.Lure -> WearPendingOfferItem(
+                    id = offer.id.toString(),
+                    kind = WearOfferKind.LURE,
+                    fromName = offer.fromName,
+                    messagePreview = offer.text,
+                )
+
+                is PendingOffer.Friend -> WearPendingOfferItem(
+                    id = offer.id.toString(),
+                    kind = WearOfferKind.FRIEND,
+                    fromName = offer.fromName,
+                    messagePreview = offer.text,
+                )
+
+                is PendingOffer.InventoryOffer -> WearPendingOfferItem(
+                    id = offer.id.toString(),
+                    kind = WearOfferKind.INVENTORY,
+                    fromName = offer.fromName,
+                    messagePreview = offer.text,
+                    detailLabel = offer.assetTypeLabel,
+                )
+
+                is PendingOffer.GroupInvitation -> WearPendingOfferItem(
+                    id = offer.id.toString(),
+                    kind = WearOfferKind.GROUP_INVITE,
+                    fromName = offer.groupName.ifBlank { offer.fromName },
+                    messagePreview = offer.text,
+                    detailLabel = offer.fromName.takeIf { it.isNotBlank() && it != offer.groupName },
+                    membershipFee = offer.membershipFee,
+                )
+
+                is PendingOffer.TeleportRequest -> WearPendingOfferItem(
+                    id = offer.id.toString(),
+                    kind = WearOfferKind.TELEPORT_REQUEST,
+                    fromName = offer.fromName,
+                    messagePreview = offer.text,
+                )
+
+                is PendingOffer.ConferenceInvitation -> WearPendingOfferItem(
+                    id = offer.id.toString(),
+                    kind = WearOfferKind.CONFERENCE_INVITE,
+                    fromName = offer.sessionName.ifBlank { offer.fromName },
+                    messagePreview = offer.text,
+                    detailLabel = offer.fromName.takeIf { it.isNotBlank() && it != offer.sessionName },
+                )
+            }
+        }
+        return WearOffersSnapshot(
+            connected = true,
+            offers = items,
+            totalCount = offers.size,
+        ).normalized()
+    }
+
+    fun mapSavedOutfits(
+        connectionState: ConnectionState,
+        snapshot: OutfitsInventorySnapshot,
+    ): WearOutfitsSnapshot {
+        if (connectionState != ConnectionState.CONNECTED) {
+            return WearOutfitsSnapshot.EMPTY
+        }
+        val outfits = snapshot.savedOutfitFolders.map { folder ->
+            WearSavedOutfitItem(
+                folderId = folder.id.toString(),
+                name = folder.name,
+            )
+        }
+        return WearOutfitsSnapshot(
+            connected = true,
+            activeOutfitId = snapshot.activeBaseOutfitId?.toString(),
+            activeOutfitTitle = snapshot.activeOutfitTitle,
+            outfits = outfits,
+        ).normalized()
     }
 }

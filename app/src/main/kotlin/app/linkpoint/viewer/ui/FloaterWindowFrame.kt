@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -88,10 +89,13 @@ import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedFloaterChrome
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.ArtDecoRuleHeaderDivider
 import app.linkpoint.viewer.ui.components.DesktopWindowGeometryPopover
+import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -107,6 +111,7 @@ import app.linkpoint.viewer.ui.components.desktopShadow
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.linkpointHeading
+import app.linkpoint.viewer.ui.components.macAquaPinstripe
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.roundedTactileBevel
 import app.linkpoint.viewer.ui.components.stargateTacticalFrameForSurface
@@ -149,6 +154,22 @@ internal fun handleFloaterKeyEvent(
         onRectChange(clamped)
     }
     return true
+}
+
+/**
+ * Resolves the outer `ThemedSurface` border for [FloaterWindowFrame], omitting [ResolvedFloaterChrome.border]
+ * for glossy chrome (which draws its own specular rim), Stargate tactical frames (which draw
+ * chamfered corner brackets and chevron notches via `stargateTacticalFrameForSurface`), and
+ * Art Deco geometric stepped frames (which draw their own double-rule frame via `artDecoSteppedFrame`).
+ */
+internal fun resolveFloaterSurfaceBorder(
+    chrome: ResolvedFloaterChrome,
+    isGlossChrome: Boolean,
+    isGeometricSteppedChrome: Boolean = false,
+): BorderStroke? = if (isGlossChrome || chrome.isStargateTacticalFrame || isGeometricSteppedChrome) {
+    null
+} else {
+    chrome.border
 }
 
 /**
@@ -311,16 +332,16 @@ internal fun FloaterWindowFrame(
             .testTag("desktop_floater_$panelId"),
     ) {
         val glassEnabled = LocalGlassEffectsEnabled.current
-        val isSharpBevel = LookResolver.isSharpBevel(layout)
+        val isSharpBevel = LookResolver.isSharpBevel(layout) || chrome.isBevelFrame
         val isRoundedBevel = look.surfaceTreatment == SurfaceTreatment.BEVEL && !isSharpBevel
-        val isBevelChrome = chrome.isBevelFrame || isSharpBevel
+        val isMacAqua = layout.navChrome == NavChrome.MAC_AQUA
         val isGlossChrome = look.surfaceTreatment == SurfaceTreatment.GLOSS && glassEnabled
         val titleBarBackground = if (chrome.isGlassChrome && !glassEnabled) {
             chrome.titleBarBackground.copy(alpha = 1f)
         } else {
             chrome.titleBarBackground
         }
-        val isGeometricSteppedChrome = chrome.isGeometricStepped && !isBevelChrome && !chrome.isStargateTacticalFrame
+        val isGeometricSteppedChrome = chrome.isGeometricStepped && !isSharpBevel && !chrome.isStargateTacticalFrame
         val stargateAccentColor = if (isFocused) cs.primary else cs.outlineVariant
         val artDecoAccentColor = (chrome.border?.brush as? SolidColor)?.value
             ?: if (isFocused) cs.primary else cs.outlineVariant
@@ -329,7 +350,11 @@ internal fun FloaterWindowFrame(
             shape = chrome.shape,
             containerColor = chrome.windowSurface,
             contentColor = cs.onSurface,
-            border = if (isGlossChrome || isGeometricSteppedChrome) null else chrome.border,
+            border = resolveFloaterSurfaceBorder(
+                chrome = chrome,
+                isGlossChrome = isGlossChrome,
+                isGeometricSteppedChrome = isGeometricSteppedChrome,
+            ),
             borderColor = null,
             useDefaultBorder = false,
             shadowElevation = chrome.elevation,
@@ -340,7 +365,8 @@ internal fun FloaterWindowFrame(
                         chrome.isStargateTacticalFrame -> {
                             Modifier.stargateTacticalFrameForSurface(
                                 accentColor = stargateAccentColor,
-                                containerColor = chrome.windowSurface,
+                                containerColor = if (shaded) titleBarBackground else chrome.windowSurface,
+                                topSurfaceColor = titleBarBackground,
                                 colorScheme = cs,
                                 chamferSize = if (shaded) 4.dp else 6.dp,
                                 showChevronNotches = !shaded && clampedRect.widthDp >= 240,
@@ -378,16 +404,23 @@ internal fun FloaterWindowFrame(
             Column(modifier = containerSizeModifier) {
                 var lastTitlebarTapUptimeMs by remember(panelId) { mutableLongStateOf(0L) }
                 val titlebarFocusShape = if (shaded) chrome.shape else RectangleShape
-                val titleBarCornerRadius = if (shaded) layout.cornerSmall else layout.cornerMedium
+                val wc = look.desktopAdaptation.windowChrome
+                val titleBarCornerRadius = (if (shaded) wc.panelRadius * 0.8f else wc.panelRadius)
+                    .takeIf { it > 0.dp }
+                    ?: if (shaded) layout.cornerSmall else layout.cornerMedium
                 val headerDecorationModifier = when {
-                    isBevelChrome -> Modifier.bevel3DFrame(sunken = false, doubleBevel = false)
+                    isSharpBevel -> Modifier.bevel3DFrame(sunken = false, doubleBevel = false)
 
                     isRoundedBevel -> Modifier.roundedTactileBevel(
                         cornerRadius = titleBarCornerRadius,
                         bottomCornerRadius = if (shaded) titleBarCornerRadius else 0.dp,
                         raised = true,
                         drawRim = false,
-                        omitBottomEdgeWhenFlat = false,
+                    )
+
+                    isMacAqua -> Modifier.macAquaPinstripe(
+                        base = titleBarBackground,
+                        stripeColor = chrome.titleBarForeground,
                     )
 
                     else -> when (chrome.headerStyle) {
@@ -584,6 +617,9 @@ internal fun FloaterWindowFrame(
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
+                    }
+                    if (isMacAqua) {
+                        MacAquaTrafficLights()
                     }
                     Text(
                         text = renderedTitle,
@@ -811,17 +847,16 @@ private fun FloaterCaptionButton(
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val minTouchTarget = look.densityTokens.minTouchTarget
-    val isSharpBevel = LookResolver.isSharpBevel(layout)
-    val isRoundedBevel = look.surfaceTreatment == SurfaceTreatment.BEVEL && !isSharpBevel
-    val useBevel = chrome.actionButtonUseBevel ||
-        isSharpBevel ||
+    val useSharpBevel = chrome.actionButtonUseBevel ||
+        LookResolver.isSharpBevel(layout) ||
         chrome.isBevelFrame
-    val buttonBackground = if (useBevel && !chrome.actionButtonUseBevel) {
+    val useRoundedBevel = look.surfaceTreatment == SurfaceTreatment.BEVEL && !useSharpBevel
+    val buttonBackground = if (useSharpBevel && !chrome.actionButtonUseBevel) {
         chrome.windowSurface
     } else {
         chrome.actionButtonBackground
     }
-    val buttonForeground = if (useBevel && !chrome.actionButtonUseBevel) {
+    val buttonForeground = if (useSharpBevel && !chrome.actionButtonUseBevel) {
         ColorContrast.bestOnColor(
             container = buttonBackground,
             preferred = cs.onSurface,
@@ -831,9 +866,9 @@ private fun FloaterCaptionButton(
     } else {
         chrome.actionButtonForeground
     }
-    val buttonAlpha = if (useBevel) 1f else chrome.actionButtonAlpha
+    val buttonAlpha = if (useSharpBevel) 1f else chrome.actionButtonAlpha
     val visualBorder = when {
-        useBevel || isRoundedBevel || chrome.actionButtonStyle == FloaterActionButtonStyle.BEVEL -> null
+        useSharpBevel || chrome.actionButtonStyle == FloaterActionButtonStyle.BEVEL -> null
 
         chrome.actionButtonBorderWidth > 0.dp -> look.borderStroke(
             color = buttonForeground,
@@ -842,14 +877,13 @@ private fun FloaterCaptionButton(
 
         else -> null
     }
-    val iconSize = if (useBevel || chrome.actionButtonStyle == FloaterActionButtonStyle.BEVEL) {
+    val iconSize = if (useSharpBevel || chrome.actionButtonStyle == FloaterActionButtonStyle.BEVEL) {
         16.dp
     } else {
         14.dp
     }
 
-    val density = LocalDensity.current
-    val enforceFullTouchHeight = density.fontScale > 1.0f
+    val enforceFullTouchHeight = currentEffectiveFontScale() > 1.0f
 
     Box(
         modifier = modifier
@@ -915,12 +949,14 @@ private fun FloaterCaptionButton(
                     .fillMaxSize()
                     .then(
                         when {
-                            useBevel -> Modifier.bevel3DFrame(raised = !isPressed, thickness = 1.5.dp)
+                            useSharpBevel -> Modifier.bevel3DFrame(raised = !isPressed, thickness = 1.5.dp)
 
-                            isRoundedBevel -> Modifier.roundedTactileBevel(
+                            useRoundedBevel -> Modifier.roundedTactileBevel(
+                                cornerRadius = look.desktopAdaptation.windowChrome.controlRadius
+                                    .takeIf { it > 0.dp }
+                                    ?: layout.cornerSmall,
                                 raised = !isPressed,
-                                cornerRadius = layout.cornerSmall,
-                                drawRim = true,
+                                drawRim = visualBorder == null,
                                 rimColor = cs.outlineVariant,
                             )
 

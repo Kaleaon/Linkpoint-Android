@@ -74,6 +74,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -855,45 +856,46 @@ private fun BulkUploadQueueRow(
         }
 
         if (isEditing && canEdit) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                ThemedTextField(
-                    value = item.assetName,
-                    onValueChange = { onRename(it.take(63)) },
-                    label = { Text(stringResource(R.string.upload_bulk_edit_name_label)) },
-                    singleLine = true,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("bulk_item_name_input_${item.id}"),
-                )
-                ThemedButton(
-                    onClick = onToggleSkip,
-                    variant = ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("bulk_item_skip_toggle_${item.id}"),
-                ) {
-                    Text(
-                        if (item.userSkipped) {
-                            stringResource(R.string.upload_bulk_include_item)
-                        } else {
-                            stringResource(R.string.upload_bulk_skip_item)
-                        },
+            AdaptiveContentActionRow(
+                horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                content = {
+                    ThemedTextField(
+                        value = item.assetName,
+                        onValueChange = { onRename(it.take(63)) },
+                        label = { Text(stringResource(R.string.upload_bulk_edit_name_label)) },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("bulk_item_name_input_${item.id}"),
                     )
-                }
-                ThemedButton(
-                    onClick = onFinishEdit,
-                    variant = ThemedButtonVariant.TEXT,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("bulk_item_edit_done_${item.id}"),
-                ) {
-                    Text(stringResource(R.string.upload_bulk_edit_done))
-                }
-            }
+                },
+                actions = {
+                    ThemedButton(
+                        onClick = onToggleSkip,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("bulk_item_skip_toggle_${item.id}"),
+                    ) {
+                        Text(
+                            if (item.userSkipped) {
+                                stringResource(R.string.upload_bulk_include_item)
+                            } else {
+                                stringResource(R.string.upload_bulk_skip_item)
+                            },
+                        )
+                    }
+                    ThemedButton(
+                        onClick = onFinishEdit,
+                        variant = ThemedButtonVariant.TEXT,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("bulk_item_edit_done_${item.id}"),
+                    ) {
+                        Text(stringResource(R.string.upload_bulk_edit_done))
+                    }
+                },
+            )
         }
     }
 }
@@ -1504,6 +1506,10 @@ internal class BulkUploadController(
     private val maxSpoolBytes: Long = host.prefs.deviceTierDefaults.bulkUploadMaxSpoolBytes,
     private val minFreeSpaceBytes: Long = BulkUploadSpooler.DEFAULT_MIN_FREE_SPACE_BYTES,
     private val usableSpaceProvider: (File) -> Long = { dir -> InboundShareStager.allocatableSpaceBytes(ctx, dir) },
+    private val confirmUpload: suspend (AssetUploadQuote, ByteArray) -> AssetUploadResult = { quote, payload ->
+        host.session.confirmAssetUpload(quote = quote, payload = payload)
+    },
+    private val refreshBalance: () -> Unit = { host.session.refreshBalance() },
 ) {
     var queue by mutableStateOf<List<BulkUploadItem>>(emptyList())
     var thumbnails by mutableStateOf<Map<Int, Bitmap>>(emptyMap())
@@ -1782,7 +1788,7 @@ internal class BulkUploadController(
                             requestQuoteForBulkItem(host, ctx, item, assetDesc, targetFolderId, permMask)
                         },
                         confirmUpload = { quote, payload ->
-                            host.session.confirmAssetUpload(quote = quote, payload = payload)
+                            confirmUpload(quote, payload)
                         },
                         loadPayload = { item ->
                             withContext(Dispatchers.IO) {
@@ -1860,15 +1866,20 @@ internal class BulkUploadController(
                             summaryAfter.skippedCount,
                         ),
                     )
-                    if (summaryAfter.compatibleCount == 0 && summaryAfter.failedCount == 0) {
+                    val noPendingUploadWork = summaryAfter.compatibleCount == 0 &&
+                        summaryAfter.failedCount == 0 &&
+                        summaryAfter.preparingCount == 0
+                    if (noPendingUploadWork && queue.none { !it.stagedFilePath.isNullOrBlank() }) {
                         val dirToClean = batchDirPath
                         batchDirPath = null
                         if (!dirToClean.isNullOrBlank()) {
                             val _ = InboundShareStager.deleteBatchDirectory(dirToClean)
                         }
+                    }
+                    if (noPendingUploadWork && queue.none { !it.spooledPayloadPath.isNullOrBlank() }) {
                         deleteActiveSpoolDir()
                     }
-                    host.session.refreshBalance()
+                    refreshBalance()
                 } catch (ce: CancellationException) {
                     throw ce
                 } catch (err: Exception) {
