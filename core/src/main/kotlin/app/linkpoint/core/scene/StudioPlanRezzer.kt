@@ -530,22 +530,33 @@ sealed interface StudioPlanPreflightBlocker {
     data class InsufficientPrimCapacity(val required: Int, val available: Int) : StudioPlanPreflightBlocker
 }
 
-/** Result of evaluating parcel permissions and prim capacity before rezzing a [StudioPlan]. */
+/** Result of evaluating parcel permissions, prim capacity, and advisory Land Impact before rezzing a [StudioPlan]. */
 data class StudioPlanPreflightResult(
     val parcelName: String?,
     val canCreateObjects: Boolean,
     val remainingPrims: Int?,
     val requiredPrims: Int,
     val blockers: List<StudioPlanPreflightBlocker>,
+    val advisoryLandImpact: AdvisoryLandImpactEstimate = AdvisoryLandImpactEstimate.EMPTY,
+    val offlineBudgetEvaluation: ParcelBudgetEvaluation? = null,
 ) {
     val canRez: Boolean get() = blockers.isEmpty()
+
+    /** True when connected remaining parcel capacity is known and advisory estimated Land Impact exceeds it. */
+    val exceedsConnectedRemainingCapacity: Boolean
+        get() = remainingPrims != null && advisoryLandImpact.landImpact > remainingPrims
+
+    /** True when either connected remaining capacity or the optional offline target budget is exceeded. */
+    val hasAdvisoryLandImpactWarning: Boolean
+        get() = exceedsConnectedRemainingCapacity || offlineBudgetEvaluation?.isOverBudget == true
 }
 
 /**
  * Evaluate whether [plan] can be rezzed in [parcel] under standard Second Life / OpenSim parcel
  * creation permissions (`ParcelFlags.CREATE_OBJECTS`, `ParcelFlags.CREATE_GROUP_OBJECTS`,
  * direct parcel ownership, and `ParcelGroupPowers.LAND_ALLOW_CREATE`) plus remaining prim capacity
- * (`maxPrims - totalPrims`).
+ * (`maxPrims - totalPrims`), and attach parametric advisory Land Impact and optional offline
+ * target parcel budget evaluation.
  */
 fun evaluateStudioPlanPreflight(
     connectionState: ConnectionState,
@@ -556,9 +567,15 @@ fun evaluateStudioPlanPreflight(
     rlvaAllowsRez: Boolean,
     plan: StudioPlan,
     isGodlike: Boolean = false,
+    targetParcelBudget: Int? = null,
 ): StudioPlanPreflightResult {
     val blockers = ArrayList<StudioPlanPreflightBlocker>()
     val requiredPrims = plan.prims.size
+    val advisoryLandImpact = OfflineLandImpactEstimator.estimateStudioPlan(plan)
+    val offlineBudgetEvaluation = OfflineLandImpactEstimator.evaluateBudget(
+        estimate = advisoryLandImpact,
+        targetBudget = targetParcelBudget,
+    )
 
     if (connectionState != ConnectionState.CONNECTED) {
         blockers += StudioPlanPreflightBlocker.NotConnected
@@ -578,6 +595,8 @@ fun evaluateStudioPlanPreflight(
             remainingPrims = null,
             requiredPrims = requiredPrims,
             blockers = blockers,
+            advisoryLandImpact = advisoryLandImpact,
+            offlineBudgetEvaluation = offlineBudgetEvaluation,
         )
     }
 
@@ -610,6 +629,8 @@ fun evaluateStudioPlanPreflight(
         remainingPrims = remainingPrims,
         requiredPrims = requiredPrims,
         blockers = blockers,
+        advisoryLandImpact = advisoryLandImpact,
+        offlineBudgetEvaluation = offlineBudgetEvaluation,
     )
 }
 

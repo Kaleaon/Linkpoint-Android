@@ -5,10 +5,13 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.login.Grid
@@ -303,5 +306,104 @@ class OfflineBuildStudioComposeRobolectricTest {
         assertEquals(10f, state.scene.get(p1.localId)!!.position.x, 1e-4f)
         assertEquals(18f, state.scene.get(p2.localId)!!.position.x, 1e-4f)
         assertEquals(30f, state.scene.get(p3.localId)!!.position.x, 1e-4f)
+    }
+
+    @Test
+    fun advisoryLandImpactUpdatesOnCreateEditDeleteAndWarnsWhenOverTargetBudget() {
+        val state = OfflineBuildStudioState()
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                OfflineBuildStudioScreen(state = state)
+            }
+        }
+
+        // Empty scene shows ~0 LI advisory estimate
+        val summaryNode = composeRule.onNodeWithTag("offline_build_advisory_li_summary")
+        val _ = summaryNode.assertIsDisplayed()
+        val _ = summaryNode.assertTextContains("~0 LI", substring = true)
+
+        // Create a Torus prim -> advisory LI rises above 1
+        val torusPreset = composeRule.onNodeWithTag("offline_build_create_preset_torus")
+        val _ = torusPreset.performScrollTo()
+        val _ = torusPreset.performClick()
+        val createButton = composeRule.onNodeWithTag("offline_build_create_prim_button")
+        val _ = createButton.performScrollTo()
+        val _ = createButton.performClick()
+        composeRule.waitForIdle()
+
+        val initialTorusLi = state.advisoryLandImpactEstimate().landImpact
+        assertTrue(initialTorusLi >= 2)
+        val _ = summaryNode.performScrollTo()
+        val _ = summaryNode.assertTextContains("~$initialTorusLi LI", substring = true)
+
+        // Expand component weight breakdown and verify advisory note & weights
+        val breakdownToggle = composeRule.onNodeWithTag("offline_build_li_breakdown_toggle")
+        val _ = breakdownToggle.performScrollTo()
+        val _ = breakdownToggle.assertHeightIsAtLeast(48.dp)
+        val _ = breakdownToggle.performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("offline_build_li_breakdown").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("offline_build_li_download").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("offline_build_li_physics").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("offline_build_li_server").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("offline_build_advisory_li_note").assertIsDisplayed()
+
+        // Parameter edit (twist + hollow) increases advisory LI immediately
+        val primId = state.primsSnapshot().single().localId
+        composeRule.runOnUiThread {
+            val _ = state.updatePrimParams(primId) { it.copy(profileHollow = 0.6f, twist = 0.9f) }
+        }
+        composeRule.waitForIdle()
+        val complexLi = state.advisoryLandImpactEstimate().landImpact
+        assertTrue(complexLi > initialTorusLi)
+        val _ = summaryNode.performScrollTo()
+        val _ = summaryNode.assertTextContains("~$complexLi LI", substring = true)
+
+        // Open parcel budget controls, test 512 sqm preset (117 LI), then custom low budget (3 LI)
+        val budgetToggle = composeRule.onNodeWithTag("offline_build_budget_toggle")
+        val _ = budgetToggle.performScrollTo()
+        val _ = budgetToggle.assertHeightIsAtLeast(48.dp)
+        val _ = budgetToggle.performClick()
+        composeRule.waitForIdle()
+
+        val preset512 = composeRule.onNodeWithTag("offline_build_budget_preset_512")
+        val _ = preset512.performScrollTo()
+        val _ = preset512.assertHeightIsAtLeast(48.dp)
+        val _ = preset512.performClick()
+        composeRule.waitForIdle()
+        assertEquals(117, state.targetParcelBudget)
+        val _ = composeRule.onNodeWithTag("offline_build_budget_remaining").performScrollTo().assertIsDisplayed()
+
+        val customInput = composeRule.onNodeWithTag("offline_build_budget_custom_input")
+        val _ = customInput.performScrollTo()
+        customInput.performTextClearance()
+        customInput.performTextInput("3")
+        val applyButton = composeRule.onNodeWithTag("offline_build_budget_apply_button")
+        val _ = applyButton.performScrollTo()
+        val _ = applyButton.assertHeightIsAtLeast(48.dp)
+        val _ = applyButton.performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(3, state.targetParcelBudget)
+        val _ = composeRule.onNodeWithTag("offline_build_budget_warning").performScrollTo().assertIsDisplayed()
+
+        // Deleting the prim drops advisory LI back to ~0 LI and clears the over-budget warning
+        val deleteButton = composeRule.onNodeWithTag("offline_build_delete_prim_button")
+        val _ = deleteButton.performScrollTo()
+        val _ = deleteButton.performClick()
+        composeRule.waitForIdle()
+
+        val _ = summaryNode.performScrollTo()
+        val _ = summaryNode.assertTextContains("~0 / 3 LI", substring = true)
+        composeRule.onNodeWithTag("offline_build_budget_warning").assertDoesNotExist()
+
+        // Clear target budget
+        val clearButton = composeRule.onNodeWithTag("offline_build_budget_clear_button")
+        val _ = clearButton.performScrollTo()
+        val _ = clearButton.assertHeightIsAtLeast(48.dp)
+        val _ = clearButton.performClick()
+        composeRule.waitForIdle()
+        assertNull(state.targetParcelBudget)
     }
 }
