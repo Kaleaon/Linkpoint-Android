@@ -124,10 +124,15 @@ object TeleportBannerTransitionDefaults {
     const val ENTER_FADE_DURATION_MS = 200
     const val EXIT_FADE_DURATION_MS = 260
 
-    fun shouldShowBanner(state: TeleportSessionState?): Boolean = state != null && (
-        state.presentationMode != TeleportPresentationMode.SILENT_LOCAL ||
+    fun shouldShowBanner(
+        state: TeleportSessionState?,
+        suppressErrorBanner: Boolean = false,
+    ): Boolean {
+        if (state == null) return false
+        if (suppressErrorBanner && state.phase == TeleportPhase.FAILED) return false
+        return state.presentationMode != TeleportPresentationMode.SILENT_LOCAL ||
             state.phase == TeleportPhase.FAILED
-        )
+    }
 
     fun silentLocalAnnouncement(context: Context, state: TeleportSessionState?): String? = silentLocalAnnouncement(
         state,
@@ -197,12 +202,16 @@ fun TeleportModalSheet(
     onOpenMaturitySettings: (() -> Unit)? = null,
     canSkipAndRetryLater: Boolean = false,
     onSkipAndRetryLater: (() -> Unit)? = null,
+    suppressErrorBanner: Boolean = false,
 ) {
     val teleportState by session.teleportSession.collectAsState()
     val accountMaturity by session.accountMaturity.collectAsState()
     val mapBlocks by session.mapBlocks.collectAsState()
     val mapBlocksFetchedAtMs by session.mapBlocksFetchedAtMs.collectAsState()
-    val shouldShow = TeleportBannerTransitionDefaults.shouldShowBanner(teleportState)
+    val shouldShow = TeleportBannerTransitionDefaults.shouldShowBanner(
+        state = teleportState,
+        suppressErrorBanner = suppressErrorBanner,
+    )
     var lastTeleport by remember { mutableStateOf<TeleportSessionState?>(null) }
     if (shouldShow && teleportState != null) {
         lastTeleport = teleportState
