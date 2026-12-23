@@ -43,7 +43,6 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -68,6 +67,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.createBitmap
 import androidx.exifinterface.media.ExifInterface
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.image.J2kEncodeOptions
 import app.linkpoint.core.image.J2kEncoder
 import app.linkpoint.core.image.TextureData
@@ -519,11 +519,11 @@ internal fun ChangeThumbnailSheet(
     val cs = MaterialTheme.colorScheme
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val connState by host.session.state.collectAsState()
+    val connState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = connState == ConnectionState.CONNECTED
-    val caps by host.session.capabilities.collectAsState()
-    val balanceLinden by host.session.balance.collectAsState()
-    val thumbnailRevision by host.outfitThumbnailRevision.collectAsState()
+    val caps by host.session.capabilities.collectAsStateWithLifecycle()
+    val balanceLinden by host.session.balance.collectAsStateWithLifecycle()
+    val thumbnailRevision by host.outfitThumbnailRevision.collectAsStateWithLifecycle()
     val aisSupported = aisSupportedOverride ?: (isConnected && host.session.isAisThumbnailSupported)
     val hasUploadCap = onRequestUploadQuote != null ||
         (isConnected && !caps["NewFileAgentInventory"].isNullOrBlank())
@@ -556,7 +556,7 @@ internal fun ChangeThumbnailSheet(
 
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val accountScope = host.activeAccountKey()
-    val inv by host.session.inventory.collectAsState()
+    val inv by host.session.inventory.collectAsStateWithLifecycle()
     val outfitFolder = when (target) {
         is ChangeThumbnailTarget.OutfitFolder -> target.folder
         is ChangeThumbnailTarget.GeneralFolder -> if (target.isOutfitFolder) target.folder else null
