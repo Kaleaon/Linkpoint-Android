@@ -534,6 +534,11 @@
     <string name="social_chat_block_resident">ブロック住民</string>
     <string name="social_chat_copy_message">コピーメッセージ</string>
     <string name="social_chat_decline">スケジュール</string>
+    <string name="social_chat_group_moderation_capability_unavailable">このリージョンではグループモデレーションを利用できません。</string>
+    <string name="social_chat_group_moderation_invalid_target">グループまたは参加者が無効です。</string>
+    <string name="social_chat_group_moderation_not_connected">グリッドに接続されていません。</string>
+    <string name="social_chat_group_moderation_self_mute_not_allowed">自分自身をグループミュートすることはできません。</string>
+    <string name="social_chat_group_moderation_simulator_rejected">シミュレーターがグループミュートの更新を拒否しました。</string>
     <string name="social_chat_group_roster">グループ・ロスター</string>
     <string name="social_chat_group_roster_block_personally">個人的にブロック</string>
     <string name="social_chat_group_roster_block_personally_cd">%1$sを個人的にブロック</string>

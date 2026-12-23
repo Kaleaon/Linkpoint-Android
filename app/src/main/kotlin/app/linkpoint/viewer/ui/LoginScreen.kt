@@ -1674,7 +1674,7 @@ private fun ColumnScope.LoginStatusBanners(
                     layout = app.linkpoint.viewer.ui.components.LinkpointLoadingLayout.Inline,
                     size = 16.dp,
                     label = reconnectDetail,
-                    contentPadding = PaddingValues(0.dp),
+                    contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: inline loading indicator inside padded reconnect banner
                     labelColor = cs.onSecondaryContainer,
                     action = {
                         ThemedButton(
@@ -2823,7 +2823,7 @@ private fun ColumnScope.LoginSubmitAndFooterSection(
                     layout = LinkpointLoadingLayout.Inline,
                     size = 18.dp,
                     label = if (layout.uppercaseHeaders) connectingLabel.uppercase() else connectingLabel,
-                    contentPadding = PaddingValues(0.dp),
+                    contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: inline loading indicator inside button content
                     labelColor = LocalContentColor.current,
                 )
             }

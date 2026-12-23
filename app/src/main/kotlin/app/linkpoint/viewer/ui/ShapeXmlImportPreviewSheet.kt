@@ -157,7 +157,11 @@ internal fun rememberShapeXmlTransferState(
                     onFailure = { err ->
                         xmlError = ctx.getString(
                             R.string.settings_outfits_appearance_xml_export_failed,
-                            err.message ?: err::class.simpleName.orEmpty(),
+                            err.toUserFacingError(
+                                context = ctx,
+                                fallbackResId = R.string.core_error_generic,
+                                logTag = "ShapeXml",
+                            ),
                         )
                     },
                 )
