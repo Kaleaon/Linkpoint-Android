@@ -3630,6 +3630,148 @@ jobs:
             self.assertEqual(rc, 1)
             self.assertIn("identical copied (median, p95)", stderr_buf.getvalue())
 
+    def test_check_suites_root_fails_when_benchmark_suite_omits_benchmark_reporter(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            suite_file = os.path.join(
+                tmp,
+                "world",
+                "src",
+                "benchmarkTest",
+                "kotlin",
+                "app",
+                "linkpoint",
+                "SilentBenchmarkTest.kt",
+            )
+            os.makedirs(os.path.dirname(suite_file), exist_ok=True)
+            with open(suite_file, "w", encoding="utf-8") as fh:
+                fh.write("class SilentBenchmarkTest { fun run() { println(\"no reporter\") } }\n")
+
+            baseline_path = os.path.join(tmp, "baseline.json")
+            _write_json(
+                baseline_path,
+                {
+                    "schemaVersion": 1,
+                    "commit": {"sha": "0123456789abcdef0123456789abcdef01234567"},
+                    "defaults": {
+                        "softThresholdPct": 35.0,
+                        "hardThresholdPct": 50.0,
+                        "minDeltaAbs": 0.05,
+                        "maxP95ToMedianRatio": 4.0,
+                    },
+                    "benchmarks": {
+                        "SilentBenchmarkTest::metric": {
+                            "suite": "SilentBenchmarkTest",
+                            "metric": "metric",
+                            "unit": "ms",
+                            "direction": "lower_is_better",
+                            "sampleCount": 15,
+                            "median": 1.0,
+                            "p95": 1.2,
+                        }
+                    },
+                },
+            )
+
+            stderr_buf = io.StringIO()
+            with mock.patch.object(sys, "stderr", stderr_buf):
+                rc = report_benchmarks.main([
+                    "--validate-baseline",
+                    baseline_path,
+                    "--check-suites-root",
+                    tmp,
+                ])
+            self.assertEqual(rc, 1)
+            self.assertIn("SilentBenchmarkTest", stderr_buf.getvalue())
+            self.assertIn("BenchmarkReporter.record*", stderr_buf.getvalue())
+
+    def test_check_suites_root_fails_when_discovered_suite_has_no_json_report_or_baseline(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            suite_a = os.path.join(
+                tmp, "core", "src", "benchmarkTest", "kotlin", "SuiteABenchmarkTest.kt"
+            )
+            suite_b = os.path.join(
+                tmp, "viewer-data", "src", "benchmarkTest", "kotlin", "SuiteBBenchmarkTest.kt"
+            )
+            for path in (suite_a, suite_b):
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                with open(path, "w", encoding="utf-8") as fh:
+                    fh.write(
+                        "import app.linkpoint.benchmark.BenchmarkReporter\n"
+                        "fun run() { BenchmarkReporter.recordNanos(\"s\", \"m\", longArrayOf(1L)) }\n"
+                    )
+
+            report_dir = os.path.join(tmp, "reports")
+            _write_json(
+                os.path.join(report_dir, "SuiteABenchmarkTest.json"),
+                _suite_envelope(
+                    "SuiteABenchmarkTest",
+                    [
+                        {
+                            "metric": "op_a",
+                            "unit": "ms",
+                            "direction": "lower_is_better",
+                            "sampleCount": 15,
+                            "median": 2.0,
+                            "p95": 2.4,
+                        }
+                    ],
+                ),
+            )
+            baseline_path = os.path.join(tmp, "baseline.json")
+            _write_json(
+                baseline_path,
+                {
+                    "schemaVersion": 1,
+                    "commit": {"sha": "0123456789abcdef0123456789abcdef01234567"},
+                    "defaults": {
+                        "softThresholdPct": 35.0,
+                        "hardThresholdPct": 50.0,
+                        "minDeltaAbs": 0.05,
+                        "maxP95ToMedianRatio": 4.0,
+                    },
+                    "benchmarks": {
+                        "SuiteABenchmarkTest::op_a": {
+                            "suite": "SuiteABenchmarkTest",
+                            "metric": "op_a",
+                            "unit": "ms",
+                            "direction": "lower_is_better",
+                            "sampleCount": 15,
+                            "median": 2.0,
+                            "p95": 2.4,
+                        }
+                    },
+                },
+            )
+
+            # Validate baseline fails because SuiteBBenchmarkTest is missing from baseline
+            stderr_buf = io.StringIO()
+            with mock.patch.object(sys, "stderr", stderr_buf):
+                rc_val = report_benchmarks.main([
+                    "--validate-baseline",
+                    baseline_path,
+                    "--check-suites-root",
+                    tmp,
+                ])
+            self.assertEqual(rc_val, 1)
+            self.assertIn("SuiteBBenchmarkTest", stderr_buf.getvalue())
+
+            # Compare mode fails because SuiteBBenchmarkTest produced no JSON report
+            stdout_buf = io.StringIO()
+            stderr_cmp = io.StringIO()
+            with mock.patch.object(sys, "stdout", stdout_buf), mock.patch.object(
+                sys, "stderr", stderr_cmp
+            ):
+                rc_cmp = report_benchmarks.main([
+                    "--results-dir",
+                    report_dir,
+                    "--baseline",
+                    baseline_path,
+                    "--check-suites-root",
+                    tmp,
+                ])
+            self.assertEqual(rc_cmp, 1)
+            self.assertIn("SuiteBBenchmarkTest", stdout_buf.getvalue() + stderr_cmp.getvalue())
+
     def test_committed_physical_macrobenchmark_baseline_validates_and_covers_vulkan_and_gles(self) -> None:
         repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
         physical_baseline = os.path.join(repo_root, "tools", "ci", "macrobenchmark_baseline_physical.json")
