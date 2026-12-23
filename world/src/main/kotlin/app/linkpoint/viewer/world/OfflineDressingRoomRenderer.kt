@@ -49,6 +49,7 @@ import app.linkpoint.core.scene.wireOverrideSlot
 import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.data.HydratedOfflineAvatar
 import app.linkpoint.viewer.data.OutfitAppearanceSnapshot
+import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import app.linkpoint.viewer.world.shared.SharedSurfaceFrameRateApplier
 import app.linkpoint.viewer.world.shared.TextureColorSpace
@@ -1085,6 +1086,120 @@ fun resolveOfflineAttachmentPbr(
     return ResolvedPbr.resolve(gltf, override)
 }
 
+/**
+ * Partitioned rigged mesh skins for an offline dressing room scene, separating avatar
+ * attachment skins from per-root Animesh skins so Animesh joint overrides do not warp
+ * the avatar skeleton.
+ */
+data class OfflineRiggedSkinPartition(
+    val avatarSkins: Map<Long, List<LlMesh.MeshSkin>>,
+    val animeshSkins: Map<Long, List<LlMesh.MeshSkin>>,
+) {
+    val isEmpty: Boolean
+        get() = avatarSkins.isEmpty() && animeshSkins.isEmpty()
+}
+
+/**
+ * Pure-Kotlin rigged skin partitioning matching `WorldRenderer.syncAvatarJointOverrides`:
+ * routes Animesh linkset skins (including child prims whose root carries [SimObject.isAnimesh])
+ * into [OfflineRiggedSkinPartition.animeshSkins] keyed by the Animesh root's localId, while
+ * keeping non-Animesh rigged attachment skins under [avatarLocalId].
+ */
+fun partitionOfflineRiggedSkins(
+    scene: SceneStore,
+    avatarLocalId: Long,
+    attachmentLocalIds: List<Long>,
+    meshes: Map<UUID, LlMesh.Decoded>,
+): OfflineRiggedSkinPartition {
+    if (meshes.isEmpty() || attachmentLocalIds.isEmpty()) {
+        return OfflineRiggedSkinPartition(emptyMap(), emptyMap())
+    }
+    val avatarCandidates = HashMap<Long, ArrayList<SharedAvatarPoseCoordinator.RiggedSkinCandidate>>()
+    val animeshCandidates = HashMap<Long, ArrayList<SharedAvatarPoseCoordinator.RiggedSkinCandidate>>()
+    for (localId in attachmentLocalIds) {
+        val obj = scene.get(localId) ?: continue
+        val sculpt = obj.sculpt ?: continue
+        if (sculpt.kind != SculptKind.MESH) continue
+        val skin = meshes[sculpt.assetId]?.skin ?: continue
+        val candidate = SharedAvatarPoseCoordinator.createRiggedSkinCandidate(scene, localId, skin)
+        val animeshRoot = scene.animeshRoot(obj)
+        if (animeshRoot != null) {
+            val _ = animeshCandidates.getOrPut(animeshRoot.localId) { ArrayList() }.add(candidate)
+        } else {
+            val _ = avatarCandidates.getOrPut(avatarLocalId) { ArrayList() }.add(candidate)
+        }
+    }
+    return OfflineRiggedSkinPartition(
+        avatarSkins = SharedAvatarPoseCoordinator.sortRiggedSkins(avatarCandidates),
+        animeshSkins = SharedAvatarPoseCoordinator.sortRiggedSkins(animeshCandidates),
+    )
+}
+
+/**
+ * Pure-Kotlin skinning target and world-space placement for an attachment in the offline
+ * dressing room, matching `WorldRenderer`'s live Animesh, rigged-attachment, and rigid
+ * attachment routing.
+ */
+data class OfflineAttachmentPlacement(
+    val rigOwnerLocalId: Long,
+    val isRiggedAnimesh: Boolean,
+    val fallbackScaleZ: Float,
+    val position: Vec3,
+    val rotation: Quat,
+    val scale: Vec3,
+)
+
+fun resolveOfflineAttachmentPlacement(
+    avatarObj: SimObject,
+    obj: SimObject,
+    scene: SceneStore,
+    isRigged: Boolean,
+    avatarFallbackScaleZ: Float,
+    attachmentTransform: (
+        avatar: SimObject,
+        avatarWorldPos: Vec3,
+        avatarWorldRot: Quat,
+        attachRoot: SimObject,
+        member: SimObject,
+        scene: SceneStore,
+        isRigged: Boolean,
+        isAnimesh: Boolean,
+    ) -> Triple<Vec3, Quat, Vec3>?,
+): OfflineAttachmentPlacement {
+    val animeshRoot = scene.animeshRoot(obj)
+    val isRiggedAnimesh = isRigged && animeshRoot != null
+    val rigOwnerLocalId = if (isRiggedAnimesh) animeshRoot.localId else avatarObj.localId
+    val effectiveFallbackScaleZ = if (isRiggedAnimesh) {
+        animeshRoot.scale.z.takeIf { it.isFinite() && it > 0f }
+            ?: obj.scale.z.takeIf { it.isFinite() && it > 0f }
+            ?: avatarFallbackScaleZ
+    } else {
+        avatarFallbackScaleZ
+    }
+    val attachRoot = scene.attachmentRoot(obj) ?: obj
+    val resolved = attachmentTransform(
+        avatarObj,
+        Vec3.ZERO,
+        Quat.IDENTITY,
+        attachRoot,
+        obj,
+        scene,
+        isRigged,
+        isRiggedAnimesh,
+    )
+    val defaultPos = if (isRigged && !isRiggedAnimesh) Vec3.ZERO else obj.position
+    val defaultRot = if (isRigged && !isRiggedAnimesh) Quat.IDENTITY else obj.rotation
+    val defaultScale = if (isRigged) Vec3(1f, 1f, 1f) else obj.scale
+    return OfflineAttachmentPlacement(
+        rigOwnerLocalId = rigOwnerLocalId,
+        isRiggedAnimesh = isRiggedAnimesh,
+        fallbackScaleZ = effectiveFallbackScaleZ,
+        position = resolved?.first ?: defaultPos,
+        rotation = resolved?.second ?: defaultRot,
+        scale = resolved?.third ?: defaultScale,
+    )
+}
+
 fun resolveOfflineAttachmentFace(
     faceApp: FaceAppearance,
     pbr: ResolvedPbr?,
@@ -1482,14 +1597,23 @@ class OfflineDressingRoomRenderer(
     private fun drainPendingTrim(fromStoppedHandler: Boolean = false) {
         if (destroyed) return
         val tier = pendingTrim.consumeTier() ?: return
-        trimCoordinator.executeTrim(
+        val completed = trimCoordinator.executeTrim(
             tier = tier,
             nonEssentialPbrTextureIds = decodedAssets?.nonEssentialPbrTextureIds.orEmpty(),
             fromStoppedHandler = fromStoppedHandler,
             isFrameCallbackScheduled = frameScheduler.isFrameCallbackScheduled,
             clearDrawnScene = ::clearDrawnScene,
             flushAndWait = {
-                val _ = engine.flushAndWait(SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS)
+                flushFilamentEngineBounded(
+                    timeoutNanos = SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS,
+                    flushAndWait = { ns -> engine.flushAndWait(ns) },
+                    onTimeout = { waitedNanos ->
+                        Log.w(
+                            TAG,
+                            "Filament engine.flushAndWait($waitedNanos ns) timed out during dressing room memory trim ($tier); deferring GPU teardown",
+                        )
+                    },
+                )
             },
             onBeforeDestroyTexture = { tex ->
                 materials?.onBeforeDestroyTexture(tex, null)
@@ -1510,6 +1634,9 @@ class OfflineDressingRoomRenderer(
                 stagingBufferPool.clear()
             },
         )
+        if (!completed) {
+            pendingTrim.request(tier)
+        }
     }
 
     private fun syncViewQuality(
@@ -1926,19 +2053,16 @@ class OfflineDressingRoomRenderer(
     }
 
     private fun registerRiggedJointOverrides(meshes: Map<UUID, LlMesh.Decoded>) {
-        if (meshes.isEmpty()) return
-        val skins = ArrayList<LlMesh.MeshSkin>()
-        for (localId in hydrated.attachmentLocalIds) {
-            val obj = offlineScene.get(localId) ?: continue
-            val sculpt = obj.sculpt ?: continue
-            if (sculpt.kind != SculptKind.MESH) continue
-            val skin = meshes[sculpt.assetId]?.skin ?: continue
-            val _ = skins.add(skin)
-        }
-        if (skins.isNotEmpty()) {
+        val partition = partitionOfflineRiggedSkins(
+            scene = offlineScene,
+            avatarLocalId = hydrated.avatarLocalId,
+            attachmentLocalIds = hydrated.attachmentLocalIds,
+            meshes = meshes,
+        )
+        if (!partition.isEmpty) {
             avatarRenderer.updateJointOverrides(
-                avatarSkins = mapOf(hydrated.avatarLocalId to skins),
-                animeshSkins = emptyMap(),
+                avatarSkins = partition.avatarSkins,
+                animeshSkins = partition.animeshSkins,
             )
         }
     }
@@ -2048,13 +2172,21 @@ class OfflineDressingRoomRenderer(
             }
 
             val isRigged = decodedMesh?.skin != null && decodedMesh.faces.any { it.isRigged }
+            val placement = resolveOfflineAttachmentPlacement(
+                avatarObj = avatarObj,
+                obj = obj,
+                scene = offlineScene,
+                isRigged = isRigged,
+                avatarFallbackScaleZ = fallbackScaleZ,
+                attachmentTransform = avatarRenderer::attachmentWorldTransform,
+            )
             val gpuFaces: List<GpuFace> = when {
                 isRigged -> {
                     avatarRenderer.buildRiggedFaces(
-                        ownerLocalId = hydrated.avatarLocalId,
-                        isAnimesh = false,
+                        ownerLocalId = placement.rigOwnerLocalId,
+                        isAnimesh = placement.isRiggedAnimesh,
                         decoded = decodedMesh,
-                        fallbackScaleZ = fallbackScaleZ,
+                        fallbackScaleZ = placement.fallbackScaleZ,
                     ).orEmpty()
                 }
 
@@ -2068,28 +2200,13 @@ class OfflineDressingRoomRenderer(
             }
             if (gpuFaces.isEmpty()) continue
 
-            val transform = if (isRigged) {
-                composeTrsMatrix(Vec3.ZERO, Quat.IDENTITY, 1f)
-            } else {
-                val attachRoot = if (obj.parentId == hydrated.avatarLocalId) {
-                    obj
-                } else {
-                    offlineScene.get(obj.parentId) ?: obj
-                }
-                val resolved = avatarRenderer.attachmentWorldTransform(
-                    avatar = avatarObj,
-                    avatarWorldPos = Vec3.ZERO,
-                    avatarWorldRot = Quat.IDENTITY,
-                    attachRoot = attachRoot,
-                    member = obj,
-                    scene = offlineScene,
-                    isRigged = false,
-                )
-                val pos = resolved?.first ?: obj.position
-                val rot = resolved?.second ?: obj.rotation
-                val scl = resolved?.third ?: obj.scale
-                composeTrsMatrix(pos, rot, scl.x, scl.y, scl.z)
-            }
+            val transform = composeTrsMatrix(
+                placement.position,
+                placement.rotation,
+                placement.scale.x,
+                placement.scale.y,
+                placement.scale.z,
+            )
 
             gpuFaces.forEachIndexed { faceIdx, gpuFace ->
                 val faceApp = obj.textures?.face(faceIdx) ?: DEFAULT_FACE_APPEARANCE

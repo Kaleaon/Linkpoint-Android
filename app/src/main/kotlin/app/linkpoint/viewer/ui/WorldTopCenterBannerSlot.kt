@@ -73,6 +73,8 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
     griefGuardState: GriefGuardState,
     activeQuotaAlert: LandQuotaAlert? = null,
     onOpenGriefGuardTray: () -> Unit,
+    anchorAboveThumbDock: Boolean = false,
+    thumbDockBottomPadding: Dp = 0.dp,
 ) {
     val performHaptic = rememberHapticPerformer()
     val bannerStartPadding = if (
@@ -83,23 +85,36 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
     } else {
         12.dp
     }
-    Box(
-        modifier = Modifier
+    val outerModifier = if (anchorAboveThumbDock) {
+        Modifier
+            .align(Alignment.BottomCenter)
+            .fillMaxWidth()
+            .padding(
+                bottom = thumbDockBottomPadding,
+                start = 12.dp,
+                end = 12.dp,
+            )
+    } else {
+        Modifier
             .align(Alignment.TopCenter)
             .fillMaxWidth()
             .padding(
                 top = if (zenMode) computeHudTopClearance(0.dp) else hudTopClearance,
                 start = bannerStartPadding,
                 end = topBannerEndPadding,
-            ),
-        contentAlignment = Alignment.TopCenter,
+            )
+    }
+    val slotAlignment = if (anchorAboveThumbDock) Alignment.BottomCenter else Alignment.TopCenter
+    Box(
+        modifier = outerModifier,
+        contentAlignment = slotAlignment,
     ) {
         Box(
             modifier = Modifier
                 .widthIn(max = topBannerMaxWidth)
                 .onSizeChanged { onHeightChanged(it.height) }
                 .testTag("world_top_center_banner_slot"),
-            contentAlignment = Alignment.TopCenter,
+            contentAlignment = slotAlignment,
         ) {
             when (activeTopBanner) {
                 TopCenterBannerKind.HUD_ADJUST -> {

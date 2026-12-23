@@ -290,7 +290,7 @@ internal fun DesktopMenuButtonsRow(
                             val isActive = navState.activeItemIndex == itemIdx
                             DesktopDropdownMenuItemRow(
                                 id = item.id,
-                                label = item.label,
+                                label = if (item.labelRes != 0) stringResource(item.labelRes) else item.label,
                                 shortcutLabel = item.shortcutLabel,
                                 checked = item.checked,
                                 isActive = isActive,
@@ -515,7 +515,7 @@ internal fun DesktopTaskbar(
                         else -> "unfocused"
                     }
                     DesktopTaskbarWindowPill(
-                        title = floater.title,
+                        title = if (floater.titleRes != 0) stringResource(floater.titleRes) else floater.title,
                         isFocused = floater.isFocused,
                         isMinimized = floater.isMinimized,
                         onClick = { desktop.onFloaterPillClick(floater.id) },
@@ -581,7 +581,7 @@ internal fun DesktopTaskbar(
             ) {
                 desktop.dockButtons.forEach { btn ->
                     DesktopTaskbarToggleButton(
-                        accessibleLabel = btn.id.contentDescription,
+                        accessibleLabel = stringResource(btn.id.contentDescriptionRes),
                         active = btn.active,
                         enabled = btn.enabled,
                         onClick = { desktop.onDockButtonClick(btn.id) },
@@ -599,7 +599,7 @@ internal fun DesktopTaskbar(
                         modifier = Modifier.testTag("desktop_dock_btn_${btn.id.id}"),
                     ) { contentColor ->
                         Text(
-                            text = btn.id.label,
+                            text = stringResource(btn.id.labelRes),
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontFamily = monoFont,
                                 fontSize = metadataFontSize(10.sp),

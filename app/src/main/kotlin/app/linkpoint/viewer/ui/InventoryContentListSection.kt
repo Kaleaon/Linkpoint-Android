@@ -37,6 +37,7 @@ import app.linkpoint.core.model.WornWearable
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -322,6 +323,7 @@ internal fun ColumnScope.InventoryContentListSection(
                     }
                 },
                 onShare = { showBulkSharePicker = true },
+                onPermissions = { showBulkPermissionsSheet = true },
             )
         }
     }
@@ -343,6 +345,7 @@ private fun InventoryBulkActionBar(
     onWearOrAdd: () -> Unit,
     onDetach: () -> Unit,
     onShare: () -> Unit,
+    onPermissions: () -> Unit,
 ) {
     ThemedSurface(
         role = ThemedSurfaceRole.PANEL,
@@ -520,6 +523,22 @@ private fun InventoryBulkActionBar(
                         )
                         Spacer(Modifier.width(4.dp))
                         Text(stringResource(R.string.inventory_bulk_share))
+                    }
+                    ThemedButton(
+                        onClick = onPermissions,
+                        enabled = !busy && capabilities.canEditPermissions,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("inventory_bulk_permissions"),
+                    ) {
+                        Icon(
+                            LinkpointIcons.System.Locked,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(stringResource(R.string.inventory_bulk_permissions))
                     }
                 }
             }

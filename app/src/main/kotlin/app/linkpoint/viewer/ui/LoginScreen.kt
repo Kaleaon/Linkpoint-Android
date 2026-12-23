@@ -139,7 +139,7 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.SurfaceTreatment
-import app.linkpoint.viewer.theme.effectiveFontScale
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.localizedName
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.subtleContainerTint
@@ -3492,16 +3492,16 @@ private fun LoginResponsiveLayout(
         if (layout.navChrome == NavChrome.PSP_XMB) {
             XmbSilkWaveBackdrop(modifier = Modifier.fillMaxSize())
         }
+        val effectiveScale = currentEffectiveFontScale()
         val loginWindowClass = classifyLinkpointWindowClass(
             widthDp = maxWidth.value,
             heightDp = windowHeightDp,
             posture = posture,
-            fontScale = density.fontScale,
+            fontScale = effectiveScale,
             largeTypeEnabled = LocalLargeTypeEnabled.current,
         )
         val splitMode = loginWindowClass.splitMode
         val wideLayout = loginWindowClass.allowLoginSplit && splitMode == SplitCockpitMode.WIDE_HORIZONTAL
-        val effectiveScale = effectiveFontScale(density.fontScale, LocalLargeTypeEnabled.current)
         val wrapTopBar = effectiveScale >= 1.3f || maxWidth < 480.dp
         val wideContentMaxWidth = effectiveResponsiveMaxWidth(
             maxWidth = LOGIN_WIDE_MAX_WIDTH,
