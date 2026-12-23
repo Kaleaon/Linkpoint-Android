@@ -629,6 +629,13 @@
     <string name="group_filter_role_all">جميع الأدوار</string>
     <string name="group_filter_roles_cd">الأعضاء المصورون حسب الدور</string>
     <string name="group_filter_roles_state_active">مصفّى حسب %1$s</string>
+    <string name="group_insignia_choose">اختيار</string>
+    <string name="group_insignia_clear">مسح</string>
+    <string name="group_insignia_manual_uuid_hide">إخفاء UUID النسيج اليدوي</string>
+    <string name="group_insignia_manual_uuid_show">إدخال UUID النسيج يدويًا</string>
+    <string name="group_insignia_not_set">لم يتم اختيار شارة</string>
+    <string name="group_insignia_picker_title">اختيار شارة المجموعة</string>
+    <string name="group_insignia_title">شارة المجموعة</string>
     <string name="group_invite_candidates_empty">نختار صديقاً أو نقيباً أو نبحث بالاسم</string>
     <string name="group_invite_failed">تعذر إرسال دعوة المجموعة.</string>
     <string name="group_invite_role_everyone">الجميع</string>

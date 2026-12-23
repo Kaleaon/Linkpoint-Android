@@ -587,6 +587,13 @@
     <string name="group_filter_role_all">Todas las funciones</string>
     <string name="group_filter_roles_cd">Filtrar a los miembros por función</string>
     <string name="group_filter_roles_state_active">Filtrado por %1$s</string>
+    <string name="group_insignia_choose">Elegir</string>
+    <string name="group_insignia_clear">Borrar</string>
+    <string name="group_insignia_manual_uuid_hide">Ocultar UUID de textura manual</string>
+    <string name="group_insignia_manual_uuid_show">Introducir UUID de textura manualmente</string>
+    <string name="group_insignia_not_set">Ninguna insignia seleccionada</string>
+    <string name="group_insignia_picker_title">Elegir insignia del grupo</string>
+    <string name="group_insignia_title">Insignia del grupo</string>
     <string name="group_invite_candidates_empty">Seleccione un amigo, avatar cercano, o busque por nombre.</string>
     <string name="group_invite_failed">No se pudo enviar la invitación al grupo.</string>
     <string name="group_invite_role_everyone">Todos</string>
