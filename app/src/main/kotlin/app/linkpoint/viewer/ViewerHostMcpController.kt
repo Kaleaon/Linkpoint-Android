@@ -449,6 +449,50 @@ internal class ViewerHostMcpController(
         userInitiated = true,
     )
 
+    /**
+     * Executes a tool selected from the in-app Command Palette through [executeLocalMcpTool]
+     * using [CommandPaletteRegistry.CLIENT_NAME], capturing an [AutomationUndoSnapshot] when
+     * mutating environment or viewer settings so Undo works uniformly with Quick Routines.
+     */
+    suspend fun executeCommandPaletteTool(
+        toolName: String,
+        arguments: JsonObject = buildJsonObject {},
+    ): McpExecutionResult {
+        val undoable = toolName in COMMAND_PALETTE_UNDOABLE_TOOLS
+        val preSnapshot = if (undoable && !host.mcpPolicy.killSwitchEngaged.value) {
+            captureUndoSnapshot()
+        } else {
+            null
+        }
+        val result = executeLocalMcpTool(
+            toolName = toolName,
+            arguments = arguments,
+            clientName = app.linkpoint.core.mcp.CommandPaletteRegistry.CLIENT_NAME,
+        )
+        if (!result.isError && preSnapshot != null) {
+            lastManualUndoSnapshot = preSnapshot
+            host.canUndoQuickRoutineStateFlow.value = true
+        }
+        return result
+    }
+
+    fun recordRecentCommandPaletteId(commandId: String) {
+        host.recentCommandPaletteIdsStateFlow.value = app.linkpoint.core.mcp.CommandPaletteHistory.record(
+            current = host.recentCommandPaletteIdsStateFlow.value,
+            commandId = commandId,
+        )
+    }
+
+    companion object {
+        private val COMMAND_PALETTE_UNDOABLE_TOOLS: Set<String> = setOf(
+            "set_weather",
+            "set_eep_environment",
+            "set_cinematic_look",
+            "configure_viewer_settings",
+            "select_ao_set",
+        )
+    }
+
     fun startQuickRoutine(routine: QuickRoutine) {
         val started = host.quickRoutineRunner.start(
             routine = routine,

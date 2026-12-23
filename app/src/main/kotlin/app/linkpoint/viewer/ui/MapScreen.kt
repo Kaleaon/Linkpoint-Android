@@ -1933,7 +1933,7 @@ private fun WorldMapCanvasPanel(
                     modifier = chipModifier.testTag("map_grid_hud"),
                     role = ThemedSurfaceRole.CARD,
                     shape = mapLook.cardShape,
-                    containerColor = cs.hudOverlaySurface(),
+                    containerColor = cs.hudOverlaySurface(mapLook),
                     borderColor = cs.outlineVariant,
                 ) {
                     FlowRow(
@@ -2590,11 +2590,12 @@ internal fun WorldMapDirectionalPanBar(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     ThemedSurface(
         role = ThemedSurfaceRole.TILE,
         modifier = modifier.testTag("map_pan_bar"),
-        shape = LocalLinkpointLook.current.tileShape,
-        containerColor = cs.hudOverlaySurface(),
+        shape = look.tileShape,
+        containerColor = cs.hudOverlaySurface(look),
         borderColor = cs.outlineVariant,
     ) {
         FlowRow(
@@ -3772,11 +3773,12 @@ internal fun MiniMapNearbyCountBadge(
     onComposed: (() -> Unit)? = null,
     content: @Composable (Int) -> Unit = { nearbyCount ->
         val cs = MaterialTheme.colorScheme
+        val look = LocalLinkpointLook.current
         ThemedSurface(
             role = ThemedSurfaceRole.BADGE,
             modifier = modifier,
-            shape = LocalLinkpointLook.current.chipShape,
-            containerColor = cs.hudOverlaySurface(),
+            shape = look.chipShape,
+            containerColor = cs.hudOverlaySurface(look),
             borderColor = cs.outlineVariant,
         ) {
             Text(

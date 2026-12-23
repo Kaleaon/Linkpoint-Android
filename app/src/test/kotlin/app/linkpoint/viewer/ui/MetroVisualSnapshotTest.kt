@@ -30,11 +30,13 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.login.Grid
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.NotificationCategory
 import app.linkpoint.core.model.NotificationKind
 import app.linkpoint.core.model.NotificationRecord
 import app.linkpoint.core.model.NotificationStatus
 import app.linkpoint.core.model.RegionInfo
+import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.tools.ContactSet
 import app.linkpoint.core.tools.ResolvedContactSetInfo
 import app.linkpoint.viewer.KeywordAlertConfig
@@ -44,11 +46,14 @@ import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.OfflineOutboxResult
+import app.linkpoint.viewer.layout.LpRect
+import app.linkpoint.viewer.layout.LpViewport
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.PaletteDef
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -740,6 +745,173 @@ class MetroVisualSnapshotTest {
                     MoreScreen(host = host)
                 }
             }
+        }
+        captureRootSnapshot(frameCount = 6)
+    }
+
+    @Composable
+    private fun MetroDesktopWorkspaceFixture(
+        host: ViewerHost,
+        palette: PaletteDef,
+    ) {
+        val baseDensity = LocalDensity.current
+        CompositionLocalProvider(
+            LocalDensity provides Density(density = baseDensity.density, fontScale = 1.0f),
+        ) {
+            LinkpointTheme(palette = palette, layout = LayoutPacks.METRO) {
+                val floaters = defaultDesktopFloaters().map { entry ->
+                    when (entry.id) {
+                        "chat" -> entry.copy(isOpen = true, isFocused = true)
+                        "inventory" -> entry.copy(isOpen = true, isFocused = false)
+                        else -> entry
+                    }
+                }
+                val state = ShellChromeState(
+                    title = "Ahern",
+                    subtitle = "Ahern · 128,128",
+                    balance = "L$2,450",
+                    isWide = true,
+                    snack = remember { SnackbarHostState() },
+                    host = host,
+                    onOpenBalance = {},
+                    onOpenMyProfile = {},
+                    onOpenAppearance = {},
+                    onLogout = {},
+                    selectedDestination = NavDestination.WORLD,
+                    onSelectDestination = {},
+                    layout = LocalLinkpointLayout.current,
+                    look = LocalLinkpointLook.current,
+                    telemetry = ShellTelemetrySummary(
+                        fps = 60,
+                        simStatus = "SIM OK",
+                        regionName = "Ahern",
+                        regionMaturity = "G",
+                        connectionState = ConnectionState.CONNECTED,
+                    ),
+                    desktopChrome = DesktopChromeState(
+                        enabled = true,
+                        floaters = floaters,
+                        camHudActive = true,
+                        clockText = "14:25",
+                    ),
+                )
+                val viewport = LpViewport(widthDp = 1024, heightDp = 700)
+                DesktopWorkspaceShell(state = state) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(MaterialTheme.colorScheme.background),
+                    ) {
+                        FloaterWindowFrame(
+                            panelId = "inventory",
+                            title = "Inventory",
+                            rect = LpRect(xDp = 360, yDp = 44, widthDp = 340, heightDp = 260),
+                            viewport = viewport,
+                            stackIndex = 1,
+                            isFocused = false,
+                            shaded = false,
+                            canMinimise = true,
+                            canClose = true,
+                            onFocus = {},
+                            onRectChange = {},
+                            onToggleShade = {},
+                            onMinimise = {},
+                            onClose = {},
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Text(
+                                    text = "My Inventory · 1,420 items",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    text = "Calling Cards · Landmarks · Outfits · Scripts",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+
+                        FloaterWindowFrame(
+                            panelId = "chat",
+                            title = "Nearby Chat",
+                            rect = LpRect(xDp = 24, yDp = 24, widthDp = 320, heightDp = 280),
+                            viewport = viewport,
+                            stackIndex = 2,
+                            isFocused = true,
+                            shaded = false,
+                            canMinimise = true,
+                            canClose = true,
+                            onFocus = {},
+                            onRectChange = {},
+                            onToggleShade = {},
+                            onMinimise = {},
+                            onClose = {},
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Text(
+                                    text = "Aria Linden: Welcome to Ahern sandbox.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    text = "You: Sharp 0dp Metro tiles active.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+
+                        DesktopCameraHud(
+                            camMode = CameraMode.ORBIT,
+                            onAction = {},
+                            onClose = {},
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(12.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun tablet1024dpMetroDesktopWorkspaceDark() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        seedDeterministicLiveTilesHost(host)
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            MetroDesktopWorkspaceFixture(
+                host = host,
+                palette = Palettes.byKey("metro"),
+            )
+        }
+        captureRootSnapshot(frameCount = 6)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun tablet1024dpMetroDesktopWorkspaceFrutigerAeroPalette() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        seedDeterministicLiveTilesHost(host)
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            MetroDesktopWorkspaceFixture(
+                host = host,
+                palette = Palettes.byKey("aero"),
+            )
         }
         captureRootSnapshot(frameCount = 6)
     }
