@@ -637,6 +637,10 @@
         <item quantity="other">%1$d элементов в очереди готовы к проверке</item>
     </plurals>
     <string name="offline_outbox_banner_title">Исходящие готовы</string>
+    <string name="offline_outbox_build_dialog_edit_title">Изменить отложенную постройку</string>
+    <string name="offline_outbox_build_fee_cap_label">Одобренный лимит платы за загрузку (L$)</string>
+    <string name="offline_outbox_build_overwrite_conflicts_label">Перезаписывать удалённые правки при конфликте</string>
+    <string name="offline_outbox_build_upload_assets_label">Загружать встроенные текстуры и PBR-материалы</string>
     <string name="offline_outbox_compose_notecard">Новый черновик заметки</string>
     <string name="offline_outbox_discard_confirm_body">Этот элемент очереди будет безвозвратно удалён из исходящих.</string>
     <string name="offline_outbox_discard_confirm_title">Удалить элемент из очереди?</string>
@@ -650,6 +654,10 @@
     <string name="offline_outbox_im_dialog_recipient">Получатель: %1$s</string>
     <string name="offline_outbox_im_dialog_title">Отложить ответ ЛС</string>
     <string name="offline_outbox_im_queued_status">Ответ ЛС для %1$s добавлен в очередь.</string>
+    <string name="offline_outbox_item_build_any_region">Текущий регион</string>
+    <string name="offline_outbox_item_build_subtitle">Регион: %1$s · Лимит: L$%2$d</string>
+    <string name="offline_outbox_item_build_subtitle_no_fee_cap">Регион: %1$s · Только бесплатные загрузки</string>
+    <string name="offline_outbox_item_build_title">Постройка · %1$s</string>
     <string name="offline_outbox_item_im_title">ЛС для %1$s</string>
     <string name="offline_outbox_item_notecard_title">Заметка · %1$s</string>
     <string name="offline_outbox_item_outfit_add">Надеть наряд (добавить)</string>
@@ -683,6 +691,12 @@
     <string name="offline_outbox_status_failed">Ошибка</string>
     <string name="offline_outbox_status_pending">Ожидает</string>
     <string name="offline_outbox_status_syncing">Синхронизация…</string>
+    <string name="offline_outbox_sync_error_build_conflict">Удалённые правки в мире конфликтуют с этой постройкой.</string>
+    <string name="offline_outbox_sync_error_build_fee_approval_required">Плата за загрузку превышает одобренный лимит L$. Измените запись для подтверждения.</string>
+    <string name="offline_outbox_sync_error_build_file_unavailable">Не удалось прочитать отложенный файл .pfs.</string>
+    <string name="offline_outbox_sync_error_build_interrupted">Синхронизация прервана. Повторите для продолжения без дублирования примов.</string>
+    <string name="offline_outbox_sync_error_build_preflight_blocked">Права участка, лимит примов или RLVa заблокировали постройку.</string>
+    <string name="offline_outbox_sync_error_build_region_mismatch">Вы находитесь не в целевом регионе для этой постройки.</string>
     <string name="offline_outbox_sync_error_generic">Ошибка синхронизации. Повторите попытку, когда соединение стабилизируется.</string>
     <string name="offline_outbox_sync_error_invalid_outfit_folder">Эта папка наряда больше недоступна.</string>
     <string name="offline_outbox_sync_error_invalid_recipient">У этого сообщения указан некорректный получатель.</string>

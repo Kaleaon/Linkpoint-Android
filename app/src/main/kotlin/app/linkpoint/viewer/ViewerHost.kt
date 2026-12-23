@@ -168,6 +168,7 @@ import app.linkpoint.core.scene.CompiledPoseAnim
 import app.linkpoint.core.scene.FaceCaptureFrame
 import app.linkpoint.core.scene.FaceRetargetOptions
 import app.linkpoint.core.scene.FaceRetargetResult
+import app.linkpoint.core.scene.FileStudioBuildSyncManifestStore
 import app.linkpoint.core.scene.GriefGuardCoordinator
 import app.linkpoint.core.scene.GriefGuardIncident
 import app.linkpoint.core.scene.GriefGuardState
@@ -188,7 +189,12 @@ import app.linkpoint.core.scene.SavedLookPreset
 import app.linkpoint.core.scene.SculptFetcher
 import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.StudioBuildConflictResolution
+import app.linkpoint.core.scene.StudioPlanCodec
+import app.linkpoint.core.scene.StudioPlanRezCoordinator
+import app.linkpoint.core.scene.StudioPlanRezOutcome
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.ViewerSessionStudioPlanAdapter
 import app.linkpoint.core.scene.WaypointTarget
 import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.core.tools.AoAnimEntry
@@ -289,6 +295,7 @@ import app.linkpoint.viewer.data.NotecardDraftStore
 import app.linkpoint.viewer.data.OfflineInventorySnapshotStore
 import app.linkpoint.viewer.data.OfflineOutboxItem
 import app.linkpoint.viewer.data.OfflineOutboxLoadResult
+import app.linkpoint.viewer.data.OfflineOutboxPayload
 import app.linkpoint.viewer.data.OfflineOutboxResult
 import app.linkpoint.viewer.data.OfflineOutboxStore
 import app.linkpoint.viewer.data.OfflineOutboxSyncCoordinator
@@ -310,6 +317,7 @@ import app.linkpoint.viewer.data.SettingsImportResult
 import app.linkpoint.viewer.data.SettingsRollbackSnapshot
 import app.linkpoint.viewer.data.SnapshotJournalStore
 import app.linkpoint.viewer.data.StreamingCacheController
+import app.linkpoint.viewer.data.StudioBuildSyncGatewayResult
 import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.data.TrackJournalStore
 import app.linkpoint.viewer.data.loadBuildGridSettings
@@ -3099,6 +3107,9 @@ class ViewerHost(
             field = value
             offlineOutboxStoreRef = value
         }
+    val studioBuildSyncManifestStore = FileStudioBuildSyncManifestStore(
+        rootDir = File(app.filesDir, "studio_build_sync"),
+    )
     internal var offlineOutboxGatewayOverride: OfflineOutboxSyncGateway? = null
     val pendingOutboxItems = MutableStateFlow<List<OfflineOutboxItem>>(emptyList())
     val outboxReviewBannerVisible = MutableStateFlow(false)
@@ -16485,6 +16496,56 @@ class ViewerHost(
         return result
     }
 
+    fun queueOfflineStudioBuildSync(
+        projectId: String,
+        projectName: String,
+        pfsFilePath: String,
+        targetRegionName: String? = null,
+        targetRegionHandle: Long? = null,
+        targetParcelName: String? = null,
+        uploadBundledAssets: Boolean = true,
+        approvedUploadFeeLinden: Int? = null,
+        conflictResolution: StudioBuildConflictResolution = StudioBuildConflictResolution.PAUSE_ON_CONFLICT,
+    ): OfflineOutboxResult<OfflineOutboxItem> {
+        val accountScope = activeAccountKey()
+        val result = offlineOutboxStore.enqueueStudioBuildSync(
+            accountScope = accountScope,
+            projectId = projectId,
+            projectName = projectName,
+            pfsFilePath = pfsFilePath,
+            targetRegionName = targetRegionName,
+            targetRegionHandle = targetRegionHandle,
+            targetParcelName = targetParcelName,
+            uploadBundledAssets = uploadBundledAssets,
+            approvedUploadFeeLinden = approvedUploadFeeLinden,
+            conflictResolution = conflictResolution,
+        )
+        if (result is OfflineOutboxResult.Ok) {
+            pendingOutboxItems.value = offlineOutboxStore.loadItems(accountScope)
+        }
+        return result
+    }
+
+    fun updatePendingOutboxStudioBuild(
+        itemId: String,
+        uploadBundledAssets: Boolean,
+        approvedUploadFeeLinden: Int?,
+        conflictResolution: StudioBuildConflictResolution,
+    ): OfflineOutboxResult<OfflineOutboxItem> {
+        val accountScope = activeAccountKey()
+        val result = offlineOutboxStore.updateStudioBuildSync(
+            accountScope = accountScope,
+            itemId = itemId,
+            uploadBundledAssets = uploadBundledAssets,
+            approvedUploadFeeLinden = approvedUploadFeeLinden,
+            conflictResolution = conflictResolution,
+        )
+        if (result is OfflineOutboxResult.Ok) {
+            pendingOutboxItems.value = offlineOutboxStore.loadItems(accountScope)
+        }
+        return result
+    }
+
     fun syncApprovedOutboxItems(
         approvedIds: Set<String>,
         onComplete: ((OfflineOutboxSyncReport) -> Unit)? = null,
@@ -16582,6 +16643,83 @@ class ViewerHost(
         }
 
         override suspend fun wearOutfitFolder(folderId: UUID, replace: Boolean): OutfitActionResult = session.wearOutfitFolderResult(folderId = folderId, replace = replace)
+
+        override suspend fun syncStudioBuild(
+            payload: OfflineOutboxPayload.DeferredStudioBuildSync,
+        ): StudioBuildSyncGatewayResult {
+            if (!isConnected()) {
+                return StudioBuildSyncGatewayResult.Failed(OfflineOutboxSyncFailureCode.NOT_CONNECTED)
+            }
+            val pfsFile = File(payload.pfsFilePath)
+            if (!pfsFile.isFile) {
+                return StudioBuildSyncGatewayResult.Failed(OfflineOutboxSyncFailureCode.BUILD_FILE_UNAVAILABLE)
+            }
+            val project = runCatching {
+                pfsFile.inputStream().use { stream ->
+                    StudioPlanCodec.readProject(stream, prefs.deviceTierDefaults.pfsReadLimits)
+                }
+            }.getOrElse {
+                return StudioBuildSyncGatewayResult.Failed(OfflineOutboxSyncFailureCode.BUILD_FILE_UNAVAILABLE)
+            }
+            val currentRegion = session.region.value
+            val regionMismatch = when {
+                payload.targetRegionHandle != null ->
+                    currentRegion?.handle != payload.targetRegionHandle
+
+                !payload.targetRegionName.isNullOrBlank() ->
+                    !payload.targetRegionName.equals(currentRegion?.name, ignoreCase = true)
+
+                else -> false
+            }
+            if (regionMismatch) {
+                return StudioBuildSyncGatewayResult.Failed(OfflineOutboxSyncFailureCode.BUILD_REGION_MISMATCH)
+            }
+            val coordinator = StudioPlanRezCoordinator(
+                session = ViewerSessionStudioPlanAdapter(session),
+                manifestStore = studioBuildSyncManifestStore,
+                accountScope = activeAccountKey(),
+            )
+            val preflight = coordinator.evaluatePreflight(project)
+            if (!preflight.canRez) {
+                return StudioBuildSyncGatewayResult.Failed(OfflineOutboxSyncFailureCode.BUILD_PREFLIGHT_BLOCKED)
+            }
+            val quoteSummary = if (payload.uploadBundledAssets) {
+                val quote = coordinator.quoteAssetUploads(project)
+                val approvedCap = payload.approvedUploadFeeLinden
+                if (quote.totalUploadPrice > 0 && (approvedCap == null || quote.totalUploadPrice > approvedCap)) {
+                    return StudioBuildSyncGatewayResult.Failed(
+                        OfflineOutboxSyncFailureCode.BUILD_UPLOAD_FEE_APPROVAL_REQUIRED,
+                    )
+                }
+                quote
+            } else {
+                null
+            }
+            return when (
+                coordinator.rezOrReconcileProject(
+                    project = project,
+                    uploadBundledAssets = payload.uploadBundledAssets,
+                    prequotedTextureUploads = quoteSummary?.quotesByLocalId.orEmpty(),
+                    prequotedMaterialUploads = quoteSummary?.materialQuotesByLocalId.orEmpty(),
+                    conflictResolution = payload.conflictResolution,
+                )
+            ) {
+                is StudioPlanRezOutcome.Completed -> StudioBuildSyncGatewayResult.Completed
+
+                is StudioPlanRezOutcome.Blocked ->
+                    StudioBuildSyncGatewayResult.Failed(OfflineOutboxSyncFailureCode.BUILD_PREFLIGHT_BLOCKED)
+
+                is StudioPlanRezOutcome.ConflictDetected ->
+                    StudioBuildSyncGatewayResult.Failed(OfflineOutboxSyncFailureCode.BUILD_CONFLICT_DETECTED)
+
+                is StudioPlanRezOutcome.Interrupted,
+                is StudioPlanRezOutcome.Cancelled,
+                -> StudioBuildSyncGatewayResult.Failed(OfflineOutboxSyncFailureCode.BUILD_SYNC_INTERRUPTED)
+
+                is StudioPlanRezOutcome.Failed ->
+                    StudioBuildSyncGatewayResult.Failed(OfflineOutboxSyncFailureCode.SYNC_FAILED)
+            }
+        }
     }
 
     /**
