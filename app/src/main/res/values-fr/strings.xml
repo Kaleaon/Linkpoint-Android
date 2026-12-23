@@ -311,6 +311,8 @@
     <string name="camera_mode_free_orbit">Orbite libre</string>
     <string name="camera_mode_mouselook">Souris look</string>
     <string name="camera_mode_pan_only">Pan seulement</string>
+    <string name="camera_permission_recovery_color_eyedropper_body">L\'autorisation de la caméra est désactivée. Ouvrez les paramètres Android pour autoriser l\'accès à la caméra afin d\'échantillonner des couleurs en direct avec la pipette caméra.</string>
+    <string name="camera_permission_recovery_color_eyedropper_title">Accès à la caméra pour la pipette de couleur</string>
     <string name="camera_permission_recovery_eep_lighting_body">L\'autorisation de la caméra est désactivée. Ouvrez les paramètres Android pour autoriser l\'accès à la caméra afin d\'échantillonner l\'éclairage réel pour votre ciel EEP.</string>
     <string name="camera_permission_recovery_eep_lighting_title">Accès caméra pour correspondance EEP</string>
     <string name="camera_permission_recovery_live_face_body">L\'autorisation de la caméra est désactivée. Ouvrez les paramètres Android pour autoriser l\'accès à la caméra afin de diffuser vos expressions faciales en direct sur votre avatar.</string>
@@ -3229,6 +3231,8 @@
     <string name="more_inventory_subtitle">Dossiers, articles à porter et articles à porter</string>
     <string name="more_mcp_agent_label">Serveur d\'agents MCP</string>
     <string name="more_mcp_agent_subtitle">Pont AI local, permissions &amp; interrupteur de tuer</string>
+    <string name="more_my_land_label">Mes terrains</string>
+    <string name="more_my_land_subtitle">Parcelles possédées, quota et contributions de groupe</string>
     <string name="more_notices_label">Avis</string>
     <string name="more_notices_subtitle">Offres, liens, avis de groupe et alertes système</string>
     <string name="more_offline_grid_label">Grille hors ligne</string>
@@ -3266,6 +3270,30 @@
     <string name="my_environments_subtitle">Appliquez des ressources EEP de ciel, d\'eau et de cycle journalier depuis votre inventaire</string>
     <string name="my_environments_title">Mes environnements</string>
     <string name="my_environments_use_shared">Utiliser l\'environnement partagé</string>
+    <string name="my_land_action_map">Carte</string>
+    <string name="my_land_action_refresh">Actualiser</string>
+    <string name="my_land_action_retry">Réessayer</string>
+    <string name="my_land_action_teleport">Téléporter</string>
+    <string name="my_land_clear_search_cd">Effacer le filtre de parcelles</string>
+    <string name="my_land_filter_parcels_cd">Filtrer les parcelles</string>
+    <string name="my_land_group_contributions_empty">Aucune contribution active de terrain aux groupes.</string>
+    <string name="my_land_group_contributions_heading">Contributions de groupe</string>
+    <string name="my_land_group_donated_format">%1$s m² attribués</string>
+    <string name="my_land_map_unavailable">Emplacement de région indisponible pour %1$s</string>
+    <string name="my_land_parcels_empty">Vous ne possédez aucune parcelle personnelle.</string>
+    <string name="my_land_parcels_filter_empty">Aucune parcelle ne correspond à \"%1$s\".</string>
+    <string name="my_land_parcels_heading">Parcelles possédées</string>
+    <string name="my_land_parcels_loading">Chargement de vos parcelles…</string>
+    <string name="my_land_parcels_search_placeholder">Rechercher par nom ou région…</string>
+    <string name="my_land_refresh_cd">Actualiser Mes terrains</string>
+    <string name="my_land_sqm_format">%1$s m²</string>
+    <string name="my_land_teleport_failed">Impossible de se téléporter vers la parcelle</string>
+    <string name="my_land_tier_allowed_label">Autorisé avec le forfait actuel</string>
+    <string name="my_land_tier_available_label">Disponible à l\'achat</string>
+    <string name="my_land_tier_current_label">Terrains actuels</string>
+    <string name="my_land_tier_heading">Quota de terrain</string>
+    <string name="my_land_tier_percent_used">%1$s%% utilisé</string>
+    <string name="my_land_tier_used_of_total">%1$s sur %2$s m² utilisés</string>
     <string name="notecard_action_open">Ouvrir</string>
     <string name="notecard_action_preview">Aperçu</string>
     <string name="notecard_action_teleport">Téléporter</string>
@@ -3987,7 +4015,10 @@
     <string name="phototools_split_compare">Diviser</string>
     <string name="phototools_split_compare_cd">Activer ou désactiver la comparaison en écran divisé</string>
     <string name="phototools_split_fallback_battery">Comparaison divisée en pause en économie d\'énergie ; maintenez Comparer pour prévisualiser.</string>
+    <string name="phototools_split_fallback_constrained_device">Comparaison divisée indisponible sur les appareils aux ressources limitées ; maintenez Comparer pour prévisualiser.</string>
     <string name="phototools_split_fallback_gles">La comparaison divisée requiert Filament ; maintenez Comparer pour prévisualiser.</string>
+    <string name="phototools_split_fallback_gpu_overload">Comparaison divisée en pause sous forte charge GPU ; maintenez Comparer pour prévisualiser.</string>
+    <string name="phototools_split_fallback_post_processing">Comparaison divisée indisponible sans post-traitement ; maintenez Comparer pour prévisualiser.</string>
     <string name="phototools_split_fallback_stereo">Comparaison divisée indisponible en aperçu stéréo ; maintenez Comparer pour prévisualiser.</string>
     <string name="phototools_split_fallback_thermal">Comparaison divisée en pause pendant le refroidissement ; maintenez Comparer pour prévisualiser.</string>
     <string name="phototools_status_capturing_2d">Capturer un instantané 2D…</string>
@@ -9323,6 +9354,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="upload_bulk_edit_done">Terminé</string>
     <string name="upload_bulk_edit_name_label">Nom de la ressource</string>
     <string name="upload_bulk_empty_queue">Aucune ressource dans la file de téléversement</string>
+    <string name="upload_bulk_error_spool_missing">Les données en cache pour le téléversement sont introuvables. Rajoutez le fichier.</string>
     <plurals name="upload_bulk_fee_subtext">
         <item quantity="one">%1$d élément · Solde %2$s</item>
         <item quantity="many">%1$d éléments · Solde %2$s</item>
@@ -9337,6 +9369,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="upload_bulk_mesh_not_supported">Les maillages 3D doivent être téléversés individuellement</string>
     <string name="upload_bulk_next_owner_label">Propriétaire suivant</string>
     <string name="upload_bulk_preparing">Préparation…</string>
+    <string name="upload_bulk_queue_limit_reached">Limite de file atteinte (%1$d max)</string>
     <string name="upload_bulk_queue_subtitle">File de téléversement en lot</string>
     <string name="upload_bulk_queue_summary">File de téléversement · %1$d compatibles, %2$d ignorés</string>
     <string name="upload_bulk_queue_summary_compatible_only">File de téléversement · %1$d compatibles</string>
@@ -9354,6 +9387,8 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     </plurals>
     <string name="upload_bulk_skip_item">Ignorer</string>
     <string name="upload_bulk_skipped_prefix">Ignoré · %1$s</string>
+    <string name="upload_bulk_spool_budget_exceeded">Budget de cache du lot dépassé (%1$s max)</string>
+    <string name="upload_bulk_spool_low_storage">Espace de stockage libre insuffisant pour préparer le fichier</string>
     <string name="upload_bulk_status_failed">Échec · %1$s</string>
     <string name="upload_bulk_status_uploaded">Téléversé</string>
     <string name="upload_bulk_status_uploading">Téléversement…</string>

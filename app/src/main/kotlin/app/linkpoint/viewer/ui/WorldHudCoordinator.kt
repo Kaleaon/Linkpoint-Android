@@ -2063,6 +2063,7 @@ object WorldHudSlotLayout {
         gutterDp: Float = HUD_SLOT_VERTICAL_GUTTER.value,
         trailingDrawerClearanceDp: Float = 0f,
         imeBottomInsetDp: Float = 0f,
+        fixedObstacles: List<HudRect> = emptyList(),
     ): Map<Hud2dClusterId, Hud2dResolvedClusterPlacement> {
         val safeArea = compute2dSafeArea(
             viewportWidthDp = viewportWidthDp,
@@ -2072,7 +2073,8 @@ object WorldHudSlotLayout {
             imeBottomInsetDp = imeBottomInsetDp,
         )
         val resolved = LinkedHashMap<Hud2dClusterId, Hud2dResolvedClusterPlacement>(clusters.size)
-        val placedRects = ArrayList<HudRect>(clusters.size)
+        val placedRects = ArrayList<HudRect>(clusters.size + fixedObstacles.size)
+        placedRects.addAll(fixedObstacles)
 
         for (spec in clusters) {
             val isCustom = spec.customPosition != null
@@ -2086,7 +2088,7 @@ object WorldHudSlotLayout {
                 gutterDp = gutterDp,
             )
 
-            // Deterministically resolve overlaps against already-placed clusters while staying inside safeArea.
+            // Deterministically resolve overlaps against fixed obstacles and already-placed clusters while staying inside safeArea.
             val effectiveW = rect.width
             val effectiveH = rect.height
             val maxLeft = (safeArea.right - effectiveW).coerceAtLeast(safeArea.left)
@@ -2111,6 +2113,48 @@ object WorldHudSlotLayout {
                     val clampedLeft = best.left.coerceIn(safeArea.left, maxLeft)
                     val clampedTop = best.top.coerceIn(safeArea.top, maxTop)
                     rect = HudRect(clampedLeft, clampedTop, clampedLeft + effectiveW, clampedTop + effectiveH)
+                }
+            }
+
+            // If all single-axis shifts around blocking rects were obstructed (e.g. shorter landscape viewports),
+            // deterministically select the nearest open safe-area grid slot clearing protectedTopEndBounds and placedRects.
+            if (placedRects.any { rect.overlaps(it) }) {
+                val targetLeft = rect.left
+                val targetTop = rect.top
+                val cols = HudOverlayLayoutSettings.DEFAULT_GRID_COLUMNS
+                val rows = HudOverlayLayoutSettings.DEFAULT_GRID_ROWS
+                val travelX = (maxLeft - safeArea.left).coerceAtLeast(0f)
+                val travelY = (maxTop - safeArea.top).coerceAtLeast(0f)
+                var bestFallback: HudRect? = null
+                var bestDistanceSq = Float.POSITIVE_INFINITY
+                for (row in 0..rows) {
+                    val candidateTop = (safeArea.top + (row.toFloat() / rows.toFloat()) * travelY)
+                        .coerceIn(safeArea.top, maxTop)
+                    for (col in 0..cols) {
+                        val candidateLeft = (safeArea.left + (col.toFloat() / cols.toFloat()) * travelX)
+                            .coerceIn(safeArea.left, maxLeft)
+                        val candidate = HudRect(
+                            left = candidateLeft,
+                            top = candidateTop,
+                            right = candidateLeft + effectiveW,
+                            bottom = candidateTop + effectiveH,
+                        )
+                        if (
+                            (protectedTopEndBounds == null || !candidate.overlaps(protectedTopEndBounds)) &&
+                            placedRects.none { it.overlaps(candidate) }
+                        ) {
+                            val dx = candidateLeft - targetLeft
+                            val dy = candidateTop - targetTop
+                            val distSq = dx * dx + dy * dy
+                            if (distSq < bestDistanceSq) {
+                                bestDistanceSq = distSq
+                                bestFallback = candidate
+                            }
+                        }
+                    }
+                }
+                if (bestFallback != null) {
+                    rect = bestFallback
                 }
             }
 

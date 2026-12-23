@@ -335,6 +335,8 @@
     <string name="camera_mode_free_orbit">المدار الحر</string>
     <string name="camera_mode_mouselook">منظور الشخص الأول</string>
     <string name="camera_mode_pan_only">بان</string>
+    <string name="camera_permission_recovery_color_eyedropper_body">إذن الكاميرا متوقف. افتح إعدادات Android للسماح بالوصول إلى الكاميرا حتى تتمكن من أخذ عينات الألوان المباشرة باستخدام قطارة الكاميرا.</string>
+    <string name="camera_permission_recovery_color_eyedropper_title">الوصول إلى الكاميرا لقطارة الألوان</string>
     <string name="camera_permission_recovery_eep_lighting_body">إذن الكاميرا متوقف. افتح إعدادات Android للسماح بالوصول إلى الكاميرا لأخذ عينة من الإضاءة الواقعية لسماء EEP.</string>
     <string name="camera_permission_recovery_eep_lighting_title">الوصول إلى الكاميرا لمطابقة إضاءة EEP</string>
     <string name="camera_permission_recovery_live_face_body">إذن الكاميرا متوقف. افتح إعدادات Android للسماح بالوصول إلى الكاميرا حتى تتمكن من بث تعبيرات الوجه مباشرة إلى صورتك الرمزية.</string>
@@ -3490,6 +3492,8 @@
     <string name="more_inventory_subtitle">أصناف الفول السوداني والملابس</string>
     <string name="more_mcp_agent_label">MCP وكيل سيرفر</string>
     <string name="more_mcp_agent_subtitle">جسر الذكاء الاصطناعي المحلي والأذونات ومفتاح الإيقاف الفوري</string>
+    <string name="more_my_land_label">أرضي</string>
+    <string name="more_my_land_subtitle">القطع المملوكة، حصة المستوى ومنح المجموعات</string>
     <string name="more_notices_label">الإشعارات</string>
     <string name="more_notices_subtitle">العروض والروابط وإشعارات المجموعات وتنبيهات النظام</string>
     <string name="more_offline_grid_label">الشبكة الخارجية</string>
@@ -3527,6 +3531,30 @@
     <string name="my_environments_subtitle">طبّق أصول EEP المحفوظة للسماء والماء ودورة اليوم من المخزون</string>
     <string name="my_environments_title">بيئاتي</string>
     <string name="my_environments_use_shared">استخدام البيئة المشتركة</string>
+    <string name="my_land_action_map">الخريطة</string>
+    <string name="my_land_action_refresh">تحديث</string>
+    <string name="my_land_action_retry">إعادة المحاولة</string>
+    <string name="my_land_action_teleport">انتقال فوري</string>
+    <string name="my_land_clear_search_cd">مسح تصفية القطع</string>
+    <string name="my_land_filter_parcels_cd">تصفية القطع</string>
+    <string name="my_land_group_contributions_empty">لا توجد مساهمات نشطة لمستوى الأرض للمجموعات.</string>
+    <string name="my_land_group_contributions_heading">مساهمات المجموعات</string>
+    <string name="my_land_group_donated_format">تم التبرع بـ %1$s م²</string>
+    <string name="my_land_map_unavailable">موقع المنطقة غير متاح لـ %1$s</string>
+    <string name="my_land_parcels_empty">أنت لا تمتلك أي قطع أرض شخصية.</string>
+    <string name="my_land_parcels_filter_empty">لا توجد قطع تطابق \"%1$s\".</string>
+    <string name="my_land_parcels_heading">القطع المملوكة</string>
+    <string name="my_land_parcels_loading">جارٍ تحميل قطعك المملوكة…</string>
+    <string name="my_land_parcels_search_placeholder">ابحث عن القطع بالاسم أو المنطقة…</string>
+    <string name="my_land_refresh_cd">تحديث أرضي</string>
+    <string name="my_land_sqm_format">%1$s م²</string>
+    <string name="my_land_teleport_failed">تعذر الانتقال الفوري إلى القطعة</string>
+    <string name="my_land_tier_allowed_label">المسموح به في الخطة الحالية</string>
+    <string name="my_land_tier_available_label">المتاح للشراء</string>
+    <string name="my_land_tier_current_label">الممتلكات الحالية</string>
+    <string name="my_land_tier_heading">حصة مستوى الأرض</string>
+    <string name="my_land_tier_percent_used">مستخدم %1$s%%</string>
+    <string name="my_land_tier_used_of_total">مستخدم %1$s من %2$s م²</string>
     <string name="notecard_action_open">فتح</string>
     <string name="notecard_action_preview">معاينة</string>
     <string name="notecard_action_teleport">انتقال فوري</string>
@@ -4326,7 +4354,10 @@
     <string name="phototools_split_compare">تقسيم</string>
     <string name="phototools_split_compare_cd">تبديل المقارنة المباشرة بتقسيم الشاشة</string>
     <string name="phototools_split_fallback_battery">تم إيقاف التقسيم المباشر في موفر البطارية؛ اضغط مع الاستمرار على مقارنة للمعاينة.</string>
+    <string name="phototools_split_fallback_constrained_device">التقسيم المباشر غير متاح على الأجهزة محدودة الموارد؛ اضغط مع الاستمرار على مقارنة للمعاينة.</string>
     <string name="phototools_split_fallback_gles">يتطلب التقسيم المباشر محرك Filament؛ اضغط مع الاستمرار على مقارنة للمعاينة.</string>
+    <string name="phototools_split_fallback_gpu_overload">تم إيقاف التقسيم المباشر بسبب حمل مرتفع على معالج الرسوميات؛ اضغط مع الاستمرار على مقارنة للمعاينة.</string>
+    <string name="phototools_split_fallback_post_processing">التقسيم المباشر غير متاح بدون المعالجة اللاحقة؛ اضغط مع الاستمرار على مقارنة للمعاينة.</string>
     <string name="phototools_split_fallback_stereo">التقسيم المباشر غير متاح في المعاينة المجسمة؛ اضغط مع الاستمرار على مقارنة للمعاينة.</string>
     <string name="phototools_split_fallback_thermal">تم إيقاف التقسيم المباشر أثناء التبريد؛ اضغط مع الاستمرار على مقارنة للمعاينة.</string>
     <string name="phototools_status_capturing_2d">ألتقطت رصاصة 2D…</string>
@@ -10127,6 +10158,7 @@
     <string name="upload_bulk_edit_done">تم</string>
     <string name="upload_bulk_edit_name_label">اسم الأصل</string>
     <string name="upload_bulk_empty_queue">لا توجد أصول في قائمة انتظار الرفع</string>
+    <string name="upload_bulk_error_spool_missing">بيانات الرفع المخزنة مؤقتًا مفقودة. أعد إضافة الملف للرفع.</string>
     <plurals name="upload_bulk_fee_subtext">
         <item quantity="zero">%1$d عناصر · الرصيد %2$s</item>
         <item quantity="one">عنصر واحد (%1$d) · الرصيد %2$s</item>
@@ -10147,6 +10179,7 @@
     <string name="upload_bulk_mesh_not_supported">يجب رفع المجسمات ثلاثية الأبعاد بشكل فردي</string>
     <string name="upload_bulk_next_owner_label">المالك التالي</string>
     <string name="upload_bulk_preparing">جارٍ التحضير…</string>
+    <string name="upload_bulk_queue_limit_reached">تم بلوغ حد القائمة (%1$d كحد أقصى)</string>
     <string name="upload_bulk_queue_subtitle">قائمة انتظار الرفع الجماعي</string>
     <string name="upload_bulk_queue_summary">قائمة الرفع · %1$d متوافق، %2$d تم تخطيه</string>
     <string name="upload_bulk_queue_summary_compatible_only">قائمة الرفع · %1$d متوافق</string>
@@ -10170,6 +10203,8 @@
     </plurals>
     <string name="upload_bulk_skip_item">تخطي</string>
     <string name="upload_bulk_skipped_prefix">تم التخطي · %1$s</string>
+    <string name="upload_bulk_spool_budget_exceeded">تم تجاوز حد ذاكرة التخزين المؤقت للدفعة (%1$s كحد أقصى)</string>
+    <string name="upload_bulk_spool_low_storage">مساحة التخزين المتاحة غير كافية لتجهيز الملف</string>
     <string name="upload_bulk_status_failed">فشل · %1$s</string>
     <string name="upload_bulk_status_uploaded">تم الرفع</string>
     <string name="upload_bulk_status_uploading">جارٍ الرفع…</string>

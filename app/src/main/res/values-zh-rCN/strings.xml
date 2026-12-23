@@ -295,6 +295,8 @@
     <string name="camera_mode_free_orbit">自由轨道</string>
     <string name="camera_mode_mouselook">鼠标外观</string>
     <string name="camera_mode_pan_only">仅泛</string>
+    <string name="camera_permission_recovery_color_eyedropper_body">相机权限已关闭。请打开 Android 设置以允许访问相机，从而使用相机吸管实时取色。</string>
+    <string name="camera_permission_recovery_color_eyedropper_title">用于颜色吸管的相机权限</string>
     <string name="camera_permission_recovery_eep_lighting_body">相机权限已关闭。请打开 Android 设置允许访问相机，以便采集现实光照并匹配 EEP 天空。</string>
     <string name="camera_permission_recovery_eep_lighting_title">EEP 光照匹配的相机权限</string>
     <string name="camera_permission_recovery_live_face_body">相机权限已关闭。请打开 Android 设置以允许访问相机，从而向您的虚拟形象实时传输面部表情。</string>
@@ -3055,6 +3057,8 @@
     <string name="more_inventory_subtitle">文件夹、可穿戴物品( R)</string>
     <string name="more_mcp_agent_label">MCP 代理服务器</string>
     <string name="more_mcp_agent_subtitle">本地 AI 桥接, 权限和杀关</string>
+    <string name="more_my_land_label">我的土地</string>
+    <string name="more_my_land_subtitle">自有地块、配额与群组捐赠</string>
     <string name="more_notices_label">通知</string>
     <string name="more_notices_subtitle">邀请、链接、群组通知和系统提醒</string>
     <string name="more_offline_grid_label">离线网格</string>
@@ -3092,6 +3096,30 @@
     <string name="my_environments_subtitle">应用物品栏中保存的 EEP 天空、水体和昼夜循环资产</string>
     <string name="my_environments_title">我的环境</string>
     <string name="my_environments_use_shared">使用共享环境</string>
+    <string name="my_land_action_map">地图</string>
+    <string name="my_land_action_refresh">刷新</string>
+    <string name="my_land_action_retry">重试</string>
+    <string name="my_land_action_teleport">传送</string>
+    <string name="my_land_clear_search_cd">清除地块筛选</string>
+    <string name="my_land_filter_parcels_cd">筛选地块</string>
+    <string name="my_land_group_contributions_empty">当前没有活跃的群组土地配额捐赠。</string>
+    <string name="my_land_group_contributions_heading">群组捐赠</string>
+    <string name="my_land_group_donated_format">已捐赠 %1$s m²</string>
+    <string name="my_land_map_unavailable">无法获取 %1$s 的区域位置</string>
+    <string name="my_land_parcels_empty">您目前没有个人拥有的地块。</string>
+    <string name="my_land_parcels_filter_empty">没有匹配\"%1$s\"的地块。</string>
+    <string name="my_land_parcels_heading">自有地块</string>
+    <string name="my_land_parcels_loading">正在加载您的自有地块…</string>
+    <string name="my_land_parcels_search_placeholder">按名称或区域搜索地块…</string>
+    <string name="my_land_refresh_cd">刷新我的土地</string>
+    <string name="my_land_sqm_format">%1$s m²</string>
+    <string name="my_land_teleport_failed">无法传送到该地块</string>
+    <string name="my_land_tier_allowed_label">当前方案允许上限</string>
+    <string name="my_land_tier_available_label">可购买剩余面积</string>
+    <string name="my_land_tier_current_label">当前持有面积</string>
+    <string name="my_land_tier_heading">土地配额</string>
+    <string name="my_land_tier_percent_used">已使用 %1$s%%</string>
+    <string name="my_land_tier_used_of_total">已使用 %1$s / %2$s m²</string>
     <string name="notecard_action_open">打开</string>
     <string name="notecard_action_preview">预览</string>
     <string name="notecard_action_teleport">传送</string>
@@ -3761,7 +3789,10 @@
     <string name="phototools_split_compare">分屏</string>
     <string name="phototools_split_compare_cd">切换实时分屏对比</string>
     <string name="phototools_split_fallback_battery">省电模式下已暂停实时分屏；按住“对比”可预览原图。</string>
+    <string name="phototools_split_fallback_constrained_device">受限设备上不支持实时分屏；按住“对比”可预览原图。</string>
     <string name="phototools_split_fallback_gles">实时分屏需要 Filament 渲染器；按住“对比”可预览原图。</string>
+    <string name="phototools_split_fallback_gpu_overload">GPU 负载较高时已暂停实时分屏；按住“对比”可预览原图。</string>
+    <string name="phototools_split_fallback_post_processing">不支持后期处理时无法使用实时分屏；按住“对比”可预览原图。</string>
     <string name="phototools_split_fallback_stereo">立体预览模式下不支持实时分屏；按住“对比”可预览原图。</string>
     <string name="phototools_split_fallback_thermal">降温保护期间已暂停实时分屏；按住“对比”可预览原图。</string>
     <string name="phototools_status_capturing_2d">抓取 2D 快照…</string>
@@ -8787,6 +8818,7 @@
     <string name="upload_bulk_edit_done">完成</string>
     <string name="upload_bulk_edit_name_label">资源名称</string>
     <string name="upload_bulk_empty_queue">上传队列中没有资源</string>
+    <string name="upload_bulk_error_spool_missing">缓存的上传数据缺失。请重新添加文件以继续上传。</string>
     <plurals name="upload_bulk_fee_subtext">
         <item quantity="other">%1$d 项 · 余额 %2$s</item>
     </plurals>
@@ -8797,6 +8829,7 @@
     <string name="upload_bulk_mesh_not_supported">3D 网格必须单独上传</string>
     <string name="upload_bulk_next_owner_label">下一所有者</string>
     <string name="upload_bulk_preparing">正在准备…</string>
+    <string name="upload_bulk_queue_limit_reached">已达到队列上限（最多 %1$d）</string>
     <string name="upload_bulk_queue_subtitle">批量上传队列</string>
     <string name="upload_bulk_queue_summary">上传队列 · %1$d 个兼容，%2$d 个跳过</string>
     <string name="upload_bulk_queue_summary_compatible_only">上传队列 · %1$d 个兼容</string>
@@ -8810,6 +8843,8 @@
     </plurals>
     <string name="upload_bulk_skip_item">跳过</string>
     <string name="upload_bulk_skipped_prefix">已跳过 · %1$s</string>
+    <string name="upload_bulk_spool_budget_exceeded">已超出批量缓存上限（最多 %1$s）</string>
+    <string name="upload_bulk_spool_low_storage">可用存储空间不足，无法准备文件</string>
     <string name="upload_bulk_status_failed">失败 · %1$s</string>
     <string name="upload_bulk_status_uploaded">已上传</string>
     <string name="upload_bulk_status_uploading">正在上传…</string>

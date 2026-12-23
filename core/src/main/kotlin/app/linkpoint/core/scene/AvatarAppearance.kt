@@ -167,14 +167,14 @@ object AvatarTextureSlots {
     val IMG_DEFAULT_AVATAR: UUID = UUID.fromString("c228d1cf-4b5d-4ba8-84f4-899a0796aa97")
 
     /** Official Bakes on Mesh (`IMG_USE_BAKED_*`) sentinel UUIDs mapped to their avatar TE slot. */
-    val BOM_HEAD: UUID = UUID.fromString("5a9f4a74-30f2-821c-b88d-70499d3e7a83")
+    val BOM_HEAD: UUID = UUID.fromString("5a9f4a74-30f2-821c-b88d-70499d3e7183")
     val BOM_UPPER: UUID = UUID.fromString("ae2de45c-d252-50b8-5c6e-19f39ce79317")
     val BOM_LOWER: UUID = UUID.fromString("24daea5f-0539-cfcf-047f-fbc40b2786ba")
     val BOM_EYES: UUID = UUID.fromString("52cc6bb6-2ee5-e632-d3ad-50197b1dcb8a")
     val BOM_SKIRT: UUID = UUID.fromString("43529ce8-7faa-ad92-165a-bc4078371687")
     val BOM_HAIR: UUID = UUID.fromString("09aac1fb-6bce-0bee-7d44-caac6dbb6c63")
     val BOM_LEFTARM: UUID = UUID.fromString("ff62763f-d60a-9855-890b-0c96f8f8cd98")
-    val BOM_LEFTLEG: UUID = UUID.fromString("8e915e25-31d1-cc95-ae08-d58a47489fd0")
+    val BOM_LEFTLEG: UUID = UUID.fromString("8e915e25-31d1-cc95-ae08-d58a47488251")
     val BOM_AUX1: UUID = UUID.fromString("9742065b-19b5-297c-858a-29711d539043")
     val BOM_AUX2: UUID = UUID.fromString("03642e83-2bd1-4eb9-34b4-4c47ed586d2d")
     val BOM_AUX3: UUID = UUID.fromString("edd51b77-fc10-ce7a-4b3d-011dfc349e4f")

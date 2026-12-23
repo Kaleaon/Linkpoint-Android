@@ -332,6 +332,8 @@
     <string name="camera_mode_free_orbit">Free Orbit</string>
     <string name="camera_mode_mouselook">Mouselook</string>
     <string name="camera_mode_pan_only">Pan Only</string>
+    <string name="camera_permission_recovery_color_eyedropper_body">Camera permission is turned off. Open Android Settings to allow camera access so you can sample live colors with the camera eyedropper.</string>
+    <string name="camera_permission_recovery_color_eyedropper_title">Camera access for color eyedropper</string>
     <string name="camera_permission_recovery_eep_lighting_body">Camera permission is turned off. Open Android Settings to allow camera access so you can sample real-world lighting for your EEP sky.</string>
     <string name="camera_permission_recovery_eep_lighting_title">Camera access for EEP lighting match</string>
     <string name="camera_permission_recovery_live_face_body">Camera permission is turned off. Open Android Settings to allow camera access so you can stream live facial expressions to your avatar.</string>
@@ -3185,6 +3187,8 @@
     <string name="more_inventory_subtitle">Folders, wearables &amp; items</string>
     <string name="more_mcp_agent_label">MCP Agent Server</string>
     <string name="more_mcp_agent_subtitle">Local AI bridge, permissions &amp; kill switch</string>
+    <string name="more_my_land_label">My Land</string>
+    <string name="more_my_land_subtitle">Owned parcels, tier allowance &amp; group grants</string>
     <string name="more_notices_label">Notices</string>
     <string name="more_notices_subtitle">Offers, links, group notices, and system alerts</string>
     <string name="more_offline_grid_label">Offline grid</string>
@@ -3222,6 +3226,30 @@
     <string name="my_environments_subtitle">Apply saved EEP Sky, Water, and Day Cycle assets from Inventory</string>
     <string name="my_environments_title">My Environments</string>
     <string name="my_environments_use_shared">Use Shared Environment</string>
+    <string name="my_land_action_map">Map</string>
+    <string name="my_land_action_refresh">Refresh</string>
+    <string name="my_land_action_retry">Retry</string>
+    <string name="my_land_action_teleport">Teleport</string>
+    <string name="my_land_clear_search_cd">Clear parcel filter</string>
+    <string name="my_land_filter_parcels_cd">Filter parcels</string>
+    <string name="my_land_group_contributions_empty">No active group land tier contributions.</string>
+    <string name="my_land_group_contributions_heading">Group Contributions</string>
+    <string name="my_land_group_donated_format">%1$s m² donated</string>
+    <string name="my_land_map_unavailable">Region location unavailable for %1$s</string>
+    <string name="my_land_parcels_empty">You do not own any personal parcels.</string>
+    <string name="my_land_parcels_filter_empty">No parcels match \"%1$s\".</string>
+    <string name="my_land_parcels_heading">Owned Parcels</string>
+    <string name="my_land_parcels_loading">Loading your owned parcels…</string>
+    <string name="my_land_parcels_search_placeholder">Search parcels by name or region…</string>
+    <string name="my_land_refresh_cd">Refresh My Land</string>
+    <string name="my_land_sqm_format">%1$s m²</string>
+    <string name="my_land_teleport_failed">Could not teleport to parcel</string>
+    <string name="my_land_tier_allowed_label">Allowed at current plan</string>
+    <string name="my_land_tier_available_label">Available for purchase</string>
+    <string name="my_land_tier_current_label">Current holdings</string>
+    <string name="my_land_tier_heading">Land Tier Allowance</string>
+    <string name="my_land_tier_percent_used">%1$s%% used</string>
+    <string name="my_land_tier_used_of_total">%1$s of %2$s m² used</string>
     <string name="notecard_action_open">Open</string>
     <string name="notecard_action_preview">Preview</string>
     <string name="notecard_action_teleport">Teleport</string>
@@ -3919,7 +3947,10 @@
     <string name="phototools_split_compare">Split</string>
     <string name="phototools_split_compare_cd">Toggle live split-screen compare</string>
     <string name="phototools_split_fallback_battery">Live split-wipe paused in Battery Saver; press and hold Compare to preview.</string>
+    <string name="phototools_split_fallback_constrained_device">Live split-wipe unavailable on constrained devices; press and hold Compare to preview.</string>
     <string name="phototools_split_fallback_gles">Live split-wipe requires Filament; press and hold Compare to preview.</string>
+    <string name="phototools_split_fallback_gpu_overload">Live split-wipe paused under heavy GPU load; press and hold Compare to preview.</string>
+    <string name="phototools_split_fallback_post_processing">Live split-wipe unavailable without post-processing; press and hold Compare to preview.</string>
     <string name="phototools_split_fallback_stereo">Live split-wipe unavailable in stereo preview; press and hold Compare to preview.</string>
     <string name="phototools_split_fallback_thermal">Live split-wipe paused while cooling down; press and hold Compare to preview.</string>
     <string name="phototools_status_capturing_2d">Capturing 2D snapshot…</string>
@@ -9133,6 +9164,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="upload_bulk_edit_done">Done</string>
     <string name="upload_bulk_edit_name_label">Asset Name</string>
     <string name="upload_bulk_empty_queue">No assets in upload queue</string>
+    <string name="upload_bulk_error_spool_missing">Spooled upload payload is missing. Re-add the file to upload.</string>
     <plurals name="upload_bulk_fee_subtext">
         <item quantity="one">%1$d item · Balance %2$s</item>
         <item quantity="other">%1$d items · Balance %2$s</item>
@@ -9145,6 +9177,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="upload_bulk_mesh_not_supported">3D meshes must be uploaded individually</string>
     <string name="upload_bulk_next_owner_label">Next Owner</string>
     <string name="upload_bulk_preparing">Preparing…</string>
+    <string name="upload_bulk_queue_limit_reached">Queue limit reached (%1$d max)</string>
     <string name="upload_bulk_queue_subtitle">Bulk Upload Queue</string>
     <string name="upload_bulk_queue_summary" tools:ignore="PluralsCandidate">Upload Queue · %1$d compatible, %2$d skipped</string>
     <string name="upload_bulk_queue_summary_compatible_only" tools:ignore="PluralsCandidate">Upload Queue · %1$d compatible</string>
@@ -9160,6 +9193,8 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     </plurals>
     <string name="upload_bulk_skip_item">Skip</string>
     <string name="upload_bulk_skipped_prefix">Skipped · %1$s</string>
+    <string name="upload_bulk_spool_budget_exceeded">Batch cache budget exceeded (%1$s max)</string>
+    <string name="upload_bulk_spool_low_storage">Insufficient free storage to prepare file</string>
     <string name="upload_bulk_status_failed">Failed · %1$s</string>
     <string name="upload_bulk_status_uploaded">Uploaded</string>
     <string name="upload_bulk_status_uploading">Uploading…</string>

@@ -311,6 +311,8 @@
     <string name="camera_mode_free_orbit">Órbita Livre</string>
     <string name="camera_mode_mouselook">Visão em 1ª pessoa</string>
     <string name="camera_mode_pan_only">Só Pan.</string>
+    <string name="camera_permission_recovery_color_eyedropper_body">A permissão da câmera está desativada. Abra as Configurações do Android para permitir o acesso à câmera e capturar cores ao vivo com o conta-gotas da câmera.</string>
+    <string name="camera_permission_recovery_color_eyedropper_title">Acesso à câmera para conta-gotas de cor</string>
     <string name="camera_permission_recovery_eep_lighting_body">A permissão da câmera está desativada. Abra as Configurações do Android para permitir o acesso à câmera e capturar a iluminação real para o céu EEP.</string>
     <string name="camera_permission_recovery_eep_lighting_title">Acesso à câmera para luz EEP</string>
     <string name="camera_permission_recovery_live_face_body">A permissão da câmera está desativada. Abra as configurações do Android para permitir o acesso à câmera e transmitir expressões faciais ao vivo para o seu avatar.</string>
@@ -3229,6 +3231,8 @@
     <string name="more_inventory_subtitle">Pastas, roupas e itens</string>
     <string name="more_mcp_agent_label">Servidor de agente MCP</string>
     <string name="more_mcp_agent_subtitle">Ponte de IA local, permissões e interruptor de morte.</string>
+    <string name="more_my_land_label">Meus terrenos</string>
+    <string name="more_my_land_subtitle">Parcelas próprias, cota de nível e contribuições a grupos</string>
     <string name="more_notices_label">Avisos</string>
     <string name="more_notices_subtitle">Ofertas, links, avisos de grupo e alertas do sistema</string>
     <string name="more_offline_grid_label">Rede Offline</string>
@@ -3266,6 +3270,30 @@
     <string name="my_environments_subtitle">Aplique recursos EEP de céu, água e ciclo diário salvos no inventário</string>
     <string name="my_environments_title">Meus ambientes</string>
     <string name="my_environments_use_shared">Usar ambiente compartilhado</string>
+    <string name="my_land_action_map">Mapa</string>
+    <string name="my_land_action_refresh">Atualizar</string>
+    <string name="my_land_action_retry">Tentar novamente</string>
+    <string name="my_land_action_teleport">Teletransportar</string>
+    <string name="my_land_clear_search_cd">Limpar filtro de parcelas</string>
+    <string name="my_land_filter_parcels_cd">Filtrar parcelas</string>
+    <string name="my_land_group_contributions_empty">Nenhuma contribuição ativa de nível de terreno para grupos.</string>
+    <string name="my_land_group_contributions_heading">Contribuições a grupos</string>
+    <string name="my_land_group_donated_format">%1$s m² doados</string>
+    <string name="my_land_map_unavailable">Localização de região indisponível para %1$s</string>
+    <string name="my_land_parcels_empty">Você não possui parcelas pessoais.</string>
+    <string name="my_land_parcels_filter_empty">Nenhuma parcela corresponde a \"%1$s\".</string>
+    <string name="my_land_parcels_heading">Parcelas próprias</string>
+    <string name="my_land_parcels_loading">Carregando suas parcelas…</string>
+    <string name="my_land_parcels_search_placeholder">Pesquisar parcelas por nome ou região…</string>
+    <string name="my_land_refresh_cd">Atualizar Meus terrenos</string>
+    <string name="my_land_sqm_format">%1$s m²</string>
+    <string name="my_land_teleport_failed">Não foi possível teletransportar para a parcela</string>
+    <string name="my_land_tier_allowed_label">Permitido no plano atual</string>
+    <string name="my_land_tier_available_label">Disponível para compra</string>
+    <string name="my_land_tier_current_label">Posse atual</string>
+    <string name="my_land_tier_heading">Cota de nível de terreno</string>
+    <string name="my_land_tier_percent_used">%1$s%% usado</string>
+    <string name="my_land_tier_used_of_total">%1$s de %2$s m² usados</string>
     <string name="notecard_action_open">Abrir</string>
     <string name="notecard_action_preview">Visualizar</string>
     <string name="notecard_action_teleport">Teleportar</string>
@@ -3987,7 +4015,10 @@
     <string name="phototools_split_compare">Dividir</string>
     <string name="phototools_split_compare_cd">Alternar comparação ao vivo em tela dividida</string>
     <string name="phototools_split_fallback_battery">Divisão ao vivo pausada na Economia de bateria; mantenha Comparar pressionado para visualizar.</string>
+    <string name="phototools_split_fallback_constrained_device">Divisão ao vivo indisponível em dispositivos com recursos limitados; mantenha Comparar pressionado para visualizar.</string>
     <string name="phototools_split_fallback_gles">A divisão ao vivo requer Filament; mantenha Comparar pressionado para visualizar.</string>
+    <string name="phototools_split_fallback_gpu_overload">Divisão ao vivo pausada sob alta carga da GPU; mantenha Comparar pressionado para visualizar.</string>
+    <string name="phototools_split_fallback_post_processing">Divisão ao vivo indisponível sem pós-processamento; mantenha Comparar pressionado para visualizar.</string>
     <string name="phototools_split_fallback_stereo">Divisão ao vivo indisponível na prévia estéreo; mantenha Comparar pressionado para visualizar.</string>
     <string name="phototools_split_fallback_thermal">Divisão ao vivo pausada durante resfriamento; mantenha Comparar pressionado para visualizar.</string>
     <string name="phototools_status_capturing_2d">Capturando uma foto 2D…</string>
@@ -9323,6 +9354,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="upload_bulk_edit_done">Concluído</string>
     <string name="upload_bulk_edit_name_label">Nome do ativo</string>
     <string name="upload_bulk_empty_queue">Nenhum ativo na fila de envio</string>
+    <string name="upload_bulk_error_spool_missing">Os dados em cache do envio estão ausentes. Adicione o arquivo novamente.</string>
     <plurals name="upload_bulk_fee_subtext">
         <item quantity="one">%1$d item · Saldo %2$s</item>
         <item quantity="many">%1$d itens · Saldo %2$s</item>
@@ -9337,6 +9369,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="upload_bulk_mesh_not_supported">Malhas 3D devem ser enviadas individualmente</string>
     <string name="upload_bulk_next_owner_label">Próximo proprietário</string>
     <string name="upload_bulk_preparing">Preparando…</string>
+    <string name="upload_bulk_queue_limit_reached">Limite da fila atingido (máx. %1$d)</string>
     <string name="upload_bulk_queue_subtitle">Fila de envio em lote</string>
     <string name="upload_bulk_queue_summary">Fila de envio · %1$d compatíveis, %2$d ignorados</string>
     <string name="upload_bulk_queue_summary_compatible_only">Fila de envio · %1$d compatíveis</string>
@@ -9354,6 +9387,8 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     </plurals>
     <string name="upload_bulk_skip_item">Ignorar</string>
     <string name="upload_bulk_skipped_prefix">Ignorado · %1$s</string>
+    <string name="upload_bulk_spool_budget_exceeded">Limite de cache do lote excedido (máx. %1$s)</string>
+    <string name="upload_bulk_spool_low_storage">Armazenamento livre insuficiente para preparar o arquivo</string>
     <string name="upload_bulk_status_failed">Falha · %1$s</string>
     <string name="upload_bulk_status_uploaded">Enviado</string>
     <string name="upload_bulk_status_uploading">Enviando…</string>

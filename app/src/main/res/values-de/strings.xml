@@ -303,6 +303,8 @@
     <string name="camera_mode_free_orbit">Freie Bahn</string>
     <string name="camera_mode_mouselook">Mausblick</string>
     <string name="camera_mode_pan_only">Nur Pfanne</string>
+    <string name="camera_permission_recovery_color_eyedropper_body">Die Kameraberechtigung ist deaktiviert. Öffne die Android-Einstellungen, um den Kamerazugriff zum Aufnehmen von Live-Farben mit der Kamerapipette zuzulassen.</string>
+    <string name="camera_permission_recovery_color_eyedropper_title">Kamerazugriff für Farbpipette</string>
     <string name="camera_permission_recovery_eep_lighting_body">Die Kameraberechtigung ist deaktiviert. Öffne die Android-Einstellungen, um Kamerazugriff zum Abtasten realer Beleuchtung für deinen EEP-Himmel zu erlauben.</string>
     <string name="camera_permission_recovery_eep_lighting_title">Kamerazugriff für EEP-Lichtabgleich</string>
     <string name="camera_permission_recovery_live_face_body">Die Kameraberechtigung ist deaktiviert. Öffne die Android-Einstellungen, um den Kamerazugriff für das Live-Streaming von Gesichtsausdrücken auf deinen Avatar zuzulassen.</string>
@@ -3142,6 +3144,8 @@
     <string name="more_inventory_subtitle">Ordner, Wearables und Artikel</string>
     <string name="more_mcp_agent_label">MCP-Agent-Server</string>
     <string name="more_mcp_agent_subtitle">Local AI Bridge, Berechtigungen &amp; Kill Switch</string>
+    <string name="more_my_land_label">Mein Land</string>
+    <string name="more_my_land_subtitle">Eigene Parzellen, Kontingent &amp; Gruppenbeiträge</string>
     <string name="more_notices_label">Mitteilungen</string>
     <string name="more_notices_subtitle">Angebote, Links, Gruppenmitteilungen und Systemmeldungen</string>
     <string name="more_offline_grid_label">Offline-Netz</string>
@@ -3179,6 +3183,30 @@
     <string name="my_environments_subtitle">Gespeicherte EEP-Himmel-, Wasser- und Tageszyklus-Assets aus dem Inventar anwenden</string>
     <string name="my_environments_title">Meine Umgebungen</string>
     <string name="my_environments_use_shared">Geteilte Umgebung verwenden</string>
+    <string name="my_land_action_map">Karte</string>
+    <string name="my_land_action_refresh">Aktualisieren</string>
+    <string name="my_land_action_retry">Erneut versuchen</string>
+    <string name="my_land_action_teleport">Teleportieren</string>
+    <string name="my_land_clear_search_cd">Parzellenfilter löschen</string>
+    <string name="my_land_filter_parcels_cd">Parzellen filtern</string>
+    <string name="my_land_group_contributions_empty">Keine aktiven Gruppen-Landbeiträge.</string>
+    <string name="my_land_group_contributions_heading">Gruppenbeiträge</string>
+    <string name="my_land_group_donated_format">%1$s m² beigetragen</string>
+    <string name="my_land_map_unavailable">Regionsstandort für %1$s nicht verfügbar</string>
+    <string name="my_land_parcels_empty">Du besitzt keine persönlichen Parzellen.</string>
+    <string name="my_land_parcels_filter_empty">Keine Parzellen passen zu \"%1$s\".</string>
+    <string name="my_land_parcels_heading">Eigene Parzellen</string>
+    <string name="my_land_parcels_loading">Eigene Parzellen werden geladen…</string>
+    <string name="my_land_parcels_search_placeholder">Parzellen nach Name oder Region suchen…</string>
+    <string name="my_land_refresh_cd">Mein Land aktualisieren</string>
+    <string name="my_land_sqm_format">%1$s m²</string>
+    <string name="my_land_teleport_failed">Teleport zur Parzelle fehlgeschlagen</string>
+    <string name="my_land_tier_allowed_label">Im aktuellen Tarif zulässig</string>
+    <string name="my_land_tier_available_label">Zum Kauf verfügbar</string>
+    <string name="my_land_tier_current_label">Aktueller Landbesitz</string>
+    <string name="my_land_tier_heading">Landkontingent</string>
+    <string name="my_land_tier_percent_used">%1$s%% genutzt</string>
+    <string name="my_land_tier_used_of_total">%1$s von %2$s m² genutzt</string>
     <string name="notecard_action_open">Öffnen</string>
     <string name="notecard_action_preview">Vorschau</string>
     <string name="notecard_action_teleport">Teleportieren</string>
@@ -3874,7 +3902,10 @@
     <string name="phototools_split_compare">Teilen</string>
     <string name="phototools_split_compare_cd">Live-Splitscreen-Vergleich umschalten</string>
     <string name="phototools_split_fallback_battery">Live-Split-Wipe im Energiesparmodus pausiert; zum Prüfen Vergleichen gedrückt halten.</string>
+    <string name="phototools_split_fallback_constrained_device">Live-Split-Wipe auf Geräten mit begrenzter Leistung nicht verfügbar; Vergleichen gedrückt halten.</string>
     <string name="phototools_split_fallback_gles">Live-Split-Wipe erfordert Filament; zum Prüfen Vergleichen gedrückt halten.</string>
+    <string name="phototools_split_fallback_gpu_overload">Live-Split-Wipe bei hoher GPU-Auslastung pausiert; zum Prüfen Vergleichen gedrückt halten.</string>
+    <string name="phototools_split_fallback_post_processing">Live-Split-Wipe ohne Nachbearbeitung nicht verfügbar; zum Prüfen Vergleichen gedrückt halten.</string>
     <string name="phototools_split_fallback_stereo">Live-Split-Wipe in der Stereo-Vorschau nicht verfügbar; Vergleichen gedrückt halten.</string>
     <string name="phototools_split_fallback_thermal">Live-Split-Wipe beim Abkühlen pausiert; zum Prüfen Vergleichen gedrückt halten.</string>
     <string name="phototools_status_capturing_2d">2D-Snapshot aufnehmen…</string>
@@ -9055,6 +9086,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="upload_bulk_edit_done">Fertig</string>
     <string name="upload_bulk_edit_name_label">Asset-Name</string>
     <string name="upload_bulk_empty_queue">Keine Assets in der Upload-Warteschlange</string>
+    <string name="upload_bulk_error_spool_missing">Zwischengespeicherte Upload-Daten fehlen. Datei erneut hinzufügen.</string>
     <plurals name="upload_bulk_fee_subtext">
         <item quantity="one">%1$d Element · Guthaben %2$s</item>
         <item quantity="other">%1$d Elemente · Guthaben %2$s</item>
@@ -9067,6 +9099,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="upload_bulk_mesh_not_supported">3D-Meshes müssen einzeln hochgeladen werden</string>
     <string name="upload_bulk_next_owner_label">Nächster Besitzer</string>
     <string name="upload_bulk_preparing">Wird vorbereitet…</string>
+    <string name="upload_bulk_queue_limit_reached">Warteschlangenlimit erreicht (max. %1$d)</string>
     <string name="upload_bulk_queue_subtitle">Stapel-Upload-Warteschlange</string>
     <string name="upload_bulk_queue_summary">Upload-Warteschlange · %1$d kompatibel, %2$d übersprungen</string>
     <string name="upload_bulk_queue_summary_compatible_only">Upload-Warteschlange · %1$d kompatibel</string>
@@ -9082,6 +9115,8 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     </plurals>
     <string name="upload_bulk_skip_item">Überspringen</string>
     <string name="upload_bulk_skipped_prefix">Übersprungen · %1$s</string>
+    <string name="upload_bulk_spool_budget_exceeded">Batch-Cache-Limit überschritten (max. %1$s)</string>
+    <string name="upload_bulk_spool_low_storage">Nicht genügend freier Speicherplatz zum Vorbereiten der Datei</string>
     <string name="upload_bulk_status_failed">Fehlgeschlagen · %1$s</string>
     <string name="upload_bulk_status_uploaded">Hochgeladen</string>
     <string name="upload_bulk_status_uploading">Wird hochgeladen…</string>
