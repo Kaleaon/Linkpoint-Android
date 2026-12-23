@@ -927,11 +927,13 @@ class LookCompareComposeTest {
         assertTrue("Expected drag to advance ratio (got $ratio)", ratio > 0.50f)
         assertTrue("Expected SLIDER_DETENT on split drag (got $sounds)", UiInteractionSound.SLIDER_DETENT in sounds)
 
-        // Arrow key step emits SLIDER_DETENT after rate-limit interval.
+        // Arrow key step emits SLIDER_DETENT after entering D-pad capture and passing the rate-limit interval.
         ShadowSystemClock.advanceBy(Duration.ofMillis(60))
-        sounds.clear()
         val ratioBeforeKey = ratio
         val _ = handle.requestFocus().assertIsFocused()
+        val _ = handle.performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.waitForIdle()
+        sounds.clear()
         val _ = handle.performKeyInput { pressKey(Key.DirectionLeft) }
         composeRule.waitForIdle()
         assertTrue("Expected DirectionLeft to decrease ratio", ratio < ratioBeforeKey)
