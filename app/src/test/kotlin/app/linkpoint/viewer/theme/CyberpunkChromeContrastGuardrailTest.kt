@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.ui.components.panelChromeStyle
 import app.linkpoint.viewer.ui.components.resolveCyberpunkSwitchColors
+import app.linkpoint.viewer.ui.resolveCyberpunkRadarColors
 import app.linkpoint.viewer.ui.resolveCyberpunkShellChromeColors
 import app.linkpoint.viewer.ui.resolveSoundRadarContrastColors
 import app.linkpoint.viewer.ui.resolveWorldChatBarCyberpunkTickColor
@@ -18,13 +19,16 @@ import org.junit.Test
  * Exhaustive 64-palette pure-JVM WCAG 2.1 AA non-text (3.0:1) contrast guardrail for
  * Cyberpunk HUD chrome and shared [CardStyle.CHAMFER] tool panels:
  * 1. Checked and unchecked `SwitchControlStyle.CYBERPUNK_HUD` switch thumb/track/border tokens
- * 2. `CyberpunkShell` active tab border against `primaryContainer`
+ * 2. `CyberpunkShell` active tab border against both `activeTabContainer` and `surfaceContainerLowest`,
+ *    plus `activeTabContent` (4.5:1) against `activeTabContainer`
  * 3. `CyberpunkShell` inactive tab border against `surfaceContainer`
  * 4. `CyberpunkShell` rail edge / compact merged rail header divider (`railDivider`) and
  *    top bar divider (`topBarDivider`) against their adjacent surfaces
  * 5. `CardStyle.CHAMFER` tool panel borders (both `LayoutPacks.CYBERPUNK` and `LayoutPacks.STARGATE`)
  * 6. `WorldChatBar` focused, unfocused, and toast-pill Cyberpunk corner ticks against their surface
  * 7. `SoundRadarOverlay` Cyberpunk octagonal perimeter, cardinal ticks, and diagonal ticks against their halos
+ * 8. `RadarPlotCanvas` People radar Cyberpunk crosshair axes, octagonal perimeter, cardinal/diagonal ticks,
+ *    and whisper/chat/shout polar rings against `resolved.tileSurface`
  */
 class CyberpunkChromeContrastGuardrailTest {
 
@@ -55,8 +59,16 @@ class CyberpunkChromeContrastGuardrailTest {
             checkContrast(failures, "$tag switch unchecked thumb/track", uncheckedSwitch.thumb, uncheckedSwitch.track)
             checkContrast(failures, "$tag switch unchecked border/cardSurface", uncheckedSwitch.border, resolved.cardSurface)
 
-            // 2. CyberpunkShell active tab border vs primaryContainer
-            checkContrast(failures, "$tag active tab border", shellChrome.activeTabBorder, cs.primaryContainer)
+            // 2. CyberpunkShell active tab border vs inner fill and outer rail/bar backdrop, plus active tab content
+            checkContrast(failures, "$tag active tab border (inner)", shellChrome.activeTabBorder, shellChrome.activeTabContainer)
+            checkContrast(failures, "$tag active tab border (outer)", shellChrome.activeTabBorder, cs.surfaceContainerLowest)
+            checkContrast(
+                failures,
+                "$tag active tab content",
+                shellChrome.activeTabContent,
+                shellChrome.activeTabContainer,
+                minRatio = ColorContrast.WCAG_AA_TEXT,
+            )
 
             // 3. CyberpunkShell inactive tab border vs surfaceContainer
             checkContrast(failures, "$tag inactive tab border", shellChrome.inactiveTabBorder, cs.surfaceContainer)
@@ -131,6 +143,22 @@ class CyberpunkChromeContrastGuardrailTest {
             checkContrast(failures, "$tag sound radar cyberpunk perimeter", radarColors.cyberpunkPerimeter, radarColors.cyberpunkPerimeterHalo)
             checkContrast(failures, "$tag sound radar cyberpunk cardinal tick", radarColors.cyberpunkCardinalTick, radarColors.cyberpunkTickHalo)
             checkContrast(failures, "$tag sound radar cyberpunk diagonal tick", radarColors.cyberpunkDiagonalTick, radarColors.cyberpunkTickHalo)
+
+            // 8. People radar Cyberpunk wireframe strokes vs tileSurface
+            val peopleRadarColors = resolveCyberpunkRadarColors(
+                primary = cs.primary,
+                secondary = cs.secondary,
+                tertiary = cs.tertiary,
+                okColor = extra.ok,
+                radarSurfaceColor = resolved.tileSurface,
+            )
+            checkContrast(failures, "$tag people radar cyberpunk crosshair", peopleRadarColors.crosshair, resolved.tileSurface)
+            checkContrast(failures, "$tag people radar cyberpunk perimeter", peopleRadarColors.perimeter, resolved.tileSurface)
+            checkContrast(failures, "$tag people radar cyberpunk cardinal tick", peopleRadarColors.cardinalTick, resolved.tileSurface)
+            checkContrast(failures, "$tag people radar cyberpunk diagonal tick", peopleRadarColors.diagonalTick, resolved.tileSurface)
+            checkContrast(failures, "$tag people radar cyberpunk whisper ring", peopleRadarColors.whisperRing, resolved.tileSurface)
+            checkContrast(failures, "$tag people radar cyberpunk chat ring", peopleRadarColors.chatRing, resolved.tileSurface)
+            checkContrast(failures, "$tag people radar cyberpunk shout ring", peopleRadarColors.shoutRing, resolved.tileSurface)
         }
 
         assertTrue(
@@ -183,8 +211,15 @@ class CyberpunkChromeContrastGuardrailTest {
             "vaporwave",
             "cyber_ice",
             "aero",
+            "paper",
             "solarpunk",
             "liquid_glass",
+            "royals",
+            "amber",
+            "midcentury",
+            "cassette",
+            "charcoal",
+            "bauhaus",
         )
 
         for (paletteKey in regressionPalettes) {
@@ -209,8 +244,16 @@ class CyberpunkChromeContrastGuardrailTest {
                 ColorContrast.contrastRatio(checkedSwitch.thumb, checkedSwitch.track) >= ColorContrast.WCAG_AA_CHROME,
             )
             assertTrue(
-                "$paletteKey active tab border contrast must be >= 3.0:1",
-                ColorContrast.contrastRatio(shellChrome.activeTabBorder, cs.primaryContainer) >= ColorContrast.WCAG_AA_CHROME,
+                "$paletteKey active tab border inner contrast must be >= 3.0:1",
+                ColorContrast.contrastRatio(shellChrome.activeTabBorder, shellChrome.activeTabContainer) >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "$paletteKey active tab border outer contrast must be >= 3.0:1",
+                ColorContrast.contrastRatio(shellChrome.activeTabBorder, cs.surfaceContainerLowest) >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "$paletteKey active tab content contrast must be >= 4.5:1",
+                ColorContrast.contrastRatio(shellChrome.activeTabContent, shellChrome.activeTabContainer) >= ColorContrast.WCAG_AA_TEXT,
             )
             assertTrue(
                 "$paletteKey inactive tab border contrast must be >= 3.0:1",
@@ -269,7 +312,65 @@ class CyberpunkChromeContrastGuardrailTest {
                 "$paletteKey sound radar cyberpunk diagonal tick contrast must be >= 3.0:1",
                 ColorContrast.contrastRatio(radarColors.cyberpunkDiagonalTick, radarColors.cyberpunkTickHalo.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_CHROME,
             )
+
+            val peopleRadarColors = resolveCyberpunkRadarColors(
+                primary = cs.primary,
+                secondary = cs.secondary,
+                tertiary = cs.tertiary,
+                okColor = extra.ok,
+                radarSurfaceColor = resolved.tileSurface,
+            )
+            val opaqueTileSurface = resolved.tileSurface.copy(alpha = 1f)
+            val peopleRadarStrokes = listOf(
+                "crosshair" to peopleRadarColors.crosshair,
+                "perimeter" to peopleRadarColors.perimeter,
+                "cardinal tick" to peopleRadarColors.cardinalTick,
+                "diagonal tick" to peopleRadarColors.diagonalTick,
+                "whisper ring" to peopleRadarColors.whisperRing,
+                "chat ring" to peopleRadarColors.chatRing,
+                "shout ring" to peopleRadarColors.shoutRing,
+            )
+            for ((strokeName, strokeColor) in peopleRadarStrokes) {
+                assertEquals(
+                    "$paletteKey people radar cyberpunk $strokeName must be opaque",
+                    1f,
+                    strokeColor.alpha,
+                    0f,
+                )
+                assertTrue(
+                    "$paletteKey people radar cyberpunk $strokeName contrast must be >= 3.0:1",
+                    ColorContrast.contrastRatio(strokeColor, opaqueTileSurface) >= ColorContrast.WCAG_AA_CHROME,
+                )
+            }
         }
+    }
+
+    @Test
+    fun alreadyPassingPalettesPreserveUnmodifiedActiveTabTokens() {
+        val layout = LayoutPacks.CYBERPUNK
+        var unchangedCount = 0
+
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, layout)
+            val shellChrome = resolveCyberpunkShellChromeColors(cs)
+            val singleSurfaceBorder = ColorContrast.ensureMinContrast(
+                cs.primary,
+                cs.primaryContainer,
+                ColorContrast.WCAG_AA_CHROME,
+            )
+            val passesBothUnchanged =
+                ColorContrast.contrastRatio(singleSurfaceBorder, cs.primaryContainer) >= ColorContrast.WCAG_AA_CHROME &&
+                    ColorContrast.contrastRatio(singleSurfaceBorder, cs.surfaceContainerLowest) >= ColorContrast.WCAG_AA_CHROME
+
+            if (passesBothUnchanged) {
+                unchangedCount++
+                assertEquals("${palette.key} must preserve single-surface activeTabBorder", singleSurfaceBorder, shellChrome.activeTabBorder)
+                assertEquals("${palette.key} must preserve cs.primaryContainer", cs.primaryContainer, shellChrome.activeTabContainer)
+                assertEquals("${palette.key} must preserve cs.onPrimaryContainer", cs.onPrimaryContainer, shellChrome.activeTabContent)
+            }
+        }
+
+        assertTrue("Most canonical palettes should stay on the unmodified fast path (was $unchangedCount)", unchangedCount >= 50)
     }
 
     private fun checkContrast(
@@ -277,14 +378,15 @@ class CyberpunkChromeContrastGuardrailTest {
         label: String,
         fg: Color,
         bg: Color,
+        minRatio: Double = ColorContrast.WCAG_AA_CHROME,
     ) {
         if (fg.alpha < 1f) {
             failures += "$label: foreground color must be opaque (alpha=${fg.alpha})"
             return
         }
         val ratio = ColorContrast.contrastRatio(fg, bg.copy(alpha = 1f))
-        if (ratio < ColorContrast.WCAG_AA_CHROME) {
-            failures += "$label: ${"%.2f".format(ratio)}:1 < ${"%.1f".format(ColorContrast.WCAG_AA_CHROME)}:1"
+        if (ratio < minRatio) {
+            failures += "$label: ${"%.2f".format(ratio)}:1 < ${"%.1f".format(minRatio)}:1"
         }
     }
 }

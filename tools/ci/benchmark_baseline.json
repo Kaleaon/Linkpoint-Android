@@ -23,7 +23,7 @@
     "sha": "2e87466d4e4798b04ab2d55a32a4a21a8f35f57d",
     "ref": "stitch/fix-jvm-benchmark-noise-p05-tail-gating-jm0-47a48c85-4fa7-47b4-874c-8c3d8a62f1a3",
     "timestampUtc": "2026-12-23T14:07:03Z",
-    "benchmarksSha256": "06d23617bf21ae7e143d9275788a066e32807fdf30ca47d299894c8d17ae8f02"
+    "benchmarksSha256": "6ac82af87e4a0747cd8a56376bdbe94abdfeaa2ddb5be3fcf722cea5daa3e9dc"
   },
   "benchmarks": {
     "AdaptiveFrameGovernorBenchmarkTest::record_frame_time_1000_frames": {
@@ -805,6 +805,36 @@
       "median": 0.860953,
       "p05": 0.654944,
       "p95": 1.656333
+    },
+    "SharedTextureStreamerPrepBenchmarkTest::prepare_32x512_srgb_rgb565_priority_pool": {
+      "suite": "SharedTextureStreamerPrepBenchmarkTest",
+      "metric": "prepare_32x512_srgb_rgb565_priority_pool",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 30,
+      "median": 38.829035,
+      "p05": 34.293014,
+      "p95": 99.995727
+    },
+    "SharedTextureStreamerPrepBenchmarkTest::prepare_32x512_srgb_rgb565_single_thread": {
+      "suite": "SharedTextureStreamerPrepBenchmarkTest",
+      "metric": "prepare_32x512_srgb_rgb565_single_thread",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 30,
+      "median": 102.135591,
+      "p05": 95.683385,
+      "p95": 390.406215
+    },
+    "SharedTextureStreamerPrepBenchmarkTest::prepare_32x512_srgb_rgb565_speedup": {
+      "suite": "SharedTextureStreamerPrepBenchmarkTest",
+      "metric": "prepare_32x512_srgb_rgb565_speedup",
+      "unit": "ratio",
+      "direction": "higher_is_better",
+      "sampleCount": 30,
+      "median": 2.72099,
+      "p05": 2.043671,
+      "p95": 4.273654
     },
     "StaticCandidateCacheBenchmarkTest::baseline_sync_1000_objs": {
       "suite": "StaticCandidateCacheBenchmarkTest",
