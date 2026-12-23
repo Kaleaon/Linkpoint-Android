@@ -1746,7 +1746,13 @@ class TextureFetcher(
                 if (generation.get() != reqGen) throw CancellationException("TextureFetcher reset for grid switch")
                 val cachedCompressed =
                     if (compCacheKey != null) {
-                        readCompressedDiskCache(compCacheKey, clampedTarget, profile, usage)
+                        readCompressedDiskCache(
+                            compCacheKey,
+                            clampedTarget,
+                            profile,
+                            usage,
+                            expectedDirGeneration = expectedDirGen,
+                        )
                     } else {
                         null
                     }
@@ -1861,7 +1867,7 @@ class TextureFetcher(
                     // decode they must be evicted or every retry re-decodes
                     // the same poisoned entry (official viewer deletes the
                     // cache entry and retries the network after cooldown).
-                    evictRawAfterDecodeFailure(id, cacheKey, compCacheKey)
+                    evictRawAfterDecodeFailure(id, cacheKey, compCacheKey, expectedDirGeneration = expectedDirGen)
                 }
                 if (fullCache.remove(usageKey, job)) {
                     removeRequestedTargetIfValue(usageKey, clampedTarget)
@@ -2161,7 +2167,13 @@ class TextureFetcher(
                 if (generation.get() != reqGen) throw CancellationException("TextureFetcher reset for grid switch")
                 val cachedCompressed =
                     if (compCacheKey != null) {
-                        readCompressedDiskCache(compCacheKey, clampedTarget, profile, usage)
+                        readCompressedDiskCache(
+                            compCacheKey,
+                            clampedTarget,
+                            profile,
+                            usage,
+                            expectedDirGeneration = expectedDirGen,
+                        )
                     } else {
                         null
                     }
@@ -2291,7 +2303,7 @@ class TextureFetcher(
                     }
                 }
                 if (recordedFailure) {
-                    evictRawAfterDecodeFailure(id, cacheKey, compCacheKey)
+                    evictRawAfterDecodeFailure(id, cacheKey, compCacheKey, expectedDirGeneration = expectedDirGen)
                 }
                 val _ = mipCache.remove(usageKey, job)
                 if (recordedFailure) {
@@ -2637,12 +2649,20 @@ class TextureFetcher(
      * network instead of re-decoding poisoned bytes. Fire-and-forget on IO:
      * decode failure paths must not stall on disk deletes.
      */
-    private fun evictRawAfterDecodeFailure(id: UUID, cacheKey: String, compCacheKey: String?) {
+    private fun evictRawAfterDecodeFailure(
+        id: UUID,
+        cacheKey: String,
+        compCacheKey: String?,
+        expectedDirGeneration: Long? = null,
+    ) {
         synchronized(rawMemLock) { val _ = rawMemLru.remove(id) }
         val cache = diskCache?.takeIf { it.enabled } ?: return
+        val targetDirGen = expectedDirGeneration ?: cache.dirGeneration()
         val keys = listOfNotNull(cacheKey, compCacheKey)
         scope.launch(Dispatchers.IO) {
-            val _ = runCatching { cache.removeKeys(keys) }
+            val _ = runCatching {
+                cache.removeKeys(keys, expectedDirGeneration = targetDirGen)
+            }
         }
     }
 
@@ -2651,7 +2671,9 @@ class TextureFetcher(
         targetMaxDimension: Int,
         profile: TextureCompressionProfile,
         usage: TextureUsage,
+        expectedDirGeneration: Long? = null,
     ): TextureData? {
+        val readDirGen = expectedDirGeneration ?: diskCache?.dirGeneration()
         val blob = readDiskCachedRaw(compCacheKey) ?: return null
         val decoded = CompressedTextureCacheCodec.decode(blob, targetMaxDimension)
         if (decoded == null) {
@@ -2659,7 +2681,12 @@ class TextureFetcher(
             // on every request.
             diskCache?.takeIf { it.enabled }?.let { cache ->
                 withContext(Dispatchers.IO) {
-                    runCatching { cache.removeKeys(listOf(compCacheKey)) }
+                    val _ = runCatching {
+                        cache.removeKeys(
+                            listOf(compCacheKey),
+                            expectedDirGeneration = readDirGen,
+                        )
+                    }
                 }
             }
             return null

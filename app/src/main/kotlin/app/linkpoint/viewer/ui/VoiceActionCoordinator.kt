@@ -11,12 +11,13 @@ import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ClosedCaption
@@ -75,6 +76,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -989,119 +991,123 @@ internal fun VoiceLiveCaptionOverlayContent(
                 .padding(horizontal = 10.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing / 4),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing / 2),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .linkpointDpadCapture(
-                            shape = MaterialTheme.shapes.small,
-                            baseStateDescription = positionStateLabel,
-                            onNavigationKeyEvent = handleResetShortcutKeyEvent,
-                            onCapturedKeyEvent = handlePositionKeyEvent,
-                        )
-                        .pointerInput(Unit) {
-                            detectTapGestures(onTap = { invokeCyclePosition() })
-                        }
-                        .semantics {
-                            role = Role.Button
-                            stateDescription = positionStateLabel
-                            onClick(label = cyclePosCd) {
-                                invokeCyclePosition()
-                                true
-                            }
-                        }
-                        .testTag("voice_captions_position_button"),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Layout.DragHandle,
-                        contentDescription = cyclePosCd,
-                        tint = cs.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-                Icon(
-                    imageVector = Icons.Filled.ClosedCaption,
-                    contentDescription = null,
-                    tint = cs.primary,
-                    modifier = Modifier.size(16.dp),
-                )
-                Text(
-                    text = feedbackMessage?.takeIf { it.isNotBlank() }
-                        ?: stringResource(R.string.social_voice_captions_title),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (!feedbackMessage.isNullOrBlank()) cs.primary else cs.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                if (onToggleTranslation != null) {
-                    ThemedIconButton(
-                        onClick = {
-                            if (state.translationEnabled) {
-                                showSpokenLanguagePicker = false
-                            }
-                            onToggleTranslation(!state.translationEnabled)
-                        },
+            val headerSpacing = densityTokens.listSpacing / 2
+            AdaptiveContentActionRow(
+                horizontalSpacing = headerSpacing,
+                content = {
+                    Box(
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("voice_captions_translate_button"),
+                            .linkpointDpadCapture(
+                                shape = MaterialTheme.shapes.small,
+                                baseStateDescription = positionStateLabel,
+                                onNavigationKeyEvent = handleResetShortcutKeyEvent,
+                                onCapturedKeyEvent = handlePositionKeyEvent,
+                            )
+                            .pointerInput(Unit) {
+                                detectTapGestures(onTap = { invokeCyclePosition() })
+                            }
+                            .semantics {
+                                role = Role.Button
+                                stateDescription = positionStateLabel
+                                onClick(label = cyclePosCd) {
+                                    invokeCyclePosition()
+                                    true
+                                }
+                            }
+                            .testTag("voice_captions_position_button"),
+                        contentAlignment = Alignment.Center,
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Translate,
-                            contentDescription = translateCd,
-                            tint = if (state.translationEnabled) cs.primary else cs.onSurfaceVariant,
+                            imageVector = LinkpointIcons.Layout.DragHandle,
+                            contentDescription = cyclePosCd,
+                            tint = cs.onSurfaceVariant,
                             modifier = Modifier.size(18.dp),
                         )
                     }
-                }
-                ThemedIconButton(
-                    onClick = onCopyTranscript,
-                    enabled = state.hasTranscript,
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("voice_captions_copy_button"),
-                ) {
+                    Spacer(Modifier.width(headerSpacing))
                     Icon(
-                        imageVector = LinkpointIcons.Action.Copy,
-                        contentDescription = copyCd,
-                        tint = if (state.hasTranscript) cs.onSurface else cs.onSurfaceVariant.copy(alpha = 0.4f),
-                        modifier = Modifier.size(18.dp),
+                        imageVector = Icons.Filled.ClosedCaption,
+                        contentDescription = null,
+                        tint = cs.primary,
+                        modifier = Modifier.size(16.dp),
                     )
-                }
-                ThemedIconButton(
-                    onClick = onSaveTranscript,
-                    enabled = state.hasTranscript,
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("voice_captions_save_button"),
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Action.Save,
-                        contentDescription = saveCd,
-                        tint = if (state.hasTranscript) cs.onSurface else cs.onSurfaceVariant.copy(alpha = 0.4f),
-                        modifier = Modifier.size(18.dp),
+                    Spacer(Modifier.width(headerSpacing))
+                    Text(
+                        text = feedbackMessage?.takeIf { it.isNotBlank() }
+                            ?: stringResource(R.string.social_voice_captions_title),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (!feedbackMessage.isNullOrBlank()) cs.primary else cs.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
                     )
-                }
-                ThemedIconButton(
-                    onClick = onHideCaptions,
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("voice_captions_hide_button"),
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Action.Close,
-                        contentDescription = hideCd,
-                        tint = cs.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-            }
+                },
+                actions = {
+                    if (onToggleTranslation != null) {
+                        ThemedIconButton(
+                            onClick = {
+                                if (state.translationEnabled) {
+                                    showSpokenLanguagePicker = false
+                                }
+                                onToggleTranslation(!state.translationEnabled)
+                            },
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("voice_captions_translate_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Translate,
+                                contentDescription = translateCd,
+                                tint = if (state.translationEnabled) cs.primary else cs.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                    ThemedIconButton(
+                        onClick = onCopyTranscript,
+                        enabled = state.hasTranscript,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("voice_captions_copy_button"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Action.Copy,
+                            contentDescription = copyCd,
+                            tint = if (state.hasTranscript) cs.onSurface else cs.onSurfaceVariant.copy(alpha = 0.4f),
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    ThemedIconButton(
+                        onClick = onSaveTranscript,
+                        enabled = state.hasTranscript,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("voice_captions_save_button"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Action.Save,
+                            contentDescription = saveCd,
+                            tint = if (state.hasTranscript) cs.onSurface else cs.onSurfaceVariant.copy(alpha = 0.4f),
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    ThemedIconButton(
+                        onClick = onHideCaptions,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("voice_captions_hide_button"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Action.Close,
+                            contentDescription = hideCd,
+                            tint = cs.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                },
+            )
 
             if (state.translationEnabled && (onSelectSpokenLanguage != null || onSelectDisplayMode != null)) {
                 val spokenLabel = state.spokenLanguageTag?.let {
