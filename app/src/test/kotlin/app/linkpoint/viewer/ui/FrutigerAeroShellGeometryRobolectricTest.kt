@@ -202,6 +202,25 @@ class FrutigerAeroShellGeometryRobolectricTest {
             rawUnobstructedFraction >= 0.87f,
         )
 
+        // Short landscape viewport must still activate horizontal compressed Row tabs.
+        for (dest in NavDestination.ALL_ITEMS.filterNot { it == NavDestination.MORE }) {
+            val tabBounds = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").getUnclippedBoundsInRoot()
+            val iconBounds = composeRule.onNodeWithTag("nav_tab_icon_${dest.testTagKey}", useUnmergedTree = true).getUnclippedBoundsInRoot()
+            val labelBounds = composeRule.onNodeWithTag("nav_tab_label_${dest.testTagKey}", useUnmergedTree = true).getUnclippedBoundsInRoot()
+            assertTrue(
+                "Landscape compressed tab ${dest.name} height ${tabBounds.height} must be >= 48.dp",
+                tabBounds.height >= 47.5.dp,
+            )
+            assertTrue(
+                "Landscape compressed tab ${dest.name} must lay out icon left of label (iconRight=${iconBounds.right}, labelLeft=${labelBounds.left})",
+                iconBounds.right <= labelBounds.left + 1.dp,
+            )
+            assertTrue(
+                "Landscape compressed tab ${dest.name} icon and label must overlap vertically (icon=${iconBounds.top}..${iconBounds.bottom}, label=${labelBounds.top}..${labelBounds.bottom})",
+                iconBounds.top < labelBounds.bottom && labelBounds.top < iconBounds.bottom,
+            )
+        }
+
         // Open merged header actions menu and verify Balance / Appearance / My Profile callbacks.
         val _ = composeRule.onNodeWithTag("shell_frutiger_aero_rail_actions_button").performClick()
         composeRule.waitForIdle()
@@ -278,6 +297,71 @@ class FrutigerAeroShellGeometryRobolectricTest {
             "Tablet safe-area unobstructed fraction $safeUnobstructedFraction must be >= 0.85",
             safeUnobstructedFraction >= 0.85f,
         )
+
+        for (dest in NavDestination.ALL_ITEMS.filterNot { it == NavDestination.MORE }) {
+            val tabBounds = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").getUnclippedBoundsInRoot()
+            val iconBounds = composeRule.onNodeWithTag("nav_tab_icon_${dest.testTagKey}", useUnmergedTree = true).getUnclippedBoundsInRoot()
+            val labelBounds = composeRule.onNodeWithTag("nav_tab_label_${dest.testTagKey}", useUnmergedTree = true).getUnclippedBoundsInRoot()
+            assertTrue(
+                "Tablet rail tab ${dest.name} height ${tabBounds.height} must be >= 48.dp",
+                tabBounds.height >= 47.5.dp,
+            )
+            assertTrue(
+                "Tablet rail tab ${dest.name} must use vertical icon-over-label layout (iconBottom=${iconBounds.bottom}, labelTop=${labelBounds.top})",
+                iconBounds.bottom <= labelBounds.top + 1.dp,
+            )
+            assertTrue(
+                "Tablet rail tab ${dest.name} icon and label must fit inside tab bounds without clipping (tab=${tabBounds.top}..${tabBounds.bottom}, iconTop=${iconBounds.top}, labelBottom=${labelBounds.bottom})",
+                iconBounds.top >= tabBounds.top - 0.5.dp && labelBounds.bottom <= tabBounds.bottom + 0.5.dp,
+            )
+            assertTrue(
+                "Tablet rail tab ${dest.name} bottom ${tabBounds.bottom} must fit inside rail bottom ${railBounds.bottom}",
+                tabBounds.bottom <= railBounds.bottom + 0.5.dp,
+            )
+        }
+    }
+
+    @Test
+    fun tablet1280x800WithSystemInsets_keepsVerticalIconOverLabelTabs() {
+        val aeroPack = LayoutPacks.ALL.first { it.key == "frutiger_aero" }
+        val host = testHost()
+        runBlocking { host.errorRecoveryManager.setOnlineStatus(true) }
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = aeroPack) {
+                // 800.dp viewport minus 24.dp top + 24.dp bottom system insets -> Pass 1 rail height.
+                Box(Modifier.size(width = 1280.dp, height = 752.dp)) {
+                    FrutigerAeroShell(
+                        state = makeAeroState(isWide = true, isCompactHeight = false),
+                    ) {
+                        Box(Modifier.fillMaxSize().testTag("aero_viewport_content"))
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val railBounds = composeRule.onNodeWithTag("shell_frutiger_aero_rail").getUnclippedBoundsInRoot()
+        for (dest in NavDestination.ALL_ITEMS.filterNot { it == NavDestination.MORE }) {
+            val tabBounds = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").getUnclippedBoundsInRoot()
+            val iconBounds = composeRule.onNodeWithTag("nav_tab_icon_${dest.testTagKey}", useUnmergedTree = true).getUnclippedBoundsInRoot()
+            val labelBounds = composeRule.onNodeWithTag("nav_tab_label_${dest.testTagKey}", useUnmergedTree = true).getUnclippedBoundsInRoot()
+            assertTrue(
+                "Pass 1 tablet rail tab ${dest.name} height ${tabBounds.height} must be >= 48.dp",
+                tabBounds.height >= 47.5.dp,
+            )
+            assertTrue(
+                "Pass 1 tablet rail tab ${dest.name} must keep vertical icon-over-label layout (iconBottom=${iconBounds.bottom}, labelTop=${labelBounds.top})",
+                iconBounds.bottom <= labelBounds.top + 1.dp,
+            )
+            assertTrue(
+                "Pass 1 tablet rail tab ${dest.name} icon and label must fit inside tab bounds without clipping (tab=${tabBounds.top}..${tabBounds.bottom}, iconTop=${iconBounds.top}, labelBottom=${labelBounds.bottom})",
+                iconBounds.top >= tabBounds.top - 0.5.dp && labelBounds.bottom <= tabBounds.bottom + 0.5.dp,
+            )
+            assertTrue(
+                "Pass 1 tablet rail tab ${dest.name} bottom ${tabBounds.bottom} must fit inside rail bottom ${railBounds.bottom}",
+                tabBounds.bottom <= railBounds.bottom + 0.5.dp,
+            )
+        }
     }
 
     @Test

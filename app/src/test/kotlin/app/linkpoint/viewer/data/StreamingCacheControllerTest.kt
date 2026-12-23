@@ -920,4 +920,208 @@ class StreamingCacheControllerTest {
             controller.release()
         }
     }
+
+    @Test
+    fun purgeStreamingOlderThanClosedCacheRemovesOnlyStaleFilesAndRespectsGuards() {
+        val cacheRoot = File(tempRoot, "streaming-age-closed").apply { val _ = mkdirs() }
+        val streamingDir = File(cacheRoot, "streaming").apply { val _ = mkdirs() }
+        val staleFile = File(streamingDir, "stale.exo").apply {
+            writeBytes(ByteArray(3072) { 0x11 })
+            val _ = setLastModified(1_000L)
+        }
+        val freshFile = File(streamingDir, "fresh.exo").apply {
+            writeBytes(ByteArray(2048) { 0x22 })
+            val _ = setLastModified(10_000L)
+        }
+        val mediaActive = AtomicBoolean(true)
+        val controller = StreamingCacheController(
+            context = ContextWrapper(null),
+            initialRootDir = cacheRoot,
+            initialStreamingLimitBytes = 16L * 1024L * 1024L,
+            initialDownloadsLimitBytes = 12L * 1024L * 1024L,
+            initialStreamingEnabled = true,
+            initialDownloadsEnabled = false,
+            isMediaSessionActive = { mediaActive.get() },
+        )
+        try {
+            // Prime cachedStreamingFallbackBytes.
+            assertEquals(5120L, controller.streamingBytesUsed())
+
+            // Active media session must skip closed-cache file deletion.
+            val skippedActive = controller.purgeStreamingOlderThan(5_000L)
+            assertEquals(0, skippedActive.filesRemoved)
+            assertEquals(0L, skippedActive.bytesFreed)
+            assertTrue(staleFile.exists())
+
+            // Active streaming reset must also skip deletion.
+            mediaActive.set(false)
+            controller.beginStreamingReset()
+            try {
+                val skippedReset = controller.purgeStreamingOlderThan(5_000L)
+                assertEquals(0, skippedReset.filesRemoved)
+                assertEquals(0L, skippedReset.bytesFreed)
+                assertTrue(staleFile.exists())
+            } finally {
+                controller.endStreamingReset()
+            }
+
+            // Inactive & not resetting: deletes only staleFile and invalidates cachedStreamingFallbackBytes.
+            val purged = controller.purgeStreamingOlderThan(5_000L)
+            assertEquals(1, purged.filesRemoved)
+            assertEquals(3072L, purged.bytesFreed)
+            assertFalse(staleFile.exists())
+            assertTrue(freshFile.exists())
+            assertEquals(2048L, controller.streamingBytesUsed())
+        } finally {
+            controller.release()
+        }
+    }
+
+    @Test
+    fun purgeDownloadsExtraOlderThanClosedCacheRemovesOnlyStaleFiles() {
+        val cacheRoot = File(tempRoot, "downloads-age-closed").apply { val _ = mkdirs() }
+        val httpDir = File(cacheRoot, "downloads_http").apply { val _ = mkdirs() }
+        val coilDir = File(cacheRoot, "downloads_coil").apply { val _ = mkdirs() }
+        val staleHttp = File(httpDir, "stale-http.bin").apply {
+            writeBytes(ByteArray(2048) { 0x01 })
+            val _ = setLastModified(1_000L)
+        }
+        val freshHttp = File(httpDir, "fresh-http.bin").apply {
+            writeBytes(ByteArray(1024) { 0x02 })
+            val _ = setLastModified(10_000L)
+        }
+        val staleCoil = File(coilDir, "stale-coil.bin").apply {
+            writeBytes(ByteArray(4096) { 0x03 })
+            val _ = setLastModified(2_000L)
+        }
+        val freshCoil = File(coilDir, "fresh-coil.bin").apply {
+            writeBytes(ByteArray(1536) { 0x04 })
+            val _ = setLastModified(10_000L)
+        }
+
+        val controller = StreamingCacheController(
+            context = ContextWrapper(null),
+            initialRootDir = cacheRoot,
+            initialStreamingLimitBytes = 16L * 1024L * 1024L,
+            initialDownloadsLimitBytes = 12L * 1024L * 1024L,
+            initialStreamingEnabled = true,
+            initialDownloadsEnabled = false,
+        )
+        try {
+            controller.beginStreamingReset()
+            try {
+                val skipped = controller.purgeDownloadsExtraOlderThan(5_000L)
+                assertEquals(0, skipped.filesRemoved)
+                assertEquals(0L, skipped.bytesFreed)
+            } finally {
+                controller.endStreamingReset()
+            }
+
+            val purged = controller.purgeDownloadsExtraOlderThan(5_000L)
+            assertEquals(2, purged.filesRemoved)
+            assertEquals(2048L + 4096L, purged.bytesFreed)
+            assertFalse(staleHttp.exists())
+            assertTrue(freshHttp.exists())
+            assertFalse(staleCoil.exists())
+            assertTrue(freshCoil.exists())
+        } finally {
+            controller.release()
+        }
+    }
+
+    @Test
+    fun purgeDownloadsExtraOlderThanOpenCachesClearOnlyWhenAllDataFilesPredateCutoff() {
+        val appCacheDir = File(tempRoot, "app-cache-open-age").apply { val _ = mkdirs() }
+        val cacheRoot = File(tempRoot, "downloads-age-open").apply { val _ = mkdirs() }
+        val httpDir = File(cacheRoot, "downloads_http")
+        val coilDir = File(cacheRoot, "downloads_coil")
+        val ctx = testCacheContext(appCacheDir)
+
+        val payload1 = ByteArray(2048) { 0x31 }
+        val payload2 = ByteArray(3072) { 0x32 }
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/entry1") { ex ->
+            ex.responseHeaders.add("Cache-Control", "public, max-age=3600")
+            ex.sendResponseHeaders(200, payload1.size.toLong())
+            ex.responseBody.use { it.write(payload1) }
+        }
+        server.createContext("/entry2") { ex ->
+            ex.responseHeaders.add("Cache-Control", "public, max-age=3600")
+            ex.sendResponseHeaders(200, payload2.size.toLong())
+            ex.responseBody.use { it.write(payload2) }
+        }
+        server.start()
+
+        val controller = StreamingCacheController(
+            context = ctx,
+            initialRootDir = cacheRoot,
+            initialStreamingLimitBytes = 16L * 1024L * 1024L,
+            initialDownloadsLimitBytes = 12L * 1024L * 1024L,
+            initialStreamingEnabled = true,
+            initialDownloadsEnabled = true,
+        )
+        try {
+            val baseUrl = "http://127.0.0.1:${server.address.port}"
+            val httpCache = controller.cachingOkHttpClient.cache!!
+            val directCacheClient = OkHttpClient.Builder().cache(httpCache).build()
+            directCacheClient.newCall(Request.Builder().url("$baseUrl/entry1").build()).execute().use { resp ->
+                assertEquals(200, resp.code)
+                val _ = resp.body.bytes()
+            }
+            directCacheClient.newCall(Request.Builder().url("$baseUrl/entry2").build()).execute().use { resp ->
+                assertEquals(200, resp.code)
+                val _ = resp.body.bytes()
+            }
+            assertTrue("Expected OkHttp cache to contain entries", httpCache.size() > 0L)
+
+            val coilDiskCache = controller.buildImageLoaderForTesting(ctx).diskCache!!
+            coilDiskCache.openEditor("img-1")!!.also { editor ->
+                editor.data.toFile().writeBytes(ByteArray(2048) { 0x41 })
+                editor.metadata.toFile().writeBytes(ByteArray(64) { 0x42 })
+                editor.commit()
+            }
+            coilDiskCache.openEditor("img-2")!!.also { editor ->
+                editor.data.toFile().writeBytes(ByteArray(3072) { 0x43 })
+                editor.metadata.toFile().writeBytes(ByteArray(64) { 0x44 })
+                editor.commit()
+            }
+            assertTrue("Expected Coil DiskCache to contain entries", coilDiskCache.size > 0L)
+
+            // Mark only half of the non-journal files stale; open caches must NOT be cleared.
+            val httpDataFiles = httpDir.listFiles { f -> f.isFile && f.name != "journal" && !f.name.startsWith("journal.") }.orEmpty()
+            val coilDataFiles = coilDir.listFiles { f -> f.isFile && f.name != "journal" && !f.name.startsWith("journal.") }.orEmpty()
+            assertTrue(httpDataFiles.size >= 2)
+            assertTrue(coilDataFiles.size >= 2)
+            val _ = httpDataFiles.first().setLastModified(1_000L)
+            httpDataFiles.drop(1).forEach { val _ = it.setLastModified(10_000L) }
+            val _ = coilDataFiles.first().setLastModified(1_000L)
+            coilDataFiles.drop(1).forEach { val _ = it.setLastModified(10_000L) }
+
+            val mixedResult = controller.purgeDownloadsExtraOlderThan(5_000L)
+            assertEquals(0, mixedResult.filesRemoved)
+            assertEquals(0L, mixedResult.bytesFreed)
+            assertTrue("Open OkHttp cache must remain intact when any entry is fresh", httpCache.size() > 0L)
+            assertTrue("Open Coil cache must remain intact when any entry is fresh", coilDiskCache.size > 0L)
+
+            // Mark ALL non-journal data files older than cutoff while keeping journal files recent.
+            httpDataFiles.forEach { val _ = it.setLastModified(1_000L) }
+            coilDataFiles.forEach { val _ = it.setLastModified(1_000L) }
+            httpDir.listFiles { f -> f.isFile && (f.name == "journal" || f.name.startsWith("journal.")) }
+                .orEmpty()
+                .forEach { val _ = it.setLastModified(10_000L) }
+            coilDir.listFiles { f -> f.isFile && (f.name == "journal" || f.name.startsWith("journal.")) }
+                .orEmpty()
+                .forEach { val _ = it.setLastModified(10_000L) }
+
+            val bytesBeforeClear = httpCache.size() + coilDiskCache.size
+            val clearedResult = controller.purgeDownloadsExtraOlderThan(5_000L)
+            assertTrue("Expected open stale caches to report removed files", clearedResult.filesRemoved > 0)
+            assertEquals(bytesBeforeClear, clearedResult.bytesFreed)
+            assertEquals(0L, httpCache.size())
+            assertEquals(0L, coilDiskCache.size)
+        } finally {
+            server.stop(0)
+            controller.release()
+        }
+    }
 }
