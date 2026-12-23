@@ -4588,28 +4588,40 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 self.assertIn(expected_err, res.stderr)
 
     def test_fails_when_app_tests_omits_continue_flag(self) -> None:
-        fixture = self._create_repo_fixture(writable_dirs=(".github",))
-        workflow = fixture / ".github/workflows/reusable-verify.yml"
-        content = workflow.read_text(encoding="utf-8")
-        target = (
-            "          :app:checkDebugAarMetadata\n"
-            "          --dependency-verification=strict\n"
-            "          --continue\n"
-        )
-        self.assertIn(target, content)
-        workflow.write_text(
-            content.replace(
-                target,
-                "          :app:checkDebugAarMetadata\n"
-                "          --dependency-verification=strict\n",
-                1,
+        cases = (
+            (
+                "app-checks",
+                "            :app:checkDebugAarMetadata \\\n"
+                "            --dependency-verification=strict \\\n"
+                "            --continue \\\n",
+                "            :app:checkDebugAarMetadata \\\n"
+                "            --dependency-verification=strict \\\n",
+                "job app-checks, step app-checks): must pass --continue",
             ),
-            encoding="utf-8",
+            (
+                "app-unit-tests",
+                "            :app:testDebugUnitTest \\\n"
+                "            --dependency-verification=strict \\\n"
+                "            --continue \\\n",
+                "            :app:testDebugUnitTest \\\n"
+                "            --dependency-verification=strict \\\n",
+                "job app-unit-tests, step app-unit-tests): must pass --continue",
+            ),
         )
+        for job_id, target, replacement, expected_err in cases:
+            with self.subTest(job=job_id):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                workflow = fixture / ".github/workflows/reusable-verify.yml"
+                content = workflow.read_text(encoding="utf-8")
+                self.assertIn(target, content)
+                workflow.write_text(
+                    content.replace(target, replacement, 1),
+                    encoding="utf-8",
+                )
 
-        result = self._run_guardrails(fixture)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("step app-tests): must pass --continue", result.stderr)
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(expected_err, result.stderr)
 
     def test_fails_when_app_lint_debug_depends_on_app_test_and_lint(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
