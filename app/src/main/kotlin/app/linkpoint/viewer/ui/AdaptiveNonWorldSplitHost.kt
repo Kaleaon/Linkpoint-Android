@@ -112,13 +112,14 @@ internal fun resolveEffectiveSplitDestination(
     activeMoreSubscreen: String?,
 ): NavDestination {
     if (destination != NavDestination.MORE) return destination
-    return when (activeMoreSubscreen?.uppercase(Locale.ROOT)) {
-        MoreScreen.INVENTORY.name -> NavDestination.INVENTORY
-        MoreScreen.OUTFITS.name -> NavDestination.OUTFITS
-        MoreScreen.AREA_SEARCH.name -> NavDestination.OBJECTS
-        MoreScreen.PARCEL.name -> NavDestination.PARCEL
-        MoreScreen.TRANSACTIONS.name -> NavDestination.TRANSACTIONS
-        MoreScreen.BLOCKED.name -> NavDestination.MUTE_LIST
+    val normalized = MoreScreen.entries.firstOrNull { it.name.equals(activeMoreSubscreen, ignoreCase = true) }
+    return when (normalized) {
+        MoreScreen.INVENTORY -> NavDestination.INVENTORY
+        MoreScreen.OUTFITS -> NavDestination.OUTFITS
+        MoreScreen.AREA_SEARCH -> NavDestination.OBJECTS
+        MoreScreen.PARCEL -> NavDestination.PARCEL
+        MoreScreen.TRANSACTIONS -> NavDestination.TRANSACTIONS
+        MoreScreen.BLOCKED -> NavDestination.MUTE_LIST
         else -> NavDestination.MORE
     }
 }
