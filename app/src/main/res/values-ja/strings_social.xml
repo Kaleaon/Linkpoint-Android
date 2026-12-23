@@ -404,6 +404,10 @@
     <plurals name="notif_unread_notifications_count">
         <item quantity="other">未読の通知 %1$d 件</item>
     </plurals>
+    <string name="notif_vip_dnd_override_active">Androidのチャンネル設定でサイレントモードの優先が有効になっています。</string>
+    <string name="notif_vip_dnd_override_open_settings">チャンネル設定を開く</string>
+    <string name="notif_vip_dnd_override_required_body">VIPフレンドのIMはインワールドの取り込み中モードをバイパスしますが、端末のサイレントモードを突破するにはAndroidのチャンネル設定でサイレントモードの優先を有効にする必要があります。</string>
+    <string name="notif_vip_dnd_override_required_title">Androidのサイレントモード優先がオフです</string>
     <string name="notif_world_alert_fallback">ワールドアラート</string>
     <string name="outfits_attachment_actions_cd">アタッチメントのオプション</string>
     <string name="outfits_worn_attachment_attach_to">装着先を変更…</string>

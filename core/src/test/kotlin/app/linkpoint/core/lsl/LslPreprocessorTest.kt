@@ -1,0 +1,331 @@
+package app.linkpoint.core.lsl
+
+import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryState
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.util.UUID
+
+class LslPreprocessorTest {
+    private val agentId = UUID.fromString("11111111-2222-3333-4444-555555555555")
+    private val assetId = UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")
+    private val fixedContext = LslPreprocessorContext(
+        scriptName = "DoorController.lsl",
+        assetId = assetId,
+        agentId = agentId,
+        agentName = "Ada Lovelace",
+        unixTimeSeconds = 1_700_000_000L,
+    )
+
+    @Test
+    fun `unprocessed block codec round-trips Firestorm golden fixtures including nested comments`() {
+        val original = """
+            #include "door_config.lsl"
+            #define ANGLE 90.0
+            /* comment with */ and *\/ and *\\/ inside */
+            default {
+                state_entry() {
+                    llSay(0, "Hello */ world");
+                }
+            }
+        """.trimIndent()
+        val preprocessed = """
+            float DOOR_OPEN_ANGLE = 90.0;
+            default { state_entry() { llSay(0, "Hello */ world"); } }
+        """.trimIndent()
+
+        val encoded = LslUnprocessedBlockCodec.encode(original, preprocessed)
+        assertTrue(encoded.startsWith("//start_unprocessed_text\n/*"))
+        assertTrue(encoded.contains("\n//end_unprocessed_text\n//nfo_preprocessor_version 0\n//program_start\n"))
+        assertTrue(encoded.endsWith(preprocessed))
+        // Ensure no unescaped */ breaks out of the header block comment prematurely
+        val header = encoded.substringBefore("//end_unprocessed_text")
+        val firstClose = header.indexOf("*/")
+        assertEquals(header.lastIndexOf("*/"), firstClose)
+
+        val decoded = LslUnprocessedBlockCodec.decode(encoded)
+        assertTrue(decoded.hasUnprocessedBlock)
+        assertEquals(original, decoded.unprocessedSource)
+    }
+
+    @Test
+    fun `unprocessed block codec decodes Firestorm line-comment format`() {
+        val firestormLineStyle = """
+            //start_unprocessed_text
+            //*#define FOO 1
+            //*default { state_entry() {} }
+            //end_unprocessed_text
+            //nfo_preprocessor_version 0
+            //program_start
+            default { state_entry() {} }
+        """.trimIndent()
+
+        val decoded = LslUnprocessedBlockCodec.decode(firestormLineStyle)
+        assertTrue(decoded.hasUnprocessedBlock)
+        assertEquals("#define FOO 1\ndefault { state_entry() {} }", decoded.unprocessedSource)
+    }
+
+    @Test
+    fun `include resolution caches fetched inventory scripts and detects cycles`() = runTest {
+        val rootId = UUID.randomUUID()
+        val libFolderId = UUID.randomUUID()
+        val configAssetId = UUID.randomUUID()
+        val configItem = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = libFolderId,
+            name = "door_config.lsl",
+            assetId = configAssetId,
+            assetType = 10,
+            invType = 10,
+            description = "",
+        )
+        val inventory = InventoryState(
+            rootId = rootId,
+            folders = mapOf(
+                rootId to InventoryFolder(id = rootId, parentId = null, name = "My Inventory", typeDefault = 8, version = 1),
+                libFolderId to InventoryFolder(id = libFolderId, parentId = rootId, name = "libs", typeDefault = -1, version = 1),
+            ),
+            items = mapOf(libFolderId to listOf(configItem)),
+            loaded = setOf(rootId, libFolderId),
+        )
+        var fetchCalls = 0
+        val resolver = InventoryLslIncludeResolver(
+            inventoryProvider = { inventory },
+            fetchAssetText = { id ->
+                fetchCalls++
+                assertEquals(configAssetId, id)
+                "float DOOR_OPEN_ANGLE = 90.0;"
+            },
+        )
+
+        val source = """
+            #include "libs/door_config.lsl"
+            #include "door_config"
+            default { state_entry() { llOwnerSay((string)DOOR_OPEN_ANGLE); } }
+        """.trimIndent()
+
+        val result = LslPreprocessor.preprocess(
+            source = source,
+            config = LslPreprocessorConfig(enabled = true),
+            context = fixedContext,
+            includeResolver = resolver,
+        )
+
+        assertFalse(result.hasErrors)
+        assertEquals(1, fetchCalls)
+        assertTrue(result.preprocessedCode.contains("float DOOR_OPEN_ANGLE = 90.0;"))
+        assertEquals(listOf("Inventory: door_config.lsl"), result.resolvedIncludes)
+    }
+
+    @Test
+    fun `circular include is detected and reported with diagnostic`() = runTest {
+        val files = mapOf(
+            "a.lsl" to "#include \"b.lsl\"\ninteger A = 1;",
+            "b.lsl" to "#include \"a.lsl\"\ninteger B = 2;",
+        )
+        val resolver = LslIncludeResolver { name ->
+            files[name]?.let { LslIncludeResult.Found(it, "Inventory: $name") } ?: LslIncludeResult.NotFound()
+        }
+
+        val result = LslPreprocessor.preprocess(
+            source = "#include \"a.lsl\"\ndefault { state_entry() {} }",
+            config = LslPreprocessorConfig(enabled = true),
+            context = fixedContext,
+            includeResolver = resolver,
+        )
+
+        assertTrue(result.hasErrors)
+        assertTrue(result.errors.any { it.message.contains("Circular #include", ignoreCase = true) })
+    }
+
+    @Test
+    fun `macros conditionals warnings errors and predefined Firestorm macros expand accurately`() = runTest {
+        val source = """
+            #define SCALE 2
+            #define MUL(a, b) ((a) * (b))
+            #define STR(x) #x
+            #define JOIN(a, b) a##b
+            #ifdef SCALE
+            #if defined(SCALE) && (SCALE == 2)
+            integer JOIN(g_, val) = MUL(SCALE, 21);
+            #elif SCALE == 3
+            integer g_val = 99;
+            #else
+            integer g_val = 0;
+            #endif
+            #endif
+            #undef SCALE
+            #ifndef SCALE
+            string g_tag = STR(ok);
+            #endif
+            #warning Deprecated macro style
+            default {
+                state_entry() {
+                    string agent = __AGENTID__;
+                    string name = __AGENTNAME__;
+                    string asset = __ASSETID__;
+                    string shortFile = __SHORTFILE__;
+                    string curFile = __FILE__;
+                    integer ts = __UNIXTIME__;
+                    integer ln = __LINE__;
+                }
+            }
+        """.trimIndent()
+
+        val result = LslPreprocessor.preprocess(
+            source = source,
+            config = LslPreprocessorConfig(enabled = true),
+            context = fixedContext,
+        )
+
+        assertFalse("Unexpected errors: ${result.errors}", result.hasErrors)
+        assertEquals(1, result.warnings.size)
+        assertTrue(result.warnings.first().message.contains("Deprecated macro style"))
+        assertTrue(result.preprocessedCode.contains("integer g_val = ((2) * (21));"))
+        assertTrue(result.preprocessedCode.contains("string g_tag = \"ok\";"))
+        assertTrue(result.preprocessedCode.contains("string agent = \"$agentId\";"))
+        assertTrue(result.preprocessedCode.contains("string name = \"Ada Lovelace\";"))
+        assertTrue(result.preprocessedCode.contains("string asset = \"$assetId\";"))
+        assertTrue(result.preprocessedCode.contains("string shortFile = \"DoorController.lsl\";"))
+        assertTrue(result.preprocessedCode.contains("string curFile = \"DoorController.lsl\";"))
+        assertTrue(result.preprocessedCode.contains("integer ts = 1700000000;"))
+        assertTrue(result.preprocessedCode.contains("integer ln = 27;"))
+    }
+
+    @Test
+    fun `hash error directive fails preprocessing with source line`() = runTest {
+        val source = """
+            integer x = 1;
+            #error Unsupported grid configuration
+            default { state_entry() {} }
+        """.trimIndent()
+
+        val result = LslPreprocessor.preprocess(
+            source = source,
+            config = LslPreprocessorConfig(enabled = true),
+            context = fixedContext,
+        )
+
+        assertTrue(result.hasErrors)
+        val err = result.errors.single()
+        assertEquals(2, err.line)
+        assertTrue(err.formatForCompilerBanner().startsWith("(2, 1) : Preprocessor error"))
+    }
+
+    @Test
+    fun `switch statement lowering handles cases grouped cases and default`() = runTest {
+        val source = """
+            integer gState = 0;
+            default {
+                touch_start(integer n) {
+                    switch (gState) {
+                        case 0:
+                            llSay(0, "open");
+                            gState = 1;
+                            break;
+                        case 1:
+                        case 2:
+                            llSay(0, "close");
+                            gState = 0;
+                            break;
+                        default:
+                            gState = 0;
+                            break;
+                    }
+                }
+            }
+        """.trimIndent()
+
+        val result = LslPreprocessor.preprocess(
+            source = source,
+            config = LslPreprocessorConfig(enabled = true, switchStatementEnabled = true),
+            context = fixedContext,
+        )
+
+        assertFalse(result.hasErrors)
+        assertFalse(result.preprocessedCode.contains("switch"))
+        assertTrue(result.preprocessedCode.contains("if (gState == 0)"))
+        assertTrue(result.preprocessedCode.contains("else if ((gState) == (1) || (gState) == (2))"))
+        assertTrue(result.preprocessedCode.contains("else {"))
+    }
+
+    @Test
+    fun `lazy list lowering transforms writes typed reads and bare reads`() = runTest {
+        val source = """
+            list gItems = ["a", "b"];
+            default {
+                state_entry() {
+                    gItems[1] = "updated";
+                    string s = (string)gItems[1];
+                    integer n = (integer)gItems[0];
+                    list sub = gItems[0];
+                }
+            }
+        """.trimIndent()
+
+        val result = LslPreprocessor.preprocess(
+            source = source,
+            config = LslPreprocessorConfig(enabled = true, lazyListsEnabled = true),
+            context = fixedContext,
+        )
+
+        assertFalse(result.hasErrors)
+        assertTrue(result.preprocessedCode.contains("list lazy_list_set(list L, integer i, list v)"))
+        assertTrue(result.preprocessedCode.contains("gItems = lazy_list_set(gItems, 1, [\"updated\"]);"))
+        assertTrue(result.preprocessedCode.contains("string s = llList2String(gItems, 1);"))
+        assertTrue(result.preprocessedCode.contains("integer n = llList2Integer(gItems, 0);"))
+        assertTrue(result.preprocessedCode.contains("list sub = llList2List(gItems, 0, 0);"))
+    }
+
+    @Test
+    fun `dead code optimizer removes unused globals and functions while keeping transitive deps`() = runTest {
+        val source = """
+            integer UNUSED_CONST = 42;
+            integer USED_CONST = 7;
+            integer helperUsed() {
+                return USED_CONST;
+            }
+            integer helperDead() {
+                return UNUSED_CONST;
+            }
+            default {
+                state_entry() {
+                    llSay(0, (string)helperUsed());
+                }
+            }
+        """.trimIndent()
+
+        val result = LslPreprocessor.preprocess(
+            source = source,
+            config = LslPreprocessorConfig(enabled = true, optimizerEnabled = true),
+            context = fixedContext,
+        )
+
+        assertFalse(result.hasErrors)
+        assertEquals(2, result.strippedDeclarationsCount)
+        assertFalse(result.preprocessedCode.contains("UNUSED_CONST"))
+        assertFalse(result.preprocessedCode.contains("helperDead"))
+        assertTrue(result.preprocessedCode.contains("USED_CONST"))
+        assertTrue(result.preprocessedCode.contains("helperUsed"))
+    }
+
+    @Test
+    fun `oversized output beyond 64 KiB budget emits clear error diagnostic`() = runTest {
+        val bigPayload = "default { state_entry() { string s = \"" + "x".repeat(40_000) + "\"; } }"
+        val result = LslPreprocessor.preprocess(
+            source = bigPayload,
+            config = LslPreprocessorConfig(enabled = true, maxOutputBytes = 65_536),
+            context = fixedContext,
+        )
+
+        // Encoded output wraps both unprocessed + preprocessed (~80 KB > 64 KiB)
+        assertTrue(result.hasErrors)
+        val sizeErr = result.errors.firstOrNull { it.message.contains("64 KiB") }
+        assertNotNull(sizeErr)
+    }
+}

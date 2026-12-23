@@ -48,8 +48,10 @@ import app.linkpoint.viewer.theme.DesktopCameraHudTokens
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ShadowPolicy
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -59,6 +61,7 @@ import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.bevel3DFrame
+import app.linkpoint.viewer.ui.components.desktopShadow
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 
@@ -129,7 +132,7 @@ internal fun applyDesktopCameraHudAction(
 }
 
 /**
- * Resolves the shadow elevation for [DesktopCameraHud] from its [DesktopCameraHudTokens.shadow],
+ * Resolves the shadow elevation for [DesktopCameraHud] from its legacy [DesktopCameraHudTokens.shadow],
  * suppressing drop shadow to `0.dp` for flat wireframe packs when [flatOverlayChrome] is true.
  */
 internal fun resolveDesktopCameraHudShadowElevation(
@@ -144,6 +147,11 @@ internal fun resolveDesktopCameraHudShadowElevation(
         ShadowPolicy.ELEVATED -> 6.dp
     }
 }
+
+/**
+ * Resolves the shadow elevation for [DesktopCameraHud] from [DesktopAdaptationCameraHudTokens.shadow].
+ */
+internal fun resolveDesktopCameraHudShadowElevation(tokens: DesktopAdaptationCameraHudTokens): Dp = LookResolver.resolveDesktopShadowElevation(tokens.shadow, maxElevation = 12.dp)
 
 /**
  * Resolves the outer [BorderStroke] for [DesktopCameraHud]. Omits the flat border under
@@ -184,8 +192,8 @@ internal fun resolveDesktopCameraHudButtonShape(
 
 /**
  * Non-modal floating desktop Camera Controls HUD anchored at bottom right above the desktop
- * taskbar. Uses [ResolvedLook.desktopAdaptation] `cameraHud` tokens (`panelRadius`, `buttonRadius`,
- * `shadow`) and renders a 3x2 grid:
+ * taskbar. Uses `LocalLinkpointLook.current.desktopAdaptation.cameraHud` tokens (`panelRadius`,
+ * `buttonRadius`, `shadow`) and renders a 3x2 grid:
  * - Row 1: Orbit Up, `ORB`/`LOOK` mode toggle, Orbit Down
  * - Row 2: Orbit Left, Reset View, Orbit Right
  */
@@ -199,7 +207,17 @@ internal fun DesktopCameraHud(
     val layout = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
     val performHaptic = rememberHapticPerformer()
-    val buttonShape: Shape = resolveDesktopCameraHudButtonShape(layout, look.desktopAdaptation.cameraHud)
+    val isBevel = look.surfaceTreatment == SurfaceTreatment.BEVEL || layout.shadowPolicy == ShadowPolicy.BEVEL
+    val hudChrome = LookResolver.resolveDesktopCameraHudChrome(
+        desktopAdaptation = look.desktopAdaptation,
+        isBevel = isBevel,
+        flatOverlayChrome = look.flatOverlayChrome,
+    )
+    val buttonShape: Shape = if (isBevel) {
+        hudChrome.buttonShape
+    } else {
+        resolveDesktopCameraHudButtonShape(layout, look.desktopAdaptation.cameraHud)
+    }
     val isMacAqua = layout.navChrome == NavChrome.MAC_AQUA
     val hudTitle = stringResource(R.string.desktop_camera_hud_title)
     val modeLabel = if (camMode == CameraMode.MOUSELOOK) {
@@ -219,11 +237,20 @@ internal fun DesktopCameraHud(
     }
     val panelModifier = modifier
         .then(panelWidthModifier)
+        .then(
+            if (isBevel || look.flatOverlayChrome) {
+                Modifier
+            } else {
+                Modifier.desktopShadow(spec = hudChrome.shadow, shape = hudChrome.panelShape)
+            },
+        )
         .semantics { paneTitle = hudTitle }
         .testTag("desktop_camera_hud")
 
     ThemedHudSurface(
         modifier = panelModifier,
+        shapeOverride = hudChrome.panelShape,
+        shadowElevationOverride = if (isBevel) null else hudChrome.shadowElevation,
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -424,7 +451,15 @@ internal fun DesktopCameraHudTaskbarToggle(
     val layout = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
     val performHaptic = rememberHapticPerformer()
-    val buttonShape = resolveDesktopCameraHudButtonShape(layout, look.desktopAdaptation.cameraHud)
+    val isBevel = look.surfaceTreatment == SurfaceTreatment.BEVEL || layout.shadowPolicy == ShadowPolicy.BEVEL
+    val buttonShape = if (isBevel) {
+        LookResolver.resolveDesktopCameraHudChrome(
+            desktopAdaptation = look.desktopAdaptation,
+            isBevel = true,
+        ).buttonShape
+    } else {
+        resolveDesktopCameraHudButtonShape(layout, look.desktopAdaptation.cameraHud)
+    }
     val toggleCd = stringResource(R.string.desktop_taskbar_cam_hud_cd)
     val label = stringResource(R.string.desktop_taskbar_cam_hud)
 

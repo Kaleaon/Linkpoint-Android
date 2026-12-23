@@ -756,6 +756,7 @@ fun FriendsScreen(
     }
 
     val windowLayoutClass = LocalWindowLayoutClass.current
+    val splitSelection = LocalNonWorldSplitSelection.current
     Column(Modifier.fillMaxSize()) {
         if (showSubViewFilterBar) {
             PeopleSubScreenFilterStrip(
@@ -764,7 +765,7 @@ fun FriendsScreen(
             )
         }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-            val isExpanded = windowLayoutClass.supportsTwoPaneForContainer(maxWidth)
+            val isExpanded = windowLayoutClass.canUseInternalTwoPaneSplit(maxWidth, splitSelection)
             val cs = MaterialTheme.colorScheme
             val friendListColumn: @Composable (Modifier) -> Unit = { listMod ->
                 val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
@@ -2150,6 +2151,7 @@ internal fun RadarScreenContent(
         }
 
         val windowLayoutClass = LocalWindowLayoutClass.current
+        val splitSelection = LocalNonWorldSplitSelection.current
         Column(Modifier.fillMaxSize()) {
             if (showSubViewFilterBar) {
                 PeopleSubScreenFilterStrip(
@@ -2160,7 +2162,7 @@ internal fun RadarScreenContent(
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                 val availW = maxWidth
                 val availH = maxHeight
-                if (windowLayoutClass.supportsTwoPaneForContainer(availW)) {
+                if (windowLayoutClass.canUseInternalTwoPaneSplit(availW, splitSelection)) {
                     Row(Modifier.fillMaxSize().testTag("radar_two_pane_row")) {
                         val plotSize = minOf(availH, availW * 0.45f)
                         radarPlot(Modifier.size(plotSize).align(Alignment.CenterVertically), false)
@@ -2763,6 +2765,19 @@ private fun RadarPlotCanvas(
                 minRatio = ColorContrast.WCAG_AA_CHROME,
             )
         }
+        val cyberpunkRadarColors = remember(navChrome, primary, secondary, tertiary, okColor, radarSurfaceColor) {
+            if (navChrome == NavChrome.CYBERPUNK) {
+                resolveCyberpunkRadarColors(
+                    primary = primary,
+                    secondary = secondary,
+                    tertiary = tertiary,
+                    okColor = okColor,
+                    radarSurfaceColor = radarSurfaceColor,
+                )
+            } else {
+                null
+            }
+        }
         val positiveElevColor = remember(primary, radarSurfaceColor) {
             ColorContrast.ensureMinContrast(
                 fg = primary,
@@ -2964,7 +2979,8 @@ private fun RadarPlotCanvas(
             if (navChrome != NavChrome.PIP_BOY) {
                 val crosshairColor = when (navChrome) {
                     NavChrome.STARGATE_COMMAND -> reticleStroke.copy(alpha = 0.55f)
-                    NavChrome.CYBERPUNK, NavChrome.TOP_PIVOT -> primary.copy(alpha = 0.45f)
+                    NavChrome.CYBERPUNK -> requireNotNull(cyberpunkRadarColors).crosshair
+                    NavChrome.TOP_PIVOT -> primary.copy(alpha = 0.45f)
                     else -> outline.copy(alpha = 0.40f)
                 }
                 drawLine(
@@ -2992,11 +3008,17 @@ private fun RadarPlotCanvas(
                 reticleStroke = reticleStroke,
                 reticleHalo = lp.reticleHalo,
                 specularHighlight = specularHighlight,
+                radarSurfaceColor = radarSurfaceColor,
+                cyberpunkRadarColors = cyberpunkRadarColors,
             )
 
             // Three concentric self-centered polar rings: SHOUT 100m, CHAT 20m, WHISPER 10m
             drawCircle(
-                color = shoutRingColor.copy(alpha = if (navChrome == NavChrome.PIP_BOY) PIP_BOY_SHOUT_RING_ALPHA else 0.45f),
+                color = when (navChrome) {
+                    NavChrome.CYBERPUNK -> requireNotNull(cyberpunkRadarColors).shoutRing
+                    NavChrome.PIP_BOY -> shoutRingColor.copy(alpha = PIP_BOY_SHOUT_RING_ALPHA)
+                    else -> shoutRingColor.copy(alpha = 0.45f)
+                },
                 radius = shoutRadius,
                 center = scopeCenter,
                 style = Stroke(
@@ -3005,13 +3027,21 @@ private fun RadarPlotCanvas(
                 ),
             )
             drawCircle(
-                color = chatRingColor.copy(alpha = 0.55f),
+                color = if (navChrome == NavChrome.CYBERPUNK) {
+                    requireNotNull(cyberpunkRadarColors).chatRing
+                } else {
+                    chatRingColor.copy(alpha = 0.55f)
+                },
                 radius = chatRadius,
                 center = scopeCenter,
                 style = Stroke(width = if (navChrome == NavChrome.M3_EXPRESSIVE) 2f else 1.5f),
             )
             drawCircle(
-                color = whisperRingColor.copy(alpha = if (navChrome == NavChrome.PIP_BOY) PIP_BOY_WHISPER_RING_ALPHA else 0.65f),
+                color = when (navChrome) {
+                    NavChrome.CYBERPUNK -> requireNotNull(cyberpunkRadarColors).whisperRing
+                    NavChrome.PIP_BOY -> whisperRingColor.copy(alpha = PIP_BOY_WHISPER_RING_ALPHA)
+                    else -> whisperRingColor.copy(alpha = 0.65f)
+                },
                 radius = whisperRadius,
                 center = scopeCenter,
                 style = Stroke(width = if (navChrome == NavChrome.M3_EXPRESSIVE) 2.2f else 1.6f),
