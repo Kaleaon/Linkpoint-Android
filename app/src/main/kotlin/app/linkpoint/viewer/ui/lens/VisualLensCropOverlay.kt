@@ -14,15 +14,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CameraAlt
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DocumentScanner
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -59,7 +52,9 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.lens.NormalizedCropRect
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.RegisterSoftKeys
 import app.linkpoint.viewer.ui.SoftKeyAction
 import app.linkpoint.viewer.ui.components.ThemedHudChip
@@ -69,6 +64,8 @@ import app.linkpoint.viewer.ui.components.accessibleOverlayPane
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.shouldDismissOverlayOnKeyEvent
+import app.linkpoint.viewer.ui.viewportOverlayBottomSafeAreaPadding
+import app.linkpoint.viewer.ui.viewportOverlayTopSafeAreaPadding
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 
@@ -381,9 +378,10 @@ fun VisualLensCropOverlay(
         val density = look.densityTokens
         Surface(
             shape = look.cardShape,
-            color = cs.surfaceContainerHigh.copy(alpha = 0.92f),
+            color = cs.hudOverlaySurface(),
             modifier = Modifier
                 .align(Alignment.TopCenter)
+                .viewportOverlayTopSafeAreaPadding()
                 .padding(density.screenPadding)
                 .fillMaxWidth(),
         ) {
@@ -410,9 +408,10 @@ fun VisualLensCropOverlay(
         // Bottom single-pointer adjustment and action bar.
         Surface(
             shape = look.cardShape,
-            color = cs.surfaceContainerHigh.copy(alpha = 0.94f),
+            color = cs.hudOverlaySurface(),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
+                .viewportOverlayBottomSafeAreaPadding()
                 .padding(density.screenPadding)
                 .fillMaxWidth(),
         ) {
@@ -431,7 +430,7 @@ fun VisualLensCropOverlay(
                 ) {
                     ThemedHudChip(
                         label = moveLeftLabel,
-                        icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                        icon = LinkpointIcons.Nav.ChevronLeft,
                         onClick = { updateCrop(nudgeCropRect(latestCrop, dx = -CROP_NUDGE_STEP, dy = 0f)) },
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
@@ -439,7 +438,7 @@ fun VisualLensCropOverlay(
                     )
                     ThemedHudChip(
                         label = moveRightLabel,
-                        icon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        icon = LinkpointIcons.Nav.ChevronRight,
                         onClick = { updateCrop(nudgeCropRect(latestCrop, dx = CROP_NUDGE_STEP, dy = 0f)) },
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
@@ -447,7 +446,7 @@ fun VisualLensCropOverlay(
                     )
                     ThemedHudChip(
                         label = moveUpLabel,
-                        icon = Icons.Filled.KeyboardArrowUp,
+                        icon = LinkpointIcons.Nav.ChevronUp,
                         onClick = { updateCrop(nudgeCropRect(latestCrop, dx = 0f, dy = -CROP_NUDGE_STEP)) },
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
@@ -455,7 +454,7 @@ fun VisualLensCropOverlay(
                     )
                     ThemedHudChip(
                         label = moveDownLabel,
-                        icon = Icons.Filled.KeyboardArrowDown,
+                        icon = LinkpointIcons.Nav.ChevronDown,
                         onClick = { updateCrop(nudgeCropRect(latestCrop, dx = 0f, dy = CROP_NUDGE_STEP)) },
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
@@ -463,7 +462,7 @@ fun VisualLensCropOverlay(
                     )
                     ThemedHudChip(
                         label = shrinkLabel,
-                        icon = Icons.Filled.Remove,
+                        icon = LinkpointIcons.Action.Decrease,
                         onClick = { updateCrop(shrinkCropRect(latestCrop)) },
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
@@ -471,7 +470,7 @@ fun VisualLensCropOverlay(
                     )
                     ThemedHudChip(
                         label = expandLabel,
-                        icon = Icons.Filled.Add,
+                        icon = LinkpointIcons.Action.Add,
                         onClick = { updateCrop(expandCropRect(latestCrop)) },
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
@@ -488,7 +487,7 @@ fun VisualLensCropOverlay(
                 ) {
                     ThemedHudChip(
                         label = stringResource(R.string.visual_lens_crop_cancel),
-                        icon = Icons.Filled.Close,
+                        icon = LinkpointIcons.Action.Close,
                         onClick = onCancel,
                         playInteractionSound = playCancelInteractionSound,
                         modifier = Modifier

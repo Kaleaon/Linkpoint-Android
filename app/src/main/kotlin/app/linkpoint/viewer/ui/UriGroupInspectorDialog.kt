@@ -1,89 +1,75 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.UriGroupInspectorState
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.ui.components.SkeletonDetail
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
+import java.util.UUID
 
 @Composable
 internal fun UriGroupInspectorDialog(host: ViewerHost) {
+    UriGroupInspectorDialog(
+        host = host,
+        joinGroupAction = { groupId -> host.session.joinGroup(groupId) },
+    )
+}
+
+@Composable
+internal fun UriGroupInspectorDialog(
+    host: ViewerHost,
+    joinGroupAction: suspend (UUID) -> Boolean,
+) {
     val state by host.groupInspectorState.collectAsStateWithLifecycle()
     val current = state ?: return
     val myGroups by host.session.groups.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
-    var joining by remember(current) { mutableStateOf(false) }
+    val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
+    val joinController = rememberGroupJoinController(current)
 
     when (current) {
-        is app.linkpoint.viewer.UriGroupInspectorState.Loading -> {
-            ThemedDialog(
+        is UriGroupInspectorState.Loading -> {
+            UriInspectorLoadingDialog(
                 title = stringResource(R.string.uri_group_inspector_title),
-                subtitle = current.groupId.toString(),
-                accentColor = cs.primary,
-                onDismissRequest = host::dismissGroupInspector,
-                modifier = Modifier.testTag("uri_group_inspector_dialog"),
-            ) {
-                val loadingText = stringResource(R.string.uri_group_inspector_loading)
-                Text(
-                    text = loadingText,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurfaceVariant,
-                )
-                SkeletonDetail(
-                    contentDescription = loadingText,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
+                loadingMessage = stringResource(R.string.uri_group_inspector_loading),
+                onDismiss = host::dismissGroupInspector,
+                dialogTestTag = "uri_group_inspector_dialog",
+            )
         }
 
-        is app.linkpoint.viewer.UriGroupInspectorState.Error -> {
-            ThemedDialog(
+        is UriGroupInspectorState.Error -> {
+            UriInspectorErrorDialog(
                 title = stringResource(R.string.uri_group_inspector_title),
-                subtitle = current.groupId.toString(),
-                accentColor = cs.error,
-                onDismissRequest = host::dismissGroupInspector,
-                modifier = Modifier.testTag("uri_group_inspector_dialog"),
-                confirmButton = {
-                    ThemedButton(
-                        onClick = host::dismissGroupInspector,
-                        variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                    ) {
-                        Text(stringResource(R.string.uri_dialog_close))
-                    }
-                },
-            ) {
-                Text(
-                    text = current.message.ifBlank { stringResource(R.string.uri_group_inspector_unavailable) },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = cs.error,
-                )
-            }
+                message = current.message,
+                fallbackMessage = stringResource(R.string.uri_group_inspector_unavailable),
+                onRetry = { host.openGroupInspector(current.groupId) },
+                onDismiss = host::dismissGroupInspector,
+                dialogTestTag = "uri_group_inspector_dialog",
+                retryTestTag = "uri_group_inspector_retry",
+                closeTestTag = "uri_group_inspector_close",
+            )
         }
 
-        is app.linkpoint.viewer.UriGroupInspectorState.Loaded -> {
+        is UriGroupInspectorState.Loaded -> {
             val profile = current.profile
             val isMember = myGroups.any { it.id == profile.groupId }
+            val needsFeeConfirmation = joinController.isConfirmingFee(profile, isMember)
             val enrollmentText = stringResource(
                 if (profile.openEnrollment) R.string.shell_root_group_open_enrollment else R.string.shell_root_group_invite_only,
             )
@@ -91,6 +77,18 @@ internal fun UriGroupInspectorDialog(host: ViewerHost) {
                 stringResource(R.string.shell_root_group_fee_amount, profile.membershipFee)
             } else {
                 stringResource(R.string.shell_root_group_fee_free)
+            }
+            val dispatchJoin: () -> Unit = {
+                executeGroupJoin(
+                    scope = scope,
+                    session = host.session,
+                    context = context,
+                    profile = profile,
+                    disconnectedMessage = disconnectedMsg,
+                    controller = joinController,
+                    onJoined = { host.dismissGroupInspector() },
+                    joinGroup = joinGroupAction,
+                )
             }
             ThemedDialog(
                 title = profile.name.ifBlank { stringResource(R.string.uri_group_inspector_title) },
@@ -105,6 +103,16 @@ internal fun UriGroupInspectorDialog(host: ViewerHost) {
                 accentColor = cs.primary,
                 onDismissRequest = host::dismissGroupInspector,
                 modifier = Modifier.testTag("uri_group_inspector_dialog"),
+                dismissButton = if (needsFeeConfirmation) {
+                    {
+                        GroupJoinCancelButton(
+                            controller = joinController,
+                            testTag = "uri_group_inspector_join_cancel",
+                        )
+                    }
+                } else {
+                    null
+                },
                 confirmButton = {
                     if (isMember) {
                         ThemedButton(
@@ -113,40 +121,35 @@ internal fun UriGroupInspectorDialog(host: ViewerHost) {
                                 host.dismissGroupInspector()
                             },
                             variant = ThemedButtonVariant.PRIMARY,
-                            modifier =
-                            Modifier
+                            modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("uri_group_inspector_chat"),
                         ) {
                             Text(stringResource(R.string.commerce_grid_search_group_chat))
                         }
                     } else if (profile.openEnrollment) {
-                        ThemedButton(
-                            enabled = !joining,
-                            variant = ThemedButtonVariant.PRIMARY,
-                            onClick = {
-                                scope.launch {
-                                    joining = true
-                                    val result = runCatching { host.session.joinGroup(profile.groupId) }
-                                    val failure = result.exceptionOrNull()
-                                    if (failure is kotlinx.coroutines.CancellationException) throw failure
-                                    joining = false
-                                    if (result.getOrDefault(false)) {
-                                        host.dismissGroupInspector()
-                                    }
-                                }
-                            },
-                            modifier =
-                            Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("uri_group_inspector_join"),
-                        ) {
-                            Text(
-                                if (profile.membershipFee > 0) {
-                                    stringResource(R.string.uri_group_inspector_join_fee, profile.membershipFee)
-                                } else {
-                                    stringResource(R.string.uri_group_inspector_join)
-                                },
+                        if (needsFeeConfirmation) {
+                            GroupJoinConfirmButton(
+                                profile = profile,
+                                controller = joinController,
+                                enabled = true,
+                                onConfirmJoin = dispatchJoin,
+                                testTag = "uri_group_inspector_join_confirm",
+                                loaderTestTag = "uri_group_inspector_join_loader",
+                            )
+                        } else {
+                            GroupJoinPrimaryButton(
+                                profile = profile,
+                                controller = joinController,
+                                enabled = true,
+                                joinFreeLabel = stringResource(R.string.uri_group_inspector_join),
+                                joinWithFeeLabel = stringResource(
+                                    R.string.uri_group_inspector_join_fee,
+                                    profile.membershipFee,
+                                ),
+                                onJoinFree = dispatchJoin,
+                                testTag = "uri_group_inspector_join",
+                                loaderTestTag = "uri_group_inspector_join_loader",
                             )
                         }
                     } else {
@@ -166,6 +169,20 @@ internal fun UriGroupInspectorDialog(host: ViewerHost) {
                     style = MaterialTheme.typography.bodyMedium,
                     color = cs.onSurface,
                 )
+                if (needsFeeConfirmation) {
+                    GroupJoinFeeConfirmationNotice(
+                        profile = profile,
+                        modifier = Modifier.testTag("uri_group_inspector_fee_notice"),
+                    )
+                }
+                joinController.errorMessage?.let { errorText ->
+                    Text(
+                        text = errorText,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.error,
+                        modifier = Modifier.testTag("uri_group_inspector_join_error"),
+                    )
+                }
             }
         }
     }

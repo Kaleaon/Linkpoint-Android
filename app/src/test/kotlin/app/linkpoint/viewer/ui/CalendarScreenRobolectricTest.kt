@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import android.Manifest
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
@@ -12,6 +13,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -23,6 +25,9 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.calendar.EventCalendarIntents
 import app.linkpoint.viewer.calendar.EventReminderStore
 import app.linkpoint.viewer.calendar.ScheduledEventReminder
+import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.nextHalfHourLocalDateTime
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -40,6 +45,7 @@ import org.robolectric.shadows.ShadowAlarmManager
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneOffset
+import java.util.Locale
 
 @RunWith(RobolectricTestRunner::class)
 class CalendarScreenRobolectricTest {
@@ -452,5 +458,37 @@ class CalendarScreenRobolectricTest {
             .assertTextEquals(app.getString(R.string.event_reminder_countdown_minutes, 4))
         assertEquals(listOf("raw_556"), EventReminderStore.loadAll(app).map { it.id })
         composeRule.onNodeWithTag("calendar_reminder_card_expiring_557").assertDoesNotExist()
+    }
+
+    @Test
+    fun metroPivotCalendarTabsRenderLowercaseLabelsAndSwitchTabs() {
+        val locale = app.resources.configuration.locales.get(0) ?: Locale.getDefault()
+        val expectedEventsLabel = app.getString(R.string.calendar_tab_events).lowercase(locale)
+        val expectedWatchdogLabel = app.getString(R.string.calendar_tab_land_watchdog).lowercase(locale)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.METRO) {
+                CalendarScreen(host = app.host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("calendar_tab_row").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("calendar_tab_events")
+            .assertIsDisplayed()
+            .assertIsSelected()
+            .assertHeightIsAtLeast(48.dp)
+            .assertTextEquals(expectedEventsLabel)
+        val _ = composeRule.onNodeWithTag("calendar_tab_watchdog")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .assertTextEquals(expectedWatchdogLabel)
+
+        val _ = composeRule.onNodeWithTag("calendar_tab_watchdog").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals("watchdog", app.host.subViews.activeSubView(ScreenSubViewRegistry.SCREEN_CALENDAR))
+        val _ = composeRule.onNodeWithTag("calendar_tab_watchdog").assertIsSelected()
+        val _ = composeRule.onNodeWithTag("land_watchdog_panel").assertIsDisplayed()
     }
 }

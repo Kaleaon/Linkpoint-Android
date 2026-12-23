@@ -8,7 +8,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -17,7 +16,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.ui.components.SkeletonDetail
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
@@ -30,49 +28,25 @@ internal fun UriParcelInspectorDialog(host: ViewerHost) {
 
     when (current) {
         is app.linkpoint.viewer.UriParcelInspectorState.Loading -> {
-            ThemedDialog(
+            UriInspectorLoadingDialog(
                 title = stringResource(R.string.uri_parcel_inspector_title),
-                subtitle = current.parcelId.toString(),
-                accentColor = cs.primary,
-                onDismissRequest = host::dismissParcelInspector,
-                modifier = Modifier.testTag("uri_parcel_inspector_dialog"),
-            ) {
-                val loadingText = stringResource(R.string.uri_parcel_inspector_loading)
-                Text(
-                    text = loadingText,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurfaceVariant,
-                )
-                SkeletonDetail(
-                    contentDescription = loadingText,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
+                loadingMessage = stringResource(R.string.uri_parcel_inspector_loading),
+                onDismiss = host::dismissParcelInspector,
+                dialogTestTag = "uri_parcel_inspector_dialog",
+            )
         }
 
         is app.linkpoint.viewer.UriParcelInspectorState.Error -> {
-            ThemedDialog(
+            UriInspectorErrorDialog(
                 title = stringResource(R.string.uri_parcel_inspector_title),
-                subtitle = current.parcelId.toString(),
-                accentColor = cs.error,
-                onDismissRequest = host::dismissParcelInspector,
-                modifier = Modifier.testTag("uri_parcel_inspector_dialog"),
-                confirmButton = {
-                    ThemedButton(
-                        onClick = host::dismissParcelInspector,
-                        variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                    ) {
-                        Text(stringResource(R.string.uri_dialog_close))
-                    }
-                },
-            ) {
-                Text(
-                    text = current.message.ifBlank { stringResource(R.string.uri_parcel_inspector_unavailable) },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = cs.error,
-                )
-            }
+                message = current.message,
+                fallbackMessage = stringResource(R.string.uri_parcel_inspector_unavailable),
+                onRetry = { host.openParcelInspector(current.parcelId) },
+                onDismiss = host::dismissParcelInspector,
+                dialogTestTag = "uri_parcel_inspector_dialog",
+                retryTestTag = "uri_parcel_inspector_retry",
+                closeTestTag = "uri_parcel_inspector_close",
+            )
         }
 
         is app.linkpoint.viewer.UriParcelInspectorState.Loaded -> {
