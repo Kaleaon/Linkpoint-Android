@@ -389,9 +389,15 @@ class WorldHudOverlaysComposeRobolectricTest {
             .assertIsDisplayed()
             .assertTextContains("6.2", substring = true)
             .assertTextContains("9.7", substring = true)
-            .assertTextContains("HUD UI→Swap", substring = true)
-            .assertTextContains("11.4", substring = true)
             .assertTextContains("Render Loop", substring = true)
+        val cpuGpuRowText = composeRule.onNodeWithTag("world_perf_overlay_cpu_gpu_row")
+            .fetchSemanticsNode()
+            .config[androidx.compose.ui.semantics.SemanticsProperties.Text]
+            .joinToString(" ") { it.text }
+        org.junit.Assert.assertFalse(
+            "3D render-loop row must not display HWUI UI→Swap timing: $cpuGpuRowText",
+            cpuGpuRowText.contains("UI→Swap") || cpuGpuRowText.contains("11.4"),
+        )
 
         val _ = composeRule.onNodeWithTag("world_perf_overlay_phases_row")
             .assertIsDisplayed()
@@ -455,7 +461,6 @@ class WorldHudOverlaysComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("world_perf_overlay_cpu_gpu_row")
             .assertIsDisplayed()
             .assertTextContains("—", substring = true)
-            .assertTextContains("HUD UI→Swap", substring = true)
             .assertTextContains("Render Loop", substring = true)
 
         val _ = composeRule.onNodeWithTag("world_perf_overlay_phases_row")
@@ -495,6 +500,7 @@ class WorldHudOverlaysComposeRobolectricTest {
                             ramHits = 80,
                             diskHits = 10,
                             misses = 10,
+                            coalescedJoins = 6,
                             httpErrors = 1,
                             activeHttpRequests = 2,
                             decodeCount = 10,
@@ -529,6 +535,13 @@ class WorldHudOverlaysComposeRobolectricTest {
                             httpFetchAvgMs = 12.1f,
                             httpFetchMaxMs = 14.0f,
                             httpFetchLastMs = 10.2f,
+                        ),
+                        sculpts = AssetFetcherTelemetry(
+                            coalescedJoins = 3,
+                            httpFetchCount = 4,
+                            httpFetchAvgMs = 15.7f,
+                            httpFetchMaxMs = 22.0f,
+                            httpFetchLastMs = 13.0f,
                         ),
                     ),
                     streamerStats = TextureStreamerTelemetry(
@@ -597,9 +610,11 @@ class WorldHudOverlaysComposeRobolectricTest {
             .assertTextContains("38.4", substring = true)
             .assertTextContains("19.5", substring = true)
             .assertTextContains("12.1", substring = true)
+            .assertTextContains("15.7", substring = true)
         val _ = composeRule.onNodeWithTag("world_perf_overlay_asset_cache_row")
             .assertIsDisplayed()
             .assertTextContains("15", substring = true)
+            .assertTextContains("9", substring = true)
             .assertTextContains("2", substring = true)
         val _ = composeRule.onNodeWithTag("world_perf_overlay_asset_streamer_row")
             .assertIsDisplayed()

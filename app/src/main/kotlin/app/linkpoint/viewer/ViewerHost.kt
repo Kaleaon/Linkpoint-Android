@@ -15189,6 +15189,8 @@ class ViewerHost(
             asyncStreamsCompleted = st.asyncStreamsCompleted,
             asyncPrefetchesCompleted = st.asyncPrefetchesCompleted,
             failedStreams = st.failedStreams,
+            workerPoolCoreSize = st.workerPoolCoreSize,
+            workerPoolMaxSize = st.workerPoolMaxSize,
         )
     }
 
