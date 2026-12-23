@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import android.graphics.Bitmap
 import android.view.MotionEvent
+import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Redo
@@ -27,14 +29,12 @@ import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.GridOn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -61,6 +61,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -73,22 +74,19 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
-import app.linkpoint.viewer.ui.components.HapticEffect
-import app.linkpoint.viewer.ui.components.SkinSlider
-import app.linkpoint.viewer.ui.components.SliderHapticTracker
+import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.UiInteractionSound
-import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
-import app.linkpoint.viewer.ui.components.rememberHapticPerformer
-import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -101,17 +99,27 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 import android.graphics.Color as AndroidColor
 
-private val SKETCHPAD_SWATCHES: List<Int> = listOf(
-    0xFF1A1A1A.toInt(), // Jet black (eyeliner / ink)
-    0xFFFFFFFF.toInt(), // Pure white
-    0xFFE63946.toInt(), // Crimson / lip red
-    0xFFF4A261.toInt(), // Warm terracotta
-    0xFFE9C46A.toInt(), // Gold
-    0xFF2A9D8F.toInt(), // Teal
-    0xFF3A86FF.toInt(), // Cobalt blue
-    0xFF8338EC.toInt(), // Violet
-    0xFFFF66B3.toInt(), // Rose pink
-    0xFF8D5524.toInt(), // Skin / bronze brown
+private const val SKETCHPAD_MIN_SCALE = 0.75f
+private const val SKETCHPAD_MAX_SCALE = 6f
+private const val SKETCHPAD_ZOOM_STEP = 0.5f
+private const val SKETCHPAD_SCALE_EPSILON = 0.001f
+
+private data class SketchpadSwatch(
+    val argb: Int,
+    @param:StringRes val nameRes: Int,
+)
+
+private val SKETCHPAD_SWATCHES: List<SketchpadSwatch> = listOf(
+    SketchpadSwatch(0xFF1A1A1A.toInt(), R.string.sketchpad_color_jet_black),
+    SketchpadSwatch(0xFFFFFFFF.toInt(), R.string.sketchpad_color_pure_white),
+    SketchpadSwatch(0xFFE63946.toInt(), R.string.sketchpad_color_crimson_red),
+    SketchpadSwatch(0xFFF4A261.toInt(), R.string.sketchpad_color_warm_terracotta),
+    SketchpadSwatch(0xFFE9C46A.toInt(), R.string.sketchpad_color_gold),
+    SketchpadSwatch(0xFF2A9D8F.toInt(), R.string.sketchpad_color_teal),
+    SketchpadSwatch(0xFF3A86FF.toInt(), R.string.sketchpad_color_cobalt_blue),
+    SketchpadSwatch(0xFF8338EC.toInt(), R.string.sketchpad_color_violet),
+    SketchpadSwatch(0xFFFF66B3.toInt(), R.string.sketchpad_color_rose_pink),
+    SketchpadSwatch(0xFF8D5524.toInt(), R.string.sketchpad_color_bronze_brown),
 )
 
 /**
@@ -227,7 +235,7 @@ internal fun LocalTextureSketchpadDialog(
     val isFlushing = activeFlushCount > 0
     var reloadError by remember { mutableStateOf<String?>(null) }
 
-    var selectedColorArgb by remember { mutableIntStateOf(SKETCHPAD_SWATCHES.first()) }
+    var selectedColorArgb by remember { mutableIntStateOf(SKETCHPAD_SWATCHES.first().argb) }
     var brushRadiusPx by remember { mutableFloatStateOf((canvasDim / 48f).coerceIn(3f, 24f)) }
     var brushOpacity by remember { mutableFloatStateOf(1f) }
     var isEraser by remember { mutableStateOf(false) }
@@ -487,84 +495,116 @@ internal fun LocalTextureSketchpadDialog(
                 modifier = Modifier.testTag("sketchpad_resolution_badge"),
             )
 
-            // Action toolbar: Brush/Eraser, Undo, Redo, Clear, Reset View
-            AdaptiveContentActionRow(
+            // Action toolbar: Brush/Eraser, Undo, Redo, Clear, Zoom Out, Zoom In, Reset View
+            val canZoomOut = viewScale > SKETCHPAD_MIN_SCALE + SKETCHPAD_SCALE_EPSILON
+            val canZoomIn = viewScale < SKETCHPAD_MAX_SCALE - SKETCHPAD_SCALE_EPSILON
+            ThemedFlowActionRow(
                 horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
-                content = {
-                    ThemedHudChip(
-                        label = stringResource(
-                            if (isEraser) R.string.sketchpad_tool_eraser else R.string.sketchpad_tool_brush,
-                        ),
-                        icon = if (isEraser) Icons.Filled.AutoFixNormal else Icons.Filled.Brush,
-                        selected = isEraser,
-                        active = isEraser,
-                        onClick = { isEraser = !isEraser },
-                        modifier = Modifier.testTag("sketchpad_eraser_toggle"),
+                verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                itemVerticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.testTag("sketchpad_toolbar"),
+            ) {
+                ThemedHudChip(
+                    label = stringResource(
+                        if (isEraser) R.string.sketchpad_tool_eraser else R.string.sketchpad_tool_brush,
+                    ),
+                    icon = if (isEraser) Icons.Filled.AutoFixNormal else Icons.Filled.Brush,
+                    selected = isEraser,
+                    active = isEraser,
+                    onClick = { isEraser = !isEraser },
+                    modifier = Modifier.testTag("sketchpad_eraser_toggle"),
+                )
+                ThemedIconButton(
+                    enabled = canUndo,
+                    onClick = { performUndo() },
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("sketchpad_undo_btn"),
+                ) {
+                    Icon(
+                        LinkpointIcons.Action.Undo,
+                        contentDescription = stringResource(R.string.sketchpad_undo_cd),
                     )
-                },
-                actions = {
-                    ThemedIconButton(
-                        enabled = canUndo,
-                        onClick = { performUndo() },
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("sketchpad_undo_btn"),
-                    ) {
-                        Icon(
-                            LinkpointIcons.Action.Undo,
-                            contentDescription = stringResource(R.string.sketchpad_undo_cd),
-                        )
-                    }
-                    ThemedIconButton(
-                        enabled = canRedo,
-                        onClick = { performRedo() },
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("sketchpad_redo_btn"),
-                    ) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.Redo,
-                            contentDescription = stringResource(R.string.sketchpad_redo_cd),
-                        )
-                    }
-                    ThemedIconButton(
-                        enabled = canClear,
-                        onClick = {
-                            if (strokeEngine.clearAll()) {
-                                showClearUndoBanner = true
-                                rerasterizeCanvas()
-                                syncHistoryFlags()
-                                hotReloadThrottler.markDirty()
-                                scheduleHotReload(forceImmediate = true)
-                            }
-                        },
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("sketchpad_clear_btn"),
-                    ) {
-                        Icon(
-                            Icons.Filled.DeleteSweep,
-                            contentDescription = stringResource(R.string.sketchpad_clear_cd),
-                            tint = if (canClear) cs.error else cs.onSurface.copy(alpha = 0.38f),
-                        )
-                    }
-                    ThemedIconButton(
-                        onClick = {
-                            viewScale = 1f
-                            panX = 0f
-                            panY = 0f
-                        },
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("sketchpad_reset_view_btn"),
-                    ) {
-                        Icon(
-                            Icons.Filled.CenterFocusStrong,
-                            contentDescription = stringResource(R.string.sketchpad_reset_view_cd),
-                        )
-                    }
-                },
-            )
+                }
+                ThemedIconButton(
+                    enabled = canRedo,
+                    onClick = { performRedo() },
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("sketchpad_redo_btn"),
+                ) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.Redo,
+                        contentDescription = stringResource(R.string.sketchpad_redo_cd),
+                    )
+                }
+                ThemedIconButton(
+                    enabled = canClear,
+                    onClick = {
+                        if (strokeEngine.clearAll()) {
+                            showClearUndoBanner = true
+                            rerasterizeCanvas()
+                            syncHistoryFlags()
+                            hotReloadThrottler.markDirty()
+                            scheduleHotReload(forceImmediate = true)
+                        }
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("sketchpad_clear_btn"),
+                ) {
+                    Icon(
+                        Icons.Filled.DeleteSweep,
+                        contentDescription = stringResource(R.string.sketchpad_clear_cd),
+                        tint = if (canClear) cs.error else cs.onSurface.copy(alpha = 0.38f),
+                    )
+                }
+                ThemedIconButton(
+                    enabled = canZoomOut,
+                    onClick = {
+                        viewScale = (viewScale - SKETCHPAD_ZOOM_STEP)
+                            .coerceIn(SKETCHPAD_MIN_SCALE, SKETCHPAD_MAX_SCALE)
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("sketchpad_zoom_out_btn"),
+                ) {
+                    Icon(
+                        LinkpointIcons.Action.Decrease,
+                        contentDescription = stringResource(R.string.sketchpad_zoom_out_cd),
+                    )
+                }
+                ThemedIconButton(
+                    enabled = canZoomIn,
+                    onClick = {
+                        viewScale = (viewScale + SKETCHPAD_ZOOM_STEP)
+                            .coerceIn(SKETCHPAD_MIN_SCALE, SKETCHPAD_MAX_SCALE)
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("sketchpad_zoom_in_btn"),
+                ) {
+                    Icon(
+                        LinkpointIcons.Action.Add,
+                        contentDescription = stringResource(R.string.sketchpad_zoom_in_cd),
+                    )
+                }
+                ThemedIconButton(
+                    onClick = {
+                        viewScale = 1f
+                        panX = 0f
+                        panY = 0f
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("sketchpad_reset_view_btn"),
+                ) {
+                    Icon(
+                        Icons.Filled.CenterFocusStrong,
+                        contentDescription = stringResource(R.string.sketchpad_reset_view_cd),
+                    )
+                }
+            }
 
             if (showClearUndoBanner && canUndo) {
                 val bannerContainer = cs.inverseSurface
@@ -665,7 +705,7 @@ internal fun LocalTextureSketchpadDialog(
                     }
                     ThemedHudChip(
                         label = stringResource(labelRes),
-                        icon = if (overlay != SecondLifeUvOverlay.NONE) Icons.Filled.GridOn else null,
+                        icon = if (overlay != SecondLifeUvOverlay.NONE) LinkpointIcons.World.GridNetwork else null,
                         selected = uvOverlay == overlay,
                         active = uvOverlay == overlay,
                         onClick = { uvOverlay = overlay },
@@ -675,12 +715,25 @@ internal fun LocalTextureSketchpadDialog(
             }
 
             // Drawing surface with checkerboard alpha backdrop, bitmap, and non-destructive UV wireframe
+            val canvasCd = stringResource(R.string.sketchpad_canvas_cd)
+            val activeToolLabel = stringResource(
+                if (isEraser) R.string.sketchpad_tool_eraser else R.string.sketchpad_tool_brush,
+            )
+            val canvasState = stringResource(
+                R.string.sketchpad_canvas_state,
+                (viewScale * 100f).roundToInt(),
+                activeToolLabel,
+            )
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(1f)
                     .clip(MaterialTheme.shapes.small)
                     .border(BorderStroke(1.dp, cs.outlineVariant), MaterialTheme.shapes.small)
+                    .semantics {
+                        contentDescription = canvasCd
+                        stateDescription = canvasState
+                    }
                     .onSizeChanged { canvasBoxSize = it }
                     .pointerInteropFilter { event ->
                         val actionMasked = event.actionMasked
@@ -718,7 +771,8 @@ internal fun LocalTextureSketchpadDialog(
                                             panX += (fx - lastPanFocusX)
                                             panY += (fy - lastPanFocusY)
                                             if (event.pointerCount >= 2 && lastPinchSpan > 10f && span > 10f) {
-                                                viewScale = (viewScale * (span / lastPinchSpan)).coerceIn(0.75f, 6f)
+                                                viewScale = (viewScale * (span / lastPinchSpan))
+                                                    .coerceIn(SKETCHPAD_MIN_SCALE, SKETCHPAD_MAX_SCALE)
                                             }
                                             lastPanFocusX = fx
                                             lastPanFocusY = fy
@@ -852,23 +906,33 @@ internal fun LocalTextureSketchpadDialog(
 
             // Color swatches
             FlowRow(
+                modifier = Modifier.selectableGroup(),
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
-                SKETCHPAD_SWATCHES.forEachIndexed { index, argb ->
-                    val isSelected = !isEraser && selectedColorArgb == argb
-                    val swatchCd = stringResource(R.string.sketchpad_color_swatch_cd, index + 1)
+                SKETCHPAD_SWATCHES.forEachIndexed { index, swatch ->
+                    val isSelected = !isEraser && selectedColorArgb == swatch.argb
+                    val swatchName = stringResource(swatch.nameRes)
+                    val swatchCd = stringResource(R.string.sketchpad_color_swatch_cd, swatchName)
+                    val swatchColor = Color(swatch.argb)
+                    val checkTint = ColorContrast.ensureMinContrast(
+                        fg = cs.onPrimary,
+                        bg = swatchColor,
+                        minRatio = ColorContrast.WCAG_AA_TEXT,
+                    )
                     Box(
                         modifier = Modifier
                             .size(48.dp)
                             .clip(CircleShape)
-                            .audioClickable(
-                                role = Role.Button,
+                            .audioSelectable(
+                                selected = isSelected,
+                                role = Role.RadioButton,
                                 sound = UiInteractionSound.SELECTION_TICK,
-                            ) {
-                                selectedColorArgb = argb
-                                isEraser = false
-                            }
+                                onClick = {
+                                    selectedColorArgb = swatch.argb
+                                    isEraser = false
+                                },
+                            )
                             .semantics { contentDescription = swatchCd }
                             .testTag("sketchpad_color_$index"),
                         contentAlignment = Alignment.Center,
@@ -877,80 +941,45 @@ internal fun LocalTextureSketchpadDialog(
                             modifier = Modifier
                                 .size(30.dp)
                                 .clip(CircleShape)
-                                .background(Color(argb))
+                                .background(swatchColor)
                                 .border(
                                     width = if (isSelected) 3.dp else 1.dp,
                                     color = if (isSelected) cs.primary else cs.outline,
                                     shape = CircleShape,
                                 ),
-                        )
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (isSelected) {
+                                Icon(
+                                    imageVector = LinkpointIcons.Status.Confirm,
+                                    contentDescription = null,
+                                    tint = checkTint,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        }
                     }
                 }
             }
 
             // Brush Size & Opacity sliders
-            val performHaptic = rememberHapticPerformer()
-            val performUiAudio = rememberUiAudioPerformer()
-            val sizeHapticTracker = remember {
-                SliderHapticTracker(initialValue = brushRadiusPx, valueRange = 2f..40f, steps = 0)
-            }
-            val opacityHapticTracker = remember {
-                SliderHapticTracker(initialValue = brushOpacity, valueRange = 0.1f..1f, steps = 0)
-            }
-            SideEffect {
-                sizeHapticTracker.sync(brushRadiusPx, 2f..40f, 0)
-                opacityHapticTracker.sync(brushOpacity, 0.1f..1f, 0)
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                Text(
-                    text = stringResource(R.string.sketchpad_brush_size_label, brushRadiusPx.roundToInt()),
-                    style = MaterialTheme.typography.labelSmall,
-                    modifier = Modifier.width(74.dp),
-                )
-                SkinSlider(
-                    value = brushRadiusPx,
-                    onValueChange = { next ->
-                        if (sizeHapticTracker.onUserValueChange(next, 2f..40f, 0)) {
-                            performHaptic(HapticEffect.SLIDER_STEP)
-                            performUiAudio(UiInteractionSound.SLIDER_DETENT)
-                        }
-                        brushRadiusPx = next
-                    },
-                    valueRange = 2f..40f,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("sketchpad_size_slider"),
-                )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                Text(
-                    text = stringResource(R.string.sketchpad_opacity_label, (brushOpacity * 100f).roundToInt()),
-                    style = MaterialTheme.typography.labelSmall,
-                    modifier = Modifier.width(74.dp),
-                )
-                SkinSlider(
-                    value = brushOpacity,
-                    onValueChange = { next ->
-                        if (opacityHapticTracker.onUserValueChange(next, 0.1f..1f, 0)) {
-                            performHaptic(HapticEffect.SLIDER_STEP)
-                            performUiAudio(UiInteractionSound.SLIDER_DETENT)
-                        }
-                        brushOpacity = next
-                    },
-                    valueRange = 0.1f..1f,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("sketchpad_opacity_slider"),
-                )
-            }
+            val brushSizeValueText = stringResource(R.string.sketchpad_brush_size_value, brushRadiusPx.roundToInt())
+            ThemedLabeledSlider(
+                label = stringResource(R.string.sketchpad_brush_size_label),
+                value = brushRadiusPx,
+                onValueChange = { brushRadiusPx = it },
+                valueRange = 2f..40f,
+                valueFormatter = { brushSizeValueText },
+                sliderModifier = Modifier.testTag("sketchpad_size_slider"),
+            )
+            ThemedLabeledSlider(
+                label = stringResource(R.string.sketchpad_opacity_label),
+                value = brushOpacity,
+                onValueChange = { brushOpacity = it },
+                valueRange = 0.1f..1f,
+                unit = SliderValueUnit.PERCENT,
+                sliderModifier = Modifier.testTag("sketchpad_opacity_slider"),
+            )
 
             // Live status line (stylus palm-rejection mode + live hot-reload counter)
             val statusText = if (stylusModeActive) {

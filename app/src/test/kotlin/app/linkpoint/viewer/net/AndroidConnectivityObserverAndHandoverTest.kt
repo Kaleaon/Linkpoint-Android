@@ -22,6 +22,7 @@ import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
+import app.linkpoint.core.net.NetworkTransport
 import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.PacketCodec
 import app.linkpoint.core.net.ReconnectAttemptResult
@@ -1330,5 +1331,280 @@ class AndroidConnectivityObserverAndHandoverTest {
         observer.callback.onLost(wifiNetwork)
         assertFalse(monitor.isOnline.value)
         assertFalse(monitor.isMetered.value)
+    }
+
+    @Test
+    fun blockedStatusMarksActiveNetworkOfflineAndUnblockRestoresOnlineWithGenerationIncrement() {
+        val (capRegistry, capReader) = newCapabilityRegistry()
+        val (transportRegistry, transportReader) = newCapabilityRegistry()
+        val monitor = BasicNetworkMonitor(initialOnline = false, initialMetered = false)
+        val observer = AndroidConnectivityObserver(
+            connectivityAccess = null,
+            networkMonitor = monitor,
+            registrar = null,
+            capabilityReader = capReader,
+            transportReader = transportReader,
+        )
+
+        val cellular = TestNetwork(301L)
+        val validatedCellularCaps = capsWith(
+            capRegistry,
+            NetworkCapabilities.NET_CAPABILITY_INTERNET,
+            NetworkCapabilities.NET_CAPABILITY_VALIDATED,
+        )
+        transportRegistry[validatedCellularCaps] = setOf(NetworkCapabilities.TRANSPORT_CELLULAR)
+
+        // Initial validated cellular callback brings network online (gen 1).
+        observer.callback.onAvailable(cellular)
+        observer.callback.onCapabilitiesChanged(cellular, validatedCellularCaps)
+        assertTrue(monitor.isOnline.value)
+        assertTrue(monitor.isMetered.value)
+        assertEquals(NetworkTransport.CELLULAR, monitor.networkTransport.value)
+        assertEquals(1L, monitor.networkGeneration.value)
+
+        // Initial unblocked callback from Android on an already-online network must not spuriously increment gen.
+        observer.callback.onBlockedStatusChanged(cellular, false)
+        assertTrue(monitor.isOnline.value)
+        assertEquals(1L, monitor.networkGeneration.value)
+
+        // OS blocks app sockets -> offline immediately, metered=false, transport=NONE, gen unchanged.
+        observer.callback.onBlockedStatusChanged(cellular, true)
+        assertFalse(monitor.isOnline.value)
+        assertFalse(monitor.isMetered.value)
+        assertEquals(NetworkTransport.NONE, monitor.networkTransport.value)
+        assertEquals(1L, monitor.networkGeneration.value)
+
+        // OS unblocks app sockets -> restores metered + transport and increments networkGeneration.
+        observer.callback.onBlockedStatusChanged(cellular, false)
+        assertTrue(monitor.isOnline.value)
+        assertTrue(monitor.isMetered.value)
+        assertEquals(NetworkTransport.CELLULAR, monitor.networkTransport.value)
+        assertEquals(2L, monitor.networkGeneration.value)
+    }
+
+    @Test
+    fun capabilityUpdatesAndRefreshNowWhileBlockedStayOfflineAndApplyLatestSnapshotOnUnblock() {
+        val (capRegistry, capReader) = newCapabilityRegistry()
+        val (transportRegistry, transportReader) = newCapabilityRegistry()
+        val wifi = TestNetwork(401L)
+        val unmeteredWifiCaps = capsWith(
+            capRegistry,
+            NetworkCapabilities.NET_CAPABILITY_INTERNET,
+            NetworkCapabilities.NET_CAPABILITY_VALIDATED,
+            NetworkCapabilities.NET_CAPABILITY_NOT_METERED,
+        )
+        transportRegistry[unmeteredWifiCaps] = setOf(NetworkCapabilities.TRANSPORT_WIFI)
+        val meteredWifiCaps = capsWith(
+            capRegistry,
+            NetworkCapabilities.NET_CAPABILITY_INTERNET,
+            NetworkCapabilities.NET_CAPABILITY_VALIDATED,
+        )
+        transportRegistry[meteredWifiCaps] = setOf(NetworkCapabilities.TRANSPORT_WIFI)
+        val captiveWifiCaps = capsWith(
+            capRegistry,
+            NetworkCapabilities.NET_CAPABILITY_INTERNET,
+            NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL,
+        )
+        transportRegistry[captiveWifiCaps] = setOf(NetworkCapabilities.TRANSPORT_WIFI)
+
+        val access = FakeConnectivityAccess(
+            activeNetworkValue = wifi,
+            capabilitiesByHandle = mutableMapOf(wifi.networkHandle to meteredWifiCaps),
+        )
+        val monitor = BasicNetworkMonitor(initialOnline = false, initialMetered = false)
+        val observer = AndroidConnectivityObserver(
+            connectivityAccess = access,
+            networkMonitor = monitor,
+            registrar = null,
+            capabilityReader = capReader,
+            transportReader = transportReader,
+        )
+
+        observer.callback.onCapabilitiesChanged(wifi, unmeteredWifiCaps)
+        assertTrue(monitor.isOnline.value)
+        assertFalse(monitor.isMetered.value)
+        assertEquals(NetworkTransport.WIFI, monitor.networkTransport.value)
+        assertEquals(1L, monitor.networkGeneration.value)
+
+        observer.callback.onBlockedStatusChanged(wifi, true)
+        assertFalse(monitor.isOnline.value)
+        assertEquals(NetworkTransport.NONE, monitor.networkTransport.value)
+
+        // Capability callback while blocked must not flip online, but updates cached metered state.
+        observer.callback.onCapabilitiesChanged(wifi, meteredWifiCaps)
+        assertFalse(monitor.isOnline.value)
+        assertFalse(monitor.isMetered.value)
+        assertEquals(NetworkTransport.NONE, monitor.networkTransport.value)
+        assertEquals(1L, monitor.networkGeneration.value)
+
+        // refreshNow while blocked must also remain offline.
+        observer.refreshNow()
+        assertFalse(monitor.isOnline.value)
+        assertEquals(1L, monitor.networkGeneration.value)
+
+        // Unblocking restores online with the latest cached metered=true snapshot.
+        observer.callback.onBlockedStatusChanged(wifi, false)
+        assertTrue(monitor.isOnline.value)
+        assertTrue(monitor.isMetered.value)
+        assertEquals(NetworkTransport.WIFI, monitor.networkTransport.value)
+        assertEquals(2L, monitor.networkGeneration.value)
+
+        // If capabilities drop to captive portal while blocked, unblocking must NOT flip online.
+        observer.callback.onBlockedStatusChanged(wifi, true)
+        assertFalse(monitor.isOnline.value)
+        observer.callback.onCapabilitiesChanged(wifi, captiveWifiCaps)
+        observer.callback.onBlockedStatusChanged(wifi, false)
+        assertFalse(monitor.isOnline.value)
+        assertEquals(2L, monitor.networkGeneration.value)
+    }
+
+    @Test
+    fun blockedStatusOrderingEdgeCasesAndStaleNonActiveHandlesAreHandledSafely() {
+        val (capRegistry, capReader) = newCapabilityRegistry()
+        val (transportRegistry, transportReader) = newCapabilityRegistry()
+        val monitor = BasicNetworkMonitor(initialOnline = false, initialMetered = false)
+        val observer = AndroidConnectivityObserver(
+            connectivityAccess = null,
+            networkMonitor = monitor,
+            registrar = null,
+            capabilityReader = capReader,
+            transportReader = transportReader,
+        )
+
+        val wifi = TestNetwork(501L)
+        val cellular = TestNetwork(502L)
+        val wifiCaps = capsWith(
+            capRegistry,
+            NetworkCapabilities.NET_CAPABILITY_INTERNET,
+            NetworkCapabilities.NET_CAPABILITY_VALIDATED,
+            NetworkCapabilities.NET_CAPABILITY_NOT_METERED,
+        )
+        transportRegistry[wifiCaps] = setOf(NetworkCapabilities.TRANSPORT_WIFI)
+        val cellularCaps = capsWith(
+            capRegistry,
+            NetworkCapabilities.NET_CAPABILITY_INTERNET,
+            NetworkCapabilities.NET_CAPABILITY_VALIDATED,
+        )
+        transportRegistry[cellularCaps] = setOf(NetworkCapabilities.TRANSPORT_CELLULAR)
+
+        // 1. onBlockedStatusChanged(false) before any capability callback must not flip online.
+        observer.callback.onBlockedStatusChanged(wifi, false)
+        assertFalse(monitor.isOnline.value)
+        assertEquals(0L, monitor.networkGeneration.value)
+
+        // 2. onBlockedStatusChanged(true) before onCapabilitiesChanged keeps isOnline false until unblocked.
+        observer.callback.onBlockedStatusChanged(wifi, true)
+        observer.callback.onCapabilitiesChanged(wifi, wifiCaps)
+        assertFalse(monitor.isOnline.value)
+        assertEquals(0L, monitor.networkGeneration.value)
+
+        observer.callback.onBlockedStatusChanged(wifi, false)
+        assertTrue(monitor.isOnline.value)
+        assertEquals(NetworkTransport.WIFI, monitor.networkTransport.value)
+        assertEquals(1L, monitor.networkGeneration.value)
+
+        // 3. After Wi-Fi -> cellular handover, stale blocked/unblocked events on old Wi-Fi are ignored.
+        observer.callback.onCapabilitiesChanged(cellular, cellularCaps)
+        assertTrue(monitor.isOnline.value)
+        assertTrue(monitor.isMetered.value)
+        assertEquals(NetworkTransport.CELLULAR, monitor.networkTransport.value)
+        assertEquals(2L, monitor.networkGeneration.value)
+
+        observer.callback.onBlockedStatusChanged(wifi, true)
+        assertTrue(monitor.isOnline.value)
+        assertTrue(monitor.isMetered.value)
+        assertEquals(NetworkTransport.CELLULAR, monitor.networkTransport.value)
+        assertEquals(2L, monitor.networkGeneration.value)
+
+        observer.callback.onBlockedStatusChanged(wifi, false)
+        assertTrue(monitor.isOnline.value)
+        assertTrue(monitor.isMetered.value)
+        assertEquals(NetworkTransport.CELLULAR, monitor.networkTransport.value)
+        assertEquals(2L, monitor.networkGeneration.value)
+
+        // 4. onLost removes per-handle blocked state so a subsequent snapshot on the same handle starts unblocked.
+        observer.callback.onBlockedStatusChanged(cellular, true)
+        assertFalse(monitor.isOnline.value)
+        observer.callback.onLost(cellular)
+        observer.callback.onCapabilitiesChanged(cellular, cellularCaps)
+        assertTrue(monitor.isOnline.value)
+        assertEquals(3L, monitor.networkGeneration.value)
+
+        // 5. stop() clears blocked state so re-observing does not retain stale blocks.
+        observer.callback.onBlockedStatusChanged(cellular, true)
+        assertFalse(monitor.isOnline.value)
+        observer.stop()
+        observer.callback.onCapabilitiesChanged(cellular, cellularCaps)
+        assertTrue(monitor.isOnline.value)
+        assertEquals(4L, monitor.networkGeneration.value)
+    }
+
+    @Test
+    fun autoReconnectPausesInWaitingForNetworkWhileBlockedAndResumesOnUnblock() = runTest {
+        val (registry, reader) = newCapabilityRegistry()
+        val monitor = BasicNetworkMonitor(initialOnline = true)
+        val observer = AndroidConnectivityObserver(
+            connectivityAccess = null,
+            networkMonitor = monitor,
+            registrar = null,
+            capabilityReader = reader,
+        )
+
+        val wifi = TestNetwork(888L)
+        val validatedCaps = capsWith(
+            registry,
+            NetworkCapabilities.NET_CAPABILITY_INTERNET,
+            NetworkCapabilities.NET_CAPABILITY_VALIDATED,
+        )
+
+        observer.callback.onCapabilitiesChanged(wifi, validatedCaps)
+        assertTrue(monitor.isOnline.value)
+
+        // OS blocks app network access -> observer marks offline.
+        observer.callback.onBlockedStatusChanged(wifi, true)
+        assertFalse(monitor.isOnline.value)
+
+        val attemptsSeen = mutableListOf<Int>()
+        val controller = AutoReconnectController(
+            scope = this,
+            networkMonitor = monitor,
+            maxAttempts = ReconnectBackoff.MAX_ATTEMPTS,
+            baseDelayMs = 3_000L,
+            maxDelayMs = 60_000L,
+        )
+
+        val started = controller.start(
+            shouldContinue = { true },
+            attemptReconnect = { attempt ->
+                val _ = attemptsSeen.add(attempt)
+                ReconnectAttemptResult.CONNECTED
+            },
+        )
+        assertTrue(started)
+        runCurrent()
+
+        // Must pause in WaitingForNetwork and burn zero attempts while blocked.
+        assertEquals(
+            AutoReconnectState.WaitingForNetwork(attempt = 1, maxAttempts = ReconnectBackoff.MAX_ATTEMPTS),
+            controller.state.value,
+        )
+        advanceTimeBy(120_000L)
+        runCurrent()
+        assertTrue("Expected zero reconnect attempts while network is blocked", attemptsSeen.isEmpty())
+        assertEquals(
+            AutoReconnectState.WaitingForNetwork(attempt = 1, maxAttempts = ReconnectBackoff.MAX_ATTEMPTS),
+            controller.state.value,
+        )
+
+        // OS unblocks network -> isOnline flips true, networkGeneration increments, controller reconnects.
+        val genBeforeUnblock = monitor.networkGeneration.value
+        observer.callback.onBlockedStatusChanged(wifi, false)
+        assertTrue(monitor.isOnline.value)
+        assertEquals(genBeforeUnblock + 1L, monitor.networkGeneration.value)
+
+        advanceTimeBy(3_000L)
+        advanceUntilIdle()
+        assertEquals(listOf(1), attemptsSeen)
+        assertEquals(AutoReconnectState.Idle, controller.state.value)
     }
 }
