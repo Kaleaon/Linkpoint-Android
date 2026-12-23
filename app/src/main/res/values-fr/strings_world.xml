@@ -524,6 +524,7 @@
     <string name="my_land_parcels_heading">Parcelles possédées</string>
     <string name="my_land_parcels_loading">Chargement de vos parcelles…</string>
     <string name="my_land_parcels_search_placeholder">Rechercher par nom ou région…</string>
+    <string name="my_land_parcels_timeout_error">Délai dépassé en attendant les données de vos terrains depuis le simulateur.</string>
     <string name="my_land_refresh_cd">Actualiser Mes terrains</string>
     <string name="my_land_sqm_format">%1$s m²</string>
     <string name="my_land_teleport_failed">Impossible de se téléporter vers la parcelle</string>
@@ -1370,6 +1371,7 @@
     <string name="world_build_rez_studio_plan_blocker_create_denied">Cette parcelle ne vous autorise pas à créer des objets ici.</string>
     <string name="world_build_rez_studio_plan_blocker_disconnected">Reconnectez-vous à une région avant de rezzer un plan studio.</string>
     <string name="world_build_rez_studio_plan_blocker_empty">Ce plan studio ne contient aucun prim à rezzer.</string>
+    <string name="world_build_rez_studio_plan_blocker_linkset_limit">Le nombre de prims du linkset (%1$d) dépasse le maximum autorisé (%2$d).</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">En attente des informations de la parcelle active du simulateur.</string>
     <string name="world_build_rez_studio_plan_blocker_rlva">La création d\'objets est actuellement restreinte par RLVa.</string>
     <string name="world_build_rez_studio_plan_budget_label">Budget cible : %1$d LI (%2$d restants)</string>
@@ -2574,6 +2576,8 @@
     </plurals>
     <string name="world_hud_stats_shadows_suffix"> · ombres</string>
     <string name="world_hud_status_drop_requested">Dépôt demandé pour %1$s.</string>
+    <string name="world_hud_targets_chip">Cibles</string>
+    <string name="world_hud_targets_chip_cd">Ouvrir le sélecteur de cible</string>
     <string name="world_hud_toggle_cd">Basculer la visibilité de %1$s</string>
     <string name="world_inline_cam_front">FACE</string>
     <string name="world_inline_cam_front_cd">Placer la caméra en vue de face</string>
@@ -2743,6 +2747,23 @@
         <item quantity="many">%1$d problèmes</item>
         <item quantity="other">%1$d problèmes</item>
     </plurals>
+    <string name="world_lsl_script_editor_lint_mismatched_closing_delimiter">Délimiteur fermant \'%1$s\' incohérent (\'%2$s\' attendu pour \'%3$s\' à la ligne %4$d)</string>
+    <string name="world_lsl_script_editor_lint_missing_semicolon">\';\' manquant à la fin de l\'instruction</string>
+    <string name="world_lsl_script_editor_lint_severity_error">ERREUR</string>
+    <string name="world_lsl_script_editor_lint_severity_warning">AVERTISSEMENT</string>
+    <string name="world_lsl_script_editor_lint_slua_repeat_closed_with_end">Le bloc \'repeat\' à la ligne %1$d doit être fermé par \'until\', pas par \'end\'</string>
+    <string name="world_lsl_script_editor_lint_slua_unclosed_block">Bloc \'%1$s\' non fermé (\'%2$s\' manquant)</string>
+    <string name="world_lsl_script_editor_lint_slua_unexpected_end">\'end\' inattendu sans ouverture de bloc correspondante</string>
+    <string name="world_lsl_script_editor_lint_slua_unexpected_until">\'until\' inattendu sans \'repeat\' correspondant</string>
+    <string name="world_lsl_script_editor_lint_unclosed_delimiter">\'%1$s\' non fermé (\'%2$s\' manquant)</string>
+    <string name="world_lsl_script_editor_lint_unexpected_closing_delimiter">Fermeture inattendue \'%1$s\' sans \'%2$s\' correspondant</string>
+    <string name="world_lsl_script_editor_lint_unknown_lsl_function">Fonction LSL inconnue \'%1$s\'</string>
+    <string name="world_lsl_script_editor_lint_unknown_slua_function">Fonction SLua inconnue \'%1$s\'</string>
+    <string name="world_lsl_script_editor_lint_unterminated_lsl_comment">Commentaire de bloc \'/*\' non terminé</string>
+    <string name="world_lsl_script_editor_lint_unterminated_multiline_string">Chaîne multiligne non terminée</string>
+    <string name="world_lsl_script_editor_lint_unterminated_slua_comment">Commentaire de bloc SLua non terminé</string>
+    <string name="world_lsl_script_editor_lint_unterminated_string">Chaîne littérale non terminée</string>
+    <string name="world_lsl_script_editor_lint_wrong_arg_count">\'%1$s\' attend %2$d argument(s), %3$d reçu(s) : %4$s</string>
     <string name="world_lsl_script_editor_load_error_body">%1$s. Votre script en direct sur le serveur est inchangé.</string>
     <string name="world_lsl_script_editor_load_error_fallback">Le téléchargement de l\'actif du simulateur a échoué</string>
     <string name="world_lsl_script_editor_load_error_title">Impossible de charger la source du script</string>
@@ -4011,6 +4032,17 @@
     <string name="world_sound_world_master_note">Coupe le son 3D, la musique et les médias de la parcelle. Les sons de l\'interface restent indépendants.</string>
     <string name="world_sound_world_master_percent">Principal du monde %1$d%%</string>
     <string name="world_sound_world_master_volume">Volume principal du monde</string>
+    <string name="world_target_picker_close_cd">Fermer le sélecteur de cible</string>
+    <string name="world_target_picker_empty_all">Aucun avatar ni objet proche dans un rayon de %1$s.</string>
+    <string name="world_target_picker_empty_avatars">Aucun avatar proche dans un rayon de %1$s.</string>
+    <string name="world_target_picker_empty_objects">Aucun objet proche dans un rayon de %1$s.</string>
+    <string name="world_target_picker_meta_friend">Ami</string>
+    <string name="world_target_picker_meta_scripted">Scripté</string>
+    <string name="world_target_picker_open_area_search">Ouvrir la recherche complète dans la zone</string>
+    <string name="world_target_picker_subtitle">Touchez, asseyez-vous ou envoyez un MP à votre sélection</string>
+    <string name="world_target_picker_title">Choisir une cible</string>
+    <string name="world_target_picker_type_avatar">Avatar</string>
+    <string name="world_target_picker_type_object">Objet</string>
     <string name="world_teleport_destination_fallback">Destination</string>
     <string name="world_teleport_failed_destination">Échec de la téléportation · %1$s</string>
     <string name="world_teleport_history_collapse_cd">Réduire la liste des lieux de téléportation récents</string>

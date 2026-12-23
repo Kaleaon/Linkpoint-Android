@@ -28,6 +28,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SecretStore
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.world.FrameRateCap
@@ -484,5 +485,61 @@ class WorldInlineSubViewOverlayTest {
         assertFalse(host.hudClusterVisibility.value.showInlineCamGfxOverlay)
         assertFalse(host.prefs.hudShowInlineCamGfxOverlay)
         assertEquals("gfx", host.subViews.activeSubView(ScreenSubViewRegistry.SCREEN_WORLD))
+    }
+
+    @Test
+    fun lcarsGfxReadoutTilesMeetTouchTargetsAndTriggerCallbacks() {
+        var drawClicks = 0
+        var qualityClicks = 0
+        var fpsClicks = 0
+        var shadowClicks = 0
+        var batteryClicks = 0
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("lcars_tng"),
+                layout = LayoutPacks.LCARS,
+            ) {
+                WorldInlineSubViewOverlay(
+                    worldSubView = "gfx",
+                    camMode = CameraMode.ORBIT,
+                    drawDistanceMeters = 128f,
+                    qualityPreset = GraphicsPreset.MID,
+                    frameRateCap = FrameRateCap.AUTO,
+                    shadowDetail = 1,
+                    batterySaverEnabled = false,
+                    onSelectSubView = {},
+                    onSnapFront = {},
+                    onSelectOrbit = {},
+                    onSelectMouselook = {},
+                    onCycleDrawDistance = { drawClicks++ },
+                    onCycleQuality = { qualityClicks++ },
+                    onCycleFrameRateCap = { fpsClicks++ },
+                    onCycleShadowDetail = { shadowClicks++ },
+                    onToggleBatterySaver = { batteryClicks++ },
+                )
+            }
+        }
+
+        val drawNode = composeRule.onNodeWithTag("world_inline_gfx_draw")
+        val qualityNode = composeRule.onNodeWithTag("world_inline_gfx_quality")
+        val fpsNode = composeRule.onNodeWithTag("world_inline_gfx_fps")
+        val shadowsNode = composeRule.onNodeWithTag("world_inline_gfx_shadows")
+        val batteryNode = composeRule.onNodeWithTag("world_inline_gfx_battery")
+
+        for (node in listOf(drawNode, qualityNode, fpsNode, shadowsNode, batteryNode)) {
+            val _ = node
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(HUD_MIN_TOUCH_TARGET)
+                .assertHeightIsAtLeast(HUD_MIN_TOUCH_TARGET)
+                .performClick()
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(1, drawClicks)
+        assertEquals(1, qualityClicks)
+        assertEquals(1, fpsClicks)
+        assertEquals(1, shadowClicks)
+        assertEquals(1, batteryClicks)
     }
 }
