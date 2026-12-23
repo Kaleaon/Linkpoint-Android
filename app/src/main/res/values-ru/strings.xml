@@ -2433,6 +2433,8 @@
     <string name="voice_status_connecting">Подключение…</string>
     <string name="voice_status_listen_only">Только прослушивание</string>
     <string name="voice_status_muted">Микрофон выкл.</string>
+    <string name="voice_vip_incoming_channel">Входящие голосовые вызовы от VIP-друзей</string>
+    <string name="voice_vip_missed_channel">Пропущенные голосовые вызовы от VIP-друзей</string>
     <string name="world_ao_load_animations_failed">Не удалось загрузить папку «Анимации» из инвентаря.</string>
     <string name="world_ao_load_notecards_failed">Не удалось загрузить папку «Записки» из инвентаря.</string>
     <string name="world_build_studio_copy_folder_create_failed">Не удалось создать папку в инвентаре для «%1$s».</string>

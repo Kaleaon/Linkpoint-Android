@@ -2301,6 +2301,8 @@
     <string name="voice_status_connecting">Connecting…</string>
     <string name="voice_status_listen_only">Listen-only</string>
     <string name="voice_status_muted">Muted</string>
+    <string name="voice_vip_incoming_channel">VIP Incoming Voice Calls</string>
+    <string name="voice_vip_missed_channel">VIP Missed Voice Calls</string>
     <string name="world_ao_load_animations_failed">Could not load the Animations folder from inventory.</string>
     <string name="world_ao_load_notecards_failed">Could not load the Notecards folder from inventory.</string>
     <string name="world_build_studio_copy_folder_create_failed">Could not create a folder in inventory for \"%1$s\".</string>

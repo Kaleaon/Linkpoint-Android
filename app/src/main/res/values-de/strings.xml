@@ -2297,6 +2297,8 @@
     <string name="voice_status_connecting">Anschluss…</string>
     <string name="voice_status_listen_only">Nur zuhören</string>
     <string name="voice_status_muted">Stumm</string>
+    <string name="voice_vip_incoming_channel">Eingehende VIP-Sprachanrufe</string>
+    <string name="voice_vip_missed_channel">Verpasste VIP-Sprachanrufe</string>
     <string name="world_ao_load_animations_failed">Der Ordner „Animationen“ konnte nicht aus dem Inventar geladen werden.</string>
     <string name="world_ao_load_notecards_failed">Der Ordner „Notizkarten“ konnte nicht aus dem Inventar geladen werden.</string>
     <string name="world_build_studio_copy_folder_create_failed">Es konnte kein Inventarordner für \"%1$s\" erstellt werden.</string>

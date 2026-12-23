@@ -2365,6 +2365,8 @@
     <string name="voice_status_connecting">Connessione in corso…</string>
     <string name="voice_status_listen_only">Solo ascolto</string>
     <string name="voice_status_muted">Silenziato</string>
+    <string name="voice_vip_incoming_channel">Chiamate vocali in arrivo da amici VIP</string>
+    <string name="voice_vip_missed_channel">Chiamate vocali perse da amici VIP</string>
     <string name="world_ao_load_animations_failed">Impossibile caricare la cartella Animazioni dall\'inventario.</string>
     <string name="world_ao_load_notecards_failed">Impossibile caricare la cartella Notecard dall\'inventario.</string>
     <string name="world_build_studio_copy_folder_create_failed">Impossibile creare una cartella nell\'inventario per \"%1$s\".</string>

@@ -2598,6 +2598,25 @@
     <string name="world_live_face_paused_battery">Live-Gesichtskamera im Energiesparmodus pausiert. Sprach-Lippensynchronisation bleibt aktiv.</string>
     <string name="world_live_face_paused_privacy">Live-Gesichtskamera bei aktivem Datenschutzschild pausiert. Sprach-Lippensynchronisation bleibt aktiv.</string>
     <string name="world_live_face_paused_thermal">Live-Gesichtskamera wegen Gerätewärme pausiert. Sprach-Lippensynchronisation bleibt aktiv.</string>
+    <string name="world_lsl_preproc_button">Präprozessor</string>
+    <string name="world_lsl_preproc_chip_lazy_lists">Lazy-Listen</string>
+    <string name="world_lsl_preproc_chip_optimizer">Optimierer</string>
+    <plurals name="world_lsl_preproc_includes_resolved">
+        <item quantity="one">%1$d Include aufgelöst</item>
+        <item quantity="other">%1$d Includes aufgelöst</item>
+    </plurals>
+    <string name="world_lsl_preproc_menu_enable">LSL-Präprozessor aktivieren</string>
+    <string name="world_lsl_preproc_menu_hide_bar">Optionsleiste ausblenden</string>
+    <string name="world_lsl_preproc_menu_show_bar">Optionsleiste einblenden</string>
+    <string name="world_lsl_preproc_running">Skript wird vorverarbeitet…</string>
+    <string name="world_lsl_preproc_status_clean">Fehlerfrei vorverarbeitet · %1$s KB / %2$s KB</string>
+    <string name="world_lsl_preproc_status_disabled">Präprozessor deaktiviert</string>
+    <plurals name="world_lsl_preproc_status_errors">
+        <item quantity="one">%1$d Präprozessorfehler</item>
+        <item quantity="other">%1$d Präprozessorfehler</item>
+    </plurals>
+    <string name="world_lsl_preproc_tab_preprocessed">Vorverarbeitet</string>
+    <string name="world_lsl_preproc_tab_source">Quelltext</string>
     <string name="world_lsl_script_editor_close">Skript-Editor schließen</string>
     <string name="world_lsl_script_editor_close_search">Suchen und Ersetzen schließen</string>
     <string name="world_lsl_script_editor_dictate_listening">Skript-Diktat läuft…</string>
