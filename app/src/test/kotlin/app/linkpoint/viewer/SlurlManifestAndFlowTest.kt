@@ -105,7 +105,8 @@ class SlurlManifestAndFlowTest {
         assertTrue(mainActivity.contains("Intent.ACTION_VIEW"))
         assertTrue(mainActivity.contains("handleExternalSlurl"))
 
-        val root = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt").readText()
+        val root = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt").readText() +
+            "\n" + resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ExternalTeleportConfirmDialog.kt").readText()
         assertTrue(root.contains("ExternalTeleportConfirmDialog"))
         assertTrue(root.contains("external_teleport_confirm"))
         assertTrue(root.contains("external_teleport_cancel"))

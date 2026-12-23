@@ -36,6 +36,7 @@ import java.io.BufferedInputStream
 import java.net.Inet4Address
 import java.net.NetworkInterface
 import java.net.Socket
+import java.net.SocketException
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.security.cert.X509Certificate
@@ -106,9 +107,17 @@ class McpServerAndPolicyTest {
                     }
                     append("Connection: close\r\n\r\n")
                 }
-            sock.getOutputStream().write(req.toByteArray(Charsets.UTF_8))
-            sock.getOutputStream().write(bodyBytes)
-            sock.getOutputStream().flush()
+            val headerBytes = req.toByteArray(Charsets.UTF_8)
+            val payload = ByteArray(headerBytes.size + bodyBytes.size)
+            System.arraycopy(headerBytes, 0, payload, 0, headerBytes.size)
+            System.arraycopy(bodyBytes, 0, payload, headerBytes.size, bodyBytes.size)
+            try {
+                val out = sock.getOutputStream()
+                out.write(payload)
+                out.flush()
+            } catch (_: SocketException) {
+                // Server may reject an overflow connection with HTTP 503 and close before the client write finishes.
+            }
 
             val raw = BufferedInputStream(sock.getInputStream()).readBytes().toString(Charsets.UTF_8)
             val splitIdx = raw.indexOf("\r\n\r\n")

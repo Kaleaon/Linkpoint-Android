@@ -10,10 +10,42 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.DeviceTier
+import app.linkpoint.viewer.world.CropRect
 import app.linkpoint.viewer.world.CustomSnapshotSize
 import app.linkpoint.viewer.world.SnapshotCapture
 import app.linkpoint.viewer.world.SnapshotResolution
+import app.linkpoint.viewer.world.VideoResolution
 import kotlin.math.roundToInt
+
+internal fun computeCompositionOverlayCropRect(
+    canvasWidth: Int,
+    canvasHeight: Int,
+    captureMode: PhototoolsCaptureMode,
+    snapshotResolution: SnapshotResolution,
+    customSnapshotSize: CustomSnapshotSize,
+    videoResolution: VideoResolution,
+    deviceTier: DeviceTier,
+): CropRect {
+    val (targetW, targetH) = if (captureMode == PhototoolsCaptureMode.VIDEO) {
+        val clamped = VideoResolution.clampForTier(videoResolution, deviceTier)
+        clamped.width to clamped.height
+    } else {
+        SnapshotCapture.computeTargetDimensions(
+            srcWidth = canvasWidth,
+            srcHeight = canvasHeight,
+            resolution = snapshotResolution,
+            deviceTier = deviceTier,
+            customSize = customSnapshotSize,
+        )
+    }
+    return SnapshotCapture.computeCenterCropRect(
+        srcWidth = canvasWidth,
+        srcHeight = canvasHeight,
+        targetWidth = targetW,
+        targetHeight = targetH,
+    )
+}
 
 @Composable
 internal fun PhototoolsCompositionOverlay(
@@ -22,8 +54,10 @@ internal fun PhototoolsCompositionOverlay(
     showAspectFrameMask: Boolean,
     resolution: SnapshotResolution,
     customSnapshotSize: CustomSnapshotSize,
-    deviceTier: app.linkpoint.core.DeviceTier,
+    deviceTier: DeviceTier,
     modifier: Modifier = Modifier,
+    captureMode: PhototoolsCaptureMode = PhototoolsCaptureMode.PHOTO,
+    videoResolution: VideoResolution = VideoResolution.HD_720P,
 ) {
     if (!visible || (guideMode == CompositionGuideMode.OFF && !showAspectFrameMask)) return
     val cs = MaterialTheme.colorScheme
@@ -40,18 +74,14 @@ internal fun PhototoolsCompositionOverlay(
         val canvasH = size.height.roundToInt()
         if (canvasW <= 0 || canvasH <= 0) return@Canvas
 
-        val (targetW, targetH) = SnapshotCapture.computeTargetDimensions(
-            srcWidth = canvasW,
-            srcHeight = canvasH,
-            resolution = resolution,
+        val crop = computeCompositionOverlayCropRect(
+            canvasWidth = canvasW,
+            canvasHeight = canvasH,
+            captureMode = captureMode,
+            snapshotResolution = resolution,
+            customSnapshotSize = customSnapshotSize,
+            videoResolution = videoResolution,
             deviceTier = deviceTier,
-            customSize = customSnapshotSize,
-        )
-        val crop = SnapshotCapture.computeCenterCropRect(
-            srcWidth = canvasW,
-            srcHeight = canvasH,
-            targetWidth = targetW,
-            targetHeight = targetH,
         )
         val frameLeft = crop.left.toFloat()
         val frameTop = crop.top.toFloat()

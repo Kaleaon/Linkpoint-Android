@@ -77,6 +77,7 @@ import app.linkpoint.viewer.theme.SyncDialogWindowSystemBars
 import app.linkpoint.viewer.ui.COMPACT_HEIGHT_MIN_DP
 import app.linkpoint.viewer.ui.ModalSoftKeyBar
 import app.linkpoint.viewer.ui.safeAreaChromePadding
+import app.linkpoint.viewer.ui.safeBottomBarOrImePadding
 import app.linkpoint.viewer.ui.safeBottomBarPadding
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.yield
@@ -653,10 +654,20 @@ fun ThemedDockedSheetSurface(
                     cornerRadii = shaderCornerRadii,
                 )
                 .then(
-                    insetsModifier
-                        ?: if (applyNavigationBarsPadding) Modifier.safeBottomBarPadding() else Modifier,
+                    when {
+                        insetsModifier != null -> insetsModifier.then(
+                            if (applyImePadding) Modifier.imePadding() else Modifier,
+                        )
+
+                        applyNavigationBarsPadding && applyImePadding -> Modifier.safeBottomBarOrImePadding()
+
+                        applyNavigationBarsPadding -> Modifier.safeBottomBarPadding()
+
+                        applyImePadding -> Modifier.imePadding()
+
+                        else -> Modifier
+                    },
                 )
-                .then(if (applyImePadding) Modifier.imePadding() else Modifier)
                 .then(contentModifier),
         ) {
             if (dragHandle != null) {
@@ -897,9 +908,15 @@ private fun ThemedBottomSheetImpl(
                     focusKey = focusKey,
                 )
 
+                val dpadCaptureCoordinator = LocalDpadCaptureCoordinator.current
                 ThemedDockedSheetSurface(
                     modifier = surfaceModifier.onPreviewKeyEvent { keyEvent ->
                         if (softKeyRegistry?.dispatchComposeKeyEvent(keyEvent) == true) {
+                            true
+                        } else if (
+                            isDpadCaptureExitKey(keyEvent.key, keyEvent.type) &&
+                            dpadCaptureCoordinator?.tryExitActiveCapture() == true
+                        ) {
                             true
                         } else if (
                             shouldDismissOverlayOnKeyEvent(
@@ -984,6 +1001,7 @@ private fun ThemedBottomSheetImpl(
         AdaptiveSheetPresentation.BOTTOM_SHEET -> {
             if (!safePane.isConstrained) {
                 RegisterBackdropBlurOverlay()
+                val dpadCaptureCoordinator = remember { DpadCaptureCoordinator() }
                 val coroutineScope = rememberCoroutineScope()
                 val blockedByConfirmGuard = remember { booleanArrayOf(false) }
                 val effectiveSheetState = sheetState ?: rememberModalBottomSheetState(
@@ -1017,6 +1035,12 @@ private fun ThemedBottomSheetImpl(
                 }
                 ModalBottomSheet(
                     onDismissRequest = {
+                        if (dpadCaptureCoordinator.tryExitActiveCapture()) {
+                            val _ = coroutineScope.launch {
+                                effectiveSheetState.show()
+                            }
+                            return@ModalBottomSheet
+                        }
                         val alreadyReportedBlocked = !currentCanDismiss && blockedByConfirmGuard[0]
                         blockedByConfirmGuard[0] = false
                         if (!alreadyReportedBlocked) {
@@ -1048,11 +1072,13 @@ private fun ThemedBottomSheetImpl(
                     } else {
                         Modifier
                     }
-                    sheetSurfaceContent(
-                        bottomSheetHeightBound.testTag("adaptive_bottom_sheet"),
-                        showDragHandle,
-                        null,
-                    )
+                    CompositionLocalProvider(LocalDpadCaptureCoordinator provides dpadCaptureCoordinator) {
+                        sheetSurfaceContent(
+                            bottomSheetHeightBound.testTag("adaptive_bottom_sheet"),
+                            showDragHandle,
+                            null,
+                        )
+                    }
                 }
             } else {
                 ThemedModalDialog(

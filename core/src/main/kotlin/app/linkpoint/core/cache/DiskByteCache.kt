@@ -826,6 +826,7 @@ class AssetCacheManager(
     private val externalEntryCountProvider: (CacheBucket) -> Int = { 0 },
     private val externalClearer: (CacheBucket) -> Unit = {},
     private val externalReclaimer: (CacheBucket, Long) -> PurgeResult = { _, _ -> PurgeResult() },
+    private val externalAgePurger: (CacheBucket, Long) -> PurgeResult = { _, _ -> PurgeResult() },
     private val freeSpaceProvider: (File) -> Long = { dir ->
         var probe: File? = dir
         while (probe != null && !probe.exists()) probe = probe.parentFile
@@ -1637,6 +1638,9 @@ class AssetCacheManager(
                     if (shouldAbort()) break
                     reclaimed += synchronized(mutationLock) { managed.cache.purgeOlderThan(cutoff) }
                 }
+                if (!shouldAbort()) {
+                    reclaimed += purgeExternalBucketsOlderThan(cutoff, shouldAbort)
+                }
                 if (reclaimed.filesRemoved > 0) {
                     reason = PurgeReason.STALE_AGE
                 }
@@ -1857,6 +1861,28 @@ class AssetCacheManager(
         return total
     }
 
+    private fun purgeExternalBucketsOlderThan(
+        cutoffEpochMs: Long,
+        shouldAbort: () -> Boolean = { false },
+    ): PurgeResult {
+        if (cutoffEpochMs <= 0L || shouldAbort()) return PurgeResult()
+        var total = PurgeResult()
+        for (bucket in CacheBucket.entries.sortedBy { it.purgePriority }) {
+            if (shouldAbort()) break
+            val res = synchronized(mutationLock) {
+                if (shouldAbort()) {
+                    PurgeResult()
+                } else {
+                    runCatching { externalAgePurger(bucket, cutoffEpochMs) }.getOrDefault(PurgeResult())
+                }
+            }
+            if (res.filesRemoved > 0 || res.bytesFreed > 0L) {
+                total += res
+            }
+        }
+        return total
+    }
+
     private fun purgeStaleInactiveGrids(
         cutoffEpochMs: Long,
         shouldAbort: () -> Boolean = { false },
@@ -1950,59 +1976,62 @@ class AssetCacheManager(
             for (child in children) {
                 if (shouldAbort()) return emptyList()
                 val atomicPriority = ATOMIC_AUXILIARY_DIRS[child.name]
-                if (child.isDirectory && atomicPriority != null) {
-                    var fileCount = 0
-                    var totalBytes = 0L
-                    var newestMtime = Long.MIN_VALUE
-                    for (f in child.walkTopDown()) {
-                        if (shouldAbort()) return emptyList()
-                        if (f.isFile) {
-                            fileCount++
-                            totalBytes += f.length().coerceAtLeast(0L)
-                            val mtime = f.lastModified()
-                            if (mtime > newestMtime) newestMtime = mtime
+                synchronized(mutationLock) {
+                    if (shouldAbort()) return emptyList()
+                    if (child.isDirectory && atomicPriority != null) {
+                        var fileCount = 0
+                        var totalBytes = 0L
+                        var newestMtime = Long.MIN_VALUE
+                        for (f in child.walkTopDown()) {
+                            if (shouldAbort()) return emptyList()
+                            if (f.isFile) {
+                                fileCount++
+                                totalBytes += f.length().coerceAtLeast(0L)
+                                val mtime = f.lastModified()
+                                if (mtime > newestMtime) newestMtime = mtime
+                            }
                         }
-                    }
-                    if (fileCount > 0) {
+                        if (fileCount > 0) {
+                            units += InactiveEvictionUnit(
+                                gridKey = gridKey,
+                                gridDir = gridDir,
+                                target = child,
+                                isAtomicDir = true,
+                                purgePriority = atomicPriority,
+                                lastModifiedMs = newestMtime,
+                                sizeBytes = totalBytes,
+                                fileCount = fileCount,
+                            )
+                        }
+                    } else if (child.isDirectory) {
+                        val priority = MANAGED_INACTIVE_DIRS[child.name] ?: UNKNOWN_INACTIVE_PURGE_PRIORITY
+                        for (f in child.walkTopDown()) {
+                            if (shouldAbort()) return emptyList()
+                            if (f.isFile) {
+                                units += InactiveEvictionUnit(
+                                    gridKey = gridKey,
+                                    gridDir = gridDir,
+                                    target = f,
+                                    isAtomicDir = false,
+                                    purgePriority = priority,
+                                    lastModifiedMs = f.lastModified(),
+                                    sizeBytes = f.length().coerceAtLeast(0L),
+                                    fileCount = 1,
+                                )
+                            }
+                        }
+                    } else if (child.isFile) {
                         units += InactiveEvictionUnit(
                             gridKey = gridKey,
                             gridDir = gridDir,
                             target = child,
-                            isAtomicDir = true,
-                            purgePriority = atomicPriority,
-                            lastModifiedMs = newestMtime,
-                            sizeBytes = totalBytes,
-                            fileCount = fileCount,
+                            isAtomicDir = false,
+                            purgePriority = UNKNOWN_INACTIVE_PURGE_PRIORITY,
+                            lastModifiedMs = child.lastModified(),
+                            sizeBytes = child.length().coerceAtLeast(0L),
+                            fileCount = 1,
                         )
                     }
-                } else if (child.isDirectory) {
-                    val priority = MANAGED_INACTIVE_DIRS[child.name] ?: UNKNOWN_INACTIVE_PURGE_PRIORITY
-                    for (f in child.walkTopDown()) {
-                        if (shouldAbort()) return emptyList()
-                        if (f.isFile) {
-                            units += InactiveEvictionUnit(
-                                gridKey = gridKey,
-                                gridDir = gridDir,
-                                target = f,
-                                isAtomicDir = false,
-                                purgePriority = priority,
-                                lastModifiedMs = f.lastModified(),
-                                sizeBytes = f.length().coerceAtLeast(0L),
-                                fileCount = 1,
-                            )
-                        }
-                    }
-                } else if (child.isFile) {
-                    units += InactiveEvictionUnit(
-                        gridKey = gridKey,
-                        gridDir = gridDir,
-                        target = child,
-                        isAtomicDir = false,
-                        purgePriority = UNKNOWN_INACTIVE_PURGE_PRIORITY,
-                        lastModifiedMs = child.lastModified(),
-                        sizeBytes = child.length().coerceAtLeast(0L),
-                        fileCount = 1,
-                    )
                 }
             }
         }
@@ -2344,6 +2373,8 @@ class AssetCacheManager(
         const val CONTRIBUTOR_SNAPSHOT_JOURNAL_THUMBNAILS: String = "snapshot_journal_thumbnails"
         const val CONTRIBUTOR_SNAPSHOT_JOURNAL_INDEX: String = "snapshot_journal_index"
         const val CONTRIBUTOR_BUILD_STUDIO_PROJECTS: String = "build_studio_projects"
+        const val CONTRIBUTOR_RENT_LEASES: String = "rent_leases"
+        const val CONTRIBUTOR_STUDIO_LOCAL_TEXTURES: String = "studio_local_textures"
         private const val UNKNOWN_INACTIVE_PURGE_PRIORITY: Int = 6
         private val MANAGED_INACTIVE_DIRS: Map<String, Int> = mapOf(
             CacheBucket.DOWNLOADS.dirName to CacheBucket.DOWNLOADS.purgePriority,

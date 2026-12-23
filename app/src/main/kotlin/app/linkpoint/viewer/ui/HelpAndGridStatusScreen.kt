@@ -6,7 +6,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,7 +19,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,6 +32,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.ViewerIdentity
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.GridLiveInfo
@@ -43,6 +42,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -162,10 +162,10 @@ fun HelpAndGridStatusScreen(
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboard.current
     val session = host.session
-    val connState by session.state.collectAsState()
-    val region by session.region.collectAsState()
-    val caps by session.capabilities.collectAsState()
-    val customGrids by host.customGrids.collectAsState()
+    val connState by session.state.collectAsStateWithLifecycle()
+    val region by session.region.collectAsStateWithLifecycle()
+    val caps by session.capabilities.collectAsStateWithLifecycle()
+    val customGrids by host.customGrids.collectAsStateWithLifecycle()
 
     val activeGrid = remember(host.prefs.gridKey, customGrids) {
         Grid.byKey(host.prefs.gridKey, customGrids)
@@ -258,6 +258,7 @@ fun HelpAndGridStatusScreen(
     val noRegionLabel = stringResource(R.string.shell_help_no_region)
     val androidRelease = Build.VERSION.RELEASE?.takeIf { it.isNotBlank() } ?: "—"
     val androidSdkInt = Build.VERSION.SDK_INT
+    val density = LocalLinkpointLook.current.densityTokens
 
     Box(
         modifier = modifier.fillMaxSize(),
@@ -267,8 +268,6 @@ fun HelpAndGridStatusScreen(
             modifier = Modifier.fillMaxSize(),
             listModifier = Modifier.testTag("help_grid_status_screen"),
             maxWidth = 780.dp,
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item(key = "live_grid_status") {
                 ThemedToolPanel(
@@ -315,7 +314,7 @@ fun HelpAndGridStatusScreen(
                             modifier = Modifier.testTag("help_grid_links_empty"),
                         )
                     } else {
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2)) {
                             for (link in supportLinks) {
                                 InfoLinkRow(
                                     label = link.label,
@@ -345,8 +344,8 @@ fun HelpAndGridStatusScreen(
                             .testTag("help_system_info_card"),
                     ) {
                         Column(
-                            modifier = Modifier.padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.padding(density.cardPadding),
+                            verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
                         ) {
                             Text(
                                 text = stringResource(
@@ -403,7 +402,10 @@ fun HelpAndGridStatusScreen(
                                 text = notice,
                                 style = MaterialTheme.typography.labelMedium,
                                 color = noticeColors.content,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                modifier = Modifier.padding(
+                                    horizontal = density.cardPadding,
+                                    vertical = density.rowVerticalPadding,
+                                ),
                             )
                         }
                     }

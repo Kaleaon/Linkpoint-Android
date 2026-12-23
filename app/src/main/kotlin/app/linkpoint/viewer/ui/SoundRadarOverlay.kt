@@ -14,7 +14,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,6 +31,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
@@ -47,6 +47,7 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.ui.components.ScopedSoundPreviewEffect
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.drawPipBoyPeripheralCompassReticle
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.PI
 import kotlin.math.abs
@@ -100,6 +101,9 @@ internal data class SoundRadarContrastColors(
     val stargatePrimaryTickHalo: Color = stargateChevronHalo,
     val stargateSecondaryTick: Color = stargateSecondaryChevron,
     val stargateSecondaryTickHalo: Color = stargateChevronHalo,
+    val pipBoyCardinalTick: Color = stargatePrimaryChevron,
+    val pipBoyMinorTick: Color = stargateSecondaryChevron,
+    val pipBoyTickHalo: Color = stargateChevronHalo,
     val cyberpunkPerimeter: Color = stargatePrimaryChevron,
     val cyberpunkPerimeterHalo: Color = stargateChevronHalo,
     val cyberpunkCardinalTick: Color = stargatePrimaryChevron,
@@ -200,6 +204,9 @@ internal fun resolveSoundRadarContrastColors(
         stargatePrimaryTickHalo = guideHalo,
         stargateSecondaryTick = stargateSecondaryBase.copy(alpha = SOUND_RADAR_SIDE_TICK_ALPHA),
         stargateSecondaryTickHalo = guideHalo,
+        pipBoyCardinalTick = stargatePrimaryBase.copy(alpha = SOUND_RADAR_FRONT_TICK_ALPHA),
+        pipBoyMinorTick = stargateSecondaryBase.copy(alpha = SOUND_RADAR_SIDE_TICK_ALPHA),
+        pipBoyTickHalo = guideHalo,
         cyberpunkPerimeter = cyberpunkPerimeterBase,
         cyberpunkPerimeterHalo = guideHalo,
         cyberpunkCardinalTick = cyberpunkCardinalTickBase,
@@ -246,7 +253,7 @@ internal fun SoundRadarOverlay(
     trailingDrawerClearance: Dp = 0.dp,
 ) {
     if (!visible) return
-    val blips by blipsFlow.collectAsState()
+    val blips by blipsFlow.collectAsStateWithLifecycle()
     SoundRadarOverlayContent(
         blips = blips,
         hudTopClearance = hudTopClearance,
@@ -360,6 +367,17 @@ private fun DrawScope.drawSoundRadarRing(
                     cap = StrokeCap.Round,
                 )
             }
+        }
+
+        NavChrome.PIP_BOY -> {
+            drawPipBoyPeripheralCompassReticle(
+                center = center,
+                radius = radius,
+                primaryTickColor = colors.pipBoyCardinalTick,
+                secondaryTickColor = colors.pipBoyMinorTick,
+                haloColor = colors.pipBoyTickHalo,
+                tickHaloPadPx = tickHaloPadPx,
+            )
         }
 
         NavChrome.CYBERPUNK -> {

@@ -75,19 +75,38 @@
     <string name="chat_ai_thread_resume">在此聊天中恢复 AI 辅助</string>
     <string name="chat_ai_tier_aicore">设备端 AI 摘要</string>
     <string name="chat_ai_tier_extractive">设备端要点</string>
+    <string name="chat_conference_add_participant">添加参与者</string>
+    <string name="chat_conference_add_participants">添加参与者</string>
+    <string name="chat_conference_add_participants_subtitle">邀请居民加入此会议</string>
+    <string name="chat_conference_add_to_conference">添加到会议</string>
     <string name="chat_conference_decline">拒绝</string>
     <string name="chat_conference_empty_transcript">此会议中尚无消息。</string>
+    <string name="chat_conference_escalate_note">将与 %1$s 和所选居民开始新的会议。您的 1:1 私聊记录将保持不变。</string>
+    <string name="chat_conference_escalate_start_failed">目前无法开始会议。</string>
+    <string name="chat_conference_escalate_subtitle">与 %1$s 开始新会议</string>
+    <string name="chat_conference_invite_action">邀请</string>
+    <string name="chat_conference_invite_action_count">邀请 (%1$d)</string>
+    <string name="chat_conference_invite_failed">无法邀请所选参与者。</string>
     <string name="chat_conference_invite_from">来自 %1$s 的邀请</string>
+    <plurals name="chat_conference_invite_sent">
+        <item quantity="other">已邀请 %1$d 位参与者</item>
+    </plurals>
     <string name="chat_conference_invite_title">会议邀请</string>
     <string name="chat_conference_join">加入</string>
     <string name="chat_conference_leave">离开</string>
     <plurals name="chat_conference_participant_count">
         <item quantity="other">%1$d 位参与者</item>
     </plurals>
+    <string name="chat_conference_picker_empty">未找到匹配的居民。</string>
+    <string name="chat_conference_picker_empty_initial">附近没有符合条件的居民或好友。</string>
+    <string name="chat_conference_picker_remove_chip_cd">移除 %1$s</string>
+    <string name="chat_conference_picker_search_placeholder">搜索好友、附近或目录</string>
     <string name="chat_conference_roster">参与者</string>
     <string name="chat_conference_roster_empty">尚未列出参与者。</string>
     <string name="chat_conference_roster_title">会议参与者</string>
     <string name="chat_conference_session_ended">此会议会话已结束。</string>
+    <string name="chat_conference_start_action">开始会议</string>
+    <string name="chat_conference_start_action_count">开始会议 (%1$d)</string>
     <string name="chat_conference_tap_to_open">点击打开会议</string>
     <string name="chat_group_empty">还没有组。 加入一个组或等待网格发送您的组列表 。</string>
     <plurals name="chat_group_notice_count">
@@ -338,7 +357,7 @@
     <string name="notif_channel_local_chat_name">本地聊天</string>
     <string name="notif_channel_private_im_desc">Linkpoint 在后台运行时的直接私信和脚本物体私信</string>
     <string name="notif_channel_private_im_name">私信</string>
-    <string name="notif_channel_vip_friend_im_desc">来自星标 VIP 好友的私聊消息，可在勿扰模式下提醒</string>
+    <string name="notif_channel_vip_friend_im_desc">来自星标 VIP 好友的私聊消息。如需在勿扰模式下提醒，请在 Android 通知渠道设置中开启“忽略勿扰模式”。</string>
     <string name="notif_channel_vip_friend_im_name">VIP 好友私聊</string>
     <string name="notif_channel_world_alerts_desc">Linkpoint 在后台运行时的传送邀请、好友请求、群组邀请、脚本对话框和模拟器提醒</string>
     <string name="notif_channel_world_alerts_name">世界提醒</string>

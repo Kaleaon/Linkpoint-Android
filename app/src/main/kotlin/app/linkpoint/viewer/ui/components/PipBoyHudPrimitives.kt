@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui.components
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -7,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -16,8 +18,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
@@ -31,8 +35,12 @@ import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.tools.MapTiles
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.ui.JoystickContrastColors
 import kotlin.math.PI
 import kotlin.math.cos
@@ -96,6 +104,207 @@ internal fun DrawScope.drawPipBoyRadarScope(
             end = Offset(scopeCenter.x + cosA * outerRadius, scopeCenter.y + sinA * outerRadius),
             strokeWidth = if (isCardinal) 2f else 1.2f,
         )
+    }
+}
+
+/**
+ * Draws the shared halo-backed Vault-Tec Pip-Boy peripheral compass reticle with
+ * [PIP_BOY_COMPASS_TICK_COUNT] (16) radial phosphor ticks around [center] at [radius],
+ * starting from 12 o'clock (`-90°`) with emphasized cardinal ticks every 90°.
+ * Allocates no objects per frame inside `Canvas`.
+ */
+internal fun DrawScope.drawPipBoyPeripheralCompassReticle(
+    center: Offset,
+    radius: Float,
+    primaryTickColor: Color,
+    secondaryTickColor: Color,
+    haloColor: Color,
+    tickHaloPadPx: Float = 2.dp.toPx(),
+) {
+    if (radius <= 0f) return
+    val cardinalInnerOffset = 6.dp.toPx()
+    val cardinalOuterOffset = 3.5.dp.toPx()
+    val minorInnerOffset = 3.5.dp.toPx()
+    val minorOuterOffset = 2.dp.toPx()
+    val cardinalStrokePx = 2.dp.toPx()
+    val minorStrokePx = 1.25.dp.toPx()
+    val stepDeg = 360.0 / PIP_BOY_COMPASS_TICK_COUNT
+
+    for (i in 0 until PIP_BOY_COMPASS_TICK_COUNT) {
+        val angleRad = (-90.0 + i * stepDeg) * PI / 180.0
+        val isCardinal = i % 4 == 0
+        val cosA = cos(angleRad).toFloat()
+        val sinA = sin(angleRad).toFloat()
+        val innerOffset = if (isCardinal) cardinalInnerOffset else minorInnerOffset
+        val outerOffset = if (isCardinal) cardinalOuterOffset else minorOuterOffset
+        val tickInner = (radius - innerOffset).coerceAtLeast(4f)
+        val tickOuter = radius + outerOffset
+        val start = Offset(center.x + cosA * tickInner, center.y + sinA * tickInner)
+        val end = Offset(center.x + cosA * tickOuter, center.y + sinA * tickOuter)
+        val strokePx = if (isCardinal) cardinalStrokePx else minorStrokePx
+        drawLine(
+            color = haloColor,
+            start = start,
+            end = end,
+            strokeWidth = strokePx + tickHaloPadPx,
+            cap = StrokeCap.Butt,
+        )
+        drawLine(
+            color = if (isCardinal) primaryTickColor else secondaryTickColor,
+            start = start,
+            end = end,
+            strokeWidth = strokePx,
+            cap = StrokeCap.Butt,
+        )
+    }
+}
+
+/**
+ * Resolves the map canvas backdrop color, swapping the default blue water fill for the dark
+ * Pip-Boy CRT [background] when [isPipBoy] is active.
+ */
+internal fun pipBoyMapBackdropColor(
+    isPipBoy: Boolean,
+    background: Color,
+    defaultWaterColor: Color = Color(MapTiles.WATER_COLOR),
+): Color = if (isPipBoy) background else defaultWaterColor
+
+/**
+ * Resolves the terrain overlay scrim color for map and minimap surfaces, applying
+ * [PIP_BOY_TERRAIN_SCRIM_ALPHA] over [background] in Pip-Boy mode or [defaultScrimColor] otherwise.
+ */
+internal fun pipBoyMapTerrainScrimColor(
+    isPipBoy: Boolean,
+    background: Color,
+    defaultScrimColor: Color = Color.Transparent,
+): Color = if (isPipBoy) background.copy(alpha = PIP_BOY_TERRAIN_SCRIM_ALPHA) else defaultScrimColor
+
+/**
+ * Shared phosphor terrain scrim overlay placed above map terrain tiles and below live radar/pin
+ * layers. Renders nothing when the resolved scrim color is fully transparent.
+ */
+@Composable
+internal fun PipBoyMapTerrainScrimOverlay(
+    isPipBoy: Boolean,
+    background: Color,
+    modifier: Modifier = Modifier,
+    defaultScrimColor: Color = Color.Transparent,
+    testTagValue: String? = null,
+) {
+    val scrimColor = pipBoyMapTerrainScrimColor(
+        isPipBoy = isPipBoy,
+        background = background,
+        defaultScrimColor = defaultScrimColor,
+    )
+    if (scrimColor.alpha <= 0f) return
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(scrimColor)
+            .then(if (testTagValue != null) Modifier.testTag(testTagValue) else Modifier),
+    )
+}
+
+/**
+ * Draws the shared Pip-Boy CRT scope overlay centered on the map canvas when [isPipBoy] is active.
+ * Delegates to [drawPipBoyRadarScope] with zero per-frame allocations.
+ */
+internal fun DrawScope.drawPipBoyMapScopeOverlay(
+    isPipBoy: Boolean,
+    primary: Color,
+    reticleStroke: Color,
+    radiusFraction: Float = 0.46f,
+) {
+    if (!isPipBoy) return
+    drawPipBoyRadarScope(
+        scopeCenter = Offset(size.width * 0.5f, size.height * 0.5f),
+        outerRadius = minOf(size.width, size.height) * radiusFraction,
+        primary = primary,
+        reticleStroke = reticleStroke,
+    )
+}
+
+/**
+ * Resolves a WCAG 2.1 AA (`>= 3.0:1` non-text contrast) phosphor accent color for Pip-Boy
+ * tactical panel brackets, dividers, and header telemetry rules over [surfaceBackground].
+ */
+internal fun resolvePipBoyTacticalAccentColor(
+    accentColor: Color,
+    surfaceBackground: Color,
+): Color = ColorContrast.ensureMinContrast(
+    fg = accentColor,
+    bg = surfaceBackground.copy(alpha = 1f),
+    minRatio = ColorContrast.WCAG_AA_CHROME,
+)
+
+/**
+ * Conditionally applies Vault-Tec Pip-Boy tactical corner L-bracket framing around a panel,
+ * header, or trackpad surface without altering layout bounds.
+ */
+internal fun Modifier.pipBoyTacticalPanelFrame(
+    enabled: Boolean,
+    color: Color,
+    armLength: Dp = 10.dp,
+    strokeWidth: Dp = 2.dp,
+): Modifier = if (enabled) {
+    pipBoyCornerBrackets(
+        color = color,
+        armLength = armLength,
+        strokeWidth = strokeWidth,
+    )
+} else {
+    this
+}
+
+/**
+ * Shared Vault-Tec Pip-Boy horizontal header telemetry rule with terminal end-caps and
+ * segmented phosphor bars. Uses [resolvePipBoyTacticalAccentColor] for WCAG 2.1 AA contrast
+ * and allocates no objects inside `Canvas`.
+ */
+@Composable
+internal fun PipBoyHeaderTelemetryRule(
+    modifier: Modifier = Modifier,
+    activeIndex: Int = 0,
+    segmentCount: Int = 8,
+    accentColor: Color = MaterialTheme.colorScheme.primary,
+    surfaceBackground: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+) {
+    val resolvedAccent = resolvePipBoyTacticalAccentColor(
+        accentColor = accentColor,
+        surfaceBackground = surfaceBackground,
+    )
+    val dimAccent = resolvedAccent.copy(alpha = 0.45f)
+    Canvas(modifier = modifier) {
+        if (segmentCount <= 0 || size.width <= 0f || size.height <= 0f) return@Canvas
+        val gap = 3.dp.toPx()
+        val capWidth = 2.dp.toPx()
+        // Left & right terminal end-caps
+        drawRect(
+            color = resolvedAccent,
+            topLeft = Offset.Zero,
+            size = Size(capWidth, size.height),
+        )
+        drawRect(
+            color = resolvedAccent,
+            topLeft = Offset(size.width - capWidth, 0f),
+            size = Size(capWidth, size.height),
+        )
+        val innerStart = capWidth + gap
+        val innerWidth = (size.width - (capWidth + gap) * 2f).coerceAtLeast(0f)
+        if (innerWidth <= 0f) return@Canvas
+        val segWidth = ((innerWidth - gap * (segmentCount - 1)) / segmentCount).coerceAtLeast(2f)
+        val clampedActive = ((activeIndex % segmentCount) + segmentCount) % segmentCount
+        val idleHeight = (size.height * 0.5f).coerceAtLeast(1.5f)
+        val idleTop = (size.height - idleHeight) * 0.5f
+        for (i in 0 until segmentCount) {
+            val left = innerStart + i * (segWidth + gap)
+            val isActive = i == clampedActive
+            drawRect(
+                color = if (isActive) resolvedAccent else dimAccent,
+                topLeft = Offset(left, if (isActive) 0f else idleTop),
+                size = Size(segWidth, if (isActive) size.height else idleHeight),
+            )
+        }
     }
 }
 
@@ -288,6 +497,7 @@ internal fun PipBoyTerminalPromptPrefix(
         ),
         color = cs.primary,
         maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
         softWrap = false,
         modifier = modifier.clearAndSetSemantics {
             if (testTagValue != null) {
@@ -345,14 +555,16 @@ internal fun PipBoyTerminalLogRow(
         look.controlBorderWidth.coerceAtLeast(1.dp)
     }
 
+    val rowShape = if (look.navChrome == NavChrome.PIP_BOY) RectangleShape else look.cardShape
+
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
-        shape = RectangleShape,
+        shape = rowShape,
         containerColor = effectiveContainerColor,
         border = look.borderStroke(color = effectiveBorderColor, width = borderWidth),
         modifier = modifier
             .fillMaxWidth()
-            .clip(RectangleShape)
+            .clip(rowShape)
             .semantics {
                 if (isKeywordMatch) {
                     stateDescription = keywordAlertStateA11y
@@ -401,6 +613,7 @@ internal fun PipBoyTerminalLogRow(
                         ),
                         color = cs.primary.copy(alpha = if (isHistorical) 0.65f else 0.90f),
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         softWrap = false,
                     )
                     Text(

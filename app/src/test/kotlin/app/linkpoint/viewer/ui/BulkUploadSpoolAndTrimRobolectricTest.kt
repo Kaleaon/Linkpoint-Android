@@ -32,6 +32,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
 import java.io.File
+import java.nio.file.FileSystems
+import java.nio.file.StandardWatchEventKinds
+import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 class BulkUploadSpoolAndTrimRobolectricTest {
@@ -186,6 +189,8 @@ class BulkUploadSpoolAndTrimRobolectricTest {
             val _ = mkdirs()
         }
         val staleFile = File(staleDir, "orphan.bin").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+        val spoolParentWatch = FileSystems.getDefault().newWatchService()
+        val _ = staleDir.parentFile!!.toPath().register(spoolParentWatch, StandardWatchEventKinds.ENTRY_DELETE)
 
         try {
             host.activeBulkUploadSpoolDirPath = spoolDir.absolutePath
@@ -268,15 +273,17 @@ class BulkUploadSpoolAndTrimRobolectricTest {
             assertTrue("Active spooled payload must survive AGGRESSIVE trim", readySpool.isFile)
 
             // Background trimMemory sweep should remove stale spool dir while keeping active spool dir
-            repeat(50) {
-                if (!staleFile.exists()) return@repeat
-                delay(20)
+            while (staleFile.exists()) {
+                val key = spoolParentWatch.poll(5, TimeUnit.SECONDS) ?: break
+                val _ = key.pollEvents()
+                val _ = key.reset()
             }
             assertFalse("Stale spool file must be swept on trimMemory", staleFile.exists())
             assertTrue("Active spool file must be protected from trimMemory sweep", readySpool.isFile)
 
             collectJob.cancel()
         } finally {
+            spoolParentWatch.close()
             host.activeBulkUploadSpoolDirPath = null
             val _ = BulkUploadSpooler.deleteSessionDir(spoolDir.absolutePath)
             val _ = staleDir.deleteRecursively()

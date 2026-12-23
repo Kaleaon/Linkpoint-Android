@@ -34,9 +34,7 @@ import app.linkpoint.viewer.KeywordAlertScope
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.chat.MessageTranslationState
 import app.linkpoint.viewer.theme.KeywordAlertStyleResolver
-import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedKeywordAlertStyle
 import app.linkpoint.viewer.ui.components.KeywordAlertBadge
 import app.linkpoint.viewer.ui.components.LinkifiedMessageText
@@ -97,10 +95,11 @@ internal fun TranscriptList(
     activeSearchMatch: TranscriptSearchMatch? = null,
     searchPausedAutoScroll: Boolean = false,
 ) {
+    ChatDraftRecompositionHooks.onTranscriptListComposed?.invoke()
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
-    val isPipBoy = LocalLinkpointLayout.current.navChrome == NavChrome.PIP_BOY
     val look = LocalLinkpointLook.current
+    val isCommandPromptChrome = look.isCommandPromptChrome
     val resolvedAlertStyle = remember(keywordAlertStyle, keywordHighlightColor, cs.surfaceContainer, cs.onSurface) {
         keywordAlertStyle ?: KeywordAlertStyleResolver.resolveFromAccent(
             rawAccent = keywordHighlightColor,
@@ -288,7 +287,7 @@ internal fun TranscriptList(
                     activeOccurrenceIndex = activeSenderOccurrence,
                 )
                 val primarySet = senderSetInfo?.primarySet
-                val messageBodyStyle = if (isPipBoy) {
+                val messageBodyStyle = if (isCommandPromptChrome) {
                     MaterialTheme.typography.bodyMedium.copy(fontFamily = look.monoFontFamily)
                 } else {
                     MaterialTheme.typography.bodyMedium
@@ -348,13 +347,14 @@ internal fun TranscriptList(
                     }
                 }
 
-                if (isPipBoy) {
-                    val pipBoyBorderColor = resolveTranscriptBubbleBorder(
+                if (isCommandPromptChrome) {
+                    val terminalBorderColor = resolveTranscriptBubbleBorder(
                         colorScheme = cs,
                         resolvedAlertStyle = resolvedAlertStyle,
                         isKeywordMatch = isKeywordMatch,
                         isHistorical = msg.isHistorical,
                         isOutgoing = msg.outgoing,
+                        isCommandPromptChrome = true,
                     )
                     Column(
                         modifier = Modifier.fillMaxWidth(),
@@ -370,7 +370,7 @@ internal fun TranscriptList(
                             isKeywordMatch = isKeywordMatch,
                             isActiveSearchMessage = isActiveSearchMessage,
                             containerColor = rowSurfaceStyle.containerColor,
-                            borderColor = pipBoyBorderColor,
+                            borderColor = terminalBorderColor,
                             keywordAlertStateA11y = keywordAlertStateA11y,
                             messageActionLabel = messageActionLabel,
                             rowTestTag = "$rowTestTagPrefix${msg.id}",
@@ -440,6 +440,7 @@ internal fun TranscriptList(
                                 style = MaterialTheme.typography.labelSmall,
                                 color = cs.onSurfaceVariant,
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                                 softWrap = false,
                             )
                             if (isKeywordMatch) {
