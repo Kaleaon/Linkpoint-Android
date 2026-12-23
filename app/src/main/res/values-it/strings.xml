@@ -1227,6 +1227,9 @@
     <string name="inventory_multi_select_done">Esci dalla selezione</string>
     <string name="inventory_multi_select_select_all">Seleziona tutto</string>
     <string name="inventory_multi_select_toggle">Seleziona elementi</string>
+    <string name="inventory_nav_back_cd">Indietro</string>
+    <string name="inventory_nav_forward_cd">Avanti</string>
+    <string name="inventory_nav_target_missing">La cartella precedente non è più disponibile.</string>
     <string name="inventory_open_folder_action">Apri cartella</string>
     <string name="inventory_open_item_action">Apri elemento</string>
     <string name="inventory_picker_root_my_inventory">Il mio inventario</string>
@@ -1281,6 +1284,8 @@
     <string name="inventory_protected_folders_unprotect_cd">Rimuovi protezione per %1$s</string>
     <string name="inventory_quick_recents_collapse_cd">Comprimi elementi recenti</string>
     <string name="inventory_quick_recents_expand_cd">Espandi elementi recenti</string>
+    <string name="inventory_redo_applied">Ripetuto: %1$s</string>
+    <string name="inventory_redo_target_missing">Impossibile ripetere: l\'elemento o la cartella non esiste più.</string>
     <string name="inventory_search_placeholder">Cerca in tutto l\'inventario…</string>
     <string name="inventory_section_library">Libreria</string>
     <string name="inventory_section_marketplace">Inserzioni Marketplace</string>
@@ -1359,6 +1364,14 @@
     <string name="inventory_tab_recent">Recenti</string>
     <string name="inventory_tab_worn">Indossati</string>
     <string name="inventory_takeoff_failed">Impossibile togliere %1$s. Riprova.</string>
+    <string name="inventory_undo_action_move">spostamento</string>
+    <string name="inventory_undo_action_rename">rinomina</string>
+    <string name="inventory_undo_action_trash">spostamento nel Cestino</string>
+    <string name="inventory_undo_applied">Annullato: %1$s</string>
+    <string name="inventory_undo_moved">%1$s spostato</string>
+    <string name="inventory_undo_renamed">Rinominato in %1$s</string>
+    <string name="inventory_undo_target_missing">Impossibile annullare: l\'elemento o la cartella non esiste più.</string>
+    <string name="inventory_undo_trashed">%1$s spostato nel Cestino</string>
     <string name="inventory_unprotect_folder">Rimuovi protezione cartella</string>
     <string name="link_manager_action_clean_up">Pulisci</string>
     <string name="link_manager_affected_folders">Outfit e cartelle interessati (%1$d)</string>
@@ -1746,8 +1759,10 @@
     <string name="outfits_collapse_contents_cd">Nascondi contenuti abbigliamento</string>
     <string name="outfits_detach_all">Stacca tutto</string>
     <string name="outfits_detach_all_confirm_body">Stacca tutti gli accessori indossati sul corpo in un solo passaggio. HUD e accessori bloccati da RLVa restano indossati.</string>
+    <string name="outfits_detach_all_confirm_body_with_huds">Stacca tutti gli accessori indossati sul corpo e gli HUD in un solo passaggio. Gli accessori bloccati da RLVa restano indossati.</string>
     <string name="outfits_detach_all_confirm_title">Staccare tutti gli accessori?</string>
     <string name="outfits_detach_all_fallback_success">Accessori staccati</string>
+    <string name="outfits_detach_all_include_huds_label">Stacca anche gli HUD indossati</string>
     <string name="outfits_diagnostics_collapse_cd">Comprimi diagnostica aspetto</string>
     <string name="outfits_diagnostics_expand_cd">Espandi diagnostica aspetto</string>
     <string name="outfits_diagnostics_section_subtitle">Rigenerazione texture BoM e strumenti stato avatar</string>

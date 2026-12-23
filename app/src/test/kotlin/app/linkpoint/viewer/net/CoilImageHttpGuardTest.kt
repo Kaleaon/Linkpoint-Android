@@ -38,7 +38,14 @@ class CoilImageHttpGuardTest {
         assertTrue(CoilImageHttpGuard.isAllowedImageUrl("https://cdn.example.org/avatar.png"))
         assertTrue(CoilImageHttpGuard.isAllowedImageUrl("https://93.184.216.34/tile.jpg"))
 
-        // Cleartext HTTP to arbitrary public hosts and HTTPS-only domains is rejected.
+        // OSgrid and Kitely are not hardcoded HTTPS-only (their OpenSim regions may serve cleartext caps/tiles),
+        // but unscoped cleartext HTTP to them is still rejected under the default STRICT_HTTPS_PUBLIC_ONLY policy.
+        assertFalse("osgrid.org" in CoilImageHttpGuard.HTTPS_ONLY_DOMAINS)
+        assertFalse("kitely.com" in CoilImageHttpGuard.HTTPS_ONLY_DOMAINS)
+        assertFalse(CoilImageHttpGuard.isHttpsOnlyDomain("login.osgrid.org"))
+        assertFalse(CoilImageHttpGuard.isHttpsOnlyDomain("grid.kitely.com"))
+
+        // Cleartext HTTP to arbitrary public hosts and HTTPS-only domains is rejected by default.
         for (cleartextUrl in listOf(
             "http://cdn.example.org/avatar.png",
             "http://93.184.216.34/tile.jpg",
@@ -201,6 +208,36 @@ class CoilImageHttpGuardTest {
         } finally {
             server.stop(0)
         }
+    }
+
+    @Test
+    fun forMapServerUrlAllowsAdvertisedHttpOsgridAndKitelyTileHostsWhileKeepingDefaultAndSecondLifeBlocked() {
+        val osgridPolicy = CoilImageHttpGuard.ImageHostPolicy.forMapServerUrl(
+            mapServerUrl = "http://tiles.osgrid.org/map",
+            endpointPolicy = EndpointPolicy.PUBLIC_ONLY,
+        )
+        assertEquals(setOf("tiles.osgrid.org"), osgridPolicy.normalizedCleartextTileHosts)
+        assertTrue(CoilImageHttpGuard.isAllowedImageUrl("http://tiles.osgrid.org/map-1-1000-1000-objects.jpg", osgridPolicy))
+        assertFalse(CoilImageHttpGuard.isAllowedImageUrl("http://other.osgrid.org/map-1-1000-1000-objects.jpg", osgridPolicy))
+        assertFalse(CoilImageHttpGuard.isAllowedImageUrl("http://cdn.example.org/tile.jpg", osgridPolicy))
+        assertFalse(CoilImageHttpGuard.isAllowedImageUrl("http://map.secondlife.com/map-1-1000-1000-objects.jpg", osgridPolicy))
+        assertFalse(CoilImageHttpGuard.isAllowedImageRedirect("https", "http://tiles.osgrid.org/tile.jpg", osgridPolicy))
+
+        val kitelyPolicy = CoilImageHttpGuard.ImageHostPolicy.forMapServerUrl(
+            mapServerUrl = "http://tiles.kitely.com/map",
+            endpointPolicy = EndpointPolicy.PUBLIC_ONLY,
+        )
+        assertEquals(setOf("tiles.kitely.com"), kitelyPolicy.normalizedCleartextTileHosts)
+        assertTrue(CoilImageHttpGuard.isAllowedImageUrl("http://tiles.kitely.com/map-1-1000-1000-objects.jpg", kitelyPolicy))
+        assertFalse(CoilImageHttpGuard.isAllowedImageUrl("http://other.kitely.com/map-1-1000-1000-objects.jpg", kitelyPolicy))
+        assertFalse(CoilImageHttpGuard.isAllowedImageUrl("http://cdn.example.org/tile.jpg", kitelyPolicy))
+        assertFalse(CoilImageHttpGuard.isAllowedImageUrl("http://map.secondlife.com/map-1-1000-1000-objects.jpg", kitelyPolicy))
+        assertFalse(CoilImageHttpGuard.isAllowedImageRedirect("https", "http://tiles.kitely.com/tile.jpg", kitelyPolicy))
+
+        // Default Coil policy still rejects unscoped cleartext OSgrid, Kitely, and Second Life URLs.
+        assertFalse(CoilImageHttpGuard.isAllowedImageUrl("http://tiles.osgrid.org/map-1-1000-1000-objects.jpg"))
+        assertFalse(CoilImageHttpGuard.isAllowedImageUrl("http://tiles.kitely.com/map-1-1000-1000-objects.jpg"))
+        assertFalse(CoilImageHttpGuard.isAllowedImageUrl("http://map.secondlife.com/map-1-1000-1000-objects.jpg"))
     }
 
     @Test
