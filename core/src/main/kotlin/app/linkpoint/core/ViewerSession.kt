@@ -5358,6 +5358,7 @@ class ViewerSession(
         onEvictedFaces = ::restoreLocalTextureFaces,
         externalTextureExists = { id -> studioLocalAssets?.contains(id) == true },
         onEvictedPbrFaces = ::restoreLocalPbrFaces,
+        onClearedBomSlots = { scene.notifyAppearanceRevision() },
     )
 
     /** Terrain heights of the current region, filled in as LayerData arrives. */
@@ -31810,13 +31811,9 @@ class ViewerSession(
      * original server texture UUIDs locally (no simulator packets sent).
      */
     fun removeLocalTexture(localTextureId: UUID) {
-        val hadBom = localTextures.bomBindingsForTexture(localTextureId).isNotEmpty()
         val restores = localTextures.removeTexture(localTextureId)
         val _ = studioLocalAssets?.removeTexture(localTextureId)
         restoreLocalTextureFaces(restores)
-        if (hadBom) {
-            scene.notifyAppearanceRevision()
-        }
     }
 
     /**
@@ -31829,16 +31826,9 @@ class ViewerSession(
      */
     fun handleStudioLocalTexturesEvicted(evictedIds: Collection<UUID>) {
         if (evictedIds.isEmpty()) return
-        var hadAnyBom = false
         for (evictedId in evictedIds) {
-            if (localTextures.bomBindingsForTexture(evictedId).isNotEmpty()) {
-                hadAnyBom = true
-            }
             val restores = localTextures.removeTexture(evictedId)
             restoreLocalTextureFaces(restores)
-        }
-        if (hadAnyBom) {
-            scene.notifyAppearanceRevision()
         }
     }
 
@@ -31852,9 +31842,6 @@ class ViewerSession(
         val result = localTextures.trimMemory(aggressive = aggressive)
         restoreLocalTextureFaces(result.faceRestores)
         restoreLocalPbrFaces(result.pbrFaceRestores)
-        if (result.clearedBomSlots.isNotEmpty()) {
-            scene.notifyAppearanceRevision()
-        }
         val studioResult = studioLocalAssets?.trimMemory(aggressive = aggressive)
         return if (studioResult == null || studioResult.evictedTextureIds.isEmpty()) {
             result.evictedTextureIds
@@ -32020,24 +32007,10 @@ class ViewerSession(
      * Clear only transient online prim-face and BoM local texture bindings without deleting
      * persisted [studioLocalAssets] files on disk.
      */
-    fun clearLocalTextureBindings(): Set<UUID> {
-        val hadBom = localTextures.activeBomBindings.value.isNotEmpty()
-        val cleared = localTextures.clearFaceBindings()
-        if (hadBom) {
-            scene.notifyAppearanceRevision()
-        }
-        return cleared
-    }
+    fun clearLocalTextureBindings(): Set<UUID> = localTextures.clearFaceBindings()
 
     /** Clear all session-scoped local textures and return their synthetic UUIDs for GPU eviction. */
-    fun clearLocalTextures(): Set<UUID> {
-        val hadBom = localTextures.activeBomBindings.value.isNotEmpty()
-        val cleared = localTextures.clear()
-        if (hadBom) {
-            scene.notifyAppearanceRevision()
-        }
-        return cleared
-    }
+    fun clearLocalTextures(): Set<UUID> = localTextures.clear()
 
     /**
      * Enable, update, or clear an object's point light (`ObjectExtraParams`, Low 99,
