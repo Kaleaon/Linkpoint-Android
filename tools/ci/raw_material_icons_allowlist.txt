@@ -99,7 +99,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/LindenSpendGuardrailUi.kt 6
 app/src/main/kotlin/app/linkpoint/viewer/ui/LocalTexturePickerSheet.kt 6
 app/src/main/kotlin/app/linkpoint/viewer/ui/LocalTextureSketchpadDialog.kt 7
 app/src/main/kotlin/app/linkpoint/viewer/ui/LoginModeAndProfileSections.kt 1
-app/src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt 40
+app/src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt 8
 app/src/main/kotlin/app/linkpoint/viewer/ui/LookCompareOverlay.kt 3
 app/src/main/kotlin/app/linkpoint/viewer/ui/LslScriptEditorDialog.kt 9
 app/src/main/kotlin/app/linkpoint/viewer/ui/MapInspectorQuickActionsSection.kt 3
@@ -168,7 +168,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/SoundScreen.kt 10
 app/src/main/kotlin/app/linkpoint/viewer/ui/SystemDialogSheetHost.kt 10
 app/src/main/kotlin/app/linkpoint/viewer/ui/ViewportGizmoOverlay.kt 5
 app/src/main/kotlin/app/linkpoint/viewer/ui/VoiceActionCoordinator.kt 3
-app/src/main/kotlin/app/linkpoint/viewer/ui/VoiceUi.kt 40
+app/src/main/kotlin/app/linkpoint/viewer/ui/VoiceUi.kt 25
 app/src/main/kotlin/app/linkpoint/viewer/ui/WardrobeLayerPickerSheet.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldActionSheet.kt 47
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldAoDrawer.kt 5
