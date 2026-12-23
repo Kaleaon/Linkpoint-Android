@@ -152,10 +152,11 @@ class TransportDnsPinningBenchmarkTest {
             val beforeTotalNs = System.nanoTime() - beforeStart
             val beforeStats = computeStats(beforeLookups.get(), beforeTotalNs, beforeSamples)
 
-            // AFTER implementation: pinned OkHttpViewerHttp + deduplicated Caps.fetchWithFeatures across 15 measured rounds
-            val warmupRounds = 3
-            val totalRounds = 15
-            val afterSamples = ArrayList<Long>(totalRounds * (pooledRequestCount + 1))
+            // AFTER implementation: pinned OkHttpViewerHttp + deduplicated Caps.fetchWithFeatures across 30 measured rounds
+            val warmupRounds = 5
+            val totalRounds = 30
+            val afterHttpSamples = ArrayList<Long>(totalRounds * pooledRequestCount)
+            val afterCapsSamples = LongArray(totalRounds)
             val afterTotalSamplesNs = LongArray(totalRounds)
             var lastAfterCalls = 0
             var responseByteChecksum = 0L
@@ -168,6 +169,11 @@ class TransportDnsPinningBenchmarkTest {
                     listOf(InetAddress.getByAddress(host, byteArrayOf(127, 0, 0, 1)))
                 }
                 val afterHttp = OkHttpViewerHttp(endpointPolicy = afterPolicy)
+                // Prime the pooled keep-alive TCP connection + single host DNS resolution before timing steady-state GETs.
+                val primeResp = afterHttp.get(assetUrl)
+                assertEquals(200, primeResp.status)
+                blackhole.consume(primeResp.body.size)
+
                 val isMeasured = round >= warmupRounds
                 val afterStart = System.nanoTime()
                 repeat(pooledRequestCount) {
@@ -178,7 +184,7 @@ class TransportDnsPinningBenchmarkTest {
                     assertEquals(200, resp.status)
                     responseByteChecksum += resp.body.size
                     if (isMeasured) {
-                        afterSamples.add(System.nanoTime() - t0)
+                        afterHttpSamples.add(System.nanoTime() - t0)
                     }
                 }
                 val afterCapsStart = System.nanoTime()
@@ -187,12 +193,14 @@ class TransportDnsPinningBenchmarkTest {
                     seedUrl = seedUrl,
                     endpointPolicy = afterPolicy,
                 )
+                val capsElapsedNs = System.nanoTime() - afterCapsStart
                 blackhole.consume(seedResult.caps.size)
                 assertEquals(capMap.size, seedResult.caps.size)
                 responseByteChecksum += seedResult.caps.size
                 if (isMeasured) {
-                    afterSamples.add(System.nanoTime() - afterCapsStart)
-                    afterTotalSamplesNs[round - warmupRounds] = System.nanoTime() - afterStart
+                    val measuredIdx = round - warmupRounds
+                    afterCapsSamples[measuredIdx] = capsElapsedNs
+                    afterTotalSamplesNs[measuredIdx] = System.nanoTime() - afterStart
                 }
                 lastAfterCalls = afterLookups.get()
                 assertEquals("Expected 3 total DNS lookups after optimization (1 HTTP + 2 Caps)", 3, lastAfterCalls)
@@ -201,14 +209,20 @@ class TransportDnsPinningBenchmarkTest {
             assertTrue("Expected blackhole to consume HTTP/Caps results", blackhole.consumedCount > 0L)
             assertTrue("Expected blackhole accumulator to diverge from initial seed", flushedBlackhole != initialBlackholeState)
             val medianAfterTotalNs = afterTotalSamplesNs.sorted()[totalRounds / 2]
-            val afterStats = computeStats(lastAfterCalls, medianAfterTotalNs, afterSamples)
+            val afterStats = computeStats(lastAfterCalls, medianAfterTotalNs, afterHttpSamples)
 
             val callReductionPct = (1.0 - afterStats.calls.toDouble() / beforeStats.calls.toDouble()) * 100.0
 
             BenchmarkReporter.recordNanos(
                 suite = "TransportDnsPinningBenchmarkTest",
-                metric = "pooled_http_and_caps_request_latency",
-                samplesNanos = afterSamples,
+                metric = "pooled_http_request_latency",
+                samplesNanos = afterHttpSamples,
+                unit = "ms",
+            )
+            BenchmarkReporter.recordNanos(
+                suite = "TransportDnsPinningBenchmarkTest",
+                metric = "caps_fetch_xml_latency",
+                samplesNanos = afterCapsSamples,
                 unit = "ms",
             )
             BenchmarkReporter.recordNanos(

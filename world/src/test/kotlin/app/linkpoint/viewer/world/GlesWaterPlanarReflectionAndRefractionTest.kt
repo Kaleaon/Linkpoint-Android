@@ -185,6 +185,7 @@ class GlesWaterPlanarReflectionAndRefractionTest {
                 deviceTier = deviceTier,
                 allowOptionalPostFx = allowOptionalPostFx,
                 gpuOverloaded = gpuOverloaded,
+                thermalThrottling = false,
             ),
             pictureInPictureMode = pip,
             stereoPreviewEnabled = stereo,
@@ -234,6 +235,7 @@ class GlesWaterPlanarReflectionAndRefractionTest {
                     deviceTier = deviceTier,
                     allowOptionalPostFx = allowOptionalPostFx,
                     gpuOverloaded = gpuOverloaded,
+                    thermalThrottling = false,
                 ) && !pip
             return shouldUseGlesWaterRefraction(
                 isEs3 = isEs3,
@@ -753,7 +755,7 @@ class GlesWaterPlanarReflectionAndRefractionTest {
         val packedClip = FloatArray(GlesShaderCatalog.FRAME_UBO_FLOATS)
         val ident = FloatArray(16)
         val v3 = floatArrayOf(0.5f, 0.5f, 0.5f)
-        val lights = FloatArray(GlesShaderCatalog.MAX_POINT_LIGHTS * 4)
+        val lights = FloatArray(GlesShaderCatalog.MAX_POINT_LIGHTS_ES3 * 4)
         GlesUniformBuffers.packFrameArray(
             out = packedDefault,
             viewProj = ident,
