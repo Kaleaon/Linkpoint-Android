@@ -1328,7 +1328,7 @@ class OfflineBuildStudioRenderer(
             },
         )
         if (evictedTextures > 0) {
-            val _ = materials?.reclaimUnusedRetired(emptySet())
+            reclaimUnusedRetiredMaterials()
         }
         val upgraded = maxOfflineGpuTexturesForTier(nextTier) > maxOfflineGpuTexturesForTier(previousTier) ||
             DressingRoomTextureBudget.forDeviceTier(nextTier).maxDecodedBytes >
@@ -1380,7 +1380,7 @@ class OfflineBuildStudioRenderer(
                 materials?.trimCaches(aggressive = false)
             },
             reclaimRetiredMaterials = {
-                val _ = materials?.reclaimUnusedRetired(emptySet())
+                reclaimUnusedRetiredMaterials()
             },
             clearStagingPool = {
                 stagingBufferPool.clear()
@@ -1752,6 +1752,28 @@ class OfflineBuildStudioRenderer(
                 primEntitiesByLocalId[obj.localId] = entitiesForObj
             }
         }
+        reclaimUnusedRetiredMaterials()
+    }
+
+    private fun reclaimUnusedRetiredMaterials() {
+        val mats = materials ?: return
+        val rm = engine.renderableManager
+        val activeNativeObjects = HashSet<Long>((primEntities.size + gridEntities.size) * 2)
+        collectActiveRenderableMaterialHandles(
+            entities = primEntities,
+            out = activeNativeObjects,
+            instanceOf = rm::getInstance,
+            primitiveCountOf = rm::getPrimitiveCount,
+            materialHandleAt = { ri, idx -> safeMaterialNativeObject(rm.getMaterialInstanceAt(ri, idx)) },
+        )
+        collectActiveRenderableMaterialHandles(
+            entities = gridEntities,
+            out = activeNativeObjects,
+            instanceOf = rm::getInstance,
+            primitiveCountOf = rm::getPrimitiveCount,
+            materialHandleAt = { ri, idx -> safeMaterialNativeObject(rm.getMaterialInstanceAt(ri, idx)) },
+        )
+        val _ = mats.reclaimUnusedRetired(activeNativeObjects)
     }
 
     private fun syncPrimTransformsInPlace() {
@@ -1884,7 +1906,7 @@ class OfflineBuildStudioRenderer(
             },
         )
         if (evictedUnreferenced > 0) {
-            val _ = materials?.reclaimUnusedRetired(emptySet())
+            reclaimUnusedRetiredMaterials()
         }
         textureLoadQueue.pruneUnreferenced(activeTextureIds)
         textureLoadQueue.retainAttempted(textureBudgetController.attemptedTextureIds)
