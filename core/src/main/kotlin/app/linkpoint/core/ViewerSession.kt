@@ -40248,16 +40248,28 @@ class ViewerSession(
                 AgentControl.YAW_NEG or
                 AgentControl.TURN_LEFT or
                 AgentControl.TURN_RIGHT
-            synchronized(autoPilotLock) {
-                val baseFlags = controlFlags and yawFlagsMask.inv()
-                controlFlags = if (mouselook) {
+            val scriptCtrl = _scriptControls.value
+            val changed = synchronized(autoPilotLock) {
+                val prevFlags = controlFlags
+                val prevBodyYaw = bodyYaw
+                val baseFlags = prevFlags and yawFlagsMask.inv()
+                val nextFlags = if (mouselook) {
                     baseFlags or AgentControl.MOUSELOOK
                 } else {
                     baseFlags and AgentControl.MOUSELOOK.inv()
                 }
-                bodyYaw = yaw
+                controlFlags = nextFlags
+                val seated = _isSeated.value
+                val groundSitting = _isGroundSitting.value
+                val yawDelta = Messages.wrapAngle(yaw - prevBodyYaw)
+                val yawBlocked = (yawDelta > 0f && scriptCtrl.isBlocked(AgentControl.YAW_POS)) ||
+                    (yawDelta < 0f && scriptCtrl.isBlocked(AgentControl.YAW_NEG))
+                if (!seated && !groundSitting && !yawBlocked) {
+                    bodyYaw = yaw
+                }
+                nextFlags != prevFlags || bodyYaw != prevBodyYaw
             }
-            if (_state.value == ConnectionState.CONNECTED) {
+            if (changed && _state.value == ConnectionState.CONNECTED) {
                 sendAgentUpdate()
             }
             return

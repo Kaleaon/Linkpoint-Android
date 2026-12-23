@@ -1529,20 +1529,9 @@ class LocalGridServer(
 
         synchronized(peer) {
             if (!turning && (!peer.hasPacketYaw || abs(Messages.wrapAngle(packetYaw - peer.lastPacketYaw)) > 1e-4f)) {
-                val seatedId = peer.physics.seatedOnLocalId
-                if (seatedId != 0L) {
-                    val prim = sceneColliders.firstOrNull { it.localId == seatedId }
-                    if (prim != null) {
-                        if (abs(Messages.wrapAngle(packetYaw - peer.physics.yaw)) > 1e-4f) {
-                            peer.yawDirty = true
-                        }
-                        peer.physics = peer.physics.copy(
-                            yaw = packetYaw,
-                            sitLocalRotation = LocalSimPhysics.sitLocalRotationFor(prim.rotation, packetYaw),
-                        )
-                        peer.lastPacketYaw = packetYaw
-                        peer.hasPacketYaw = true
-                    }
+                if (peer.physics.isSeated) {
+                    peer.lastPacketYaw = packetYaw
+                    peer.hasPacketYaw = true
                 } else {
                     if (abs(Messages.wrapAngle(packetYaw - peer.physics.yaw)) > 1e-4f) {
                         peer.yawDirty = true

@@ -1842,30 +1842,31 @@ class AvatarSitHandshakeTest {
                     AgentControl.YAW_NEG or
                     AgentControl.TURN_LEFT or
                     AgentControl.TURN_RIGHT
+                val seatedYaw = session.bodyYawRadians
 
-                // Clear earlier packets and drag camera in Follow mode while seated (flags == 0L, so MockGrid records no non-zero flags).
+                // Clear earlier packets and drag camera in Follow mode while seated: bodyYaw stays locked and zero yaw flags emit.
                 grid.controlFlagsReceived.clear()
                 session.setMovement(
                     forward = 0,
                     strafe = 0,
-                    yaw = 0.9f,
+                    yaw = seatedYaw + 0.9f,
                     turn = 0,
                     mouselook = false,
                     cameraHeadingOnly = true,
                 )
                 delay(150)
-                assertEquals(0.9f, session.bodyYawRadians, 1e-4f)
+                assertEquals(seatedYaw, session.bodyYawRadians, 1e-4f)
                 assertTrue(
                     "Seated Follow camera drag must emit zero yaw/turn flags",
                     grid.controlFlagsReceived.none { flags -> (flags and yawControlMask) != 0L },
                 )
 
-                // Drag camera in Mouselook mode while seated: MOUSELOOK is set, yaw/turn bits stay zero.
+                // Drag camera in Mouselook mode while seated: MOUSELOOK still transmits, bodyYaw stays locked, yaw/turn bits stay zero.
                 grid.controlFlagsReceived.clear()
                 session.setMovement(
                     forward = 0,
                     strafe = 0,
-                    yaw = -0.6f,
+                    yaw = seatedYaw - 0.6f,
                     turn = 0,
                     mouselook = true,
                     cameraHeadingOnly = true,
@@ -1873,7 +1874,7 @@ class AvatarSitHandshakeTest {
                 grid.awaitCondition(what = "Mouselook camera heading AgentUpdate received") {
                     it.controlFlagsReceived.any { flags -> (flags and AgentControl.MOUSELOOK) != 0L }
                 }
-                assertEquals(-0.6f, session.bodyYawRadians, 1e-4f)
+                assertEquals(seatedYaw, session.bodyYawRadians, 1e-4f)
                 assertTrue(
                     "Seated Mouselook camera drag must emit zero yaw/turn flags",
                     grid.controlFlagsReceived.none { flags -> (flags and yawControlMask) != 0L },
@@ -1905,6 +1906,70 @@ class AvatarSitHandshakeTest {
                 grid.awaitCondition(what = "Explicit turn YAW_NEG received") {
                     it.controlFlagsReceived.any { flags -> (flags and AgentControl.YAW_NEG) != 0L }
                 }
+
+                // Stand up and verify script-blocked yaw prevents passive bodyYaw changes only in the blocked direction.
+                assertTrue(session.standUp())
+                val _ = session.isSeated.awaitState(what = "avatar standing for script yaw-block check") { !it }
+                session.setMovement(
+                    forward = 0,
+                    strafe = 0,
+                    yaw = 0.5f,
+                    turn = 0,
+                    mouselook = false,
+                    cameraHeadingOnly = true,
+                )
+                assertEquals(0.5f, session.bodyYawRadians, 1e-4f)
+
+                grid.sendPacket(
+                    Msg.ScriptControlChange,
+                    WireWriter().u8(1).bool(true).u32(AgentControl.YAW_POS).bool(false).toByteArray(),
+                    reliable = true,
+                )
+                val _ = session.scriptControls.awaitStateValue(what = "YAW_POS script block active") { state ->
+                    state.takeIf { it.isBlocked(AgentControl.YAW_POS) }
+                }
+
+                // Positive passive yaw delta is blocked by YAW_POS.
+                session.setMovement(
+                    forward = 0,
+                    strafe = 0,
+                    yaw = 1.2f,
+                    turn = 0,
+                    mouselook = false,
+                    cameraHeadingOnly = true,
+                )
+                assertEquals(0.5f, session.bodyYawRadians, 1e-4f)
+
+                // Negative passive yaw delta remains allowed while only YAW_POS is blocked.
+                session.setMovement(
+                    forward = 0,
+                    strafe = 0,
+                    yaw = 0.1f,
+                    turn = 0,
+                    mouselook = false,
+                    cameraHeadingOnly = true,
+                )
+                assertEquals(0.1f, session.bodyYawRadians, 1e-4f)
+
+                grid.sendPacket(
+                    Msg.ScriptControlChange,
+                    WireWriter().u8(1).bool(true).u32(AgentControl.YAW_NEG).bool(false).toByteArray(),
+                    reliable = true,
+                )
+                val _ = session.scriptControls.awaitStateValue(what = "YAW_NEG script block active") { state ->
+                    state.takeIf { it.isBlocked(AgentControl.YAW_NEG) }
+                }
+
+                // Negative passive yaw delta is now blocked by YAW_NEG.
+                session.setMovement(
+                    forward = 0,
+                    strafe = 0,
+                    yaw = -0.7f,
+                    turn = 0,
+                    mouselook = false,
+                    cameraHeadingOnly = true,
+                )
+                assertEquals(0.1f, session.bodyYawRadians, 1e-4f)
 
                 session.logout()
             } finally {
