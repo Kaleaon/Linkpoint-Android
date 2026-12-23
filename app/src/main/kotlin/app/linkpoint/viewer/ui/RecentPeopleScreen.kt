@@ -1,9 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -38,7 +36,6 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -99,10 +96,12 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
+import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointExpandableState
+import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.delay
 import java.util.Locale
@@ -484,7 +483,7 @@ private fun RecentPeopleControlsHeader(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
     ) {
         val searchPlaceholder = stringResource(R.string.social_recent_search_placeholder)
         ThemedTextField(
@@ -523,8 +522,8 @@ private fun RecentPeopleControlsHeader(
                 modifier = Modifier
                     .selectableGroup()
                     .testTag("recent_people_filter_group"),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             ) {
                 for (option in RecentPeopleFilter.entries) {
                     ThemedChip(
@@ -544,7 +543,7 @@ private fun RecentPeopleControlsHeader(
                     label = {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                         ) {
                             Text(stringResource(R.string.social_recent_sort_label, activeSortName))
                             Icon(
@@ -652,8 +651,8 @@ private fun RecentPersonRow(
     }
 
     val density = LocalLinkpointLook.current.densityTokens
-    Surface(
-        color = rowBg,
+    ThemedSurface(
+        containerColor = rowBg,
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 68.dp)
@@ -678,7 +677,7 @@ private fun RecentPersonRow(
                     .size(40.dp)
                     .clip(badgeShape)
                     .background(avatarBg)
-                    .border(BorderStroke(1.dp, avatarBorder), badgeShape),
+                    .themedBorder(border = LocalLinkpointLook.current.borderStroke(color = avatarBorder), shape = badgeShape),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -691,7 +690,7 @@ private fun RecentPersonRow(
             }
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -705,10 +704,10 @@ private fun RecentPersonRow(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
                     )
-                    Surface(
-                        color = statusBg,
+                    ThemedSurface(
+                        containerColor = statusBg,
                         shape = badgeShape,
-                        border = BorderStroke(1.dp, statusBorder),
+                        border = LocalLinkpointLook.current.borderStroke(color = statusBorder),
                         modifier = Modifier.testTag("recent_person_status_${person.id}"),
                     ) {
                         Text(
@@ -824,8 +823,8 @@ private fun RecentPersonDetailPanel(
             }
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 val messageLabel = stringResource(R.string.social_people_message)
                 ThemedHudChip(
@@ -1016,7 +1015,7 @@ internal fun PeopleSearchResultsList(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
     ) {
         items(results, key = { it.agentId }) { person ->
             val relationship = resolvePeopleSearchRelationship(
@@ -1099,12 +1098,12 @@ internal fun PeopleSearchResultRow(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Box(
                     modifier = Modifier

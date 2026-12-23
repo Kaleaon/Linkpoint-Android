@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -1018,7 +1017,7 @@ internal fun WorldRadialPieMenuContent(
                 shape = LocalLinkpointLook.current.buttonShape,
                 color = cs.surfaceContainer.copy(alpha = 0.94f),
                 contentColor = cs.onSurface,
-                border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.7f)),
+                border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.7f)),
                 modifier = Modifier
                     .align(Alignment.Center)
                     .size(geometry.hubDiameterDp)
@@ -1080,7 +1079,7 @@ internal fun WorldRadialPieMenuContent(
             shape = LocalLinkpointLook.current.buttonShape,
             color = cs.hudOverlaySurface(),
             contentColor = cs.onSurface,
-            border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),
+            border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.6f)),
             modifier = Modifier
                 .layout { measurable, constraints ->
                     val placeable = measurable.measure(constraints)
@@ -1122,7 +1121,7 @@ internal fun WorldRadialPieMenuContent(
             Row(
                 modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing, Alignment.CenterHorizontally),
             ) {
                 Text(
                     text = moreActionsLabel,

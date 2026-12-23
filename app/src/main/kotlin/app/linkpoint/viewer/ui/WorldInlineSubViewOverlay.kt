@@ -266,7 +266,7 @@ internal fun WorldInlineSubViewOverlay(
                 modifier = Modifier
                     .padding(4.dp)
                     .selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ThemedHudChip(
@@ -396,12 +396,12 @@ private fun WorldInlineGfxReadoutStrip(
             .fillMaxWidth()
             .testTag("world_inline_gfx_strip"),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
     ) {
         // Top row: DRAW, QUALITY, FPS
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
             WorldInlineGfxReadoutTile(
                 label = stringResource(R.string.world_inline_gfx_draw_label),
@@ -438,7 +438,7 @@ private fun WorldInlineGfxReadoutStrip(
         // Bottom row: centered SHADOWS, BATTERY
         Row(
             modifier = Modifier.fillMaxWidth(0.68f),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
             WorldInlineGfxReadoutTile(
                 label = stringResource(R.string.world_inline_gfx_shadows_label),
@@ -503,7 +503,7 @@ private fun WorldInlineGfxReadoutTile(
         ) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
             ) {
                 Text(
                     text = label,

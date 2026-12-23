@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import android.content.ClipData
 import android.graphics.Bitmap
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -72,6 +71,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.NotecardDraft
 import app.linkpoint.viewer.data.NotecardDraftKey
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -83,6 +83,7 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -600,7 +601,7 @@ fun InventoryTexturePreviewDialog(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             val applyZoom: (Float) -> Unit = { next ->
                 val clamped = TexturePreviewAccessibility.clampZoom(next)
@@ -617,10 +618,10 @@ fun InventoryTexturePreviewDialog(
 
             val zoomStateDescription = TexturePreviewAccessibility.formatZoomState(zoom, pan).asString()
 
-            Surface(
+            ThemedSurface(
                 shape = MaterialTheme.shapes.medium,
-                color = cs.surfaceContainerHigh,
-                border = BorderStroke(layout.borderWidth, cs.outlineVariant.copy(alpha = 0.65f)),
+                containerColor = cs.surfaceContainerHigh,
+                border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.65f), width = layout.borderWidth),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(260.dp)
@@ -719,7 +720,7 @@ fun InventoryTexturePreviewDialog(
                             Column(
                                 modifier = Modifier.padding(16.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.ErrorOutline,
@@ -788,7 +789,7 @@ fun InventoryTexturePreviewDialog(
                 if (zoom > 1.01f) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing, Alignment.CenterHorizontally),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         ThemedIconButton(
@@ -853,7 +854,7 @@ fun InventoryTexturePreviewDialog(
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 ) {
                     Text(
                         text = assetId.toString(),
@@ -1217,7 +1218,7 @@ fun NotecardEditorDialog(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             if (!isConnected) {
                 SimulatorReconnectingBanner(
@@ -1241,7 +1242,7 @@ fun NotecardEditorDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("notecard_editor_attachments_section"),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1275,7 +1276,7 @@ fun NotecardEditorDialog(
                             .fillMaxWidth()
                             .heightIn(max = 160.dp)
                             .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     ) {
                         attachments.forEachIndexed { index, embedded ->
                             ThemedCard(
@@ -1286,7 +1287,7 @@ fun NotecardEditorDialog(
                             ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Icon(
@@ -1297,7 +1298,7 @@ fun NotecardEditorDialog(
                                     )
                                     Column(
                                         modifier = Modifier.weight(1f),
-                                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                                     ) {
                                         Text(
                                             text = embedded.name,
@@ -1488,10 +1489,10 @@ fun InventoryUnpackStatusBanner(
     val unconfirmedState = state as? UnpackProgressState.Unconfirmed
     var confirmDeleteUnpackedBox by remember(unconfirmedState?.boxLocalId) { mutableStateOf(false) }
 
-    Surface(
+    ThemedSurface(
         shape = MaterialTheme.shapes.medium,
-        color = container,
-        border = BorderStroke(layout.borderWidth, border.copy(alpha = 0.65f)),
+        containerColor = container,
+        border = LocalLinkpointLook.current.borderStroke(color = border.copy(alpha = 0.65f), width = layout.borderWidth),
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 4.dp)
@@ -1503,7 +1504,7 @@ fun InventoryUnpackStatusBanner(
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             when (state) {
                 is UnpackProgressState.Working -> LinkpointLoadingState(
@@ -1564,8 +1565,8 @@ fun InventoryUnpackStatusBanner(
                 if (unconfirmed != null) {
                     FlowRow(
                         modifier = Modifier.padding(top = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         ThemedButton(
                             onClick = { host.takeUnpackedBox(unconfirmed.boxLocalId) },

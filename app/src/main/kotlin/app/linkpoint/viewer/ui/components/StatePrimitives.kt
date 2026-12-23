@@ -8,7 +8,6 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -127,10 +126,7 @@ fun LinkpointStateBlock(
         else -> null
     }
     val borderStroke: BorderStroke? = if (kind == StateBlockKind.ERROR && look.cardBorder != null) {
-        BorderStroke(
-            width = look.controlBorderWidth,
-            color = cs.error.copy(alpha = 0.45f),
-        )
+        LocalLinkpointLook.current.borderStroke(color = cs.error.copy(alpha = 0.45f))
     } else {
         null
     }
@@ -228,7 +224,7 @@ fun LinkpointStateBlock(
                             .fillMaxWidth()
                             .clip(look.tileShape)
                             .background(cs.surfaceContainerLowest)
-                            .border(look.controlBorderWidth, cs.outlineVariant, look.tileShape),
+                            .themedBorder(color = cs.outlineVariant, shape = look.tileShape),
                     ) {
                         Text(
                             text = diagnosticLog,
@@ -370,7 +366,7 @@ fun SkeletonCardList(
                     )
                     Column(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     ) {
                         SkeletonBar(
                             widthFraction = if (index % 2 == 0) 0.62f else 0.74f,
@@ -424,7 +420,7 @@ fun SkeletonDetail(
             Spacer(Modifier.height(2.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Box(
                     modifier = Modifier

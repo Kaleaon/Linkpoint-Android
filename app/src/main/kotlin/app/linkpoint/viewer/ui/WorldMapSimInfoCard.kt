@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -18,7 +17,6 @@ import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
@@ -38,6 +36,7 @@ import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.core.tools.RegionFlagKind
 import app.linkpoint.core.tools.RegionRatingKind
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -46,6 +45,7 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
+import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.audioClickable
 
 /** Aggregated display snapshot for a simulator selected on the World Map. */
@@ -233,24 +233,24 @@ internal fun WorldMapSimInfoCard(
     }
     val statusTone = if (snapshot.isOnline) StatusBadgeTone.POSITIVE else StatusBadgeTone.ERROR
 
-    Surface(
+    ThemedSurface(
         modifier = modifier
             .fillMaxWidth()
             .testTag("world_map_sim_info_card"),
         shape = MaterialTheme.shapes.small,
-        color = cs.surfaceContainer,
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.7f)),
+        containerColor = cs.surfaceContainer,
+        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.7f)),
     ) {
         Column(
             modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
                     Text(
                         text = snapshot.regionName,
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
@@ -282,8 +282,8 @@ internal fun WorldMapSimInfoCard(
 
             // Status, maturity, resident count, and water height badges
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             ) {
                 ThemedStatusBadge(
                     label = statusText,
@@ -311,8 +311,8 @@ internal fun WorldMapSimInfoCard(
                     color = cs.onSurfaceVariant,
                 )
                 FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 ) {
                     for (flag in snapshot.regionFlags) {
                         SimInfoBadge(
@@ -338,7 +338,7 @@ internal fun WorldMapSimInfoCard(
                     color = cs.onSurfaceVariant,
                 )
             } else {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
                     snapshot.mapItems.take(8).forEach { item ->
                         val typeLabel = localizedMapItemTypeLabel(item.itemType)
                         val title = item.name.takeIf { it.isNotBlank() } ?: typeLabel
@@ -425,9 +425,9 @@ private fun SimInfoBadge(
     containerColor: androidx.compose.ui.graphics.Color,
     contentColor: androidx.compose.ui.graphics.Color,
 ) {
-    Surface(
+    ThemedSurface(
         shape = MaterialTheme.shapes.extraSmall,
-        color = containerColor,
+        containerColor = containerColor,
         contentColor = contentColor,
     ) {
         Text(

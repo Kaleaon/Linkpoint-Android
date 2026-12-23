@@ -845,7 +845,7 @@ internal fun WorldScreenState.WorldDockedToolContent(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .testTag("world_camera_controls_panel"),
-                                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                                     ) {
                                         WorldCameraControlsSheetContent(
                                             host = host,
@@ -1235,7 +1235,7 @@ internal fun WorldDockedViewportHostFrame(
                 ) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
                         ThemedSheetDragHandle(
                             style = handleStyle,
@@ -1243,7 +1243,7 @@ internal fun WorldDockedViewportHostFrame(
                             secondaryColor = cs.secondary,
                         )
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.padding(bottom = 4.dp),
                         ) {

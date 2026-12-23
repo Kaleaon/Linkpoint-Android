@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui.lens
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -27,7 +26,6 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -177,10 +175,10 @@ fun VisualLensSheet(
                     if (scanState.failedEngines.isNotEmpty()) {
                         VisualLensPartialFailureNotice(failedEngines = scanState.failedEngines)
                     }
-                    Surface(
+                    ThemedSurface(
                         shape = look.cardShape,
-                        color = cs.surfaceContainerLow,
-                        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),
+                        containerColor = cs.surfaceContainerLow,
+                        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.6f)),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("visual_lens_empty_state"),
@@ -586,10 +584,10 @@ private fun VisualLensExtractedTextSection(
         else -> extractedText
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ThemedSectionTitle(
@@ -612,10 +610,10 @@ private fun VisualLensExtractedTextSection(
             }
         }
 
-        Surface(
+        ThemedSurface(
             shape = look.cardShape,
-            color = cs.surfaceContainerLow,
-            border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),
+            containerColor = cs.surfaceContainerLow,
+            border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.6f)),
             modifier = Modifier.fillMaxWidth(),
         ) {
             SelectionContainer {
@@ -631,8 +629,8 @@ private fun VisualLensExtractedTextSection(
         }
 
         FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             modifier = Modifier.fillMaxWidth(),
         ) {
             ThemedHudChip(
@@ -714,10 +712,10 @@ private fun VisualLensTranslationFeedback(
     val look = LocalLinkpointLook.current
     when (translationState) {
         is VisualLensTranslationState.ModelDownloadRequired -> {
-            Surface(
+            ThemedSurface(
                 shape = look.cardShape,
-                color = cs.subtleContainerTint(ContainerTone.SECONDARY),
-                border = BorderStroke(1.dp, cs.outlineVariant),
+                containerColor = cs.subtleContainerTint(ContainerTone.SECONDARY),
+                border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                 modifier = Modifier
                     .fillMaxWidth()
                     .linkpointPoliteStatus()
@@ -725,7 +723,7 @@ private fun VisualLensTranslationFeedback(
             ) {
                 Column(
                     modifier = Modifier.padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Text(
                         text = stringResource(
@@ -791,7 +789,7 @@ private fun VisualLensTranslationFeedback(
                 VisualLensTranslationErrorReason.TRANSLATION_FAILED ->
                     stringResource(R.string.visual_lens_translation_error_failed)
             }
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                 Text(
                     text = errorMessage,
                     style = MaterialTheme.typography.bodySmall,

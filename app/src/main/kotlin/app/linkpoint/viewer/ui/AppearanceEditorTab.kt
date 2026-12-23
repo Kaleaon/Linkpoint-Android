@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -87,6 +86,7 @@ import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.poseStandControlItem
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
+import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -657,7 +657,7 @@ internal fun AppearanceEditorTab(
                         ) {
                             Column(
                                 modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                             ) {
                                 Text(
                                     text = cardTitle,
@@ -1345,7 +1345,7 @@ internal fun AppearanceEditorTab(
                                             .background(
                                                 if (hasTex) cs.surfaceContainerHigh else cs.surfaceContainerLow,
                                                 MaterialTheme.shapes.extraSmall,
-                                            ).border(1.dp, cs.outlineVariant, MaterialTheme.shapes.extraSmall),
+                                            ).themedBorder(color = cs.outlineVariant, shape = MaterialTheme.shapes.extraSmall),
                                     ) {
                                         Icon(
                                             imageVector = LinkpointIcons.Inventory.Texture,

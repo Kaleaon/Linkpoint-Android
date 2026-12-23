@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.lazy.LazyColumn
@@ -82,6 +81,7 @@ import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.audioClickable
@@ -657,10 +657,10 @@ private fun GridSearchScreenState.FilterControlsSection(
     }
 
     AnimatedVisibility(visible = filtersExpanded && supportsAdvancedFilters) {
-        Surface(
+        ThemedSurface(
             shape = MaterialTheme.shapes.medium,
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            border = LocalLinkpointLook.current.borderStroke(color = MaterialTheme.colorScheme.outlineVariant),
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("grid_search_filter_drawer"),
@@ -1566,7 +1566,7 @@ private fun GridSearchScreenState.ResultsAndPaginationSection(
                             .testTag("grid_search_pagination_bar"),
                         horizontalSpacing = 8.dp,
                         verticalSpacing = 8.dp,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.CenterHorizontally),
                         itemVerticalAlignment = Alignment.CenterVertically,
                     ) {
                         ThemedButton(
@@ -2527,9 +2527,9 @@ internal fun SearchResultCard(
     secondaryEnabled: Boolean = true,
     secondaryActionTestTag: String? = null,
 ) {
-    Surface(
+    ThemedSurface(
         shape = MaterialTheme.shapes.small,
-        color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f),
         modifier = Modifier
             .fillMaxWidth()
             .then(

@@ -463,7 +463,7 @@ internal fun ChatComposerAssistStrip(
             if (showHistory) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(0.dp),
+                    horizontalArrangement = Arrangement.Start,
                 ) {
                     ThemedIconButton(
                         onClick = controller.onRecallPrevious,
@@ -662,7 +662,7 @@ internal fun ChatComposerDictationBanner(
         Row(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
             Icon(
                 imageVector = LinkpointIcons.Media.VoiceMic,

@@ -11,7 +11,6 @@ import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -772,7 +771,7 @@ internal fun CameraTextureCaptureDialog(
                     shape = MaterialTheme.shapes.medium,
                     containerColor = cs.surface,
                     contentColor = cs.onSurface,
-                    border = BorderStroke(1.dp, cs.outlineVariant),
+                    border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                     tonalElevation = 0.dp,
                     shadowElevation = 0.dp,
                     modifier = Modifier
@@ -929,7 +928,7 @@ internal fun CameraTextureCaptureDialog(
             cameraError?.let { err ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
@@ -1115,7 +1114,7 @@ private fun PbrScannerSliderControls(
     val readouts = formatPbrSliderReadouts(params)
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
     ) {
         PbrParamSliderRow(
             label = stringResource(R.string.upload_pbr_seam_blend),
@@ -2126,7 +2125,7 @@ internal fun BuildStudioPbrScannerCard(
                 ) {
                     Column(
                         modifier = Modifier.fillMaxWidth().padding(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     ) {
                         Text(
                             text = stringResource(R.string.world_build_studio_pbr_local_badge),

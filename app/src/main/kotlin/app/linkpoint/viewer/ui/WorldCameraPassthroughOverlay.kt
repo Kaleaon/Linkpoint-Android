@@ -1,8 +1,6 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -21,7 +19,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -41,7 +38,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.world.ArCoreTrackingStatus
 import app.linkpoint.viewer.world.CameraPassthroughLens
 import app.linkpoint.viewer.world.CameraPassthroughState
@@ -160,10 +160,10 @@ internal fun WorldCameraPassthroughOverlay(
 
             if (!notice.isNullOrBlank()) {
                 Spacer(modifier = Modifier.height(6.dp))
-                Surface(
-                    shape = CircleShape,
-                    color = ArViewfinderGlassFill,
-                    border = BorderStroke(1.dp, ArViewfinderGlassBorder),
+                ThemedSurface(
+                    shape = LocalLinkpointLook.current.badgeShape,
+                    containerColor = ArViewfinderGlassFill,
+                    border = LocalLinkpointLook.current.borderStroke(color = ArViewfinderGlassBorder),
                     modifier = Modifier.testTag("ar_passthrough_notice"),
                 ) {
                     Text(
@@ -190,13 +190,13 @@ internal fun WorldCameraPassthroughOverlay(
                 )
                 .padding(horizontal = 16.dp, vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
         ) {
             Row(
                 modifier = Modifier
                     .horizontalScroll(rememberScrollState())
                     .testTag("ar_passthrough_chip_row"),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (state.isArCoreActive) {
@@ -275,20 +275,21 @@ private fun ArViewfinderPillButton(
     val contentColor = if (active) ArViewfinderOnAccent else Color.White
     val borderColor = if (active) ArViewfinderAccentCyan else ArViewfinderGlassBorder
 
-    Surface(
-        shape = CircleShape,
-        color = containerColor,
-        border = BorderStroke(1.dp, borderColor),
+    val look = LocalLinkpointLook.current
+    ThemedSurface(
+        shape = look.buttonShape,
+        containerColor = containerColor,
+        border = look.borderStroke(color = borderColor),
         modifier = modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-            .clip(CircleShape)
+            .clip(look.buttonShape)
             .semantics { selected = active }
             .clickable(role = Role.Button, onClick = onClick),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             if (showActiveDot) {
                 Box(
@@ -322,10 +323,11 @@ private fun ArCaptureModeToggle(
     captureMode: PhototoolsCaptureMode,
     onSelectCaptureMode: (PhototoolsCaptureMode) -> Unit,
 ) {
-    Surface(
-        shape = CircleShape,
-        color = ArViewfinderGlassFill,
-        border = BorderStroke(1.dp, ArViewfinderGlassBorder),
+    val look = LocalLinkpointLook.current
+    ThemedSurface(
+        shape = look.badgeShape,
+        containerColor = ArViewfinderGlassFill,
+        border = look.borderStroke(color = ArViewfinderGlassBorder),
         modifier = Modifier.testTag("ar_passthrough_mode_switch"),
     ) {
         Row(
@@ -398,7 +400,7 @@ private fun ArShutterButton(
         modifier = Modifier
             .size(72.dp)
             .clip(CircleShape)
-            .border(width = 4.dp, color = Color.White, shape = CircleShape)
+            .themedBorder(color = Color.White, width = 4.dp, shape = CircleShape)
             .semantics { contentDescription = cd }
             .clickable(
                 enabled = !isCapturingPhoto,

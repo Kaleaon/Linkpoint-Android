@@ -2339,6 +2339,80 @@ internal fun resolveThemedSurfaceCornerRadii(shape: Shape): SurfaceCornerRadii? 
     )
 }
 
+@Immutable
+internal data class ThemedBorderSpec(
+    val width: Dp,
+    val color: Color,
+    val shape: Shape,
+)
+
+internal fun resolveThemedBorderShape(
+    look: ResolvedLook,
+    role: ThemedSurfaceRole = ThemedSurfaceRole.CARD,
+): Shape = when (role) {
+    ThemedSurfaceRole.CARD -> look.cardShape
+    ThemedSurfaceRole.TILE -> look.tileShape
+    ThemedSurfaceRole.BADGE -> look.badgeShape
+    ThemedSurfaceRole.PANEL -> look.panelShape
+}
+
+internal fun resolveThemedBorderSpec(
+    look: ResolvedLook,
+    color: Color? = null,
+    width: Dp? = null,
+    shape: Shape? = null,
+    role: ThemedSurfaceRole = ThemedSurfaceRole.CARD,
+): ThemedBorderSpec = ThemedBorderSpec(
+    width = width ?: look.controlBorderWidth,
+    color = color ?: look.controlBorder,
+    shape = shape ?: resolveThemedBorderShape(look, role),
+)
+
+/**
+ * Draws a look-driven border reading [LocalLinkpointLook.current] border width
+ * ([ResolvedLook.controlBorderWidth]), border color ([ResolvedLook.controlBorder]),
+ * and semantic shape ([ThemedSurfaceRole]) unless explicitly overridden.
+ */
+@Composable
+fun Modifier.themedBorder(
+    color: Color? = null,
+    width: Dp? = null,
+    shape: Shape? = null,
+    role: ThemedSurfaceRole = ThemedSurfaceRole.CARD,
+): Modifier {
+    val spec = resolveThemedBorderSpec(
+        look = LocalLinkpointLook.current,
+        color = color,
+        width = width,
+        shape = shape,
+        role = role,
+    )
+    return if (spec.width > 0.dp) {
+        this.border(width = spec.width, color = spec.color, shape = spec.shape)
+    } else {
+        this
+    }
+}
+
+/**
+ * Draws a look-driven border using an explicit [BorderStroke] (for example from
+ * [ResolvedLook.borderStroke] or [ResolvedLook.cardBorder]) and semantic shape
+ * ([ThemedSurfaceRole]) unless [shape] is explicitly provided.
+ */
+@Composable
+fun Modifier.themedBorder(
+    border: BorderStroke,
+    shape: Shape? = null,
+    role: ThemedSurfaceRole = ThemedSurfaceRole.CARD,
+): Modifier {
+    val resolvedShape = shape ?: resolveThemedBorderShape(LocalLinkpointLook.current, role)
+    return if (border.width > 0.dp) {
+        this.border(border = border, shape = resolvedShape)
+    } else {
+        this
+    }
+}
+
 /**
  * Semantic look-driven card surface reading [LocalLinkpointLook] for shape, surface color,
  * WCAG-verified content color, border, elevation, left accent bar (`CAP` / `FLAT`),

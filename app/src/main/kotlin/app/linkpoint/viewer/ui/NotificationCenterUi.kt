@@ -370,7 +370,7 @@ fun ScriptCautionModal(
                 role = ThemedSurfaceRole.BADGE,
                 shape = look.badgeShape,
                 containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
-                border = BorderStroke(look.controlBorderWidth, cs.error.copy(alpha = 0.45f)),
+                border = LocalLinkpointLook.current.borderStroke(color = cs.error.copy(alpha = 0.45f)),
                 modifier = Modifier.size(40.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {
@@ -384,7 +384,7 @@ fun ScriptCautionModal(
             }
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
             ) {
                 if (permsLabel.isNotBlank()) {
                     Text(
@@ -423,8 +423,8 @@ fun ScriptCautionModal(
 
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             if (onBlockObject != null) {
                 ThemedButton(
@@ -599,7 +599,7 @@ fun AlertToastHost(
                         modifier = Modifier
                             .weight(1f)
                             .padding(vertical = 2.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
                         Text(
                             text = displayTitle,
@@ -701,7 +701,7 @@ fun SimulatorAlertModalDialog(
                 role = ThemedSurfaceRole.BADGE,
                 shape = LocalLinkpointLook.current.badgeShape,
                 containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f),
-                border = BorderStroke(LocalLinkpointLook.current.controlBorderWidth, cs.primaryContainer.copy(alpha = 0.35f)),
+                border = LocalLinkpointLook.current.borderStroke(color = cs.primaryContainer.copy(alpha = 0.35f)),
                 modifier = Modifier.size(40.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {
@@ -821,7 +821,7 @@ fun LoadUrlCautionModal(
                 ) {
                     Column(
                         modifier = Modifier.padding(LocalLinkpointLook.current.densityTokens.cardPadding),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
                         Text(
                             text = stringResource(R.string.shell_notification_center_destination_host, validation.host),
@@ -1217,10 +1217,7 @@ internal fun NotificationHubSummaryBanner(
                             containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f),
                             contentColor = cs.primary,
                         ),
-                        border = BorderStroke(
-                            LocalLinkpointLook.current.controlBorderWidth,
-                            if (unreadCount > 0) cs.primary.copy(alpha = 0.4f) else cs.outlineVariant,
-                        ),
+                        border = LocalLinkpointLook.current.borderStroke(color = if (unreadCount > 0) cs.primary.copy(alpha = 0.4f) else cs.outlineVariant),
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("notification_mark_all_read"),
@@ -1592,7 +1589,7 @@ internal fun resolveNotificationCardSurfaceStyle(
     }
     return NotificationCardSurfaceStyle(
         containerColor = cardBg,
-        border = BorderStroke(cardBorderWidth, cardBorder),
+        border = look.borderStroke(color = cardBorder, width = cardBorderWidth),
         accentBarColor = null,
     )
 }
@@ -2114,7 +2111,7 @@ private fun NotificationCard(
                                             },
                                             enabled = isConnected,
                                             destructive = true,
-                                            border = BorderStroke(LocalLinkpointLook.current.controlBorderWidth, cs.error.copy(alpha = 0.6f)),
+                                            border = LocalLinkpointLook.current.borderStroke(color = cs.error.copy(alpha = 0.6f)),
                                             colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
                                             variant = ThemedButtonVariant.OUTLINED,
                                             testTag = "notif_offer_block_${item.id}",
@@ -2320,7 +2317,7 @@ internal fun ScriptPermissionNotificationActions(
 
     Column(
         modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -2407,7 +2404,7 @@ internal fun ScriptPermissionNotificationActions(
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(listSpacing, Alignment.End),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             ThemedButton(
                 onClick = {

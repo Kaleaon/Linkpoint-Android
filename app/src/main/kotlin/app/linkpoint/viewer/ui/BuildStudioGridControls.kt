@@ -104,7 +104,7 @@ internal fun BuildStudioGridFrameBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Text(
                 text = stringResource(R.string.world_build_studio_grid_frame_title),
@@ -152,7 +152,7 @@ internal fun BuildStudioGridFrameBar(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 ThemedChip(
                     selected = settings.snapEnabled,
@@ -422,7 +422,7 @@ internal fun BuildStudioGridOptionsDialog(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("build_grid_options_dialog"),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedTextField(
                 value = unitsText,
@@ -478,7 +478,7 @@ internal fun BuildStudioGridOptionsDialog(
                 )
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     ThemedIconButton(
                         enabled = decimalPrecision > BuildGridSettings.MIN_DECIMAL_PRECISION,

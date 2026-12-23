@@ -76,7 +76,7 @@ internal fun resolveSegmentedSubViewBarBorder(look: ResolvedLook): BorderStroke?
     SegStyle.FILL -> if (look.usesRetroBevelChrome() || look.look.card == CardStyle.TONAL) {
         null
     } else {
-        look.cardBorder ?: BorderStroke(look.controlBorderWidth, look.headerDividerColor)
+        look.cardBorder ?: look.borderStroke(color = look.headerDividerColor)
     }
 
     SegStyle.PIVOT, SegStyle.TEXT -> null
@@ -524,7 +524,7 @@ fun ThemedSegmentedSubViewBar(
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                             ) {
                                 Text(
                                     text = displayLabel,
@@ -652,7 +652,7 @@ internal fun ThemedHairlineChipTab(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 ) {
                     leadingIcon?.invoke()
                     label()

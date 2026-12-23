@@ -116,8 +116,8 @@ internal fun ColumnScope.InventoryContentListSection(
                 columns = GridCells.Adaptive(minSize = 136.dp),
                 state = gridState,
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp).withShellOverlayBottom(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()

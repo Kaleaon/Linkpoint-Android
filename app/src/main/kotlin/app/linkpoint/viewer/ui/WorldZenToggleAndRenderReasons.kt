@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Fullscreen
@@ -22,6 +21,7 @@ import app.linkpoint.viewer.ui.components.LinkpointUiAudio
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveHudFloatingButtonBorderColor
+import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.world.RenderFallbackReason
 import app.linkpoint.viewer.world.VulkanAutoSelectionReason
 
@@ -73,7 +73,7 @@ internal fun WorldZenToggleButton(
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .then(
                 if (drawExplicitBorder) {
-                    Modifier.border(look.hudOverlayBorderWidth, borderColor, look.buttonShape)
+                    Modifier.themedBorder(color = borderColor, width = look.hudOverlayBorderWidth, shape = look.buttonShape)
                 } else {
                     Modifier
                 },

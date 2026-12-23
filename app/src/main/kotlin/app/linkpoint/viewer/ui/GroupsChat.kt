@@ -311,7 +311,7 @@ internal fun GroupsChat(
                                 headlineContent = {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                                     ) {
                                         Text(
                                             text = g.name.ifBlank { "—" },
@@ -340,7 +340,7 @@ internal fun GroupsChat(
                                     {
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                                         ) {
                                             if (noticeCount > 0) {
                                                 ThemedSurface(
@@ -805,7 +805,7 @@ internal fun GroupsChat(
                             } else {
                                 LazyColumn(
                                     contentPadding = PaddingValues(10.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                                 ) {
                                     items(sessionNotices, key = { it.id }) { notice ->
                                         GroupNoticeCard(notice = notice, host = host, exportScope = groupScope, showGroupName = false)

@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudUpload
@@ -27,6 +26,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.launch
 
@@ -64,11 +64,11 @@ fun ErrorRecoveryBanner(host: ViewerHost, modifier: Modifier = Modifier) {
     val bannerBg = if (!isOnline) cs.errorContainer else extra.warn
     val bannerFg = if (!isOnline) cs.onErrorContainer else extra.onWarn
 
-    Surface(
+    ThemedSurface(
         modifier = modifier
             .fillMaxWidth()
             .testTag("error_recovery_banner"),
-        color = bannerBg,
+        containerColor = bannerBg,
         contentColor = bannerFg,
     ) {
         LinkpointLoadingState(
@@ -128,11 +128,11 @@ fun ErrorRecoveryModal(host: ViewerHost, onNavigateFallback: (NavDestination) ->
         onDismissRequest = { host.errorRecoveryManager.clearActiveError() },
         maxWidth = 480.dp,
     ) {
-        Surface(
-            color = cs.surfaceContainerLowest,
+        ThemedSurface(
+            containerColor = cs.surfaceContainerLowest,
             contentColor = cs.onSurface,
             shape = look.cardShape,
-            border = BorderStroke(1.dp, cs.outlineVariant),
+            border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(modifier = Modifier.padding(12.dp)) {
@@ -223,16 +223,16 @@ fun ErrorRecoveryModal(host: ViewerHost, onNavigateFallback: (NavDestination) ->
         }
 
         if (showTelemetry) {
-            Surface(
-                color = cs.background,
+            ThemedSurface(
+                containerColor = cs.background,
                 contentColor = extra.ok,
                 shape = look.cardShape,
-                border = BorderStroke(1.dp, cs.outlineVariant),
+                border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
                     modifier = Modifier.padding(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 ) {
                     Text(
                         text = stringResource(R.string.shell_error_recovery_issue, err.code, err.category),

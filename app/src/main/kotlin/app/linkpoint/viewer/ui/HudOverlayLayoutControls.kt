@@ -320,7 +320,7 @@ fun HudOverlayLayoutControls(
         modifier = modifier
             .fillMaxWidth()
             .testTag("${tagPrefix}_controls"),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         if (showSummary) {
             Text(
@@ -517,7 +517,7 @@ fun HudOverlayLayoutControls(
 
         ThemedFlowActionRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
         ) {
             if (onEdit2dLayout != null) {
                 ThemedButton(
@@ -596,7 +596,7 @@ private fun HudClusterVisibilityControls(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("${tagPrefix}_visibility_section"),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
     ) {
         ThemedSectionTitle(stringResource(R.string.hud_visibility_section_title))
         ThemedSwitchRow(

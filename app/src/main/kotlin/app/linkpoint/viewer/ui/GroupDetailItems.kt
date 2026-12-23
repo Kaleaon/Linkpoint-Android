@@ -568,7 +568,7 @@ internal fun LazyListScope.groupDetailNoticesItems(
                         )
                         Column(
                             modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                         ) {
                             Text(
                                 text = n.subject.ifBlank {
@@ -595,7 +595,7 @@ internal fun LazyListScope.groupDetailNoticesItems(
                             if (attachmentLabel != null) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                                 ) {
                                     Icon(
                                         imageVector = Icons.Filled.AttachFile,

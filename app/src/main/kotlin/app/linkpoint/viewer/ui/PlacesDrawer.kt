@@ -733,7 +733,7 @@ fun FavoritesBar(
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Star,
@@ -1953,7 +1953,7 @@ private fun ColumnScope.PlacesFavoritesTabContent(
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Box(modifier = Modifier.weight(1f)) {
                 ThemedSwitchRow(
@@ -2082,8 +2082,8 @@ private fun ColumnScope.PlacesFavoritesTabContent(
                 .weight(1f)
                 .fillMaxWidth()
                 .testTag("places_favorites_grid"),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
             item(key = "places_favorites_quick_header", span = { GridItemSpan(maxLineSpan) }) {
                 headerContent()
@@ -2114,7 +2114,7 @@ private fun ColumnScope.PlacesFavoritesTabContent(
                 .weight(1f)
                 .fillMaxWidth()
                 .testTag("places_favorites_list"),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
             item(key = "places_favorites_quick_header") {
                 headerContent()
@@ -2184,7 +2184,7 @@ private fun ColumnScope.PlacesLandmarksTabContent(
     val filterRow: @Composable () -> Unit = {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ThemedTextField(
@@ -2439,11 +2439,11 @@ private fun ColumnScope.PlacesLandmarksTabContent(
                     .padding(top = 6.dp)
                     .testTag("places_landmarks_favorites_order_strip"),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 ) {
                     Text(
                         text = stringResource(R.string.world_places_favorites_bar_order),
@@ -2451,7 +2451,7 @@ private fun ColumnScope.PlacesLandmarksTabContent(
                         color = cs.onSurfaceVariant,
                     )
                     LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     ) {
                         items(favorites, key = { "order_chip_${it.id}" }) { fav ->
                             ThemedSurface(
@@ -2491,8 +2491,8 @@ private fun ColumnScope.PlacesLandmarksTabContent(
                 .weight(1f)
                 .fillMaxWidth()
                 .testTag("places_landmarks_grid"),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
             item(key = "places_landmarks_quick_header", span = { GridItemSpan(maxLineSpan) }) {
                 headerContent()
@@ -2557,7 +2557,7 @@ private fun ColumnScope.PlacesLandmarksTabContent(
                 .weight(1f)
                 .fillMaxWidth()
                 .testTag("places_landmarks_list"),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
             item(key = "places_landmarks_quick_header") {
                 headerContent()
@@ -2633,7 +2633,7 @@ private fun ColumnScope.PlacesHistoryTabContent(
             .weight(1f)
             .fillMaxWidth()
             .testTag("places_history_list"),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
     ) {
         item(key = "places_history_quick_header") {
             headerContent()
@@ -2801,7 +2801,7 @@ private fun ColumnScope.PlacesDestinationsTabContent(
                 .verticalScroll(rememberScrollState())
                 .padding(vertical = 8.dp)
                 .testTag("places_destinations_empty_state"),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             headerContent()
             Text(
@@ -2818,7 +2818,7 @@ private fun ColumnScope.PlacesDestinationsTabContent(
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 ThemedButton(
                     onClick = {
@@ -2886,7 +2886,7 @@ private fun ColumnScope.PlacesDestinationsTabContent(
                     .fillMaxWidth()
                     .padding(bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             ) {
                 Icon(
                     imageVector = Icons.Filled.Public,
@@ -2960,7 +2960,7 @@ private fun ColumnScope.PlacesDestinationsTabContent(
             Spacer(Modifier.height(8.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ThemedButton(
@@ -3278,7 +3278,7 @@ private fun PlacesMoveLandmarkDialog(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
             for (folder in destinationFolders) {
                 val isCurrent = folder.folderId == targetItem.parentId
@@ -3314,7 +3314,7 @@ private fun PlacesMoveLandmarkDialog(
                             .fillMaxWidth()
                             .padding(start = (12 + folder.depth * 14).dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Folder,
@@ -3621,7 +3621,7 @@ private fun LandmarkDestinationFolderPicker(
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Icon(
                     imageVector = Icons.Filled.Folder,
@@ -3721,7 +3721,7 @@ private fun PlacesLandmarkFolderRow(
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Icon(
                 imageVector = if (expanded) Icons.Filled.ExpandMore else LinkpointIcons.Nav.ChevronRight,
@@ -3819,7 +3819,7 @@ internal fun PlacesHomeActionsBar(
             if (locationLabel != null) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     modifier = Modifier
                         .align(Alignment.CenterVertically)
                         .testTag("places_home_current_location"),
@@ -3925,7 +3925,7 @@ internal fun PlacesLandmarkRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
             PlacesLandmarkCardHeader(
                 item = item,

@@ -7,7 +7,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -2666,7 +2665,7 @@ fun ThemedHudChip(
                 )
                 .then(
                     if (chipBorderPolicy.modifierBorder != null) {
-                        Modifier.border(chipBorderPolicy.modifierBorder, shape)
+                        Modifier.themedBorder(border = chipBorderPolicy.modifierBorder, shape = shape)
                     } else {
                         Modifier
                     },
@@ -2804,7 +2803,7 @@ fun ThemedSectionTitle(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             when (pack.navChrome) {
                 NavChrome.LCARS_SPLIT_FRAME -> {
@@ -2929,7 +2928,7 @@ fun ThemedArtDecoRuleHeader(
                 stepInset = 2.5.dp,
             )
             .padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
     ) {
         ArtDecoRuleHeaderDivider(
             metallic = metallic,
@@ -3060,7 +3059,7 @@ fun ThemedLinearTrack(
                     Modifier
                 },
             )
-            .border(borderWidth, borderColor, resolvedShape),
+            .themedBorder(color = borderColor, width = borderWidth, shape = resolvedShape),
     ) {
         if (clamped > 0f) {
             Box(
@@ -3143,7 +3142,7 @@ fun ThemedStackedTrack(
                     Modifier
                 },
             )
-            .border(borderWidth, borderColor, resolvedShape),
+            .themedBorder(color = borderColor, width = borderWidth, shape = resolvedShape),
     ) {
         var cursorX = 0f
         val minNonZeroPx = minSegmentWidth.toPx()

@@ -7,11 +7,9 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -182,6 +180,7 @@ import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.rememberFrozenOrderList
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
+import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -508,10 +507,7 @@ internal fun PeopleSubScreenFilterStrip(
     val currentLocale = LocalConfiguration.current.locales.get(0) ?: Locale.getDefault()
 
     val trackColor = cs.surfaceContainerLow
-    val trackBorder = BorderStroke(
-        width = look.controlBorderWidth,
-        color = cs.outlineVariant.copy(alpha = 0.45f),
-    )
+    val trackBorder = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.45f))
     val selectedBg = cs.primaryContainer.copy(alpha = 0.18f).compositeOver(trackColor)
     val selectedFg = ColorContrast.ensureMinContrast(
         fg = cs.primary,
@@ -572,7 +568,7 @@ internal fun PeopleSubScreenFilterStrip(
             }
             Row(
                 modifier = rowModifier,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 entries.forEach { entry ->
@@ -594,7 +590,7 @@ internal fun PeopleSubScreenFilterStrip(
                     val activeModifier = if (selected) {
                         Modifier
                             .background(selectedBg, segmentShape)
-                            .border(BorderStroke(1.dp, selectedBorderColor), segmentShape)
+                            .themedBorder(border = LocalLinkpointLook.current.borderStroke(color = selectedBorderColor), shape = segmentShape)
                     } else {
                         Modifier
                     }

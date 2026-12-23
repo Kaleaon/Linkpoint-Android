@@ -4,10 +4,8 @@ import androidx.annotation.StringRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -72,6 +70,7 @@ import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
 import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.theme.opaqueContainerColors
@@ -79,9 +78,11 @@ import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.resolveStargateChevronSegments
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
+import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -241,11 +242,7 @@ internal fun PipBoyConsoleShell(
                                 .railItemModifier(selected = active)
                                 .clip(navShape)
                                 .background(if (active) activeTabColors.container else Color.Transparent)
-                                .border(
-                                    width = if (active) chromeRuleWidth else (chromeRuleWidth * 0.75f).coerceAtLeast(1.dp),
-                                    color = if (active) cs.primary else cs.outlineVariant,
-                                    shape = navShape,
-                                )
+                                .themedBorder(color = if (active) cs.primary else cs.outlineVariant, width = if (active) chromeRuleWidth else (chromeRuleWidth * 0.75f).coerceAtLeast(1.dp), shape = navShape)
                                 .shellTabSelectable(
                                     selected = active,
                                     shape = navShape,
@@ -255,7 +252,7 @@ internal fun PipBoyConsoleShell(
                                 .padding(horizontal = 8.dp, vertical = if (fitMetrics.compressionPass > 0) 4.dp else 8.dp)
                                 .testTag("nav_tab_${dest.testTagKey}"),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                         ) {
                             ShellBadgedTabIcon(
                                 destination = dest,
@@ -562,11 +559,11 @@ private fun PipBoyTelemetryStrip(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(contentPadding),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     PipBoyTelemetryCell(
@@ -585,7 +582,7 @@ private fun PipBoyTelemetryStrip(
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     PipBoyTelemetryCell(
@@ -607,7 +604,7 @@ private fun PipBoyTelemetryStrip(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(contentPadding),
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 PipBoyTelemetryCell(
@@ -691,7 +688,7 @@ private fun PipBoyRailTelemetryBlock(
 ) {
     Column(
         modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
     ) {
         PipBoyTelemetryCell(
             label = stringResource(R.string.shell_pipboy_telemetry_pos),
@@ -739,13 +736,13 @@ private fun PipBoyTelemetryCell(
     Row(
         modifier = modifier
             .background(cs.subtleContainerTint(ContainerTone.PRIMARY), cellShape)
-            .border(borderWidth, cs.outlineVariant, cellShape)
+            .themedBorder(color = cs.outlineVariant, width = borderWidth, shape = cellShape)
             .semantics(mergeDescendants = true) {
                 contentDescription = cellDescription
             }
             .padding(horizontal = 6.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
     ) {
         Text(
             text = label,
@@ -791,16 +788,16 @@ private fun PipBoyLinkGaugeCell(
     Column(
         modifier = modifier
             .background(cs.subtleContainerTint(ContainerTone.PRIMARY), cellShape)
-            .border(borderWidth, cs.outlineVariant, cellShape)
+            .themedBorder(color = cs.outlineVariant, width = borderWidth, shape = cellShape)
             .semantics(mergeDescendants = true) {
                 contentDescription = linkDescription
             }
             .padding(horizontal = 6.dp, vertical = 3.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -827,7 +824,7 @@ private fun PipBoyLinkGaugeCell(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("shell_pipboy_link_gauge_bars"),
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             for (i in 0 until PIPBOY_LINK_GAUGE_BAR_COUNT) {
                 val filled = i < filledBars
@@ -953,10 +950,7 @@ internal fun StargateCommandShell(
                         selected = active,
                         shape = navShape,
                         color = if (active) activeTabColors.container else cs.surfaceContainer,
-                        border = BorderStroke(
-                            width = if (active) (chromeRuleWidth * 1.25f).coerceAtLeast(1.5.dp) else chromeRuleWidth,
-                            color = if (active) cs.primary else cs.outlineVariant.copy(alpha = 0.6f),
-                        ),
+                        border = LocalLinkpointLook.current.borderStroke(color = if (active) cs.primary else cs.outlineVariant.copy(alpha = 0.6f), width = if (active) (chromeRuleWidth * 1.25f).coerceAtLeast(1.5.dp) else chromeRuleWidth),
                         onClick = { state.onSelectDestination(dest) },
                         modifier = Modifier
                             .fillMaxWidth()
@@ -968,7 +962,7 @@ internal fun StargateCommandShell(
                             Column(
                                 modifier = Modifier.padding(vertical = 2.dp, horizontal = 2.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                             ) {
                                 StargateChevronLockBar(
                                     active = active,
@@ -978,7 +972,7 @@ internal fun StargateCommandShell(
                                 )
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally),
+                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing, Alignment.CenterHorizontally),
                                 ) {
                                     ShellBadgedTabIcon(
                                         destination = dest,
@@ -1004,7 +998,7 @@ internal fun StargateCommandShell(
                             Column(
                                 modifier = Modifier.padding(vertical = 6.dp, horizontal = 4.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                             ) {
                                 StargateChevronLockBar(
                                     active = active,
@@ -1143,11 +1137,7 @@ internal fun StargateCommandShell(
                                 .defaultMinSize(minHeight = 52.dp)
                                 .clip(navShape)
                                 .background(if (active) activeTabColors.container else Color.Transparent)
-                                .border(
-                                    width = if (active) chromeRuleWidth else (chromeRuleWidth * 0.6f).coerceAtLeast(0.75.dp),
-                                    color = if (active) cs.primary else cs.outlineVariant.copy(alpha = 0.4f),
-                                    shape = navShape,
-                                )
+                                .themedBorder(color = if (active) cs.primary else cs.outlineVariant.copy(alpha = 0.4f), width = if (active) chromeRuleWidth else (chromeRuleWidth * 0.6f).coerceAtLeast(0.75.dp), shape = navShape)
                                 .shellTabSelectable(
                                     selected = active,
                                     shape = navShape,
@@ -1159,7 +1149,7 @@ internal fun StargateCommandShell(
                         ) {
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                             ) {
                                 StargateChevronLockBar(
                                     active = active,
@@ -1510,7 +1500,7 @@ internal fun LiquidGlassShell(
                                 Row(
                                     modifier = itemModifier,
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing, Alignment.CenterHorizontally),
                                 ) {
                                     ShellBadgedTabIcon(
                                         destination = dest,
@@ -1535,7 +1525,7 @@ internal fun LiquidGlassShell(
                                 Column(
                                     modifier = itemModifier,
                                     horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                                 ) {
                                     ShellBadgedTabIcon(
                                         destination = dest,
@@ -1693,7 +1683,7 @@ internal fun LiquidGlassShell(
                                 .padding(vertical = 4.dp, horizontal = if (isScrollable) 10.dp else 2.dp)
                                 .testTag("nav_tab_${dest.testTagKey}"),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                         ) {
                             ShellBadgedTabIcon(
                                 destination = dest,
@@ -1928,7 +1918,7 @@ internal fun M3ExpressiveShell(
                                     .padding(horizontal = 10.dp, vertical = 6.dp)
                                     .testTag("nav_tab_${dest.testTagKey}"),
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                             ) {
                                 Box(
                                     modifier = Modifier
@@ -2008,9 +1998,9 @@ internal fun M3ExpressiveShell(
                 }
             },
             bodyWrapper = { pad, body ->
-                Surface(
+                ThemedSurface(
                     shape = bodySheetShape,
-                    color = cs.background,
+                    containerColor = cs.background,
                     modifier = Modifier
                         .keyboardSafeScaffoldBody(pad)
                         .testTag("shell_m3_expressive_body_sheet"),
