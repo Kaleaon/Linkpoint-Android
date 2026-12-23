@@ -3403,9 +3403,13 @@ class WorldRenderer(
      * Returns true when this device, OS version (API 34+), power mode, and Filament GPU backend
      * support on-demand offscreen `RGBA16F` linear HDR snapshot capture.
      */
-    override fun isHdrSnapshotEligible(batterySaverActive: Boolean): Boolean = isHdrSnapshotRenderStateEligible(
+    override fun isHdrSnapshotEligible(
+        batterySaverActive: Boolean,
+        thermalProtectionActive: Boolean,
+    ): Boolean = isHdrSnapshotRenderStateEligible(
         deviceTier = deviceTier,
-        batterySaverActive = batterySaverActive,
+        batterySaverActive = batterySaverActive || effectiveBatterySaver,
+        thermalProtectionActive = thermalProtectionActive || appliedThermalTier == ThermalHeadroomTier.THROTTLED,
         started = started,
         destroyed = destroyed,
         viewportWidth = viewportWidth,
@@ -3439,7 +3443,7 @@ class WorldRenderer(
         maxEdgePx: Int,
         timeoutMs: Long,
     ): HdrLinearFrame? {
-        if (!isHdrSnapshotEligible(effectiveBatterySaver)) return null
+        if (!isHdrSnapshotEligible(effectiveBatterySaver, appliedThermalTier == ThermalHeadroomTier.THROTTLED)) return null
         val clampedMaxEdge = maxEdgePx.coerceIn(64, 2048)
         return withTimeoutOrNull(timeoutMs) {
             suspendCancellableCoroutine<HdrLinearFrame?> { cont ->
@@ -3467,7 +3471,11 @@ class WorldRenderer(
         srcW: Int,
         srcH: Int,
     ) {
-        if (request.cancelled.get() || destroyed || !isHdrSnapshotEligible(effectiveBatterySaver)) {
+        if (
+            request.cancelled.get() ||
+            destroyed ||
+            !isHdrSnapshotEligible(effectiveBatterySaver, appliedThermalTier == ThermalHeadroomTier.THROTTLED)
+        ) {
             request.finish(null)
             return
         }
@@ -15896,8 +15904,16 @@ fun isHdrSnapshotRenderStateEligible(
     externalViewportWidth: Int = viewportWidth,
     externalViewportHeight: Int = viewportHeight,
     sdkInt: Int = Build.VERSION.SDK_INT,
+    thermalProtectionActive: Boolean = false,
 ): Boolean {
-    if (!SnapshotCapture.isUltraHdrSupported(deviceTier = deviceTier, batterySaverEnabled = batterySaverActive, sdkInt = sdkInt)) {
+    if (
+        !SnapshotCapture.isUltraHdrSupported(
+            deviceTier = deviceTier,
+            batterySaverEnabled = batterySaverActive,
+            sdkInt = sdkInt,
+            thermalProtectionActive = thermalProtectionActive,
+        )
+    ) {
         return false
     }
     val activeWidth = if (externalDisplayOnlyMode) externalViewportWidth else viewportWidth
