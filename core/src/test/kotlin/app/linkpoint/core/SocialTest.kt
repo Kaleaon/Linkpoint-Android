@@ -193,6 +193,8 @@ class MuteListTest {
 
         @Volatile private var client: java.net.SocketAddress? = null
         private var seq = 0
+        private val sendLock = Any()
+        private val seenReliableSeqs = HashSet<Int>()
 
         private val thread = Thread {
             val buf = ByteArray(2048)
@@ -208,7 +210,10 @@ class MuteListTest {
                 val from = dp.socketAddress
                 client = from
                 val p = PacketCodec.decode(buf, dp.length)
-                if (p.reliable) send(Messages.packetAck(listOf(p.sequence)))
+                if (p.reliable) {
+                    send(Messages.packetAck(listOf(p.sequence)))
+                    if (!seenReliableSeqs.add(p.sequence)) continue
+                }
                 when (p.messageId) {
                     Msg.CompleteAgentMovement -> {
                         send(
@@ -350,11 +355,13 @@ class MuteListTest {
         fun inject(m: Outgoing, zero: Boolean = false) = send(m, zero)
 
         private fun send(m: Outgoing, zero: Boolean = false) {
-            val c = client ?: return
-            val s = ++seq
-            val flags = if (m.reliable) PacketFlags.RELIABLE else 0
-            val b = if (zero) PacketCodec.encodeZeroCoded(s, flags, m.id, m.body) else PacketCodec.encode(s, flags, m.id, m.body)
-            socket.send(java.net.DatagramPacket(b, b.size, c))
+            synchronized(sendLock) {
+                val c = client ?: return
+                val s = ++seq
+                val flags = if (m.reliable) PacketFlags.RELIABLE else 0
+                val b = if (zero) PacketCodec.encodeZeroCoded(s, flags, m.id, m.body) else PacketCodec.encode(s, flags, m.id, m.body)
+                socket.send(java.net.DatagramPacket(b, b.size, c))
+            }
         }
 
         override fun close() {
@@ -591,11 +598,17 @@ class MuteListTest {
                 assertEquals(1, s.activeMuteXferCount())
 
                 // Flood more MuteListUpdate packets than MAX_ACTIVE_MUTE_XFERS.
+                val expectedFloodFilenames = (0 until ViewerSession.MAX_ACTIVE_MUTE_XFERS + 4)
+                    .map { i -> "mute_flood_$i.tmp" }
+                    .toSet()
                 repeat(ViewerSession.MAX_ACTIVE_MUTE_XFERS + 4) { i ->
                     sim.inject(Messages.muteListUpdate(agent, "mute_flood_$i.tmp"))
                 }
                 val _ = sim.signal.awaitValue(what = "flooded mute xfer requests") {
-                    sim.xferRequests.takeIf { it.size >= ViewerSession.MAX_ACTIVE_MUTE_XFERS + 5 }
+                    sim.xferRequests.takeIf { reqs ->
+                        val seenFilenames = reqs.mapTo(HashSet()) { it.second }
+                        expectedFloodFilenames.all { it in seenFilenames }
+                    }
                 }
                 assertEquals(
                     "Active mute xfers must be capped at exactly ${ViewerSession.MAX_ACTIVE_MUTE_XFERS}",
@@ -603,13 +616,17 @@ class MuteListTest {
                     s.activeMuteXferCount(),
                 )
 
-                // UnconfinedTestDispatcher enters each timeout coroutine's delay(137L)
-                // synchronously before RequestXfer is sent, so advancing virtual time by
-                // muteXferTimeoutMs expires all remaining stalled xfers deterministically.
+                // Every flooded MuteListUpdate has now been processed on the UDP receiver thread
+                // (each RequestXfer is sent only after activeMuteXfers[xferId] is registered and
+                // UnconfinedTestDispatcher has synchronously entered delay(137L)), and no further
+                // simulator packets are in flight. Advancing virtual time on the test thread now
+                // expires all remaining stalled xfers deterministically.
                 scheduler.advanceTimeBy(137L)
                 scheduler.runCurrent()
                 assertEquals(
-                    "Stalled mute xfers must expire when their timeout delay elapses",
+                    "Stalled mute xfers must expire when their timeout delay elapses " +
+                        "(muteRequests=${sim.muteRequests.size}, xferRequests=${sim.xferRequests.size}, " +
+                        "virtualTime=${scheduler.currentTime})",
                     0,
                     s.activeMuteXferCount(),
                 )
@@ -620,12 +637,13 @@ class MuteListTest {
         }
 
         // 2. Oversized mute Xfer is rejected and removed without applying entries or confirming.
+        val oversizedStarted = java.util.concurrent.atomic.AtomicBoolean(false)
         val oversizedInjected = java.util.concurrent.atomic.AtomicBoolean(false)
         MuteSim(
             agent = agent,
             muteFileText = "1 ${UUID.randomUUID()} Oversized|0\n",
             onXferRequest = { sim, xferId ->
-                if (oversizedInjected.compareAndSet(false, true)) {
+                if (oversizedStarted.compareAndSet(false, true)) {
                     sim.inject(
                         Messages.sendXferPacket(
                             xferId = xferId,
@@ -635,6 +653,7 @@ class MuteListTest {
                             totalSizePrefix = 512,
                         ),
                     )
+                    oversizedInjected.set(true)
                 }
             },
         ).use { sim ->
@@ -652,7 +671,7 @@ class MuteListTest {
                 // have been removed, leaving only the marker xfer active.
                 sim.inject(Messages.muteListUpdate(agent, "mute_marker.tmp"))
                 val _ = sim.signal.awaitValue(what = "marker mute xfer request") {
-                    sim.xferRequests.takeIf { it.size >= 2 }
+                    sim.xferRequests.firstOrNull { it.second == "mute_marker.tmp" }
                 }
                 assertEquals(
                     "Oversized mute xfer must be removed, leaving only the marker xfer",

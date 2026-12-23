@@ -104,6 +104,7 @@ fun evaluateDressingRoomPreFlight(
     filamentApiPreference: FilamentGraphicsApi = FilamentGraphicsApi.AUTO,
     filamentInitError: Throwable? = FilamentRuntimeState.initError,
     vulkanRuntimeFallbackActive: Boolean = false,
+    vulkanRuntimeFallbackLatch: VulkanAutoFallbackLatch? = null,
 ): DressingRoomPreFlightDecision {
     val status = RenderBackendProbe.evaluatePreFlight(
         requested = requestedBackend,
@@ -113,6 +114,7 @@ fun evaluateDressingRoomPreFlight(
         vulkanCapability = vulkanCapability,
         filamentInitError = filamentInitError,
         vulkanRuntimeFallbackActive = vulkanRuntimeFallbackActive,
+        vulkanRuntimeFallbackLatch = vulkanRuntimeFallbackLatch,
     )
     return DressingRoomPreFlightDecision(
         activeBackend = status.activeBackend,
@@ -129,6 +131,7 @@ fun evaluateDressingRoomPreFlight(
 ): DressingRoomPreFlightDecision {
     val (glesMajor, glesMinor) = RenderBackendProbe.detectDeviceGlEsVersion(context)
     val vulkanCapability = RenderBackendProbe.detectDeviceVulkanCapability(context, allowEglProbe = false)
+    val activeLatch = RenderBackendProbe.resolveVulkanAutoFallbackLatch(context)
     return evaluateDressingRoomPreFlight(
         vulkanCapability = vulkanCapability,
         glesMajor = glesMajor,
@@ -136,7 +139,8 @@ fun evaluateDressingRoomPreFlight(
         requestedBackend = requestedBackend,
         filamentApiPreference = filamentApiPreference,
         filamentInitError = filamentInitError,
-        vulkanRuntimeFallbackActive = RenderBackendProbe.isVulkanAutoFallbackActive(context),
+        vulkanRuntimeFallbackActive = activeLatch != null,
+        vulkanRuntimeFallbackLatch = activeLatch,
     )
 }
 
@@ -1188,6 +1192,7 @@ class OfflineDressingRoomRenderer(
     deviceTier: DeviceTier,
     private val memoryBudgetProfile: MemoryBudgetProfile,
     requestedFilamentApi: FilamentBackendApi = FilamentBackendApi.OPENGL_ES,
+    filamentApiPreference: FilamentGraphicsApi = FilamentGraphicsApi.AUTO,
     settings: DressingRoomRenderSettings = DressingRoomRenderSettings(),
     private val gridCacheKeyResolver: (String) -> String = GridCacheKey::sanitize,
     private val onAssetsLoaded: (DressingRoomAssetAudit) -> Unit = {},
@@ -1258,12 +1263,18 @@ class OfflineDressingRoomRenderer(
             )
         },
         onVulkanInitFailed = { t ->
+            RenderBackendProbe.recordVulkanInitFailureAutoFallback(
+                context = context,
+                filamentApiPreference = filamentApiPreference,
+                error = t,
+            )
             Log.w(TAG, "Filament Vulkan init failed in OfflineDressingRoomRenderer; falling back to OpenGL ES", t)
         },
         isAsynchronousModeEnabled = { engine -> engine.isAsynchronousModeEnabled() },
     )
     private val engine: Engine = engineInitResult.engine
     val activeFilamentApi: FilamentBackendApi = engineInitResult.activeApi
+    val vulkanFallbackReason: RenderFallbackReason? = engineInitResult.fallbackReason
     val isAsynchronousModeEnabled: Boolean = engineInitResult.asynchronousModeEnabled
 
     private val postProcessingSupported: Boolean =
