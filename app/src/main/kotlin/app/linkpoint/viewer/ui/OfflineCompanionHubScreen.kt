@@ -118,7 +118,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.util.Locale
 
-internal enum class OfflineHubTab { CHAT_LOGS, LANDMARKS, OUTFITS, JOURNAL, OUTBOX, BUILD_STUDIO }
+internal enum class OfflineHubTab { CHAT_LOGS, LANDMARKS, OUTFITS, INVENTORY, JOURNAL, OUTBOX, BUILD_STUDIO }
 
 private data class OfflineChatStatus(
     val message: String,
@@ -263,6 +263,7 @@ internal fun OfflineCompanionHubScreen(
             val chatLogsTabLabel = stringResource(R.string.offline_hub_tab_chat_logs)
             val landmarksTabLabel = stringResource(R.string.offline_hub_tab_landmarks)
             val outfitsTabLabel = stringResource(R.string.offline_hub_tab_outfits)
+            val inventoryTabLabel = stringResource(R.string.offline_hub_tab_inventory)
             val journalTabLabel = stringResource(R.string.offline_hub_tab_journal)
             val outboxTabLabel = if (pendingOutboxCount > 0) {
                 stringResource(R.string.offline_hub_tab_outbox_count, pendingOutboxCount)
@@ -274,6 +275,7 @@ internal fun OfflineCompanionHubScreen(
                 chatLogsTabLabel,
                 landmarksTabLabel,
                 outfitsTabLabel,
+                inventoryTabLabel,
                 journalTabLabel,
                 outboxTabLabel,
                 buildStudioTabLabel,
@@ -282,6 +284,7 @@ internal fun OfflineCompanionHubScreen(
                     SubViewEntry(id = "chat_logs", label = chatLogsTabLabel),
                     SubViewEntry(id = "landmarks", label = landmarksTabLabel),
                     SubViewEntry(id = "outfits", label = outfitsTabLabel),
+                    SubViewEntry(id = "inventory", label = inventoryTabLabel),
                     SubViewEntry(id = "journal", label = journalTabLabel),
                     SubViewEntry(id = "outbox", label = outboxTabLabel),
                     SubViewEntry(id = "build_studio", label = buildStudioTabLabel),
@@ -338,6 +341,14 @@ internal fun OfflineCompanionHubScreen(
                         OfflineHubTab.OUTFITS -> OfflineOutfitsTab(
                             host = host,
                             account = selectedAccount,
+                        )
+
+                        OfflineHubTab.INVENTORY -> OfflineInventoryTab(
+                            host = host,
+                            account = selectedAccount,
+                            onConnectAndTeleport = { item ->
+                                onConnectAndTeleport(selectedAccount, item)
+                            },
                         )
 
                         OfflineHubTab.JOURNAL -> OfflineTravelJournalTab(

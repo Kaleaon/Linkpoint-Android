@@ -258,6 +258,7 @@ class SharedProjectedWorldLabelCoordinator {
             mouselookSelfVisibility = mouselookSelfVisibility,
             avatarComplexityProvider = avatarComplexityProvider,
             maxAvatarComplexity = maxAvatarComplexity,
+            localTypingPeerIds = session.localTypingPeers.value.keys,
         )
     }
 
@@ -299,6 +300,7 @@ class SharedProjectedWorldLabelCoordinator {
         mouselookSelfVisibility: MouselookSelfVisibilitySnapshot? = null,
         avatarComplexityProvider: (Long) -> AvatarComplexityReport? = { null },
         maxAvatarComplexity: Int = AvatarComplexity.DEFAULT_MAX_COMPLEXITY,
+        localTypingPeerIds: Set<UUID> = emptySet(),
     ) {
         val allowHover = showHoverTextLabels
         val showAvatars = showAvatarNameplateLabels
@@ -380,6 +382,7 @@ class SharedProjectedWorldLabelCoordinator {
                 showComplexityXRay = xrayEnabled,
                 avatarComplexityProvider = avatarComplexityProvider,
                 maxAvatarComplexity = maxAvatarComplexity,
+                localTypingPeerIds = localTypingPeerIds,
             )
             val hudLabels = if (allowHover && !stereoPreviewEnabled && hudHoverLabelsProvider != null) {
                 hudHoverLabelsProvider()

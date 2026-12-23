@@ -682,7 +682,7 @@ class MotionPhotoAndAnimatedWebpTest {
                         },
                         swapChain = object : VideoSwapChainHandle {
                             override val filamentSwapChain: SwapChain? = null
-                            override fun destroy(flushAfter: Boolean) = Unit
+                            override fun destroy(flushAfter: Boolean): Boolean = true
                         },
                         muxer = null,
                         tempFile = null,
