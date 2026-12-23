@@ -260,12 +260,7 @@ internal fun toggleMoreSectionCollapsed(
 internal fun metroMoreTileColumnsForWidth(
     availableWidth: Dp,
     fontScale: Float = 1f,
-): Int = when {
-    availableWidth < SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT || fontScale >= 1.5f -> 1
-    availableWidth >= 840.dp -> 4
-    availableWidth >= 600.dp -> 3
-    else -> 2
-}
+): Int = moreHubTileColumnsForWidth(availableWidth = availableWidth, fontScale = fontScale)
 
 internal fun metroMoreTileColorPairs(cs: ColorScheme): List<Pair<Color, Color>> = listOf(
     cs.primary to cs.onPrimary,
@@ -285,14 +280,18 @@ internal fun resolveMetroTileSubtitleColor(
 }
 
 /**
- * Computes the adaptive tile grid column count for the 20 non-Metro layout packs:
- * - `< 360.dp` -> 1 column (ultra-compact)
+ * Computes the adaptive tile grid column count for the More hub tile grids across all layout packs
+ * from the available container width and active [fontScale]:
+ * - `< SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT` (`360.dp`) or `fontScale >= 1.5f` -> 1 column
  * - `360.dp..599.dp` -> 2 columns (phone)
  * - `600.dp..839.dp` -> 3 columns (medium / foldable)
  * - `>= 840.dp` -> 4 columns (expanded tablet / desktop)
  */
-internal fun moreHubTileColumnsForWidth(availableWidth: Dp): Int = when {
-    availableWidth < SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT -> 1
+internal fun moreHubTileColumnsForWidth(
+    availableWidth: Dp,
+    fontScale: Float = 1f,
+): Int = when {
+    availableWidth < SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT || fontScale >= 1.5f -> 1
     availableWidth >= 840.dp -> 4
     availableWidth >= 600.dp -> 3
     else -> 2
@@ -690,7 +689,7 @@ fun MoreScreen(
                     maxWidth
                 }
             val metroColumns = metroMoreTileColumnsForWidth(availableWidth, fontScale = fontScale)
-            val tileColumns = moreHubTileColumnsForWidth(availableWidth)
+            val tileColumns = moreHubTileColumnsForWidth(availableWidth, fontScale = fontScale)
 
             ResponsiveLazyColumn(
                 modifier = Modifier.fillMaxSize(),
