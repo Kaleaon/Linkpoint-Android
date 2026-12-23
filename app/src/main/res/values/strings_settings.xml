@@ -2211,12 +2211,16 @@
     <string name="settings_tactile_haptics_disabled_summary">Disabled — no vibration feedback for 3D viewport or settings controls</string>
     <string name="settings_tactile_haptics_enabled_summary">Enabled — crisp touch feedback for 3D object picks, HUD taps, movement controls, and settings toggles (follows system haptic settings)</string>
     <string name="settings_theme_combo_frutiger_aero_glass_label">Frutiger Aero</string>
+    <string name="settings_theme_combo_material_you_label">Material You</string>
     <string name="settings_theme_pack_frutiger_aero_name">Frutiger Aero</string>
     <string name="settings_theme_pack_frutiger_aero_subtitle">Glossy wet-glass sheen, aurora glow &amp; Vista/7 luminous dock</string>
     <string name="settings_theme_palette_aero_aurora_name">Aero Aurora Glass</string>
     <string name="settings_theme_palette_aero_aurora_note">aero-aurora, luminous Vista/7 aurora cyan and spring-leaf highlights over midnight glass</string>
     <string name="settings_theme_palette_aero_name">Frutiger Aero</string>
     <string name="settings_theme_palette_aero_note">frutiger-aero, sky and nature, light-first</string>
+    <string name="settings_theme_palette_material_you_fallback_note">Dynamic color requires Android 12+ (uses Material Design fallback)</string>
+    <string name="settings_theme_palette_material_you_name">Material You</string>
+    <string name="settings_theme_palette_material_you_note">Dynamic wallpaper colors following system dark mode</string>
     <string name="settings_world_haptics_intensity_label">World Haptics Intensity</string>
     <string name="settings_world_haptics_intensity_summary">Scales the strength of phone waveforms and Bluetooth gamepad rumble for world events</string>
     <string name="settings_world_haptics_quiet_mode_summary_off">Off — world event vibrations follow your intensity slider and Do Not Disturb status</string>

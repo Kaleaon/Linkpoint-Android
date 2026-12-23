@@ -676,6 +676,13 @@ object LayoutPacks {
         FeaturedDesignCombo("psp_xmb_wave", "PSP XMB", PSP_XMB.key, "xmb_wave"),
         FeaturedDesignCombo("mac_aqua_gel", "Mac OS Aqua", MAC_AQUA.key, "aqua_pinstripe"),
         FeaturedDesignCombo("stargate_atlantis", "Stargate Atlantis", STARGATE.key, "stargate_atlantis"),
+        FeaturedDesignCombo(
+            id = "m3_material_you",
+            label = "Material You",
+            layoutKey = M3_EXPRESSIVE.key,
+            paletteKey = Palettes.MATERIAL_YOU_KEY,
+            labelRes = R.string.settings_theme_combo_material_you_label,
+        ),
         FeaturedDesignCombo("m3_expressive_dark", "M3 Expressive", M3_EXPRESSIVE.key, "material_design_dark"),
         FeaturedDesignCombo("lcars_tng", "LCARS TNG", LCARS.key, "lcars_tng"),
         FeaturedDesignCombo("art_deco_gold", "Art Deco", RULE_RAIL.key, "deco"),
