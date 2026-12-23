@@ -10,6 +10,7 @@ import app.linkpoint.buildlogic.CompilerVersionValueSource
 import app.linkpoint.buildlogic.GenerateAppFunctionsSchemaTask
 import app.linkpoint.buildlogic.GenerateDesignTokensTask
 import app.linkpoint.buildlogic.RobolectricOfflineArgProvider
+import app.linkpoint.buildlogic.StageAppFunctionsSchemaAssetsTask
 import app.linkpoint.buildlogic.StageFilamentMaterialsAssetsTask
 import app.linkpoint.buildlogic.StampManifestBugReportKeyTask
 import app.linkpoint.buildlogic.StampReleaseManifestTask
@@ -44,6 +45,8 @@ apply(from = rootProject.file("gradle/signing.gradle.kts"))
 val hasLocalTestSuites =
     rootProject.layout.projectDirectory.dir("app/src/test").asFile.isDirectory ||
         rootProject.layout.projectDirectory.dir("world/src/test").asFile.isDirectory ||
+        rootProject.layout.projectDirectory.dir("viewer-data/src/test").asFile.isDirectory ||
+        rootProject.layout.projectDirectory.dir("media-audio/src/test").asFile.isDirectory ||
         rootProject.layout.projectDirectory.dir("core/src/test").asFile.isDirectory ||
         rootProject.layout.projectDirectory.dir("mockgrid").asFile.isDirectory
 val isImportBuild =
@@ -114,6 +117,16 @@ val appFunctionsGeneratorClasspath =
     configurations.create("appFunctionsGeneratorClasspath") {
         isCanBeConsumed = false
         isCanBeResolved = true
+    }
+
+val generateAppFunctionsSchema =
+    tasks.register<GenerateAppFunctionsSchemaTask>("generateAppFunctionsSchema") {
+        group = "build"
+        description = "Generates Android 17 platform AppFunctions XML schema asset from McpCatalog.TOOLS."
+        generatorClasspath.from(appFunctionsGeneratorClasspath)
+        mainClassName.set("app.linkpoint.core.mcp.McpAppFunctionsSchemaGeneratorCli")
+        assetFileName.set("app_functions_v2.xml")
+        outputAssetsDir.set(layout.buildDirectory.dir("generated/assets/appFunctionsSchema"))
     }
 
 val robolectricSdk =
@@ -588,19 +601,16 @@ val releaseBugReportKeyProvider =
 
 androidComponents {
     onVariants { variant ->
-        val schemaTaskName =
-            "generate${variant.name.replaceFirstChar { it.uppercaseChar() }}AppFunctionsSchema"
-        val schemaTask =
-            tasks.register<GenerateAppFunctionsSchemaTask>(schemaTaskName) {
-                group = "build"
-                description = "Generates Android 17 platform AppFunctions XML schema asset from McpCatalog.TOOLS."
-                generatorClasspath.from(appFunctionsGeneratorClasspath)
-                mainClassName.set("app.linkpoint.core.mcp.McpAppFunctionsSchemaGeneratorCli")
-                assetFileName.set("app_functions_v2.xml")
+        val stageTaskName =
+            "stage${variant.name.replaceFirstChar { it.uppercaseChar() }}AppFunctionsSchemaAssets"
+        val stageTask =
+            tasks.register<StageAppFunctionsSchemaAssetsTask>(stageTaskName) {
+                generatedSchemaDir.set(generateAppFunctionsSchema.flatMap { it.outputAssetsDir })
+                assetFileName.set(generateAppFunctionsSchema.flatMap { it.assetFileName })
             }
         variant.sources.assets?.addGeneratedSourceDirectory(
-            schemaTask,
-            GenerateAppFunctionsSchemaTask::outputAssetsDir,
+            stageTask,
+            StageAppFunctionsSchemaAssetsTask::outputAssetsDir,
         )
     }
     if (compileFilamentMaterials != null) {
@@ -684,7 +694,7 @@ dependencies {
     implementation(project(":world"))
     implementation(project(":viewer-data"))
     implementation(project(":media-audio"))
-    add("appFunctionsGeneratorClasspath", project(":core"))
+    add("appFunctionsGeneratorClasspath", project(path = ":core", configuration = "mcpSchemaRuntimeElements"))
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
     implementation(libs.compose.material3)

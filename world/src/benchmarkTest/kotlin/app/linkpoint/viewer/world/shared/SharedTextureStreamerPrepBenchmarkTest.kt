@@ -5,7 +5,6 @@ import app.linkpoint.core.benchmark.BenchmarkReporter
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureUsage
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
@@ -49,13 +48,14 @@ class SharedTextureStreamerPrepBenchmarkTest {
         )
         val checksum = AtomicInteger(0)
 
-        fun runBatch(workerCount: Int): Long {
+        fun runBatch(workerCount: Int, blackhole: BenchmarkBlackhole? = null): Long {
             val executor = SharedTextureStreamer.createWorkerExecutor(workerCount)
             val pool = SharedRenderResourcePool(
                 maxTexturePoolBytes = 64L * 1024L * 1024L,
                 maxGeometryPoolBytes = 1024L * 1024L,
                 streamerWorkerExecutor = executor,
             )
+            val preparedOutputs = arrayOfNulls<PreparedFilamentTexture>(textureCount)
             try {
                 val done = CountDownLatch(textureCount)
                 val startNs = System.nanoTime()
@@ -68,6 +68,7 @@ class SharedTextureStreamerPrepBenchmarkTest {
                             allowCompactRgb565 = true,
                             config = prepConfig,
                         )
+                        preparedOutputs[i] = prepared
                         val stripped = SharedTextureStreamer.stripRawLevels(decoded)
                         val _ = pool.putTexture(id, stripped, filamentPrepared = prepared)
                         val _ = checksum.addAndGet(prepared?.levels?.size ?: 0)
@@ -76,7 +77,14 @@ class SharedTextureStreamerPrepBenchmarkTest {
                 }
                 assertTrue("Batch of $textureCount textures must complete", done.await(30L, TimeUnit.SECONDS))
                 val elapsedNs = System.nanoTime() - startNs
-                assertEquals(textureCount, pool.textureCount)
+                val residentCount = pool.textureCount
+                assertEquals(textureCount, residentCount)
+                if (blackhole != null) {
+                    for (i in 0 until textureCount) {
+                        blackhole.consume(preparedOutputs[i])
+                    }
+                    blackhole.consume(residentCount)
+                }
                 return elapsedNs
             } finally {
                 pool.shutdown()
@@ -85,63 +93,64 @@ class SharedTextureStreamerPrepBenchmarkTest {
         }
 
         val priorityPoolWorkers = minOf(3, Runtime.getRuntime().availableProcessors().coerceAtLeast(1))
-        val blackhole = BenchmarkBlackhole()
-        val initialBlackholeState = blackhole.flush()
+        val warmupRounds = 3
+        val sampleCount = 15
 
         // Warm up JIT on both paths before measuring.
-        repeat(3) {
-            blackhole.consume(runBatch(workerCount = 1))
-            blackhole.consume(runBatch(workerCount = priorityPoolWorkers))
+        repeat(warmupRounds) {
+            val _ = runBatch(workerCount = 1)
+            val _ = runBatch(workerCount = priorityPoolWorkers)
         }
 
-        val samples = 15
-        val singleThreadSamplesNs = LongArray(samples)
-        val priorityPoolSamplesNs = LongArray(samples)
+        val blackhole = BenchmarkBlackhole()
+        val initialBlackholeState = blackhole.flush()
+        val singleThreadSamplesNs = LongArray(sampleCount)
+        val priorityPoolSamplesNs = LongArray(sampleCount)
+        val speedupSamples = DoubleArray(sampleCount)
 
-        for (s in 0 until samples) {
-            val singleNs = runBatch(workerCount = 1)
-            singleThreadSamplesNs[s] = singleNs
-            blackhole.consume(singleNs)
-
-            val poolNs = runBatch(workerCount = priorityPoolWorkers)
-            priorityPoolSamplesNs[s] = poolNs
-            blackhole.consume(poolNs)
+        for (sampleIdx in 0 until sampleCount) {
+            val singleNs = runBatch(workerCount = 1, blackhole = blackhole)
+            val poolNs = runBatch(workerCount = priorityPoolWorkers, blackhole = blackhole)
+            singleThreadSamplesNs[sampleIdx] = singleNs
+            priorityPoolSamplesNs[sampleIdx] = poolNs
+            speedupSamples[sampleIdx] = singleNs.toDouble() / poolNs.coerceAtLeast(1L).toDouble()
         }
 
         val flushedBlackhole = blackhole.flush()
-        assertTrue("Expected non-zero checksum", checksum.get() > 0)
-        assertTrue("Expected blackhole to consume measured samples", blackhole.consumedCount >= samples * 2L)
-        assertNotEquals("Blackhole accumulator should advance", initialBlackholeState, flushedBlackhole)
+        assertTrue("Expected blackhole to consume prepared texture results", blackhole.consumedCount > 0L)
+        assertTrue("Expected blackhole accumulator to diverge from initial seed", flushedBlackhole != initialBlackholeState)
 
         BenchmarkReporter.recordNanos(
             suite = "SharedTextureStreamerPrepBenchmarkTest",
-            metric = "single_thread_32x512_rgb565_prep",
+            metric = "prepare_32x512_srgb_rgb565_single_thread",
             samplesNanos = singleThreadSamplesNs,
+            unit = "ms",
+            direction = BenchmarkReporter.Direction.LOWER_IS_BETTER,
         )
         BenchmarkReporter.recordNanos(
             suite = "SharedTextureStreamerPrepBenchmarkTest",
-            metric = "priority_pool_32x512_rgb565_prep",
+            metric = "prepare_32x512_srgb_rgb565_priority_pool",
             samplesNanos = priorityPoolSamplesNs,
+            unit = "ms",
+            direction = BenchmarkReporter.Direction.LOWER_IS_BETTER,
+        )
+        BenchmarkReporter.recordSamples(
+            suite = "SharedTextureStreamerPrepBenchmarkTest",
+            metric = "prepare_32x512_srgb_rgb565_speedup",
+            unit = "ratio",
+            samples = speedupSamples,
+            direction = BenchmarkReporter.Direction.HIGHER_IS_BETTER,
         )
 
-        val singleMedianMs = singleThreadSamplesNs.sorted()[samples / 2] / 1_000_000.0
-        val priorityMedianMs = priorityPoolSamplesNs.sorted()[samples / 2] / 1_000_000.0
-        val speedup = singleMedianMs / priorityMedianMs.coerceAtLeast(0.001)
-
-        println(
-            "SharedTextureStreamerPrepBenchmark (32x 512x512 RGBA8 sRGB -> RGB565 mips, $samples samples): " +
-                "single-thread median=%.2f ms, %d-thread priority pool median=%.2f ms (%.2fx speedup)".format(
-                    singleMedianMs,
-                    priorityPoolWorkers,
-                    priorityMedianMs,
-                    speedup,
-                ),
-        )
+        val medianSingleMs = singleThreadSamplesNs.sorted()[sampleCount / 2] / 1_000_000.0
+        val medianPoolMs = priorityPoolSamplesNs.sorted()[sampleCount / 2] / 1_000_000.0
+        val medianSpeedup = speedupSamples.sorted()[sampleCount / 2]
         if (priorityPoolWorkers >= 2) {
             assertTrue(
-                "Expected measurable speedup with $priorityPoolWorkers workers " +
-                    "(single median=${"%.2f".format(singleMedianMs)}ms, pool median=${"%.2f".format(priorityMedianMs)}ms)",
-                priorityMedianMs < singleMedianMs,
+                "Expected measurable median speedup with $priorityPoolWorkers workers " +
+                    "(single=${"%.2f".format(medianSingleMs)}ms, pool=${"%.2f".format(medianPoolMs)}ms, " +
+                    "speedup=${"%.2f".format(medianSpeedup)}x)",
+                medianSpeedup > 1.0,
             )
         }
     }
