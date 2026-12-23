@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.content.ComponentCallbacks2
 import android.content.Context
 import android.graphics.Bitmap
 import android.view.View
@@ -53,9 +54,11 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.world.FakeWorldRenderEngine
 import app.linkpoint.viewer.world.HudOption
 import app.linkpoint.viewer.world.HudStableKey
 import app.linkpoint.viewer.world.HudTapMacro
+import app.linkpoint.viewer.world.RenderBackendStatus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -922,5 +925,80 @@ class HudLoupeAndMacrosComposeRobolectricTest {
         assertEquals(listOf("m1"), triggered)
         assertEquals(listOf("m1"), deleted)
         assertFalse(deleted.isEmpty())
+    }
+
+    @Test
+    fun worldScreenClearsHudLoupeSessionOnBackgroundingAndMemoryTrim() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val fakeRenderer = object : FakeWorldRenderEngine() {
+            override var onHudLoupeStart: ((xPx: Float, yPx: Float) -> Boolean)? = null
+            override var onHudLoupeMove: ((xPx: Float, yPx: Float) -> Unit)? = null
+            override var onHudLoupeCommit: ((xPx: Float, yPx: Float) -> Unit)? = null
+            override var onHudLoupeCancel: (() -> Unit)? = null
+        }
+        var isActive by mutableStateOf(true)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                val selection = remember { fakeRenderer to RenderBackendStatus() }
+                WorldScreenHudTestHost(
+                    host = host,
+                    selection = selection,
+                    isActive = isActive,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Start a HUD loupe session and verify the overlay appears.
+        composeRule.runOnUiThread {
+            val started = fakeRenderer.onHudLoupeStart?.invoke(200f, 300f)
+            assertEquals(true, started)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("world_hud_loupe_overlay").assertIsDisplayed()
+
+        // Unmapped trim level (0) must NOT dismiss the active loupe.
+        composeRule.runOnUiThread {
+            app.onTrimMemory(0)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("world_hud_loupe_overlay").assertIsDisplayed()
+
+        // Mapped trim level (TRIM_MEMORY_UI_HIDDEN) clears the loupe session.
+        composeRule.runOnUiThread {
+            app.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("world_hud_loupe_overlay").assertDoesNotExist()
+
+        // Re-open the loupe and verify onLowMemory() also clears it.
+        composeRule.runOnUiThread {
+            val started = fakeRenderer.onHudLoupeStart?.invoke(220f, 320f)
+            assertEquals(true, started)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("world_hud_loupe_overlay").assertIsDisplayed()
+
+        composeRule.runOnUiThread {
+            app.onLowMemory()
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("world_hud_loupe_overlay").assertDoesNotExist()
+
+        // Re-open the loupe and verify backgrounding (isActive = false -> isWorldResumed = false) clears it.
+        composeRule.runOnUiThread {
+            val started = fakeRenderer.onHudLoupeStart?.invoke(240f, 340f)
+            assertEquals(true, started)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("world_hud_loupe_overlay").assertIsDisplayed()
+
+        composeRule.runOnUiThread {
+            isActive = false
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("world_hud_loupe_overlay").assertDoesNotExist()
     }
 }

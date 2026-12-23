@@ -51,12 +51,13 @@ sealed interface MuteDetailSelection {
 }
 
 /**
- * Shared, typed split selection state holder coordinating primary list screens and trailing
- * contextual detail inspectors inside [NonWorldSplitHost].
+ * Shared, typed split selection state holder coordinating primary list screens and contextual
+ * detail inspectors inside [NonWorldSplitHost].
  *
  * Primary screens check [isSplitDetailPaneActive] before publishing selections so single-pane
- * phone layouts (`< 600.dp`) and flat portrait layouts below `840.dp` preserve existing modal
- * detail sheet behavior unchanged.
+ * phone layouts (`< 600.dp`) and non-split windows preserve existing modal detail sheet behavior
+ * unchanged, while wide horizontal, foldable, and portrait-stacked splits route taps directly to
+ * the visible detail inspector.
  */
 @Stable
 class NonWorldSplitSelectionState {
@@ -88,6 +89,9 @@ class NonWorldSplitSelectionState {
         private set
 
     var selectedMuteEntry: MuteDetailSelection? by mutableStateOf(null)
+        private set
+
+    var selectedRadarAvatarId: UUID? by mutableStateOf(null)
         private set
 
     fun selectChatThread(thread: ChatDetailSelection) {
@@ -150,6 +154,10 @@ class NonWorldSplitSelectionState {
         selectedMuteEntry = null
     }
 
+    fun selectRadarAvatar(avatarId: UUID?) {
+        selectedRadarAvatarId = avatarId
+    }
+
     /** Clears all destination selections (used on account switch or disconnect). */
     fun clearAll() {
         selectedChatThread = ChatDetailSelection.Local
@@ -161,6 +169,7 @@ class NonWorldSplitSelectionState {
         selectedParcelObjectOwnerId = null
         selectedTransactionId = null
         selectedMuteEntry = null
+        selectedRadarAvatarId = null
     }
 
     /** Clears any selected inventory item or outfit folder that no longer exists in [inventory]. */

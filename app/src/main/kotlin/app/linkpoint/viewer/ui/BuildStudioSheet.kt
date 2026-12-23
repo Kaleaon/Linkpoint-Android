@@ -98,7 +98,7 @@ internal fun TransformSectionHeader(
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
     ) {
         ThemedSectionTitle(
             title = title,
@@ -1146,7 +1146,7 @@ fun BuildStudioSheet(
                     modifier = Modifier.testTag("build_multiselect_bar"),
                     summary = {
                         Column(
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                         ) {
                             Text(
                                 text = summaryText,
@@ -1158,7 +1158,7 @@ fun BuildStudioSheet(
                             if (selectedObject != null) {
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                                     itemVerticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Text(
@@ -1547,6 +1547,8 @@ fun BuildStudioSheet(
                 )
                 queued is app.linkpoint.viewer.data.OfflineOutboxResult.Ok
             },
+            deviceTierDefaults = host.prefs.deviceTierDefaults,
+            oxpBackupTrimEvent = host.oxpBackupTrimEvent,
         )
     }
 
@@ -1556,6 +1558,8 @@ fun BuildStudioSheet(
             rlvaAllowsRez = rlvaAllowsRez,
             onDismiss = { showOxpImportWizard = false },
             onStatus = ::setStatus,
+            deviceTierDefaults = host.prefs.deviceTierDefaults,
+            trimMemoryEvent = host.oxpBackupTrimEvent,
         )
     }
 
@@ -1567,6 +1571,7 @@ fun BuildStudioSheet(
             fallbackName = inspectInfo?.name?.takeIf { it.isNotBlank() } ?: "#${backupTarget.localId}",
             onDismiss = { showBackupObjectDialog = false },
             onStatus = ::setStatus,
+            deviceTierDefaults = host.prefs.deviceTierDefaults,
         )
     }
 
