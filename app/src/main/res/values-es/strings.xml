@@ -418,7 +418,6 @@
     <string name="desktop_camera_hud_orbit_up_cd">Orbitar cámara hacia arriba</string>
     <string name="desktop_camera_hud_reset_cd">Restablecer cámara a la vista predeterminada</string>
     <string name="desktop_camera_hud_title">Controles de cámara</string>
-    <string name="desktop_floater_resize_handle_cd">Cambiar tamaño de ventana flotante</string>
     <string name="desktop_taskbar_cam_hud">CÁM HUD</string>
     <string name="desktop_taskbar_cam_hud_cd">Alternar HUD flotante de controles de cámara</string>
     <string name="diagnostics_active_agents_label">Agentes activos</string>
@@ -1647,8 +1646,16 @@
     <string name="phototools_backend_thermal_limit">%1$s · Límite térmico</string>
     <string name="phototools_camera_rail_clear">Limpiar</string>
     <string name="phototools_camera_rail_delete">Eliminar riel de cámara</string>
+    <string name="phototools_camera_rail_direction_ccw">Antihorario</string>
+    <string name="phototools_camera_rail_direction_cw">Horario</string>
     <string name="phototools_camera_rail_duration">Duración del riel</string>
     <string name="phototools_camera_rail_hint">Selecciona 2–8 preajustes guardados para un recorrido suave</string>
+    <string name="phototools_camera_rail_preset_arc_180">Arco 180°</string>
+    <string name="phototools_camera_rail_preset_dolly_push_in">Acercamiento Dolly</string>
+    <string name="phototools_camera_rail_preset_orbit_360">Órbita 360°</string>
+    <string name="phototools_camera_rail_preset_pedestal_rise">Elevación vertical</string>
+    <string name="phototools_camera_rail_preset_selected">%1$s · %2$s</string>
+    <string name="phototools_camera_rail_presets_label">Preajustes de movimiento</string>
     <string name="phototools_camera_rail_preview">Vista previa</string>
     <string name="phototools_camera_rail_record">Grabar riel</string>
     <string name="phototools_camera_rail_save">Guardar riel</string>

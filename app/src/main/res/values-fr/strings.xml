@@ -418,7 +418,6 @@
     <string name="desktop_camera_hud_orbit_up_cd">Pivoter la caméra vers le haut</string>
     <string name="desktop_camera_hud_reset_cd">Réinitialiser la caméra à la vue par défaut</string>
     <string name="desktop_camera_hud_title">Contrôles caméra</string>
-    <string name="desktop_floater_resize_handle_cd">Redimensionner la fenêtre flottante</string>
     <string name="desktop_taskbar_cam_hud">CAMÉRA</string>
     <string name="desktop_taskbar_cam_hud_cd">Afficher ou masquer le HUD flottant de la caméra</string>
     <string name="diagnostics_active_agents_label">Agents actifs</string>
@@ -1647,8 +1646,16 @@
     <string name="phototools_backend_thermal_limit">%1$s · Limite thermique</string>
     <string name="phototools_camera_rail_clear">Effacer</string>
     <string name="phototools_camera_rail_delete">Supprimer le rail de caméra</string>
+    <string name="phototools_camera_rail_direction_ccw">Antihoraire</string>
+    <string name="phototools_camera_rail_direction_cw">Horaire</string>
     <string name="phototools_camera_rail_duration">Durée du rail</string>
     <string name="phototools_camera_rail_hint">Sélectionnez 2 à 8 préréglages pour un travelling fluide</string>
+    <string name="phototools_camera_rail_preset_arc_180">Arc 180°</string>
+    <string name="phototools_camera_rail_preset_dolly_push_in">Travelling avant</string>
+    <string name="phototools_camera_rail_preset_orbit_360">Orbite 360°</string>
+    <string name="phototools_camera_rail_preset_pedestal_rise">Élévation verticale</string>
+    <string name="phototools_camera_rail_preset_selected">%1$s · %2$s</string>
+    <string name="phototools_camera_rail_presets_label">Mouvements rapides</string>
     <string name="phototools_camera_rail_preview">Aperçu</string>
     <string name="phototools_camera_rail_record">Enregistrer le rail</string>
     <string name="phototools_camera_rail_save">Enregistrer le rail</string>

@@ -122,6 +122,7 @@ class FakeSim(val regionName: String = "Testville", val gridX: Int = 1000, val g
     /** The first N distinct viewer endpoints are ignored completely, like OpenSim dropping a first connection into a region with a stale presence. */
     @Volatile var ignoreFirstClients = 0
     private val ignoredClients = java.util.concurrent.CopyOnWriteArrayList<java.net.SocketAddress>()
+    private val supersededClients = java.util.concurrent.ConcurrentHashMap.newKeySet<java.net.SocketAddress>()
     private val knownClients = java.util.concurrent.CopyOnWriteArrayList<java.net.SocketAddress>()
     private val welcomedClients = java.util.concurrent.ConcurrentHashMap.newKeySet<java.net.SocketAddress>()
 
@@ -200,8 +201,12 @@ class FakeSim(val regionName: String = "Testville", val gridX: Int = 1000, val g
                 val _ = _circuitEvents.tryEmit(FakeSimCircuitEvent.ClientConnected(from, ignored))
                 _activityVersion.update { it + 1L }
             }
-            if (from in ignoredClients) continue
-            if (client != null && client != from) unackedReliable.clear()
+            if (from in ignoredClients || from in supersededClients) continue
+            val previousClient = client
+            if (previousClient != null && previousClient != from) {
+                val _ = supersededClients.add(previousClient)
+                unackedReliable.clear()
+            }
             client = from
             val p = PacketCodec.decode(buf, dp.length)
             received += p.messageId

@@ -1408,6 +1408,8 @@
     <string name="shell_dev_keypad_mode_active_subtitle">Принудительная компактная нижняя навигация и SoftKeyBar</string>
     <string name="shell_dev_keypad_mode_disabled_summary">Отключено — автоматически следует конфигурации сенсорного экрана, крестовины и 12-кнопочной клавиатуры.</string>
     <string name="shell_dev_keypad_mode_enabled_summary">Включено — имитирует кнопочный телефон-раскладушку без сенсорного экрана с компактными нижними вкладками и подсказками софт-клавиш.</string>
+    <string name="shell_dev_keypad_mode_hardware_subtitle">Обнаружена аппаратная клавиатура — активны компактная нижняя навигация и SoftKeyBar</string>
+    <string name="shell_dev_keypad_mode_hardware_summary">Аппаратная клавиатура активна — компактные нижние вкладки и подсказки софт-клавиш остаются включёнными даже при отключённом принудительном предпросмотре.</string>
     <string name="shell_dev_keypad_mode_inactive_subtitle">Автоматическое определение оборудования</string>
     <string name="shell_dev_keypad_mode_switch_title">Принудительный режим клавиатуры / раскладушки</string>
     <string name="shell_dev_keypad_mode_title">Предпросмотр режима клавиатуры / раскладушки</string>

@@ -53,6 +53,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -720,7 +721,7 @@ internal fun VerticalMovementButton(
             .testTag(testTag),
         variant = ThemedButtonVariant.TONAL,
     ) {
-        Text(label, maxLines = maxLines)
+        Text(label, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
     }
 }
 

@@ -36,9 +36,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.linkpoint.core.ViewerIdentity
@@ -47,6 +49,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPack
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -95,6 +98,17 @@ object SettingsThemeStyle {
         raw: String,
         layout: LayoutPack,
     ): String = if (layout.uppercaseHeaders) raw.uppercase() else raw
+
+    fun badgeFontFamily(
+        layout: LayoutPack,
+        fallback: FontFamily?,
+    ): FontFamily? = if (layout.uppercaseHeaders) layout.displayFontFamily else fallback
+
+    fun badgeLetterSpacing(layout: LayoutPack): TextUnit = if (layout.uppercaseHeaders) {
+        layout.headerLetterSpacing.coerceAtMost(LayoutPacks.MAX_LABEL_SMALL_LETTER_SPACING).sp
+    } else {
+        0.2.sp
+    }
 
     fun listSpacing(layout: LayoutPack): Dp = LookResolver.listSpacingFor(layout)
 
@@ -203,12 +217,13 @@ fun SettingsAccentBadge(
         color = bg,
         border = border,
     ) {
+        val baseStyle = MaterialTheme.typography.labelSmall
         Text(
             text = SettingsThemeStyle.formatTitle(text, layout),
-            style =
-            MaterialTheme.typography.labelSmall.copy(
+            style = baseStyle.copy(
+                fontFamily = SettingsThemeStyle.badgeFontFamily(layout, baseStyle.fontFamily),
                 fontWeight = FontWeight.SemiBold,
-                letterSpacing = if (layout.uppercaseHeaders) 0.9.sp else 0.2.sp,
+                letterSpacing = SettingsThemeStyle.badgeLetterSpacing(layout),
             ),
             color = fg,
             maxLines = 1,
