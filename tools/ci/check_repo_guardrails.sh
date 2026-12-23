@@ -2633,6 +2633,10 @@ allowed_shared_config_cache_job_groups = [
     ".github/workflows/pss-soak-baseline-refresh.yml:refresh-pss-soak-baseline",
     ".github/workflows/thermal-stability-baseline-refresh.yml:refresh-thermal-stability-baseline",
   ],
+  [
+    ".github/workflows/reusable-verify.yml:app-macrobenchmark",
+    ".github/workflows/macrobenchmark-baseline-refresh.yml:refresh-macrobenchmark-baseline",
+  ],
 ]
 config_cache_saves_by_key = Hash.new { |h, k| h[k] = [] }
 workflow_paths.each do |file_path|

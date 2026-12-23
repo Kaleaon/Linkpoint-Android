@@ -102,7 +102,6 @@ EXPECTED_MODE_SCOPED_CONFIG_CACHE_KEYS = {
     ),
     "core-and-mockgrid": (
         "gradle-config-cache-v2-${{ runner.os }}-core-and-mockgrid-"
-        "${{ github.event_name == 'pull_request' && 'pr' || 'full' }}-"
         "spotless-${{ needs.preflight.outputs.spotless }}-"
         "core-${{ needs.preflight.outputs.core }}-"
         "mockgrid-${{ needs.preflight.outputs.mockgrid }}-"
@@ -110,15 +109,18 @@ EXPECTED_MODE_SCOPED_CONFIG_CACHE_KEYS = {
         f"${{{{ {EXPECTED_CONFIG_CACHE_HASH} }}}}"
     ),
     "app-macrobenchmark": (
-        "gradle-config-cache-v2-${{ runner.os }}-app-macrobenchmark-"
-        "${{ github.event_name == 'pull_request' && 'pr' || 'full' }}-"
+        "gradle-config-cache-v2-${{ runner.os }}-app-macrobenchmark-full-"
         f"${{{{ {EXPECTED_CONFIG_CACHE_HASH} }}}}"
     ),
-    "wear-test-and-lint": (
-        "gradle-config-cache-v2-${{ runner.os }}-wear-test-and-lint-"
-        "${{ github.event_name != 'pull_request' && inputs.assemble_apks && 'release' || 'debug' }}-"
-        f"${{{{ {EXPECTED_CONFIG_CACHE_HASH} }}}}"
+}
+
+EXPECTED_CONFIG_CACHE_RESTORE_GATES = {
+    "core-and-mockgrid": (
+        "github.event_name != 'pull_request' || "
+        "needs.preflight.outputs.spotless != 'true' || "
+        "needs.preflight.outputs.spotless_full == 'true'"
     ),
+    "app-macrobenchmark": "github.event_name != 'pull_request'",
 }
 
 
@@ -238,6 +240,96 @@ def _find_task_to_report_parity_gaps(job_id: str, job: dict) -> list[str]:
                     f"upload is missing {expected_lint_glob} (found {sorted(uploaded_paths)})"
                 )
 
+    return errors
+
+
+def _is_config_cache_path(path: object) -> bool:
+    normalized = str(path or "").strip()
+    return normalized == ".gradle/configuration-cache" or normalized.endswith("/.gradle/configuration-cache")
+
+
+def _is_pr_only_condition(cond: str) -> bool:
+    return "github.event_name == 'pull_request'" in cond and "github.event_name != 'pull_request'" not in cond
+
+
+def _excludes_pull_request(cond: str) -> bool:
+    if "github.event_name != 'pull_request'" not in cond:
+        return False
+    # Only treat the condition as unconditionally excluding pull_request if it is not
+    # disjoined with an alternative branch at top level (e.g. `!= 'pull_request' || ...`).
+    return "||" not in cond
+
+
+def _find_unwritable_config_cache_restores(jobs: dict) -> list[str]:
+    """Return contract violations where a config-cache restore lacks a reachable non-PR writer."""
+    non_pr_writer_keys: set[str] = set()
+    for job_id, job in jobs.items():
+        if not isinstance(job, dict):
+            continue
+        job_if = str(job.get("if") or "")
+        if _is_pr_only_condition(job_if):
+            continue
+        for step in job.get("steps", []):
+            if not isinstance(step, dict):
+                continue
+            uses = str(step.get("uses") or "")
+            if not uses.startswith("actions/cache/save@"):
+                continue
+            if not _is_config_cache_path(step.get("with", {}).get("path")):
+                continue
+            step_if = str(step.get("if") or "")
+            if _is_pr_only_condition(step_if):
+                continue
+            key = str(step.get("with", {}).get("key") or "").strip()
+            if key:
+                non_pr_writer_keys.add(key)
+
+    errors: list[str] = []
+    for job_id, job in jobs.items():
+        if not isinstance(job, dict):
+            continue
+        job_if = str(job.get("if") or "")
+        job_is_pr_only = _is_pr_only_condition(job_if)
+        job_excludes_pr = _excludes_pull_request(job_if)
+        for step in job.get("steps", []):
+            if not isinstance(step, dict):
+                continue
+            uses = str(step.get("uses") or "")
+            if not uses.startswith("actions/cache/restore@"):
+                continue
+            if not _is_config_cache_path(step.get("with", {}).get("path")):
+                continue
+            step_name = str(step.get("name") or step.get("id") or "<unnamed>")
+            step_if = str(step.get("if") or "")
+            restore_key = str(step.get("with", {}).get("key") or "").strip()
+            restore_fallbacks = [
+                line.strip()
+                for line in str(step.get("with", {}).get("restore-keys") or "").splitlines()
+                if line.strip()
+            ]
+            pr_reachable = not job_excludes_pr and not _excludes_pull_request(step_if)
+
+            if pr_reachable and (
+                "github.event_name == 'pull_request'" in restore_key
+                or "github.event_name != 'pull_request'" in restore_key
+            ):
+                errors.append(
+                    f"{job_id} ({step_name}): PR-reachable config-cache restore key branches on "
+                    f"github.event_name, which non-PR writers never populate: {restore_key}"
+                )
+                continue
+
+            has_exact_writer = restore_key in non_pr_writer_keys
+            has_prefix_writer = any(
+                any(writer_key.startswith(prefix) for writer_key in non_pr_writer_keys)
+                for prefix in restore_fallbacks
+            )
+            if not has_exact_writer and not has_prefix_writer:
+                scope_label = "PR-only job" if job_is_pr_only else "restore step"
+                errors.append(
+                    f"{job_id} ({step_name}): {scope_label} restores config-cache key "
+                    f"{restore_key!r} with no reachable non-PR actions/cache/save writer"
+                )
     return errors
 
 
@@ -371,21 +463,12 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                     and s.get("uses") == f"actions/cache/save@{EXPECTED_CACHE_SHA}"
                     and s.get("with", {}).get("path") == expected_config_path
                 ]
-                self.assertEqual(len(config_restores), 1, f"{job_id}: expected 1 config-cache restore step")
-
-                expected_config_hash = (
-                    EXPECTED_IMPORT_BUILD_CONFIG_CACHE_HASH
-                    if job_id == "import-build-compile"
-                    else EXPECTED_CONFIG_CACHE_HASH
-                )
-                expected_config_key = EXPECTED_MODE_SCOPED_CONFIG_CACHE_KEYS.get(
-                    job_id,
-                    f"gradle-config-cache-v2-${{{{ runner.os }}}}-{job_id}-${{{{ {expected_config_hash} }}}}",
-                )
-                self.assertEqual(config_restores[0].get("id"), "restore-config-cache")
-                self.assertEqual(config_restores[0]["with"]["key"], expected_config_key)
-
                 if job_id == "app-lint-debug":
+                    self.assertEqual(
+                        len(config_restores),
+                        0,
+                        "app-lint-debug is pull_request-only and must not define a dead config-cache restore step with zero writers",
+                    )
                     self.assertEqual(
                         len(config_saves),
                         0,
@@ -402,6 +485,49 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                         "app-lint-debug is pull_request-only and must not define an unreachable non-PR check-config-cache step",
                     )
                     continue
+
+                self.assertEqual(len(config_restores), 1, f"{job_id}: expected 1 config-cache restore step")
+
+                expected_config_hash = (
+                    EXPECTED_IMPORT_BUILD_CONFIG_CACHE_HASH
+                    if job_id == "import-build-compile"
+                    else EXPECTED_CONFIG_CACHE_HASH
+                )
+                expected_config_key = EXPECTED_MODE_SCOPED_CONFIG_CACHE_KEYS.get(
+                    job_id,
+                    f"gradle-config-cache-v2-${{{{ runner.os }}}}-{job_id}-${{{{ {expected_config_hash} }}}}",
+                )
+                self.assertEqual(config_restores[0].get("id"), "restore-config-cache")
+                self.assertEqual(config_restores[0]["with"]["key"], expected_config_key)
+
+                if job_id in EXPECTED_CONFIG_CACHE_RESTORE_GATES:
+                    self.assertEqual(
+                        config_restores[0].get("if"),
+                        EXPECTED_CONFIG_CACHE_RESTORE_GATES[job_id],
+                        f"{job_id}: unexpected config-cache restore gate",
+                    )
+                elif job_id == "app-test-and-lint":
+                    self.assertEqual(
+                        config_restores[0].get("if"),
+                        "needs.preflight.outputs.app == 'true'",
+                    )
+                else:
+                    self.assertNotIn("if", config_restores[0], f"{job_id}: unexpected config-cache restore gate")
+
+                if job_id == "wear-test-and-lint":
+                    wear_step = next(
+                        s for s in steps if isinstance(s, dict) and s.get("id") == "wear-tests"
+                    )
+                    wear_run = str(wear_step.get("run") or "")
+                    self.assertEqual(
+                        wear_run.count("./gradlew"),
+                        2,
+                        "wear-tests must invoke ./gradlew separately for debug and release task graphs so main populates both config-cache entries",
+                    )
+                    self.assertIn("DEBUG_RC=0", wear_run)
+                    self.assertIn("RELEASE_RC=0", wear_run)
+                    self.assertIn('exit "${DEBUG_RC}"', wear_run)
+                    self.assertIn('exit "${RELEASE_RC}"', wear_run)
 
                 self.assertEqual(len(config_saves), 1, f"{job_id}: expected 1 config-cache save step")
                 self.assertEqual(config_saves[0]["with"]["key"], expected_config_key)
@@ -2193,6 +2319,77 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                 self.assertTrue(
                     any(removed_lint_path in gap for gap in gaps),
                     f"Expected parity check to flag missing {removed_lint_path}, got {gaps}",
+                )
+
+
+    def test_config_cache_restore_steps_have_reachable_non_pr_writers_and_publish_signing_has_none(self) -> None:
+        violations = _find_unwritable_config_cache_restores(self._jobs)
+        self.assertEqual(violations, [], "\n".join(violations))
+
+        # Regression checks: verify the contract catches unwritable PR-only restores and PR-branched keys.
+        mutated_pr_only = copy.deepcopy(self._jobs)
+        mutated_pr_only["app-lint-debug"]["steps"].append(
+            {
+                "name": "Restore Gradle configuration cache (app-lint-debug)",
+                "uses": f"actions/cache/restore@{EXPECTED_CACHE_SHA}",
+                "with": {
+                    "path": ".gradle/configuration-cache",
+                    "key": "gradle-config-cache-v2-${{ runner.os }}-app-lint-debug-deadhash",
+                },
+            }
+        )
+        pr_only_errors = _find_unwritable_config_cache_restores(mutated_pr_only)
+        self.assertTrue(
+            any("app-lint-debug" in err for err in pr_only_errors),
+            f"Expected contract check to flag dead app-lint-debug restore, got {pr_only_errors}",
+        )
+
+        mutated_pr_branch = copy.deepcopy(self._jobs)
+        for step in mutated_pr_branch["core-and-mockgrid"]["steps"]:
+            if isinstance(step, dict) and step.get("id") == "restore-config-cache":
+                step["with"]["key"] = (
+                    "gradle-config-cache-v2-${{ runner.os }}-core-and-mockgrid-"
+                    "${{ github.event_name == 'pull_request' && 'pr' || 'full' }}-hash"
+                )
+        pr_branch_errors = _find_unwritable_config_cache_restores(mutated_pr_branch)
+        self.assertTrue(
+            any("core-and-mockgrid" in err for err in pr_branch_errors),
+            f"Expected contract check to flag PR-branched key on core-and-mockgrid, got {pr_branch_errors}",
+        )
+
+        # Security guardrail: release signing jobs in publish.yml must never restore or save configuration caches.
+        publish_wf = _load_workflow(PUBLISH_YML)
+        publish_jobs = publish_wf["jobs"]
+        signing_jobs = [
+            job_id
+            for job_id, job in publish_jobs.items()
+            if isinstance(job, dict)
+            and any(
+                "RELEASE_KEYSTORE_BASE64" in str(step.get("env") or "")
+                or "requireReleaseSigning=true" in str(step.get("run") or "")
+                for step in job.get("steps", [])
+                if isinstance(step, dict)
+            )
+        ]
+        self.assertEqual(set(signing_jobs), {"build", "build-wear"})
+        for job_id in signing_jobs:
+            with self.subTest(publish_signing_job=job_id):
+                steps = publish_jobs[job_id].get("steps", [])
+                config_cache_steps = [
+                    step
+                    for step in steps
+                    if isinstance(step, dict)
+                    and (
+                        str(step.get("uses") or "").startswith("actions/cache/restore@")
+                        or str(step.get("uses") or "").startswith("actions/cache/save@")
+                        or str(step.get("uses") or "").startswith("actions/cache@")
+                    )
+                    and _is_config_cache_path(step.get("with", {}).get("path"))
+                ]
+                self.assertEqual(
+                    config_cache_steps,
+                    [],
+                    f"publish.yml signing job {job_id} must not restore or save Gradle configuration caches",
                 )
 
 

@@ -194,10 +194,11 @@ jobs:
 
       - name: Restore Gradle configuration cache (core-and-mockgrid)
         id: restore-config-cache
+        if: github.event_name != 'pull_request' || needs.preflight.outputs.spotless != 'true' || needs.preflight.outputs.spotless_full == 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .gradle/configuration-cache
-          key: gradle-config-cache-v2-${{ runner.os }}-core-and-mockgrid-${{ github.event_name == 'pull_request' && 'pr' || 'full' }}-spotless-${{ needs.preflight.outputs.spotless }}-core-${{ needs.preflight.outputs.core }}-mockgrid-${{ needs.preflight.outputs.mockgrid }}-oar-${{ inputs.verify_mockgrid_oar }}-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts', 'build-logic/settings.gradle.kts', 'build-logic/src/**/*.kt') }}
+          key: gradle-config-cache-v2-${{ runner.os }}-core-and-mockgrid-spotless-${{ needs.preflight.outputs.spotless }}-core-${{ needs.preflight.outputs.core }}-mockgrid-${{ needs.preflight.outputs.mockgrid }}-oar-${{ inputs.verify_mockgrid_oar }}-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts', 'build-logic/settings.gradle.kts', 'build-logic/src/**/*.kt') }}
 
       - name: Run Spotless, core & mockgrid tests, and optional OAR check
         id: core-mockgrid-tests
@@ -334,7 +335,7 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .gradle/configuration-cache
-          key: gradle-config-cache-v2-${{ runner.os }}-core-and-mockgrid-${{ github.event_name == 'pull_request' && 'pr' || 'full' }}-spotless-${{ needs.preflight.outputs.spotless }}-core-${{ needs.preflight.outputs.core }}-mockgrid-${{ needs.preflight.outputs.mockgrid }}-oar-${{ inputs.verify_mockgrid_oar }}-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts', 'build-logic/settings.gradle.kts', 'build-logic/src/**/*.kt') }}
+          key: gradle-config-cache-v2-${{ runner.os }}-core-and-mockgrid-spotless-${{ needs.preflight.outputs.spotless }}-core-${{ needs.preflight.outputs.core }}-mockgrid-${{ needs.preflight.outputs.mockgrid }}-oar-${{ inputs.verify_mockgrid_oar }}-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts', 'build-logic/settings.gradle.kts', 'build-logic/src/**/*.kt') }}
 
   app-test-and-lint:
     name: Android App Unit Tests & Lint
@@ -525,13 +526,6 @@ jobs:
             gradle-build-cache-v2-${{ runner.os }}-app-debug-
             gradle-build-cache-v2-${{ runner.os }}-app-build-
             gradle-build-cache-v2-${{ runner.os }}-core-
-
-      - name: Restore Gradle configuration cache (app-lint-debug)
-        id: restore-config-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .gradle/configuration-cache
-          key: gradle-config-cache-v2-${{ runner.os }}-app-lint-debug-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts', 'build-logic/settings.gradle.kts', 'build-logic/src/**/*.kt') }}
 
       - name: Run Android Debug Lint
         run: >-
@@ -1052,10 +1046,11 @@ jobs:
 
       - name: Restore Gradle configuration cache (app-macrobenchmark)
         id: restore-config-cache
+        if: github.event_name != 'pull_request'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .gradle/configuration-cache
-          key: gradle-config-cache-v2-${{ runner.os }}-app-macrobenchmark-${{ github.event_name == 'pull_request' && 'pr' || 'full' }}-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts', 'build-logic/settings.gradle.kts', 'build-logic/src/**/*.kt') }}
+          key: gradle-config-cache-v2-${{ runner.os }}-app-macrobenchmark-full-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts', 'build-logic/settings.gradle.kts', 'build-logic/src/**/*.kt') }}
 
       - name: Set up and restore ccache (app-macrobenchmark)
         id: restore-ccache
@@ -1179,7 +1174,7 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .gradle/configuration-cache
-          key: gradle-config-cache-v2-${{ runner.os }}-app-macrobenchmark-${{ github.event_name == 'pull_request' && 'pr' || 'full' }}-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts', 'build-logic/settings.gradle.kts', 'build-logic/src/**/*.kt') }}
+          key: gradle-config-cache-v2-${{ runner.os }}-app-macrobenchmark-full-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts', 'build-logic/settings.gradle.kts', 'build-logic/src/**/*.kt') }}
 
       - name: Save ccache (app-macrobenchmark)
         if: always() && !cancelled() && steps.app-macrobenchmark-check.outcome == 'success' && github.event_name != 'pull_request' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true'
@@ -1232,35 +1227,52 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .gradle/configuration-cache
-          key: gradle-config-cache-v2-${{ runner.os }}-wear-test-and-lint-${{ github.event_name != 'pull_request' && inputs.assemble_apks && 'release' || 'debug' }}-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts', 'build-logic/settings.gradle.kts', 'build-logic/src/**/*.kt') }}
+          key: gradle-config-cache-v2-${{ runner.os }}-wear-test-and-lint-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts', 'build-logic/settings.gradle.kts', 'build-logic/src/**/*.kt') }}
 
       - name: Run Wear OS unit tests, AAR metadata checks, Android Lint, and optional release build
         id: wear-tests
         env:
           ASSEMBLE_APKS: ${{ inputs.assemble_apks }}
         run: |
-          GRADLE_ARGS=(
+          set -euo pipefail
+          DEBUG_ARGS=(
             :wear:testDebugUnitTest
             :wear:checkDebugAarMetadata
             :wear:lintDebug
           )
+          echo "Running Gradle debug tasks: ${DEBUG_ARGS[*]}"
+          DEBUG_RC=0
+          ./gradlew "${DEBUG_ARGS[@]}" \
+            --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
+            --dependency-verification=strict \
+            --continue \
+            --build-cache \
+            --no-daemon \
+            --stacktrace || DEBUG_RC=$?
+
+          RELEASE_RC=0
           if [ "${GITHUB_EVENT_NAME}" != "pull_request" ] && [ "${ASSEMBLE_APKS}" = "true" ]; then
-            GRADLE_ARGS+=(
+            RELEASE_ARGS=(
               :wear:checkReleaseAarMetadata
               :wear:lintRelease
               :wear:assembleRelease
               -x
               lintVitalRelease
             )
+            echo "Running Gradle release tasks: ${RELEASE_ARGS[*]}"
+            ./gradlew "${RELEASE_ARGS[@]}" \
+              --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
+              --dependency-verification=strict \
+              --continue \
+              --build-cache \
+              --no-daemon \
+              --stacktrace || RELEASE_RC=$?
           fi
-          echo "Running Gradle tasks: ${GRADLE_ARGS[*]}"
-          ./gradlew "${GRADLE_ARGS[@]}" \
-            --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
-            --dependency-verification=strict \
-            --continue \
-            --build-cache \
-            --no-daemon \
-            --stacktrace
+
+          if [ "${DEBUG_RC}" -ne 0 ]; then
+            exit "${DEBUG_RC}"
+          fi
+          exit "${RELEASE_RC}"
 
       - name: Publish wear JUnit test report
         if: ${{ !cancelled() && steps.wear-tests.outcome != 'skipped' }}
@@ -1310,7 +1322,7 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .gradle/configuration-cache
-          key: gradle-config-cache-v2-${{ runner.os }}-wear-test-and-lint-${{ github.event_name != 'pull_request' && inputs.assemble_apks && 'release' || 'debug' }}-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts', 'build-logic/settings.gradle.kts', 'build-logic/src/**/*.kt') }}
+          key: gradle-config-cache-v2-${{ runner.os }}-wear-test-and-lint-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts', 'build-logic/settings.gradle.kts', 'build-logic/src/**/*.kt') }}
 
   import-build-compile:
     name: Slim Import-Build Compile Check
