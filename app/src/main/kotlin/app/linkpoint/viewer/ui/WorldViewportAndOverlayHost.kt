@@ -38,6 +38,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.world.shared.SharedHudControlCoordinator
 import kotlinx.coroutines.launch
 
@@ -689,6 +690,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                             confirmLabel = stringResource(R.string.world_hud_macro_save_button),
                             onConfirm = { label -> savePendingHudMacro(label) },
                             onDismiss = { pendingMacroDraftHit = null },
+                            textFieldModifier = Modifier.worldTextInputFocus(host.worldInput),
                         )
                     }
                 }

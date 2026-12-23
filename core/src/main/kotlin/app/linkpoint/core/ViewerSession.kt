@@ -774,7 +774,12 @@ class ViewerSession(
 
     /** Reactive power profile derived from [agentPaused] for coordinating background throttling and loops. */
     val powerProfile: StateFlow<BackgroundPowerProfile> = _powerProfile
-    private data class HeartbeatLoopProgress(val completed: Long = 0L, val active: Boolean = false)
+    private data class HeartbeatLoopProgress(
+        val completed: Long = 0L,
+        val active: Boolean = false,
+        val requestedWakeGen: Long = 0L,
+        val completedWakeGen: Long = 0L,
+    )
 
     private val circuitTimeoutSignal = kotlinx.coroutines.channels.Channel<Circuit>(kotlinx.coroutines.channels.Channel.CONFLATED)
     private val watchdogWake = Channel<Unit>(Channel.CONFLATED)
@@ -20071,9 +20076,8 @@ class ViewerSession(
         val repo = inventoryRepository()
         val beforeIds = _inventory.value.items[folderId].orEmpty().mapTo(HashSet()) { it.id }
         val confirmedIds = HashSet<UUID>()
-        val unconfirmedUdpLinks = ArrayList<AisLinkRequest>()
+        val unconfirmedLinks = ArrayList<AisLinkRequest>()
         var confirmedCount = 0
-        var unconfirmedCount = 0
         var failedCount = 0
         var needsFolderRefresh = false
         var firstError: Throwable? = null
@@ -20089,7 +20093,7 @@ class ViewerSession(
                 e.partialResult
             } catch (e: AisHttpException) {
                 if (e.statusCode in 200..299) {
-                    unconfirmedCount += chunk.size
+                    unconfirmedLinks += chunk
                     needsFolderRefresh = true
                     continue
                 }
@@ -20114,16 +20118,12 @@ class ViewerSession(
             }
 
             var chunkConfirmed = 0
-            var chunkNull = 0
             var chunkInvalid = 0
             for (index in 0 until createdCount) {
                 val rawId = batchResult.value.getOrNull(index)?.trim().orEmpty()
                 if (rawId.isEmpty()) {
-                    if (batchResult.usedAis) {
-                        chunkNull++
-                    } else {
-                        unconfirmedUdpLinks += chunk[index]
-                    }
+                    unconfirmedLinks += chunk[index]
+                    needsFolderRefresh = true
                     continue
                 }
                 val parsed = runCatching { UUID.fromString(rawId) }.getOrNull()
@@ -20140,30 +20140,14 @@ class ViewerSession(
                         firstError = IllegalStateException("Inventory service returned invalid outfit link UUID: '$rawId'")
                     }
                 } else {
-                    unconfirmedUdpLinks += chunk[index]
+                    unconfirmedLinks += chunk[index]
+                    needsFolderRefresh = true
                 }
             }
 
             if (createdCount > 0) {
-                if (!batchResult.usedAis) {
-                    confirmedCount += chunkConfirmed
-                    failedCount += chunkInvalid
-                } else if (chunkConfirmed == 0 && chunkInvalid == 0) {
-                    // Empty-body or ID-less 2xx AISv3 response: transport succeeded, refresh folder later.
-                    unconfirmedCount += createdCount
-                    needsFolderRefresh = true
-                } else {
-                    confirmedCount += chunkConfirmed
-                    val chunkFailed = chunkNull + chunkInvalid
-                    if (chunkFailed > 0) {
-                        failedCount += chunkFailed
-                        if (firstError == null) {
-                            firstError = IllegalStateException(
-                                "Inventory service confirmed $chunkConfirmed of $createdCount outfit links",
-                            )
-                        }
-                    }
-                }
+                confirmedCount += chunkConfirmed
+                failedCount += chunkInvalid
             }
 
             if (partialException != null) {
@@ -20175,7 +20159,9 @@ class ViewerSession(
                 }
                 val cause = partialException.firstError
                 if (cause is AisHttpException && cause.statusCode in 200..299) {
-                    unconfirmedCount += remainingCount
+                    if (remainingCount > 0) {
+                        unconfirmedLinks += chunk.subList(createdCount, createdCount + remainingCount)
+                    }
                     needsFolderRefresh = true
                 } else {
                     failedCount += remainingCount
@@ -20185,7 +20171,7 @@ class ViewerSession(
             }
         }
 
-        if (unconfirmedUdpLinks.isNotEmpty()) {
+        if (unconfirmedLinks.isNotEmpty()) {
             var refreshError: Throwable? = null
             val refreshed = try {
                 fetchInventoryFolder(folderId, force = true)
@@ -20197,11 +20183,11 @@ class ViewerSession(
                 false
             }
             if (!refreshed) {
-                failedCount += unconfirmedUdpLinks.size
+                failedCount += unconfirmedLinks.size
                 needsFolderRefresh = true
                 if (firstError == null) {
                     firstError = java.io.IOException(
-                        "Failed to verify ${unconfirmedUdpLinks.size} unconfirmed UDP inventory link(s) via folder refresh.",
+                        "Failed to verify ${unconfirmedLinks.size} unconfirmed inventory link(s) via folder refresh.",
                         refreshError,
                     )
                 }
@@ -20209,7 +20195,7 @@ class ViewerSession(
                 val refreshedItems = _inventory.value.items[folderId].orEmpty()
                 val matchedIds = HashSet<UUID>()
                 var missingCount = 0
-                for (req in unconfirmedUdpLinks) {
+                for (req in unconfirmedLinks) {
                     val targetUuid = runCatching { UUID.fromString(req.targetId) }.getOrNull()
                     val candidates = if (targetUuid != null) {
                         refreshedItems.filter { candidate ->
@@ -20239,7 +20225,7 @@ class ViewerSession(
                     needsFolderRefresh = true
                     if (firstError == null) {
                         firstError = java.io.IOException(
-                            "Server did not confirm $missingCount of ${unconfirmedUdpLinks.size} unconfirmed UDP inventory link(s).",
+                            "Server did not confirm $missingCount of ${unconfirmedLinks.size} unconfirmed inventory link(s).",
                         )
                     }
                 }
@@ -20248,7 +20234,7 @@ class ViewerSession(
 
         return BatchedLinkCreationOutcome(
             confirmedCount = confirmedCount,
-            unconfirmedCount = unconfirmedCount,
+            unconfirmedCount = 0,
             failedCount = failedCount,
             needsFolderRefresh = needsFolderRefresh,
             firstError = firstError,
@@ -41078,8 +41064,20 @@ class ViewerSession(
             onBackgroundHeartbeat()
             return
         }
-        val agentBefore = _agentUpdateCycleProgress.value
-        val watchdogBefore = _watchdogCycleProgress.value
+        val agentWakeProgress = _agentUpdateCycleProgress.updateAndGet { current ->
+            if (current.active) {
+                current.copy(requestedWakeGen = current.requestedWakeGen + 1L)
+            } else {
+                current
+            }
+        }
+        val watchdogWakeProgress = _watchdogCycleProgress.updateAndGet { current ->
+            if (current.active) {
+                current.copy(requestedWakeGen = current.requestedWakeGen + 1L)
+            } else {
+                current
+            }
+        }
         val root = circuit
         val initialCircuits = buildList {
             if (root != null) add(root)
@@ -41093,10 +41091,10 @@ class ViewerSession(
                 val _ = launch {
                     immediateAgentUpdateWake.set(true)
                     val _ = agentUpdateWake.trySend(Unit)
-                    if (agentBefore.active) {
-                        val target = agentBefore.completed + 1L
+                    if (agentWakeProgress.active) {
+                        val wakeGen = agentWakeProgress.requestedWakeGen
                         val _ = combine(_agentUpdateCycleProgress, _state) { progress, connState ->
-                            progress.completed >= target ||
+                            progress.completedWakeGen >= wakeGen ||
                                 !progress.active ||
                                 tearingDown ||
                                 (connState != ConnectionState.CONNECTED && connState != ConnectionState.RECONNECTING)
@@ -41105,10 +41103,10 @@ class ViewerSession(
                 }
                 val _ = launch {
                     val _ = watchdogWake.trySend(Unit)
-                    if (watchdogBefore.active) {
-                        val target = watchdogBefore.completed + 1L
+                    if (watchdogWakeProgress.active) {
+                        val wakeGen = watchdogWakeProgress.requestedWakeGen
                         val _ = combine(_watchdogCycleProgress, _state) { progress, connState ->
-                            progress.completed >= target ||
+                            progress.completedWakeGen >= wakeGen ||
                                 !progress.active ||
                                 tearingDown ||
                                 (connState != ConnectionState.CONNECTED && connState != ConnectionState.RECONNECTING)
@@ -41428,12 +41426,24 @@ class ViewerSession(
     private suspend fun agentUpdateLoop() {
         try {
             while (currentCoroutineContext().isActive) {
+                val cycleWakeGen = _agentUpdateCycleProgress.value.requestedWakeGen
                 followOwnAvatar()
                 stepAutoPilot()
                 if (_state.value == ConnectionState.CONNECTED) {
                     sendAgentUpdate()
                 }
-                _agentUpdateCycleProgress.update { it.copy(completed = it.completed + 1L) }
+                _agentUpdateCycleProgress.update {
+                    it.copy(
+                        completed = it.completed + 1L,
+                        completedWakeGen = maxOf(it.completedWakeGen, cycleWakeGen),
+                    )
+                }
+                if (_agentUpdateCycleProgress.value.requestedWakeGen > cycleWakeGen) {
+                    val _ = agentUpdateWake.tryReceive()
+                    val _ = immediateAgentUpdateWake.getAndSet(false)
+                    _agentUpdateLoopWakeCount.update { it + 1L }
+                    continue
+                }
                 val woken = withTimeoutOrNull(agentUpdateDelayMs()) { agentUpdateWake.receive() } != null
                 val immediate = immediateAgentUpdateWake.getAndSet(false)
                 _agentUpdateLoopWakeCount.update { it + 1L }
@@ -41449,12 +41459,19 @@ class ViewerSession(
     private suspend fun watchdog() {
         try {
             while (currentCoroutineContext().isActive) {
-                val timedOutCircuit = withTimeoutOrNull(activeWatchdogIntervalMs()) {
-                    select<Circuit?> {
-                        circuitTimeoutSignal.onReceive { it }
-                        watchdogWake.onReceive { null }
+                val watchdogProgress = _watchdogCycleProgress.value
+                val timedOutCircuit = if (watchdogProgress.requestedWakeGen > watchdogProgress.completedWakeGen) {
+                    val _ = watchdogWake.tryReceive()
+                    null
+                } else {
+                    withTimeoutOrNull(activeWatchdogIntervalMs()) {
+                        select<Circuit?> {
+                            circuitTimeoutSignal.onReceive { it }
+                            watchdogWake.onReceive { null }
+                        }
                     }
                 }
+                val cycleWakeGen = _watchdogCycleProgress.value.requestedWakeGen
                 _watchdogWakeCount.update { it + 1L }
                 try {
                     if (_state.value == ConnectionState.RECONNECTING && !isTransportRecoveryRunning()) {
@@ -41485,7 +41502,12 @@ class ViewerSession(
                         }
                     }
                 } finally {
-                    _watchdogCycleProgress.update { it.copy(completed = it.completed + 1L) }
+                    _watchdogCycleProgress.update {
+                        it.copy(
+                            completed = it.completed + 1L,
+                            completedWakeGen = maxOf(it.completedWakeGen, cycleWakeGen),
+                        )
+                    }
                 }
             }
         } finally {
