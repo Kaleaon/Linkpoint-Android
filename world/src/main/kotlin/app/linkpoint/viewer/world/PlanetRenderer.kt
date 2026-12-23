@@ -75,6 +75,8 @@ internal fun resolvePlanetBackendStatus(
     requestedBackend: RenderEngineBackend = RenderEngineBackend.FILAMENT,
     filamentApiPreference: FilamentGraphicsApi = FilamentGraphicsApi.AUTO,
     filamentInitError: Throwable? = FilamentRuntimeState.initError,
+    vulkanRuntimeFallbackActive: Boolean = false,
+    vulkanRuntimeFallbackLatch: VulkanAutoFallbackLatch? = null,
 ): RenderBackendStatus = RenderBackendProbe.evaluatePreFlight(
     requested = requestedBackend,
     glesMajor = glesMajor,
@@ -82,6 +84,8 @@ internal fun resolvePlanetBackendStatus(
     filamentApiPreference = filamentApiPreference,
     vulkanCapability = vulkanCapability,
     filamentInitError = filamentInitError,
+    vulkanRuntimeFallbackActive = vulkanRuntimeFallbackActive,
+    vulkanRuntimeFallbackLatch = vulkanRuntimeFallbackLatch,
 )
 
 /**
@@ -105,6 +109,8 @@ fun evaluatePlanetPreFlight(
     requestedBackend: RenderEngineBackend = RenderEngineBackend.FILAMENT,
     filamentApiPreference: FilamentGraphicsApi = FilamentGraphicsApi.AUTO,
     filamentInitError: Throwable? = FilamentRuntimeState.initError,
+    vulkanRuntimeFallbackActive: Boolean = false,
+    vulkanRuntimeFallbackLatch: VulkanAutoFallbackLatch? = null,
 ): PlanetPreFlightDecision {
     val status = resolvePlanetBackendStatus(
         vulkanCapability = vulkanCapability,
@@ -113,6 +119,8 @@ fun evaluatePlanetPreFlight(
         requestedBackend = requestedBackend,
         filamentApiPreference = filamentApiPreference,
         filamentInitError = filamentInitError,
+        vulkanRuntimeFallbackActive = vulkanRuntimeFallbackActive,
+        vulkanRuntimeFallbackLatch = vulkanRuntimeFallbackLatch,
     )
     return PlanetPreFlightDecision(
         activeBackend = status.activeBackend,
@@ -129,6 +137,7 @@ fun evaluatePlanetPreFlight(
 ): PlanetPreFlightDecision {
     val (glesMajor, glesMinor) = RenderBackendProbe.detectDeviceGlEsVersion(context)
     val vulkanCapability = RenderBackendProbe.detectDeviceVulkanCapability(context, allowEglProbe = false)
+    val activeLatch = RenderBackendProbe.resolveVulkanAutoFallbackLatch(context)
     return evaluatePlanetPreFlight(
         vulkanCapability = vulkanCapability,
         glesMajor = glesMajor,
@@ -136,6 +145,8 @@ fun evaluatePlanetPreFlight(
         requestedBackend = requestedBackend,
         filamentApiPreference = filamentApiPreference,
         filamentInitError = filamentInitError,
+        vulkanRuntimeFallbackActive = activeLatch != null,
+        vulkanRuntimeFallbackLatch = activeLatch,
     )
 }
 
@@ -150,6 +161,8 @@ internal fun resolvePlanetFilamentApi(
     requestedBackend: RenderEngineBackend = RenderEngineBackend.FILAMENT,
     filamentApiPreference: FilamentGraphicsApi = FilamentGraphicsApi.AUTO,
     filamentInitError: Throwable? = FilamentRuntimeState.initError,
+    vulkanRuntimeFallbackActive: Boolean = false,
+    vulkanRuntimeFallbackLatch: VulkanAutoFallbackLatch? = null,
 ): FilamentBackendApi = resolvePlanetBackendStatus(
     vulkanCapability = vulkanCapability,
     glesMajor = glesMajor,
@@ -157,6 +170,8 @@ internal fun resolvePlanetFilamentApi(
     requestedBackend = requestedBackend,
     filamentApiPreference = filamentApiPreference,
     filamentInitError = filamentInitError,
+    vulkanRuntimeFallbackActive = vulkanRuntimeFallbackActive,
+    vulkanRuntimeFallbackLatch = vulkanRuntimeFallbackLatch,
 ).activeFilamentApi
 
 internal fun resolvePlanetFilamentApi(
@@ -475,6 +490,11 @@ class PlanetRenderer(
             )
         },
         onVulkanInitFailed = { t ->
+            RenderBackendProbe.recordVulkanInitFailureAutoFallback(
+                context = context,
+                filamentApiPreference = settings.filamentGraphicsApi,
+                error = t,
+            )
             Log.w(TAG, "Filament Vulkan init failed in PlanetRenderer; falling back to OpenGL ES", t)
         },
         isAsynchronousModeEnabled = { engine -> engine.isAsynchronousModeEnabled() },
@@ -505,6 +525,7 @@ class PlanetRenderer(
     private val vsyncController = AdaptiveVSyncController()
     private val surfaceFrameRateApplier = SharedSurfaceFrameRateApplier()
     private val performanceHintController = RenderPerformanceHintController.create(context)
+    internal val skipFrameStats = FilamentSkipFrameStatsTracker()
     private var indirectLight: IndirectLight? = null
 
     @Volatile
@@ -682,6 +703,17 @@ class PlanetRenderer(
         if (destroyed) return
         val tier = pendingTrim.consumeTier() ?: return
         materials?.trimCaches(tier.isAggressive)
+        val activeRenderer = renderer
+        val _ = reclaimFilamentMemoryOnTrimIfNeeded(
+            destroyed = destroyed,
+            hasRenderer = activeRenderer != null,
+            aggressive = tier.isAggressive,
+            fromStoppedHandler = fromStoppedHandler,
+            onSkipFrame = { vsync, hint ->
+                skipFrameStats.record(hint)
+                activeRenderer?.skipFrame(vsync, hint)
+            },
+        )
         if (fromStoppedHandler || !started) {
             val _ = engine.flushAndWait(SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS)
         }
@@ -1053,7 +1085,11 @@ class PlanetRenderer(
                 hasRenderer = true,
                 shouldRender = shouldRender,
                 frameTimeNanos = frameTimeNs,
-                onSkipFrame = { renderer.skipFrame(it) },
+                skipReason = FilamentSkipFrameReason.RATE_CAP_OR_DUPLICATE_VSYNC,
+                onSkipFrame = { vsync, hint ->
+                    skipFrameStats.record(hint)
+                    renderer.skipFrame(vsync, hint)
+                },
             )
         ) {
             return

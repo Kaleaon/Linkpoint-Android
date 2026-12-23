@@ -133,7 +133,10 @@ internal class ViewerHostSettingsBackupController(
         host.applyRenderMemoryBudget(prefs.vramBudgetMb)
         host.applyMaxTextureDimension(prefs.maxTextureDimension)
         host.maxAvatarComplexity.value = prefs.maxAvatarComplexity
-        host.avatarOverrides.value = prefs.loadAvatarOverrides(activeGridScope)
+        host.alwaysShowFriends.value = prefs.alwaysShowFriends
+        val reloadedAvatarOverrides = prefs.loadAvatarOverrideRecords(activeGridScope)
+        host.avatarOverrideRecords.value = reloadedAvatarOverrides
+        host.avatarOverrides.value = reloadedAvatarOverrides.mapValues { it.value.override }
         host.stereoPreviewEnabled.value = prefs.stereoPreviewEnabled
         host.gpuSkinningEnabled.value = prefs.gpuSkinningEnabled
         host.drawDistanceMeters.value = prefs.drawDistanceMeters
@@ -277,6 +280,8 @@ internal class ViewerHostSettingsBackupController(
         host.session.configureLovense(reloadedLovenseConfig)
         host.reloadAutomationPrefs(activeGridScope, cancelPendingTriggers = true)
         host.reloadAccountScopedPreferencesFromStore()
+        host.notifyVipFriendIm.value = prefs.notifyVipFriendIm
+        host.setSyncAndroidDndToBusy(prefs.syncAndroidDndToBusy)
         host.session.updatePresenceConfig(
             host.session.presenceConfig.value.copy(
                 awayMessage = prefs.awayMessage,
@@ -293,6 +298,7 @@ internal class ViewerHostSettingsBackupController(
                 autoResponseNonFriendsMessage = prefs.autoResponseNonFriendsMessage,
                 autoResponseMutedEnabled = prefs.autoResponseMutedEnabled,
                 autoResponseMutedMessage = prefs.autoResponseMutedMessage,
+                vipFriendsSkipAutoReply = prefs.vipFriendsSkipAutoReply,
             ),
         )
 

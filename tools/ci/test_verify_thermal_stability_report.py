@@ -577,6 +577,10 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
                 ),
                 encoding="utf-8",
             )
+            (root / "thermal-stability-diagnostics-filament-throttling.json").write_text(
+                json.dumps(_valid_diagnostics_snapshot()),
+                encoding="utf-8",
+            )
 
             # With calibrated SwiftShader baseline: passes cleanly with no errors or warnings.
             summaries, _, errors, warnings, _ = verifier.verify_directory_with_baseline(
@@ -691,6 +695,14 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
                 json.dumps(soft_report),
                 encoding="utf-8",
             )
+            (root / "thermal-stability-report-gles.json").write_text(
+                json.dumps(_valid_report("gles")),
+                encoding="utf-8",
+            )
+            (root / "thermal-stability-diagnostics-filament-throttling.json").write_text(
+                json.dumps(_valid_diagnostics_snapshot()),
+                encoding="utf-8",
+            )
             _, _, errors, warnings, _ = verifier.verify_directory_with_baseline(
                 str(root),
                 baseline=baseline,
@@ -744,6 +756,14 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
                 json.dumps(report),
                 encoding="utf-8",
             )
+            (root / "thermal-stability-report-gles.json").write_text(
+                json.dumps(_valid_report("gles")),
+                encoding="utf-8",
+            )
+            (root / "thermal-stability-diagnostics-filament-throttling.json").write_text(
+                json.dumps(_valid_diagnostics_snapshot()),
+                encoding="utf-8",
+            )
             _, _, errors, warnings, _ = verifier.verify_directory_with_baseline(
                 str(root),
                 baseline=baseline,
@@ -770,6 +790,14 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
             root = Path(tmp)
             (root / "thermal-stability-report-filament.json").write_text(
                 json.dumps(_valid_report("filament")),
+                encoding="utf-8",
+            )
+            (root / "thermal-stability-report-gles.json").write_text(
+                json.dumps(_valid_report("gles")),
+                encoding="utf-8",
+            )
+            (root / "thermal-stability-diagnostics-filament-throttling.json").write_text(
+                json.dumps(_valid_diagnostics_snapshot()),
                 encoding="utf-8",
             )
             out_path = root / "refreshed_baseline.json"
@@ -799,12 +827,18 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
                 json.dumps(_valid_report("gles")),
                 encoding="utf-8",
             )
+            (root / "thermal-stability-diagnostics-filament-throttling.json").write_text(
+                json.dumps(_valid_diagnostics_snapshot()),
+                encoding="utf-8",
+            )
             out_path = root / "generated_baseline.json"
             rc = verifier.main([
                 "--results-dir",
                 str(root),
                 "--write-baseline",
                 str(out_path),
+                "--provenance-commit-sha",
+                "abcdef0123456789abcdef0123456789abcdef01",
             ])
             self.assertEqual(rc, 0)
             self.assertTrue(out_path.is_file())
@@ -846,6 +880,10 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
             root = Path(tmp)
             (root / "thermal-stability-report-filament.json").write_text(
                 json.dumps(_valid_report("filament")),
+                encoding="utf-8",
+            )
+            (root / "thermal-stability-diagnostics-filament-throttling.json").write_text(
+                json.dumps(_valid_diagnostics_snapshot()),
                 encoding="utf-8",
             )
             out_path = root / "candidate_baseline.json"
@@ -898,6 +936,14 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
             hard_report = _valid_report("filament", nominal_final_ema=22.0, nominal_max_ema=24.0)
             (root / "thermal-stability-report-filament.json").write_text(
                 json.dumps(hard_report),
+                encoding="utf-8",
+            )
+            (root / "thermal-stability-report-gles.json").write_text(
+                json.dumps(_valid_report("gles")),
+                encoding="utf-8",
+            )
+            (root / "thermal-stability-diagnostics-filament-throttling.json").write_text(
+                json.dumps(_valid_diagnostics_snapshot()),
                 encoding="utf-8",
             )
             out_path = root / "candidate.json"
@@ -1113,6 +1159,14 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
                 json.dumps(pacing_report),
                 encoding="utf-8",
             )
+            (root / "thermal-stability-report-gles.json").write_text(
+                json.dumps(_valid_report("gles")),
+                encoding="utf-8",
+            )
+            (root / "thermal-stability-diagnostics-filament-throttling.json").write_text(
+                json.dumps(_valid_diagnostics_snapshot()),
+                encoding="utf-8",
+            )
             summaries, diag_count, errors, warnings, comparison = verifier.verify_directory_with_baseline(
                 str(root),
                 baseline=baseline,
@@ -1275,12 +1329,18 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
                 json.dumps(report),
                 encoding="utf-8",
             )
+            (root / "thermal-stability-diagnostics-filament-throttling.json").write_text(
+                json.dumps(_valid_diagnostics_snapshot()),
+                encoding="utf-8",
+            )
             out_path = root / "generated_baseline.json"
             rc = verifier.main([
                 "--results-dir",
                 str(root),
                 "--write-baseline",
                 str(out_path),
+                "--provenance-commit-sha",
+                "abcdef0123456789abcdef0123456789abcdef01",
             ])
             self.assertEqual(rc, 0)
             self.assertEqual(verifier.main(["--validate-baseline", str(out_path)]), 0)
@@ -1292,6 +1352,212 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
             self.assertEqual(nominal["pacingRatio"], 0.75)
             self.assertEqual(nominal["jankPercent"], 4.5)
             self.assertEqual(nominal["p95Ms"], 19.25)
+
+    def test_validate_baseline_rejects_non_40_char_sha_and_enforces_run_provenance(self) -> None:
+        baseline_path = os.path.join(os.path.dirname(__file__), "thermal_stability_baseline.json")
+        valid_doc = json.loads(Path(baseline_path).read_text(encoding="utf-8"))
+
+        bad_sha = json.loads(json.dumps(valid_doc))
+        bad_sha["provenance"]["commitSha"] = "deadbeef"
+        with self.assertRaisesRegex(ValueError, "40-character hexadecimal"):
+            verifier.validate_baseline_document(bad_sha)
+
+        with self.assertRaisesRegex(ValueError, "workflow"):
+            verifier.validate_baseline_document(valid_doc, require_run_provenance=True)
+
+        bad_run_id = json.loads(json.dumps(valid_doc))
+        bad_run_id["provenance"]["workflow"] = "Thermal Stability Baseline Refresh"
+        bad_run_id["provenance"]["runId"] = "0"
+        with self.assertRaisesRegex(ValueError, "provenance.runId"):
+            verifier.validate_baseline_document(bad_run_id)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "thermal-stability-report-filament.json").write_text(
+                json.dumps(_valid_report("filament")),
+                encoding="utf-8",
+            )
+            (root / "thermal-stability-diagnostics-filament-throttling.json").write_text(
+                json.dumps(_valid_diagnostics_snapshot()),
+                encoding="utf-8",
+            )
+            out_path = root / "candidate.json"
+            rc = verifier.main([
+                "--results-dir",
+                str(root),
+                "--write-baseline",
+                str(out_path),
+                "--provenance-commit-sha",
+                "abcdef0123456789abcdef0123456789abcdef01",
+                "--provenance-workflow",
+                "Thermal Stability Baseline Refresh",
+                "--provenance-run-id",
+                "987654321",
+            ])
+            self.assertEqual(rc, 0)
+            self.assertEqual(
+                verifier.main([
+                    "--validate-baseline",
+                    str(out_path),
+                    "--require-run-provenance",
+                ]),
+                0,
+            )
+            parsed = json.loads(out_path.read_text(encoding="utf-8"))
+            self.assertEqual(parsed["provenance"]["workflow"], "Thermal Stability Baseline Refresh")
+            self.assertEqual(parsed["provenance"]["runId"], "987654321")
+
+    def test_missing_baselined_backend_records_missing_status_and_exits_nonzero(self) -> None:
+        baseline_path = os.path.join(os.path.dirname(__file__), "thermal_stability_baseline.json")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            # Only emit filament; gles is declared in baseline["backends"] and missing.
+            (root / "thermal-stability-report-filament.json").write_text(
+                json.dumps(_valid_report("filament")),
+                encoding="utf-8",
+            )
+            (root / "thermal-stability-diagnostics-filament-throttling.json").write_text(
+                json.dumps(_valid_diagnostics_snapshot()),
+                encoding="utf-8",
+            )
+            summary_path = root / "summary.md"
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                rc = verifier.main([
+                    "--results-dir",
+                    str(root),
+                    "--baseline",
+                    baseline_path,
+                    "--summary-file",
+                    str(summary_path),
+                ])
+            self.assertEqual(rc, 1)
+            self.assertIn("Expected thermal stability backend 'gles'", err.getvalue())
+            md = summary_path.read_text(encoding="utf-8")
+            self.assertIn("**MISSING**", md)
+            self.assertIn("`gles`", md)
+
+    def test_missing_phase_or_null_baselined_metrics_record_failure(self) -> None:
+        baseline_path = os.path.join(os.path.dirname(__file__), "thermal_stability_baseline.json")
+        baseline = verifier.load_baseline(baseline_path)
+        assert baseline is not None
+        single_backend_baseline = json.loads(json.dumps(baseline))
+        single_backend_baseline["backends"] = {"filament": single_backend_baseline["backends"]["filament"]}
+
+        # Missing expected phase in summary
+        summary_missing_phase = {
+            "backend": "filament",
+            "phases": {
+                "nominal": {"budgetTier": "FULL", "finalEmaFrameTimeMs": 14.0, "maxEmaFrameTimeMs": 20.0, "pacingRatio": 0.84, "jankPercent": 2.0, "p95Ms": 18.0},
+            },
+        }
+        comp_phase = verifier.compare_against_baseline([summary_missing_phase], single_backend_baseline)
+        self.assertTrue(
+            any("filament::elevated" in f for f in comp_phase["failures"]),
+            comp_phase["failures"],
+        )
+        self.assertTrue(
+            any(r["status"] == verifier.STATUS_MISSING and r["phase"] == "elevated" for r in comp_phase["rows"]),
+            comp_phase["rows"],
+        )
+
+        # Null jankPercent and p95Ms for a baselined phase
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            report = _valid_report("filament")
+            report["phases"][0]["jankPercent"] = None
+            report["phases"][0]["p95Ms"] = None
+            (root / "thermal-stability-report-filament.json").write_text(
+                json.dumps(report),
+                encoding="utf-8",
+            )
+            (root / "thermal-stability-diagnostics-filament-throttling.json").write_text(
+                json.dumps(_valid_diagnostics_snapshot()),
+                encoding="utf-8",
+            )
+            base_file = root / "baseline.json"
+            base_file.write_text(json.dumps(single_backend_baseline), encoding="utf-8")
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                rc = verifier.main([
+                    "--results-dir",
+                    str(root),
+                    "--baseline",
+                    str(base_file),
+                ])
+            self.assertEqual(rc, 1)
+            self.assertIn("filament::nominal::jankPercent", err.getvalue())
+            self.assertIn("filament::nominal::p95Ms", err.getvalue())
+
+    def test_zero_diagnostics_snapshots_fail_when_require_reports_true(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "thermal-stability-report-filament.json").write_text(
+                json.dumps(_valid_report("filament")),
+                encoding="utf-8",
+            )
+            _, diag_count, errors, _, _ = verifier.verify_directory_with_baseline(
+                str(root),
+                require_reports=True,
+            )
+            self.assertEqual(diag_count, 0)
+            self.assertTrue(
+                any("No SceneDiagnostics snapshots" in e for e in errors),
+                errors,
+            )
+
+            _, diag_count_relaxed, errors_relaxed, _, _ = verifier.verify_directory_with_baseline(
+                str(root),
+                require_reports=False,
+            )
+            self.assertEqual(diag_count_relaxed, 0)
+            self.assertEqual(errors_relaxed, [])
+
+    def test_validate_baseline_rejects_placeholder_commit_sha_and_checks_refresh_workflow(self) -> None:
+        baseline_path = os.path.join(os.path.dirname(__file__), "thermal_stability_baseline.json")
+        workflow_path = os.path.join(
+            os.path.dirname(__file__),
+            "..",
+            "..",
+            ".github",
+            "workflows",
+            "thermal-stability-baseline-refresh.yml",
+        )
+        valid_doc = json.loads(Path(baseline_path).read_text(encoding="utf-8"))
+
+        for bad_sha in ("local", "unknown", "placeholder", "abc1234", "z" * 40):
+            with self.subTest(bad_sha=bad_sha):
+                broken = json.loads(json.dumps(valid_doc))
+                broken["provenance"]["commitSha"] = bad_sha
+                with self.assertRaisesRegex(ValueError, "40-character hexadecimal"):
+                    verifier.validate_baseline_document(broken)
+
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = verifier.main([
+                "--validate-baseline",
+                baseline_path,
+                "--check-refresh-workflow",
+                workflow_path,
+            ])
+        self.assertEqual(rc, 0)
+        self.assertIn("aligned with", out.getvalue())
+
+        with tempfile.TemporaryDirectory() as tmp:
+            drifted_path = Path(tmp) / "drifted.json"
+            drifted = json.loads(json.dumps(valid_doc))
+            drifted["defaults"]["hardThresholdPct"] = 99.0
+            drifted_path.write_text(json.dumps(drifted), encoding="utf-8")
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                rc_drifted = verifier.main([
+                    "--validate-baseline",
+                    str(drifted_path),
+                    "--check-refresh-workflow",
+                    workflow_path,
+                ])
+            self.assertEqual(rc_drifted, 1)
+            self.assertIn("drifted from", err.getvalue())
 
 
 if __name__ == "__main__":

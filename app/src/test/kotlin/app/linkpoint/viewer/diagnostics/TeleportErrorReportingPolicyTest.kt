@@ -41,6 +41,11 @@ class TeleportErrorReportingPolicyTest {
     fun expectedTeleportInvalidTportAndCanonicalRejectionsAreNotAutoReported() {
         for (token in listOf(
             "invalid_tport",
+            "blocked_tport",
+            "blocked_teleport",
+            "tport_blocked",
+            "teleport_blocked",
+            "some_future_tport",
             "noaccess_tport",
             "no_access_tport",
             "estate_banned",
@@ -58,6 +63,7 @@ class TeleportErrorReportingPolicyTest {
             "couldnt_start_teleport",
             "too_many_requests",
             "no_home",
+            "future_server_tport",
         )) {
             val classified = TeleportMessages.classifyFailure(token)
             val notice = ViewerNotice.Error(
@@ -71,6 +77,28 @@ class TeleportErrorReportingPolicyTest {
                 shouldReportSessionErrorNotice(ConnectionState.CONNECTED, notice),
             )
         }
+    }
+
+    @Test
+    fun blockedTportMapsToLocalizedAccessDeniedStringAndSuppressesAutoReport() {
+        val classified = TeleportMessages.classifyFailure("blocked_tport")
+        assertEquals(TeleportMessages.CODE_BLOCKED, classified.reasonCode)
+        assertTrue(classified.expectedUserError)
+        assertFalse(classified.message.contains("blocked_tport", ignoreCase = true))
+        assertEquals(
+            R.string.teleport_error_access_denied,
+            teleportFailureReasonResId(classified.reasonCode),
+        )
+        val notice = ViewerNotice.Error(
+            text = "Teleport failed: ${classified.message}",
+            typedReason = SessionNoticeReason.TeleportFailed(classified.message),
+            expectedUserError = classified.expectedUserError,
+            reasonCode = classified.reasonCode,
+        )
+        assertFalse(
+            "Expected server-side blocked_tport rejection must not file an auto-bug report",
+            shouldReportSessionErrorNotice(ConnectionState.CONNECTED, notice),
+        )
     }
 
     @Test
@@ -154,6 +182,10 @@ class TeleportErrorReportingPolicyTest {
         assertEquals(
             R.string.teleport_error_sitting,
             teleportFailureReasonResId(TeleportMessages.CODE_CANNOT_TELEPORT_SITTING),
+        )
+        assertEquals(
+            R.string.teleport_error_access_denied,
+            teleportFailureReasonResId(TeleportMessages.CODE_BLOCKED),
         )
         assertNull(teleportFailureReasonResId(null))
         assertNull(teleportFailureReasonResId("unknown_code"))

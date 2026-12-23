@@ -200,11 +200,9 @@ internal fun ChatTranslationSettingsPanel(
         )
 
         if (downloadedModels.isNotEmpty()) {
-            ThemedCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(0.dp)) {
+            ThemedCard(modifier = Modifier.fillMaxWidth()) {
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
@@ -491,7 +489,7 @@ private fun OfflineLanguagePacksSheet(
                                     contentDescription = stringResource(
                                         R.string.settings_chat_translation_pack_downloading,
                                     ),
-                                    contentPadding = PaddingValues(0.dp),
+                                    contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: compact inline loading indicator inside list row
                                     modifier = Modifier.testTag("offline_pack_progress_${lang.code}"),
                                 )
                             }

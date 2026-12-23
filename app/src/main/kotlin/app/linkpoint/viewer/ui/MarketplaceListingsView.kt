@@ -194,18 +194,18 @@ internal fun MarketplaceListingsView(
             onRequestUnlist = { row -> pendingStatusChange = row to false },
             onSyncStock = { row ->
                 val listingId = row.listingId ?: return@MarketplaceListingsBody
-                val stockCount = row.effectiveStockCount ?: 0
                 uiScope.launch {
                     actionBusy = true
                     actionError = null
                     try {
-                        val _ = host.session.syncMarketplaceListingStock(
+                        val updated = host.session.syncMarketplaceListingStock(
                             listingId = listingId,
-                            stockCount = stockCount,
                             listingFolderId = row.folderId,
                             versionFolderId = row.versionFolderId,
                         )
-                        showNotice(localizedCtx.getString(R.string.inventory_marketplace_stock_synced_notice, row.folderName, stockCount))
+                        updated.countOnHand?.let { syncedCount ->
+                            showNotice(localizedCtx.getString(R.string.inventory_marketplace_stock_synced_notice, row.folderName, syncedCount))
+                        }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
@@ -317,7 +317,7 @@ private fun MarketplaceSearchAndFilterHeader(
             .fillMaxWidth()
             .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         ThemedTextField(
             value = searchQuery,
@@ -371,7 +371,7 @@ private fun MarketplaceSearchAndFilterHeader(
             .testTag("marketplace_filter_row"),
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         for (filter in MarketplaceListingFilter.entries) {
             val selected = activeFilter == filter
@@ -449,7 +449,7 @@ private fun MarketplaceErrorBanner(
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Text(
                 text = message,
@@ -502,7 +502,7 @@ private fun MarketplaceListingsBody(
             ) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
                 ) {
                     CircularProgressIndicator()
                     Text(
@@ -531,7 +531,7 @@ private fun MarketplaceListingsBody(
         else -> {
             LazyColumn(
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
                 modifier = Modifier
                     .fillMaxSize()
                     .testTag("marketplace_listings_list"),
@@ -564,7 +564,7 @@ private fun MarketplaceNotMerchantCard(
             .testTag("marketplace_not_merchant_card"),
     ) {
         Column(
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
         ) {
             Text(
                 text = stringResource(R.string.inventory_marketplace_not_merchant_title),
@@ -616,16 +616,16 @@ private fun MarketplaceListingCard(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Text(
                         text = row.folderName,
@@ -724,15 +724,17 @@ private fun MarketplaceListingCard(
                         ) {
                             Text(stringResource(R.string.inventory_marketplace_action_activate))
                         }
-                        ThemedButton(
-                            onClick = onSyncStock,
-                            enabled = !busy,
-                            variant = ThemedButtonVariant.OUTLINED,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("marketplace_sync_stock_${row.stableKey}"),
-                        ) {
-                            Text(stringResource(R.string.inventory_marketplace_action_sync_stock))
+                        if (row.hasStockTracking) {
+                            ThemedButton(
+                                onClick = onSyncStock,
+                                enabled = !busy,
+                                variant = ThemedButtonVariant.OUTLINED,
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("marketplace_sync_stock_${row.stableKey}"),
+                            ) {
+                                Text(stringResource(R.string.inventory_marketplace_action_sync_stock))
+                            }
                         }
                         ThemedButton(
                             onClick = onOpenWeb,
@@ -800,7 +802,7 @@ private fun MarketplaceStatusBadge(status: MarketplaceListingStatus) {
         Row(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Box(
                 modifier = Modifier
@@ -886,7 +888,7 @@ private fun MarketplaceAssociateListingDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.inventory_marketplace_associate_dialog_title)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                 Text(
                     text = stringResource(R.string.inventory_marketplace_associate_dialog_body, row.folderName),
                     style = MaterialTheme.typography.bodyMedium,

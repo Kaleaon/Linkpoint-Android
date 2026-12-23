@@ -333,6 +333,17 @@
     <string name="inventory_preview_stop">Parar</string>
     <string name="inventory_sheet_edit_script">Editar script</string>
     <string name="inventory_sheet_view_script">Ver script</string>
+    <plurals name="inventory_trash_empty_confirm_count">
+        <item quantity="one">Excluir permanentemente %1$d item na Lixeira? Esta ação não pode ser desfeita.</item>
+        <item quantity="many">Excluir permanentemente %1$d itens na Lixeira? Esta ação não pode ser desfeita.</item>
+        <item quantity="other">Excluir permanentemente %1$d itens na Lixeira? Esta ação não pode ser desfeita.</item>
+    </plurals>
+    <string name="inventory_trash_empty_label">A lixeira está vazia</string>
+    <plurals name="inventory_trash_item_count">
+        <item quantity="one">%1$d item na Lixeira</item>
+        <item quantity="many">%1$d itens na Lixeira</item>
+        <item quantity="other">%1$d itens na Lixeira</item>
+    </plurals>
     <string name="mic_permission_recovery_cancel">Cancelar</string>
     <string name="mic_permission_recovery_dictation_body">A permissão do microfone está desativada. Abra as configurações do Android para permitir o acesso ao microfone e ditar mensagens de chat.</string>
     <string name="mic_permission_recovery_dictation_title">Acesso ao microfone para ditado</string>
@@ -354,6 +365,8 @@
     <string name="notif_channel_local_chat_name">Chat local</string>
     <string name="notif_channel_private_im_desc">Mensagens instantâneas diretas e de objetos com script enquanto o Linkpoint está em segundo plano</string>
     <string name="notif_channel_private_im_name">Mensagens privadas</string>
+    <string name="notif_channel_vip_friend_im_desc">Mensagens instantâneas diretas de amigos VIP favoritos que podem furar o Não Perturbe</string>
+    <string name="notif_channel_vip_friend_im_name">IMs de amigos VIP</string>
     <string name="notif_channel_world_alerts_desc">Convites de teleporte, pedidos de amizade, convites de grupo, diálogos de script e alertas do simulador enquanto o Linkpoint está em segundo plano</string>
     <string name="notif_channel_world_alerts_name">Alertas do mundo</string>
     <plurals name="notif_conversations_count">
@@ -585,6 +598,11 @@
     <string name="social_chat_block_resident">Residente Block.</string>
     <string name="social_chat_copy_message">Entendido.</string>
     <string name="social_chat_decline">Declínio</string>
+    <string name="social_chat_group_moderation_capability_unavailable">A moderação de grupo não está disponível nesta região.</string>
+    <string name="social_chat_group_moderation_invalid_target">Grupo ou participante inválido.</string>
+    <string name="social_chat_group_moderation_not_connected">Não conectado à grade.</string>
+    <string name="social_chat_group_moderation_self_mute_not_allowed">Você não pode silenciar a si mesmo no grupo.</string>
+    <string name="social_chat_group_moderation_simulator_rejected">O simulador rejeitou a atualização de silenciamento do grupo.</string>
     <string name="social_chat_group_roster">Grupo Roster</string>
     <string name="social_chat_group_roster_block_personally">Bloquear pessoalmente</string>
     <string name="social_chat_group_roster_block_personally_cd">Bloquear %1$s pessoalmente</string>
@@ -753,10 +771,29 @@
     </plurals>
     <string name="social_contact_sets_teleport_set">Teletransportar conjunto</string>
     <string name="social_contact_sets_title">Conjuntos de contatos</string>
+    <string name="social_contacts_add_contact">Adicionar contato</string>
+    <string name="social_contacts_add_dialog_hint">Escolha um amigo não salvo ou residente recente, ou informe o nome e UUID.</string>
+    <string name="social_contacts_add_dialog_title">Adicionar contato</string>
+    <string name="social_contacts_add_error_empty_name">Informe o nome do residente.</string>
+    <string name="social_contacts_add_error_invalid_uuid">Informe um UUID de residente válido.</string>
+    <string name="social_contacts_add_manual_section">Ou informe os dados do residente</string>
+    <string name="social_contacts_add_name_label">Nome do residente</string>
+    <string name="social_contacts_add_note_label">Nota (opcional)</string>
+    <string name="social_contacts_add_pick_section">Amigos e residentes recentes</string>
+    <string name="social_contacts_add_uuid_label">UUID do residente</string>
+    <string name="social_contacts_blocked_empty">Nenhum residente, objeto ou grupo bloqueado.</string>
+    <string name="social_contacts_blocked_filter_empty">Nenhum bloqueado corresponde a “%1$s”.</string>
+    <string name="social_contacts_clear_search">Limpar busca</string>
     <string name="social_contacts_delete_cd">Excluir contato %1$s</string>
-    <string name="social_contacts_empty_hint">Salve amigos na aba Pessoas para mantê-los aqui.</string>
+    <string name="social_contacts_edit_cd">Editar contato %1$s</string>
+    <string name="social_contacts_empty_hint">Salve notas e links externos de residentes aqui. Toque em Adicionar contato para começar.</string>
+    <string name="social_contacts_filter_empty">Nenhum contato corresponde a “%1$s”.</string>
+    <string name="social_contacts_groups_empty">Você ainda não entrou em nenhum grupo.</string>
+    <string name="social_contacts_groups_filter_empty">Nenhum grupo corresponde a “%1$s”.</string>
     <string name="social_contacts_no_note_or_links">Sem nota ou links</string>
     <string name="social_contacts_open_profile_cd">Abrir perfil de %1$s</string>
+    <string name="social_contacts_search_label">Buscar no diretório</string>
+    <string name="social_contacts_search_placeholder">Buscar contatos, notas ou links</string>
     <string name="social_contacts_send_im_cd">Enviar MI para %1$s</string>
     <string name="social_display_name_format_display_and_username">Mostrar nome (nome de usuário)</string>
     <string name="social_display_name_format_display_only">Mostrar apenas o nome</string>
@@ -1095,6 +1132,8 @@
     <string name="social_people_tap_radar_walk_to">Toque no radar: Caminhar até</string>
     <string name="social_people_this_resident_fallback">este residente</string>
     <string name="social_people_unfriend">Remover amigo</string>
+    <string name="social_people_vip_friend">Amigo VIP</string>
+    <string name="social_people_vip_friend_active">VIP favorito</string>
     <string name="social_people_walk_to">Caminhe para</string>
     <string name="social_presence_and_logs_auto_reply">Resposta automática</string>
     <string name="social_presence_and_logs_away_and_busy_trigger_simulator">Away e Busy simulador de gatilhos animações presença e resposta automática no máximo uma vez a cada 10 minutos por residente.</string>
@@ -1154,6 +1193,7 @@
     <string name="social_presence_non_friends_auto_response_title">Resposta automática para não amigos</string>
     <string name="social_presence_notice_auto_away_background">Presença definida automaticamente como Ausente em segundo plano</string>
     <string name="social_presence_notice_auto_away_inactivity">Presença definida automaticamente como Ausente por inatividade</string>
+    <string name="social_presence_notice_auto_busy_os_dnd">Status definido automaticamente como Ocupado enquanto o Não Perturbe do Android está ativo</string>
     <string name="social_presence_notice_auto_restore_online">Presença restaurada automaticamente para Online</string>
     <string name="social_presence_notice_status_set">Presença definida como %1$s</string>
     <string name="social_presence_standalone_auto_reply_label">Resposta automática independente</string>
@@ -1163,6 +1203,10 @@
     <string name="social_presence_status_chip_action">Status de presença %1$s. Toque para alterar.</string>
     <string name="social_presence_status_chip_action_auto_response">Status de presença %1$s, resposta automática ativa. Toque para alterar.</string>
     <string name="social_presence_status_section">Status de presença</string>
+    <string name="social_presence_sync_android_dnd_summary">Alterna para Ocupado ao ativar o Não Perturbe no Android e restaura Online ao terminar salvo alteração manual</string>
+    <string name="social_presence_sync_android_dnd_title">Sincronizar Não Perturbe do Android com Ocupado no SL</string>
+    <string name="social_presence_vip_skip_auto_reply_summary">Não enviar respostas automáticas de Ocupado para amigos VIP favoritos</string>
+    <string name="social_presence_vip_skip_auto_reply_title">Ignorar resposta automática de Ocupado para amigos VIP</string>
     <string name="social_profile_action_im">MI</string>
     <string name="social_profile_add_pick_here">Adicionar destaque na posição atual</string>
     <string name="social_profile_born_on">Nascido em: %1$s</string>

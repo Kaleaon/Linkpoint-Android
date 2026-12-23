@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -101,6 +102,7 @@ import app.linkpoint.viewer.security.BiometricGatePolicy
 import app.linkpoint.viewer.security.GateDecision
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
@@ -109,9 +111,11 @@ import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.OverflowMenuAction
+import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
@@ -375,6 +379,7 @@ fun PresenceSettingsDialog(
     onDismiss: () -> Unit,
 ) {
     val presence by host.session.presenceConfig.collectAsStateWithLifecycle()
+    val syncAndroidDndToBusyState by host.syncAndroidDndToBusy.collectAsStateWithLifecycle()
     val cs = MaterialTheme.colorScheme
     var awayDraft by remember(presence.awayMessage) { mutableStateOf(presence.awayMessage) }
     var busyDraft by remember(presence.busyMessage) { mutableStateOf(presence.busyMessage) }
@@ -391,6 +396,12 @@ fun PresenceSettingsDialog(
     }
     var autoAwayOnBackground by remember(presence.autoAwayOnBackground) {
         mutableStateOf(presence.autoAwayOnBackground)
+    }
+    var syncAndroidDndToBusy by remember(syncAndroidDndToBusyState) {
+        mutableStateOf(syncAndroidDndToBusyState)
+    }
+    var vipFriendsSkipAutoReply by remember(presence.vipFriendsSkipAutoReply) {
+        mutableStateOf(presence.vipFriendsSkipAutoReply)
     }
     var autoResponseEnabled by remember(presence.autoResponseEnabled) {
         mutableStateOf(presence.autoResponseEnabled)
@@ -435,6 +446,8 @@ fun PresenceSettingsDialog(
             autoDeclineInventory != presence.busyAutoDeclineInventory ||
             autoAwayTimeoutSeconds != presence.normalizedAutoAwayTimeoutSeconds() ||
             autoAwayOnBackground != presence.autoAwayOnBackground ||
+            syncAndroidDndToBusy != syncAndroidDndToBusyState ||
+            vipFriendsSkipAutoReply != presence.vipFriendsSkipAutoReply ||
             autoResponseEnabled != presence.autoResponseEnabled ||
             autoResponseDraft != presence.autoResponseMessage ||
             autoResponseNonFriendsEnabled != presence.autoResponseNonFriendsEnabled ||
@@ -479,6 +492,8 @@ fun PresenceSettingsDialog(
                         autoResponseMutedMessage = autoResponseMutedDraft,
                         autoAcceptFriendTp = autoAcceptFriendTp,
                         busyExemptFriendsFromTpDecline = busyExemptFriendsFromTpDecline,
+                        syncAndroidDndToBusy = syncAndroidDndToBusy,
+                        vipFriendsSkipAutoReply = vipFriendsSkipAutoReply,
                     )
                     onDismiss()
                 },
@@ -660,6 +675,20 @@ fun PresenceSettingsDialog(
                 onCheckedChange = { autoAwayOnBackground = it },
                 modifier = Modifier.testTag("presence_auto_away_background_switch"),
             )
+            ThemedSwitchRow(
+                title = stringResource(R.string.social_presence_sync_android_dnd_title),
+                summary = stringResource(R.string.social_presence_sync_android_dnd_summary),
+                checked = syncAndroidDndToBusy,
+                onCheckedChange = { syncAndroidDndToBusy = it },
+                modifier = Modifier.testTag("presence_sync_android_dnd_switch"),
+            )
+            ThemedSwitchRow(
+                title = stringResource(R.string.social_presence_vip_skip_auto_reply_title),
+                summary = stringResource(R.string.social_presence_vip_skip_auto_reply_summary),
+                checked = vipFriendsSkipAutoReply,
+                onCheckedChange = { vipFriendsSkipAutoReply = it },
+                modifier = Modifier.testTag("presence_vip_skip_auto_reply_switch"),
+            )
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
             ThemedSectionTitle(stringResource(R.string.social_presence_granular_auto_response_section))
             ThemedSwitchRow(
@@ -760,7 +789,7 @@ fun ChatLogHistorySheet(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val cs = MaterialTheme.colorScheme
-    val layout = LocalLinkpointLayout.current
+    val look = LocalLinkpointLook.current
     val logsEnabled by host.chatLogsEnabled.collectAsStateWithLifecycle()
     val serverDmSyncEnabled by host.serverDmHistorySyncEnabled.collectAsStateWithLifecycle()
     val knownNames by host.session.knownNames.collectAsStateWithLifecycle()
@@ -1149,11 +1178,12 @@ fun ChatLogHistorySheet(
                 }
 
                 else -> {
-                    LazyColumn(
+                    ResponsiveLazyColumn(
                         modifier =
                         Modifier
                             .fillMaxWidth()
                             .weight(1f),
+                        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: parent ThemedBottomSheet already applies sheet padding
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         items(
@@ -1178,16 +1208,14 @@ fun ChatLogHistorySheet(
                                     null -> false
                                 }
                             val openLabel = stringResource(R.string.social_presence_and_logs_open_conversation)
-                            Surface(
-                                shape = MaterialTheme.shapes.medium,
-                                color = cs.surfaceContainerHigh.copy(alpha = 0.65f),
-                                border = BorderStroke(layout.borderWidth, cs.outlineVariant.copy(alpha = 0.45f)),
+                            ThemedCard(
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                                 modifier =
                                 Modifier
                                     .fillMaxWidth()
                                     .defaultMinSize(minHeight = 48.dp)
                                     .themedEnabledState(canNavigate)
-                                    .clip(MaterialTheme.shapes.medium)
+                                    .clip(look.cardShape)
                                     .audioClickable(
                                         enabled = canNavigate,
                                         role = Role.Button,
@@ -1204,7 +1232,6 @@ fun ChatLogHistorySheet(
                                     .testTag("chat_log_card_${entry.channelKey}"),
                             ) {
                                 Column(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
                                     verticalArrangement = Arrangement.spacedBy(2.dp),
                                 ) {
                                     Row(

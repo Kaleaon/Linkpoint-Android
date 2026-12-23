@@ -31,6 +31,11 @@ import app.linkpoint.core.QueuedChatMessage
 import app.linkpoint.core.QueuedChatStatus
 import app.linkpoint.core.TransportRecoveryTrigger
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.audio.MediaDomainDecision
+import app.linkpoint.core.audio.MediaDomainEvaluation
+import app.linkpoint.core.audio.MediaDomainFilterStore
+import app.linkpoint.core.audio.MediaFilterSnapshot
+import app.linkpoint.core.audio.MediaFilterSource
 import app.linkpoint.core.audio.SoundFetcher
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.AvatarPrefetchHooks
@@ -215,6 +220,7 @@ import app.linkpoint.core.tools.RlvaOwnerVerificationMode
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.core.tools.TeleportRallyState
+import app.linkpoint.core.tools.ViewerAgentVerb
 import app.linkpoint.core.tools.ZhaoAoImportResult
 import app.linkpoint.core.tools.ZhaoAoNotecardParser
 import app.linkpoint.core.voice.VoiceProcessingSettings
@@ -252,6 +258,7 @@ import app.linkpoint.viewer.chat.MlKitChatTranslationEngine
 import app.linkpoint.viewer.chat.SharedPreferencesTranslationModelLruStore
 import app.linkpoint.viewer.chat.TranslationModelGovernance
 import app.linkpoint.viewer.data.AvatarOverrideCodec
+import app.linkpoint.viewer.data.AvatarOverrideRecord
 import app.linkpoint.viewer.data.CachedFavoriteLandmark
 import app.linkpoint.viewer.data.CachedOutfitMetadata
 import app.linkpoint.viewer.data.CameraBookmarkCodec
@@ -387,6 +394,9 @@ import app.linkpoint.viewer.world.FilamentGraphicsApi
 import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.GraphicsQualitySnapshot
+import app.linkpoint.viewer.world.HudTapMacro
+import app.linkpoint.viewer.world.HudTapMacroResolution
+import app.linkpoint.viewer.world.HudTapMacroResolver
 import app.linkpoint.viewer.world.MobileMaterialCompiler
 import app.linkpoint.viewer.world.MultiHudPersistenceController
 import app.linkpoint.viewer.world.MultiHudState
@@ -700,6 +710,7 @@ class ScreenSubViewRegistry(
         const val SCREEN_WORLD = "WORLD"
         const val SCREEN_CHAT = "CHAT"
         const val SCREEN_PEOPLE = "PEOPLE"
+        const val SCREEN_CONTACTS = "CONTACTS"
         const val SCREEN_RADAR = "RADAR"
         const val SCREEN_MAP = "MAP"
         const val SCREEN_INVENTORY = "INVENTORY"
@@ -719,6 +730,7 @@ class ScreenSubViewRegistry(
         const val SCREEN_GRID_CONSOLE = "GRID_CONSOLE"
         const val SCREEN_SEARCH = "SEARCH"
         const val SCREEN_BUILD = "BUILD"
+        const val SCREEN_CALENDAR = "CALENDAR"
 
         /** All 21 canonical screen keys matching `CSUB` in linkpoint-design `constants.js`. */
         val CANONICAL_SCREENS: Set<String> = linkedSetOf(
@@ -753,10 +765,12 @@ class ScreenSubViewRegistry(
         val LIVE_SHELL_SCREENS: Set<String> = linkedSetOf(
             SCREEN_CHAT,
             SCREEN_PEOPLE,
+            SCREEN_CONTACTS,
             SCREEN_RADAR,
             SCREEN_PROFILE,
             SCREEN_GROUPS,
             SCREEN_NOTICES,
+            SCREEN_TELEPORT,
             SCREEN_MAP,
             SCREEN_INVENTORY,
             SCREEN_OUTFITS,
@@ -828,6 +842,26 @@ class ScreenSubViewRegistry(
                     id = "offline",
                     labelRes = R.string.shell_login_mode_offline,
                     shortLabelRes = R.string.shell_subview_people_offline_short,
+                    code = "03",
+                ),
+            ),
+            SCREEN_CONTACTS to listOf(
+                SubViewEntry(
+                    id = "friends",
+                    labelRes = R.string.social_people_hub_tab_friends,
+                    shortLabelRes = R.string.shell_subview_contacts_friends_short,
+                    code = "01",
+                ),
+                SubViewEntry(
+                    id = "groups",
+                    labelRes = R.string.social_people_hub_tab_groups,
+                    shortLabelRes = R.string.shell_subview_groups_short,
+                    code = "02",
+                ),
+                SubViewEntry(
+                    id = "blocked",
+                    labelRes = R.string.social_people_badge_blocked,
+                    shortLabelRes = R.string.shell_subview_contacts_blocked_short,
                     code = "03",
                 ),
             ),
@@ -1257,6 +1291,20 @@ class ScreenSubViewRegistry(
                     labelRes = R.string.enum_build_studio_tab_align,
                     shortLabelRes = R.string.shell_subview_build_align_short,
                     code = "08",
+                ),
+            ),
+            SCREEN_CALENDAR to listOf(
+                SubViewEntry(
+                    id = "events",
+                    labelRes = R.string.calendar_tab_events,
+                    shortLabelRes = R.string.calendar_tab_events,
+                    code = "01",
+                ),
+                SubViewEntry(
+                    id = "watchdog",
+                    labelRes = R.string.calendar_tab_land_watchdog,
+                    shortLabelRes = R.string.calendar_tab_land_watchdog_short,
+                    code = "02",
                 ),
             ),
         )
@@ -2330,6 +2378,12 @@ class ViewerHost(
         TrackJournalStore.defaultRootDir(app),
     ).also { trackJournalStoreRef = it }
 
+    /** Per-account media domain filter store for parcel audio and Shared Media privacy gating. */
+    val mediaDomainFilterStore = MediaDomainFilterStore()
+
+    /** Reactive media domain filter snapshot observed by SoundScreen, SharedMediaSheet, and Root. */
+    val mediaDomainFilter: StateFlow<MediaFilterSnapshot> = mediaDomainFilterStore.state
+
     /** The parcel's music stream and audio-only media (Jetpack Media3). */
     val parcelAudio = ParcelAudioPlayer(
         context = app,
@@ -2346,6 +2400,7 @@ class ViewerHost(
         autoReconnectActive = parcelAudioAutoReconnectActive,
         musicBeatProcessor = hapticsController.parcelAudioBeatProcessor,
         onMusicPlaybackInactive = hapticsController::onMusicPlaybackInactive,
+        mediaDomainFilter = mediaDomainFilterStore,
     ).also { parcelAudioRef = it }
 
     /** Local procedural UI & viewer feedback sounds (IM, chat, teleport, shutter). */
@@ -2716,6 +2771,8 @@ class ViewerHost(
     val hudOverlayLayoutSettings = MutableStateFlow(prefs.hudOverlayLayoutSettings)
     private val _hudClusterVisibility = MutableStateFlow(prefs.hudClusterVisibilitySettings)
     val hudClusterVisibility: StateFlow<HudClusterVisibilitySettings> = _hudClusterVisibility.asStateFlow()
+    private val _desktopCameraHudVisible = MutableStateFlow(prefs.hudShowDesktopCameraHud)
+    val desktopCameraHudVisible: StateFlow<Boolean> = _desktopCameraHudVisible.asStateFlow()
     val multiHudState = MultiHudState().apply {
         val initial = hudOverlayLayoutSettings.value
         val _ = setGlobalLayout(
@@ -2730,7 +2787,13 @@ class ViewerHost(
         loadPersisted = { avatarId, gridScope -> prefs.loadMultiHudState(avatarId, gridScope) },
         savePersisted = { avatarId, entries, gridScope -> prefs.saveMultiHudState(avatarId, entries, gridScope) },
         scope = scope,
+        loadMacros = { avatarId, gridScope -> prefs.loadHudTapMacros(avatarId, gridScope) },
+        saveMacros = { avatarId, macros, gridScope -> prefs.saveHudTapMacros(avatarId, macros, gridScope) },
     )
+    private val _hudTapMacros = MutableStateFlow<List<HudTapMacro>>(emptyList())
+    val hudTapMacros: StateFlow<List<HudTapMacro>> = _hudTapMacros.asStateFlow()
+    private val _hudMacroStripVisible = MutableStateFlow(prefs.hudMacroStripVisible)
+    val hudMacroStripVisible: StateFlow<Boolean> = _hudMacroStripVisible.asStateFlow()
     val chatLogsEnabled = MutableStateFlow(prefs.chatLogsEnabled)
     val serverDmHistorySyncEnabled = MutableStateFlow(prefs.serverDmHistorySyncEnabled).also {
         session.setServerDmSyncEnabled(it.value)
@@ -2941,6 +3004,7 @@ class ViewerHost(
     val pinnedOutfitIds = MutableStateFlow<Set<UUID>>(emptySet())
     val outfitTagsByFolder = MutableStateFlow<Map<UUID, List<OutfitTag>>>(emptyMap())
     val contactSetState = MutableStateFlow(prefs.loadContactSets(activeAccountKey()))
+    val vipFriendIds = MutableStateFlow(prefs.loadVipFriendIds(activeAccountKey()))
     val avatarMarkColors = MutableStateFlow<Map<UUID, MiniMapMarkColor>>(emptyMap())
     private val recentPeoplePersistenceLock = Any()
     private var recentPeopleBoundAccountScope: String? = null
@@ -3157,8 +3221,16 @@ class ViewerHost(
     /** Max Avatar Complexity (ARC) before JellyDoll silhouette fallback (default 120,000). */
     val maxAvatarComplexity = MutableStateFlow(prefs.maxAvatarComplexity)
 
+    /** Always render friends in full detail even above the global ARC ceiling (default false). */
+    val alwaysShowFriends = MutableStateFlow(prefs.alwaysShowFriends)
+
+    /** Per-avatar JellyDoll / Always-Render override records with optional cached display names (persisted in [Prefs], LRU-bounded to 500). */
+    val avatarOverrideRecords = MutableStateFlow<Map<UUID, AvatarOverrideRecord>>(prefs.loadAvatarOverrideRecords())
+
     /** Per-avatar JellyDoll / Always-Render overrides (persisted in [Prefs], LRU-bounded to 500). */
-    val avatarOverrides = MutableStateFlow<Map<UUID, AvatarRenderOverride>>(prefs.loadAvatarOverrides())
+    val avatarOverrides = MutableStateFlow<Map<UUID, AvatarRenderOverride>>(
+        avatarOverrideRecords.value.mapValues { it.value.override },
+    )
 
     /**
      * Client-side Asset Blacklist store tracking session-only temporary derenders and
@@ -3166,7 +3238,13 @@ class ViewerHost(
      */
     val assetBlacklistStore = AssetBlacklistStore(
         initialPermanent = prefs.loadAssetBlacklist(activeAccountKey(), legacyActiveAccountKey()),
-    ).also { assetBlacklistStoreRef = it }
+    ).also {
+        assetBlacklistStoreRef = it
+        mediaDomainFilterStore.loadPermanent(
+            rules = prefs.loadMediaFilterRules(activeAccountKey(), legacyActiveAccountKey()),
+            clearSession = false,
+        )
+    }
 
     /** Reactive Asset Blacklist snapshot observed by Filament/GLES renderers and AssetBlacklistScreen. */
     val assetBlacklist: StateFlow<AssetBlacklistSnapshot> = assetBlacklistStore.state
@@ -3276,7 +3354,9 @@ class ViewerHost(
 
     /** Lumiya-style auto-reconnect: re-login at last location after an unexpected disconnect. */
     val autoReconnect = MutableStateFlow(prefs.autoReconnect)
+    val syncAndroidDndToBusy = MutableStateFlow(prefs.syncAndroidDndToBusy)
     val notifyPrivateIm = MutableStateFlow(prefs.notifyPrivateIm)
+    val notifyVipFriendIm = MutableStateFlow(prefs.notifyVipFriendIm)
     val notifyGroupChat = MutableStateFlow(prefs.notifyGroupChat)
     val notifyLocalChat = MutableStateFlow(prefs.notifyLocalChat)
     val notifyInventoryOffers = MutableStateFlow(prefs.notifyInventoryOffers)
@@ -3822,6 +3902,18 @@ class ViewerHost(
         canSendIm = { targetId -> !rlvaEnabled.value || session.rlva.canSendIm(targetId) },
         canShowLocation = { !rlvaEnabled.value || session.rlva.canShowLocation() },
         beforeInitialChannelRegistration = ::reconcilePendingNotificationChannelsOnStartup,
+        notifyVipFriendIm = notifyVipFriendIm,
+        isVipFriend = { it in vipFriendIds.value },
+    )
+
+    /** Syncs Android OS Do Not Disturb state to Second Life Busy presence when opted in. */
+    val dndPresenceSyncController = DndPresenceSyncController(
+        scope = scope,
+        osDndActive = systemAudioPolicyGate.isDoNotDisturbActive,
+        syncEnabled = syncAndroidDndToBusy,
+        currentStatus = { session.presenceConfig.value.status },
+        isAutoAwayActive = { session.autoAwayActive.value },
+        onApplyOsDndPresence = { status -> session.setPresenceFromOsDnd(status) },
     )
 
     /** In-memory per-thread chat drafts preserved across tabs, threads, rotations, and reconnects. */
@@ -4292,12 +4384,17 @@ class ViewerHost(
         val legacyAccount = legacyActiveAccountKey()
         refreshOutfitLookbookState()
         reloadContactSets()
+        reloadVipFriendIds()
         reloadRecentPeople()
         aoProfile.value = prefs.loadAoProfile(accountKey, legacyAccount)
         assetBlacklistStore.loadPermanent(
             entries = prefs.loadAssetBlacklist(accountKey, legacyAccount),
             clearTemporary = false,
             selfAvatarId = session.selfId,
+        )
+        mediaDomainFilterStore.loadPermanent(
+            rules = prefs.loadMediaFilterRules(accountKey, legacyAccount),
+            clearSession = false,
         )
         lindenLedger.reloadGuardrails(accountKey)
     }
@@ -4802,8 +4899,30 @@ class ViewerHost(
 
     /** In-app parcel info inspector opened via a `secondlife:///app/parcel/<uuid>/about` URI. */
     val parcelInspectorState = MutableStateFlow<UriParcelInspectorState?>(null)
+
+    /** Pending sensitive agent action URI (`pay`, `offerteleport`, `requestfriend`, `removefriend`, `mute`, `unmute`). */
+    val pendingAgentActionPrompt = MutableStateFlow<PendingUriAgentAction?>(null)
+
+    /** Object info bottom sheet opened via a `secondlife:///app/objectim/<uuid>?...` URI. */
+    val pendingObjectImInfo = MutableStateFlow<PendingObjectImInfo?>(null)
+
+    /** In-app experience profile inspector opened via a `secondlife:///app/experience/<uuid>/profile` URI. */
+    val experienceInspectorState = MutableStateFlow<UriExperienceInspectorState?>(null)
+
+    /** In-app classified inspector opened via a `secondlife:///app/classified/<uuid>/about` URI. */
+    val classifiedInspectorState = MutableStateFlow<UriClassifiedInspectorState?>(null)
+
+    /** In-app event inspector opened via a `secondlife:///app/event/<id>/about` URI. */
+    val eventInspectorState = MutableStateFlow<UriEventInspectorState?>(null)
+
+    /** Transient command token for an unsupported `secondlife:///app/<command>` URI notice. */
+    val pendingUnsupportedUriNotice = MutableStateFlow<String?>(null)
+
     private var groupInspectorJob: kotlinx.coroutines.Job? = null
     private var parcelInspectorJob: kotlinx.coroutines.Job? = null
+    private var experienceInspectorJob: kotlinx.coroutines.Job? = null
+    private var classifiedInspectorJob: kotlinx.coroutines.Job? = null
+    private var eventInspectorJob: kotlinx.coroutines.Job? = null
 
     /** Persisted + live recent teleport locations for the searchable dropdown picker (newest first). */
     val recentTeleportLocations = MutableStateFlow(prefs.loadRecentTeleportLocations(prefs.gridKey))
@@ -5014,9 +5133,10 @@ class ViewerHost(
     private fun syncSystemAudioPolicyObservation(
         uiAudioSurfaceActive: Boolean = this.uiAudioSurfaceActive.value,
         spokenReadoutEnabled: Boolean = audioSettings.value.spokenReadoutEnabled,
+        dndPresenceSyncEnabled: Boolean = syncAndroidDndToBusy.value,
     ) {
         if (resourcesReleased.get()) return
-        if (uiAudioSurfaceActive || spokenReadoutEnabled) {
+        if (uiAudioSurfaceActive || spokenReadoutEnabled || dndPresenceSyncEnabled) {
             systemAudioPolicyGate.startObserving()
             systemAudioPolicyGate.warmUpAsync()
         } else {
@@ -5093,6 +5213,7 @@ class ViewerHost(
         val _ = runCatching { backgroundKeepaliveScheduler.stop() }
         val _ = runCatching { unregisterSpokenReadoutOutputListeners() }
         val _ = runCatching { bluetoothAudioMonitor.stop() }
+        val _ = runCatching { dndPresenceSyncController.stop() }
         val _ = runCatching { systemAudioPolicyGate.stopObserving() }
         val _ = runCatching { soundController.release() }
         val _ = runCatching { uiSounds.release() }
@@ -5175,6 +5296,7 @@ class ViewerHost(
         bluetoothAudioMonitor.start()
         systemAudioPolicyGate.startObserving()
         systemAudioPolicyGate.warmUpAsync()
+        dndPresenceSyncController.start()
         val _ = scope.launch(Dispatchers.IO) {
             savedPasswordCount.value = prefs.savedPasswordCount()
         }
@@ -5659,6 +5781,7 @@ class ViewerHost(
                                 avatarId = selfId,
                                 gridScope = prefs.activeGridCacheKey,
                             )
+                            _hudTapMacros.value = multiHudState.hudTapMacros
                             val savedHover = prefs.avatarHoverHeight(selfId)
                             if (kotlin.math.abs(savedHover) > 0.005f) {
                                 localHoverHeight.value = savedHover
@@ -5687,12 +5810,19 @@ class ViewerHost(
                         pinnedOutfitIds.value = outfitLookbookStore.loadPinnedIds(accountKey)
                         outfitTagsByFolder.value = outfitLookbookStore.loadOutfitTags(accountKey)
                         contactSetState.value = prefs.loadContactSets(accountKey)
+                        val loadedVipIds = prefs.loadVipFriendIds(accountKey)
+                        vipFriendIds.value = loadedVipIds
+                        session.setVipFriendIds(loadedVipIds)
                         hydrateRecentPeopleForAccount(accountKey)
                         aoProfile.value = prefs.loadAoProfile(accountKey, legacyAccount)
                         assetBlacklistStore.loadPermanent(
                             entries = prefs.loadAssetBlacklist(accountKey, legacyAccount),
                             clearTemporary = true,
                             selfAvatarId = session.selfId,
+                        )
+                        mediaDomainFilterStore.loadPermanent(
+                            rules = prefs.loadMediaFilterRules(accountKey, legacyAccount),
+                            clearSession = true,
                         )
                         griefGuard.onSessionOrRegionReset()
                         griefPanicShieldController.reset()
@@ -5792,6 +5922,15 @@ class ViewerHost(
                             groupInspectorState.value = null
                             parcelInspectorJob?.cancel()
                             parcelInspectorState.value = null
+                            pendingAgentActionPrompt.value = null
+                            pendingObjectImInfo.value = null
+                            experienceInspectorJob?.cancel()
+                            experienceInspectorState.value = null
+                            classifiedInspectorJob?.cancel()
+                            classifiedInspectorState.value = null
+                            eventInspectorJob?.cancel()
+                            eventInspectorState.value = null
+                            pendingUnsupportedUriNotice.value = null
                             paymentTarget.value = null
                             inventoryShareTarget.value = null
                             pendingChatDropPayload.value = null
@@ -5916,8 +6055,10 @@ class ViewerHost(
                 autoResponseNonFriendsMessage = prefs.autoResponseNonFriendsMessage,
                 autoResponseMutedEnabled = prefs.autoResponseMutedEnabled,
                 autoResponseMutedMessage = prefs.autoResponseMutedMessage,
+                vipFriendsSkipAutoReply = prefs.vipFriendsSkipAutoReply,
             ),
         )
+        session.setVipFriendIds(vipFriendIds.value)
         // Delegate local chat typing animation to client AO TYPING slot when enabled and active.
         syncTypingSettingsToSession()
         session.typingAnimationOverrideProvider = {
@@ -7814,7 +7955,9 @@ class ViewerHost(
         gridKey: String,
         clearUntilRelogGroupSnoozes: Boolean = true,
     ) {
-        avatarOverrides.value = prefs.loadAvatarOverrides(targetKey)
+        val reloadedOverrides = prefs.loadAvatarOverrideRecords(targetKey)
+        avatarOverrideRecords.value = reloadedOverrides
+        avatarOverrides.value = reloadedOverrides.mapValues { it.value.override }
         contacts.value = prefs.loadContacts(targetKey)
         chatTranslationAutoThreadIds.value = prefs.loadChatTranslationAutoThreadIds(targetKey)
         chatAiOptOutThreadIds.value = prefs.loadChatAiOptOutThreadIds(targetKey)
@@ -7834,6 +7977,7 @@ class ViewerHost(
 
     private fun clearAccountScopedState() {
         multiHudPersistence.onSessionDisconnected(clearOverrides = true)
+        _hudTapMacros.value = emptyList()
         val _ = scope.launch(Dispatchers.IO) {
             val _ = offlineOutboxStore.flushPendingPeers()
         }
@@ -8678,6 +8822,15 @@ class ViewerHost(
         groupInspectorState.value = null
         parcelInspectorJob?.cancel()
         parcelInspectorState.value = null
+        pendingAgentActionPrompt.value = null
+        pendingObjectImInfo.value = null
+        experienceInspectorJob?.cancel()
+        experienceInspectorState.value = null
+        classifiedInspectorJob?.cancel()
+        classifiedInspectorState.value = null
+        eventInspectorJob?.cancel()
+        eventInspectorState.value = null
+        pendingUnsupportedUriNotice.value = null
         notificationDrawerOpen.value = false
         placesDrawerOpen.value = false
         clearAccountScopedState()
@@ -9122,6 +9275,64 @@ class ViewerHost(
 
             override fun onConfirmChatCommand(channel: Int, message: String) {
                 pendingChatCommandPrompt.value = PendingChatCommand(channel = channel, message = message)
+            }
+
+            override fun onConfirmAgentAction(
+                agentId: UUID,
+                verb: app.linkpoint.core.tools.ViewerAgentVerb,
+                sourceLabel: String?,
+            ) {
+                if (session.knownName(agentId).isNullOrBlank()) {
+                    session.requestAvatarNames(listOf(agentId))
+                }
+                pendingAgentActionPrompt.value = PendingUriAgentAction(
+                    agentId = agentId,
+                    verb = verb,
+                    sourceLabel = sourceLabel,
+                )
+            }
+
+            override fun onOpenObjectIm(
+                action: app.linkpoint.core.tools.ViewerUriAction.ObjectIm,
+                sourceLabel: String?,
+            ) {
+                val ownerId = action.ownerId
+                if (ownerId != null) {
+                    if (action.groupOwned) {
+                        session.requestGroupNamesForUi(listOf(ownerId))
+                    } else if (session.knownName(ownerId).isNullOrBlank()) {
+                        session.requestAvatarNames(listOf(ownerId))
+                    }
+                }
+                pendingObjectImInfo.value = PendingObjectImInfo(
+                    objectId = action.objectId,
+                    name = action.name,
+                    ownerId = action.ownerId,
+                    slurl = action.slurl,
+                    rawSlurl = action.rawSlurl,
+                    groupOwned = action.groupOwned,
+                    sourceLabel = sourceLabel,
+                )
+            }
+
+            override fun onSelectInventoryItem(itemId: UUID) {
+                requestInventoryReveal(itemId)
+            }
+
+            override fun onOpenExperienceProfile(experienceId: UUID) {
+                openExperienceInspector(experienceId)
+            }
+
+            override fun onOpenClassified(classifiedId: UUID) {
+                openClassifiedInspector(classifiedId)
+            }
+
+            override fun onOpenEvent(eventId: Long) {
+                openEventInspector(eventId)
+            }
+
+            override fun onUnsupportedAppCommand(command: String) {
+                pendingUnsupportedUriNotice.value = command
             }
 
             override fun onOpenWebUrlCaution(url: String, host: String, sourceLabel: String?) {
@@ -9916,6 +10127,136 @@ class ViewerHost(
         session.sendChat(pending.message, chatType = 1, channel = pending.channel)
     }
 
+    fun dismissPendingAgentAction() {
+        pendingAgentActionPrompt.value = null
+    }
+
+    fun confirmPendingAgentAction() {
+        val pending = pendingAgentActionPrompt.value ?: return
+        pendingAgentActionPrompt.value = null
+        val resolvedName = session.avatarNames.value[pending.agentId]?.format(session.displayNameFormat.value)
+            ?.takeIf { it.isNotBlank() }
+            ?: session.knownName(pending.agentId)?.takeIf { it.isNotBlank() }
+            ?: "Resident"
+        when (pending.verb) {
+            ViewerAgentVerb.PAY -> {
+                openPaymentModal(PaymentTarget.Resident(id = pending.agentId, name = resolvedName))
+            }
+
+            ViewerAgentVerb.OFFER_TELEPORT -> {
+                if (session.state.value == ConnectionState.CONNECTED) {
+                    session.offerTeleport(pending.agentId)
+                }
+            }
+
+            ViewerAgentVerb.REQUEST_FRIEND -> {
+                if (session.state.value == ConnectionState.CONNECTED) {
+                    session.sendFriendRequest(pending.agentId)
+                }
+            }
+
+            ViewerAgentVerb.REMOVE_FRIEND -> {
+                if (session.state.value == ConnectionState.CONNECTED) {
+                    session.removeFriend(pending.agentId)
+                }
+            }
+
+            ViewerAgentVerb.MUTE -> {
+                if (session.state.value == ConnectionState.CONNECTED) {
+                    session.muteEntity(id = pending.agentId, name = resolvedName)
+                }
+            }
+
+            ViewerAgentVerb.UNMUTE -> {
+                if (session.state.value == ConnectionState.CONNECTED) {
+                    session.unmuteEntity(id = pending.agentId, name = resolvedName)
+                }
+            }
+
+            else -> Unit
+        }
+    }
+
+    fun dismissPendingObjectImInfo() {
+        pendingObjectImInfo.value = null
+    }
+
+    fun openExperienceInspector(experienceId: UUID) {
+        experienceInspectorJob?.cancel()
+        experienceInspectorState.value = UriExperienceInspectorState.Loading(experienceId)
+        experienceInspectorJob = scope.launch {
+            val result = runCatching { session.requestExperienceSummary(experienceId) }
+            val failure = result.exceptionOrNull()
+            if (failure is kotlinx.coroutines.CancellationException) throw failure
+            val summary = result.getOrNull()
+            experienceInspectorState.value = if (summary != null) {
+                UriExperienceInspectorState.Loaded(summary)
+            } else {
+                UriExperienceInspectorState.Error(
+                    experienceId = experienceId,
+                    message = failure?.message?.takeIf { it.isNotBlank() } ?: "",
+                )
+            }
+        }
+    }
+
+    fun dismissExperienceInspector() {
+        experienceInspectorJob?.cancel()
+        experienceInspectorState.value = null
+    }
+
+    fun openClassifiedInspector(classifiedId: UUID) {
+        classifiedInspectorJob?.cancel()
+        classifiedInspectorState.value = UriClassifiedInspectorState.Loading(classifiedId)
+        classifiedInspectorJob = scope.launch {
+            val result = runCatching { session.requestClassifiedDetail(classifiedId) }
+            val failure = result.exceptionOrNull()
+            if (failure is kotlinx.coroutines.CancellationException) throw failure
+            val detail = result.getOrNull()
+            classifiedInspectorState.value = if (detail != null) {
+                UriClassifiedInspectorState.Loaded(detail)
+            } else {
+                UriClassifiedInspectorState.Error(
+                    classifiedId = classifiedId,
+                    message = failure?.message?.takeIf { it.isNotBlank() } ?: "",
+                )
+            }
+        }
+    }
+
+    fun dismissClassifiedInspector() {
+        classifiedInspectorJob?.cancel()
+        classifiedInspectorState.value = null
+    }
+
+    fun openEventInspector(eventId: Long) {
+        eventInspectorJob?.cancel()
+        eventInspectorState.value = UriEventInspectorState.Loading(eventId)
+        eventInspectorJob = scope.launch {
+            val result = runCatching { session.requestEventInfo(eventId) }
+            val failure = result.exceptionOrNull()
+            if (failure is kotlinx.coroutines.CancellationException) throw failure
+            val info = result.getOrNull()
+            eventInspectorState.value = if (info != null) {
+                UriEventInspectorState.Loaded(info)
+            } else {
+                UriEventInspectorState.Error(
+                    eventId = eventId,
+                    message = failure?.message?.takeIf { it.isNotBlank() } ?: "",
+                )
+            }
+        }
+    }
+
+    fun dismissEventInspector() {
+        eventInspectorJob?.cancel()
+        eventInspectorState.value = null
+    }
+
+    fun consumeUnsupportedUriNotice() {
+        pendingUnsupportedUriNotice.value = null
+    }
+
     fun dismissPendingRoutineTrigger() {
         pendingRoutineTrigger.value = null
     }
@@ -9983,6 +10324,7 @@ class ViewerHost(
         prefs.musicVolume = n.musicVolume
         prefs.mediaOn = n.mediaOn
         prefs.mediaVolume = n.mediaVolume
+        prefs.mediaFilterEnabled = n.mediaFilterEnabled
         prefs.uiSoundsOn = n.uiSoundsOn
         prefs.uiSoundsVolume = n.uiSoundsVolume
         prefs.uiSoundsChatOn = n.chatSoundsOn
@@ -10531,11 +10873,36 @@ class ViewerHost(
         maxAvatarComplexity.value = prefs.maxAvatarComplexity
     }
 
-    fun setAvatarOverride(avatarId: UUID, override: AvatarRenderOverride) {
-        val updated = avatarOverrides.updateAndGet { map ->
-            AvatarOverrideCodec.applyLruUpdate(map, avatarId, override)
+    fun setAlwaysShowFriends(enabled: Boolean) {
+        prefs.alwaysShowFriends = enabled
+        alwaysShowFriends.value = prefs.alwaysShowFriends
+    }
+
+    fun setAvatarOverride(
+        avatarId: UUID,
+        override: AvatarRenderOverride,
+        displayName: String? = null,
+    ) {
+        val resolvedName = displayName?.trim()?.takeIf { it.isNotEmpty() && it != "—" }
+            ?: session.knownName(avatarId)?.trim()?.takeIf { it.isNotEmpty() && it != "—" }
+            ?: session.friends.value.firstOrNull { it.id == avatarId }?.name?.trim()?.takeIf { it.isNotEmpty() && it != "—" }
+            ?: session.nearby.value.firstOrNull { it.id == avatarId }?.name?.trim()?.takeIf { it.isNotEmpty() && it != "—" }
+        val updatedRecords = avatarOverrideRecords.updateAndGet { map ->
+            AvatarOverrideCodec.applyRecordLruUpdate(
+                current = map,
+                avatarId = avatarId,
+                override = override,
+                displayName = resolvedName,
+            )
         }
-        prefs.saveAvatarOverrides(updated)
+        avatarOverrides.value = updatedRecords.mapValues { it.value.override }
+        prefs.saveAvatarOverrideRecords(updatedRecords)
+    }
+
+    fun clearAvatarOverrides() {
+        avatarOverrideRecords.value = emptyMap()
+        avatarOverrides.value = emptyMap()
+        prefs.saveAvatarOverrideRecords(emptyMap())
     }
 
     /** Temporarily derender an object, avatar, texture, or sound until logout or region change. */
@@ -10607,6 +10974,60 @@ class ViewerHost(
         val cleared = assetBlacklistStore.clearTemporary()
         griefGuard.onSessionOrRegionReset()
         return cleared
+    }
+
+    /** Record the resident's decision for a pending media domain prompt, persisting permanent choices. */
+    fun respondToMediaFilterPrompt(domain: String, decision: MediaDomainDecision) {
+        val updatedRules = mediaDomainFilterStore.resolvePrompt(domain, decision)
+        if (updatedRules != null) {
+            prefs.saveMediaFilterRules(activeAccountKey(), updatedRules, legacyActiveAccountKey())
+        }
+    }
+
+    /** Add a domain to the active account's persistent media allowlist. */
+    fun addAllowedMediaDomain(rawDomain: String): Boolean {
+        val updatedRules = mediaDomainFilterStore.addAllowedDomain(rawDomain) ?: return false
+        prefs.saveMediaFilterRules(activeAccountKey(), updatedRules, legacyActiveAccountKey())
+        return true
+    }
+
+    /** Add a domain to the active account's persistent media blocklist. */
+    fun addBlockedMediaDomain(rawDomain: String): Boolean {
+        val updatedRules = mediaDomainFilterStore.addBlockedDomain(rawDomain) ?: return false
+        prefs.saveMediaFilterRules(activeAccountKey(), updatedRules, legacyActiveAccountKey())
+        return true
+    }
+
+    /** Remove a domain from the active account's persistent media allowlist. */
+    fun removeAllowedMediaDomain(domain: String): Boolean {
+        val updatedRules = mediaDomainFilterStore.removeAllowedDomain(domain) ?: return false
+        prefs.saveMediaFilterRules(activeAccountKey(), updatedRules, legacyActiveAccountKey())
+        return true
+    }
+
+    /** Remove a domain from the active account's persistent media blocklist. */
+    fun removeBlockedMediaDomain(domain: String): Boolean {
+        val updatedRules = mediaDomainFilterStore.removeBlockedDomain(domain) ?: return false
+        prefs.saveMediaFilterRules(activeAccountKey(), updatedRules, legacyActiveAccountKey())
+        return true
+    }
+
+    /** Clear all session-only Allow Once / Deny Once media filter decisions. */
+    fun clearMediaFilterSessionDecisions() {
+        mediaDomainFilterStore.clearSessionDecisions()
+    }
+
+    /** Evaluate [url] against the active account's media domain filter, optionally queueing a prompt. */
+    fun evaluateMediaDomain(
+        url: String,
+        source: MediaFilterSource,
+        promptIfUnknown: Boolean = true,
+    ): MediaDomainEvaluation {
+        val evaluation = mediaDomainFilterStore.evaluateUrl(url, filterEnabled = audioSettings.value.mediaFilterEnabled)
+        if (evaluation == MediaDomainEvaluation.PROMPT_REQUIRED && promptIfUnknown) {
+            val _ = mediaDomainFilterStore.requestPrompt(url, source, parcelKey = null)
+        }
+        return evaluation
     }
 
     /** Toggle the strictly in-memory Grief Panic Shield without mutating saved user preferences. */
@@ -10957,6 +11378,10 @@ class ViewerHost(
     fun setNotifyPrivateIm(on: Boolean) {
         prefs.notifyPrivateIm = on
         notifyPrivateIm.value = on
+    }
+    fun setNotifyVipFriendIm(on: Boolean) {
+        prefs.notifyVipFriendIm = on
+        notifyVipFriendIm.value = on
     }
     fun setNotifyGroupChat(on: Boolean) {
         prefs.notifyGroupChat = on
@@ -13536,6 +13961,147 @@ class ViewerHost(
 
     fun onMultiHudStateMutated(immediate: Boolean) {
         multiHudPersistence.onMutation(immediate)
+        _hudTapMacros.value = multiHudState.hudTapMacros
+    }
+
+    fun setHudMacroStripVisible(visible: Boolean) {
+        prefs.hudMacroStripVisible = visible
+        _hudMacroStripVisible.value = visible
+    }
+
+    fun addHudTapMacro(macro: HudTapMacro): Boolean {
+        val added = multiHudState.addHudTapMacro(macro)
+        if (added) {
+            _hudTapMacros.value = multiHudState.hudTapMacros
+            multiHudPersistence.onMutation(immediate = true)
+        }
+        return added
+    }
+
+    fun renameHudTapMacro(macroId: String, newLabel: String): Boolean {
+        val renamed = multiHudState.renameHudTapMacro(macroId, newLabel)
+        if (renamed) {
+            _hudTapMacros.value = multiHudState.hudTapMacros
+            multiHudPersistence.onMutation(immediate = true)
+        }
+        return renamed
+    }
+
+    fun reorderHudTapMacro(macroId: String, delta: Int): Boolean {
+        val moved = multiHudState.reorderHudTapMacro(macroId, delta)
+        if (moved) {
+            _hudTapMacros.value = multiHudState.hudTapMacros
+            multiHudPersistence.onMutation(immediate = true)
+        }
+        return moved
+    }
+
+    fun deleteHudTapMacro(macroId: String): Boolean {
+        val deleted = multiHudState.deleteHudTapMacro(macroId)
+        if (deleted) {
+            _hudTapMacros.value = multiHudState.hudTapMacros
+            multiHudPersistence.onMutation(immediate = true)
+        }
+        return deleted
+    }
+
+    fun triggerHudTapMacroById(macroId: String): HudTapMacroExecutionResult {
+        val cleanId = macroId.trim()
+        val macro = _hudTapMacros.value.firstOrNull { it.id == cleanId }
+            ?: return HudTapMacroExecutionResult(
+                succeeded = false,
+                message = "HUD macro '$cleanId' was not found.",
+            )
+        return triggerHudTapMacro(macro)
+    }
+
+    fun triggerHudTapMacroByName(macroName: String): HudTapMacroExecutionResult {
+        val cleanName = macroName.trim()
+        val macro = _hudTapMacros.value.firstOrNull { it.label.equals(cleanName, ignoreCase = true) }
+            ?: return HudTapMacroExecutionResult(
+                succeeded = false,
+                message = "HUD macro '$cleanName' was not found.",
+            )
+        return triggerHudTapMacro(macro)
+    }
+
+    fun triggerHudTapMacro(macro: HudTapMacro): HudTapMacroExecutionResult {
+        if (session.state.value != ConnectionState.CONNECTED) {
+            return HudTapMacroExecutionResult(
+                succeeded = false,
+                message = "Not connected to a region.",
+            )
+        }
+        val ownLocalId = session.selfId?.let { session.scene.findByFullId(it)?.localId }
+            ?: return HudTapMacroExecutionResult(
+                succeeded = false,
+                message = "Avatar is not rezzed in the current region yet.",
+            )
+        val rlvaOn = rlvaEnabled.value
+        val resolution = HudTapMacroResolver.resolve(
+            macro = macro,
+            scene = session.scene,
+            ownLocalId = ownLocalId,
+            knownName = session::knownName,
+            canShowHud = { !rlvaOn || session.rlva.canShowHud() },
+            canTouchHud = { hudFullId -> !rlvaOn || session.rlva.canTouchHud(hudFullId) },
+        )
+        return when (resolution) {
+            is HudTapMacroResolution.BlockedByRlva -> HudTapMacroExecutionResult(
+                succeeded = false,
+                message = if (resolution.hudHidden) {
+                    "HUD taps are blocked by active RLVa @showhud restriction."
+                } else {
+                    "HUD touch is blocked by active RLVa @touchhud restriction."
+                },
+                isRlvaBlocked = true,
+            )
+
+            is HudTapMacroResolution.HudNotWorn -> HudTapMacroExecutionResult(
+                succeeded = false,
+                message = "Target HUD '${resolution.hudLabel}' is not currently worn.",
+            )
+
+            is HudTapMacroResolution.ChildPrimNotFound -> HudTapMacroExecutionResult(
+                succeeded = false,
+                message = "Target button for macro '${resolution.macroLabel}' was not found on the worn HUD.",
+            )
+
+            is HudTapMacroResolution.Resolved -> {
+                val started = runCatching {
+                    session.beginTouchObject(
+                        localId = resolution.targetLocalId,
+                        faceIndex = resolution.faceIndex,
+                        position = resolution.hitPosition,
+                        uv = resolution.uv,
+                        st = resolution.st,
+                        normal = resolution.normal,
+                        binormal = resolution.binormal,
+                    )
+                }.getOrDefault(false)
+                if (!started) {
+                    return HudTapMacroExecutionResult(
+                        succeeded = false,
+                        message = "Failed to send touch event for macro '${macro.label}'.",
+                    )
+                }
+                val _ = runCatching {
+                    session.endTouchObject(
+                        localId = resolution.targetLocalId,
+                        faceIndex = resolution.faceIndex,
+                        position = resolution.hitPosition,
+                        uv = resolution.uv,
+                        st = resolution.st,
+                        normal = resolution.normal,
+                        binormal = resolution.binormal,
+                    )
+                }
+                HudTapMacroExecutionResult(
+                    succeeded = true,
+                    message = "Triggered HUD macro '${macro.label}'.",
+                )
+            }
+        }
     }
 
     fun updateHudOverlayLayoutSettings(
@@ -13673,14 +14239,51 @@ class ViewerHost(
         _hudClusterVisibility.value = next
     }
 
+    fun setDesktopCameraHudVisible(visible: Boolean) {
+        if (_desktopCameraHudVisible.value == visible) return
+        prefs.hudShowDesktopCameraHud = visible
+        _desktopCameraHudVisible.value = visible
+    }
+
+    fun toggleDesktopCameraHudVisible() {
+        setDesktopCameraHudVisible(!_desktopCameraHudVisible.value)
+    }
+
     internal fun reloadHudClusterVisibilityFromPrefs() {
         _hudClusterVisibility.value = prefs.hudClusterVisibilitySettings
+        _desktopCameraHudVisible.value = prefs.hudShowDesktopCameraHud
     }
 
     // ---- Presence (Online / Away / Busy & Auto-Response) ---------------------------------------
 
     fun setPresenceStatus(status: PresenceStatus) {
+        dndPresenceSyncController.onManualPresenceSelected(status)
         session.setPresence(status)
+    }
+
+    fun setSyncAndroidDndToBusy(enabled: Boolean) {
+        prefs.syncAndroidDndToBusy = enabled
+        syncAndroidDndToBusy.value = enabled
+        syncSystemAudioPolicyObservation(dndPresenceSyncEnabled = enabled)
+    }
+
+    fun reloadVipFriendIds() {
+        val loaded = prefs.loadVipFriendIds(activeAccountKey())
+        vipFriendIds.value = loaded
+        session.setVipFriendIds(loaded)
+    }
+
+    fun setVipFriend(friendId: UUID, isVip: Boolean) {
+        val current = vipFriendIds.value
+        val updated = if (isVip) current + friendId else current - friendId
+        if (updated == current) return
+        vipFriendIds.value = updated
+        prefs.saveVipFriendIds(activeAccountKey(), updated)
+        session.setVipFriendIds(updated)
+    }
+
+    fun toggleVipFriend(friendId: UUID) {
+        setVipFriend(friendId, friendId !in vipFriendIds.value)
     }
 
     fun recordUserActivity() {
@@ -13738,6 +14341,8 @@ class ViewerHost(
         autoResponseMutedMessage: String = prefs.autoResponseMutedMessage,
         autoAcceptFriendTp: Boolean = prefs.autoAcceptFriendTp,
         busyExemptFriendsFromTpDecline: Boolean = prefs.busyExemptFriendsFromTpDecline,
+        syncAndroidDndToBusy: Boolean = prefs.syncAndroidDndToBusy,
+        vipFriendsSkipAutoReply: Boolean = prefs.vipFriendsSkipAutoReply,
     ) {
         prefs.awayMessage = awayMessage
         prefs.busyMessage = busyMessage
@@ -13753,6 +14358,8 @@ class ViewerHost(
         prefs.autoResponseNonFriendsMessage = autoResponseNonFriendsMessage
         prefs.autoResponseMutedEnabled = autoResponseMutedEnabled
         prefs.autoResponseMutedMessage = autoResponseMutedMessage
+        prefs.vipFriendsSkipAutoReply = vipFriendsSkipAutoReply
+        setSyncAndroidDndToBusy(syncAndroidDndToBusy)
         session.updatePresenceConfig(
             session.presenceConfig.value.copy(
                 awayMessage = prefs.awayMessage,
@@ -13769,6 +14376,7 @@ class ViewerHost(
                 autoResponseNonFriendsMessage = prefs.autoResponseNonFriendsMessage,
                 autoResponseMutedEnabled = prefs.autoResponseMutedEnabled,
                 autoResponseMutedMessage = prefs.autoResponseMutedMessage,
+                vipFriendsSkipAutoReply = prefs.vipFriendsSkipAutoReply,
             ),
         )
     }
@@ -16142,3 +16750,10 @@ internal suspend fun runMeteredTrafficPollingScheduler(
             }
         }
 }
+
+/** Result of executing a saved [HudTapMacro] against the active worn HUDs and RLVa guards. */
+data class HudTapMacroExecutionResult(
+    val succeeded: Boolean,
+    val message: String,
+    val isRlvaBlocked: Boolean = false,
+)

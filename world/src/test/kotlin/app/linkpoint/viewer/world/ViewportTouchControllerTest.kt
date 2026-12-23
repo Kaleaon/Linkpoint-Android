@@ -6,6 +6,7 @@ import android.view.View
 import app.linkpoint.core.scene.CameraLookPreferences
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
+import app.linkpoint.core.scene.Vec3
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -753,7 +754,7 @@ class ViewportTouchControllerTest {
         assertEquals(-baseYawDelta * 2.0f, invertedTouchRig.yaw, 1e-4f)
         assertEquals(-basePitchDelta * 2.0f, invertedTouchRig.pitch - 0.2f, 1e-4f)
 
-        // Desktop Alt+Primary orbit must apply identical sensitivity and X/Y inversion.
+        // Desktop Ctrl+Alt+Primary orbit must apply identical sensitivity and X/Y inversion.
         val baseMouseRig = CameraRig().apply {
             yaw = 0f
             pitch = 0.2f
@@ -775,7 +776,7 @@ class ViewportTouchControllerTest {
                     x = 200f,
                     y = 200f,
                     buttonState = MotionEvent.BUTTON_PRIMARY,
-                    metaState = KeyEvent.META_ALT_ON,
+                    metaState = KeyEvent.META_ALT_ON or KeyEvent.META_CTRL_ON,
                 ),
             )
             controller.dispatchMouseMove(x = 240f, y = 230f)
@@ -785,5 +786,159 @@ class ViewportTouchControllerTest {
         assertEquals(CameraMode.FOCUS, invertedMouseRig.mode)
         assertEquals(-baseMouseRig.yaw * 2.0f, invertedMouseRig.yaw, 1e-4f)
         assertEquals(-(baseMouseRig.pitch - 0.2f) * 2.0f, invertedMouseRig.pitch - 0.2f, 1e-4f)
+    }
+
+    @Test
+    fun altPrimaryDollyOrbitCtrlAltShiftPanAndMidDragMetaStateTransitions() {
+        val rig = CameraRig().apply {
+            selectMode(CameraMode.ORBIT)
+            yaw = 0f
+            pitch = 0.2f
+            distance = 5.0f
+            freeOffset = Vec3.ZERO
+        }
+        val view = RecordingView()
+        val controller = ViewportTouchController(cameraRig = rig, touchSlopPx = 8f)
+
+        // Plain Alt+Primary: horizontal orbits yaw, vertical dollys distance, pitch unchanged.
+        assertTrue(
+            controller.dispatchMouseDown(
+                v = view,
+                pointerId = 0,
+                x = 200f,
+                y = 200f,
+                buttonState = MotionEvent.BUTTON_PRIMARY,
+                metaState = KeyEvent.META_ALT_ON,
+            ),
+        )
+        controller.dispatchMouseMove(x = 240f, y = 160f, metaState = KeyEvent.META_ALT_ON)
+        assertEquals(CameraMode.FOCUS, rig.mode)
+        assertTrue("Alt+Primary horizontal drag must orbit yaw", rig.yaw != 0f)
+        assertEquals("Alt+Primary vertical drag must not change pitch", 0.2f, rig.pitch, 1e-5f)
+        assertTrue("Alt+Primary upward drag must zoom in", rig.distance < 5.0f)
+
+        // Transition mid-drag to Ctrl+Alt+Shift: pans in FREE_PAN mode.
+        controller.dispatchMouseMove(
+            x = 290f,
+            y = 190f,
+            metaState = KeyEvent.META_ALT_ON or KeyEvent.META_CTRL_ON or KeyEvent.META_SHIFT_ON,
+        )
+        assertEquals(CameraMode.FREE_PAN, rig.mode)
+        assertTrue("Ctrl+Alt+Shift mid-drag must update freeOffset", rig.freeOffset != Vec3.ZERO)
+
+        // Transition mid-drag to Ctrl+Alt: returns to FOCUS and orbits pitch.
+        controller.dispatchMouseMove(
+            x = 290f,
+            y = 230f,
+            metaState = KeyEvent.META_ALT_ON or KeyEvent.META_CTRL_ON,
+        )
+        assertEquals(CameraMode.FOCUS, rig.mode)
+        assertTrue("Ctrl+Alt mid-drag must orbit pitch", rig.pitch != 0.2f)
+
+        // Omitting metaState preserves the current active gesture mode.
+        val pitchBeforeNullMeta = rig.pitch
+        controller.dispatchMouseMove(x = 290f, y = 260f)
+        assertEquals(CameraMode.FOCUS, rig.mode)
+        assertTrue("dispatchMouseMove without metaState must preserve active gesture", rig.pitch != pitchBeforeNullMeta)
+
+        controller.dispatchMouseUp(view, pointerId = 0, x = 290f, y = 260f)
+        assertFalse(controller.isPointerGestureActive)
+    }
+
+    @Test
+    fun hudLoupeModeActivatesImmediatelyAndCommitsOnReleaseWithoutChangingCamera() {
+        val rig = CameraRig().apply { yaw = 1.25f }
+        val events = mutableListOf<String>()
+        var hudGrabDownCount = 0
+        val controller = ViewportTouchController(
+            cameraRig = rig,
+            touchSlopPx = 16f,
+            isHudLoupeModeEnabled = { true },
+            canStartHudLoupeAt = { _, _, _ -> true },
+            onHudLoupeStart = { _, x, y ->
+                events += "start:$x,$y"
+                true
+            },
+            onHudLoupeMove = { _, x, y -> events += "move:$x,$y" },
+            onHudLoupeCommit = { _, x, y -> events += "commit:$x,$y" },
+            onHudLoupeCancel = { events += "cancel" },
+            onHudGrabDown = { _, _, _ ->
+                hudGrabDownCount++
+                true
+            },
+        )
+        val view = RecordingView()
+
+        controller.dispatchDown(v = view, pointerId = 0, x = 120f, y = 240f, eventTimeMs = 1_000L)
+        controller.dispatchMove(v = view, viewHeight = 1920) { pid ->
+            if (pid == 0) 135f to 255f else null
+        }
+        controller.dispatchUp(v = view, pointerId = 0, x = 135f, y = 255f, eventTimeMs = 1_080L)
+
+        assertEquals(0, hudGrabDownCount)
+        assertEquals(1.25f, rig.yaw, 1e-5f)
+        assertEquals(listOf("start:120.0,240.0", "move:135.0,255.0", "commit:135.0,255.0"), events)
+    }
+
+    @Test
+    fun hudQuickTapAndDragRemainUnchangedBelowLoupeHoldThreshold() {
+        val rig = CameraRig()
+        var loupeStarts = 0
+        var loupeCommits = 0
+        var hudGrabDowns = 0
+        var hudGrabMoves = 0
+        var hudGrabUps = 0
+        val scheduled = mutableListOf<Runnable>()
+        val controller = ViewportTouchController(
+            cameraRig = rig,
+            touchSlopPx = 16f,
+            hudLoupeLongPressMs = 320L,
+            postDelayedAction = { _, _, r -> scheduled += r },
+            cancelDelayedAction = { _, r -> scheduled.remove(r) },
+            isHudLoupeModeEnabled = { false },
+            canStartHudLoupeAt = { _, _, _ -> true },
+            onHudLoupeStart = { _, _, _ ->
+                loupeStarts++
+                true
+            },
+            onHudLoupeCommit = { _, _, _ -> loupeCommits++ },
+            onHudGrabDown = { _, _, _ ->
+                hudGrabDowns++
+                true
+            },
+            onHudGrabMove = { _, _, _ -> hudGrabMoves++ },
+            onHudGrabUp = { _, _, _ -> hudGrabUps++ },
+        )
+        val view = RecordingView()
+
+        // 1. Quick tap (released before hold timer fires) commits normal HUD grab down + up, never starts loupe.
+        controller.dispatchDown(v = view, pointerId = 0, x = 100f, y = 100f, eventTimeMs = 1_000L)
+        assertEquals(1, scheduled.size)
+        controller.dispatchUp(v = view, pointerId = 0, x = 102f, y = 101f, eventTimeMs = 1_120L)
+        assertTrue(scheduled.isEmpty())
+        assertEquals(0, loupeStarts)
+        assertEquals(1, hudGrabDowns)
+        assertEquals(1, hudGrabUps)
+
+        // 2. Immediate drag (> touchSlopPx before hold timer fires) cancels timer and falls through to normal HUD grab drag.
+        controller.dispatchDown(v = view, pointerId = 0, x = 100f, y = 100f, eventTimeMs = 2_000L)
+        assertEquals(1, scheduled.size)
+        controller.dispatchMove(v = view, viewHeight = 1920) { pid ->
+            if (pid == 0) 140f to 100f else null
+        }
+        assertTrue(scheduled.isEmpty())
+        controller.dispatchUp(v = view, pointerId = 0, x = 140f, y = 100f, eventTimeMs = 2_090L)
+        assertEquals(0, loupeStarts)
+        assertEquals(2, hudGrabDowns)
+        assertTrue(hudGrabMoves >= 1)
+        assertEquals(2, hudGrabUps)
+
+        // 3. Stationary hold (timer fires) activates loupe and commits on release.
+        controller.dispatchDown(v = view, pointerId = 0, x = 150f, y = 150f, eventTimeMs = 3_000L)
+        assertEquals(1, scheduled.size)
+        scheduled.removeAt(0).run()
+        assertEquals(1, loupeStarts)
+        controller.dispatchUp(v = view, pointerId = 0, x = 152f, y = 151f, eventTimeMs = 3_400L)
+        assertEquals(1, loupeCommits)
     }
 }

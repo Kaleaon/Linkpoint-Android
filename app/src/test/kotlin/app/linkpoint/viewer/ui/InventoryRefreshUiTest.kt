@@ -1,15 +1,45 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.llsd.Llsd
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.InventoryCrawlProgress
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.net.EndpointPolicy
+import app.linkpoint.core.net.Http
+import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.viewer.ScreenSubViewRegistry
+import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.Palettes
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
 
+@RunWith(RobolectricTestRunner::class)
 class InventoryRefreshUiTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
 
     private fun readAppSource(relativePath: String): String {
         val candidates = listOf(
@@ -165,10 +195,14 @@ class InventoryRefreshUiTest {
 
     @Test
     fun itemRowWiresAttachedStatusSubtitleTintingAndWornTabAttachments() {
-        // FolderRow/ItemRow live in their own file; join it so the ItemRow
-        // attached-status pins below still span the moved block.
-        val infoSrc = readAppSource("app/linkpoint/viewer/ui/InventoryScreen.kt") +
-            readAppSource("app/linkpoint/viewer/ui/InventoryFolderAndItemRows.kt")
+        // FolderRow/ItemRow and InventoryContentListSection live in their own
+        // files; join them so the ItemRow attached-status pins below still span
+        // the moved blocks.
+        val infoSrc = listOf(
+            "app/linkpoint/viewer/ui/InventoryScreen.kt",
+            "app/linkpoint/viewer/ui/InventoryFolderAndItemRows.kt",
+            "app/linkpoint/viewer/ui/InventoryContentListSection.kt",
+        ).joinToString("\n", transform = ::readAppSource)
 
         assertTrue(
             "InventoryScreen must pass wornAttachmentIds into resolveVisibleEntries",
@@ -206,11 +240,15 @@ class InventoryRefreshUiTest {
 
     @Test
     fun inventoryScreenBindsToolbarUploadOutfitAndRetryToTabFolderContext() {
-        // InventorySearchAndStatusSection lives in its own file; join it so
-        // the tab-context pins below still span the moved block.
-        val infoSrc = readAppSource("app/linkpoint/viewer/ui/InventoryScreen.kt") +
-            readAppSource("app/linkpoint/viewer/ui/InventoryModalsHost.kt") +
-            readAppSource("app/linkpoint/viewer/ui/InventorySearchAndStatusSection.kt")
+        // InventoryHeaderAndBreadcrumbs, InventoryModalsHost, and
+        // InventorySearchAndStatusSection live in their own files; join them so
+        // the tab-context pins below still span the moved blocks.
+        val infoSrc = listOf(
+            "app/linkpoint/viewer/ui/InventoryScreen.kt",
+            "app/linkpoint/viewer/ui/InventoryHeaderAndBreadcrumbs.kt",
+            "app/linkpoint/viewer/ui/InventoryModalsHost.kt",
+            "app/linkpoint/viewer/ui/InventorySearchAndStatusSection.kt",
+        ).joinToString("\n", transform = ::readAppSource)
 
         assertTrue(
             "InventoryScreen must compute tabContext via InventoryActionLogic.resolveTabFolderContext",
@@ -241,8 +279,8 @@ class InventoryRefreshUiTest {
             infoSrc.contains("initialFolderId = uploadFolderId"),
         )
         assertTrue(
-            "Unloaded folder refresh must bind to tabContext.unloadedRefreshFolderId",
-            infoSrc.contains("val unloadedRefreshFolderId = tabContext.unloadedRefreshFolderId"),
+            "Unloaded folder refresh must bind to tabContext.unloadedRefreshFolderIds",
+            infoSrc.contains("val unloadedRefreshFolderIds = tabContext.unloadedRefreshFolderIds"),
         )
         assertTrue(
             "Outfit chips must target tabContext.actionFolderId and actionFolder name",
@@ -257,5 +295,163 @@ class InventoryRefreshUiTest {
                 infoSrc.contains("lastFailedRefreshFolderId = targetFolderId") &&
                 infoSrc.contains("if (failedFolderId != null && failedFolderId != current)"),
         )
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun setSessionField(session: ViewerSession, fieldName: String, value: Any) {
+        val field = ViewerSession::class.java.getDeclaredField(fieldName).apply { isAccessible = true }
+        (field.get(session) as MutableStateFlow<Any>).value = value
+    }
+
+    private fun extractRequestedFolderIds(body: ByteArray): List<UUID> {
+        val parsed = Llsd.parseXml(body.decodeToString()) as? Map<*, *> ?: return emptyList()
+        val folders = parsed["folders"] as? List<*> ?: return emptyList()
+        return folders.mapNotNull { entry ->
+            ((entry as? Map<*, *>)?.get("folder_id") as? UUID)
+        }
+    }
+
+    private fun emptyFoldersLlsdResponse(folderIds: List<UUID>): ByteArray {
+        val entries = folderIds.joinToString("") { id ->
+            """
+                <map>
+                  <key>folder_id</key><uuid>$id</uuid>
+                  <key>version</key><integer>2</integer>
+                  <key>categories</key><array/>
+                  <key>items</key><array/>
+                </map>
+            """.trimIndent()
+        }
+        return "<llsd><map><key>folders</key><array>$entries</array></map></llsd>".toByteArray()
+    }
+
+    @Test
+    fun unloadedBannerRefreshLoadsAllUnloadedPersonalFoldersInOneTap() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val rootId = UUID.fromString("00000000-0000-4000-8000-000000000001")
+        val texturesId = UUID.fromString("00000000-0000-4000-8000-000000000002")
+        val objectsId = UUID.fromString("00000000-0000-4000-8000-000000000003")
+        val fetchCapUrl = "https://sim.test/caps/fetch-inv"
+        val requestedFolderIds = CopyOnWriteArrayList<UUID>()
+
+        val fakeHttp = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                if (url == fetchCapUrl) {
+                    val ids = extractRequestedFolderIds(body)
+                    requestedFolderIds.addAll(ids)
+                    return HttpResponse(200, emptyFoldersLlsdResponse(ids))
+                }
+                return HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        val host = ViewerHost(
+            app = app,
+            httpOverride = fakeHttp,
+            initialEndpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+        )
+        try {
+            val initialState = InventoryState(
+                rootId = rootId,
+                folders = linkedMapOf(
+                    rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                    texturesId to InventoryFolder(texturesId, rootId, "Textures", 0, 1),
+                    objectsId to InventoryFolder(objectsId, rootId, "Objects", 6, 1),
+                ),
+                items = emptyMap(),
+                loaded = setOf(rootId),
+            )
+            setSessionField(host.session, "_state", ConnectionState.CONNECTED)
+            ViewerSession::class.java.getDeclaredField("agentIdBacking").apply {
+                isAccessible = true
+                set(host.session, UUID.fromString("11111111-1111-4111-8111-111111111111"))
+            }
+            setSessionField(host.session, "_inventory", initialState)
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    InventoryScreen(host = host)
+                }
+            }
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("inventory_search_input").performTextInput("Gift")
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                composeRule.onAllNodes(hasTestTag("inventory_unloaded_refresh")).fetchSemanticsNodes().isNotEmpty()
+            }
+            assertTrue("No folders should be fetched before tapping Refresh", requestedFolderIds.isEmpty())
+
+            setSessionField(host.session, "_capabilities", mapOf("FetchInventoryDescendents2" to fetchCapUrl))
+            composeRule.onNodeWithTag("inventory_unloaded_refresh").assertIsDisplayed().assertIsEnabled().performClick()
+
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                val loaded = host.session.inventory.value.loaded
+                texturesId in loaded && objectsId in loaded
+            }
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                composeRule.onAllNodes(hasTestTag("inventory_unloaded_refresh")).fetchSemanticsNodes().isEmpty()
+            }
+
+            assertTrue("Expected texturesId to be fetched in single tap", texturesId in requestedFolderIds)
+            assertTrue("Expected objectsId to be fetched in single tap", objectsId in requestedFolderIds)
+        } finally {
+            host.close()
+        }
+    }
+
+    @Test
+    fun unloadedBannerRefreshDisablesOnPersonalTabWhileCrawlIsActive() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val rootId = UUID.fromString("00000000-0000-4000-8000-000000000011")
+        val texturesId = UUID.fromString("00000000-0000-4000-8000-000000000012")
+        val state = InventoryState(
+            rootId = rootId,
+            folders = linkedMapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                texturesId to InventoryFolder(texturesId, rootId, "Textures", 0, 1),
+            ),
+            items = emptyMap(),
+            loaded = setOf(rootId),
+        )
+        try {
+            setSessionField(host.session, "_inventory", state)
+            setSessionField(
+                host.session,
+                "_inventoryCrawlProgress",
+                InventoryCrawlProgress(isCrawling = true, loadedFolders = 1, totalFolders = 2, indexedItems = 0),
+            )
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    InventoryScreen(host = host)
+                }
+            }
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("inventory_search_input").performTextInput("Gift")
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                composeRule.onAllNodes(hasTestTag("inventory_unloaded_refresh")).fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag("inventory_unloaded_refresh").assertIsDisplayed().assertIsNotEnabled()
+        } finally {
+            setSessionField(host.session, "_inventoryCrawlProgress", InventoryCrawlProgress())
+        }
     }
 }

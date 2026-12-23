@@ -1,13 +1,18 @@
 package app.linkpoint.viewer.world
 
+import android.opengl.GLES20
+import android.opengl.GLES30
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.env.DynamicCubemap
 import app.linkpoint.core.env.DynamicSH
 import app.linkpoint.core.env.Env
+import app.linkpoint.core.env.EnvSample
 import app.linkpoint.core.scene.LocalReflectionProbeAmbiance
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.ReflectionProbeEvaluator
 import app.linkpoint.core.scene.ReflectionProbeParams
+import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
@@ -16,14 +21,17 @@ import app.linkpoint.viewer.world.gles.GlesCubemapPacker
 import app.linkpoint.viewer.world.gles.GlesShEvaluator
 import app.linkpoint.viewer.world.gles.GlesShaderCatalog
 import app.linkpoint.viewer.world.gles.GlesShaderProgramId
+import app.linkpoint.viewer.world.gles.GlesSkyIblGlOps
 import app.linkpoint.viewer.world.gles.GlesSkyIblManager
 import app.linkpoint.viewer.world.gles.GlesSkyIblWorker
+import app.linkpoint.viewer.world.gles.shouldAllowGlesDynamicSkyIblRebuild
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.UUID
 import java.util.concurrent.AbstractExecutorService
@@ -345,8 +353,9 @@ class GlesSkyIblTest {
         }
 
         // Verify texture unit assignments stay disjoint and after spot projectors + projector shadow map.
-        assertEquals(8, GlesSkyIblManager.LIT_IBL_ENV_TEXTURE_UNIT)
-        assertEquals(9, GlesSkyIblManager.LIT_BRDF_LUT_TEXTURE_UNIT)
+        // Lit occlusion sampler2D owns unit 8; the IBL samplerCube must not share it.
+        assertEquals(10, GlesSkyIblManager.LIT_IBL_ENV_TEXTURE_UNIT)
+        assertEquals(11, GlesSkyIblManager.LIT_BRDF_LUT_TEXTURE_UNIT)
         assertEquals(9, GlesSkyIblManager.TERRAIN_IBL_ENV_TEXTURE_UNIT)
         assertEquals(10, GlesSkyIblManager.TERRAIN_BRDF_LUT_TEXTURE_UNIT)
 
@@ -358,5 +367,459 @@ class GlesSkyIblTest {
             assertFalse("${id.name} ES2 must not declare uBrdfLut", es2Fs.contains("uBrdfLut"))
             assertFalse("${id.name} ES2 must not declare uIblSh", es2Fs.contains("uIblSh"))
         }
+    }
+
+    private class FakeGlesSkyIblGlOps(
+        private val rejectHalfFloatFormats: Boolean = false,
+    ) : GlesSkyIblGlOps {
+        private var nextTexId = 1
+        private var pendingError = GLES20.GL_NO_ERROR
+
+        val liveTextures = linkedSetOf<Int>()
+        val deletedTextures = mutableListOf<Int>()
+        val texUploads = mutableListOf<TexUpload>()
+        val uniform1iCalls = linkedMapOf<Int, Int>()
+        val uniform4fCalls = linkedMapOf<Int, FloatArray>()
+        val boundTexturesByUnit = linkedMapOf<Int, Pair<Int, Int>>()
+        var activeUnit: Int = 0
+
+        data class TexUpload(
+            val target: Int,
+            val level: Int,
+            val internalFormat: Int,
+            val width: Int,
+            val height: Int,
+        )
+
+        override fun genTexture(): Int {
+            val id = nextTexId++
+            val _ = liveTextures.add(id)
+            return id
+        }
+
+        override fun deleteTextures(count: Int, ids: IntArray) {
+            for (i in 0 until count) {
+                val id = ids[i]
+                val _ = liveTextures.remove(id)
+                val _ = deletedTextures.add(id)
+            }
+        }
+
+        override fun activeTexture(texture: Int) {
+            activeUnit = texture - GLES20.GL_TEXTURE0
+        }
+
+        override fun bindTexture(target: Int, texture: Int) {
+            boundTexturesByUnit[activeUnit] = target to texture
+        }
+
+        override fun texParameteri(target: Int, pname: Int, param: Int) = Unit
+
+        override fun pixelStorei(pname: Int, param: Int) = Unit
+
+        override fun texImage2D(
+            target: Int,
+            level: Int,
+            internalFormat: Int,
+            width: Int,
+            height: Int,
+            border: Int,
+            format: Int,
+            type: Int,
+            pixels: ByteBuffer?,
+        ) {
+            if (rejectHalfFloatFormats &&
+                (internalFormat == GLES30.GL_RG16F || internalFormat == GLES30.GL_R11F_G11F_B10F)
+            ) {
+                pendingError = GLES20.GL_INVALID_ENUM
+                return
+            }
+            val _ = texUploads.add(TexUpload(target, level, internalFormat, width, height))
+        }
+
+        override fun getError(): Int {
+            val err = pendingError
+            pendingError = GLES20.GL_NO_ERROR
+            return err
+        }
+
+        override fun uniform1i(location: Int, value: Int) {
+            uniform1iCalls[location] = value
+        }
+
+        override fun uniform4f(location: Int, x: Float, y: Float, z: Float, w: Float) {
+            uniform4fCalls[location] = floatArrayOf(x, y, z, w)
+        }
+
+        override fun uniform3fv(location: Int, count: Int, value: FloatArray, offset: Int) = Unit
+    }
+
+    private fun defaultEnvSample(): EnvSample = EnvSample(
+        sky = Env.DEFAULT_SKY,
+        water = Env.DEFAULT_WATER,
+        state = Env.skyState(Env.DEFAULT_SKY),
+        estimated = false,
+    )
+
+    private fun testBootstrap(brdfSize: Int = 128, neutralSize: Int = 32): GlesSkyIblWorker.ReadyBootstrap {
+        val brdfData = FloatArray(brdfSize * brdfSize * 2) { idx -> if (idx % 2 == 0) 0.8f else 0.1f }
+        val brdfRg16f = GlesBrdfLutGenerator.packRg16fBuffer(brdfData)
+        val sky = Env.DEFAULT_SKY
+        val state = Env.skyState(sky)
+        val neutralPacked = GlesCubemapPacker.packR11G11B10F(
+            DynamicCubemap.generate(sky, state, size = neutralSize),
+        )
+        return GlesSkyIblWorker.ReadyBootstrap(
+            generation = 0L,
+            brdfFloatData = brdfData,
+            brdfRg16fBuffer = brdfRg16f,
+            brdfSize = brdfSize,
+            neutralPacked = neutralPacked,
+        )
+    }
+
+    @Test
+    fun startupCreatesOnlyPlaceholderTexturesSpawnsNoWorkerAndBindsDisjointUnitsWhileInactive() {
+        val gl = FakeGlesSkyIblGlOps()
+        var executorCreatedCount = 0
+        var bootstrapRuns = 0
+        var dynamicRuns = 0
+        val manualExecutor = ManualExecutorService()
+
+        val manager = GlesSkyIblManager(
+            workerExecutor = null,
+            cubemapSize = RenderTierPolicy.forTier(DeviceTier.CONSTRAINED).skyCubemapSize,
+            glOps = gl,
+            dynamicGenerator = { sky, state ->
+                dynamicRuns++
+                DynamicCubemap.generate(sky, state, size = 32)
+            },
+            bootstrapGenerator = {
+                bootstrapRuns++
+                testBootstrap()
+            },
+            executorFactory = {
+                executorCreatedCount++
+                manualExecutor
+            },
+        )
+
+        manager.initGlResources()
+
+        assertEquals("Construction + initGlResources must spawn zero worker threads", 0, executorCreatedCount)
+        assertFalse(manager.hasActiveWorkerExecutor)
+        assertEquals("initGlResources must not run BRDF/neutral bootstrap synchronously", 0, bootstrapRuns)
+        assertEquals("initGlResources must not run dynamic cubemap generation synchronously", 0, dynamicRuns)
+        assertFalse("isReady must stay false until async bootstrap uploads", manager.isReady)
+        assertEquals(
+            GlesSkyIblManager.PLACEHOLDER_2D_BYTES + GlesSkyIblManager.PLACEHOLDER_CUBEMAP_BYTES,
+            manager.estimatedGpuBytes,
+        )
+        // Verify only 1x1 GL_RGBA8 placeholder uploads occurred (1 for 2D BRDF + 6 faces for cubemap).
+        assertEquals(7, gl.texUploads.size)
+        assertTrue(gl.texUploads.all { it.width == 1 && it.height == 1 && it.internalFormat == GLES30.GL_RGBA8 })
+
+        // Even while uIblParams.x == 0.0, lit and terrain binds must assign uIblEnvMap and uBrdfLut to disjoint units.
+        manager.bindForLocations(
+            paramsLoc = 1,
+            shLoc = 2,
+            envLoc = 3,
+            lutLoc = 4,
+            envMapUnit = GlesSkyIblManager.LIT_IBL_ENV_TEXTURE_UNIT,
+            brdfLutUnit = GlesSkyIblManager.LIT_BRDF_LUT_TEXTURE_UNIT,
+            ambiance = 1f,
+        )
+        assertEquals(0f, gl.uniform4fCalls[1]!![0], 1e-6f)
+        assertEquals(GlesSkyIblManager.LIT_IBL_ENV_TEXTURE_UNIT, gl.uniform1iCalls[3])
+        assertEquals(GlesSkyIblManager.LIT_BRDF_LUT_TEXTURE_UNIT, gl.uniform1iCalls[4])
+        assertTrue((gl.boundTexturesByUnit[GlesSkyIblManager.LIT_IBL_ENV_TEXTURE_UNIT]?.second ?: 0) != 0)
+        assertTrue((gl.boundTexturesByUnit[GlesSkyIblManager.LIT_BRDF_LUT_TEXTURE_UNIT]?.second ?: 0) != 0)
+        assertEquals(0, gl.activeUnit)
+
+        manager.bindForLocations(
+            paramsLoc = 11,
+            shLoc = 12,
+            envLoc = 13,
+            lutLoc = 14,
+            envMapUnit = GlesSkyIblManager.TERRAIN_IBL_ENV_TEXTURE_UNIT,
+            brdfLutUnit = GlesSkyIblManager.TERRAIN_BRDF_LUT_TEXTURE_UNIT,
+            ambiance = 1f,
+        )
+        assertEquals(0f, gl.uniform4fCalls[11]!![0], 1e-6f)
+        assertEquals(GlesSkyIblManager.TERRAIN_IBL_ENV_TEXTURE_UNIT, gl.uniform1iCalls[13])
+        assertEquals(GlesSkyIblManager.TERRAIN_BRDF_LUT_TEXTURE_UNIT, gl.uniform1iCalls[14])
+        assertEquals(0, gl.activeUnit)
+
+        // Calling syncEnvironment with dynamicEnabled = false keeps zero worker threads spawned.
+        val sample = defaultEnvSample()
+        val ambient = floatArrayOf(0.25f, 0.25f, 0.25f)
+        manager.syncEnvironment(sample, ambient, dynamicEnabled = false, allowRebuild = false)
+        assertEquals(0, executorCreatedCount)
+        assertEquals(0, bootstrapRuns)
+        assertEquals(0, dynamicRuns)
+        manager.destroy()
+        assertEquals(0L, manager.estimatedGpuBytes)
+    }
+
+    @Test
+    fun asyncBootstrapAndTierSizedDynamicCubemapUploadAndReportExactGpuBytes() {
+        val gl = FakeGlesSkyIblGlOps()
+        var executorCreatedCount = 0
+        val manualExecutor = ManualExecutorService()
+        val constrainedSize = RenderTierPolicy.forTier(DeviceTier.CONSTRAINED).skyCubemapSize
+        val standardSize = RenderTierPolicy.forTier(DeviceTier.STANDARD).skyCubemapSize
+        assertEquals(32, constrainedSize)
+        assertEquals(64, standardSize)
+
+        val manager = GlesSkyIblManager(
+            workerExecutor = null,
+            cubemapSize = constrainedSize,
+            glOps = gl,
+            bootstrapGenerator = { testBootstrap(brdfSize = 128, neutralSize = 32) },
+            executorFactory = {
+                executorCreatedCount++
+                manualExecutor
+            },
+        )
+        manager.initGlResources()
+
+        val sample = defaultEnvSample()
+        val ambient = floatArrayOf(0.25f, 0.25f, 0.25f)
+        manager.syncEnvironment(sample, ambient, dynamicEnabled = true, allowRebuild = true)
+        assertEquals("Worker thread must spawn lazily on first active sync", 1, executorCreatedCount)
+        assertTrue(manager.hasActiveWorkerExecutor)
+        assertFalse("Before worker runs, IBL must not be ready", manager.isReady)
+
+        // Run queued bootstrap + 32x32 dynamic cubemap worker tasks.
+        assertEquals(2, manualExecutor.runAll())
+        assertTrue(manager.pollAndUpload(allowDynamicUpload = true))
+        assertTrue(manager.isReady)
+        assertTrue(manager.isBrdfLutReady)
+        assertTrue(manager.isNeutralCubemapReady)
+        assertTrue(manager.isDynamicCubemapReady)
+        assertTrue(manager.hasRetainedWorkerScratch)
+        assertEquals(32, manager.activeCubemapSize)
+
+        // 128x128 BRDF (65,536) + 32x32x6 neutral (32,760) + 32x32x6 dynamic (32,760) = 131,056 bytes.
+        assertEquals(65_536L + 32_760L + 32_760L, manager.estimatedGpuBytes)
+
+        // Binding now enables IBL (uIblParams.x == 1.0) with maxMip == 5.0 (6 mips for 32x32).
+        manager.bindForLocations(
+            paramsLoc = 1,
+            shLoc = 2,
+            envLoc = 3,
+            lutLoc = 4,
+            envMapUnit = GlesSkyIblManager.LIT_IBL_ENV_TEXTURE_UNIT,
+            brdfLutUnit = GlesSkyIblManager.LIT_BRDF_LUT_TEXTURE_UNIT,
+            ambiance = 0.75f,
+        )
+        assertEquals(1f, gl.uniform4fCalls[1]!![0], 1e-6f)
+        assertEquals(5f, gl.uniform4fCalls[1]!![1], 1e-6f)
+        assertEquals(0.75f, gl.uniform4fCalls[1]!![3], 1e-6f)
+
+        // Upgrading device tier to STANDARD switches target to 64x64 and rebuilds on next sync.
+        manager.updateDeviceTier(DeviceTier.STANDARD)
+        assertEquals(64, manager.activeCubemapSize)
+        assertFalse("Tier change must release worker scratch", manager.hasRetainedWorkerScratch)
+        assertTrue("Tier upgrade keeps existing dynamic cubemap bound until rebuild", manager.hasDynamicCubemapTexture)
+
+        manager.syncEnvironment(sample, ambient, dynamicEnabled = true, allowRebuild = true)
+        assertEquals(1, manualExecutor.runAll())
+        assertTrue(manager.pollAndUpload(allowDynamicUpload = true))
+        // 128x128 BRDF (65,536) + 32x32x6 neutral (32,760) + 64x64x7 dynamic (131,064) = 229,360 bytes.
+        assertEquals(229_360L, manager.estimatedGpuBytes)
+        manager.destroy()
+    }
+
+    @Test
+    fun powerAndGovernorGatingPausesRebuildsWhileKeepingLastCubemapBound() {
+        assertTrue(
+            shouldAllowGlesDynamicSkyIblRebuild(
+                dynamicSkyIbl = true,
+                batterySaverEnabled = false,
+                budgetAllowsDynamicIblRebuilds = true,
+                isGpuOverloaded = false,
+            ),
+        )
+        assertFalse(
+            shouldAllowGlesDynamicSkyIblRebuild(
+                dynamicSkyIbl = false,
+                batterySaverEnabled = false,
+                budgetAllowsDynamicIblRebuilds = true,
+                isGpuOverloaded = false,
+            ),
+        )
+        assertFalse(
+            shouldAllowGlesDynamicSkyIblRebuild(
+                dynamicSkyIbl = true,
+                batterySaverEnabled = true,
+                budgetAllowsDynamicIblRebuilds = true,
+                isGpuOverloaded = false,
+            ),
+        )
+        assertFalse(
+            shouldAllowGlesDynamicSkyIblRebuild(
+                dynamicSkyIbl = true,
+                batterySaverEnabled = false,
+                budgetAllowsDynamicIblRebuilds = false,
+                isGpuOverloaded = false,
+            ),
+        )
+        assertFalse(
+            shouldAllowGlesDynamicSkyIblRebuild(
+                dynamicSkyIbl = true,
+                batterySaverEnabled = false,
+                budgetAllowsDynamicIblRebuilds = true,
+                isGpuOverloaded = true,
+            ),
+        )
+
+        val gl = FakeGlesSkyIblGlOps()
+        val manualExecutor = ManualExecutorService()
+        var dynamicGenerateCount = 0
+        val manager = GlesSkyIblManager(
+            workerExecutor = manualExecutor,
+            cubemapSize = 32,
+            glOps = gl,
+            dynamicGenerator = { sky, state ->
+                dynamicGenerateCount++
+                DynamicCubemap.generate(sky, state, size = 32)
+            },
+            bootstrapGenerator = { testBootstrap(brdfSize = 128, neutralSize = 32) },
+        )
+        manager.initGlResources()
+
+        val sampleA = defaultEnvSample()
+        val ambientA = floatArrayOf(0.25f, 0.25f, 0.25f)
+        manager.syncEnvironment(sampleA, ambientA, dynamicEnabled = true, allowRebuild = true)
+        assertEquals(2, manualExecutor.runAll())
+        assertTrue(manager.pollAndUpload(allowDynamicUpload = true))
+        assertEquals(1, dynamicGenerateCount)
+        val bytesBeforePause = manager.estimatedGpuBytes
+
+        // Pause under battery saver / CONSERVE / GPU overload with a changed ambient.
+        val ambientB = floatArrayOf(0.8f, 0.6f, 0.4f)
+        manager.syncEnvironment(sampleA, ambientB, dynamicEnabled = true, allowRebuild = false)
+        assertEquals("Paused sync must not enqueue background work", 0, manualExecutor.runAll())
+        assertFalse(manager.pollAndUpload(allowDynamicUpload = false))
+        assertEquals(1, dynamicGenerateCount)
+        assertTrue("Last uploaded dynamic cubemap must remain bound while paused", manager.isDynamicCubemapReady)
+        assertEquals(bytesBeforePause, manager.estimatedGpuBytes)
+        manager.destroy()
+    }
+
+    @Test
+    fun disableTrimAndTierDowngradeReleaseScratchBuffersDeleteDynamicCubemapAndUpdateGpuBytes() {
+        // Use rejectHalfFloatFormats = true so rgba8ScratchBuf is allocated during cubemap uploads.
+        val gl = FakeGlesSkyIblGlOps(rejectHalfFloatFormats = true)
+        var createdExecutors = 0
+        val executors = mutableListOf<ManualExecutorService>()
+        val manager = GlesSkyIblManager(
+            workerExecutor = null,
+            cubemapSize = RenderTierPolicy.forTier(DeviceTier.STANDARD).skyCubemapSize,
+            glOps = gl,
+            bootstrapGenerator = { testBootstrap(brdfSize = 128, neutralSize = 32) },
+            executorFactory = {
+                createdExecutors++
+                ManualExecutorService().also { executors += it }
+            },
+        )
+        manager.initGlResources()
+
+        val sample = defaultEnvSample()
+        val ambient = floatArrayOf(0.25f, 0.25f, 0.25f)
+        manager.syncEnvironment(sample, ambient, dynamicEnabled = true, allowRebuild = true)
+        assertEquals(1, createdExecutors)
+        assertEquals(2, executors.last().runAll())
+        assertTrue(manager.pollAndUpload(allowDynamicUpload = true))
+        assertTrue(manager.isUsingRgba8CubemapFallback)
+        assertTrue(manager.isUsingRgba8BrdfFallback)
+        assertTrue(manager.hasRgba8ScratchBuf)
+        assertTrue(manager.hasRetainedWorkerScratch)
+        assertTrue(manager.hasDynamicCubemapTexture)
+        assertEquals(229_360L, manager.estimatedGpuBytes)
+
+        // 1. Non-aggressive trim releases scratch buffers while keeping dynamic cubemap bound.
+        manager.trimMemory(aggressive = false)
+        assertFalse("Normal trim must clear rgba8ScratchBuf", manager.hasRgba8ScratchBuf)
+        assertFalse("Normal trim must release worker scratchHolder", manager.hasRetainedWorkerScratch)
+        assertTrue("Normal trim keeps dynamic cubemap texture bound", manager.hasDynamicCubemapTexture)
+        assertEquals(229_360L, manager.estimatedGpuBytes)
+
+        // 2. Aggressive trim deletes dynamic cubemap texture, shuts down idle worker, and drops dynamic bytes.
+        manager.trimMemory(aggressive = true)
+        assertFalse(manager.hasDynamicCubemapTexture)
+        assertFalse(manager.isDynamicCubemapReady)
+        assertFalse("Aggressive trim must shut down idle lazy worker", manager.hasActiveWorkerExecutor)
+        assertTrue(executors.last().isShutdown)
+        assertEquals(65_536L + 32_760L, manager.estimatedGpuBytes)
+
+        // Re-sync lazily spawns a fresh worker and rebuilds 64x64 dynamic cubemap.
+        manager.syncEnvironment(sample, ambient, dynamicEnabled = true, allowRebuild = true)
+        assertEquals(2, createdExecutors)
+        assertEquals(1, executors.last().runAll())
+        assertTrue(manager.pollAndUpload(allowDynamicUpload = true))
+        assertTrue(manager.hasRgba8ScratchBuf)
+        assertTrue(manager.hasRetainedWorkerScratch)
+        assertEquals(229_360L, manager.estimatedGpuBytes)
+
+        // 3. Tier downgrade (STANDARD -> CONSTRAINED) deletes dynamic cubemap, releases scratch, switches to 32x32.
+        manager.updateDeviceTier(DeviceTier.CONSTRAINED)
+        assertEquals(32, manager.activeCubemapSize)
+        assertFalse(manager.hasRgba8ScratchBuf)
+        assertFalse(manager.hasRetainedWorkerScratch)
+        assertFalse("Tier downgrade must delete 64x64 dynamic cubemap", manager.hasDynamicCubemapTexture)
+        assertEquals(65_536L + 32_760L, manager.estimatedGpuBytes)
+
+        // Rebuild at 32x32, then disable dynamicSkyIbl.
+        manager.syncEnvironment(sample, ambient, dynamicEnabled = true, allowRebuild = true)
+        assertEquals(1, executors.last().runAll())
+        assertTrue(manager.pollAndUpload(allowDynamicUpload = true))
+        assertEquals(65_536L + 32_760L + 32_760L, manager.estimatedGpuBytes)
+
+        // 4. Disable tears down dynamic cubemap, clears scratch buffers, and shuts down idle lazy worker.
+        manager.syncEnvironment(sample, ambient, dynamicEnabled = false, allowRebuild = false)
+        assertFalse(manager.hasDynamicCubemapTexture)
+        assertFalse(manager.isDynamicCubemapReady)
+        assertFalse(manager.hasRgba8ScratchBuf)
+        assertFalse(manager.hasRetainedWorkerScratch)
+        assertFalse("Disable must shut down idle lazy worker", manager.hasActiveWorkerExecutor)
+        assertTrue(executors.last().isShutdown)
+        assertEquals(65_536L + 32_760L, manager.estimatedGpuBytes)
+
+        manager.destroy()
+        assertEquals(0L, manager.estimatedGpuBytes)
+    }
+
+    @Test
+    fun defaultAsyncBootstrapUploadsReal128x128BrdfLutAnd32x32NeutralCubemap() {
+        val gl = FakeGlesSkyIblGlOps()
+        val manualExecutor = ManualExecutorService()
+        val manager = GlesSkyIblManager(
+            workerExecutor = manualExecutor,
+            cubemapSize = RenderTierPolicy.forTier(DeviceTier.CONSTRAINED).skyCubemapSize,
+            glOps = gl,
+        )
+        manager.initGlResources()
+        assertFalse(manager.isReady)
+        assertEquals(28L, manager.estimatedGpuBytes)
+
+        val sample = defaultEnvSample()
+        val ambient = floatArrayOf(0.25f, 0.25f, 0.25f)
+        manager.syncEnvironment(sample, ambient, dynamicEnabled = true, allowRebuild = true)
+        // 2 jobs: default bootstrap (128x128 BRDF LUT + 32x32 neutral cubemap) + 32x32 dynamic cubemap.
+        assertEquals(2, manualExecutor.runAll())
+        assertTrue(manager.pollAndUpload(allowDynamicUpload = true))
+        assertTrue(manager.isReady)
+        assertTrue(manager.isBrdfLutReady)
+        assertTrue(manager.isNeutralCubemapReady)
+        assertTrue(manager.isDynamicCubemapReady)
+        assertFalse(manager.isUsingRgba8BrdfFallback)
+        assertFalse(manager.isUsingRgba8CubemapFallback)
+        assertTrue(gl.texUploads.any { it.width == 128 && it.height == 128 && it.internalFormat == GLES30.GL_RG16F })
+        assertTrue(gl.texUploads.any { it.width == 32 && it.height == 32 && it.internalFormat == GLES30.GL_R11F_G11F_B10F })
+        assertEquals(65_536L + 32_760L + 32_760L, manager.estimatedGpuBytes)
+        manager.destroy()
+        assertEquals(0L, manager.estimatedGpuBytes)
     }
 }

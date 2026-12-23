@@ -23,13 +23,21 @@ import glob
 import json
 import math
 import os
+import re
 import sys
 from typing import Any
+
+_HEX_SHA_RE = re.compile(r"^[0-9a-fA-F]{40}$")
+_RUN_ID_RE = re.compile(r"^[1-9][0-9]*$")
 
 _CI_DIR = os.path.dirname(os.path.abspath(__file__))
 if _CI_DIR not in sys.path:
     sys.path.insert(0, _CI_DIR)
-from strict_json import load_json_strict
+from strict_json import (
+    load_json_strict,
+    require_valid_commit_sha,
+    validate_threshold_workflow_alignment,
+)
 
 SCHEMA_VERSION = 1
 DEFAULT_DEVICE_PROFILE = "pixel6Api34Atd"
@@ -71,6 +79,7 @@ STATUS_OK = "OK"
 STATUS_IMPROVED = "IMPROVED"
 STATUS_WARN = "WARN"
 STATUS_FAIL = "FAIL"
+STATUS_MISSING = "MISSING"
 STATUS_NEW = "NEW"
 
 REQUIRED_THERMAL_GOVERNOR_KEYS = (
@@ -137,7 +146,20 @@ def _validate_utc_timestamp(raw: str, context: str) -> None:
         raise ValueError(f"{context} field 'timestampUtc' is not valid ISO-8601 ({raw!r}): {exc}") from exc
 
 
-def validate_baseline_document(data: Any, source: str = "<baseline>") -> dict[str, Any]:
+def is_valid_commit_sha(sha: Any) -> bool:
+    return isinstance(sha, str) and bool(_HEX_SHA_RE.fullmatch(sha.strip()))
+
+
+def is_valid_run_id(run_id: Any) -> bool:
+    return isinstance(run_id, str) and bool(_RUN_ID_RE.fullmatch(run_id.strip()))
+
+
+def validate_baseline_document(
+    data: Any,
+    source: str = "<baseline>",
+    *,
+    require_run_provenance: bool = False,
+) -> dict[str, Any]:
     """Strictly validate a thermal stability baseline JSON document and return it."""
     if not isinstance(data, dict):
         raise ValueError(f"Baseline file {source!r} must be a JSON object")
@@ -152,11 +174,23 @@ def validate_baseline_document(data: Any, source: str = "<baseline>") -> dict[st
     provenance = data.get("provenance")
     if not isinstance(provenance, dict):
         raise ValueError(f"Baseline file {source!r} must contain a 'provenance' JSON object")
-    _require_non_empty_str(provenance, "commitSha", f"Baseline {source!r} provenance")
+    require_valid_commit_sha(
+        provenance.get("commitSha"),
+        f"Baseline {source!r} provenance.commitSha",
+    )
     ts_utc = _require_non_empty_str(provenance, "timestampUtc", f"Baseline {source!r} provenance")
     _validate_utc_timestamp(ts_utc, f"Baseline {source!r} provenance")
     _require_non_empty_str(provenance, "deviceProfile", f"Baseline {source!r} provenance")
     _require_non_empty_str(provenance, "gpuMode", f"Baseline {source!r} provenance")
+    if "workflow" in provenance or require_run_provenance:
+        _require_non_empty_str(provenance, "workflow", f"Baseline {source!r} provenance")
+    if "runId" in provenance or require_run_provenance:
+        run_id_val = provenance.get("runId")
+        if not is_valid_run_id(run_id_val):
+            raise ValueError(
+                f"Baseline {source!r} provenance.runId must be a positive integer GitHub Actions run ID string "
+                f"(got {run_id_val!r})"
+            )
 
     defaults = data.get("defaults")
     if not isinstance(defaults, dict):
@@ -235,13 +269,21 @@ def validate_baseline_document(data: Any, source: str = "<baseline>") -> dict[st
     return data
 
 
-def load_baseline(baseline_path: str | None) -> dict[str, Any] | None:
+def load_baseline(
+    baseline_path: str | None,
+    *,
+    require_run_provenance: bool = False,
+) -> dict[str, Any] | None:
     if not baseline_path:
         return None
     if not os.path.isfile(baseline_path):
         raise FileNotFoundError(f"Baseline file not found: {baseline_path}")
     data = load_json_strict(baseline_path)
-    return validate_baseline_document(data, source=baseline_path)
+    return validate_baseline_document(
+        data,
+        source=baseline_path,
+        require_run_provenance=require_run_provenance,
+    )
 
 
 def validate_thermal_governor_block(block: Any, context: str) -> list[str]:
@@ -740,6 +782,42 @@ def compare_against_baseline(
     rows: list[dict[str, Any]] = []
     warnings: list[str] = []
     failures: list[str] = []
+    missing_failures: list[str] = []
+    regression_failures: list[str] = []
+
+    present_backends = {summary["backend"] for summary in summaries}
+
+    if isinstance(baseline_backends, dict):
+        for expected_backend in sorted(baseline_backends.keys()):
+            if expected_backend in present_backends:
+                continue
+            base_backend = baseline_backends.get(expected_backend)
+            base_phases = base_backend.get("phases", {}) if isinstance(base_backend, dict) else {}
+            msg = (
+                f"Expected thermal stability backend {expected_backend!r} from baseline "
+                "was missing from this run."
+            )
+            failures.append(msg)
+            missing_failures.append(msg)
+            for phase_name in EXPECTED_PHASES:
+                base_phase = base_phases.get(phase_name) if isinstance(base_phases, dict) else None
+                if not isinstance(base_phase, dict):
+                    continue
+                for metric_key in BASELINE_COMPARISON_METRICS:
+                    base_raw = base_phase.get(metric_key)
+                    if not _is_finite_number(base_raw):
+                        continue
+                    rows.append({
+                        "key": f"{expected_backend}::{phase_name}::{metric_key}",
+                        "backend": expected_backend,
+                        "phase": phase_name,
+                        "budgetTier": None,
+                        "metric": metric_key,
+                        "baseline": float(base_raw),
+                        "actual": None,
+                        "deltaPct": None,
+                        "status": STATUS_MISSING,
+                    })
 
     for summary in sorted(summaries, key=lambda item: item["backend"]):
         backend = summary["backend"]
@@ -748,18 +826,60 @@ def compare_against_baseline(
 
         for phase_name in EXPECTED_PHASES:
             phase_data = summary.get("phases", {}).get(phase_name)
-            if not isinstance(phase_data, dict):
-                continue
             base_phase = base_phases.get(phase_name) if isinstance(base_phases, dict) else None
+            if not isinstance(phase_data, dict):
+                if isinstance(base_phase, dict):
+                    msg = (
+                        f"Expected thermal stability phase {backend}::{phase_name} "
+                        "from baseline was missing from this run."
+                    )
+                    failures.append(msg)
+                    missing_failures.append(msg)
+                    for metric_key in BASELINE_COMPARISON_METRICS:
+                        base_raw = base_phase.get(metric_key)
+                        if not _is_finite_number(base_raw):
+                            continue
+                        rows.append({
+                            "key": f"{backend}::{phase_name}::{metric_key}",
+                            "backend": backend,
+                            "phase": phase_name,
+                            "budgetTier": None,
+                            "metric": metric_key,
+                            "baseline": float(base_raw),
+                            "actual": None,
+                            "deltaPct": None,
+                            "status": STATUS_MISSING,
+                        })
+                continue
             tier = phase_data.get("budgetTier")
 
             for metric_key in BASELINE_COMPARISON_METRICS:
                 actual = phase_data.get(metric_key)
-                if actual is None:
-                    continue
-                actual_f = float(actual)
                 base_raw = base_phase.get(metric_key) if isinstance(base_phase, dict) else None
                 key = f"{backend}::{phase_name}::{metric_key}"
+                if actual is None or not _is_finite_number(actual):
+                    if _is_finite_number(base_raw):
+                        base_f = float(base_raw)
+                        msg = (
+                            f"Expected thermal stability metric {key} "
+                            f"(baseline={_format_metric_value(metric_key, base_f)}) "
+                            "was missing from this run."
+                        )
+                        failures.append(msg)
+                        missing_failures.append(msg)
+                        rows.append({
+                            "key": key,
+                            "backend": backend,
+                            "phase": phase_name,
+                            "budgetTier": tier,
+                            "metric": metric_key,
+                            "baseline": base_f,
+                            "actual": None,
+                            "deltaPct": None,
+                            "status": STATUS_MISSING,
+                        })
+                    continue
+                actual_f = float(actual)
 
                 if not _is_finite_number(base_raw):
                     rows.append({
@@ -784,12 +904,14 @@ def compare_against_baseline(
                     status = STATUS_OK
                 elif delta_pct >= default_hard:
                     status = STATUS_FAIL
-                    failures.append(
+                    reg_msg = (
                         f"Hard thermal pacing regression in {backend} phase={phase_name} "
                         f"(budgetTier={tier}, metric={metric_key}): actual={_format_metric_value(metric_key, actual_f)} "
                         f"vs baseline={_format_metric_value(metric_key, base_f)} "
                         f"({delta_pct:+.1f}%, hard threshold=+{default_hard:.1f}%)"
                     )
+                    failures.append(reg_msg)
+                    regression_failures.append(reg_msg)
                 elif delta_pct >= default_soft:
                     status = STATUS_WARN
                     warnings.append(
@@ -819,11 +941,28 @@ def compare_against_baseline(
         "rows": rows,
         "warnings": warnings,
         "failures": failures,
+        "missingFailures": missing_failures,
+        "regressionFailures": regression_failures,
         "defaults": {
             "softThresholdPct": default_soft,
             "hardThresholdPct": default_hard,
         },
     }
+
+
+def validate_baseline_workflow_alignment(
+    baseline_doc: dict[str, Any],
+    workflow_path: str,
+    *,
+    baseline_source: str = "<baseline>",
+) -> None:
+    """Verify baseline defaults match thermal-stability-baseline-refresh.yml defaults and env fallbacks."""
+    validate_threshold_workflow_alignment(
+        baseline_doc,
+        workflow_path,
+        baseline_source=baseline_source,
+        job_id="refresh-thermal-stability-baseline",
+    )
 
 
 def build_baseline_document(
@@ -836,6 +975,8 @@ def build_baseline_document(
     provenance_timestamp_utc: str | None = None,
     provenance_device_profile: str | None = None,
     provenance_gpu_mode: str | None = None,
+    provenance_workflow: str | None = None,
+    provenance_run_id: str | None = None,
 ) -> dict[str, Any]:
     existing_defaults = existing_baseline.get("defaults", {}) if isinstance(existing_baseline, dict) else {}
     existing_provenance_raw = existing_baseline.get("provenance", {}) if isinstance(existing_baseline, dict) else {}
@@ -929,15 +1070,29 @@ def build_baseline_document(
         or str(existing_provenance.get("gpuMode") or "").strip()
         or DEFAULT_GPU_MODE
     )
+    workflow_name = (
+        (provenance_workflow or "").strip()
+        or os.environ.get("GITHUB_WORKFLOW", "").strip()
+    )
+    run_id = (
+        (provenance_run_id or "").strip()
+        or os.environ.get("GITHUB_RUN_ID", "").strip()
+    )
+
+    provenance_doc: dict[str, str] = {
+        "commitSha": commit_sha,
+        "timestampUtc": timestamp_utc,
+        "deviceProfile": device_profile,
+        "gpuMode": gpu_mode,
+    }
+    if workflow_name:
+        provenance_doc["workflow"] = workflow_name
+    if run_id:
+        provenance_doc["runId"] = run_id
 
     return {
         "schemaVersion": SCHEMA_VERSION,
-        "provenance": {
-            "commitSha": commit_sha,
-            "timestampUtc": timestamp_utc,
-            "deviceProfile": device_profile,
-            "gpuMode": gpu_mode,
-        },
+        "provenance": provenance_doc,
         "defaults": {
             "softThresholdPct": float(
                 soft_threshold_pct
@@ -972,6 +1127,10 @@ def verify_directory_with_baseline(
 
     if require_reports and not report_files:
         errors.append(f"No thermal stability reports matching '{REPORT_GLOB}' found under {results_dir!r}")
+    if require_reports and not diag_files:
+        errors.append(
+            f"No SceneDiagnostics snapshots matching '{DIAGNOSTICS_GLOB}' found under {results_dir!r}"
+        )
 
     for path in report_files:
         try:
@@ -1001,9 +1160,19 @@ def verify_directory_with_baseline(
         hard_threshold_pct=hard_threshold_pct,
     )
     warnings = list(comparison["warnings"])
-    if comparison["failures"]:
+    missing_failures = list(comparison.get("missingFailures", []))
+    regression_failures = list(comparison.get("regressionFailures", []))
+    if missing_failures:
+        errors.extend(missing_failures)
+        missing_backends = {
+            row["backend"] for row in comparison["rows"] if row["status"] == STATUS_MISSING
+        }
+        for summary in summaries:
+            if summary["backend"] in missing_backends:
+                summary["passed"] = False
+    if regression_failures:
         if fail_on_regression:
-            errors.extend(comparison["failures"])
+            errors.extend(regression_failures)
             failed_backends = {
                 row["backend"] for row in comparison["rows"] if row["status"] == STATUS_FAIL
             }
@@ -1011,7 +1180,7 @@ def verify_directory_with_baseline(
                 if summary["backend"] in failed_backends:
                     summary["passed"] = False
         else:
-            warnings.extend(comparison["failures"])
+            warnings.extend(regression_failures)
 
     return summaries, len(diag_files), errors, warnings, comparison
 
@@ -1083,10 +1252,15 @@ def render_markdown_summary(
                 if row["baseline"] is not None
                 else "—"
             )
-            actual_str = _format_metric_value(row["metric"], row["actual"], spaced=True)
+            actual_str = (
+                _format_metric_value(row["metric"], row["actual"], spaced=True)
+                if row["actual"] is not None
+                else "—"
+            )
             delta_str = f"{row['deltaPct']:+.1f}%" if row["deltaPct"] is not None else "—"
+            tier_str = f"`{row['budgetTier']}`" if row.get("budgetTier") else "—"
             lines.append(
-                f"| `{row['backend']}` | `{row['phase']}` | `{row['budgetTier']}` | `{row['metric']}` "
+                f"| `{row['backend']}` | `{row['phase']}` | {tier_str} | `{row['metric']}` "
                 f"| {base_str} | {actual_str} | {delta_str} | **{row['status']}** |"
             )
         lines.append("")
@@ -1119,6 +1293,14 @@ def build_arg_parser() -> argparse.ArgumentParser:
         "--validate-baseline",
         default="",
         help="Validate a thermal stability baseline JSON file schema and exit.",
+    )
+    parser.add_argument(
+        "--check-refresh-workflow",
+        default="",
+        help=(
+            "Optional refresh workflow YAML path to check against baseline defaults when "
+            "using --validate-baseline."
+        ),
     )
     parser.add_argument(
         "--write-baseline",
@@ -1158,6 +1340,21 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help="Emulator GPU mode (e.g. swiftshader_indirect) to record in provenance.gpuMode.",
     )
     parser.add_argument(
+        "--provenance-workflow",
+        default="",
+        help="Source workflow name to record in provenance.workflow when using --write-baseline.",
+    )
+    parser.add_argument(
+        "--provenance-run-id",
+        default="",
+        help="GitHub Actions run ID to record in provenance.runId when using --write-baseline.",
+    )
+    parser.add_argument(
+        "--require-run-provenance",
+        action="store_true",
+        help="When used with --validate-baseline, require provenance.workflow and provenance.runId.",
+    )
+    parser.add_argument(
         "--no-fail-on-regression",
         action="store_true",
         help=(
@@ -1179,11 +1376,25 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.validate_baseline:
         try:
-            doc = load_baseline(args.validate_baseline)
+            doc = load_baseline(
+                args.validate_baseline,
+                require_run_provenance=args.require_run_provenance,
+            )
             assert doc is not None
+            if args.check_refresh_workflow:
+                validate_baseline_workflow_alignment(
+                    doc,
+                    args.check_refresh_workflow,
+                    baseline_source=args.validate_baseline,
+                )
+            extra = (
+                f", aligned with {args.check_refresh_workflow}"
+                if args.check_refresh_workflow
+                else ""
+            )
             print(
                 f"OK: validated thermal stability baseline {args.validate_baseline} "
-                f"({len(doc['backends'])} backend(s))."
+                f"({len(doc['backends'])} backend(s){extra})."
             )
             return 0
         except (OSError, ValueError, json.JSONDecodeError) as exc:
@@ -1221,6 +1432,8 @@ def main(argv: list[str] | None = None) -> int:
             provenance_timestamp_utc=args.provenance_timestamp_utc or None,
             provenance_device_profile=args.provenance_device_profile or None,
             provenance_gpu_mode=args.provenance_gpu_mode or None,
+            provenance_workflow=args.provenance_workflow or None,
+            provenance_run_id=args.provenance_run_id or None,
         )
         out_parent = os.path.dirname(os.path.abspath(args.write_baseline))
         if out_parent:
