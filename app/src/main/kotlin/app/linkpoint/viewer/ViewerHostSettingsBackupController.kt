@@ -133,7 +133,10 @@ internal class ViewerHostSettingsBackupController(
         host.applyRenderMemoryBudget(prefs.vramBudgetMb)
         host.applyMaxTextureDimension(prefs.maxTextureDimension)
         host.maxAvatarComplexity.value = prefs.maxAvatarComplexity
-        host.avatarOverrides.value = prefs.loadAvatarOverrides(activeGridScope)
+        host.alwaysShowFriends.value = prefs.alwaysShowFriends
+        val reloadedAvatarOverrides = prefs.loadAvatarOverrideRecords(activeGridScope)
+        host.avatarOverrideRecords.value = reloadedAvatarOverrides
+        host.avatarOverrides.value = reloadedAvatarOverrides.mapValues { it.value.override }
         host.stereoPreviewEnabled.value = prefs.stereoPreviewEnabled
         host.gpuSkinningEnabled.value = prefs.gpuSkinningEnabled
         host.drawDistanceMeters.value = prefs.drawDistanceMeters

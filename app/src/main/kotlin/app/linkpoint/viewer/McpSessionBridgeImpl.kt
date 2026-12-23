@@ -272,6 +272,8 @@ class McpSessionBridgeImpl(
 
             "select_ao_set" -> selectAoSetTool(arguments)
 
+            "trigger_hud_macro" -> triggerHudMacroTool(arguments)
+
             // ---- Weather & Cinematic Photography ----
             "set_weather" -> {
                 val presetKey = arguments.argTrimmed("preset")
@@ -1348,6 +1350,25 @@ class McpSessionBridgeImpl(
             takeOffOrDetachItem = { item -> session.takeOffOrDetachItemResult(item) },
             resolveAttachmentPointName = { itemId -> session.resolveAttachmentPointName(itemId) },
             detachItemById = { itemId, pointName -> session.detachInventoryItemResult(itemId, pointName) },
+        )
+    }
+
+    private fun triggerHudMacroTool(arguments: JsonObject): McpExecutionResult {
+        val macroId = arguments.argNonBlank("macroId")
+        val macroName = arguments.argNonBlank("macroName")
+        if (macroId == null && macroName == null) {
+            return McpExecutionResult(
+                isError = true,
+                text = "Specify 'macroId' or 'macroName' to trigger a saved HUD tap macro.",
+            )
+        }
+        val result = when {
+            macroId != null -> host.triggerHudTapMacroById(macroId)
+            else -> host.triggerHudTapMacroByName(macroName!!)
+        }
+        return McpExecutionResult(
+            isError = !result.succeeded,
+            text = result.message,
         )
     }
 

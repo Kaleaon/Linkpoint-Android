@@ -6,11 +6,15 @@ import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.HudLayout
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaImplState
 import app.linkpoint.core.scene.PickHit
+import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.HudLayoutTransform
 import app.linkpoint.viewer.world.HudOption
 import app.linkpoint.viewer.world.HudPickHit
+import app.linkpoint.viewer.world.HudTapMacro
+import app.linkpoint.viewer.world.HudTapMacroResolution
+import app.linkpoint.viewer.world.HudTapMacroResolver
 import app.linkpoint.viewer.world.MultiHudState
 import app.linkpoint.viewer.world.VirtualWorldNode
 import app.linkpoint.viewer.world.WorldHapticCue
@@ -508,6 +512,97 @@ class SharedHudControlCoordinator(
         }
         val hit = pickAt(x, y, viewWidth, viewHeight) ?: return false
         return canTouchHudRoot(hit.hudRootId)
+    }
+
+    /**
+     * Returns `true` when the precision HUD magnifier loupe may start at ([x], [y]), enforcing
+     * RLVa `canShowHudProvider` and `canTouchHudRoot` guards and suppressing loupe while HUD
+     * layout edit mode or diagnostic pick mode is active.
+     */
+    fun canStartHudLoupeAt(view: View, x: Float, y: Float): Boolean = canStartHudLoupeAt(view.width, view.height, x, y)
+
+    fun canStartHudLoupeAt(viewWidth: Int, viewHeight: Int, x: Float, y: Float): Boolean {
+        if (isHudEditActive() || isDiagnosticPickMode()) return false
+        return hitsVisibleHud(x, y, viewWidth, viewHeight)
+    }
+
+    /**
+     * Commits a precision loupe tap at ([x], [y]) while enforcing `canShowHudProvider` and
+     * `canTouchHudRoot`. Returns the committed [HudPickHit] (for optional macro recording) or
+     * `null` if blocked by RLVa or no HUD prim was hit.
+     */
+    fun commitHudLoupeTap(
+        view: View?,
+        viewWidth: Int,
+        viewHeight: Int,
+        x: Float,
+        y: Float,
+    ): HudPickHit? {
+        if (isHudEditActive() || !canShowHudProvider() || isDiagnosticPickMode() || isStereoPreviewEnabled() || effectiveVisibleHudIds.isEmpty() || viewWidth <= 0 || viewHeight <= 0) {
+            return null
+        }
+        val hit = pickAt(x, y, viewWidth, viewHeight) ?: return null
+        if (!canTouchHudRoot(hit.hudRootId)) {
+            return null
+        }
+        val handled = onHudGrabDown(view, viewWidth, viewHeight, x, y)
+        if (!handled) return null
+        if (activeHudGrab != null) {
+            onHudGrabUp(viewWidth, viewHeight, x, y)
+        }
+        return hit
+    }
+
+    /**
+     * Resolves and replays a saved [HudTapMacro] against [scene] while enforcing RLVa
+     * `canShowHudProvider` and `canTouchHudProvider` guards, dispatching standard Second Life
+     * `beginTouchObject` / `endTouchObject` surface coordinates.
+     */
+    fun executeHudTapMacro(
+        macro: HudTapMacro,
+        ownLocalId: Long,
+        scene: SceneStore,
+        knownName: (UUID) -> String?,
+        view: View? = surfaceProvider(),
+    ): HudTapMacroResolution {
+        val resolution = HudTapMacroResolver.resolve(
+            macro = macro,
+            scene = scene,
+            ownLocalId = ownLocalId,
+            knownName = knownName,
+            canShowHud = canShowHudProvider,
+            canTouchHud = canTouchHudProvider,
+        )
+        if (resolution !is HudTapMacroResolution.Resolved) {
+            return resolution
+        }
+        val started = try {
+            beginTouchObject(
+                resolution.targetLocalId,
+                resolution.faceIndex,
+                resolution.hitPosition,
+                resolution.uv,
+                resolution.st,
+                resolution.normal,
+                resolution.binormal,
+            )
+        } catch (_: IllegalStateException) {
+            false
+        }
+        if (!started) {
+            return HudTapMacroResolution.ChildPrimNotFound(macro.label)
+        }
+        endTouchObject(
+            resolution.targetLocalId,
+            resolution.faceIndex,
+            resolution.hitPosition,
+            resolution.uv,
+            resolution.st,
+            resolution.normal,
+            resolution.binormal,
+        )
+        performHaptic(view, WorldHapticCue.HUD_TAP)
+        return resolution
     }
 
     fun isHudEditActive(): Boolean = canShowHudProvider() && displayedHudId != null && hudEditLayoutMode
