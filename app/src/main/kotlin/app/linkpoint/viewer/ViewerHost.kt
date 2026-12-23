@@ -382,6 +382,8 @@ import app.linkpoint.viewer.ui.BuildStudioTab
 import app.linkpoint.viewer.ui.BulkUploadSpooler
 import app.linkpoint.viewer.ui.InventoryActionLogic
 import app.linkpoint.viewer.ui.InventoryClipboardItem
+import app.linkpoint.viewer.ui.InventoryNavigationHistoryState
+import app.linkpoint.viewer.ui.InventoryUndoCoordinator
 import app.linkpoint.viewer.ui.LinkManagerLaunchRequest
 import app.linkpoint.viewer.ui.LinkManagerTab
 import app.linkpoint.viewer.ui.LocalizedQuickRoutines
@@ -1609,8 +1611,12 @@ class ViewerHost(
         // (typical self-hosted OpenSim), so local endpoints are allowed for
         // that grid only.
         val allowsLocal = grid.key == Grid.LOCAL.key ||
-            (grid.isCustom && EndpointPolicy.isExplicitLocalUrl(grid.loginUrl)) ||
-            (grid.isCustom && grid.allowCleartextCaps)
+            (grid.isCustom && grid.allowCleartextCaps) ||
+            (
+                grid.isCustom &&
+                    EndpointPolicy.isExplicitLocalUrl(grid.loginUrl) &&
+                    runCatching { EndpointPolicy.requireHttpsOrLoopback(grid.loginUrl) }.isSuccess
+                )
         return EndpointPolicy.forGrid(
             allowsLocal = allowsLocal,
             allowCleartextCaps = grid.allowCleartextCaps,
@@ -2284,6 +2290,14 @@ class ViewerHost(
      * recycle thumbnails while preserving spooled payload files on disk.
      */
     internal val bulkUploadTrimEvent: StateFlow<MemoryTrimEvent> = _bulkUploadTrimEvent.asStateFlow()
+
+    private val _oxpBackupTrimEvent = MutableStateFlow(MemoryTrimEvent())
+
+    /**
+     * Monotonic memory trim signal emitted on [trimMemory] so idle [app.linkpoint.viewer.ui.OxpImportWizardDialog]
+     * instances can evict resident `.oxp` archives from Compose state under memory pressure.
+     */
+    internal val oxpBackupTrimEvent: StateFlow<MemoryTrimEvent> = _oxpBackupTrimEvent.asStateFlow()
 
     private val _poserCaptureTrimEvent = MutableStateFlow(MemoryTrimEvent())
 
@@ -3414,6 +3428,11 @@ class ViewerHost(
             override suspend fun revertToSnapshot(
                 snapshot: app.linkpoint.core.TryOnOutfitSnapshot,
             ): app.linkpoint.core.TryOnRevertResult = session.revertToTryOnSnapshotResult(snapshot)
+
+            override suspend fun restoreWearableSlotOrder(
+                snapshot: app.linkpoint.core.TryOnOutfitSnapshot,
+                slot: app.linkpoint.core.model.WearableType,
+            ): OutfitActionResult = session.restoreTryOnWearableSlotOrderResult(snapshot, slot)
 
             override fun detachAttachment(itemId: UUID, pointName: String): OutfitActionResult = session.detachInventoryItemResult(itemId, pointName)
 
@@ -5638,6 +5657,12 @@ class ViewerHost(
 
     /** Session-scoped inventory clipboard (Copy/Paste/Paste as Link); never persisted. */
     val inventoryClipboard = MutableStateFlow<List<InventoryClipboardItem>>(emptyList())
+
+    /** Session-scoped inventory Back/Forward folder navigation history; never persisted. */
+    internal val inventoryNavigationHistory = MutableStateFlow(InventoryNavigationHistoryState())
+
+    /** Session-scoped bounded inventory Undo/Redo coordinator; never persisted. */
+    internal val inventoryUndoCoordinator = InventoryUndoCoordinator()
     private val navigationRequestSeq = java.util.concurrent.atomic.AtomicLong(0L)
     val activePeopleHubTab = MutableStateFlow<String?>(null)
     val pendingTabNavigation = MutableStateFlow<Pair<Long, String>?>(null)
@@ -9936,6 +9961,8 @@ class ViewerHost(
         subViews.reset()
         buildTransformClipboard.value = BuildTransformClipboard()
         inventoryClipboard.value = emptyList()
+        inventoryNavigationHistory.value = InventoryNavigationHistoryState()
+        inventoryUndoCoordinator.clear()
         appearanceDraft.reset(selfId = null, appearance = null)
         clearSessionLocalTextureBindings()
     }
@@ -10313,10 +10340,7 @@ class ViewerHost(
     val uriRouter: ViewerUriRouter = ViewerUriRouter(
         object : ViewerUriRouteTarget {
             override val isConnected: Boolean
-                get() = when (session.state.value) {
-                    ConnectionState.DISCONNECTED, ConnectionState.LOGGING_OUT -> false
-                    ConnectionState.CONNECTING, ConnectionState.CONNECTED, ConnectionState.RECONNECTING -> true
-                }
+                get() = isViewerUriRouterConnected(session.state.value)
 
             override val customGrids: List<Grid>
                 get() = this@ViewerHost.customGrids.value
@@ -10480,14 +10504,14 @@ class ViewerHost(
             }
 
             override fun onOpenPaymentRequest(payload: app.linkpoint.core.tools.PairingPayload.PaymentRequest) {
-                val label = payload.recipientName?.takeIf { it.isNotBlank() }
-                    ?: session.knownName(payload.recipientId).orEmpty()
+                val label = session.knownName(payload.recipientId).orEmpty()
                 openPaymentModal(
                     PaymentTarget.Resident(
                         id = payload.recipientId,
                         name = label,
                         prefilledAmountLinden = payload.amountLinden,
                         prefilledMemo = payload.memo,
+                        requiresResolvedName = true,
                     ),
                 )
             }
@@ -15536,6 +15560,10 @@ class ViewerHost(
             sequence = _bulkUploadTrimEvent.value.sequence + 1L,
             tier = tier,
         )
+        _oxpBackupTrimEvent.value = MemoryTrimEvent(
+            sequence = _oxpBackupTrimEvent.value.sequence + 1L,
+            tier = tier,
+        )
         _poserCaptureTrimEvent.value = MemoryTrimEvent(
             sequence = _poserCaptureTrimEvent.value.sequence + 1L,
             tier = tier,
@@ -17908,7 +17936,7 @@ class ViewerHost(
         demoName: String,
         replace: Boolean = false,
     ): OutfitActionResult = tryOnSandboxController.tryOnFolder(folderId, demoName) {
-        session.wearOutfitFolderResult(folderId, replace = replace)
+        session.wearOutfitFolderResult(folderId, replace = replace, includeGestures = false)
     }
 
     /** Refresh the active try-on diff against the latest appearance and ARC state. */
@@ -18586,3 +18614,10 @@ data class HudTapMacroExecutionResult(
     val message: String,
     val isRlvaBlocked: Boolean = false,
 )
+
+/**
+ * Only treat the URI router as connected once the session reaches [ConnectionState.CONNECTED] so
+ * group passes, resident passes, and payment requests queue during `CONNECTING` / `RECONNECTING`
+ * instead of invoking session requests that require an active connection.
+ */
+internal fun isViewerUriRouterConnected(state: ConnectionState): Boolean = state == ConnectionState.CONNECTED

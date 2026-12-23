@@ -1508,6 +1508,7 @@
     <string name="world_build_rez_studio_plan_error_open_file">Не удалось открыть выбранный файл.</string>
     <string name="world_build_rez_studio_plan_error_too_large">Файл плана студии превышает лимит в %1$d МБ.</string>
     <string name="world_build_rez_studio_plan_failed_blocked_by_session">Создание прима «%1$s» было заблокировано сеансом клиента.</string>
+    <string name="world_build_rez_studio_plan_failed_missing_asset_payload">Создание остановлено до любой загрузки или прима: отсутствуют данные встроенных ресурсов: %1$d. Экспортируйте план заново вместе с ресурсами или отключите загрузку встроенных ресурсов.</string>
     <string name="world_build_rez_studio_plan_failed_object_update_timeout">Превышено время ожидания ObjectUpdate от симулятора для «%1$s».</string>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="one">Ошибка создания (%2$s). В мире уже создан %1$d прим.</item>
@@ -2710,6 +2711,7 @@
     <string name="world_hud_panel_title">Надетые HUD</string>
     <string name="world_hud_quick_chip">Быстро</string>
     <string name="world_hud_quick_prefs_restore_cd">Открыть быстрые настройки и видимость HUD</string>
+    <string name="world_hud_reattach_loading">Проверка инвентаря…</string>
     <string name="world_hud_reattach_unavailable">Повторное прикрепление недоступно (нет в инвентаре)</string>
     <string name="world_hud_recenter_xr_chip">Центрировать XR</string>
     <string name="world_hud_restore_chip">Показать HUD</string>
@@ -3384,6 +3386,7 @@
     <string name="world_oxp_backup_deny_not_creator">Создано другим жителем</string>
     <string name="world_oxp_backup_deny_not_owner">Не принадлежит вам</string>
     <string name="world_oxp_backup_deny_unsupported_asset">Неподдерживаемый тип ресурса для экспорта .oxp</string>
+    <string name="world_oxp_backup_entry_limit_exceeded_summary">Экспорт остановлен: %1$s превышает лимит %2$d МБ на один ресурс для этого устройства.</string>
     <string name="world_oxp_backup_export_button">Экспорт .oxp</string>
     <string name="world_oxp_backup_failed_downloads_detail">Не удалось загрузить %1$d ресурсов и %2$d элементов содержимого.</string>
     <string name="world_oxp_backup_failed_summary">Ошибка экспорта (загружено %1$d из %2$d ресурсов): %3$s</string>
@@ -3392,6 +3395,7 @@
     <string name="world_oxp_backup_interrupted_summary">Соединение прервано при экспорте (загружено %1$d из %2$d ресурсов).</string>
     <string name="world_oxp_backup_inventory_load_warning">Не удалось загрузить инвентарь задач для: %1$s. Часть содержимого может отсутствовать.</string>
     <string name="world_oxp_backup_item_permitted">Разрешено</string>
+    <string name="world_oxp_backup_limit_exceeded_summary">Экспорт остановлен: архив превысил лимит %1$d МБ для этого устройства (загружено %2$d из %3$d ресурсов).</string>
     <string name="world_oxp_backup_open_output_error">Не удалось открыть файл назначения для записи.</string>
     <string name="world_oxp_backup_phase_auditing">Проверка примов: %1$s</string>
     <string name="world_oxp_backup_phase_downloading">Загрузка %1$d/%2$d: %3$s</string>
@@ -3461,6 +3465,7 @@
     <string name="world_oxp_import_error_missing_manifest">В архиве отсутствует манифест LLSD.</string>
     <string name="world_oxp_import_error_open_file">Не удалось открыть выбранный архив.</string>
     <string name="world_oxp_import_error_safety_limit">Архив превышает лимиты безопасности распаковки.</string>
+    <string name="world_oxp_import_error_too_large">Архив превышает лимит %1$d МБ для этого устройства.</string>
     <string name="world_oxp_import_error_unsupported_version">Неподдерживаемая версия формата .oxp: %1$d (макс. %2$d).</string>
     <string name="world_oxp_import_estimated_fee_label">Оценка стоимости загрузки:</string>
     <string name="world_oxp_import_estimated_fee_unquoted">Не оценено</string>
@@ -3476,6 +3481,7 @@
     <string name="world_oxp_import_legacy_coords_summary">Пересчитывает позиции и повороты дочерних примов относительно корневого прима перед резом.</string>
     <string name="world_oxp_import_legacy_coords_toggle">Восстановить устаревшие локальные координаты</string>
     <string name="world_oxp_import_load_error">Не удалось загрузить архив .oxp: %1$s</string>
+    <string name="world_oxp_import_memory_trimmed_notice">Загруженный архив очищен для освобождения памяти. Выберите файл .oxp снова, чтобы продолжить.</string>
     <string name="world_oxp_import_parcel_label">Участок: %1$s</string>
     <string name="world_oxp_import_permission_allowed">Создание объектов: Разрешено</string>
     <string name="world_oxp_import_permission_denied">Создание объектов: Запрещено</string>

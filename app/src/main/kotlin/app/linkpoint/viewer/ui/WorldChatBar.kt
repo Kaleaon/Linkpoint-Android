@@ -133,6 +133,7 @@ import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberTranscriptAutoScrollState
 import app.linkpoint.viewer.ui.components.resolveAccessibleTimeoutMs
+import app.linkpoint.viewer.ui.components.resolvePipBoyTacticalAccentColor
 import app.linkpoint.viewer.ui.components.retroInputWell
 import app.linkpoint.viewer.ui.components.roundedTactileBevel
 import app.linkpoint.viewer.ui.components.shouldDismissOverlayOnKeyEvent
@@ -1803,7 +1804,7 @@ fun WorldChatBar(
         modifier = modifier
             .fillMaxWidth()
             .testTag("world_chat_bar"),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
     ) {
         if (liveChatAnnouncement.isNotBlank()) {
             Box(
@@ -1897,7 +1898,7 @@ fun WorldChatBar(
                 Row(
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 ) {
                     Icon(
                         imageVector = LinkpointIcons.Media.VoiceMic,
@@ -1993,7 +1994,12 @@ fun WorldChatBar(
             NavChrome.PIP_BOY ->
                 Modifier
                     .fillMaxWidth()
-                    .pipBoyCornerBrackets(color = cs.primary)
+                    .pipBoyCornerBrackets(
+                        color = resolvePipBoyTacticalAccentColor(
+                            accentColor = cs.primary,
+                            surfaceBackground = chatBarSurfaceConfig.containerColor,
+                        ),
+                    )
 
             NavChrome.STARGATE_COMMAND -> {
                 val tactical = stargateTacticalColors(
@@ -2048,7 +2054,7 @@ fun WorldChatBar(
                     .fillMaxWidth()
                     .padding(horizontal = 4.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
             ) {
                 // Toggle recent local chat mini-feed overlay with unread local badge
                 val unreadLocalCount = chatUnread.localCount
@@ -2224,7 +2230,7 @@ fun WorldChatBar(
                         .defaultMinSize(minHeight = 48.dp)
                         .padding(horizontal = if (compactLayout) 2.dp else 4.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 ) {
                     if (!compactLayout) {
                         ThemedSurface(
@@ -2652,7 +2658,7 @@ private fun NearbyChatOverlayStrip(
             .fillMaxWidth()
             .testTag("world_chat_fading_overlay"),
         horizontalAlignment = Alignment.Start,
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
     ) {
         val count = toasts.size
         toasts.forEachIndexed { index, toast ->
@@ -2708,7 +2714,14 @@ private fun NearbyChatOverlayStrip(
                     )
 
                 NavChrome.PIP_BOY ->
-                    Modifier.pipBoyCornerBrackets(color = cs.primary, armLength = 6.dp, strokeWidth = 1.5.dp)
+                    Modifier.pipBoyCornerBrackets(
+                        color = resolvePipBoyTacticalAccentColor(
+                            accentColor = cs.primary,
+                            surfaceBackground = pillContainerColor,
+                        ),
+                        armLength = 6.dp,
+                        strokeWidth = 1.5.dp,
+                    )
 
                 NavChrome.STARGATE_COMMAND -> {
                     val tactical = stargateTacticalColors(
@@ -2888,7 +2901,7 @@ private fun WorldChatMiniFeed(
                             .fillMaxWidth()
                             .heightIn(max = 144.dp)
                             .padding(horizontal = 12.dp, vertical = 6.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
                         items(lines, key = { it.id }) { entry ->
                             val sender = AccessibleControlsDefaults.formatChatSenderHeader(
@@ -2911,7 +2924,7 @@ private fun WorldChatMiniFeed(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .semantics(mergeDescendants = true) {},
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                             ) {
                                 Text(
                                     text = "$sender:",
@@ -2924,7 +2937,7 @@ private fun WorldChatMiniFeed(
                                 )
                                 Column(
                                     modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                                 ) {
                                     LinkifiedMessageText(
                                         messageId = entry.id,
