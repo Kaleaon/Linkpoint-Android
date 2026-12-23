@@ -9323,7 +9323,9 @@ class ViewerSession(
                 if (isSelf && m.cofVersion < lastAppliedSelfCofVersion.get()) {
                     // Drop stale out-of-order AvatarAppearance packet so local textures never roll back.
                 } else {
-                    val effectiveHover = if (isSelf) {
+                    val effectiveHover = if (!m.hasHoverHeight) {
+                        null
+                    } else if (isSelf) {
                         synchronized(hoverOverrideLock) {
                             val pendingOverride = localHoverHeightOverride
                             if (pendingOverride != null) {
@@ -9356,27 +9358,29 @@ class ViewerSession(
                         cofVersion = m.cofVersion,
                         hoverHeight = effectiveHover,
                         enforceMonotonicCofVersion = isSelf,
-                        attachments = m.attachments,
+                        attachments = if (m.hasAttachmentBlock) m.attachments else null,
                         persistedVisualParams = m.visualParams,
                     )
                     if (isSelf && applied) {
                         lastAppliedSelfCofVersion.updateAndGet { prev ->
                             if (m.cofVersion > prev) m.cofVersion else prev
                         }
-                        if (localHoverHeightOverride == null) {
+                        if (m.hasHoverHeight && effectiveHover != null && localHoverHeightOverride == null) {
                             val serverHoverZ = effectiveHover.z
                                 .takeIf { it.isFinite() }
                                 ?.coerceIn(MIN_HOVER_HEIGHT, MAX_HOVER_HEIGHT)
                                 ?: 0f
                             _authoritativeSelfHoverHeight.value = authoritativeHoverSeq.incrementAndGet() to serverHoverZ
                         }
-                        val transitionOutcome = attachmentStateReconciler.onAvatarAppearanceAttachments(
-                            attachments = m.attachments,
-                            scene = scene,
-                            selfId = selfId,
-                            expandIds = ::expandAttachmentItemIds,
-                        )
-                        applyTransitionReconcileOutcome(transitionOutcome)
+                        if (m.hasAttachmentBlock) {
+                            val transitionOutcome = attachmentStateReconciler.onAvatarAppearanceAttachments(
+                                attachments = m.attachments,
+                                scene = scene,
+                                selfId = selfId,
+                                expandIds = ::expandAttachmentItemIds,
+                            )
+                            applyTransitionReconcileOutcome(transitionOutcome)
+                        }
                     }
                 }
             }
@@ -30712,10 +30716,17 @@ class ViewerSession(
     }
 
     /**
-     * Clear only transient online prim-face local texture bindings without deleting persisted
-     * [studioLocalAssets] files on disk.
+     * Clear only transient online prim-face and BoM local texture bindings without deleting
+     * persisted [studioLocalAssets] files on disk.
      */
-    fun clearLocalTextureBindings(): Set<UUID> = localTextures.clearFaceBindings()
+    fun clearLocalTextureBindings(): Set<UUID> {
+        val hadBom = localTextures.activeBomBindings.value.isNotEmpty()
+        val cleared = localTextures.clearFaceBindings()
+        if (hadBom) {
+            scene.notifyAppearanceRevision()
+        }
+        return cleared
+    }
 
     /** Clear all session-scoped local textures and return their synthetic UUIDs for GPU eviction. */
     fun clearLocalTextures(): Set<UUID> {
@@ -37872,13 +37883,13 @@ class ViewerSession(
             inventoryFetchHandler.cancelPendingUdpFolderFetches()
             _gridCapabilityProfile.value = capabilitySeparator.clearActiveCapabilities()
             settingsAssets.clear()
-            // Logout clears only transient online face bindings (and transient session-only
-            // entries when no persistent studio store is attached), never deleting persisted
-            // StudioLocalAssetStore files on disk.
+            // Logout clears only transient online face and BoM bindings (and transient
+            // session-only entries when no persistent studio store is attached), never deleting
+            // persisted StudioLocalAssetStore files on disk.
             val _ = if (studioLocalAssets != null) {
-                localTextures.clearFaceBindings()
+                clearLocalTextureBindings()
             } else {
-                localTextures.clear()
+                clearLocalTextures()
             }
             rlvaSharedEffectsChannel?.close()
             rlvaSharedEffectsChannel = null

@@ -1463,6 +1463,10 @@
         <item quantity="many">Импортировано %1$d примов (%2$d записей архива) из %3$s.</item>
         <item quantity="other">Импортировано %1$d прима (%2$d записей архива) из %3$s.</item>
     </plurals>
+    <string name="shell_dest_oar_limit_entries">Архив превышает лимит этого устройства: %1$s записей.</string>
+    <string name="shell_dest_oar_limit_entry_size">Запись архива превышает лимит размера файла для этого устройства: %1$s.</string>
+    <string name="shell_dest_oar_limit_prims">Архив превышает лимит этого устройства: %1$s примов.</string>
+    <string name="shell_dest_oar_limit_total_size">Архив превышает лимит распакованного размера для этого устройства: %1$s.</string>
     <string name="shell_dest_oar_open_failed">Не удалось открыть целевой файл OAR</string>
     <string name="shell_dest_password_reset_failed">Ошибка сброса пароля: %1$s</string>
     <string name="shell_dest_password_updated">Пароль для %1$s обновлён.</string>
