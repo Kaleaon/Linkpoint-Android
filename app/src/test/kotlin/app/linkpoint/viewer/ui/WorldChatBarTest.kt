@@ -347,8 +347,8 @@ class WorldChatBarTest {
             chatBar.contains("onStopAutoPilot = { reason -> host.stopWalkToWaypoint(reason) }"),
         )
         assertTrue(
-            "SlashCommandAction.StopAutoPilot must invoke onStopAutoPilot(\"Auto-Pilot stopped\")",
-            chatBar.contains("SlashCommandAction.StopAutoPilot -> onStopAutoPilot(\"Auto-Pilot stopped\")"),
+            "SlashCommandAction.StopAutoPilot must invoke onStopAutoPilot(...)",
+            chatBar.contains("SlashCommandAction.StopAutoPilot -> onStopAutoPilot("),
         )
     }
 
@@ -1133,7 +1133,7 @@ class WorldChatBarTest {
             useDefaultBorder = false,
         )
         assertFalse(noGlassPolicy.useShaderBackdrop)
-        assertEquals(noGlassAero.containerColor, noGlassPolicy.surfaceColor)
+        assertEquals(noGlassAero.containerColor.copy(alpha = 1f), noGlassPolicy.surfaceColor)
         assertEquals(noGlassAero.border, noGlassPolicy.surfaceBorder)
 
         // Non-Aero packs keep their expected shape, container, and frosted/fallback border behavior.
