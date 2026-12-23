@@ -63,7 +63,9 @@ class StartupBenchmark {
                 pressHome()
             },
         ) {
-            startActivityAndWait()
+            startActivityAndWait { intent ->
+                BenchmarkConfig.applyBenchmarkModeExtras(intent)
+            }
             assertTrue(
                 "Expected Linkpoint login UI to render after ${mode.name} start ($compilationMode)",
                 BenchmarkConfig.waitForLoginScreen(device),

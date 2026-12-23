@@ -2,9 +2,17 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -15,12 +23,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -47,6 +57,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 import java.util.TimeZone
 
@@ -71,6 +82,7 @@ import java.util.TimeZone
  * per-screen diagnostic failure reporting.
  */
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class CatalogFormFactorMatrixComposeRobolectricTest {
 
     @get:Rule
@@ -129,7 +141,8 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
             }
         }
 
-        val allFailures = mutableListOf<String>()
+        val allViolations = mutableListOf<LayoutInvariantViolation>()
+        val unexpectedExceptions = mutableListOf<String>()
         for ((index, entry) in entries.withIndex()) {
             try {
                 if (index > 0) {
@@ -141,13 +154,13 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
                 advanceDeterministicFrames(
                     expectedHostTag = "${CatalogScreenRegistry.HOST_ROOT_TAG_PREFIX}${entry.id}",
                 )
-                allFailures += CatalogScreenRegistry.collectInvariantFailures(
+                allViolations += CatalogScreenRegistry.collectInvariantViolations(
                     composeRule = composeRule,
                     entry = entry,
                     config = config,
                 )
             } catch (t: Throwable) {
-                allFailures += "[screen=${entry.id} (${entry.displayName}), config=${config.name}, " +
+                unexpectedExceptions += "[screen=${entry.id} (${entry.displayName}), config=${config.name}, " +
                     "viewport=${config.viewportWidthDp.toInt()}x${config.viewportHeightDp.toInt()}dp, " +
                     "posture=${config.postureKind}, fontScale=${config.fontScale}x]: " +
                     "threw ${t::class.java.simpleName}: ${t.message}"
@@ -155,9 +168,18 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
         }
 
         assertTrue(
-            "Catalog form-factor matrix failures for ${config.name} (${allFailures.size} issue(s)):\n" +
-                allFailures.joinToString(separator = "\n"),
-            allFailures.isEmpty(),
+            "Catalog form-factor matrix exceptions for ${config.name} (${unexpectedExceptions.size} issue(s)):\n" +
+                unexpectedExceptions.joinToString(separator = "\n"),
+            unexpectedExceptions.isEmpty(),
+        )
+
+        val evaluation = LayoutInvariantBaseline.evaluate(
+            configName = config.name,
+            observedViolations = allViolations,
+        )
+        assertTrue(
+            evaluation.formatFailureReport(),
+            evaluation.isClean,
         )
     }
 
@@ -233,6 +255,88 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
                 fontScale = 1.0f,
                 useSplitHost = false,
                 useShellChrome = true,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpShellChromeFontScale150PercentAll23CanonicalScreensRenderWithoutOverflow() {
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "compact_phone_360dp_shell_chrome_font_scale_1.5x",
+                viewportWidthDp = 360f,
+                viewportHeightDp = 800f,
+                postureKind = DevicePostureKind.FLAT,
+                fontScale = 1.5f,
+                useSplitHost = false,
+                useShellChrome = true,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpShellChromeFontScale200PercentAll23CanonicalScreensRenderWithoutOverflow() {
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "compact_phone_360dp_shell_chrome_font_scale_2.0x",
+                viewportWidthDp = 360f,
+                viewportHeightDp = 800f,
+                postureKind = DevicePostureKind.FLAT,
+                fontScale = 2.0f,
+                useSplitHost = false,
+                useShellChrome = true,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun tablet1024dpShellChromeWideSplitAll23CanonicalScreensRenderWithinViewportAndWideSplit() {
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "tablet_1024dp_shell_chrome_wide_split",
+                viewportWidthDp = 1024f,
+                viewportHeightDp = 768f,
+                postureKind = DevicePostureKind.FLAT,
+                fontScale = 1.0f,
+                useSplitHost = true,
+                useShellChrome = true,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpShellChromeLcarsCompactAll23CanonicalScreensRenderWithoutOverflow() {
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "compact_phone_360dp_shell_chrome_lcars_compact",
+                viewportWidthDp = 360f,
+                viewportHeightDp = 800f,
+                postureKind = DevicePostureKind.FLAT,
+                fontScale = 1.0f,
+                useSplitHost = false,
+                useShellChrome = true,
+                layoutPack = LayoutPacks.LCARS,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun tablet1024dpShellChromeTerminalStandardAll23CanonicalScreensRenderWithinViewportAndWideSplit() {
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "tablet_1024dp_shell_chrome_terminal_standard",
+                viewportWidthDp = 1024f,
+                viewportHeightDp = 768f,
+                postureKind = DevicePostureKind.FLAT,
+                fontScale = 1.0f,
+                useSplitHost = true,
+                useShellChrome = true,
+                layoutPack = LayoutPacks.TERMINAL,
             ),
         )
     }
@@ -326,6 +430,612 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
                     it.contains("vertical clipping") &&
                     it.contains("clipped_child")
             },
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun layoutInvariantCheckerCatchesInnerVerticalClippingInsideLazyColumnAndVerticalScroll() {
+        val syntheticEntry = CatalogScreenEntry(
+            id = "synthetic_scroll_inner_clip",
+            displayName = "Synthetic Scroll Inner Clip",
+            tier = "tooling",
+            composableName = "SyntheticScrollInnerClip",
+            primaryRootTag = "synthetic_scroll_root",
+            content = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("synthetic_scroll_root"),
+                ) {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(300.dp)
+                            .testTag("synthetic_lazy_column"),
+                    ) {
+                        item {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(24.dp)
+                                    .clipToBounds(),
+                            ) {
+                                Text(
+                                    text = "Clipped inside LazyColumn card",
+                                    modifier = Modifier
+                                        .offset(y = 14.dp)
+                                        .size(width = 220.dp, height = 32.dp)
+                                        .testTag("lazy_inner_clipped_text"),
+                                )
+                            }
+                        }
+                        item {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(600.dp),
+                            )
+                        }
+                        item {
+                            Text(
+                                text = "Legitimately off-screen LazyColumn footer",
+                                modifier = Modifier
+                                    .size(width = 220.dp, height = 24.dp)
+                                    .testTag("lazy_offscreen_text"),
+                            )
+                        }
+                    }
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(300.dp)
+                            .verticalScroll(rememberScrollState())
+                            .testTag("synthetic_vertical_scroll"),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(24.dp)
+                                .clipToBounds(),
+                        ) {
+                            Text(
+                                text = "Clipped inside verticalScroll card",
+                                modifier = Modifier
+                                    .offset(y = 14.dp)
+                                    .size(width = 220.dp, height = 32.dp)
+                                    .testTag("vscroll_inner_clipped_text"),
+                            )
+                        }
+                        Box(modifier = Modifier.height(600.dp))
+                        Text(
+                            text = "Off-screen verticalScroll footer",
+                            modifier = Modifier
+                                .size(width = 220.dp, height = 24.dp)
+                                .testTag("vscroll_offscreen_text"),
+                        )
+                    }
+                }
+            },
+        )
+        val config = FormFactorMatrixConfig(
+            name = "synthetic_scroll_360dp",
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+        )
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CatalogScreenRegistry.MatrixScreenHost(
+                host = app.host,
+                entry = syntheticEntry,
+                config = config,
+            )
+        }
+        advanceDeterministicFrames()
+
+        val violations = CatalogScreenRegistry.collectInvariantViolations(
+            composeRule = composeRule,
+            entry = syntheticEntry,
+            config = config,
+        )
+        assertTrue(
+            "Expected inner vertical clipping inside LazyColumn; got:\n" +
+                violations.joinToString("\n") { it.formatMessage() },
+            violations.any {
+                it.rule == LayoutInvariantRule.VERTICAL_CLIPPING &&
+                    it.nodeDescriptor.contains("lazy_inner_clipped_text")
+            },
+        )
+        assertTrue(
+            "Expected inner vertical clipping inside verticalScroll; got:\n" +
+                violations.joinToString("\n") { it.formatMessage() },
+            violations.any {
+                it.rule == LayoutInvariantRule.VERTICAL_CLIPPING &&
+                    it.nodeDescriptor.contains("vscroll_inner_clipped_text")
+            },
+        )
+        assertFalse(
+            "Did not expect off-screen verticalScroll footer to be flagged as collapsed or clipped; got:\n" +
+                violations.joinToString("\n") { it.formatMessage() },
+            violations.any { it.nodeDescriptor.contains("vscroll_offscreen_text") },
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun layoutInvariantCheckerCatchesSplitPaneHorizontalOverflowAndClipping() {
+        val syntheticEntry = CatalogScreenEntry(
+            id = "synthetic_split_overflow",
+            displayName = "Synthetic Split Overflow",
+            tier = "tooling",
+            composableName = "SyntheticSplitOverflow",
+            primaryRootTag = "synthetic_split_root",
+            content = {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("synthetic_split_root"),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(500.dp)
+                            .height(400.dp)
+                            .testTag("non_world_split_primary_pane"),
+                    ) {
+                        Text(
+                            text = "Spills past primary pane edge",
+                            modifier = Modifier
+                                .offset(x = 460.dp, y = 16.dp)
+                                .size(width = 120.dp, height = 24.dp)
+                                .testTag("pane_overflow_child"),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .offset(x = 16.dp, y = 64.dp)
+                                .size(width = 80.dp, height = 32.dp)
+                                .clipToBounds(),
+                        ) {
+                            Text(
+                                text = "Clipped horizontally inside box",
+                                modifier = Modifier
+                                    .offset(x = 50.dp)
+                                    .size(width = 100.dp, height = 24.dp)
+                                    .testTag("pane_horizontal_clipped_child"),
+                            )
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .width(500.dp)
+                            .height(400.dp)
+                            .testTag("non_world_split_secondary_pane"),
+                    ) {
+                        Text(
+                            text = "Secondary pane content",
+                            modifier = Modifier
+                                .offset(x = 16.dp, y = 16.dp)
+                                .size(width = 200.dp, height = 24.dp),
+                        )
+                    }
+                }
+            },
+        )
+        val config = FormFactorMatrixConfig(
+            name = "synthetic_split_1024dp",
+            viewportWidthDp = 1024f,
+            viewportHeightDp = 768f,
+        )
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CatalogScreenRegistry.MatrixScreenHost(
+                host = app.host,
+                entry = syntheticEntry,
+                config = config,
+            )
+        }
+        advanceDeterministicFrames()
+
+        val violations = CatalogScreenRegistry.collectInvariantViolations(
+            composeRule = composeRule,
+            entry = syntheticEntry,
+            config = config,
+        )
+        assertTrue(
+            "Expected primary-pane horizontal overflow even though child stays within 1024dp viewport; got:\n" +
+                violations.joinToString("\n") { it.formatMessage() },
+            violations.any {
+                it.rule == LayoutInvariantRule.HORIZONTAL_OVERFLOW &&
+                    it.nodeDescriptor.contains("pane_overflow_child")
+            },
+        )
+        assertTrue(
+            "Expected horizontal visibleBounds clipping inside primary pane; got:\n" +
+                violations.joinToString("\n") { it.formatMessage() },
+            violations.any {
+                it.rule == LayoutInvariantRule.HORIZONTAL_OVERFLOW &&
+                    it.nodeDescriptor.contains("pane_horizontal_clipped_child")
+            },
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun layoutInvariantCheckerCatchesCollapsedZeroSizeAndFullyClippedOutNodes() {
+        val syntheticEntry = CatalogScreenEntry(
+            id = "synthetic_collapsed",
+            displayName = "Synthetic Collapsed",
+            tier = "tooling",
+            composableName = "SyntheticCollapsed",
+            primaryRootTag = "synthetic_collapsed_root",
+            content = {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("synthetic_collapsed_root"),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .offset(x = 16.dp, y = 16.dp)
+                            .size(width = 0.dp, height = 48.dp)
+                            .clickable(onClick = {})
+                            .testTag("zero_width_button"),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .offset(x = 16.dp, y = 96.dp)
+                            .size(width = 120.dp, height = 48.dp)
+                            .clipToBounds(),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .offset(x = 160.dp, y = 0.dp)
+                                .size(width = 48.dp, height = 48.dp)
+                                .clickable(onClick = {})
+                                .testTag("fully_clipped_out_button"),
+                        )
+                    }
+                }
+            },
+        )
+        val config = FormFactorMatrixConfig(
+            name = "synthetic_collapsed_360dp",
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+        )
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CatalogScreenRegistry.MatrixScreenHost(
+                host = app.host,
+                entry = syntheticEntry,
+                config = config,
+            )
+        }
+        advanceDeterministicFrames()
+
+        val violations = CatalogScreenRegistry.collectInvariantViolations(
+            composeRule = composeRule,
+            entry = syntheticEntry,
+            config = config,
+        )
+        assertTrue(
+            "Expected collapsed zero-size violation for zero_width_button; got:\n" +
+                violations.joinToString("\n") { it.formatMessage() },
+            violations.any {
+                it.rule == LayoutInvariantRule.COLLAPSED_NODE &&
+                    it.nodeDescriptor.contains("zero_width_button")
+            },
+        )
+        assertTrue(
+            "Expected fully clipped-out violation for fully_clipped_out_button; got:\n" +
+                violations.joinToString("\n") { it.formatMessage() },
+            violations.any {
+                it.rule == LayoutInvariantRule.COLLAPSED_NODE &&
+                    it.nodeDescriptor.contains("fully_clipped_out_button")
+            },
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun layoutInvariantCheckerCatchesSiblingOverlapsAndRespectsOverlayOptOut() {
+        val syntheticEntry = CatalogScreenEntry(
+            id = "synthetic_overlap",
+            displayName = "Synthetic Overlap",
+            tier = "tooling",
+            composableName = "SyntheticOverlap",
+            primaryRootTag = "synthetic_overlap_root",
+            content = {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("synthetic_overlap_root"),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .offset(x = 16.dp, y = 16.dp)
+                            .size(width = 160.dp, height = 80.dp)
+                            .testTag("regular_container"),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .offset(x = 0.dp, y = 0.dp)
+                                .size(width = 64.dp, height = 48.dp)
+                                .clickable(onClick = {})
+                                .testTag("overlap_btn_a"),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .offset(x = 32.dp, y = 0.dp)
+                                .size(width = 64.dp, height = 48.dp)
+                                .clickable(onClick = {})
+                                .testTag("overlap_btn_b"),
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .offset(x = 16.dp, y = 140.dp)
+                            .size(width = 160.dp, height = 80.dp)
+                            .testTag("badge_overlay_container"),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .offset(x = 0.dp, y = 0.dp)
+                                .size(width = 64.dp, height = 48.dp)
+                                .clickable(onClick = {})
+                                .testTag("opted_out_btn_a"),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .offset(x = 32.dp, y = 0.dp)
+                                .size(width = 64.dp, height = 48.dp)
+                                .clickable(onClick = {})
+                                .testTag("opted_out_btn_b"),
+                        )
+                    }
+                }
+            },
+        )
+        val config = FormFactorMatrixConfig(
+            name = "synthetic_overlap_360dp",
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+        )
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CatalogScreenRegistry.MatrixScreenHost(
+                host = app.host,
+                entry = syntheticEntry,
+                config = config,
+            )
+        }
+        advanceDeterministicFrames()
+
+        val violations = CatalogScreenRegistry.collectInvariantViolations(
+            composeRule = composeRule,
+            entry = syntheticEntry,
+            config = config,
+        )
+        assertTrue(
+            "Expected sibling overlap between overlap_btn_a and overlap_btn_b; got:\n" +
+                violations.joinToString("\n") { it.formatMessage() },
+            violations.any {
+                it.rule == LayoutInvariantRule.SIBLING_OVERLAP &&
+                    it.nodeDescriptor.contains("overlap_btn_a") &&
+                    it.nodeDescriptor.contains("overlap_btn_b")
+            },
+        )
+        assertFalse(
+            "Expected badge_overlay_container siblings to be opted out of sibling overlap; got:\n" +
+                violations.joinToString("\n") { it.formatMessage() },
+            violations.any {
+                it.rule == LayoutInvariantRule.SIBLING_OVERLAP &&
+                    (it.nodeDescriptor.contains("opted_out_btn_a") || it.nodeDescriptor.contains("opted_out_btn_b"))
+            },
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun layoutInvariantCheckerCatchesTextVisualOverflowAndAllowsExplicitEllipsis() {
+        val syntheticEntry = CatalogScreenEntry(
+            id = "synthetic_text_overflow",
+            displayName = "Synthetic Text Overflow",
+            tier = "tooling",
+            composableName = "SyntheticTextOverflow",
+            primaryRootTag = "synthetic_text_root",
+            content = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("synthetic_text_root"),
+                ) {
+                    Text(
+                        text = "This text is intentionally much too long for a 48dp single line box",
+                        maxLines = 1,
+                        overflow = TextOverflow.Clip,
+                        modifier = Modifier
+                            .width(48.dp)
+                            .testTag("clipped_text_label"),
+                    )
+                    Text(
+                        text = "This text explicitly opts into ellipsis truncation for a 48dp single line box",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .width(48.dp)
+                            .testTag("ellipsized_text_label"),
+                    )
+                }
+            },
+        )
+        val config = FormFactorMatrixConfig(
+            name = "synthetic_text_360dp",
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+        )
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CatalogScreenRegistry.MatrixScreenHost(
+                host = app.host,
+                entry = syntheticEntry,
+                config = config,
+            )
+        }
+        advanceDeterministicFrames()
+
+        val violations = CatalogScreenRegistry.collectInvariantViolations(
+            composeRule = composeRule,
+            entry = syntheticEntry,
+            config = config,
+        )
+        assertTrue(
+            "Expected text visual overflow violation on clipped_text_label; got:\n" +
+                violations.joinToString("\n") { it.formatMessage() },
+            violations.any {
+                it.rule == LayoutInvariantRule.TEXT_VISUAL_OVERFLOW &&
+                    it.nodeDescriptor.contains("clipped_text_label")
+            },
+        )
+        assertFalse(
+            "Did not expect explicitly ellipsized label to be flagged for text visual overflow; got:\n" +
+                violations.joinToString("\n") { it.formatMessage() },
+            violations.any {
+                it.rule == LayoutInvariantRule.TEXT_VISUAL_OVERFLOW &&
+                    it.nodeDescriptor.contains("ellipsized_text_label")
+            },
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun matrixScreenHostComposesShellChromeAroundSplitHostWhenBothEnabled() {
+        val chatEntry = requireNotNull(CatalogScreenRegistry.BY_ID["chat"]) {
+            "Expected 'chat' entry in CatalogScreenRegistry.BY_ID"
+        }
+        val config = FormFactorMatrixConfig(
+            name = "synthetic_shell_plus_split_1024dp",
+            viewportWidthDp = 1024f,
+            viewportHeightDp = 768f,
+            postureKind = DevicePostureKind.FLAT,
+            fontScale = 1.0f,
+            useSplitHost = true,
+            useShellChrome = true,
+        )
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        chatEntry.setup(app)
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CatalogScreenRegistry.MatrixScreenHost(
+                host = app.host,
+                entry = chatEntry,
+                config = config,
+            )
+        }
+        advanceDeterministicFrames(
+            expectedHostTag = "${CatalogScreenRegistry.HOST_ROOT_TAG_PREFIX}${chatEntry.id}",
+        )
+
+        assertTrue(
+            "Expected NonWorldSplitHost primary pane when both useShellChrome and useSplitHost are true",
+            composeRule
+                .onAllNodesWithTag("non_world_split_primary_pane", useUnmergedTree = true)
+                .fetchSemanticsNodes()
+                .isNotEmpty(),
+        )
+        assertTrue(
+            "Expected NonWorldSplitHost secondary pane when both useShellChrome and useSplitHost are true",
+            composeRule
+                .onAllNodesWithTag("non_world_split_secondary_pane", useUnmergedTree = true)
+                .fetchSemanticsNodes()
+                .isNotEmpty(),
+        )
+        val primaryBounds = composeRule
+            .onNodeWithTag("non_world_split_primary_pane", useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected shell chrome to inset the split host (left > 0 or top > 0); primaryBounds=$primaryBounds",
+            primaryBounds.left.value > 0f || primaryBounds.top.value > 0f,
+        )
+    }
+
+    @Test
+    fun layoutInvariantBaselineRatchetRejectsNewRegressionsAndStaleEntries() {
+        val existingViolation = LayoutInvariantViolation(
+            screenId = "chat",
+            screenDisplayName = "Chat",
+            configName = "compact_phone_360dp",
+            rule = LayoutInvariantRule.VERTICAL_CLIPPING,
+            nodeDescriptor = "tag='chat_card'",
+            detail = "inner vertical clipping",
+            cellLabel = "[screen=chat, config=compact_phone_360dp]",
+        )
+        val newRegression = LayoutInvariantViolation(
+            screenId = "inventory",
+            screenDisplayName = "Inventory",
+            configName = "compact_phone_360dp",
+            rule = LayoutInvariantRule.SIBLING_OVERLAP,
+            nodeDescriptor = "tag='btn_a' <-> tag='btn_b'",
+            detail = "sibling overlap",
+            cellLabel = "[screen=inventory, config=compact_phone_360dp]",
+        )
+        val baseline = setOf(existingViolation.baselineKey)
+
+        val cleanEval = LayoutInvariantBaseline.evaluate(
+            configName = "compact_phone_360dp",
+            observedViolations = listOf(existingViolation),
+            baselineEntries = baseline,
+        )
+        assertTrue("Expected exact baseline match to pass", cleanEval.isClean)
+        assertEquals(1, cleanEval.matchedCount)
+
+        val regressionEval = LayoutInvariantBaseline.evaluate(
+            configName = "compact_phone_360dp",
+            observedViolations = listOf(existingViolation, newRegression),
+            baselineEntries = baseline,
+        )
+        assertFalse("Expected unbaselined regression to fail", regressionEval.isClean)
+        assertEquals(listOf(newRegression), regressionEval.newViolations)
+        assertTrue(regressionEval.staleBaselineKeys.isEmpty())
+
+        val staleEval = LayoutInvariantBaseline.evaluate(
+            configName = "compact_phone_360dp",
+            observedViolations = emptyList(),
+            baselineEntries = baseline,
+        )
+        assertFalse("Expected stale baseline entry to fail so baseline shrinks", staleEval.isClean)
+        assertTrue(staleEval.newViolations.isEmpty())
+        assertEquals(listOf(existingViolation.baselineKey), staleEval.staleBaselineKeys)
+    }
+
+    @Test
+    fun checkedInLayoutInvariantBaselineIsSortedWellFormedAndMatchesKnownConfigs() {
+        val parsed = LayoutInvariantBaseline.parse(LayoutInvariantBaseline.loadRawText())
+        assertTrue(
+            "Malformed baseline lines:\n${parsed.malformedLines.joinToString("\n")}",
+            parsed.malformedLines.isEmpty(),
+        )
+        assertTrue(
+            "Duplicate baseline entries:\n${parsed.duplicateEntries.joinToString("\n")}",
+            parsed.duplicateEntries.isEmpty(),
+        )
+        assertEquals(
+            "Checked-in layout_invariant_baseline.txt must stay sorted lexicographically",
+            parsed.rawOrderedEntries.sorted(),
+            parsed.rawOrderedEntries,
+        )
+        val unknownConfigs = parsed.entries
+            .map { it.split('|', limit = 4)[1] }
+            .filter { it !in KNOWN_MATRIX_CONFIG_NAMES }
+            .distinct()
+        assertTrue(
+            "Baseline contains unknown config name(s): $unknownConfigs",
+            unknownConfigs.isEmpty(),
         )
     }
 
@@ -696,5 +1406,35 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
                 bounds.width.value > 0f && bounds.height.value > 0f && bounds.right.value <= 361.5f,
             )
         }
+    }
+
+    private companion object {
+        val KNOWN_MATRIX_CONFIG_NAMES = setOf(
+            "flip_phone_sc3218_320dp",
+            "compact_phone_360dp",
+            "standard_phone_412dp",
+            "landscape_phone_640dp",
+            "compact_phone_360dp_shell_chrome",
+            "compact_phone_360dp_shell_chrome_font_scale_1.5x",
+            "compact_phone_360dp_shell_chrome_font_scale_2.0x",
+            "tablet_1024dp_shell_chrome_wide_split",
+            "compact_phone_360dp_shell_chrome_lcars_compact",
+            "tablet_1024dp_shell_chrome_terminal_standard",
+            "foldable_book_600dp",
+            "foldable_tabletop_600dp",
+            "foldable_tabletop_600dp_collapsed",
+            "flat_foldable_720dp",
+            "tablet_1024dp",
+            "tablet_portrait_800dp",
+            "tablet_portrait_840dp",
+            "tablet_1280dp",
+            "tablet_1024dp_font_scale_1.5x",
+            "tablet_1024dp_font_scale_2.0x",
+            "landscape_phone_640x360dp",
+            "landscape_phone_800x360dp",
+            "landscape_phone_915x412dp",
+            "font_scale_1.5x_360dp",
+            "font_scale_2.0x_360dp",
+        )
     }
 }
