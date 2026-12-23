@@ -1022,7 +1022,11 @@ class ClassifyChangedFilesTest(unittest.TestCase):
     def test_format_job_summary_for_app_lint_debug_and_release(self) -> None:
         enabled_flags = detector.classify_changed_files(["app/src/main/kotlin/app/linkpoint/viewer/ui/Hud.kt"])
         skipped_flags = detector.classify_changed_files(["wear/src/main/AndroidManifest.xml"])
-        for job_name, label in (("app-lint-debug", "debug lint"), ("app-lint-release", "release lint")):
+        for job_name, label in (
+            ("lib-lint-debug", "library debug lint"),
+            ("app-lint-debug", "debug lint"),
+            ("app-lint-release", "release lint"),
+        ):
             with self.subTest(job=job_name):
                 enabled_msg = detector.format_job_summary(job_name, enabled_flags, "Detected 1 changed file(s).")
                 self.assertIn(f"Running Android SDK setup and Android {label}.", enabled_msg)
@@ -3189,10 +3193,15 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         self.assertIn("--no-daemon", macrobenchmark_tests_run)
         self.assertNotIn("always()", str(macrobenchmark_tests_step.get("if") or ""))
 
-        app_test_runs = "\n".join(str(step.get("run") or "") for step in jobs["app-test-and-lint"].get("steps", []))
-        self.assertIn(":app:testDebugUnitTest", app_test_runs)
-        self.assertNotIn(":app:lintDebug", app_test_runs)
-        self.assertNotIn(":app:lintRelease", app_test_runs)
+        app_unit_runs = "\n".join(str(step.get("run") or "") for step in jobs["app-unit-tests"].get("steps", []))
+        self.assertIn(":app:testDebugUnitTest", app_unit_runs)
+        self.assertNotIn(":app:lintDebug", app_unit_runs)
+        self.assertNotIn(":app:lintRelease", app_unit_runs)
+
+        app_checks_runs = "\n".join(str(step.get("run") or "") for step in jobs["app-checks"].get("steps", []))
+        self.assertNotIn(":app:testDebugUnitTest", app_checks_runs)
+        self.assertNotIn(":app:lintDebug", app_checks_runs)
+        self.assertNotIn(":app:lintRelease", app_checks_runs)
 
         core_runs = "\n".join(str(step.get("run") or "") for step in jobs["core-and-mockgrid"].get("steps", []))
         self.assertIn("spotlessCheck", core_runs)
@@ -3251,6 +3260,13 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         sensitive_gate_job = sensitive_gate_wf.get("jobs", {}).get("sensitive-path-gate", {})
         self.assertEqual(sensitive_gate_job.get("name"), "Sensitive Path Gate")
 
+        self.assertIn("lib-lint-debug", jobs, "Expected dedicated parallel 'lib-lint-debug' job in reusable-verify.yml")
+        self.assertEqual(jobs["lib-lint-debug"].get("needs"), ["preflight"])
+        self.assertEqual(
+            jobs["lib-lint-debug"].get("if"),
+            "github.event_name == 'pull_request' && needs.preflight.outputs.app == 'true'",
+        )
+
         self.assertIn("app-lint-debug", jobs, "Expected dedicated parallel 'app-lint-debug' job in reusable-verify.yml")
         self.assertEqual(jobs["app-lint-debug"].get("needs"), ["preflight"])
         self.assertEqual(
@@ -3265,34 +3281,34 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         self.assertIn(":app:lintDebug", str(debug_lint_step.get("run") or ""))
 
         self.assertIn("app-lint-release", jobs, "Expected dedicated Stage 2 'app-lint-release' job in reusable-verify.yml")
-        self.assertEqual(jobs["app-lint-release"].get("needs"), ["preflight", "app-test-and-lint"])
+        self.assertEqual(jobs["app-lint-release"].get("needs"), ["preflight", "app-checks"])
         self.assertEqual(
             jobs["app-lint-release"].get("if"),
-            "${{ !cancelled() && needs.preflight.result == 'success' && (needs.app-test-and-lint.result == 'success' || needs.app-test-and-lint.result == 'skipped') && github.event_name != 'pull_request' && needs.preflight.outputs.app == 'true' }}",
+            "${{ !cancelled() && needs.preflight.result == 'success' && (needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && github.event_name != 'pull_request' && needs.preflight.outputs.app == 'true' }}",
         )
         release_lint_uses = [str(step.get("uses") or "") for step in jobs["app-lint-release"].get("steps", [])]
         self.assertIn("./.github/actions/setup-android-sdk", release_lint_uses)
         self.assertNotIn("./.github/actions/setup-filament-matc", release_lint_uses)
-        self.assertEqual(jobs["app-build"].get("needs"), ["preflight", "app-test-and-lint"])
+        self.assertEqual(jobs["app-build"].get("needs"), ["preflight", "app-checks"])
         self.assertEqual(
             jobs["app-build"].get("if"),
-            "${{ !cancelled() && needs.preflight.result == 'success' && (needs.app-test-and-lint.result == 'success' || needs.app-test-and-lint.result == 'skipped') && inputs.assemble_apks && needs.preflight.outputs.app_build == 'true' }}",
+            "${{ !cancelled() && needs.preflight.result == 'success' && (needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && inputs.assemble_apks && needs.preflight.outputs.app_build == 'true' }}",
         )
-        self.assertEqual(jobs["app-instrumentation"].get("needs"), ["preflight", "app-test-and-lint"])
+        self.assertEqual(jobs["app-instrumentation"].get("needs"), ["preflight", "app-checks"])
         self.assertEqual(
             jobs["app-instrumentation"].get("if"),
-            "${{ !cancelled() && needs.preflight.result == 'success' && (needs.app-test-and-lint.result == 'success' || needs.app-test-and-lint.result == 'skipped') && (needs.preflight.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.preflight.outputs.app == 'true')) }}",
+            "${{ !cancelled() && needs.preflight.result == 'success' && (needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && (needs.preflight.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.preflight.outputs.app == 'true')) }}",
         )
         self.assertIn("app-macrobenchmark", jobs, "Expected dedicated Stage 2 'app-macrobenchmark' job in reusable-verify.yml")
-        self.assertEqual(jobs["app-macrobenchmark"].get("needs"), ["preflight", "app-test-and-lint"])
+        self.assertEqual(jobs["app-macrobenchmark"].get("needs"), ["preflight", "app-checks"])
         self.assertEqual(
             jobs["app-macrobenchmark"].get("if"),
-            "${{ !cancelled() && needs.preflight.result == 'success' && (needs.app-test-and-lint.result == 'success' || needs.app-test-and-lint.result == 'skipped') && (needs.preflight.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.preflight.outputs.app == 'true')) }}",
+            "${{ !cancelled() && needs.preflight.result == 'success' && (needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && (needs.preflight.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.preflight.outputs.app == 'true')) }}",
         )
-        self.assertEqual(jobs["benchmarks"].get("needs"), ["preflight", "core-and-mockgrid", "app-test-and-lint"])
+        self.assertEqual(jobs["benchmarks"].get("needs"), ["preflight", "core-and-mockgrid", "app-checks"])
         self.assertEqual(
             jobs["benchmarks"].get("if"),
-            "${{ !cancelled() && needs.preflight.result == 'success' && (needs.core-and-mockgrid.result == 'success' || needs.core-and-mockgrid.result == 'skipped') && (needs.app-test-and-lint.result == 'success' || needs.app-test-and-lint.result == 'skipped') && needs.preflight.outputs.benchmarks == 'true' }}",
+            "${{ !cancelled() && needs.preflight.result == 'success' && (needs.core-and-mockgrid.result == 'success' || needs.core-and-mockgrid.result == 'skipped') && (needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && needs.preflight.outputs.benchmarks == 'true' }}",
         )
         self.assertIsNotNone(release_lint_step, "Expected 'Run Android Release Lint' step in app-lint-release")
         assert release_lint_step is not None
@@ -3301,22 +3317,32 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         verify_gate_needs = jobs.get("verify-gate", {}).get("needs", [])
         self.assertIn("ci-helper-tests", verify_gate_needs)
         self.assertNotIn("sensitive-path-gate", verify_gate_needs)
+        self.assertIn("app-checks", verify_gate_needs)
+        self.assertIn("app-unit-tests", verify_gate_needs)
+        self.assertIn("lib-lint-debug", verify_gate_needs)
         self.assertIn("app-lint-debug", verify_gate_needs)
         self.assertIn("app-lint-release", verify_gate_needs)
         self.assertIn("app-macrobenchmark", verify_gate_needs)
         verify_gate_steps = jobs["verify-gate"].get("steps", [])
         verify_gate_env = verify_gate_steps[0].get("env", {}) if verify_gate_steps else {}
         self.assertEqual(
+            verify_gate_env.get("RUN_LIB_LINT_DEBUG"),
+            "${{ github.event_name == 'pull_request' && needs.preflight.outputs.app == 'true' }}",
+        )
+        self.assertEqual(
             verify_gate_env.get("RUN_APP_LINT_DEBUG"),
             "${{ github.event_name == 'pull_request' && needs.preflight.outputs.app == 'true' }}",
         )
         verify_gate_runs = "\n".join(str(step.get("run") or "") for step in verify_gate_steps)
+        self.assertIn('check_job "app-checks"', verify_gate_runs)
+        self.assertIn('check_job "app-unit-tests"', verify_gate_runs)
+        self.assertIn('check_job "lib-lint-debug"', verify_gate_runs)
         self.assertIn('check_job "app-lint-debug"', verify_gate_runs)
         self.assertIn('check_job "app-lint-release"', verify_gate_runs)
         self.assertIn('check_job "app-macrobenchmark"', verify_gate_runs)
         self.assertIn('check_job "ci-helper-tests"', verify_gate_runs)
 
-        self.assertEqual(len(junit_steps), 5, f"Expected 5 JUnit report steps in reusable-verify.yml, got {junit_steps}")
+        self.assertEqual(len(junit_steps), 6, f"Expected 6 JUnit report steps in reusable-verify.yml, got {junit_steps}")
         self.assertEqual(
             junit_steps,
             [
@@ -3326,9 +3352,14 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
                     "${{ !cancelled() && needs.preflight.outputs.jvm_tests == 'true' && steps.core-mockgrid-tests.outcome != 'skipped' }}",
                 ),
                 (
-                    "app-test-and-lint",
+                    "app-checks",
+                    "Publish library JUnit test report",
+                    "${{ !cancelled() && needs.preflight.outputs.app == 'true' && steps.app-checks.outcome != 'skipped' }}",
+                ),
+                (
+                    "app-unit-tests",
                     "Publish app JUnit test report",
-                    "${{ !cancelled() && needs.preflight.outputs.app == 'true' && steps.app-tests.outcome != 'skipped' }}",
+                    "${{ !cancelled() && steps.app-unit-tests.outcome != 'skipped' }}",
                 ),
                 (
                     "app-instrumentation",
@@ -3359,15 +3390,37 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
                 f"JUnit report step {job_id!r} / {step_name!r} must not use always()",
             )
 
-        app_upload_steps = [
+        app_checks_upload_steps = [
             step
-            for step in jobs["app-test-and-lint"].get("steps", [])
-            if step.get("name") == "Upload app JUnit XML and Android Lint reports"
+            for step in jobs["app-checks"].get("steps", [])
+            if step.get("name") == "Upload library JUnit XML reports"
         ]
-        self.assertEqual(len(app_upload_steps), 1)
+        self.assertEqual(len(app_checks_upload_steps), 1)
         self.assertEqual(
-            str(app_upload_steps[0].get("if") or ""),
+            str(app_checks_upload_steps[0].get("if") or ""),
             "(failure() || cancelled()) && needs.preflight.outputs.app == 'true'",
+        )
+
+        app_unit_upload_steps = [
+            step
+            for step in jobs["app-unit-tests"].get("steps", [])
+            if step.get("name") == "Upload app JUnit XML reports"
+        ]
+        self.assertEqual(len(app_unit_upload_steps), 1)
+        self.assertEqual(
+            str(app_unit_upload_steps[0].get("if") or ""),
+            "failure() || cancelled()",
+        )
+
+        lib_lint_upload_steps = [
+            step
+            for step in jobs["lib-lint-debug"].get("steps", [])
+            if step.get("name") == "Upload Android Library Debug Lint reports"
+        ]
+        self.assertEqual(len(lib_lint_upload_steps), 1)
+        self.assertEqual(
+            str(lib_lint_upload_steps[0].get("if") or ""),
+            "failure() || cancelled()",
         )
 
         debug_lint_upload_steps = [
@@ -3448,10 +3501,10 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         import_build_job = jobs.get("import-build-compile")
         self.assertIsInstance(import_build_job, dict)
         assert isinstance(import_build_job, dict)
-        self.assertEqual(import_build_job.get("needs"), ["preflight", "app-test-and-lint"])
+        self.assertEqual(import_build_job.get("needs"), ["preflight", "app-checks"])
         self.assertEqual(
             import_build_job.get("if"),
-            "${{ !cancelled() && needs.preflight.result == 'success' && (needs.app-test-and-lint.result == 'success' || needs.app-test-and-lint.result == 'skipped') && needs.preflight.outputs.import_build == 'true' }}",
+            "${{ !cancelled() && needs.preflight.result == 'success' && (needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && needs.preflight.outputs.import_build == 'true' }}",
         )
         import_steps = import_build_job.get("steps", [])
         import_runs = "\n".join(str(step.get("run") or "") for step in import_steps)
