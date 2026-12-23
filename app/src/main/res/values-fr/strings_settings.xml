@@ -634,10 +634,12 @@
     <string name="settings_cache_shared_notecard_drafts_label">Brouillons de notes</string>
     <string name="settings_cache_shared_offline_outbox_label">File d\'envoi hors ligne</string>
     <string name="settings_cache_shared_outfit_lookbook_label">Miniatures du catalogue de tenues</string>
+    <string name="settings_cache_shared_rent_leases_label">Baux de location</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">Index du carnet de voyage</string>
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">Miniatures du carnet de voyage</string>
     <string name="settings_cache_shared_storage_subtitle">%1$s partagés sur toutes les grilles</string>
     <string name="settings_cache_shared_storage_title">Stockage partagé de l\'application</string>
+    <string name="settings_cache_shared_studio_local_textures_label">Textures locales de Build Studio</string>
     <string name="settings_cache_shared_track_journal_label">Journal des pistes</string>
     <string name="settings_cache_shared_translation_models_label">Packs de langues de traduction hors ligne (ML Kit)</string>
     <string name="settings_cache_shared_unknown_contributor_label">Autre stockage de l\'application</string>

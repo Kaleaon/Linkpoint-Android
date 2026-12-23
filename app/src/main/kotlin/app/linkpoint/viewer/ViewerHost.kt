@@ -1634,6 +1634,12 @@ class ViewerHost(
     private var offlineOutboxStoreRef: OfflineOutboxStore? = null
 
     @Volatile
+    private var rentLeaseStoreRef: RentLeaseStore? = null
+
+    @Volatile
+    private var studioLocalAssetStoreRef: StudioLocalAssetStore? = null
+
+    @Volatile
     private var offlineInventorySnapshotStoreRef: OfflineInventorySnapshotStore? = null
 
     private fun queryFreeDiskBytesFor(dir: File): Long {
@@ -1686,6 +1692,18 @@ class ViewerHost(
                     CacheBucket.DOWNLOADS -> streamingCacheRef?.reclaimDownloadsExtraBytes(bytesToFree) ?: PurgeResult()
                     CacheBucket.SOUNDS -> soundControllerRef?.reclaimStagedBytes(bytesToFree) ?: PurgeResult()
                     CacheBucket.STREAMING -> streamingCacheRef?.reclaimStreamingBytes(bytesToFree) ?: PurgeResult()
+                    else -> PurgeResult()
+                }
+            }
+        },
+        externalAgePurger = { bucket, cutoff ->
+            if (cutoff <= 0L) {
+                PurgeResult()
+            } else {
+                when (bucket) {
+                    CacheBucket.DOWNLOADS -> streamingCacheRef?.purgeDownloadsExtraOlderThan(cutoff) ?: PurgeResult()
+                    CacheBucket.SOUNDS -> soundControllerRef?.purgeStagedOlderThan(cutoff) ?: PurgeResult()
+                    CacheBucket.STREAMING -> streamingCacheRef?.purgeStreamingOlderThan(cutoff) ?: PurgeResult()
                     else -> PurgeResult()
                 }
             }
@@ -1815,6 +1833,9 @@ class ViewerHost(
                 id = AssetCacheManager.CONTRIBUTOR_TRACK_JOURNAL,
                 purgePriority = 12,
                 perGridBytesProvider = { trackJournalStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
+                reclaimer = { bytesToFree ->
+                    trackJournalStoreRef?.reclaimBytes(bytesToFree) ?: PurgeResult()
+                },
                 clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_GRID_CLEAR,
             ),
             ExternalStorageContributor(
@@ -1828,6 +1849,22 @@ class ViewerHost(
                 clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_GRID_CLEAR,
             ),
             LocalGridRuntime.studioProjectStorageContributor(app.filesDir) { prefs.deviceTierDefaults },
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_RENT_LEASES,
+                purgePriority = 14,
+                bytesUsedProvider = { rentLeaseStoreRef?.sharedLegacyBytesOnDisk() ?: 0L },
+                perGridBytesProvider = { rentLeaseStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
+                clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+            ),
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_STUDIO_LOCAL_TEXTURES,
+                purgePriority = 15,
+                bytesUsedProvider = { studioLocalAssetStoreRef?.totalBytesOnDisk() ?: 0L },
+                reclaimer = { bytesToFree ->
+                    studioLocalAssetStoreRef?.reclaimOrphanTempBytes(bytesToFree) ?: PurgeResult()
+                },
+                clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+            ),
         ),
         onStreamingDirDeleted = { dir -> streamingCacheRef?.deleteStreamingDirectory(dir) },
         initialExternalLocation = effectiveInitialExternal,
@@ -2063,7 +2100,7 @@ class ViewerHost(
         filesDir = app.filesDir,
         deviceTier = deviceTier,
         localTextureCacheBytes = memoryBudgetProfile.localTextureCacheBytes,
-    )
+    ).also { studioLocalAssetStoreRef = it }
 
     private val localTextureController = ViewerHostLocalTextureController(this)
 
@@ -2983,7 +3020,7 @@ class ViewerHost(
     ).also { lindenLedgerStoreRef = it }
     val rentLeaseStore = RentLeaseStore(
         rootDir = File(app.filesDir, RentLeaseStore.DIRECTORY_NAME),
-    )
+    ).also { rentLeaseStoreRef = it }
     val landWatchdog = LandWatchdogController(
         context = app,
         store = rentLeaseStore,
@@ -8145,7 +8182,7 @@ class ViewerHost(
                     newDownloadsEnabled = caches.isBucketEnabled(CacheBucket.DOWNLOADS),
                 )
                 caches.enforceGlobalBudget()
-                cacheOverview.value = caches.overview()
+                publishCacheOverview(caches.overview())
             }
         }
     }.also {
@@ -8596,7 +8633,7 @@ class ViewerHost(
                             cacheBucketLabel(bucket),
                         )
                     } finally {
-                        val _ = runCatching { cacheOverview.value = caches.overview() }
+                        val _ = runCatching { publishCacheOverview(caches.overview()) }
                     }
                 }
             }
@@ -13796,7 +13833,7 @@ class ViewerHost(
                                 offlineInventorySnapshotStore.clearGrid(removedCacheKey)
                                 val _ = runCatching { val _ = webViewStorage.refreshStorageSnapshot() }
                             }
-                            cacheOverview.value = caches.overview()
+                            publishCacheOverview(caches.overview())
                         }
                     }
                     "Removed $gridLabel."
@@ -16262,7 +16299,7 @@ class ViewerHost(
         cachedFavoritesRevision.value += 1L
         lastAccountCleanupJob = scope.launch(Dispatchers.IO) {
             chatLogStore.clear(removedScope, legacyAccountKey)
-            val _ = runCatching { cacheOverview.value = caches.overview() }
+            val _ = runCatching { publishCacheOverview(caches.overview()) }
         }
         refreshOutfitLookbookState()
         if (removedScope == activeAccountKey()) {

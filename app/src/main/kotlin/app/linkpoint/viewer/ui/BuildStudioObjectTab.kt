@@ -32,7 +32,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.ObjectInspectInfo
@@ -43,6 +42,7 @@ import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TransformAxis
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.BuildTransformClipboard
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -68,8 +68,7 @@ import java.util.UUID
 
 @Composable
 internal fun BuildStudioObjectTab(
-    host: ViewerHost,
-    session: ViewerSession,
+    backend: BuildMutationBackend,
     selectedObject: SimObject,
     liveSelectedObject: SimObject?,
     effectiveSelectedIds: List<Long>,
@@ -78,10 +77,8 @@ internal fun BuildStudioObjectTab(
     gridSettings: BuildGridSettings,
     posSizeDecimals: Int,
     rotDecimals: Int,
-    isConnected: Boolean,
     isChildPrim: Boolean,
     isObjectLocked: Boolean,
-    disconnectedMsg: String,
     transformFields: BuildStudioTransformFields,
     extendedFields: BuildStudioExtendedFields,
     onSelectTab: (BuildStudioTab) -> Unit,
@@ -91,9 +88,14 @@ internal fun BuildStudioObjectTab(
         (BuildObjectSnapshot) -> BuildObjectSnapshot,
     ) -> Unit,
     onStatus: (String, Boolean) -> Unit,
+    host: ViewerHost? = null,
+    onUpdateGridSettings: ((BuildGridSettings) -> BuildGridSettings) -> Unit = { transform ->
+        host?.updateBuildGridSettings(transform)
+    },
 ) {
     val cs = MaterialTheme.colorScheme
     val resources = LocalContext.current.resources
+    val canMutate = backend.canMutate
     val inspectName = inspectInfo?.name
     val inspectDescription = inspectInfo?.description
     val defaultObjectName = stringResource(R.string.world_object_fallback_name, selectedObject.localId)
@@ -111,12 +113,11 @@ internal fun BuildStudioObjectTab(
     }
     val resolvedReferenceLocalId = chosenReferenceLocalId?.takeIf { it in effectiveSelectedIds }
         ?: effectiveSelectedIds.lastOrNull()
-    val referenceObject = remember(resolvedReferenceLocalId) {
-        resolvedReferenceLocalId?.let { session.scene.get(it) }
+    val referenceObject = remember(resolvedReferenceLocalId, backend.sceneVersion) {
+        resolvedReferenceLocalId?.let { backend.getObject(it) }
     }
     BuildStudioGridFrameSection(
-        host = host,
-        session = session,
+        backend = backend,
         gridSettings = gridSettings,
         effectiveSelectedIds = effectiveSelectedIds,
         propsMap = propsMap,
@@ -124,23 +125,35 @@ internal fun BuildStudioObjectTab(
         enabled = !isObjectLocked,
         gridOptionsSavedStatus = gridOptionsSavedStatus,
         onSelectReferenceLocalId = { chosenReferenceLocalId = it },
+        onUpdateGridSettings = onUpdateGridSettings,
         onStatus = onStatus,
+        host = host,
     )
 
     BuildStudioObjectNameDescSection(
-        host = host,
-        session = session,
+        backend = backend,
         selectedObject = selectedObject,
         name = name,
         desc = desc,
-        isConnected = isConnected,
-        disconnectedMsg = disconnectedMsg,
         onNameChange = { name = it },
         onDescChange = { desc = it },
         onStatus = onStatus,
+        host = host,
     )
 
-    val transformClipboard by host.buildTransformClipboard.collectAsStateWithLifecycle()
+    var localClipboard by remember { mutableStateOf(BuildTransformClipboard()) }
+    val transformClipboard = if (host != null) {
+        host.buildTransformClipboard.collectAsStateWithLifecycle().value
+    } else {
+        localClipboard
+    }
+    val updateClipboard: ((BuildTransformClipboard) -> BuildTransformClipboard) -> Unit = { update ->
+        if (host != null) {
+            host.buildTransformClipboard.value = update(host.buildTransformClipboard.value)
+        } else {
+            localClipboard = update(localClipboard)
+        }
+    }
     val copiedPosStatus = stringResource(R.string.world_build_studio_position_copied)
     val pastedPosStatus = stringResource(R.string.world_build_studio_position_pasted)
     val copiedSizeStatus = stringResource(R.string.world_build_studio_size_copied)
@@ -214,10 +227,7 @@ internal fun BuildStudioObjectTab(
             if (parsedPx == null || parsedPy == null || parsedPz == null) {
                 onStatus(fixInvalidNumbersStatus, true)
             } else {
-                host.buildTransformClipboard.value =
-                    host.buildTransformClipboard.value.copy(
-                        position = Vec3(parsedPx, parsedPy, parsedPz),
-                    )
+                updateClipboard { it.copy(position = Vec3(parsedPx, parsedPy, parsedPz)) }
                 onStatus(copiedPosStatus, false)
             }
         },
@@ -279,7 +289,7 @@ internal fun BuildStudioObjectTab(
                         curObj.rotation
                     }
                 }
-                val refTransform = referenceObject?.let { session.scene.worldTransform(it) ?: (it.position to it.rotation) }
+                val refTransform = referenceObject?.let { backend.worldTransform(it) ?: (it.position to it.rotation) }
                 val basis = BuildTransformGridSolver.resolveFrameBasis(
                     frame = gridSettings.frame,
                     objectPosition = curPos,
@@ -317,6 +327,8 @@ internal fun BuildStudioObjectTab(
         pastedSizeStatus = pastedSizeStatus,
         sizeRatioLockedStatus = sizeRatioLockedStatus,
         sizeRatioUnlockedStatus = sizeRatioUnlockedStatus,
+        onCopySize = { size -> updateClipboard { it.copy(size = size) } },
+        onUpdateGridSettings = onUpdateGridSettings,
         onStatus = onStatus,
     )
     TransformSectionHeader(
@@ -338,10 +350,7 @@ internal fun BuildStudioObjectTab(
             if (parsedRx == null || parsedRy == null || parsedRz == null) {
                 onStatus(fixInvalidNumbersStatus, true)
             } else {
-                host.buildTransformClipboard.value =
-                    host.buildTransformClipboard.value.copy(
-                        rotationDegrees = Vec3(parsedRx, parsedRy, parsedRz),
-                    )
+                updateClipboard { it.copy(rotationDegrees = Vec3(parsedRx, parsedRy, parsedRz)) }
                 onStatus(copiedRotStatus, false)
             }
         },
@@ -406,7 +415,7 @@ internal fun BuildStudioObjectTab(
         },
     )
     ThemedButton(
-        enabled = isConnected && !isObjectLocked,
+        enabled = canMutate && !isObjectLocked,
         onClick = {
             if (isObjectLocked) {
                 onStatus(lockedNoticeMsg, true)
@@ -473,7 +482,7 @@ internal fun BuildStudioObjectTab(
                 ?: liveSelectedObject?.scale
                 ?: selectedObject.scale
             val refRot = referenceObject?.let {
-                (session.scene.worldTransform(it)?.second ?: it.rotation)
+                (backend.worldTransform(it)?.second ?: it.rotation)
             }
             val stretchResult = BuildTransformGridSolver.computeStretchTransform(
                 currentPosition = snappedPos,
@@ -486,7 +495,6 @@ internal fun BuildStudioObjectTab(
             )
             val targetPos = stretchResult.position
             val targetScale = stretchResult.scale
-            val targetRot = targetQuat.toPackedXyz()
 
             val stretchedTe = if (gridSettings.stretchTextures && targetScale != previousScale) {
                 val baseTe = extendedFields.textureSnapshot.toTextureEntry()
@@ -502,22 +510,21 @@ internal fun BuildStudioObjectTab(
             }
             val nextTexSnapshot = stretchedTe?.let { BuildTextureSnapshot.from(it) }
 
-            if (runConnectedSessionAction(
-                    session = session,
-                    disconnectedMessage = disconnectedMsg,
-                    onDisconnected = { onStatus(it, true) },
-                ) {
-                    session.editObjectTransform(
-                        selectedObject.localId,
-                        position = targetPos,
-                        rotationXyz = targetRot,
-                        scale = targetScale,
-                    )
-                    if (stretchedTe != null) {
-                        session.updateObjectTextureEntry(selectedObject.localId, stretchedTe)
+            val transformOk = backend.editObjectTransform(
+                localId = selectedObject.localId,
+                position = targetPos,
+                rotation = targetQuat,
+                scale = targetScale,
+            ) { onStatus(it, true) }
+            if (transformOk) {
+                if (stretchedTe != null) {
+                    val texOk = backend.updateObjectTextureEntry(selectedObject.localId, stretchedTe) {
+                        onStatus(it, true)
+                    }
+                    if (!texOk) {
+                        return@ThemedButton
                     }
                 }
-            ) {
                 transformFields.px = LocaleFormatters.formatDecimal(targetPos.x, decimals = posSizeDecimals)
                 transformFields.py = LocaleFormatters.formatDecimal(targetPos.y, decimals = posSizeDecimals)
                 transformFields.pz = LocaleFormatters.formatDecimal(targetPos.z, decimals = posSizeDecimals)
@@ -552,25 +559,21 @@ internal fun BuildStudioObjectTab(
 
     // Quick Permissions (Next Owner) matching approved Stitch mockup
     BuildStudioQuickPermissionsSection(
-        host = host,
-        session = session,
+        backend = backend,
         selectedObject = selectedObject,
         inspectInfo = inspectInfo,
-        isConnected = isConnected,
-        disconnectedMsg = disconnectedMsg,
         onSelectTab = onSelectTab,
         onStatus = onStatus,
+        host = host,
     )
 
     ThemedHorizontalDivider()
     BuildStudioPrimFlagsSection(
-        session = session,
+        backend = backend,
         selectedObject = selectedObject,
         inspectInfo = inspectInfo,
         extendedFields = extendedFields,
         isObjectLocked = isObjectLocked,
-        isConnected = isConnected,
-        disconnectedMsg = disconnectedMsg,
         lockedStatusMsg = lockedStatusMsg,
         unlockedStatusMsg = unlockedStatusMsg,
         onRecordEditTransition = onRecordEditTransition,
@@ -579,11 +582,9 @@ internal fun BuildStudioObjectTab(
 
     ThemedHorizontalDivider()
     BuildStudioClickActionSection(
-        session = session,
+        backend = backend,
         localId = selectedObject.localId,
         currentClickAction = liveSelectedObject?.clickAction ?: selectedObject.clickAction,
-        isConnected = isConnected,
-        disconnectedMsg = disconnectedMsg,
         onStatus = onStatus,
     )
 
@@ -613,24 +614,20 @@ internal fun BuildStudioObjectTab(
             enabled = extendedFields.saleType > 0,
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput),
+            modifier = Modifier
+                .weight(1f)
+                .then(if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier),
         )
         ThemedButton(
-            enabled = isConnected,
+            enabled = canMutate,
             onClick = {
                 val nextPrice = extendedFields.salePrice.toIntOrNull() ?: 0
-                if (runConnectedSessionAction(
-                        session = session,
-                        disconnectedMessage = disconnectedMsg,
-                        onDisconnected = { onStatus(it, true) },
-                    ) {
-                        session.updateObjectSale(
-                            selectedObject.localId,
-                            extendedFields.saleType,
-                            nextPrice,
-                        )
-                    }
-                ) {
+                val ok = backend.updateObjectSale(
+                    selectedObject.localId,
+                    extendedFields.saleType,
+                    nextPrice,
+                ) { onStatus(it, true) }
+                if (ok) {
                     val nextSale = BuildSaleSnapshot(
                         saleType = extendedFields.saleType,
                         salePrice = nextPrice,
@@ -649,13 +646,11 @@ internal fun BuildStudioObjectTab(
 
 @Composable
 private fun BuildStudioPrimFlagsSection(
-    session: ViewerSession,
+    backend: BuildMutationBackend,
     selectedObject: SimObject,
     inspectInfo: ObjectInspectInfo?,
     extendedFields: BuildStudioExtendedFields,
     isObjectLocked: Boolean,
-    isConnected: Boolean,
-    disconnectedMsg: String,
     lockedStatusMsg: String,
     unlockedStatusMsg: String,
     onRecordEditTransition: (
@@ -665,6 +660,7 @@ private fun BuildStudioPrimFlagsSection(
     ) -> Unit,
     onStatus: (String, Boolean) -> Unit,
 ) {
+    val canMutate = backend.canMutate
     ThemedSectionTitle(stringResource(R.string.world_build_section_prim_flags))
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
@@ -673,23 +669,17 @@ private fun BuildStudioPrimFlagsSection(
         FlagToggle(
             label = stringResource(R.string.world_build_studio_flag_physical),
             checked = extendedFields.physics,
-            enabled = isConnected,
+            enabled = canMutate,
             modifier = Modifier.testTag("build_flag_physical"),
         ) { next ->
-            if (runConnectedSessionAction(
-                    session = session,
-                    disconnectedMessage = disconnectedMsg,
-                    onDisconnected = { onStatus(it, true) },
-                ) {
-                    session.updateObjectFlags(
-                        selectedObject.localId,
-                        next,
-                        extendedFields.temporary,
-                        extendedFields.phantom,
-                        extendedFields.castShadows,
-                    )
-                }
-            ) {
+            val ok = backend.updateObjectFlags(
+                selectedObject.localId,
+                next,
+                extendedFields.temporary,
+                extendedFields.phantom,
+                extendedFields.castShadows,
+            ) { onStatus(it, true) }
+            if (ok) {
                 val prevFlags = extendedFields.currentFlags()
                 extendedFields.physics = next
                 val nextFlags = prevFlags.copy(physics = next)
@@ -703,23 +693,17 @@ private fun BuildStudioPrimFlagsSection(
         FlagToggle(
             label = stringResource(R.string.world_build_studio_flag_phantom),
             checked = extendedFields.phantom,
-            enabled = isConnected,
+            enabled = canMutate,
             modifier = Modifier.testTag("build_flag_phantom"),
         ) { next ->
-            if (runConnectedSessionAction(
-                    session = session,
-                    disconnectedMessage = disconnectedMsg,
-                    onDisconnected = { onStatus(it, true) },
-                ) {
-                    session.updateObjectFlags(
-                        selectedObject.localId,
-                        extendedFields.physics,
-                        extendedFields.temporary,
-                        next,
-                        extendedFields.castShadows,
-                    )
-                }
-            ) {
+            val ok = backend.updateObjectFlags(
+                selectedObject.localId,
+                extendedFields.physics,
+                extendedFields.temporary,
+                next,
+                extendedFields.castShadows,
+            ) { onStatus(it, true) }
+            if (ok) {
                 val prevFlags = extendedFields.currentFlags()
                 extendedFields.phantom = next
                 val nextFlags = prevFlags.copy(phantom = next)
@@ -733,23 +717,17 @@ private fun BuildStudioPrimFlagsSection(
         FlagToggle(
             label = stringResource(R.string.world_build_studio_flag_temporary),
             checked = extendedFields.temporary,
-            enabled = isConnected,
+            enabled = canMutate,
             modifier = Modifier.testTag("build_flag_temporary"),
         ) { next ->
-            if (runConnectedSessionAction(
-                    session = session,
-                    disconnectedMessage = disconnectedMsg,
-                    onDisconnected = { onStatus(it, true) },
-                ) {
-                    session.updateObjectFlags(
-                        selectedObject.localId,
-                        extendedFields.physics,
-                        next,
-                        extendedFields.phantom,
-                        extendedFields.castShadows,
-                    )
-                }
-            ) {
+            val ok = backend.updateObjectFlags(
+                selectedObject.localId,
+                extendedFields.physics,
+                next,
+                extendedFields.phantom,
+                extendedFields.castShadows,
+            ) { onStatus(it, true) }
+            if (ok) {
                 val prevFlags = extendedFields.currentFlags()
                 extendedFields.temporary = next
                 val nextFlags = prevFlags.copy(temporary = next)
@@ -763,23 +741,17 @@ private fun BuildStudioPrimFlagsSection(
         FlagToggle(
             label = stringResource(R.string.world_build_studio_flag_shadows),
             checked = extendedFields.castShadows,
-            enabled = isConnected,
+            enabled = canMutate,
             modifier = Modifier.testTag("build_flag_shadows"),
         ) { next ->
-            if (runConnectedSessionAction(
-                    session = session,
-                    disconnectedMessage = disconnectedMsg,
-                    onDisconnected = { onStatus(it, true) },
-                ) {
-                    session.updateObjectFlags(
-                        selectedObject.localId,
-                        extendedFields.physics,
-                        extendedFields.temporary,
-                        extendedFields.phantom,
-                        next,
-                    )
-                }
-            ) {
+            val ok = backend.updateObjectFlags(
+                selectedObject.localId,
+                extendedFields.physics,
+                extendedFields.temporary,
+                extendedFields.phantom,
+                next,
+            ) { onStatus(it, true) }
+            if (ok) {
                 val prevFlags = extendedFields.currentFlags()
                 extendedFields.castShadows = next
                 val nextFlags = prevFlags.copy(castShadows = next)
@@ -791,12 +763,10 @@ private fun BuildStudioPrimFlagsSection(
             }
         }
         BuildStudioLockedFlagToggle(
-            session = session,
+            backend = backend,
             localId = selectedObject.localId,
             inspectInfo = inspectInfo,
             isObjectLocked = isObjectLocked,
-            isConnected = isConnected,
-            disconnectedMsg = disconnectedMsg,
             lockedStatusMsg = lockedStatusMsg,
             unlockedStatusMsg = unlockedStatusMsg,
             onStatus = onStatus,
@@ -807,18 +777,18 @@ private fun BuildStudioPrimFlagsSection(
 @Composable
 internal fun BuildStudioAddItemDialog(
     host: ViewerHost,
-    session: ViewerSession,
+    backend: BuildMutationBackend,
     selectedObject: SimObject,
     inventoryState: InventoryState,
     isCrawling: Boolean,
     canMutateContents: Boolean,
     canModifyObject: Boolean,
     readOnlyObjectMsg: String,
-    disconnectedMsg: String,
     onDismiss: () -> Unit,
     onRequestNoCopyMove: (InventoryItem) -> Unit,
     onStatus: (String, Boolean) -> Unit,
 ) {
+    val session = host.session
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
     val resources = context.resources
@@ -933,19 +903,11 @@ internal fun BuildStudioAddItemDialog(
                                     } else if (!invItem.canOwnerCopy) {
                                         onRequestNoCopyMove(invItem)
                                     } else {
-                                        try {
-                                            if (runConnectedSessionAction(
-                                                    session = session,
-                                                    disconnectedMessage = disconnectedMsg,
-                                                    onDisconnected = { onStatus(it, true) },
-                                                ) {
-                                                    session.copyInventoryToTask(selectedObject.localId, invItem)
-                                                }
-                                            ) {
-                                                onStatus(resources.getString(R.string.world_build_studio_status_added_item, invItem.name), false)
+                                        if (backend.copyInventoryToTask(selectedObject.localId, invItem) {
+                                                onStatus(it, true)
                                             }
-                                        } catch (e: IllegalArgumentException) {
-                                            onStatus(e.message ?: readOnlyObjectMsg, true)
+                                        ) {
+                                            onStatus(resources.getString(R.string.world_build_studio_status_added_item, invItem.name), false)
                                         }
                                         onDismiss()
                                     }
