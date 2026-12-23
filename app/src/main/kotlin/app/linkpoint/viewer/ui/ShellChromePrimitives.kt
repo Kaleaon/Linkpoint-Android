@@ -1464,6 +1464,23 @@ internal fun Modifier.safeStartRailPadding(): Modifier = safeAreaChromePadding(W
 @Composable
 internal fun Modifier.safeBottomBarPadding(): Modifier = safeAreaChromePadding(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
 
+/**
+ * Bottom-bar and IME safe-area inset modifier covering bottom and horizontal edges
+ * (navigation bar, bottom/side display cutouts, and the soft keyboard).
+ *
+ * Unions [safeAreaChromeInsets] and [WindowInsets.ime] before padding and consuming the combined
+ * inset once so navigation bar padding and keyboard padding never stack.
+ */
+@Composable
+internal fun Modifier.safeBottomBarOrImePadding(): Modifier {
+    val insets = safeAreaChromeInsets()
+        .union(WindowInsets.ime)
+        .only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
+    return this
+        .windowInsetsPadding(insets)
+        .consumeWindowInsets(insets)
+}
+
 internal data class DecoratedChromeSurfaceStyle(
     val containerColor: Color,
     val tonalElevation: Dp,

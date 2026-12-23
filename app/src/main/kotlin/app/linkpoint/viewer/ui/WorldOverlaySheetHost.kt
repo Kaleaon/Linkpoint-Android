@@ -54,10 +54,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -1301,12 +1301,24 @@ internal fun WorldDockedViewportHostFrame(
         onDockedDragDeltaChange(delta)
     }
 
+    val safeChromeInsets = safeAreaChromeInsets()
+    val topSafeInsetDp = with(density) { safeChromeInsets.getTop(density).toDp() }
+    val bottomSafeInsetDp = with(density) {
+        safeChromeInsets.union(WindowInsets.ime).getBottom(density).toDp()
+    }
+    val clampedDockMaxHeight = if (viewportMaxHeight > 0.dp) {
+        val availableHeight = (viewportMaxHeight - topSafeInsetDp - bottomSafeInsetDp).coerceAtLeast(0.dp)
+        effectiveDockMaxHeight.coerceAtMost(availableHeight)
+    } else {
+        effectiveDockMaxHeight
+    }
+
     ThemedDockedSheetSurface(
         accentColor = cs.primary,
         paneTitleText = dragHandleCd,
         showDragHandle = false,
         applyNavigationBarsPadding = true,
-        applyImePadding = false,
+        applyImePadding = true,
         shape = worldDockedViewportHostShapeFor(
             pack = pack,
             panelShape = look.panelShape,
@@ -1314,14 +1326,13 @@ internal fun WorldDockedViewportHostFrame(
         ),
         modifier = modifier
             .fillMaxWidth()
-            .imePadding()
-            .heightIn(max = effectiveDockMaxHeight)
             .consumeUnconsumedScrollEvents()
             .predictiveBackSheetPreview(
                 progress = backPreviewProgress,
                 reducedMotion = reducedMotion,
             )
             .testTag("world_docked_tool_host"),
+        contentModifier = Modifier.heightIn(max = clampedDockMaxHeight),
         dragHandle = if (dockedTrailingDrawerActive) {
             null
         } else {
