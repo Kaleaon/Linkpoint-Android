@@ -86,7 +86,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryContentListSection.kt 4
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryCreateMenuSheet.kt 5
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryDialogs.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryGridAndRecents.kt 6
-app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryHeaderAndBreadcrumbs.kt 12
+app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryHeaderAndBreadcrumbs.kt 8
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryLandmarkInspectorSheet.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryLinkManagerSheet.kt 4
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryMediaPreviewSheet.kt 5
@@ -107,7 +107,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/MapInspectorSearchAndSelectionSectio
 app/src/main/kotlin/app/linkpoint/viewer/ui/MapInspectorTeleportHeader.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/MapScreen.kt 5
 app/src/main/kotlin/app/linkpoint/viewer/ui/MarketplaceListingsView.kt 5
-app/src/main/kotlin/app/linkpoint/viewer/ui/McpControlCenterScreen.kt 11
+app/src/main/kotlin/app/linkpoint/viewer/ui/McpControlCenterScreen.kt 9
 app/src/main/kotlin/app/linkpoint/viewer/ui/McpHudOverlays.kt 3
 app/src/main/kotlin/app/linkpoint/viewer/ui/MeshAssetIntegrityScannerPanel.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/MeshUploadDialog.kt 7
@@ -140,7 +140,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/PlacesDrawer.kt 14
 app/src/main/kotlin/app/linkpoint/viewer/ui/PlacesDrawerTileGrid.kt 4
 app/src/main/kotlin/app/linkpoint/viewer/ui/PlanetScreen.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/PoserDrawer.kt 5
-app/src/main/kotlin/app/linkpoint/viewer/ui/PresenceAndLogsUi.kt 11
+app/src/main/kotlin/app/linkpoint/viewer/ui/PresenceAndLogsUi.kt 9
 app/src/main/kotlin/app/linkpoint/viewer/ui/ProfileExtrasDialog.kt 13
 app/src/main/kotlin/app/linkpoint/viewer/ui/ProfileInventoryTexturePicker.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/ProfileScreen.kt 12
