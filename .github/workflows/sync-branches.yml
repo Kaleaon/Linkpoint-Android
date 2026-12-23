@@ -177,10 +177,11 @@ jobs:
 
       - name: Restore Gradle configuration cache (import-build-sync)
         id: restore-config-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: ./.github/actions/setup-gradle-config-cache
         with:
+          scope: import-build-sync
           path: ${{ runner.temp }}/sync-verify-staging/import-build/.gradle/configuration-cache
-          key: gradle-config-cache-v2-${{ runner.os }}-import-build-sync-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts', 'tools/ci/export_sync_branches.py', 'tools/ci/import_build_manifest.py') }}
+          include-import-build-scripts: 'true'
 
       - name: Set up and restore ccache (import-build-sync)
         id: restore-ccache
@@ -257,7 +258,7 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/sync-verify-staging/import-build/.gradle/configuration-cache
-          key: gradle-config-cache-v2-${{ runner.os }}-import-build-sync-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts', 'tools/ci/export_sync_branches.py', 'tools/ci/import_build_manifest.py') }}
+          key: ${{ steps.restore-config-cache.outputs.cache-key }}
 
       - name: Save ccache (import-build-sync)
         if: success() && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true'
