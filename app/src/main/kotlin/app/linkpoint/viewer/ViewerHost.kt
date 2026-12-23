@@ -3861,6 +3861,9 @@ class ViewerHost(
         wakeAutoReconnect = {
             autoReconnectController.wakeScheduledBackoffAndAwait(timeoutMs = BACKGROUND_KEEPALIVE_WORK_TIMEOUT_MS)
         },
+        onPauseTransitionDue = {
+            session.completePendingBackgroundPause()
+        },
         elapsedRealtimeMs = SystemClock::elapsedRealtime,
     )
 
@@ -5803,6 +5806,14 @@ class ViewerHost(
                     inForeground = inForeground,
                 )
             }.distinctUntilChanged().collect { inputs ->
+                val _ = syncBackgroundPauseWakeLockForState(
+                    state = inputs.state,
+                    inForeground = inputs.inForeground,
+                    agentPaused = inputs.agentPaused,
+                    isOnline = inputs.online,
+                    currentlyHeld = powerAndWifiLocks.isWakeLockReasonHeld(BACKGROUND_PAUSE_WAKE_LOCK_REASON),
+                    locks = powerAndWifiLocks,
+                )
                 backgroundKeepaliveScheduler.sync(
                     state = inputs.state,
                     agentPaused = inputs.agentPaused,
