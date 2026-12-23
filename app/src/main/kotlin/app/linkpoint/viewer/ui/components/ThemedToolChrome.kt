@@ -1040,6 +1040,41 @@ internal fun resolveStargateChevronSegments(
     }
 }
 
+internal class StargateChevronSegmentCache {
+    private var cachedWidth: Float = Float.NaN
+    private var cachedCount: Int = -1
+    private var cachedPreferredGapPx: Float = Float.NaN
+    private var cachedIsRtl: Boolean = false
+    private var cachedSegments: List<StargateChevronSegmentLayout> = emptyList()
+
+    fun getOrCompute(
+        totalWidth: Float,
+        count: Int,
+        preferredGapPx: Float,
+        isRtl: Boolean,
+    ): List<StargateChevronSegmentLayout> {
+        if (cachedWidth == totalWidth &&
+            cachedCount == count &&
+            cachedPreferredGapPx == preferredGapPx &&
+            cachedIsRtl == isRtl
+        ) {
+            return cachedSegments
+        }
+        val computed = resolveStargateChevronSegments(
+            totalWidth = totalWidth,
+            count = count,
+            preferredGapPx = preferredGapPx,
+            isRtl = isRtl,
+        )
+        cachedWidth = totalWidth
+        cachedCount = count
+        cachedPreferredGapPx = preferredGapPx
+        cachedIsRtl = isRtl
+        cachedSegments = computed
+        return computed
+    }
+}
+
 /**
  * Shared Stargate Command angled chevron telemetry accent strip matching `DesignPackShells`.
  * Uses [stargateTacticalColors] so active and idle chevrons satisfy WCAG 2.2 AA contrast.
@@ -1059,9 +1094,10 @@ fun StargateChevronTelemetryAccent(
         surfaceBackground = surfaceBackground,
     )
     val chevronPath = remember { Path() }
+    val segmentCache = remember { StargateChevronSegmentCache() }
     Canvas(modifier = modifier.clipToBounds()) {
         if (chevronCount <= 0 || size.width <= 0f || size.height <= 0f) return@Canvas
-        val segments = resolveStargateChevronSegments(
+        val segments = segmentCache.getOrCompute(
             totalWidth = size.width,
             count = chevronCount,
             preferredGapPx = 4.dp.toPx(),
