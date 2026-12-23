@@ -30,10 +30,12 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 
 /**
- * Downloads mesh assets from the region's GetMesh2/GetMesh capability and decodes them. Results
- * (including failures) are remembered so an object is requested once. One asset carries all four
- * LOD blocks, so the download happens once per id while the decode is per LOD: [peek] takes the
- * distance-appropriate LOD (design §6, session 235 — [MeshLod]) and decodes it on first use.
+ * Downloads mesh assets from the region's GetMesh2/GetMesh capability and decodes them.
+ *
+ * Uses header-first HTTP Range streaming via [MeshSliceDownloader] so distant objects download only
+ * the LLSD header, requested LOD slice, and optional `skin` slice—persisted under separate
+ * `DiskByteCache` keys (`mesh_hdr_<uuid>`, `mesh_slice_<uuid>_<lod>`, `mesh_slice_<uuid>_skin`)
+ * only after validation.
  */
 class MeshFetcher(
     http: Http,
@@ -68,29 +70,25 @@ class MeshFetcher(
     var maxDecodedCacheBytes: Long = maxDecodedCacheBytes.coerceAtLeast(0L)
         private set
 
-    @Volatile
-    internal var meshDecoder: (ByteArray, String?, Int) -> LlMesh.Decoded = LlMesh::decode
+    private val defaultMeshDecoder: (ByteArray, String?, Int) -> LlMesh.Decoded = LlMesh::decode
 
-    /** Raw asset bytes, downloaded once per id and bounded in RAM (persisted in [diskCache]). */
-    private val downloads = CapabilityAssetCache(
+    @Volatile
+    internal var meshDecoder: (ByteArray, String?, Int) -> LlMesh.Decoded = defaultMeshDecoder
+
+    /** Range-aware mesh header and LOD/skin slice downloader with per-slice DiskByteCache keys. */
+    private val downloads = MeshSliceDownloader(
         http = http,
         scope = scope,
         capability = capability,
-        queryParam = "mesh_id",
-        label = "Mesh",
         maxConcurrent = maxConcurrent.coerceAtLeast(1),
-        headers = mapOf("Accept" to "application/vnd.ll.mesh"),
-        timeoutMs = 60_000,
-        maxResponseBytes = maxResponseBytes.coerceAtLeast(1),
         diskCache = diskCache,
-        cacheKeyPrefix = "mesh",
         maxCachedBytes = maxRawCacheBytes,
-        sizeOf = { it.size.toLong() },
         maxPriorityConcurrent = maxPriorityConcurrent.coerceAtLeast(1),
+        maxResponseBytes = maxResponseBytes.coerceAtLeast(1),
         maxFailureEntries = maxFailureEntries,
         retryAfterMs = retryAfterMs,
         clock = clock,
-    ) { it }
+    )
 
     val maxConcurrent: Int
         get() = downloads.maxConcurrent
@@ -123,7 +121,11 @@ class MeshFetcher(
 
     /** Decoded meshes, one job per (id, normalized LOD); null LOD resolves to [DEFAULT_LOD]. */
     private val decoded = ConcurrentHashMap<Pair<UUID, String>, Deferred<Result<LlMesh.Decoded>>>()
-    private val decodeFailures = BoundedFailureCache<Pair<UUID, String>>(maxFailureEntries)
+    private val decodeFailures = BoundedFailureCache<Pair<UUID, String>>(
+        maxEntries = maxFailureEntries,
+        clock = clock,
+        retryAfterMs = retryAfterMs,
+    )
     private val metadata = ConcurrentHashMap<UUID, MeshMetadata>()
     private val decodedLruLock = Any()
     private val decodedLru = LinkedHashMap<Pair<UUID, String>, Long>(64, 0.75f, true)
@@ -172,6 +174,36 @@ class MeshFetcher(
 
     private fun normalizeLod(preferredLod: String?): String = preferredLod ?: DEFAULT_LOD
 
+    private fun isCustomDecoder(): Boolean = meshDecoder !== defaultMeshDecoder
+
+    private fun decodePayload(
+        payload: MeshSlicePayload,
+        requestedLod: String?,
+        maxInflated: Int,
+    ): LlMesh.Decoded = when (payload) {
+        is MeshSlicePayload.OpaqueFullBody -> meshDecoder(payload.bytes, requestedLod, maxInflated)
+
+        is MeshSlicePayload.Sliced -> {
+            val decoder = meshDecoder
+            if (decoder === defaultMeshDecoder) {
+                LlMesh.decodeSlice(
+                    lod = payload.resolvedLod,
+                    lodSliceBytes = payload.lodBytes,
+                    skinSliceBytes = payload.skinBytes,
+                    declaredSkin = payload.header.hasSkin,
+                    maxInflatedBytes = maxInflated,
+                )
+            } else {
+                val synthetic = assembleSyntheticLlMesh(
+                    lod = payload.resolvedLod,
+                    lodBytes = payload.lodBytes,
+                    skinBytes = payload.skinBytes,
+                )
+                decoder(synthetic, requestedLod, maxInflated)
+            }
+        }
+    }
+
     /**
      * Pure cache-only probe: returns an already-decoded mesh at [preferredLod] (defaulting `null`
      * to [DEFAULT_LOD]) without triggering decoding or mutating [decodedLru].
@@ -209,15 +241,15 @@ class MeshFetcher(
             }
         }
         if (decodeFailures.contains(key)) return null
-        // No decode job yet: if the bytes already landed, decode them synchronously (one-off per LOD).
+        // No decode job yet: if the slice bytes already landed in RAM, decode them synchronously.
         val reqGen = generation.get()
         val expectedDirGen = diskCache?.dirGeneration()
-        val bytes = downloads.peek(id) ?: return null
+        val payload = downloads.peekReadyPayload(id, normalizedLod) ?: return null
         if (generation.get() != reqGen) return null
         val decodeStartNs = System.nanoTime()
         val result = runCatching {
             app.linkpoint.core.diagnostics.CoreTrace.section("Linkpoint.MeshDecode") {
-                meshDecoder(bytes, normalizedLod, maxInflatedBytes)
+                decodePayload(payload, normalizedLod, maxInflatedBytes)
             }
         }.onFailure { err ->
             if (err is CancellationException) throw err
@@ -259,43 +291,87 @@ class MeshFetcher(
         reqGen: Long,
         expectedDirGen: Long?,
         highPriority: Boolean,
-        loadBytes: suspend () -> Result<ByteArray>,
+        allowDiskRecovery: Boolean,
+        loadPayload: suspend (bypassDisk: Boolean) -> Result<MeshSlicePayload>,
     ): DecodeJobRegistration {
         val activeDecodeGate = if (highPriority) priorityDecodeGate else decodeGate
         lateinit var job: Deferred<Result<LlMesh.Decoded>>
         job = scope.async(Dispatchers.Default, start = CoroutineStart.LAZY) {
-            val bytes = loadBytes().getOrElse { err ->
+            if (generation.get() != reqGen) throw CancellationException("MeshFetcher reset for grid switch")
+            var currentPayload = loadPayload(false).getOrElse { err ->
                 if (err is CancellationException) throw err
                 val _ = decoded.remove(key, job)
                 return@async Result.failure(err)
             }
             if (generation.get() != reqGen) throw CancellationException("MeshFetcher reset for grid switch")
-            activeDecodeGate.withPermit {
+
+            suspend fun decodeOnce(payload: MeshSlicePayload): Result<LlMesh.Decoded> = activeDecodeGate.withPermit {
                 if (generation.get() != reqGen) throw CancellationException("MeshFetcher reset for grid switch")
                 val decodeStartNs = System.nanoTime()
-                val result = runCatching {
+                val res = runCatching {
                     app.linkpoint.core.diagnostics.CoreTrace.section("Linkpoint.MeshDecode") {
-                        meshDecoder(bytes, normalizedLod, maxInflatedBytes)
+                        decodePayload(payload, normalizedLod, maxInflatedBytes)
                     }
                 }.onFailure { err ->
                     if (err is CancellationException) throw err
                 }
-                if (result.isSuccess) decodeTelemetry.recordDecodeNanos(System.nanoTime() - decodeStartNs)
-                if (generation.get() != reqGen) throw CancellationException("MeshFetcher reset for grid switch")
-                val mesh = result.getOrNull()
-                if (mesh != null) {
-                    if (!trackDecodedKey(key, mesh, reqGen)) {
-                        throw CancellationException("MeshFetcher reset for grid switch")
-                    }
-                    recordDecodedMesh(id, mesh, reqGen)
-                } else {
-                    result.exceptionOrNull()?.let { err ->
-                        recordDecodeFailure(key, err, reqGen, expectedDirGen)
-                    }
-                    val _ = decoded.remove(key, job)
-                }
-                result
+                if (res.isSuccess) decodeTelemetry.recordDecodeNanos(System.nanoTime() - decodeStartNs)
+                res
             }
+
+            var result = decodeOnce(currentPayload)
+
+            // Disk-sourced decode failure: evict corrupted RAM + disk slice keys and refetch once from network.
+            if (result.isFailure && allowDiskRecovery) {
+                val sliced = currentPayload as? MeshSlicePayload.Sliced
+                if (sliced != null && sliced.anyFromDisk) {
+                    downloads.evictCorruptedSlices(
+                        id = id,
+                        lod = sliced.resolvedLod,
+                        evictHeader = sliced.headerFromDisk,
+                        evictSkin = sliced.skinFromDisk,
+                        expectedDirGeneration = expectedDirGen,
+                    )
+                    if (generation.get() != reqGen) throw CancellationException("MeshFetcher reset for grid switch")
+                    val refetched = loadPayload(true)
+                    val freshPayload = refetched.getOrNull()
+                    if (freshPayload != null) {
+                        currentPayload = freshPayload
+                        result = decodeOnce(freshPayload)
+                    } else {
+                        refetched.exceptionOrNull()?.let { err ->
+                            if (err is CancellationException) throw err
+                            if (err !is app.linkpoint.core.net.NoCapabilityException) {
+                                result = Result.failure(err)
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (generation.get() != reqGen) throw CancellationException("MeshFetcher reset for grid switch")
+            val mesh = result.getOrNull()
+            if (mesh != null) {
+                val sliced = currentPayload as? MeshSlicePayload.Sliced
+                if (sliced != null) {
+                    downloads.persistValidatedSlices(
+                        id = id,
+                        payload = sliced,
+                        persistSkin = mesh.skin != null,
+                    )
+                }
+                if (generation.get() != reqGen) throw CancellationException("MeshFetcher reset for grid switch")
+                if (!trackDecodedKey(key, mesh, reqGen)) {
+                    throw CancellationException("MeshFetcher reset for grid switch")
+                }
+                recordDecodedMesh(id, mesh, reqGen)
+            } else {
+                result.exceptionOrNull()?.let { err ->
+                    recordDecodeFailure(key, err, reqGen, expectedDirGen)
+                }
+                val _ = decoded.remove(key, job)
+            }
+            result
         }
         val prior = decoded.putIfAbsent(key, job)
         if (prior != null) {
@@ -320,8 +396,8 @@ class MeshFetcher(
     /**
      * Non-blocking render-thread peek (Aurora-Viewer streaming): returns an already-decoded LOD
      * immediately, or kicks off an asynchronous `Dispatchers.Default` decode gated by the tier
-     * decode semaphore when raw bytes have already landed without ever stalling the UI/GL frame
-     * thread.
+     * decode semaphore when raw slice bytes have already landed in RAM without ever stalling the
+     * UI/GL frame thread.
      */
     fun peekNonBlocking(
         id: UUID,
@@ -345,7 +421,7 @@ class MeshFetcher(
         if (decodeFailures.contains(key)) return null
         val reqGen = generation.get()
         val expectedDirGen = diskCache?.dirGeneration()
-        val bytes = downloads.peek(id) ?: return null
+        val payload = downloads.peekReadyPayload(id, normalizedLod) ?: return null
         if (generation.get() != reqGen) return null
         val registration = launchLazyDecodeJob(
             id = id,
@@ -354,7 +430,8 @@ class MeshFetcher(
             reqGen = reqGen,
             expectedDirGen = expectedDirGen,
             highPriority = highPriority,
-            loadBytes = { Result.success(bytes) },
+            allowDiskRecovery = false,
+            loadPayload = { Result.success(payload) },
         )
         return if (registration.reusedPrior) registration.deferred.completedValueOrNull() else null
     }
@@ -371,6 +448,7 @@ class MeshFetcher(
         forceRetry: Boolean = false,
     ): Deferred<Result<LlMesh.Decoded>>? {
         val reqGen = generation.get()
+        val downloadGen = downloads.currentGeneration()
         val expectedDirGen = diskCache?.dirGeneration()
         val normalizedLod = normalizeLod(preferredLod)
         val key = id to normalizedLod
@@ -386,28 +464,8 @@ class MeshFetcher(
                 existing.start()
                 decodeTelemetry.recordCoalescedJoin()
                 return existing
-            }
-        }
-        val downloadOutcome = downloads.requestWithOutcome(id, highPriority = highPriority, forceRetry = forceRetry) ?: return null
-        val download = downloadOutcome.deferred
-        decoded[key]?.let { existing ->
-            if (existing.isCancelled) {
-                val _ = decoded.remove(key, existing)
-            } else if (existing.completedFailureOrNull() != null && download.completedFailureOrNull() == null) {
-                val _ = decoded.remove(key, existing)
             } else {
-                existing.start()
-                if (existing.completedValueOrNull() != null) {
-                    if (!downloadOutcome.recordedRamHit) {
-                        decodeTelemetry.recordRamHit()
-                    }
-                    synchronized(decodedLruLock) { val _ = decodedLru[key] }
-                } else if (existing.completedFailureOrNull() == null) {
-                    if (!downloadOutcome.recordedCoalescedJoin) {
-                        decodeTelemetry.recordCoalescedJoin()
-                    }
-                }
-                return existing
+                val _ = decoded.remove(key, existing)
             }
         }
         decodeFailures.get(key)?.let { err ->
@@ -416,8 +474,11 @@ class MeshFetcher(
             }
             decodeFailures.remove(key)
         }
-        download.completedFailureOrNull()?.let { err ->
+        downloads.activeFailureForRequest(id, forceRetry = forceRetry)?.let { err ->
             return CompletableDeferred(Result.failure(err))
+        }
+        if (!downloads.hasCapabilityOrDisk() && downloads.peekReadyPayload(id, normalizedLod) == null) {
+            return null
         }
         if (generation.get() != reqGen) {
             return CompletableDeferred<Result<LlMesh.Decoded>>().apply {
@@ -431,9 +492,20 @@ class MeshFetcher(
             reqGen = reqGen,
             expectedDirGen = expectedDirGen,
             highPriority = highPriority,
-            loadBytes = { download.await() },
+            allowDiskRecovery = true,
+            loadPayload = { bypassDisk ->
+                downloads.fetchForLod(
+                    id = id,
+                    preferredLod = normalizedLod,
+                    highPriority = highPriority,
+                    forceRetry = forceRetry || bypassDisk,
+                    bypassDisk = bypassDisk,
+                    allowOpaqueBody = isCustomDecoder(),
+                    expectedGen = downloadGen,
+                )
+            },
         )
-        if (registration.reusedPrior && !downloadOutcome.recordedCoalescedJoin) {
+        if (registration.reusedPrior) {
             decodeTelemetry.recordCoalescedJoin()
         }
         return registration.deferred
@@ -453,13 +525,14 @@ class MeshFetcher(
                 result[key.first] = value
             }
         }
-        for ((id, rawBytes) in downloads.completedEntries()) {
+        for (id in downloads.completedRamIds()) {
             if (generation.get() != reqGen) break
             if (!result.containsKey(id)) {
+                val payload = downloads.peekReadyPayload(id, DEFAULT_LOD) ?: continue
                 val decodeStartNs = System.nanoTime()
                 val decodeResult = runCatching {
                     app.linkpoint.core.diagnostics.CoreTrace.section("Linkpoint.MeshDecode") {
-                        meshDecoder(rawBytes, null, maxInflatedBytes)
+                        decodePayload(payload, null, maxInflatedBytes)
                     }
                 }.onFailure { err ->
                     if (err is CancellationException) throw err
@@ -618,10 +691,29 @@ class MeshFetcher(
         // to poison every later request; the tombstone cooldown above keeps
         // the refetch from looping. (Other LODs re-download on demand.)
         if (generation.get() == reqGen) {
-            downloads.evict(
+            downloads.evictAsync(
                 key.first,
+                key.second,
                 expectedDirGeneration = expectedDirGeneration ?: diskCache?.dirGeneration(),
             )
+        }
+    }
+
+    private fun assembleSyntheticLlMesh(
+        lod: String,
+        lodBytes: ByteArray,
+        skinBytes: ByteArray?,
+    ): ByteArray {
+        val headerMap = LinkedHashMap<String, Any?>(2)
+        headerMap[lod] = mapOf("offset" to 0, "size" to lodBytes.size)
+        if (skinBytes != null && skinBytes.isNotEmpty()) {
+            headerMap["skin"] = mapOf("offset" to lodBytes.size, "size" to skinBytes.size)
+        }
+        val headerBytes = app.linkpoint.core.llsd.LlsdBinary.encode(headerMap)
+        return if (skinBytes != null && skinBytes.isNotEmpty()) {
+            headerBytes + lodBytes + skinBytes
+        } else {
+            headerBytes + lodBytes
         }
     }
 
