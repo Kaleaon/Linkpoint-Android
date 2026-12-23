@@ -81,6 +81,14 @@ object GlesEnvironmentShaderTestFixtures : GlesShaderUniformFixtureGroup {
             "uLightColor",
             "uFresnelParams",
             "uWaveDirs",
+            "uUnderwaterParams",
+            "uUnderwaterOptics",
+            "uDisplacerCount",
+            "uDisplacerRect0",
+            "uDisplacerRect1",
+            "uDisplacerRect2",
+            "uDisplacerRect3",
+            "uDisplacerWakes",
         )
 
         GlesShaderProgramId.WEATHER_PRECIP -> listOf(
