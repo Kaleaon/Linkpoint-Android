@@ -849,6 +849,8 @@
     <string name="social_display_name_format_display_only">Solo nome visualizzato</string>
     <string name="social_display_name_format_legacy_only">Solo nome utente classico</string>
     <string name="social_display_name_format_title">Formato nome visualizzato</string>
+    <string name="social_group_notice_meta_from">Da %1$s</string>
+    <string name="social_group_notice_meta_group_and_from">%1$s · Da %2$s</string>
     <string name="social_group_tab_bans">Esclusioni</string>
     <string name="social_group_tab_land_and_money">Terreni e denaro</string>
     <string name="social_group_tab_members">Membri</string>

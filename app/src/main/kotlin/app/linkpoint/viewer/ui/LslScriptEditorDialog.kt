@@ -1,6 +1,10 @@
 package app.linkpoint.viewer.ui
 
 import android.content.Context
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -43,7 +47,6 @@ import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -103,6 +106,7 @@ import app.linkpoint.core.script.ScriptLintSeverity
 import app.linkpoint.core.script.ScriptOfflineLinter
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -126,6 +130,7 @@ import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
@@ -677,6 +682,7 @@ fun LslScriptEditorDialog(
     canModify: Boolean = scriptItem.canModify,
     canControlScript: Boolean = canModify,
     isNewScript: Boolean = false,
+    canCopy: Boolean = scriptItem.canCopy,
 ) {
     LslScriptEditorDialogContent(
         host = host,
@@ -689,6 +695,7 @@ fun LslScriptEditorDialog(
         readOnly = !canModify,
         canControlScript = canControlScript,
         isNewScript = isNewScript,
+        canCopy = canCopy,
     )
 }
 
@@ -703,6 +710,7 @@ fun LslScriptEditorDialog(
     onDismiss: () -> Unit,
     readOnly: Boolean = !inventoryItem.canOwnerModify || inventoryItem.isLink,
     isNewScript: Boolean = false,
+    canCopy: Boolean = inventoryItem.canCopy,
 ) {
     LslScriptEditorDialogContent(
         host = host,
@@ -714,6 +722,7 @@ fun LslScriptEditorDialog(
         onDismiss = onDismiss,
         readOnly = readOnly,
         isNewScript = isNewScript,
+        canCopy = canCopy,
     )
 }
 
@@ -729,6 +738,7 @@ private fun LslScriptEditorDialogContent(
     readOnly: Boolean = false,
     canControlScript: Boolean = !readOnly,
     isNewScript: Boolean = false,
+    canCopy: Boolean = true,
 ) {
     val isTaskScript = objectId != null
     val loadMode = LslScriptEditorLogic.resolveLoadMode(
@@ -790,6 +800,9 @@ private fun LslScriptEditorDialogContent(
     var statusText by remember(itemId) { mutableStateOf<String?>(null) }
     var statusIsError by remember(itemId) { mutableStateOf(false) }
     var showDiscardConfirm by remember(itemId) { mutableStateOf(false) }
+    var showLoadOverwriteConfirm by remember(itemId) { mutableStateOf(false) }
+    var pendingExportKind by rememberSaveable(itemId) { mutableStateOf(ScriptExportKind.SOURCE) }
+    var pendingExportFileName by rememberSaveable(itemId) { mutableStateOf("") }
 
     val preprocConfig by host.lslPreprocessorConfig.collectAsStateWithLifecycle()
     val isLslTarget = scriptTarget.language == ScriptLanguage.LSL
@@ -1289,6 +1302,167 @@ private fun LslScriptEditorDialogContent(
             }
         }
     }
+    val filePermissions = ScriptFileTransferLogic.resolvePermissions(
+        canShowEditorTools = canShowEditorTools,
+        readOnly = readOnly,
+        canCopy = canCopy,
+        activeTab = activeTab,
+        isLslTarget = isLslTarget,
+        preprocessorEnabled = preprocConfig.enabled,
+        hasPreprocessedOutput = preprocResult?.preprocessedCode != null,
+        preprocessorRunning = preprocRunning,
+    )
+
+    val openScriptFileLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null || !filePermissions.canLoadFromFile) return@rememberLauncherForActivityResult
+        val _ = scope.launch {
+            try {
+                val (bytes, displayName) = withContext(Dispatchers.IO) {
+                    val data = context.contentResolver.openInputStream(uri)?.use { stream ->
+                        ScriptFileTransferLogic.readBoundedBytes(stream)
+                    }
+                    val name = resolveScriptDisplayFileName(context, uri)
+                    data to name
+                }
+                if (bytes == null) {
+                    statusText = context.getString(R.string.world_lsl_script_editor_file_load_open_failed)
+                    statusIsError = true
+                } else {
+                    when (val decoded = ScriptFileTransferLogic.decodeImportedScript(bytes)) {
+                        is ScriptFileDecodeResult.Success -> {
+                            if (dictationState is DictationState.Listening || dictationHasPreview) {
+                                dictationController.cancel()
+                                if (dictationHasPreview && !readOnly) {
+                                    editorValue = dictationBaseValue
+                                    source = dictationBaseValue.text
+                                }
+                                dictationHasPreview = false
+                            }
+                            applyEditorEdit(TextFieldValue(text = decoded.text, selection = TextRange(0)))
+                            compileErrors = emptyList()
+                            val label = displayName?.takeIf { it.isNotBlank() }
+                                ?: ScriptFileTransferLogic.suggestedExportFileName(
+                                    scriptName = scriptName,
+                                    language = scriptTarget.language,
+                                )
+                            statusText = context.getString(R.string.world_lsl_script_editor_file_loaded, label)
+                            statusIsError = false
+                        }
+
+                        is ScriptFileDecodeResult.Error.TooLarge -> {
+                            statusText = context.getString(
+                                R.string.world_lsl_script_editor_file_load_too_large,
+                                ScriptFileTransferLogic.MAX_SCRIPT_FILE_KIB,
+                            )
+                            statusIsError = true
+                        }
+
+                        ScriptFileDecodeResult.Error.InvalidUtf8 -> {
+                            statusText = context.getString(R.string.world_lsl_script_editor_file_load_invalid_utf8)
+                            statusIsError = true
+                        }
+
+                        ScriptFileDecodeResult.Error.BinaryContent -> {
+                            statusText = context.getString(R.string.world_lsl_script_editor_file_load_binary)
+                            statusIsError = true
+                        }
+                    }
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                statusText = context.getString(
+                    R.string.world_lsl_script_editor_file_load_failed,
+                    e.toUserFacingError(context = context, logTag = "LslScriptEditor"),
+                )
+                statusIsError = true
+            }
+        }
+    }
+
+    val saveScriptFileLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/plain"),
+    ) { uri ->
+        if (uri == null || !filePermissions.canSaveToFile) return@rememberLauncherForActivityResult
+        val exportText = if (pendingExportKind == ScriptExportKind.PREPROCESSED) {
+            preprocResult?.preprocessedCode ?: return@rememberLauncherForActivityResult
+        } else {
+            source
+        }
+        val fallbackName = pendingExportFileName.ifBlank {
+            ScriptFileTransferLogic.suggestedExportFileName(
+                scriptName = scriptName,
+                language = scriptTarget.language,
+                preprocessed = pendingExportKind == ScriptExportKind.PREPROCESSED,
+            )
+        }
+        val _ = scope.launch {
+            val (result, displayName) = withContext(Dispatchers.IO) {
+                val writeResult = SafDocumentWriter.writeText(
+                    context = context,
+                    uri = uri,
+                    content = exportText,
+                    openErrorMessage = context.getString(R.string.world_lsl_script_editor_file_save_open_failed),
+                )
+                val name = resolveScriptDisplayFileName(context, uri)
+                writeResult to name
+            }
+            result.fold(
+                onSuccess = {
+                    val label = displayName?.takeIf { it.isNotBlank() } ?: fallbackName
+                    statusText = context.getString(R.string.world_lsl_script_editor_file_saved, label)
+                    statusIsError = false
+                },
+                onFailure = { err ->
+                    statusText = context.getString(
+                        R.string.world_lsl_script_editor_file_save_failed,
+                        err.toUserFacingError(context = context, logTag = "LslScriptEditor"),
+                    )
+                    statusIsError = true
+                },
+            )
+        }
+    }
+
+    val launchOpenScriptFile: () -> Unit = {
+        val _ = openScriptFileLauncher.safeLaunch(ScriptFileTransferLogic.OPEN_DOCUMENT_MIME_TYPES) {
+            statusText = context.getString(R.string.picker_file_unavailable)
+            statusIsError = true
+        }
+    }
+
+    val requestLoadFromFile: () -> Unit = {
+        if (filePermissions.canLoadFromFile) {
+            if (isDirty) {
+                showLoadOverwriteConfirm = true
+            } else {
+                launchOpenScriptFile()
+            }
+        }
+    }
+
+    val requestSaveToFile: (ScriptExportKind) -> Unit = { kind ->
+        val allowed = when (kind) {
+            ScriptExportKind.SOURCE -> filePermissions.canSaveToFile
+            ScriptExportKind.PREPROCESSED -> filePermissions.canSavePreprocessed
+        }
+        if (allowed) {
+            val suggested = ScriptFileTransferLogic.suggestedExportFileName(
+                scriptName = scriptName,
+                language = scriptTarget.language,
+                preprocessed = kind == ScriptExportKind.PREPROCESSED,
+            )
+            pendingExportKind = kind
+            pendingExportFileName = suggested
+            val _ = saveScriptFileLauncher.safeLaunch(suggested) {
+                statusText = context.getString(R.string.picker_file_unavailable)
+                statusIsError = true
+            }
+        }
+    }
+
     val scriptStatusLabel = if (isTaskScript) {
         if (running) {
             stringResource(R.string.world_lsl_script_editor_status_running, vmLabel)
@@ -1460,6 +1634,13 @@ private fun LslScriptEditorDialogContent(
                 preprocStripVisible = showPreprocStrip || activeTab == LslEditorTab.PREPROCESSED,
                 onTogglePreprocStrip = { showPreprocStrip = !showPreprocStrip },
                 onUpdatePreprocConfig = { host.updateLslPreprocessorConfig(it) },
+                canLoadFromFile = filePermissions.canLoadFromFile,
+                canSaveToFile = filePermissions.canSaveToFile,
+                showSavePreprocessed = filePermissions.showSavePreprocessed,
+                canSavePreprocessed = filePermissions.canSavePreprocessed,
+                onLoadFromFile = requestLoadFromFile,
+                onSaveToFile = { requestSaveToFile(ScriptExportKind.SOURCE) },
+                onSavePreprocessedLsl = { requestSaveToFile(ScriptExportKind.PREPROCESSED) },
             )
 
             if (canShowEditorTools && isLslTarget) {
@@ -2170,6 +2351,22 @@ private fun LslScriptEditorDialogContent(
             dismissTestTag = "lsl_discard_cancel",
         )
     }
+
+    if (showLoadOverwriteConfirm) {
+        ConfirmDestructiveDialog(
+            title = stringResource(R.string.world_lsl_script_editor_file_overwrite_title),
+            message = stringResource(R.string.world_lsl_script_editor_file_overwrite_body, scriptName),
+            confirmLabel = stringResource(R.string.world_lsl_script_editor_file_overwrite_confirm),
+            dismissLabel = stringResource(R.string.world_lsl_script_editor_file_overwrite_cancel),
+            onConfirm = {
+                showLoadOverwriteConfirm = false
+                launchOpenScriptFile()
+            },
+            onDismiss = { showLoadOverwriteConfirm = false },
+            confirmTestTag = "lsl_file_overwrite_confirm",
+            dismissTestTag = "lsl_file_overwrite_cancel",
+        )
+    }
 }
 
 @Composable
@@ -2603,7 +2800,7 @@ private fun LslReplaceSection(
 }
 
 @Composable
-private fun ScriptEditorToolbar(
+internal fun ScriptEditorToolbar(
     activeLanguageLabel: String,
     canShowEditorTools: Boolean,
     readOnly: Boolean,
@@ -2626,16 +2823,24 @@ private fun ScriptEditorToolbar(
     preprocStripVisible: Boolean = false,
     onTogglePreprocStrip: () -> Unit = {},
     onUpdatePreprocConfig: ((LslPreprocessorConfig) -> LslPreprocessorConfig) -> Unit = {},
+    canLoadFromFile: Boolean = false,
+    canSaveToFile: Boolean = false,
+    showSavePreprocessed: Boolean = false,
+    canSavePreprocessed: Boolean = false,
+    onLoadFromFile: () -> Unit = {},
+    onSaveToFile: () -> Unit = {},
+    onSavePreprocessedLsl: () -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
     var showSnippetMenu by remember { mutableStateOf(false) }
+    var showFileMenu by remember { mutableStateOf(false) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .background(cs.surfaceContainerLow)
             .padding(start = 12.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text(
             text = activeLanguageLabel,
@@ -2644,15 +2849,16 @@ private fun ScriptEditorToolbar(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier
-                .weight(1f, fill = false)
                 .padding(vertical = 4.dp)
                 .testTag("lsl_source_label"),
         )
         if (canShowEditorTools) {
             ThemedFlowActionRow(
+                modifier = Modifier.weight(1f),
                 fillMaxWidth = false,
                 horizontalSpacing = 2.dp,
                 verticalSpacing = 2.dp,
+                horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.End),
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 ScriptLintStatusBadge(
@@ -2768,6 +2974,82 @@ private fun ScriptEditorToolbar(
                         onUpdateConfig = onUpdatePreprocConfig,
                     )
                 }
+                Box {
+                    if (showFileMenu) {
+                        ThemedFilledTonalIconButton(
+                            onClick = { showFileMenu = false },
+                            modifier = Modifier.testTag("lsl_file_menu_button"),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Inventory.FolderOpen,
+                                contentDescription = stringResource(R.string.world_lsl_script_editor_file_menu),
+                            )
+                        }
+                    } else {
+                        ThemedIconButton(
+                            onClick = { showFileMenu = true },
+                            modifier = Modifier.testTag("lsl_file_menu_button"),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Inventory.FolderOpen,
+                                contentDescription = stringResource(R.string.world_lsl_script_editor_file_menu),
+                            )
+                        }
+                    }
+                    ThemedDropdownMenu(
+                        expanded = showFileMenu,
+                        onDismissRequest = { showFileMenu = false },
+                        modifier = Modifier.testTag("lsl_file_menu"),
+                    ) {
+                        ThemedDropdownMenuItem(
+                            text = { Text(stringResource(R.string.world_lsl_script_editor_file_load)) },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = LinkpointIcons.Inventory.FolderOpen,
+                                    contentDescription = null,
+                                )
+                            },
+                            enabled = canLoadFromFile,
+                            onClick = {
+                                showFileMenu = false
+                                onLoadFromFile()
+                            },
+                            modifier = Modifier.testTag("lsl_file_load_item"),
+                        )
+                        ThemedDropdownMenuItem(
+                            text = { Text(stringResource(R.string.world_lsl_script_editor_file_save)) },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = LinkpointIcons.Action.Download,
+                                    contentDescription = null,
+                                )
+                            },
+                            enabled = canSaveToFile,
+                            onClick = {
+                                showFileMenu = false
+                                onSaveToFile()
+                            },
+                            modifier = Modifier.testTag("lsl_file_save_item"),
+                        )
+                        if (showSavePreprocessed) {
+                            ThemedDropdownMenuItem(
+                                text = { Text(stringResource(R.string.world_lsl_script_editor_file_save_preprocessed)) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = LinkpointIcons.Action.Share,
+                                        contentDescription = null,
+                                    )
+                                },
+                                enabled = canSavePreprocessed,
+                                onClick = {
+                                    showFileMenu = false
+                                    onSavePreprocessedLsl()
+                                },
+                                modifier = Modifier.testTag("lsl_file_save_preprocessed_item"),
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -2828,10 +3110,11 @@ private fun SymbolAccessoryKey(
     onClick: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    Surface(
-        color = cs.surfaceContainerHigh,
+    ThemedSurface(
+        containerColor = cs.surfaceContainerHigh,
         shape = MaterialTheme.shapes.small,
         border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),
+        useDefaultBorder = false,
         modifier = Modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .clip(MaterialTheme.shapes.small)
@@ -3400,6 +3683,27 @@ internal class LslSyntaxTransformation(
             return spans
         }
     }
+}
+
+private fun resolveScriptDisplayFileName(context: Context, uri: Uri): String? = try {
+    context.contentResolver.query(
+        uri,
+        arrayOf(OpenableColumns.DISPLAY_NAME),
+        null,
+        null,
+        null,
+    )?.use { cursor ->
+        if (cursor.moveToFirst()) {
+            val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+            if (idx >= 0 && !cursor.isNull(idx)) cursor.getString(idx)?.trim() else null
+        } else {
+            null
+        }
+    }
+} catch (ce: CancellationException) {
+    throw ce
+} catch (_: Exception) {
+    null
 }
 
 internal fun formatScriptLintDiagnostic(

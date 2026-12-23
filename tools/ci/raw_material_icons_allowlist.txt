@@ -120,7 +120,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/NotecardReaderSheet.kt 6
 app/src/main/kotlin/app/linkpoint/viewer/ui/NotificationCenterUi.kt 6
 app/src/main/kotlin/app/linkpoint/viewer/ui/ObjectBuySheet.kt 5
 app/src/main/kotlin/app/linkpoint/viewer/ui/ObjectInspectorCards.kt 5
-app/src/main/kotlin/app/linkpoint/viewer/ui/OfflineBuildStudioScreen.kt 2
+app/src/main/kotlin/app/linkpoint/viewer/ui/OfflineBuildStudioScreen.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/OfflineCompanionHubScreen.kt 7
 app/src/main/kotlin/app/linkpoint/viewer/ui/OfflineDressingRoomSheet.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/OfflineGridCards.kt 6
@@ -132,7 +132,6 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/OutfitLookbookSheet.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt 7
 app/src/main/kotlin/app/linkpoint/viewer/ui/ParcelAdminScreen.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/ParcelBanDurationDialog.kt 3
-app/src/main/kotlin/app/linkpoint/viewer/ui/ParcelSearchListingCard.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/PbrPackUploadCoordinator.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/PeopleScreens.kt 28
 app/src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsDrawer.kt 16

@@ -2500,6 +2500,200 @@ class OutfitsSearchSaveAndQuickStripTest {
         }
     }
 
+    @Test
+    fun detachAllHudsResultDetachesSceneTempCofAndReconcilerHudsWhileKeepingBodyAndLockedHuds(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val dispatcher = Executors.newFixedThreadPool(2).asCoroutineDispatcher()
+            val scope = CoroutineScope(SupervisorJob() + dispatcher)
+            try {
+                val calls = CopyOnWriteArrayList<RecordedCall>()
+                val cofHudTargetId = UUID.randomUUID()
+                val cofHudLink = testItem(
+                    parentId = cofId,
+                    name = "Unresolved COF HUD",
+                    assetType = 24,
+                    invType = 6,
+                    assetId = cofHudTargetId,
+                )
+                val cofBodyTargetId = UUID.randomUUID()
+                val cofBodyLink = testItem(
+                    parentId = cofId,
+                    name = "Unresolved COF Hat",
+                    assetType = 24,
+                    invType = 6,
+                    assetId = cofBodyTargetId,
+                )
+                val http = testHttp(calls, folderItems = mapOf(cofId to listOf(cofHudLink, cofBodyLink)))
+                val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                session.connect(testLogin(sim))
+                val _ = session.capabilities.awaitStateValue(what = "FetchInventoryDescendents2 cap") { it["FetchInventoryDescendents2"] }
+                session.fetchInventoryFolders(listOf(cofId))
+
+                val selfLocalId = 100L
+                session.scene.putForTest(SimObject(localId = selfLocalId, fullId = sim.agent, pcode = PCode.AVATAR))
+
+                val hud1ItemId = UUID.randomUUID()
+                val hud2ItemId = UUID.randomUUID()
+                val tempHudItemId = UUID.randomUUID()
+                val lockedHudFullId = UUID.randomUUID()
+                val lockedHudItemId = UUID.randomUUID()
+                val bodyItemId = UUID.randomUUID()
+
+                session.scene.putForTest(
+                    SimObject(
+                        localId = 3001L,
+                        fullId = UUID.randomUUID(),
+                        parentId = selfLocalId,
+                        pcode = PCode.PRIM,
+                        attachmentPoint = AttachmentPoint.HUD_CENTER,
+                        attachItemId = hud1ItemId,
+                    ),
+                )
+                session.scene.putForTest(
+                    SimObject(
+                        localId = 3002L,
+                        fullId = UUID.randomUUID(),
+                        parentId = selfLocalId,
+                        pcode = PCode.PRIM,
+                        attachmentPoint = AttachmentPoint.HUD_TOP_LEFT,
+                        attachItemId = hud2ItemId,
+                    ),
+                )
+                session.scene.putForTest(
+                    SimObject(
+                        localId = 3003L,
+                        fullId = UUID.randomUUID(),
+                        parentId = selfLocalId,
+                        pcode = PCode.PRIM,
+                        attachmentPoint = AttachmentPoint.HUD_BOTTOM,
+                        attachItemId = tempHudItemId,
+                        updateFlags = SimObject.FLAGS_TEMPORARY_ON_REZ,
+                    ),
+                )
+                session.scene.putForTest(
+                    SimObject(
+                        localId = 3004L,
+                        fullId = lockedHudFullId,
+                        parentId = selfLocalId,
+                        pcode = PCode.PRIM,
+                        attachmentPoint = AttachmentPoint.HUD_TOP_RIGHT,
+                        attachItemId = lockedHudItemId,
+                    ),
+                )
+                session.scene.putForTest(
+                    SimObject(
+                        localId = 4001L,
+                        fullId = UUID.randomUUID(),
+                        parentId = selfLocalId,
+                        pcode = PCode.PRIM,
+                        attachmentPoint = 2, // Skull (body)
+                        attachItemId = bodyItemId,
+                    ),
+                )
+
+                session.attachmentStateReconciler.recordAttach(listOf(cofHudTargetId), attachmentPt = AttachmentPoint.HUD_BOTTOM_LEFT)
+                session.attachmentStateReconciler.recordAttach(listOf(cofBodyTargetId), attachmentPt = 6) // Right Hand
+                session.attachmentStateReconciler.recordAttach(listOf(bodyItemId), attachmentPt = 2)
+                session.attachmentStateReconciler.recordAttach(listOf(lockedHudItemId), attachmentPt = AttachmentPoint.HUD_TOP_RIGHT)
+
+                session.setRlvaEnabled(true)
+                val _ = session.rlva.processCommand(lockedHudFullId, "Locked HUD", "@detach=n")
+
+                val res = session.detachAllHudsResult()
+
+                assertTrue("Expected Success, got $res", res is OutfitActionResult.Success)
+                val ok = res as OutfitActionResult.Success
+                assertEquals(4, ok.itemCount) // 2 scene HUDs + 1 temp HUD + 1 COF HUD
+                assertTrue("Expected HUD wording and RLVa lock count in detail: ${ok.detail}", ok.detail?.contains("HUDs") == true)
+                assertTrue("Expected locked RLVa count in detail: ${ok.detail}", ok.detail?.contains("1 locked by RLVa") == true)
+
+                val detachPackets = sim.awaitState(what = "1 ObjectDetach packet") {
+                    it.packets.filter { p -> p.first == Msg.ObjectDetach }.takeIf { list -> list.isNotEmpty() }
+                }
+                assertEquals(1, detachPackets.size)
+                val sentLocalIds = decodeObjectDetachLocalIds(detachPackets.single().second).toSet()
+                assertEquals(setOf(3001L, 3002L, 3003L), sentLocalIds)
+                assertFalse("RLVa-locked HUD must not be detached", 3004L in sentLocalIds)
+                assertFalse("Body attachment must not be detached", 4001L in sentLocalIds)
+
+                val fallbackPackets = sim.awaitState(what = "1 DetachAttachmentIntoInv packet") {
+                    it.packets.filter { p -> p.first == Msg.DetachAttachmentIntoInv }.takeIf { list -> list.isNotEmpty() }
+                }
+                assertEquals(1, fallbackPackets.size)
+                val fbReader = WireReader(fallbackPackets.single().second)
+                assertEquals(sim.agent, fbReader.uuid())
+                assertEquals(cofHudTargetId, fbReader.uuid())
+
+                assertFalse("Detached COF HUD must be removed from wornAttachmentIds", cofHudTargetId in session.wornAttachmentIds.value)
+                assertTrue("Body COF attachment must remain worn", cofBodyTargetId in session.wornAttachmentIds.value)
+                assertTrue("Scene body attachment must remain worn", bodyItemId in session.wornAttachmentIds.value)
+                assertTrue("RLVa-locked HUD must remain worn", lockedHudItemId in session.wornAttachmentIds.value)
+            } finally {
+                scope.cancel()
+                dispatcher.close()
+            }
+        }
+    }
+
+    @Test
+    fun detachAllHudsResultReturnsBlockedByRlvaWhenAllHudsLockedAndNotWornWhenOnlyBodyWorn(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val dispatcher = Executors.newFixedThreadPool(2).asCoroutineDispatcher()
+            val scope = CoroutineScope(SupervisorJob() + dispatcher)
+            try {
+                val calls = CopyOnWriteArrayList<RecordedCall>()
+                val session = ViewerSession(testHttp(calls), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                session.connect(testLogin(sim))
+
+                // 0) Nothing worn -> HUD-specific NotWorn.
+                assertEquals(OutfitActionResult.NotWorn("No HUDs are currently worn."), session.detachAllHudsResult())
+
+                // 1) Only body attachment worn -> still NotWorn and zero packets sent.
+                val selfLocalId = 100L
+                val bodyItemId = UUID.randomUUID()
+                session.scene.putForTest(SimObject(localId = selfLocalId, fullId = sim.agent, pcode = PCode.AVATAR))
+                session.scene.putForTest(
+                    SimObject(
+                        localId = 4100L,
+                        fullId = UUID.randomUUID(),
+                        parentId = selfLocalId,
+                        pcode = PCode.PRIM,
+                        attachmentPoint = 2, // Skull
+                        attachItemId = bodyItemId,
+                    ),
+                )
+                assertEquals(OutfitActionResult.NotWorn("No HUDs are currently worn."), session.detachAllHudsResult())
+                assertTrue("Must not send ObjectDetach when only body is worn", sim.packets.none { it.first == Msg.ObjectDetach })
+
+                // 2) Add one RLVa-locked HUD -> BlockedByRlva and zero packets sent.
+                val lockedHudFullId = UUID.randomUUID()
+                session.scene.putForTest(
+                    SimObject(
+                        localId = 3200L,
+                        fullId = lockedHudFullId,
+                        parentId = selfLocalId,
+                        pcode = PCode.PRIM,
+                        attachmentPoint = AttachmentPoint.HUD_CENTER,
+                        attachItemId = UUID.randomUUID(),
+                    ),
+                )
+                session.setRlvaEnabled(true)
+                val _ = session.rlva.processCommand(lockedHudFullId, "Locked HUD", "@detach=n")
+
+                val lockedRes = session.detachAllHudsResult()
+                assertTrue("Expected BlockedByRlva, got $lockedRes", lockedRes is OutfitActionResult.BlockedByRlva)
+                assertTrue(
+                    "Expected HUD-specific RLVa message, got ${(lockedRes as OutfitActionResult.BlockedByRlva).reason}",
+                    lockedRes.reason?.contains("HUDs") == true,
+                )
+                assertTrue("Must not send ObjectDetach for locked HUD", sim.packets.none { it.first == Msg.ObjectDetach })
+            } finally {
+                scope.cancel()
+                dispatcher.close()
+            }
+        }
+    }
+
     private fun decodeObjectDetachLocalIds(body: ByteArray): List<Long> {
         val r = WireReader(body)
         r.uuid() // agentId
