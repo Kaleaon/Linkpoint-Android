@@ -6355,12 +6355,9 @@ internal fun resolveSubViewKey(
 ): String? = when (destination) {
     NavDestination.CHAT -> ScreenSubViewRegistry.SCREEN_CHAT
 
-    NavDestination.FRIENDS -> when (activePeopleHubTab) {
-        PeopleHubTab.NEARBY.name -> ScreenSubViewRegistry.SCREEN_RADAR
-        PeopleHubTab.GROUPS.name -> ScreenSubViewRegistry.SCREEN_GROUPS
-        PeopleHubTab.RECENT.name, PeopleHubTab.CONTACTS.name -> null
-        else -> ScreenSubViewRegistry.SCREEN_PEOPLE
-    }
+    // PeopleHubScreen anchors its parent section tabs at the top and each child sub-screen
+    // (Friends, Nearby, Groups) hosts its own secondary filter strip directly beneath them.
+    NavDestination.FRIENDS -> null
 
     NavDestination.RADAR -> ScreenSubViewRegistry.SCREEN_RADAR
 

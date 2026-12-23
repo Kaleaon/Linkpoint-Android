@@ -1,0 +1,181 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.viewer.ScreenSubViewRegistry
+import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.Palettes
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+@RunWith(RobolectricTestRunner::class)
+class PeopleHubChildFiltersRobolectricTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private fun testHost() = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+
+    @Test
+    fun peopleHubAnchorsParentTabsAboveChildFiltersWithZeroVerticalShift() {
+        val host = testHost()
+        host.subViews.reset()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                Box(Modifier.width(411.dp).height(891.dp)) {
+                    Column(Modifier.fillMaxSize()) {
+                        SubViewBarHost(
+                            host = host,
+                            screenKey = resolveSubViewKey(
+                                destination = NavDestination.FRIENDS,
+                                activeMoreSubscreen = null,
+                                activeWorldToolName = null,
+                                activePeopleHubTab = host.activePeopleHubTab.value,
+                            ),
+                        )
+                        Box(Modifier.weight(1f).fillMaxWidth()) {
+                            PeopleHubScreen(host = host)
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val parentBar = composeRule.onNodeWithTag("themed_segmented_subview_bar")
+        val initialParentBounds = parentBar.assertIsDisplayed().getUnclippedBoundsInRoot()
+
+        // Friends: child filter strip appears strictly below parent bar with >= 48dp touch targets
+        val friendsStripBounds = composeRule
+            .onNodeWithTag("people_subscreen_filter_strip_people")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Friends child filter strip top (${friendsStripBounds.top}) must be >= parent bar bottom (${initialParentBounds.bottom})",
+            friendsStripBounds.top >= initialParentBounds.bottom,
+        )
+        for (id in listOf("all", "online", "offline")) {
+            val bounds = composeRule.onNodeWithTag("people_tab_$id").assertIsDisplayed().getUnclippedBoundsInRoot()
+            assertTrue("Expected >= 48.dp height for people_tab_$id, was ${bounds.height}", bounds.height >= 48.dp)
+        }
+        val _ = composeRule.onNodeWithTag("people_tab_online").performClick()
+        composeRule.waitForIdle()
+        assertEquals("online", host.subViews.activeSubView(ScreenSubViewRegistry.SCREEN_PEOPLE))
+        val _ = composeRule.onNodeWithTag("people_tab_online").assertIsSelected()
+
+        // Nearby: parent bar stays pinned, Avatar / Object strip appears below it
+        val _ = composeRule.onNodeWithTag("people_hub_tab_nearby").performClick()
+        composeRule.waitForIdle()
+        val nearbyParentBounds = parentBar.assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertEquals(initialParentBounds.top, nearbyParentBounds.top)
+        val radarStripBounds = composeRule
+            .onNodeWithTag("people_subscreen_filter_strip_radar")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Radar child filter strip top (${radarStripBounds.top}) must be >= parent bar bottom (${nearbyParentBounds.bottom})",
+            radarStripBounds.top >= nearbyParentBounds.bottom,
+        )
+        for (id in listOf("avatar", "object")) {
+            val bounds = composeRule.onNodeWithTag("radar_tab_$id").assertIsDisplayed().getUnclippedBoundsInRoot()
+            assertTrue("Expected >= 48.dp height for radar_tab_$id, was ${bounds.height}", bounds.height >= 48.dp)
+        }
+        val _ = composeRule.onNodeWithTag("radar_tab_object").performClick()
+        composeRule.waitForIdle()
+        assertEquals("object", host.subViews.activeSubView(ScreenSubViewRegistry.SCREEN_RADAR))
+        val _ = composeRule.onNodeWithTag("radar_tab_object").assertIsSelected()
+
+        // Groups: parent bar stays pinned, Groups / Roles strip appears below it
+        val _ = composeRule.onNodeWithTag("people_hub_tab_groups").performClick()
+        composeRule.waitForIdle()
+        val groupsParentBounds = parentBar.assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertEquals(initialParentBounds.top, groupsParentBounds.top)
+        val groupsStripBounds = composeRule
+            .onNodeWithTag("people_subscreen_filter_strip_groups")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Groups child filter strip top (${groupsStripBounds.top}) must be >= parent bar bottom (${groupsParentBounds.bottom})",
+            groupsStripBounds.top >= groupsParentBounds.bottom,
+        )
+        for (id in listOf("groups", "roles")) {
+            val bounds = composeRule.onNodeWithTag("subview_tab_groups_$id").assertIsDisplayed().getUnclippedBoundsInRoot()
+            assertTrue("Expected >= 48.dp height for subview_tab_groups_$id, was ${bounds.height}", bounds.height >= 48.dp)
+        }
+        val _ = composeRule.onNodeWithTag("subview_tab_groups_roles").performClick()
+        composeRule.waitForIdle()
+        assertEquals("roles", host.subViews.activeSubView(ScreenSubViewRegistry.SCREEN_GROUPS))
+        val _ = composeRule.onNodeWithTag("subview_tab_groups_roles").assertIsSelected()
+
+        // Recent: no child filter strip, zero vertical shift of parent bar
+        val _ = composeRule.onNodeWithTag("people_hub_tab_recent").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(initialParentBounds.top, parentBar.assertIsDisplayed().getUnclippedBoundsInRoot().top)
+        composeRule.onNodeWithTag("people_subscreen_filter_strip_people").assertDoesNotExist()
+        composeRule.onNodeWithTag("people_subscreen_filter_strip_radar").assertDoesNotExist()
+        composeRule.onNodeWithTag("people_subscreen_filter_strip_groups").assertDoesNotExist()
+
+        // Contacts: no child filter strip, zero vertical shift of parent bar
+        val _ = composeRule.onNodeWithTag("people_hub_tab_contacts").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(initialParentBounds.top, parentBar.assertIsDisplayed().getUnclippedBoundsInRoot().top)
+        composeRule.onNodeWithTag("people_subscreen_filter_strip_people").assertDoesNotExist()
+        composeRule.onNodeWithTag("people_subscreen_filter_strip_radar").assertDoesNotExist()
+        composeRule.onNodeWithTag("people_subscreen_filter_strip_groups").assertDoesNotExist()
+    }
+
+    @Test
+    fun standaloneRadarAndGroupsDoNotDuplicateSubViewFilterBars() {
+        val host = testHost()
+        host.subViews.reset()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                Box(Modifier.width(411.dp).height(891.dp)) {
+                    Column(Modifier.fillMaxSize()) {
+                        SubViewBarHost(
+                            host = host,
+                            screenKey = resolveSubViewKey(
+                                destination = NavDestination.RADAR,
+                                activeMoreSubscreen = null,
+                                activeWorldToolName = null,
+                            ),
+                        )
+                        Box(Modifier.weight(1f).fillMaxWidth()) {
+                            RadarScreen(host = host)
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onAllNodesWithTag("radar_tab_avatar").assertCountEquals(1)
+        composeRule.onAllNodesWithTag("radar_tab_object").assertCountEquals(1)
+        composeRule.onNodeWithTag("people_subscreen_filter_strip_radar").assertDoesNotExist()
+    }
+}

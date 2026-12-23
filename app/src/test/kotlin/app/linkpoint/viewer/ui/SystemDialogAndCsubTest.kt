@@ -510,12 +510,11 @@ class SystemDialogAndCsubTest {
         assertNull(resolveSubViewKey(NavDestination.WORLD, null, null))
         assertNull(resolveSubViewKey(NavDestination.WORLD, null, "BUILD_STUDIO"))
 
-        // People hub active tab routing
-        assertEquals(ScreenSubViewRegistry.SCREEN_PEOPLE, resolveSubViewKey(NavDestination.FRIENDS, null, null, null))
-        assertEquals(ScreenSubViewRegistry.SCREEN_PEOPLE, resolveSubViewKey(NavDestination.FRIENDS, null, null, PeopleHubTab.FRIENDS.name))
-        assertEquals(ScreenSubViewRegistry.SCREEN_RADAR, resolveSubViewKey(NavDestination.FRIENDS, null, null, PeopleHubTab.NEARBY.name))
-        assertEquals(ScreenSubViewRegistry.SCREEN_GROUPS, resolveSubViewKey(NavDestination.FRIENDS, null, null, PeopleHubTab.GROUPS.name))
-        assertNull(resolveSubViewKey(NavDestination.FRIENDS, null, null, PeopleHubTab.CONTACTS.name))
+        // People hub owns its parent tabs and child filter strips inside each sub-screen
+        assertNull(resolveSubViewKey(NavDestination.FRIENDS, null, null, null))
+        for (tab in PeopleHubTab.entries) {
+            assertNull(resolveSubViewKey(NavDestination.FRIENDS, null, null, tab.name))
+        }
 
         // More subscreen routing
         assertEquals(ScreenSubViewRegistry.SCREEN_GROUPS, resolveSubViewKey(NavDestination.MORE, "GROUPS", null))
@@ -952,8 +951,10 @@ class SystemDialogAndCsubTest {
                 resolveSubViewKey(NavDestination.MORE, sub, null, null)?.let(::add)
             }
         }
-        assertEquals(19, mappedKeys.size)
-        assertEquals(ScreenSubViewRegistry.LIVE_SHELL_SCREENS, mappedKeys)
+        // SCREEN_PEOPLE is hosted directly inside FriendsScreen below the parent PeopleHubTab bar
+        val expectedShellMappedKeys = ScreenSubViewRegistry.LIVE_SHELL_SCREENS - ScreenSubViewRegistry.SCREEN_PEOPLE
+        assertEquals(18, mappedKeys.size)
+        assertEquals(expectedShellMappedKeys, mappedKeys)
 
         val consumerFilesByKey = mapOf(
             ScreenSubViewRegistry.SCREEN_CHAT to "app/linkpoint/viewer/ui/ChatScreen.kt",
@@ -1112,23 +1113,10 @@ class SystemDialogAndCsubTest {
             ScreenSubViewRegistry.SCREEN_CHAT,
             resolveSplitCockpitSubViewKey(SplitCockpitPane.CHAT),
         )
-        assertEquals(
-            ScreenSubViewRegistry.SCREEN_PEOPLE,
-            resolveSplitCockpitSubViewKey(SplitCockpitPane.PEOPLE, null),
-        )
-        assertEquals(
-            ScreenSubViewRegistry.SCREEN_PEOPLE,
-            resolveSplitCockpitSubViewKey(SplitCockpitPane.PEOPLE, PeopleHubTab.FRIENDS.name),
-        )
-        assertEquals(
-            ScreenSubViewRegistry.SCREEN_RADAR,
-            resolveSplitCockpitSubViewKey(SplitCockpitPane.PEOPLE, PeopleHubTab.NEARBY.name),
-        )
-        assertEquals(
-            ScreenSubViewRegistry.SCREEN_GROUPS,
-            resolveSplitCockpitSubViewKey(SplitCockpitPane.PEOPLE, PeopleHubTab.GROUPS.name),
-        )
-        assertNull(resolveSplitCockpitSubViewKey(SplitCockpitPane.PEOPLE, PeopleHubTab.CONTACTS.name))
+        assertNull(resolveSplitCockpitSubViewKey(SplitCockpitPane.PEOPLE, null))
+        for (tab in PeopleHubTab.entries) {
+            assertNull(resolveSplitCockpitSubViewKey(SplitCockpitPane.PEOPLE, tab.name))
+        }
         assertEquals(
             ScreenSubViewRegistry.SCREEN_INVENTORY,
             resolveSplitCockpitSubViewKey(SplitCockpitPane.INVENTORY),
@@ -1155,6 +1143,7 @@ class SystemDialogAndCsubTest {
         )
 
         val nonLivePanes = listOf(
+            SplitCockpitPane.PEOPLE,
             SplitCockpitPane.VOICE,
             SplitCockpitPane.SOUND,
         )
@@ -1167,7 +1156,6 @@ class SystemDialogAndCsubTest {
         // Verify every live split-cockpit key is accepted by hasLiveShellConsumer
         for (pane in listOf(
             SplitCockpitPane.CHAT,
-            SplitCockpitPane.PEOPLE,
             SplitCockpitPane.INVENTORY,
             SplitCockpitPane.MAP,
             SplitCockpitPane.SEARCH,

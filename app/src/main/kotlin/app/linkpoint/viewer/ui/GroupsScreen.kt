@@ -71,7 +71,10 @@ import java.util.UUID
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun GroupsScreen(host: ViewerHost) {
+fun GroupsScreen(
+    host: ViewerHost,
+    showSubViewFilterBar: Boolean = false,
+) {
     val groups by host.session.groups.collectAsStateWithLifecycle()
     val activeSessions by host.session.activeGroupSessions.collectAsStateWithLifecycle()
     val groupChat by host.session.groupChat.collectAsStateWithLifecycle()
@@ -140,147 +143,156 @@ fun GroupsScreen(host: ViewerHost) {
     }
     val cs = MaterialTheme.colorScheme
 
-    if (groups.isEmpty() && liveNotices.isEmpty()) {
-        ResponsiveScreenContainer(
-            modifier = Modifier.fillMaxSize(),
-            maxWidth = 760.dp,
-            contentModifier = Modifier.testTag("groups_screen_content"),
-        ) {
-            Column(
-                modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                LinkpointStateBlock(
-                    message = stringResource(R.string.social_groups_grid_sent_no_groups),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                ThemedButton(
-                    onClick = { modals.showCreateGroup = true },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("group_create_button"),
+    Column(Modifier.fillMaxSize()) {
+        if (showSubViewFilterBar) {
+            PeopleSubScreenFilterStrip(
+                host = host,
+                screenKey = ScreenSubViewRegistry.SCREEN_GROUPS,
+            )
+        }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            if (groups.isEmpty() && liveNotices.isEmpty()) {
+                ResponsiveScreenContainer(
+                    modifier = Modifier.fillMaxSize(),
+                    maxWidth = 760.dp,
+                    contentModifier = Modifier.testTag("groups_screen_content"),
                 ) {
-                    Icon(Icons.Filled.AddCircleOutline, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.group_action_create_group))
+                    Column(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        LinkpointStateBlock(
+                            message = stringResource(R.string.social_groups_grid_sent_no_groups),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        ThemedButton(
+                            onClick = { modals.showCreateGroup = true },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("group_create_button"),
+                        ) {
+                            Icon(Icons.Filled.AddCircleOutline, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.group_action_create_group))
+                        }
+                    }
                 }
+                if (modals.showCreateGroup) {
+                    CreateGroupDialog(host = host, onDismiss = { modals.showCreateGroup = false })
+                }
+            } else {
+                val filteredLiveNotices = remember(liveNotices, selectedGroupFilter) {
+                    if (selectedGroupFilter == null) liveNotices else liveNotices.filter { it.groupId == selectedGroupFilter }
+                }
+
+                val current = selectedGroup?.let { sel -> groups.firstOrNull { it.id == sel.id } }
+
+                if (activeSubView == "roles") {
+                    GroupsRolesSubView(
+                        host = host,
+                        groups = groups,
+                        activeGroupId = activeGroupId,
+                        current = current,
+                        rolesGroupId = rolesGroupId,
+                        titlesMap = titlesMap,
+                        rolesMap = rolesMap,
+                        profiles = profiles,
+                        isConnected = isConnected,
+                        disconnectedMsg = disconnectedMsg,
+                        titleUpdateFailedMsg = titleUpdateFailedMsg,
+                        roleTitleLoadFailedMsg = roleTitleLoadFailedMsg,
+                        roleTitleLoadTimeoutMsg = roleTitleLoadTimeoutMsg,
+                        rolesLoadFailedMsg = rolesLoadFailedMsg,
+                        rolesLoadTimeoutMsg = rolesLoadTimeoutMsg,
+                        runGroupInlineSessionAction = ::runGroupInlineSessionAction,
+                        onSelectRolesGroupId = { rolesGroupId = it },
+                        onBackToGroups = {
+                            selectedGroup = null
+                            host.subViews.select(ScreenSubViewRegistry.SCREEN_GROUPS, "groups")
+                        },
+                    )
+                } else if (current != null) {
+                    GroupDetailView(
+                        host = host,
+                        current = current,
+                        activeGroupId = activeGroupId,
+                        profiles = profiles,
+                        titlesMap = titlesMap,
+                        rolesMap = rolesMap,
+                        roleMembersMap = roleMembersMap,
+                        membersMap = membersMap,
+                        banListsMap = banListsMap,
+                        parcelsMap = parcelsMap,
+                        accountingMap = accountingMap,
+                        knownNames = knownNames,
+                        friendIds = friendIds,
+                        noticesMap = noticesMap,
+                        liveNotices = liveNotices,
+                        isConnected = isConnected,
+                        disconnectedMsg = disconnectedMsg,
+                        titleUpdateFailedMsg = titleUpdateFailedMsg,
+                        prefUpdateFailedMsg = prefUpdateFailedMsg,
+                        roleTitleLoadFailedMsg = roleTitleLoadFailedMsg,
+                        roleTitleLoadTimeoutMsg = roleTitleLoadTimeoutMsg,
+                        rolesLoadFailedMsg = rolesLoadFailedMsg,
+                        rolesLoadTimeoutMsg = rolesLoadTimeoutMsg,
+                        runGroupInlineSessionAction = ::runGroupInlineSessionAction,
+                        showMemberSnackbar = showMemberSnackbar,
+                        uiScope = uiScope,
+                        ctx = ctx,
+                        modals = modals,
+                        initialTab = initialGroupTab,
+                        onBack = { selectedGroup = null },
+                    )
+                } else {
+                    GroupsListAndNoticesView(
+                        host = host,
+                        groups = groups,
+                        activeSessions = activeSessions,
+                        groupChat = groupChat,
+                        liveNotices = liveNotices,
+                        filteredLiveNotices = filteredLiveNotices,
+                        chatUnread = chatUnread,
+                        unreadGroupNotices = unreadGroupNotices,
+                        activeGroupId = activeGroupId,
+                        profiles = profiles,
+                        titlesMap = titlesMap,
+                        activeSubView = activeSubView,
+                        groupSearchQuery = groupSearchQuery,
+                        onGroupSearchQueryChange = { groupSearchQuery = it },
+                        groupSortMode = groupSortMode,
+                        onGroupSortModeChange = { groupSortMode = it },
+                        selectedGroupFilter = selectedGroupFilter,
+                        onSelectedGroupFilterIdChange = { selectedGroupFilterId = it },
+                        onSelectGroup = { selectedGroup = it },
+                        onOpenGroupRoles = { group ->
+                            rolesGroupId = group.id
+                            host.subViews.select(ScreenSubViewRegistry.SCREEN_GROUPS, "roles")
+                        },
+                        prefUpdateFailedMsg = prefUpdateFailedMsg,
+                        runGroupInlineSessionAction = ::runGroupInlineSessionAction,
+                        uiScope = uiScope,
+                        modals = modals,
+                    )
+                }
+
+                GroupsDialogsHost(
+                    host = host,
+                    profiles = profiles,
+                    rolesMap = rolesMap,
+                    roleMembersMap = roleMembersMap,
+                    membersMap = membersMap,
+                    knownNames = knownNames,
+                    isConnected = isConnected,
+                    disconnectedMsg = disconnectedMsg,
+                    uiScope = uiScope,
+                    modals = modals,
+                    onClearSelectedGroup = { selectedGroup = null },
+                )
             }
         }
-        if (modals.showCreateGroup) {
-            CreateGroupDialog(host = host, onDismiss = { modals.showCreateGroup = false })
-        }
-        return
     }
-
-    val filteredLiveNotices = remember(liveNotices, selectedGroupFilter) {
-        if (selectedGroupFilter == null) liveNotices else liveNotices.filter { it.groupId == selectedGroupFilter }
-    }
-
-    val current = selectedGroup?.let { sel -> groups.firstOrNull { it.id == sel.id } }
-
-    if (activeSubView == "roles") {
-        GroupsRolesSubView(
-            host = host,
-            groups = groups,
-            activeGroupId = activeGroupId,
-            current = current,
-            rolesGroupId = rolesGroupId,
-            titlesMap = titlesMap,
-            rolesMap = rolesMap,
-            profiles = profiles,
-            isConnected = isConnected,
-            disconnectedMsg = disconnectedMsg,
-            titleUpdateFailedMsg = titleUpdateFailedMsg,
-            roleTitleLoadFailedMsg = roleTitleLoadFailedMsg,
-            roleTitleLoadTimeoutMsg = roleTitleLoadTimeoutMsg,
-            rolesLoadFailedMsg = rolesLoadFailedMsg,
-            rolesLoadTimeoutMsg = rolesLoadTimeoutMsg,
-            runGroupInlineSessionAction = ::runGroupInlineSessionAction,
-            onSelectRolesGroupId = { rolesGroupId = it },
-            onBackToGroups = {
-                selectedGroup = null
-                host.subViews.select(ScreenSubViewRegistry.SCREEN_GROUPS, "groups")
-            },
-        )
-    } else if (current != null) {
-        GroupDetailView(
-            host = host,
-            current = current,
-            activeGroupId = activeGroupId,
-            profiles = profiles,
-            titlesMap = titlesMap,
-            rolesMap = rolesMap,
-            roleMembersMap = roleMembersMap,
-            membersMap = membersMap,
-            banListsMap = banListsMap,
-            parcelsMap = parcelsMap,
-            accountingMap = accountingMap,
-            knownNames = knownNames,
-            friendIds = friendIds,
-            noticesMap = noticesMap,
-            liveNotices = liveNotices,
-            isConnected = isConnected,
-            disconnectedMsg = disconnectedMsg,
-            titleUpdateFailedMsg = titleUpdateFailedMsg,
-            prefUpdateFailedMsg = prefUpdateFailedMsg,
-            roleTitleLoadFailedMsg = roleTitleLoadFailedMsg,
-            roleTitleLoadTimeoutMsg = roleTitleLoadTimeoutMsg,
-            rolesLoadFailedMsg = rolesLoadFailedMsg,
-            rolesLoadTimeoutMsg = rolesLoadTimeoutMsg,
-            runGroupInlineSessionAction = ::runGroupInlineSessionAction,
-            showMemberSnackbar = showMemberSnackbar,
-            uiScope = uiScope,
-            ctx = ctx,
-            modals = modals,
-            initialTab = initialGroupTab,
-            onBack = { selectedGroup = null },
-        )
-    } else {
-        GroupsListAndNoticesView(
-            host = host,
-            groups = groups,
-            activeSessions = activeSessions,
-            groupChat = groupChat,
-            liveNotices = liveNotices,
-            filteredLiveNotices = filteredLiveNotices,
-            chatUnread = chatUnread,
-            unreadGroupNotices = unreadGroupNotices,
-            activeGroupId = activeGroupId,
-            profiles = profiles,
-            titlesMap = titlesMap,
-            activeSubView = activeSubView,
-            groupSearchQuery = groupSearchQuery,
-            onGroupSearchQueryChange = { groupSearchQuery = it },
-            groupSortMode = groupSortMode,
-            onGroupSortModeChange = { groupSortMode = it },
-            selectedGroupFilter = selectedGroupFilter,
-            onSelectedGroupFilterIdChange = { selectedGroupFilterId = it },
-            onSelectGroup = { selectedGroup = it },
-            onOpenGroupRoles = { group ->
-                rolesGroupId = group.id
-                host.subViews.select(ScreenSubViewRegistry.SCREEN_GROUPS, "roles")
-            },
-            prefUpdateFailedMsg = prefUpdateFailedMsg,
-            runGroupInlineSessionAction = ::runGroupInlineSessionAction,
-            uiScope = uiScope,
-            modals = modals,
-        )
-    }
-
-    GroupsDialogsHost(
-        host = host,
-        profiles = profiles,
-        rolesMap = rolesMap,
-        roleMembersMap = roleMembersMap,
-        membersMap = membersMap,
-        knownNames = knownNames,
-        isConnected = isConnected,
-        disconnectedMsg = disconnectedMsg,
-        uiScope = uiScope,
-        modals = modals,
-        onClearSelectedGroup = { selectedGroup = null },
-    )
 }
 
 internal class GroupsModalState {
