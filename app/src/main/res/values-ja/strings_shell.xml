@@ -1102,6 +1102,9 @@
     <string name="shell_desktop_menu_world">ワールド</string>
     <string name="shell_desktop_nearby_chat_placeholder">近くのチャット…</string>
     <string name="shell_desktop_say_button">発言</string>
+    <string name="shell_desktop_shortcut_group_build_mode">構築モード</string>
+    <string name="shell_desktop_shortcut_group_desktop_menu">デスクトップメニュー</string>
+    <string name="shell_desktop_shortcut_group_floaters_windows">フローターとウィンドウ</string>
     <string name="shell_desktop_theme_studio">テーマスタジオ</string>
     <string name="shell_dest_account_create_failed">アカウントを作成できませんでした: %1$s</string>
     <string name="shell_dest_account_saved">ローカルアカウント %1$s を保存しました。</string>

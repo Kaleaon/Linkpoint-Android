@@ -1157,6 +1157,9 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_nearby_chat_placeholder">Nearby Chat…</string>
     <string name="shell_desktop_say_button">SAY</string>
     <string name="shell_desktop_send_nearby_chat_cd">Send nearby chat</string>
+    <string name="shell_desktop_shortcut_group_build_mode">Build Mode</string>
+    <string name="shell_desktop_shortcut_group_desktop_menu">Desktop Menu</string>
+    <string name="shell_desktop_shortcut_group_floaters_windows">Floaters &amp; Windows</string>
     <string name="shell_desktop_theme_studio">Theme Studio</string>
     <string name="shell_desktop_window_state_active">Active window</string>
     <string name="shell_desktop_window_state_minimized">Minimized</string>
