@@ -158,6 +158,26 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                 )
             }
             ThemedHudChip(
+                label = stringResource(R.string.world_command_palette_chip_label),
+                icon = LinkpointIcons.Action.Search,
+                checked = activeTool == ActiveWorldTool.COMMAND_PALETTE,
+                accent = cs.primary,
+                playInteractionSound = false,
+                onClick = {
+                    selectedPick = null
+                    camControlsExpanded = false
+                    commandPaletteStartVoice = false
+                    activeTool = if (activeTool == ActiveWorldTool.COMMAND_PALETTE) {
+                        ActiveWorldTool.NONE
+                    } else {
+                        ActiveWorldTool.COMMAND_PALETTE
+                    }
+                },
+                modifier = Modifier
+                    .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = topEssentialsChipMinHeight)
+                    .testTag("world_command_palette_chip"),
+            )
+            ThemedHudChip(
                 label = stringResource(R.string.world_hud_quick_chip),
                 icon = LinkpointIcons.System.Sliders,
                 checked = activeTool == ActiveWorldTool.QUICK_PREFS,
