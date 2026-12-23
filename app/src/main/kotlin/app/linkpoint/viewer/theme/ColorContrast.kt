@@ -172,6 +172,13 @@ object ColorContrast {
     const val LIQUID_GLASS_CARD_REFRACTION = 0.85f
     const val LIQUID_GLASS_OUTLINED_BUTTON_ALPHA = 0.82f
     const val LIQUID_GLASS_OUTLINED_BUTTON_REFRACTION = 0.65f
+    const val LIQUID_GLASS_SEGMENTED_INACTIVE_ALPHA = 0.72f
+    const val LIQUID_GLASS_SEGMENTED_ACTIVE_ALPHA = 0.78f
+    const val LIQUID_GLASS_SEGMENTED_REFRACTION = 0.85f
+    const val LIQUID_GLASS_INPUT_ALPHA = LIQUID_GLASS_CARD_ALPHA
+    const val LIQUID_GLASS_INPUT_REFRACTION = LIQUID_GLASS_CARD_REFRACTION
+    const val LIQUID_GLASS_TAB_ROW_ALPHA = LIQUID_GLASS_CARD_ALPHA
+    const val LIQUID_GLASS_TAB_ROW_REFRACTION = LIQUID_GLASS_CARD_REFRACTION
 
     /**
      * Converts an sRGB [Color] to [Hsl] (`h` in `[0, 360)`, `s` and `l` in `[0, 1]`),
@@ -478,6 +485,88 @@ object ColorContrast {
             if (isFeasible(candidate)) hiAlpha = midAlpha else loAlpha = midAlpha
         }
         return anchorTintTarget.copy(alpha = hiAlpha)
+    }
+
+    /**
+     * Composites a palette-level [OverlayEffect] tint onto [tint] (preserving [tint]'s alpha)
+     * using the declared [overlayBlendMode] (`"screen"`, `"multiply"`, or linear alpha blend).
+     * Returns [tint] unchanged when no overlay is active.
+     */
+    fun applyLiquidGlassOverlayTint(
+        tint: Color,
+        overlayColor: Color,
+        overlayOpacity: Float,
+        overlayBlendMode: String? = "screen",
+    ): Color {
+        val opacity = overlayOpacity.coerceIn(0f, 1f)
+        if (overlayColor == Color.Unspecified || opacity <= 0f) return tint
+        val mode = overlayBlendMode?.trim()?.lowercase()
+        fun blendChannel(base: Float, overlay: Float): Float {
+            val blended = when (mode) {
+                "screen", null, "" -> 1f - (1f - base) * (1f - overlay)
+                "multiply" -> base * overlay
+                else -> overlay
+            }
+            return (base + (blended - base) * opacity).coerceIn(0f, 1f)
+        }
+        return Color(
+            red = blendChannel(tint.red, overlayColor.red),
+            green = blendChannel(tint.green, overlayColor.green),
+            blue = blendChannel(tint.blue, overlayColor.blue),
+            alpha = tint.alpha,
+        )
+    }
+
+    /**
+     * Returns `true` when [color] has higher WCAG contrast against black ink than white ink
+     * (exact perceptual midpoint `L >= sqrt(0.0525) - 0.05`). Used to determine explicit luminance
+     * polarity for frosted accent surfaces such as `colorScheme.primary`.
+     */
+    fun isLightSurface(color: Color): Boolean {
+        val opaque = color.copy(alpha = 1f)
+        return contrastRatio(Color.Black, opaque) >= contrastRatio(Color.White, opaque)
+    }
+
+    /**
+     * Computes the opaque base surface combined with the translucent + damped AGSL
+     * [liquidGlassCompositeEnvelope] for a frosted control rendered through
+     * `Modifier.themedLiquidGlass`.
+     *
+     * Applies any active palette overlay tint via [applyLiquidGlassOverlayTint], calibrates the
+     * translucent tint via [resolveLiquidGlassTint], and returns `[opaqueBase] + envelope`.
+     */
+    fun frostedControlCompositeEnvelope(
+        baseSurface: Color,
+        alpha: Float,
+        highlight: Color,
+        isLight: Boolean,
+        refractionStrength: Float = LIQUID_GLASS_CARD_REFRACTION,
+        overlayColor: Color = Color.Unspecified,
+        overlayOpacity: Float = 0f,
+        overlayBlendMode: String? = null,
+        minTextContrast: Double = WCAG_AA_TEXT,
+    ): List<Color> {
+        val opaqueBase = baseSurface.copy(alpha = 1f)
+        val overlaidBase = applyLiquidGlassOverlayTint(
+            tint = opaqueBase,
+            overlayColor = overlayColor,
+            overlayOpacity = overlayOpacity,
+            overlayBlendMode = overlayBlendMode,
+        )
+        val calibratedTint = resolveLiquidGlassTint(
+            baseTint = overlaidBase,
+            alpha = alpha,
+            highlight = highlight,
+            isLight = isLight,
+            refractionStrength = refractionStrength,
+            minTextContrast = minTextContrast,
+        )
+        return listOf(opaqueBase) + liquidGlassCompositeEnvelope(
+            tint = calibratedTint,
+            highlight = highlight,
+            isLight = isLight,
+            refractionStrength = refractionStrength,
+        )
     }
 
     /**

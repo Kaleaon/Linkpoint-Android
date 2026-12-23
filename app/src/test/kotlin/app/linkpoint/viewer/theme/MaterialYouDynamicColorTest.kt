@@ -406,6 +406,15 @@ class MaterialYouDynamicColorTest {
         }
     }
 
+    @Test
+    fun materialYouResolvesToDynamicFamilyWithoutAlteringCanonicalPalettes() {
+        assertEquals(PaletteFamily.DYNAMIC, Palettes.MATERIAL_YOU.family())
+        assertEquals(PaletteFamily.DYNAMIC, Palettes.byKey(Palettes.MATERIAL_YOU_KEY).family())
+        assertEquals(64, Palettes.ALL.size)
+        assertEquals(64, CanonicalPalettes.FAMILIES.size)
+        assertFalse(CanonicalPalettes.FAMILIES.containsKey(Palettes.MATERIAL_YOU_KEY))
+    }
+
     private fun assertContrast(label: String, fg: Color, bg: Color, minRatio: Double) {
         val ratio = ColorContrast.contrastRatio(fg, bg)
         assertTrue(

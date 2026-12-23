@@ -1,8 +1,10 @@
 package app.linkpoint.viewer.ui
 
 import android.Manifest
+import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.ColorSpace
 import android.util.Log
@@ -64,6 +66,7 @@ import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.data.OneHandedHudMode
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.lens.VisualLensSessionTarget
+import app.linkpoint.viewer.mapTrimMemoryLevel
 import app.linkpoint.viewer.setCinematicLookSplitWipeEnabled
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.PredictiveBackPreviewState
@@ -1691,6 +1694,28 @@ internal fun WorldScreenState.SyncCameraPassthroughAndHudLoupeEffects() {
         if (isWorldResumed) {
             passthroughPermissionGranted = ctx.checkSelfPermission(Manifest.permission.CAMERA) ==
                 PackageManager.PERMISSION_GRANTED
+        } else {
+            clearHudLoupeSession()
+        }
+    }
+    DisposableEffect(ctx) {
+        val trimCallbacks = object : ComponentCallbacks2 {
+            override fun onTrimMemory(level: Int) {
+                if (mapTrimMemoryLevel(level, deviceTier) != null) {
+                    clearHudLoupeSession()
+                }
+            }
+
+            override fun onConfigurationChanged(newConfig: Configuration) = Unit
+
+            @Deprecated("Deprecated in Android ComponentCallbacks")
+            override fun onLowMemory() {
+                clearHudLoupeSession()
+            }
+        }
+        ctx.registerComponentCallbacks(trimCallbacks)
+        onDispose {
+            ctx.unregisterComponentCallbacks(trimCallbacks)
         }
     }
     LaunchedEffect(cameraPassthroughState.shouldRevertBackdrop, cinematicLook.studioBackdrop) {
