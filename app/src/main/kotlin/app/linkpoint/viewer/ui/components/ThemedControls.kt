@@ -1729,15 +1729,22 @@ internal fun resolveThemedCardContentPadding(
 ): PaddingValues {
     if (contentPadding != null) return contentPadding
     val defaultPadding = look.densityTokens.cardContentPadding
-    return if (look.look.card == CardStyle.RULE) {
-        PaddingValues(
+    return when (look.look.card) {
+        CardStyle.RULE -> PaddingValues(
             start = 2.dp,
             top = defaultPadding.calculateTopPadding(),
             end = 2.dp,
             bottom = defaultPadding.calculateBottomPadding(),
         )
-    } else {
-        defaultPadding
+
+        CardStyle.QUIET -> PaddingValues(
+            start = 0.dp,
+            top = 4.dp,
+            end = 0.dp,
+            bottom = defaultPadding.calculateBottomPadding(),
+        )
+
+        else -> defaultPadding
     }
 }
 
