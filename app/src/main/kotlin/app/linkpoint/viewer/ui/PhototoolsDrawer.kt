@@ -22,25 +22,16 @@ import androidx.compose.material.icons.filled.AcUnit
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CenterFocusStrong
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CloudUpload
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.PanoramaPhotosphere
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RestartAlt
-import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.ScreenRotation
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.SwapHoriz
-import androidx.compose.material.icons.filled.Videocam
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -98,6 +89,7 @@ import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.CameraBookmarkCodec
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
@@ -753,7 +745,7 @@ private fun PhototoolsCaptureTabContent(
     // Snapshot & video capture settings
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ThemedSectionTitle(
@@ -939,7 +931,7 @@ private fun PhototoolsEnvironmentTabContent(
         }
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing)) {
         ThemedLabeledSlider(
             label = stringResource(R.string.world_phototools_sun_azimuth),
             value = skyState.sunAzimuthDeg,
@@ -972,7 +964,7 @@ private fun PhototoolsEnvironmentTabContent(
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         ThemedSectionTitle(stringResource(R.string.world_phototools_atmosphere_aurora))
         controlCap.optionalPostFxBadgeKey?.let { badgeKey ->
@@ -993,10 +985,10 @@ private fun PhototoolsEnvironmentTabContent(
             Row(
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Info,
+                    imageVector = LinkpointIcons.Status.Info,
                     contentDescription = null,
                     tint = cs.secondary,
                     modifier = Modifier.size(18.dp),
@@ -1153,10 +1145,10 @@ private fun PhototoolsEnvironmentTabContent(
             Row(
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Info,
+                    imageVector = LinkpointIcons.Status.Info,
                     contentDescription = null,
                     tint = cs.secondary,
                     modifier = Modifier.size(18.dp),
@@ -1174,7 +1166,7 @@ private fun PhototoolsEnvironmentTabContent(
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         ThemedSectionTitle(stringResource(R.string.world_phototools_aurora_dynamic_weather))
         backendCap.auroraWeatherBadge?.let { BackendCapabilityBadge(it) }
@@ -1260,12 +1252,12 @@ private fun PhototoolsLookTabContent(
     val currentFilterLabel = stringResource(cinematicLook.lookFilter.labelRes())
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedSectionTitle(
                 title = stringResource(R.string.world_phototools_cinematic_look_studio),
@@ -1307,7 +1299,7 @@ private fun PhototoolsLookTabContent(
         Modifier
             .fillMaxWidth()
             .alpha(if (offscreenPostEnabled) 1f else 0.55f),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         ThemedFlowActionRow(
             modifier = Modifier.selectableGroup(),
@@ -1448,7 +1440,7 @@ private fun PhototoolsLookTabContent(
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         ThemedTextField(
             value = lookPresetName,
@@ -1473,7 +1465,7 @@ private fun PhototoolsLookTabContent(
                 .testTag("phototools_save_look_button"),
             variant = ThemedButtonVariant.OUTLINED,
         ) {
-            Icon(Icons.Filled.Save, contentDescription = null, modifier = Modifier.size(16.dp))
+            Icon(LinkpointIcons.Action.Save, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(4.dp))
             Text(stringResource(R.string.world_phototools_save_look))
         }
@@ -1482,7 +1474,7 @@ private fun PhototoolsLookTabContent(
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
             ThemedHudChip(
                 label = preset.name,
@@ -1496,7 +1488,7 @@ private fun PhototoolsLookTabContent(
             ThemedEntityIconButton(
                 actionLabel = stringResource(R.string.world_phototools_delete_look),
                 entityName = preset.name,
-                icon = Icons.Filled.Delete,
+                icon = LinkpointIcons.Action.Trash,
                 iconSize = 18.dp,
                 onClick = { host.deleteSavedLookPreset(preset.id) },
                 modifier = Modifier.testTag("phototools_delete_look_${preset.id}"),
@@ -1508,7 +1500,7 @@ private fun PhototoolsLookTabContent(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("phototools_studio_portrait_section"),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         ThemedSectionTitle(stringResource(R.string.world_phototools_studio_portrait_backdrop))
         ThemedSwitchRow(
@@ -1696,7 +1688,7 @@ private fun PhototoolsLookTabContent(
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         ThemedSectionTitle(stringResource(R.string.world_phototools_quality_overrides))
         controlCap.ssaoBadgeKey?.let { badgeKey ->
@@ -1722,7 +1714,7 @@ private fun PhototoolsLookTabContent(
         modifier = Modifier
             .fillMaxWidth()
             .alpha(if (controlCap.filamentQualityEnabled) 1f else 0.55f),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         Text(
             text = stringResource(R.string.world_phototools_quality_aa_label),
@@ -1906,7 +1898,7 @@ private fun PhototoolsCameraTabContent(
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 ThemedHudChip(
                     label = stringResource(R.string.phototools_gyro_recenter),
@@ -1926,7 +1918,7 @@ private fun PhototoolsCameraTabContent(
                             R.string.phototools_gyro_lock_framing
                         },
                     ),
-                    icon = if (gyroViewfinderState.locked) Icons.Filled.Lock else Icons.Filled.LockOpen,
+                    icon = if (gyroViewfinderState.locked) LinkpointIcons.System.Locked else Icons.Filled.LockOpen,
                     checked = gyroViewfinderState.locked,
                     accent = cs.tertiary,
                     onClick = onToggleGyroLock,
@@ -1965,7 +1957,7 @@ private fun PhototoolsCameraTabContent(
                 .testTag("phototools_camera_preset_name_input"),
         )
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing), modifier = Modifier.fillMaxWidth()) {
             ThemedHudChip(
                 label = stringResource(R.string.world_phototools_save_preset),
                 icon = Icons.Filled.BookmarkAdd,
@@ -2010,7 +2002,7 @@ private fun PhototoolsCameraTabContent(
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 ) {
                     ThemedHudChip(
                         label = b.name,
@@ -2028,7 +2020,7 @@ private fun PhototoolsCameraTabContent(
                     ThemedEntityIconButton(
                         actionLabel = stringResource(R.string.world_phototools_overwrite_preset),
                         entityName = b.name,
-                        icon = Icons.Filled.Save,
+                        icon = LinkpointIcons.Action.Save,
                         iconSize = 18.dp,
                         onClick = {
                             host.addCameraBookmark(
@@ -2044,7 +2036,7 @@ private fun PhototoolsCameraTabContent(
                     ThemedEntityIconButton(
                         actionLabel = stringResource(R.string.world_phototools_delete_preset),
                         entityName = b.name,
-                        icon = Icons.Filled.Delete,
+                        icon = LinkpointIcons.Action.Trash,
                         iconSize = 18.dp,
                         onClick = { host.removeCameraBookmark(b.name) },
                         modifier = Modifier.testTag("phototools_delete_bookmark_${b.id}"),
@@ -2142,7 +2134,7 @@ private fun PhototoolsFreezeFrameAndHideHudRow(
         )
         ThemedHudChip(
             label = stringResource(R.string.phototools_action_hide_hud),
-            icon = Icons.Filled.VisibilityOff,
+            icon = LinkpointIcons.Action.VisibilityOff,
             onClick = onHideHud,
             modifier = Modifier
                 .weight(1f)
@@ -2190,7 +2182,7 @@ private fun PhototoolsVideoCaptureBarRow(
                         R.string.phototools_video_replay_save
                     },
                 ),
-                icon = Icons.Filled.Save,
+                icon = LinkpointIcons.Action.Save,
                 enabled = videoRecordingSupported && !activeVideoState.isSavingReplay,
                 accent = cs.primary,
                 onClick = onSaveReplayClip,
@@ -2263,7 +2255,7 @@ private fun PhototoolsVideoCaptureBarRow(
                 .testTag("phototools_hide_hud"),
         ) {
             Icon(
-                imageVector = Icons.Filled.VisibilityOff,
+                imageVector = LinkpointIcons.Action.VisibilityOff,
                 contentDescription = stringResource(R.string.phototools_action_hide_hud),
             )
         }
@@ -2388,7 +2380,7 @@ private fun PhototoolsVideoSettingsSection(
     if (savedClip != null && !activeVideoState.isRecording && !activeVideoState.isBusy) {
         ThemedHudChip(
             label = stringResource(R.string.phototools_video_share_clip),
-            icon = Icons.Filled.Share,
+            icon = LinkpointIcons.Action.Share,
             onClick = { onShareVideoClip(savedClip) },
             modifier = Modifier
                 .fillMaxWidth()
@@ -2443,7 +2435,7 @@ private fun PhototoolsCameraRailSection(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("phototools_camera_rail_section"),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         ThemedHorizontalDivider()
         ThemedSectionTitle(stringResource(R.string.phototools_camera_rail_section))
@@ -2592,7 +2584,7 @@ private fun PhototoolsCameraRailSection(
         }
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             if (railPlaybackState.isPlaying) {
                 ThemedHudChip(
@@ -2609,7 +2601,7 @@ private fun PhototoolsCameraRailSection(
             } else {
                 ThemedHudChip(
                     label = stringResource(R.string.phototools_camera_rail_preview),
-                    icon = Icons.Filled.PlayArrow,
+                    icon = LinkpointIcons.Media.Play,
                     enabled = canRunDraft,
                     onClick = { if (canRunDraft) onPreviewRail(buildDraftRail(recordOnPlay = false)) },
                     modifier = Modifier
@@ -2619,7 +2611,7 @@ private fun PhototoolsCameraRailSection(
                 )
                 ThemedHudChip(
                     label = stringResource(R.string.phototools_camera_rail_record),
-                    icon = Icons.Filled.Videocam,
+                    icon = LinkpointIcons.Media.Video,
                     enabled = canRunDraft && videoRecordingSupported && !videoRecordingBusy,
                     accent = cs.primary,
                     onClick = { if (canRunDraft) onRecordRail(buildDraftRail(recordOnPlay = true)) },
@@ -2632,11 +2624,11 @@ private fun PhototoolsCameraRailSection(
         }
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedHudChip(
                 label = stringResource(R.string.phototools_camera_rail_save),
-                icon = Icons.Filled.Save,
+                icon = LinkpointIcons.Action.Save,
                 enabled = canRunDraft,
                 onClick = {
                     if (canRunDraft) {
@@ -2666,11 +2658,11 @@ private fun PhototoolsCameraRailSection(
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 ) {
                     ThemedHudChip(
                         label = rail.name,
-                        icon = Icons.Filled.PlayArrow,
+                        icon = LinkpointIcons.Media.Play,
                         onClick = { onPreviewRail(rail) },
                         modifier = Modifier
                             .weight(1f)
@@ -2680,7 +2672,7 @@ private fun PhototoolsCameraRailSection(
                     ThemedEntityIconButton(
                         actionLabel = stringResource(R.string.phototools_camera_rail_delete),
                         entityName = rail.name,
-                        icon = Icons.Filled.Delete,
+                        icon = LinkpointIcons.Action.Trash,
                         iconSize = 18.dp,
                         onClick = { onDeleteRail(rail.id) },
                         modifier = Modifier.testTag("phototools_delete_rail_${rail.id}"),
@@ -3025,7 +3017,7 @@ private fun PhototoolsDofControls(
                 .fillMaxWidth()
                 .selectableGroup()
                 .padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             for (mode in DofFocusMode.entries) {
@@ -3103,7 +3095,7 @@ private fun PhototoolsDofControls(
                 .defaultMinSize(minHeight = 48.dp)
                 .padding(horizontal = 12.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Text(
                 text = stringResource(statusLabelRes),
@@ -3151,7 +3143,7 @@ private fun PhototoolsDofControls(
                     .testTag("phototools_dof_lock_toggle"),
             ) {
                 Icon(
-                    imageVector = if (isLocked) Icons.Filled.LockOpen else Icons.Filled.Lock,
+                    imageVector = if (isLocked) Icons.Filled.LockOpen else LinkpointIcons.System.Locked,
                     contentDescription = null,
                     modifier = Modifier.size(16.dp),
                 )
@@ -3216,7 +3208,7 @@ private fun PhototoolsSnapshotFormatAndResolutionRow(
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
     ) {
         ThemedFlowActionRow(
             modifier = Modifier.selectableGroup(),
@@ -3257,7 +3249,7 @@ private fun PhototoolsCompositionGuidesRow(
     val cs = MaterialTheme.colorScheme
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
     ) {
         Text(
             text = stringResource(R.string.phototools_guides_label),
@@ -3283,7 +3275,7 @@ private fun PhototoolsCompositionGuidesRow(
                 leadingIcon = if (showAspectFrameMask) {
                     {
                         Icon(
-                            imageVector = Icons.Filled.Check,
+                            imageVector = LinkpointIcons.Status.Confirm,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                         )
@@ -3359,7 +3351,7 @@ internal fun CustomSnapshotDimensionsRow(
 
     AdaptiveContentActionRow(
         modifier = modifier.testTag("${testTagPrefix}_custom_dimensions_row"),
-        horizontalSpacing = 8.dp,
+        horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
         content = {
             ThemedTextField(
                 value = widthText,
@@ -3465,7 +3457,7 @@ internal fun CustomSnapshotDimensionsRow(
                         .testTag("${testTagPrefix}_custom_lock_aspect"),
                 ) {
                     Icon(
-                        imageVector = if (clamped.lockAspectRatio) Icons.Filled.Lock else Icons.Filled.LockOpen,
+                        imageVector = if (clamped.lockAspectRatio) LinkpointIcons.System.Locked else Icons.Filled.LockOpen,
                         contentDescription = lockCd,
                         tint = if (clamped.lockAspectRatio) cs.primary else cs.onSurfaceVariant,
                         modifier = Modifier.size(20.dp),

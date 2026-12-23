@@ -1464,6 +1464,7 @@ class PipBoyInventoryTerminalUiTest {
                     onPasteClipboardAsLink = {},
                     onClearClipboard = {},
                     triggerManualRefresh = {},
+                    onRetryInventoryLoad = {},
                     triggerUnloadedFoldersRefresh = {},
                     runBulkOperation = { _, _, _ -> },
                     handlePrimaryItemTap = {},
