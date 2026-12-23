@@ -2700,10 +2700,17 @@ class WorldRenderer(
         sharedPool.applyBudgetProfile(profile)
     }
 
-    /** Configure max avatar complexity (ARC) and per-avatar JellyDoll overrides. */
-    override fun setAvatarComplexitySettings(maxArc: Int, overrides: Map<UUID, AvatarRenderOverride>) {
+    /** Configure max avatar complexity (ARC), per-avatar JellyDoll overrides, and friend exemption. */
+    override fun setAvatarComplexitySettings(
+        maxArc: Int,
+        overrides: Map<UUID, AvatarRenderOverride>,
+        alwaysShowFriends: Boolean,
+        friendIds: Set<UUID>,
+    ) {
         avatarRenderer.maxAvatarComplexity = maxArc
         avatarRenderer.avatarOverrides = overrides
+        avatarRenderer.alwaysShowFriends = alwaysShowFriends
+        avatarRenderer.friendAvatarIds = friendIds
         lastEffectiveMaxAvatarComplexity = effectiveMaxAvatarComplexity()
         forceSync = true
     }
@@ -3271,6 +3278,23 @@ class WorldRenderer(
         set(value) {
             hudControls.hudEditLayoutMode = value
         }
+
+    @Volatile
+    override var hudLoupeModeEnabled: Boolean = false
+
+    @Volatile
+    override var onHudLoupeStart: ((xPx: Float, yPx: Float) -> Boolean)? = null
+
+    @Volatile
+    override var onHudLoupeMove: ((xPx: Float, yPx: Float) -> Unit)? = null
+
+    @Volatile
+    override var onHudLoupeCommit: ((xPx: Float, yPx: Float) -> Unit)? = null
+
+    @Volatile
+    override var onHudLoupeCancel: (() -> Unit)? = null
+
+    override fun commitHudLoupeTap(xPx: Float, yPx: Float): HudPickHit? = hudControls.commitHudLoupeTap(null, viewportWidth, viewportHeight, xPx, yPx)
 
     /** The active HUD's scale factor (1 = default fit). */
     override val hudScaleFactor: Float get() = hudControls.hudScaleFactor
@@ -14288,6 +14312,14 @@ class WorldRenderer(
                 cameraRig.recenterPassthroughFraming()
                 onCameraPassthroughRecenter?.invoke()
             },
+            isHudLoupeModeEnabled = { hudLoupeModeEnabled },
+            canStartHudLoupeAt = { view, x, y ->
+                onHudLoupeStart != null && hudControls.canStartHudLoupeAt(view, x, y)
+            },
+            onHudLoupeStart = { _, x, y -> onHudLoupeStart?.invoke(x, y) == true },
+            onHudLoupeMove = { _, x, y -> onHudLoupeMove?.invoke(x, y) },
+            onHudLoupeCommit = { _, x, y -> onHudLoupeCommit?.invoke(x, y) },
+            onHudLoupeCancel = { onHudLoupeCancel?.invoke() },
         )
     }
 

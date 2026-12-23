@@ -1038,6 +1038,10 @@ internal fun WorldScreenState.WorldDockedToolContent(
                                     activeTool = ActiveWorldTool.NONE
                                     onOpenHudLayoutSettings()
                                 },
+                                onOpenAvatarRenderSettings = {
+                                    activeTool = ActiveWorldTool.NONE
+                                    onOpenMoreDestination(MoreScreen.AVATAR_RENDER_SETTINGS.name)
+                                },
                                 onEdit2dHudLayout = {
                                     activeTool = ActiveWorldTool.NONE
                                     enterHud2dEditLayoutMode()
@@ -1813,6 +1817,20 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                             hudScalePercent = (renderer.hudScaleFactor * 100f).roundToInt()
                             hudEditLayoutMode = true
                             hudMenuOpen = false
+                        },
+                        loupeModeEnabled = hudLoupeModeEnabled,
+                        macroRecordModeEnabled = hudMacroRecordModeEnabled,
+                        onToggleLoupeMode = {
+                            hudLoupeModeEnabled = !hudLoupeModeEnabled
+                            if (hudLoupeModeEnabled) {
+                                hudMenuOpen = false
+                            }
+                        },
+                        onToggleMacroRecordMode = {
+                            hudMacroRecordModeEnabled = !hudMacroRecordModeEnabled
+                            if (hudMacroRecordModeEnabled) {
+                                hudMenuOpen = false
+                            }
                         },
                         onDismiss = { hudMenuOpen = false },
                     )
