@@ -106,6 +106,42 @@ class InventoryPickerOffloadAndIndexTest {
             assetId = UUID(60L, 505L),
             ownerId = libOwnerId,
         )
+        val callingCardItem = InventoryItem(
+            id = UUID(600L, 506L),
+            parentId = objectsId,
+            name = "AAA Calling Card",
+            assetType = 2,
+            invType = 2,
+            description = "",
+            assetId = UUID(60L, 506L),
+        )
+        val folderAssetItem = InventoryItem(
+            id = UUID(600L, 507L),
+            parentId = objectsId,
+            name = "AAA Category Entry",
+            assetType = 8,
+            invType = 8,
+            description = "",
+            assetId = UUID(60L, 507L),
+        )
+        val simstateItem = InventoryItem(
+            id = UUID(600L, 508L),
+            parentId = objectsId,
+            name = "AAA Simstate",
+            assetType = 22,
+            invType = 6,
+            description = "",
+            assetId = UUID(60L, 508L),
+        )
+        val unknownTypeItem = InventoryItem(
+            id = UUID(600L, 509L),
+            parentId = objectsId,
+            name = "AAA Unknown Asset",
+            assetType = -1,
+            invType = -1,
+            description = "",
+            assetId = UUID(60L, 509L),
+        )
 
         val state = InventoryState(
             rootId = rootId,
@@ -120,7 +156,7 @@ class InventoryPickerOffloadAndIndexTest {
                 libRootId to InventoryFolder(libRootId, null, "Library", 8, 1),
             ),
             items = mapOf(
-                objectsId to (personalObjects + linkItem),
+                objectsId to (personalObjects + linkItem + callingCardItem + folderAssetItem + simstateItem + unknownTypeItem),
                 scriptsId to listOf(scriptItem),
                 trashId to listOf(trashItem),
                 trashSubId to listOf(nestedTrashItem),
