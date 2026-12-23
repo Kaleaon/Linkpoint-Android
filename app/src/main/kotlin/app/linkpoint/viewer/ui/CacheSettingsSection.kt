@@ -24,9 +24,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.LockReset
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SdStorage
-import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
@@ -43,7 +41,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -65,9 +62,11 @@ import app.linkpoint.core.cache.GridCacheSummary
 import app.linkpoint.viewer.CacheOperationState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.family
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.HapticEffect
@@ -437,7 +436,7 @@ internal fun LazyListScope.storageAndCacheSettingsItems(
                         enabled = !isCacheBusy,
                         modifier = Modifier.defaultMinSize(48.dp, 48.dp).testTag("settings_cache_refresh"),
                     ) {
-                        Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.settings_cache_refresh_stats_cd))
+                        Icon(LinkpointIcons.Action.Refresh, contentDescription = stringResource(R.string.settings_cache_refresh_stats_cd))
                     }
                 },
             ) {
@@ -908,7 +907,7 @@ private fun CacheBudgetAndLocationControls(
             Text(stringResource(R.string.settings_cache_settings_apply))
         }
     }
-    val fontScale = LocalDensity.current.fontScale
+    val fontScale = currentEffectiveFontScale()
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
         if (isCompactActionBarSpace(maxWidth = maxWidth, fontScale = fontScale)) {
             Column(
@@ -986,7 +985,7 @@ private fun CacheBudgetAndLocationControls(
                 if (overview.externalLocation) {
                     Icons.Filled.SdStorage
                 } else {
-                    Icons.Filled.Storage
+                    LinkpointIcons.System.StorageCache
                 },
                 contentDescription = null,
                 tint = cs.secondary,

@@ -771,4 +771,493 @@ class Hud2dLayoutEditorComposeRobolectricTest {
             minimapBounds.left.value >= chatBounds.right.value - 0.5f,
         )
     }
+
+    @Test
+    fun partialCustomizationObstacleBoundsMatchRenderedDefaultClustersOn360x740Portrait() {
+        verifyPartialCustomizationObstacleBoundsMatchRenderedDefaultClusters(
+            viewportWidthDp = 360.dp,
+            viewportHeightDp = 740.dp,
+            hudBottomClearance = 72.dp,
+            minimapTopClearance = 68.dp,
+            perfLagTopOffset = 68.dp,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun partialCustomizationObstacleBoundsMatchRenderedDefaultClustersOn740x320Landscape() {
+        verifyPartialCustomizationObstacleBoundsMatchRenderedDefaultClusters(
+            viewportWidthDp = 740.dp,
+            viewportHeightDp = 320.dp,
+            hudBottomClearance = 64.dp,
+            minimapTopClearance = 64.dp,
+            perfLagTopOffset = 64.dp,
+        )
+    }
+
+    private fun verifyPartialCustomizationObstacleBoundsMatchRenderedDefaultClusters(
+        viewportWidthDp: androidx.compose.ui.unit.Dp,
+        viewportHeightDp: androidx.compose.ui.unit.Dp,
+        hudBottomClearance: androidx.compose.ui.unit.Dp,
+        minimapTopClearance: androidx.compose.ui.unit.Dp,
+        perfLagTopOffset: androidx.compose.ui.unit.Dp,
+    ) {
+        val reportedSizesDp = androidx.compose.runtime.mutableStateMapOf<Hud2dClusterId, Pair<Float, Float>>()
+        val customSettings = HudOverlayLayoutSettings.DEFAULT.withClusterPosition(
+            Hud2dClusterId.MINIMAP,
+            Hud2dClusterPosition(0f, 1f),
+        )
+        val topStartEndPadding = 72.dp
+        val computedObstacles = LinkedHashMap<Hud2dClusterId, HudRect>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                val uncustomizedIds = listOf(
+                    Hud2dClusterId.TOP_ESSENTIALS,
+                    Hud2dClusterId.PERF_LAG,
+                    Hud2dClusterId.MOVEMENT_PAD,
+                    Hud2dClusterId.ACTION_CLUSTER,
+                    Hud2dClusterId.CHAT_BAR,
+                )
+                computedObstacles.clear()
+                val fixedObstacles = uncustomizedIds.map { clusterId ->
+                    val measured = reportedSizesDp[clusterId]
+                    val rect = WorldHudSlotLayout.computeDefaultClusterBounds(
+                        clusterId = clusterId,
+                        viewportWidthDp = viewportWidthDp.value,
+                        viewportHeightDp = viewportHeightDp.value,
+                        clusterWidthDp = measured?.first?.takeIf { it > 0f } ?: 48f,
+                        clusterHeightDp = measured?.second?.takeIf { it > 0f } ?: 48f,
+                        thumbstickPlacement = ThumbstickPlacement.LEFT,
+                        topStartEndPaddingDp = topStartEndPadding.value,
+                        perfLagTopOffsetDp = perfLagTopOffset.value,
+                        perfLagEndPaddingDp = topStartEndPadding.value,
+                        minimapTopClearanceDp = minimapTopClearance.value,
+                        hudBottomClearanceDp = hudBottomClearance.value,
+                    )
+                    computedObstacles[clusterId] = rect
+                    rect
+                }
+                val minimapSize = reportedSizesDp[Hud2dClusterId.MINIMAP]
+                val resolved = WorldHudSlotLayout.solve2dClusterLayout(
+                    viewportWidthDp = viewportWidthDp.value,
+                    viewportHeightDp = viewportHeightDp.value,
+                    clusters = listOf(
+                        WorldHudSlotLayout.Hud2dClusterLayoutSpec(
+                            clusterId = Hud2dClusterId.MINIMAP,
+                            widthDp = (minimapSize?.first ?: 48f).coerceAtLeast(48f),
+                            heightDp = (minimapSize?.second ?: 48f).coerceAtLeast(48f),
+                            customPosition = customSettings.clusterPositions[Hud2dClusterId.MINIMAP],
+                        ),
+                    ),
+                    layoutSettings = customSettings,
+                    fixedObstacles = fixedObstacles,
+                )
+
+                Box(modifier = Modifier.size(width = viewportWidthDp, height = viewportHeightDp)) {
+                    Hud2dClusterSlotBox(
+                        clusterId = Hud2dClusterId.TOP_ESSENTIALS,
+                        editMode = false,
+                        viewportWidthDp = viewportWidthDp,
+                        viewportHeightDp = viewportHeightDp,
+                        layoutSettings = customSettings,
+                        thumbstickPlacement = ThumbstickPlacement.LEFT,
+                        protectedTopEndBounds = null,
+                        defaultAlignment = Alignment.TopStart,
+                        defaultModeModifier = Modifier.padding(start = 8.dp, top = 8.dp, end = topStartEndPadding),
+                        onContentSizeMeasured = { w, h -> reportedSizesDp[Hud2dClusterId.TOP_ESSENTIALS] = w to h },
+                        onCommitPosition = { _, _ -> },
+                        onResetClusterPosition = {},
+                        onDragGuideChange = {},
+                    ) {
+                        Box(modifier = Modifier.size(width = 180.dp, height = 48.dp).testTag("default_top_essentials"))
+                    }
+                    Hud2dClusterSlotBox(
+                        clusterId = Hud2dClusterId.PERF_LAG,
+                        editMode = false,
+                        viewportWidthDp = viewportWidthDp,
+                        viewportHeightDp = viewportHeightDp,
+                        layoutSettings = customSettings,
+                        thumbstickPlacement = ThumbstickPlacement.LEFT,
+                        protectedTopEndBounds = null,
+                        defaultAlignment = Alignment.TopStart,
+                        defaultModeModifier = Modifier.padding(start = 8.dp, top = perfLagTopOffset, end = topStartEndPadding),
+                        onContentSizeMeasured = { w, h -> reportedSizesDp[Hud2dClusterId.PERF_LAG] = w to h },
+                        onCommitPosition = { _, _ -> },
+                        onResetClusterPosition = {},
+                        onDragGuideChange = {},
+                    ) {
+                        Box(modifier = Modifier.size(width = 140.dp, height = 52.dp).testTag("default_perf_lag"))
+                    }
+                    Hud2dClusterSlotBox(
+                        clusterId = Hud2dClusterId.MOVEMENT_PAD,
+                        editMode = false,
+                        viewportWidthDp = viewportWidthDp,
+                        viewportHeightDp = viewportHeightDp,
+                        layoutSettings = customSettings,
+                        thumbstickPlacement = ThumbstickPlacement.LEFT,
+                        protectedTopEndBounds = null,
+                        defaultAlignment = Alignment.BottomStart,
+                        defaultModeModifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = hudBottomClearance),
+                        onContentSizeMeasured = { w, h -> reportedSizesDp[Hud2dClusterId.MOVEMENT_PAD] = w to h },
+                        onCommitPosition = { _, _ -> },
+                        onResetClusterPosition = {},
+                        onDragGuideChange = {},
+                    ) {
+                        Box(modifier = Modifier.size(width = 108.dp, height = 100.dp).testTag("default_movement_pad"))
+                    }
+                    Hud2dClusterSlotBox(
+                        clusterId = Hud2dClusterId.ACTION_CLUSTER,
+                        editMode = false,
+                        viewportWidthDp = viewportWidthDp,
+                        viewportHeightDp = viewportHeightDp,
+                        layoutSettings = customSettings,
+                        thumbstickPlacement = ThumbstickPlacement.LEFT,
+                        protectedTopEndBounds = null,
+                        defaultAlignment = Alignment.BottomEnd,
+                        defaultModeModifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = hudBottomClearance),
+                        onContentSizeMeasured = { w, h -> reportedSizesDp[Hud2dClusterId.ACTION_CLUSTER] = w to h },
+                        onCommitPosition = { _, _ -> },
+                        onResetClusterPosition = {},
+                        onDragGuideChange = {},
+                    ) {
+                        Box(modifier = Modifier.size(width = 100.dp, height = 88.dp).testTag("default_action_cluster"))
+                    }
+                    Hud2dClusterSlotBox(
+                        clusterId = Hud2dClusterId.CHAT_BAR,
+                        editMode = false,
+                        viewportWidthDp = viewportWidthDp,
+                        viewportHeightDp = viewportHeightDp,
+                        layoutSettings = customSettings,
+                        thumbstickPlacement = ThumbstickPlacement.LEFT,
+                        protectedTopEndBounds = null,
+                        defaultAlignment = Alignment.BottomCenter,
+                        defaultModeModifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                        onContentSizeMeasured = { w, h -> reportedSizesDp[Hud2dClusterId.CHAT_BAR] = w to h },
+                        onCommitPosition = { _, _ -> },
+                        onResetClusterPosition = {},
+                        onDragGuideChange = {},
+                    ) {
+                        Box(modifier = Modifier.size(width = 280.dp, height = 48.dp).testTag("default_chat_bar"))
+                    }
+                    Hud2dClusterSlotBox(
+                        clusterId = Hud2dClusterId.MINIMAP,
+                        editMode = false,
+                        viewportWidthDp = viewportWidthDp,
+                        viewportHeightDp = viewportHeightDp,
+                        layoutSettings = customSettings,
+                        thumbstickPlacement = ThumbstickPlacement.LEFT,
+                        protectedTopEndBounds = null,
+                        defaultAlignment = Alignment.TopEnd,
+                        resolvedBoundsOverride = resolved[Hud2dClusterId.MINIMAP]?.bounds,
+                        onContentSizeMeasured = { w, h -> reportedSizesDp[Hud2dClusterId.MINIMAP] = w to h },
+                        onCommitPosition = { _, _ -> },
+                        onResetClusterPosition = {},
+                        onDragGuideChange = {},
+                    ) {
+                        Box(modifier = Modifier.size(width = 104.dp, height = 76.dp).testTag("custom_minimap"))
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+
+        val tagByCluster = mapOf(
+            Hud2dClusterId.TOP_ESSENTIALS to "default_top_essentials",
+            Hud2dClusterId.PERF_LAG to "default_perf_lag",
+            Hud2dClusterId.MOVEMENT_PAD to "default_movement_pad",
+            Hud2dClusterId.ACTION_CLUSTER to "default_action_cluster",
+            Hud2dClusterId.CHAT_BAR to "default_chat_bar",
+        )
+        val customBounds = composeRule.onNodeWithTag("custom_minimap").getUnclippedBoundsInRoot()
+        val customRect = HudRect(
+            left = customBounds.left.value,
+            top = customBounds.top.value,
+            right = customBounds.right.value,
+            bottom = customBounds.bottom.value,
+        )
+
+        for ((clusterId, tag) in tagByCluster) {
+            val rendered = composeRule.onNodeWithTag(tag).getUnclippedBoundsInRoot()
+            val expected = computedObstacles.getValue(clusterId)
+            assertEquals("$clusterId left must match rendered default bounds", rendered.left.value, expected.left, 1.5f)
+            assertEquals("$clusterId top must match rendered default bounds", rendered.top.value, expected.top, 1.5f)
+            assertEquals("$clusterId right must match rendered default bounds", rendered.right.value, expected.right, 1.5f)
+            assertEquals("$clusterId bottom must match rendered default bounds", rendered.bottom.value, expected.bottom, 1.5f)
+            val renderedRect = HudRect(
+                left = rendered.left.value,
+                top = rendered.top.value,
+                right = rendered.right.value,
+                bottom = rendered.bottom.value,
+            )
+            assertTrue(
+                "Customized MINIMAP ($customRect) must have zero overlap with uncustomized $clusterId ($renderedRect)",
+                !customRect.overlaps(renderedRect),
+            )
+        }
+    }
+
+    @Test
+    fun editModeBannerObstacleKeepsSolvedClustersClearOfResetAndDoneButtons() {
+        val viewportWidthDp = 360.dp
+        val viewportHeightDp = 740.dp
+        val hudTopClearance = 64.dp
+        val customSettings = HudOverlayLayoutSettings.DEFAULT.withClusterPosition(
+            Hud2dClusterId.MINIMAP,
+            Hud2dClusterPosition(0.5f, 1f / HudOverlayLayoutSettings.DEFAULT_GRID_ROWS),
+        )
+        var measuredBannerHeightPx by mutableIntStateOf(0)
+        var resetClicked = false
+        var doneClicked = false
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                val density = androidx.compose.ui.platform.LocalDensity.current
+                val topBannerLayout = computeTopBannerSlotLayout(
+                    viewportWidthDp = viewportWidthDp,
+                    minimapVisible = true,
+                    minimapWidthDp = 120.dp,
+                )
+                val bannerObstacle = WorldHudSlotLayout.computeTopBannerBounds(
+                    viewportWidthDp = viewportWidthDp.value,
+                    viewportHeightDp = viewportHeightDp.value,
+                    hudTopClearanceDp = hudTopClearance.value,
+                    topBannerLayout = topBannerLayout,
+                    measuredBannerHeightDp = with(density) { measuredBannerHeightPx.toDp().value },
+                )
+                val resolved = WorldHudSlotLayout.solve2dClusterLayout(
+                    viewportWidthDp = viewportWidthDp.value,
+                    viewportHeightDp = viewportHeightDp.value,
+                    clusters = listOf(
+                        WorldHudSlotLayout.Hud2dClusterLayoutSpec(
+                            clusterId = Hud2dClusterId.MINIMAP,
+                            widthDp = 120.dp.value,
+                            heightDp = 96.dp.value,
+                            customPosition = customSettings.clusterPositions[Hud2dClusterId.MINIMAP],
+                        ),
+                    ),
+                    layoutSettings = customSettings,
+                    fixedObstacles = listOf(bannerObstacle),
+                )
+
+                Box(modifier = Modifier.size(width = viewportWidthDp, height = viewportHeightDp)) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(top = hudTopClearance, start = 12.dp, end = topBannerLayout.endPaddingDp),
+                        contentAlignment = Alignment.TopCenter,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .widthIn(max = topBannerLayout.maxWidthDp)
+                                .onSizeChanged { measuredBannerHeightPx = it.height },
+                        ) {
+                            Hud2dLayoutEditBanner(
+                                hasCustomPositions = true,
+                                onResetLayout = { resetClicked = true },
+                                onDone = { doneClicked = true },
+                            )
+                        }
+                    }
+
+                    Hud2dClusterSlotBox(
+                        clusterId = Hud2dClusterId.MINIMAP,
+                        editMode = true,
+                        viewportWidthDp = viewportWidthDp,
+                        viewportHeightDp = viewportHeightDp,
+                        layoutSettings = customSettings,
+                        thumbstickPlacement = ThumbstickPlacement.LEFT,
+                        protectedTopEndBounds = null,
+                        defaultAlignment = Alignment.TopEnd,
+                        resolvedBoundsOverride = resolved[Hud2dClusterId.MINIMAP]?.bounds,
+                        onCommitPosition = { _, _ -> },
+                        onResetClusterPosition = {},
+                        onDragGuideChange = {},
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(width = 120.dp, height = 96.dp)
+                                .testTag("edit_mode_minimap_content"),
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+
+        val minimapBounds = composeRule.onNodeWithTag("edit_mode_minimap_content").getUnclippedBoundsInRoot()
+        val resetBounds = composeRule.onNodeWithTag("world_hud_2d_edit_reset").getUnclippedBoundsInRoot()
+        val doneBounds = composeRule.onNodeWithTag("world_hud_2d_edit_done").getUnclippedBoundsInRoot()
+        val minimapRect = HudRect(
+            left = minimapBounds.left.value,
+            top = minimapBounds.top.value,
+            right = minimapBounds.right.value,
+            bottom = minimapBounds.bottom.value,
+        )
+        val resetRect = HudRect(
+            left = resetBounds.left.value,
+            top = resetBounds.top.value,
+            right = resetBounds.right.value,
+            bottom = resetBounds.bottom.value,
+        )
+        val doneRect = HudRect(
+            left = doneBounds.left.value,
+            top = doneBounds.top.value,
+            right = doneBounds.right.value,
+            bottom = doneBounds.bottom.value,
+        )
+
+        assertTrue("Solved cluster ($minimapRect) must not overlap Edit Mode Reset button ($resetRect)", !minimapRect.overlaps(resetRect))
+        assertTrue("Solved cluster ($minimapRect) must not overlap Edit Mode Done button ($doneRect)", !minimapRect.overlaps(doneRect))
+
+        composeRule.onNodeWithTag("world_hud_2d_edit_reset").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("world_hud_2d_edit_done").assertIsDisplayed().performClick()
+        assertTrue("Reset button must remain clickable", resetClicked)
+        assertTrue("Done button must remain clickable", doneClicked)
+    }
+
+    @Test
+    fun disabledTelemetryOverlaysReportZeroPerfLagSizeAndDoNotPushCustomClusterOutOfUpperLeft() {
+        val viewportWidthDp = 360.dp
+        val viewportHeightDp = 740.dp
+        val reportedSizesDp = androidx.compose.runtime.mutableStateMapOf<Hud2dClusterId, Pair<Float, Float>>()
+        val targetPos = Hud2dClusterPosition(0f, 1f / HudOverlayLayoutSettings.DEFAULT_GRID_ROWS)
+        val customSettings = HudOverlayLayoutSettings.DEFAULT.withClusterPosition(
+            Hud2dClusterId.MINIMAP,
+            targetPos,
+        )
+        val safeArea = WorldHudSlotLayout.compute2dSafeArea(viewportWidthDp.value, viewportHeightDp.value)
+        val expectedCustomBounds = WorldHudSlotLayout.resolveClusterBounds(
+            position = targetPos,
+            clusterWidthDp = 120f,
+            clusterHeightDp = 88f,
+            safeArea = safeArea,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                val fixedObstacles = buildList {
+                    val topSize = reportedSizesDp[Hud2dClusterId.TOP_ESSENTIALS]
+                    add(
+                        WorldHudSlotLayout.computeDefaultClusterBounds(
+                            clusterId = Hud2dClusterId.TOP_ESSENTIALS,
+                            viewportWidthDp = viewportWidthDp.value,
+                            viewportHeightDp = viewportHeightDp.value,
+                            clusterWidthDp = topSize?.first?.takeIf { it > 0f } ?: 48f,
+                            clusterHeightDp = topSize?.second?.takeIf { it > 0f } ?: 48f,
+                            topStartEndPaddingDp = 72f,
+                        ),
+                    )
+                    // Mirror solveActive2dClusterPlacements: skip PERF_LAG when measured size is 0x0dp.
+                    val perfSize = reportedSizesDp[Hud2dClusterId.PERF_LAG]
+                    if (perfSize != null && perfSize.first > 0f && perfSize.second > 0f) {
+                        add(
+                            WorldHudSlotLayout.computeDefaultClusterBounds(
+                                clusterId = Hud2dClusterId.PERF_LAG,
+                                viewportWidthDp = viewportWidthDp.value,
+                                viewportHeightDp = viewportHeightDp.value,
+                                clusterWidthDp = perfSize.first,
+                                clusterHeightDp = perfSize.second,
+                                perfLagTopOffsetDp = 64f,
+                                perfLagEndPaddingDp = 72f,
+                            ),
+                        )
+                    }
+                }
+                val resolved = WorldHudSlotLayout.solve2dClusterLayout(
+                    viewportWidthDp = viewportWidthDp.value,
+                    viewportHeightDp = viewportHeightDp.value,
+                    clusters = listOf(
+                        WorldHudSlotLayout.Hud2dClusterLayoutSpec(
+                            clusterId = Hud2dClusterId.MINIMAP,
+                            widthDp = 120f,
+                            heightDp = 88f,
+                            customPosition = targetPos,
+                        ),
+                    ),
+                    layoutSettings = customSettings,
+                    fixedObstacles = fixedObstacles,
+                )
+
+                Box(modifier = Modifier.size(width = viewportWidthDp, height = viewportHeightDp)) {
+                    Hud2dClusterSlotBox(
+                        clusterId = Hud2dClusterId.TOP_ESSENTIALS,
+                        editMode = false,
+                        viewportWidthDp = viewportWidthDp,
+                        viewportHeightDp = viewportHeightDp,
+                        layoutSettings = customSettings,
+                        thumbstickPlacement = ThumbstickPlacement.LEFT,
+                        protectedTopEndBounds = null,
+                        defaultAlignment = Alignment.TopStart,
+                        defaultModeModifier = Modifier.padding(start = 8.dp, top = 8.dp, end = 72.dp),
+                        onContentSizeMeasured = { w, h -> reportedSizesDp[Hud2dClusterId.TOP_ESSENTIALS] = w to h },
+                        onCommitPosition = { _, _ -> },
+                        onResetClusterPosition = {},
+                        onDragGuideChange = {},
+                    ) {
+                        Box(modifier = Modifier.size(width = 180.dp, height = 48.dp))
+                    }
+                    Hud2dClusterSlotBox(
+                        clusterId = Hud2dClusterId.PERF_LAG,
+                        editMode = false,
+                        viewportWidthDp = viewportWidthDp,
+                        viewportHeightDp = viewportHeightDp,
+                        layoutSettings = customSettings,
+                        thumbstickPlacement = ThumbstickPlacement.LEFT,
+                        protectedTopEndBounds = null,
+                        defaultAlignment = Alignment.TopStart,
+                        defaultModeModifier = Modifier.padding(start = 8.dp, top = 64.dp, end = 72.dp),
+                        onContentSizeMeasured = { w, h -> reportedSizesDp[Hud2dClusterId.PERF_LAG] = w to h },
+                        onCommitPosition = { _, _ -> },
+                        onResetClusterPosition = {},
+                        onDragGuideChange = {},
+                    ) {
+                        WorldStatsAndPerformanceOverlay(
+                            perfMonitorEnabled = false,
+                            showRenderStats = false,
+                            latestWorldStatsFlow = kotlinx.coroutines.flow.MutableStateFlow(app.linkpoint.viewer.world.WorldStats()),
+                            preloadTelemetryFlow = kotlinx.coroutines.flow.MutableStateFlow(app.linkpoint.core.scene.PredictivePreloadTelemetry()),
+                            vramBudgetMb = 512,
+                            developerMode = false,
+                            onDisablePerfMonitor = {},
+                            showLagMeter = false,
+                        )
+                    }
+                    Hud2dClusterSlotBox(
+                        clusterId = Hud2dClusterId.MINIMAP,
+                        editMode = false,
+                        viewportWidthDp = viewportWidthDp,
+                        viewportHeightDp = viewportHeightDp,
+                        layoutSettings = customSettings,
+                        thumbstickPlacement = ThumbstickPlacement.LEFT,
+                        protectedTopEndBounds = null,
+                        defaultAlignment = Alignment.TopEnd,
+                        resolvedBoundsOverride = resolved[Hud2dClusterId.MINIMAP]?.bounds,
+                        onCommitPosition = { _, _ -> },
+                        onResetClusterPosition = {},
+                        onDragGuideChange = {},
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(width = 120.dp, height = 88.dp)
+                                .testTag("upper_left_custom_minimap"),
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+
+        val perfLagSize = reportedSizesDp[Hud2dClusterId.PERF_LAG]
+        assertNotNull("PERF_LAG slot should report its measured size", perfLagSize)
+        assertEquals("Disabled telemetry PERF_LAG must measure 0dp width", 0f, perfLagSize!!.first, 0.1f)
+        assertEquals("Disabled telemetry PERF_LAG must measure 0dp height", 0f, perfLagSize.second, 0.1f)
+
+        val minimapBounds = composeRule.onNodeWithTag("upper_left_custom_minimap").getUnclippedBoundsInRoot()
+        assertEquals("Custom MINIMAP left must stay at requested upper-left slot", expectedCustomBounds.left, minimapBounds.left.value, 1.5f)
+        assertEquals("Custom MINIMAP top must stay at requested upper-left slot", expectedCustomBounds.top, minimapBounds.top.value, 1.5f)
+    }
 }

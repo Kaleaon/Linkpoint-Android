@@ -22,13 +22,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DarkMode
-import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.LightMode
-import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -66,6 +61,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.theme.*
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -97,6 +93,7 @@ import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.buildLcarsElbowPath
+import app.linkpoint.viewer.ui.components.drawTopHairlineRule
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
@@ -123,9 +120,9 @@ private enum class ThemeStudioTab(
     val icon: ImageVector,
     val tag: String,
 ) {
-    CUSTOMIZE(R.string.theme_studio_tab_customize, Icons.Filled.Tune, "appearance_tab_customize"),
-    PALETTES(R.string.theme_studio_tab_palettes, Icons.Filled.Palette, "appearance_tab_palettes"),
-    LAYOUTS(R.string.theme_studio_tab_layouts, Icons.Filled.GridView, "appearance_tab_layouts"),
+    CUSTOMIZE(R.string.theme_studio_tab_customize, LinkpointIcons.System.Sliders, "appearance_tab_customize"),
+    PALETTES(R.string.theme_studio_tab_palettes, LinkpointIcons.System.ThemeStudio, "appearance_tab_palettes"),
+    LAYOUTS(R.string.theme_studio_tab_layouts, LinkpointIcons.Nav.TilesGrid, "appearance_tab_layouts"),
 }
 
 internal fun isCustomThemeDraftDirty(
@@ -482,7 +479,7 @@ fun AppearanceBottomSheet(
                         playInteractionSound = false,
                     ) {
                         Icon(
-                            Icons.Filled.Close,
+                            LinkpointIcons.Action.Close,
                             contentDescription = stringResource(R.string.theme_studio_close_sheet_cd),
                         )
                     }
@@ -1054,7 +1051,7 @@ internal fun AppearanceStudioLauncherCard(
                 .testTag("settings_open_appearance_studio"),
             variant = ThemedButtonVariant.TONAL,
         ) {
-            Icon(Icons.Filled.Palette, contentDescription = null, modifier = Modifier.size(18.dp))
+            Icon(LinkpointIcons.System.ThemeStudio, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
             Text(stringResource(R.string.social_info_open_theme_layout_studio))
         }
@@ -1264,14 +1261,10 @@ private fun LiveDesignPreviewCard(
         PreviewCardChrome.SWISS_HAIRLINE -> if (useEditorialInkRules) {
             Modifier
                 .fillMaxWidth()
+                .drawTopHairlineRule(width = 1.dp, color = previewLook.headerDividerColor)
                 .drawWithContent {
                     drawContent()
                     val rulePx = 1.dp.toPx()
-                    drawRect(
-                        color = previewLook.headerDividerColor,
-                        topLeft = Offset.Zero,
-                        size = Size(size.width, rulePx),
-                    )
                     drawRect(
                         color = previewLook.headerDividerColor,
                         topLeft = Offset(0f, size.height - rulePx),
@@ -1364,7 +1357,10 @@ private fun LiveDesignPreviewCard(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(topRuleWidth)
-                                    .background(previewLook.headerDividerColor)
+                                    .drawTopHairlineRule(
+                                        width = topRuleWidth,
+                                        color = previewLook.headerDividerColor,
+                                    )
                                     .align(Alignment.TopCenter)
                                     .testTag("appearance_live_preview_top_rule"),
                             )
@@ -2279,7 +2275,7 @@ private fun LayoutPackTile(
                         contentColor = cs.onPrimary,
                     ) {
                         Icon(
-                            Icons.Filled.Check,
+                            LinkpointIcons.Status.Confirm,
                             contentDescription = null,
                             modifier = Modifier
                                 .padding(3.dp)
@@ -2316,8 +2312,8 @@ internal fun wireframeOuterCornerRadius(chrome: NavChrome): CornerRadius = when 
     NavChrome.ORBITAL_HUD, NavChrome.LIQUID_GLASS -> CornerRadius(10f, 10f)
     NavChrome.M3_EXPRESSIVE, NavChrome.SKEUOMORPH, NavChrome.MAC_AQUA -> CornerRadius(9f, 9f)
     NavChrome.LCARS_SPLIT_FRAME, NavChrome.FRUTIGER_AERO, NavChrome.PSP_XMB -> CornerRadius(8f, 8f)
-    NavChrome.COMPACT_DOCK, NavChrome.STARGATE_COMMAND -> CornerRadius(3f, 3f)
-    NavChrome.TOP_PIVOT, NavChrome.SWISS_GRID, NavChrome.BRUTALIST, NavChrome.LEFT_RAIL, NavChrome.CYBERPUNK -> CornerRadius(0f, 0f)
+    NavChrome.COMPACT_DOCK -> CornerRadius(3f, 3f)
+    NavChrome.TOP_PIVOT, NavChrome.SWISS_GRID, NavChrome.BRUTALIST, NavChrome.LEFT_RAIL, NavChrome.CYBERPUNK, NavChrome.STARGATE_COMMAND -> CornerRadius(0f, 0f)
     NavChrome.BOTTOM_EDITORIAL -> CornerRadius(2f, 2f)
     else -> CornerRadius(2f, 2f)
 }
@@ -2683,13 +2679,33 @@ internal fun LayoutWireframePreview(
             }
 
             NavChrome.STARGATE_COMMAND -> {
-                // 7-chevron strip at top + angular viewport + tactical bottom dock
+                // 7-chevron strip at top + chamfered angular viewport + chamfered tactical bottom dock
                 val segW = (w - 10f) / 7f
                 for (i in 0..6) {
                     drawRect(color = if (i == 2) accent else muted, topLeft = Offset(2f + i * (segW + 1f), 2f), size = Size(segW, 3f))
                 }
-                drawRect(color = surface, topLeft = Offset(2f, 7f), size = Size(w - 4f, h - 14f))
-                drawRect(color = accent, topLeft = Offset(2f, h - 5f), size = Size(w - 4f, 3f))
+                drawChamferedRect(
+                    path = reusablePath,
+                    left = 2f,
+                    top = 7f,
+                    width = w - 4f,
+                    height = h - 14f,
+                    cut = 3f,
+                    fillColor = surface,
+                    strokeColor = muted,
+                    strokeWidth = 1f,
+                )
+                drawChamferedRect(
+                    path = reusablePath,
+                    left = 2f,
+                    top = h - 5f,
+                    width = w - 4f,
+                    height = 3f,
+                    cut = 1.5f,
+                    fillColor = accent,
+                    strokeColor = accent,
+                    strokeWidth = 0.8f,
+                )
             }
 
             NavChrome.LIQUID_GLASS -> {

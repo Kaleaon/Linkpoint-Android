@@ -33,6 +33,8 @@ data class RenderTierPolicy(
     val hdrColorBufferQuality: FilamentQualityLevel = FilamentQualityLevel.MEDIUM,
     /** Whether offscreen behind-water refraction passes are permitted on this tier. */
     val allowWaterRefraction: Boolean,
+    /** Whether side-by-side dual-eye stereoscopic preview is permitted on this tier. */
+    val allowStereoPreview: Boolean = true,
     /** Whether amortized local reflection probe cubemap capture is permitted on this tier. */
     val allowLocalProbeCapture: Boolean = allowWaterRefraction,
     /** Maximum square local reflection probe cubemap dimension (px) permitted on this tier (`0` = disabled). */
@@ -41,6 +43,8 @@ data class RenderTierPolicy(
     val skyCubemapSize: Int = STANDARD_SKY_CUBEMAP_SIZE,
     /** Whether dedicated offscreen planar mirror passes are permitted on this tier. */
     val allowPlanarMirrors: Boolean = allowWaterRefraction,
+    /** Whether dedicated offscreen planar water reflection passes are permitted on this tier. */
+    val allowWaterPlanarReflection: Boolean = allowPlanarMirrors,
     /** Whether MSAA (> 1x), TAA, SSAO, and SSR are permitted on this tier. */
     val allowHeavyPostAndAa: Boolean,
     /** Whether optional post-FX (bloom, depth of field, weather precipitation) are capped off. */
@@ -387,6 +391,7 @@ data class RenderTierPolicy(
             maxShadowType = FilamentShadowType.PCF,
             hdrColorBufferQuality = FilamentQualityLevel.MEDIUM,
             allowWaterRefraction = false,
+            allowStereoPreview = false,
             skyCubemapSize = CONSTRAINED_SKY_CUBEMAP_SIZE,
             allowHeavyPostAndAa = false,
             capOptionalPostFx = true,
@@ -423,6 +428,7 @@ data class RenderTierPolicy(
             maxShadowType = FilamentShadowType.PCF,
             hdrColorBufferQuality = FilamentQualityLevel.HIGH,
             allowWaterRefraction = true,
+            allowStereoPreview = true,
             skyCubemapSize = STANDARD_SKY_CUBEMAP_SIZE,
             allowHeavyPostAndAa = true,
             capOptionalPostFx = false,

@@ -44,6 +44,7 @@ internal class IndirectLightState<T : Any> {
     private var transitionElapsedSeconds = 0f
     private var transitionDurationSeconds = 0f
     private var transitionSinceLastShRebuildSeconds = 0f
+    private var sinceLastShRebuildSeconds = MIN_TRANSITION_SH_REBUILD_INTERVAL_SECONDS
     private var transitionCrossFadeWeight = 1f
     private val lastAmbient = FloatArray(3)
     private var hasAmbient = false
@@ -150,6 +151,8 @@ internal class IndirectLightState<T : Any> {
         reflections: T?,
         shOverride: FloatArray? = null,
         transitionSeconds: Float = 0f,
+        dtSeconds: Float = 0f,
+        minRebuildIntervalSeconds: Float = 0f,
     ): UpdateDecision<T> {
         if (!hasOutdoorSh || !hasAmbient) return UpdateDecision.NoOp
         val sanitizedOverride = sanitizeShOverride(shOverride)
@@ -161,6 +164,27 @@ internal class IndirectLightState<T : Any> {
         )
         val canBlend = transitionSeconds.isFinite() && transitionSeconds > 0f && hasInstalledLight && hasBlendedSh
         if (!canBlend) {
+            val clampedDt = if (dtSeconds.isFinite() && dtSeconds > 0f) {
+                dtSeconds.coerceAtMost(MAX_TRANSITION_DT_SECONDS)
+            } else {
+                0f
+            }
+            if (clampedDt > 0f) {
+                sinceLastShRebuildSeconds += clampedDt
+            }
+            val cadenceInterval = if (minRebuildIntervalSeconds.isFinite() && minRebuildIntervalSeconds > 0f) {
+                minRebuildIntervalSeconds
+            } else {
+                0f
+            }
+            val reflectionsChanged = reflections !== lastReflections
+            if (cadenceInterval > 0f &&
+                hasInstalledLight &&
+                !reflectionsChanged &&
+                sinceLastShRebuildSeconds < cadenceInterval
+            ) {
+                return UpdateDecision.NoOp
+            }
             localProbeSh = sanitizedOverride
             transitionActive = false
             transitionElapsedSeconds = 0f
@@ -172,6 +196,19 @@ internal class IndirectLightState<T : Any> {
             targetSh.copyInto(blendedSh, destinationOffset = 0, startIndex = 0, endIndex = blendedSh.size)
             hasBlendedSh = true
             return decide(targetSh, intensity, reflections)
+        }
+
+        if (transitionActive && reflections === targetReflections) {
+            // Retarget an in-flight SH-only transition (e.g. continuous ARCore HDR updates)
+            // without resetting elapsed progress or the SH rebuild cadence timer so
+            // stepTransition stays bounded by MIN_TRANSITION_SH_REBUILD_INTERVAL_SECONDS.
+            localProbeSh = sanitizedOverride
+            transitionDurationSeconds = transitionSeconds
+            return if (abs(intensity - lastAppliedIntensity) >= INTENSITY_UPDATE_EPSILON) {
+                UpdateDecision.UpdateIntensityOnly(intensity)
+            } else {
+                UpdateDecision.NoOp
+            }
         }
 
         // Snapshot current active SH as the starting point of the new transition.
@@ -319,6 +356,7 @@ internal class IndirectLightState<T : Any> {
         lastReflections = reflections
         lastAppliedIntensity = intensity
         transitionSinceLastShRebuildSeconds = 0f
+        sinceLastShRebuildSeconds = 0f
     }
 
     fun onIntensityUpdated(intensity: Float) {
@@ -338,6 +376,7 @@ internal class IndirectLightState<T : Any> {
         transitionElapsedSeconds = 0f
         transitionDurationSeconds = 0f
         transitionSinceLastShRebuildSeconds = 0f
+        sinceLastShRebuildSeconds = MIN_TRANSITION_SH_REBUILD_INTERVAL_SECONDS
         transitionCrossFadeWeight = 1f
         hasAmbient = false
         lastAppliedIntensity = -1f
@@ -374,6 +413,7 @@ internal class IndirectLightState<T : Any> {
 
     companion object {
         const val DEFAULT_TRANSITION_DURATION_SECONDS = 0.35f
+        const val ARCORE_HDR_TRANSITION_DURATION_SECONDS = 0.25f
         const val MIN_TRANSITION_SH_REBUILD_INTERVAL_SECONDS = 0.075f
         const val TRANSITION_REBUILD_CADENCE_SECONDS = MIN_TRANSITION_SH_REBUILD_INTERVAL_SECONDS
         private const val MAX_TRANSITION_DT_SECONDS = 0.5f
@@ -479,6 +519,8 @@ class IndirectLightManager(
         reflections: Texture?,
         shOverride: FloatArray? = null,
         transitionSeconds: Float = 0f,
+        dtSeconds: Float = 0f,
+        minRebuildIntervalSeconds: Float = 0f,
     ): Boolean = applyDecision(
         engine = engine,
         scene = scene,
@@ -486,6 +528,8 @@ class IndirectLightManager(
             reflections = reflections,
             shOverride = shOverride,
             transitionSeconds = transitionSeconds,
+            dtSeconds = dtSeconds,
+            minRebuildIntervalSeconds = minRebuildIntervalSeconds,
         ),
     )
 

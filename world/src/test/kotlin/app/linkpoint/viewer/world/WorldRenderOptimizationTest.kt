@@ -108,7 +108,7 @@ class WorldRenderOptimizationTest {
 
         for (preset in listOf(GraphicsPreset.HIGH, GraphicsPreset.HIGH_ULTRA, GraphicsPreset.ULTRA)) {
             assertEquals(24, preset.maxFilamentLocalLights)
-            assertEquals(8, preset.maxGlesLocalLights)
+            assertEquals(24, preset.maxGlesLocalLights)
             assertEquals(1536, preset.maxParticles)
             assertEquals(1024, preset.maxWeatherDrops)
         }
@@ -1678,6 +1678,59 @@ class WorldRenderOptimizationTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun `selectFilamentFaceShader and faceRequiresCpuSkinning route KHR_materials_unlit to unlit shaders`() {
+        val opaque = AlphaResolver.resolve(hud = false, isInvisibleTexture = false, faceAlpha = 1f, pbrAlphaMode = AlphaMode.OPAQUE)
+        val masked = AlphaResolver.resolve(hud = false, isInvisibleTexture = false, faceAlpha = 1f, pbrAlphaMode = AlphaMode.MASK, pbrAlphaCutoff = 0.5f)
+        val blended = AlphaResolver.resolve(hud = false, isInvisibleTexture = false, faceAlpha = 0.5f, pbrAlphaMode = AlphaMode.BLEND)
+        val hidden = AlphaResolver.resolve(hud = false, isInvisibleTexture = true, faceAlpha = 1f, pbrAlphaMode = AlphaMode.BLEND)
+
+        assertEquals(
+            WorldRenderOptimization.FilamentFaceShader.UNLIT_OPAQUE,
+            WorldRenderOptimization.selectFilamentFaceShader(opaque, fullbright = false, isUnlit = true),
+        )
+        assertEquals(
+            WorldRenderOptimization.FilamentFaceShader.UNLIT_MASK,
+            WorldRenderOptimization.selectFilamentFaceShader(masked, fullbright = false, isUnlit = true),
+        )
+        assertEquals(
+            WorldRenderOptimization.FilamentFaceShader.UNLIT_BLEND,
+            WorldRenderOptimization.selectFilamentFaceShader(blended, fullbright = false, allowLitBlend = true, isUnlit = true),
+        )
+        assertEquals(
+            WorldRenderOptimization.FilamentFaceShader.HIDDEN,
+            WorldRenderOptimization.selectFilamentFaceShader(hidden, fullbright = false, isUnlit = true),
+        )
+
+        // CPU skinning fallback respects unlit skinned shader availability when KHR_materials_unlit is set.
+        assertFalse(
+            WorldRenderOptimization.faceRequiresCpuSkinning(
+                fullbright = false,
+                alpha = 1f,
+                isInvisible = false,
+                isBom = false,
+                textureHasAlpha = false,
+                textureFullyTransparent = false,
+                alphaMode = AlphaMode.OPAQUE,
+                hasUnlitSkinnedShader = true,
+                isUnlit = true,
+            ),
+        )
+        assertTrue(
+            WorldRenderOptimization.faceRequiresCpuSkinning(
+                fullbright = false,
+                alpha = 1f,
+                isInvisible = false,
+                isBom = false,
+                textureHasAlpha = false,
+                textureFullyTransparent = false,
+                alphaMode = AlphaMode.OPAQUE,
+                hasUnlitSkinnedShader = false,
+                isUnlit = true,
+            ),
+        )
     }
 
     @Test

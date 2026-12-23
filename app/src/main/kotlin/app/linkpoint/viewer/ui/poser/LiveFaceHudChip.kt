@@ -31,6 +31,7 @@ import app.linkpoint.viewer.ui.CameraPermissionReason
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.rememberCameraPermissionRequester
 import app.linkpoint.viewer.world.WorldRenderEngine
+import kotlinx.coroutines.flow.drop
 
 /**
  * Resolves a brief localized status notice resource when live camera puppeteering is paused or
@@ -47,6 +48,8 @@ fun resolveLiveFacePauseNoticeRes(reason: LiveFacePauseReason): Int? = when (rea
     LiveFacePauseReason.CAMERA_PERMISSION_DENIED -> R.string.world_live_face_camera_denied
 
     LiveFacePauseReason.CAMERA_ERROR -> R.string.world_live_face_camera_error
+
+    LiveFacePauseReason.LOW_MEMORY -> R.string.world_live_face_paused_low_memory
 
     LiveFacePauseReason.NONE,
     LiveFacePauseReason.FREEZE_FRAME,
@@ -73,9 +76,13 @@ fun rememberWorldLiveFacePuppeteerBinding(
 ): Pair<LiveFacePuppeteerState, () -> Unit> {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val controller = remember(context, lifecycleOwner) {
+    val controller = remember(context, lifecycleOwner, host) {
         LiveFacePuppeteerController(
-            sessionFactory = CameraXLiveFaceSessionFactory(context, lifecycleOwner),
+            sessionFactory = CameraXLiveFaceSessionFactory(
+                context = context,
+                lifecycleOwner = lifecycleOwner,
+                deviceTierProvider = { host.deviceTierState.value },
+            ),
         )
     }
     val liveFaceState by controller.state.collectAsStateWithLifecycle()
@@ -83,6 +90,7 @@ fun rememberWorldLiveFacePuppeteerBinding(
     val voiceParticipants by host.session.voice.participants.collectAsStateWithLifecycle()
     val powerTelemetry by host.displayPowerMonitor.telemetry.collectAsStateWithLifecycle()
     val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
+    val deviceTier by host.deviceTierState.collectAsStateWithLifecycle()
 
     val cameraPermissionRequester = rememberCameraPermissionRequester(
         host = host,
@@ -96,6 +104,7 @@ fun rememberWorldLiveFacePuppeteerBinding(
         freezeFrameEnabled,
         isLifecycleResumed,
         connectionState,
+        deviceTier,
     ) {
         controller.updateConditions(
             LiveFaceGuardrailConditions(
@@ -104,8 +113,15 @@ fun rememberWorldLiveFacePuppeteerBinding(
                 freezeFrameEnabled = freezeFrameEnabled,
                 inForeground = isLifecycleResumed,
                 sessionConnected = connectionState == ConnectionState.CONNECTED,
+                deviceTier = deviceTier,
             ),
         )
+    }
+
+    LaunchedEffect(host, controller) {
+        host.poserCaptureTrimEvent.drop(1).collect { event ->
+            controller.onMemoryTrim(event.tier)
+        }
     }
 
     LaunchedEffect(renderer, liveFaceOverrides, freezeFrameEnabled) {
