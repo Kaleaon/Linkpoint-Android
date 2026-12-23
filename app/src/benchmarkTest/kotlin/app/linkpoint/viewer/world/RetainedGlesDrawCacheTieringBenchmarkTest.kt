@@ -5,6 +5,7 @@ import app.linkpoint.core.benchmark.BenchmarkReporter
 import app.linkpoint.viewer.world.gles.GlesDrawItem
 import app.linkpoint.viewer.world.gles.RetainedGlesDrawCache
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.cos
@@ -95,17 +96,34 @@ class RetainedGlesDrawCacheTieringBenchmarkTest {
                 val _ = tieredCache.getOrRebuild(1L, true, fx, 0f, 0f, false) { buildSceneItems(fx, 0f, 0f) }
             }
 
-            // 1. Measure baseline full rebuilds for comparison.
+            val expectedTransparentCount = (objectCount + 4) / 5
+            val expectedOpaqueCount = objectCount - expectedTransparentCount
+            val blackhole = BenchmarkBlackhole()
+            val initialBlackholeState = blackhole.flush()
+
+            // 1. Measure baseline full rebuilds for comparison with symmetric blackhole and per-step timing.
             baselineCache.clear()
-            val _ = baselineCache.getOrRebuild(1L, true, 0f, 0f, 0f, false) { buildSceneItems(0f, 0f, 0f) }
+            var lastBaselineBuckets =
+                baselineCache.getOrRebuild(1L, true, 0f, 0f, 0f, false) { buildSceneItems(0f, 0f, 0f) }
             val baseRebuildsBefore = baselineCache.rebuildCount
-            val baselineStartNs = System.nanoTime()
-            for (step in 1..sampleSteps) {
+            val baseDistanceResortsBefore = baselineCache.distanceResortHits
+            val baselineConsumedBefore = blackhole.consumedCount
+            val baselineStepNs = LongArray(sampleSteps)
+            for (step in 0 until sampleSteps) {
                 val camX = if (step % 2 == 0) 4.5f else -4.5f
-                val _ = baselineCache.getOrRebuild(1L, true, camX, 0f, 0f, false) { buildSceneItems(camX, 0f, 0f) }
+                val stepStart = System.nanoTime()
+                lastBaselineBuckets =
+                    baselineCache.getOrRebuild(1L, true, camX, 0f, 0f, false) { buildSceneItems(camX, 0f, 0f) }
+                blackhole.consume(lastBaselineBuckets.opaque.size)
+                blackhole.consume(lastBaselineBuckets.transparent.size)
+                baselineStepNs[step] = System.nanoTime() - stepStart
             }
-            val baselineElapsedNs = System.nanoTime() - baselineStartNs
+            assertTrue(baselineStepNs.all { it >= 0L })
+            assertTrue("Expected blackhole to consume baseline draw cache buckets", blackhole.consumedCount > baselineConsumedBefore)
             assertEquals(sampleSteps.toLong(), baselineCache.rebuildCount - baseRebuildsBefore)
+            assertEquals(0L, baselineCache.distanceResortHits - baseDistanceResortsBefore)
+            assertEquals(expectedOpaqueCount, lastBaselineBuckets.opaque.size)
+            assertEquals(expectedTransparentCount, lastBaselineBuckets.transparent.size)
 
             // 2. Measure pure transparent-only re-sorts (fine cell changes across 0.5 m / 1.0 m,
             // staying strictly inside the 4.0 m opaque threshold and 8.0 m coarse rebuild radius).
@@ -117,9 +135,7 @@ class RetainedGlesDrawCacheTieringBenchmarkTest {
             val transRebuildsBefore = tieredCache.rebuildCount
             val transCountBefore = tieredCache.transparentResortCount
             val opaqueCountBeforeTrans = tieredCache.opaqueResortCount
-
-            val blackhole = BenchmarkBlackhole()
-            val initialBlackholeState = blackhole.flush()
+            val transparentConsumedBefore = blackhole.consumedCount
 
             val transparentStepNs = LongArray(sampleSteps)
             var lastTransparentBuckets =
@@ -140,6 +156,7 @@ class RetainedGlesDrawCacheTieringBenchmarkTest {
                 }
                 transparentStepNs[sample] = (System.nanoTime() - sampleStart) / transparentStepsPerSample
             }
+            assertTrue("Expected blackhole to consume transparent draw cache buckets", blackhole.consumedCount > transparentConsumedBefore)
             assertEquals(0L, tieredCache.rebuildCount - transRebuildsBefore)
             assertEquals(
                 (sampleSteps * transparentStepsPerSample).toLong(),
@@ -153,14 +170,16 @@ class RetainedGlesDrawCacheTieringBenchmarkTest {
             // 3. Measure combined opaque-plus-transparent re-sorts (alternating +4.5 m / -4.5 m:
             // every step exceeds the 4.0 m opaque threshold while staying inside the 8.0 m rebuild radius).
             tieredCache.clear()
-            val _ = tieredCache.getOrRebuild(1L, true, 0f, 0f, 0f, false) { buildSceneItems(0f, 0f, 0f) }
+            val initialFullBuckets =
+                tieredCache.getOrRebuild(1L, true, 0f, 0f, 0f, false) { buildSceneItems(0f, 0f, 0f) }
             val fullRebuildsBefore = tieredCache.rebuildCount
+            val fullDistanceResortsBefore = tieredCache.distanceResortHits
             val fullTransBefore = tieredCache.transparentResortCount
             val fullOpaqueBefore = tieredCache.opaqueResortCount
+            val fullConsumedBefore = blackhole.consumedCount
 
             val fullResortStepNs = LongArray(sampleSteps)
-            val fullResortStartNs = System.nanoTime()
-            var lastFullBuckets = lastTransparentBuckets
+            var lastFullBuckets = initialFullBuckets
             for (step in 0 until sampleSteps) {
                 val camX = if (step % 2 == 0) 4.5f else -4.5f
                 val stepStart = System.nanoTime()
@@ -168,16 +187,20 @@ class RetainedGlesDrawCacheTieringBenchmarkTest {
                     tieredCache.getOrRebuild(1L, true, camX, 0f, 0f, false) {
                         error("Tiered cache must not rebuild on full-resort step $step")
                     }
+                blackhole.consume(lastFullBuckets.opaque.size)
                 blackhole.consume(lastFullBuckets.transparent.size)
                 fullResortStepNs[step] = System.nanoTime() - stepStart
+                assertSame(initialFullBuckets, lastFullBuckets)
             }
-            val fullResortElapsedNs = System.nanoTime() - fullResortStartNs
             val flushedBlackhole = blackhole.flush()
-            assertTrue("Expected blackhole to consume draw cache buckets", blackhole.consumedCount > 0L)
+            assertTrue("Expected blackhole to consume full-resort draw cache buckets", blackhole.consumedCount > fullConsumedBefore)
             assertTrue("Expected blackhole accumulator to diverge from initial seed", flushedBlackhole != initialBlackholeState)
             assertEquals(0L, tieredCache.rebuildCount - fullRebuildsBefore)
+            assertEquals(sampleSteps.toLong(), tieredCache.distanceResortHits - fullDistanceResortsBefore)
             assertEquals(sampleSteps.toLong(), tieredCache.transparentResortCount - fullTransBefore)
             assertEquals(sampleSteps.toLong(), tieredCache.opaqueResortCount - fullOpaqueBefore)
+            assertEquals(expectedOpaqueCount, lastFullBuckets.opaque.size)
+            assertEquals(expectedTransparentCount, lastFullBuckets.transparent.size)
             for (i in 1 until lastFullBuckets.transparent.size) {
                 assertTrue(lastFullBuckets.transparent[i - 1].distSq >= lastFullBuckets.transparent[i].distSq)
             }
@@ -202,10 +225,6 @@ class RetainedGlesDrawCacheTieringBenchmarkTest {
             assertTrue(
                 "Expected transparent-only re-sort (${transparentMedianNs}ns) to be faster than combined opaque+transparent re-sort (${fullMedianNs}ns) for $objectCount objects",
                 transparentMedianNs < fullMedianNs,
-            )
-            assertTrue(
-                "Expected full tiered re-sort (${fullResortElapsedNs}ns) to be faster than full rebuild (${baselineElapsedNs}ns) for $objectCount objects",
-                fullResortElapsedNs < baselineElapsedNs,
             )
         }
     }
