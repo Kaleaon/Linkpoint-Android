@@ -4,6 +4,7 @@ import app.linkpoint.core.appearance.AppearanceBakeCoordinator
 import app.linkpoint.core.appearance.AvatarLayerCompositor
 import app.linkpoint.core.appearance.BakedTextureLayer
 import app.linkpoint.core.appearance.LegacyBakeHasher
+import app.linkpoint.core.benchmark.BenchmarkBlackhole
 import app.linkpoint.core.benchmark.BenchmarkReporter
 import app.linkpoint.core.image.J2kImage
 import app.linkpoint.core.llsd.Llsd
@@ -94,8 +95,8 @@ class AppearanceBakeCoordinatorBenchmarkTest {
         )
         val visualParams = ByteArray(218) { i -> ((i * 7 + 13) and 0xFF).toByte() }
 
-        val warmupRounds = 4
-        val sampleCount = 15
+        val warmupRounds = 10
+        val sampleCount = 40
 
         fun runBomCompositePass(): Long {
             var acc = 0L
@@ -176,9 +177,13 @@ class AppearanceBakeCoordinatorBenchmarkTest {
             return successes + postCount.get()
         }
 
+        val blackhole = BenchmarkBlackhole()
+        val initialBlackholeState = blackhole.flush()
+
         repeat(warmupRounds) {
-            assertTrue(runBomCompositePass() > 0L)
-            assertTrue(runSsaCoordinationPass(cycles = 10) > 0L)
+            val comp = runBomCompositePass()
+            assertTrue(comp > 0L)
+            blackhole.consume(comp)
         }
 
         val compositeSamplesNs = LongArray(sampleCount)
@@ -187,15 +192,32 @@ class AppearanceBakeCoordinatorBenchmarkTest {
 
         for (s in 0 until sampleCount) {
             val tComp0 = System.nanoTime()
-            checksum += runBomCompositePass()
+            val comp = runBomCompositePass()
             compositeSamplesNs[s] = System.nanoTime() - tComp0
-
-            val tCoord0 = System.nanoTime()
-            checksum += runSsaCoordinationPass(cycles = 25)
-            coordinationSamplesNs[s] = System.nanoTime() - tCoord0
+            blackhole.consume(comp)
+            checksum += comp
         }
 
+        // Warm up SSA bake coordination separately after BOM compositing so large RGBA allocations
+        // do not trigger GC pauses during SSA coordination samples.
+        repeat(20) {
+            val coord = runSsaCoordinationPass(cycles = 25)
+            assertTrue(coord > 0L)
+            blackhole.consume(coord)
+        }
+
+        for (s in 0 until sampleCount) {
+            val tCoord0 = System.nanoTime()
+            val coord = runSsaCoordinationPass(cycles = 25)
+            coordinationSamplesNs[s] = System.nanoTime() - tCoord0
+            blackhole.consume(coord)
+            checksum += coord
+        }
+
+        val flushedBlackhole = blackhole.flush()
         assertTrue("Expected positive checksum", checksum > 0L)
+        assertTrue("Expected blackhole to consume bake results", blackhole.consumedCount > 0L)
+        assertTrue("Expected blackhole accumulator to diverge from initial seed", flushedBlackhole != initialBlackholeState)
 
         BenchmarkReporter.recordNanos(
             suite = "AppearanceBakeCoordinatorBenchmarkTest",
