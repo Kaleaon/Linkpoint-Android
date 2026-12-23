@@ -1066,8 +1066,16 @@
     <string name="settings_estate_admin_terrain_xfer_download_init_timeout">Tempo esgotado aguardando o simulador iniciar o download do terreno RAW.</string>
     <string name="settings_estate_admin_terrain_xfer_download_packet_timeout">Tempo esgotado ao receber pacotes de transferência de terreno RAW do simulador.</string>
     <string name="settings_estate_admin_terrain_xfer_download_size_exceeded">O download do terreno RAW excedeu o tamanho máximo permitido.</string>
-    <string name="settings_estate_admin_terrain_xfer_download_size_exceeded_bytes">O download do terreno RAW excedeu o tamanho máximo permitido (%1$d bytes).</string>
-    <string name="settings_estate_admin_terrain_xfer_invalid_file_size">O arquivo de terreno RAW deve ter exatamente %1$d bytes (recebidos %2$d bytes).</string>
+    <plurals name="settings_estate_admin_terrain_xfer_download_size_exceeded_bytes">
+        <item quantity="one">O download do terreno RAW excedeu o tamanho máximo permitido (%1$d byte).</item>
+        <item quantity="many">O download do terreno RAW excedeu o tamanho máximo permitido (%1$d bytes).</item>
+        <item quantity="other">O download do terreno RAW excedeu o tamanho máximo permitido (%1$d bytes).</item>
+    </plurals>
+    <plurals name="settings_estate_admin_terrain_xfer_invalid_file_size">
+        <item quantity="one">O arquivo de terreno RAW deve ter exatamente %1$d bytes (recebido %2$d byte).</item>
+        <item quantity="many">O arquivo de terreno RAW deve ter exatamente %1$d bytes (recebidos %2$d bytes).</item>
+        <item quantity="other">O arquivo de terreno RAW deve ter exatamente %1$d bytes (recebidos %2$d bytes).</item>
+    </plurals>
     <string name="settings_estate_admin_terrain_xfer_session_disconnected">Sessão desconectada durante a transferência do terreno RAW.</string>
     <string name="settings_estate_admin_terrain_xfer_simulator_aborted_download">O simulador cancelou o download do terreno RAW (código %1$d).</string>
     <string name="settings_estate_admin_terrain_xfer_simulator_aborted_upload">O simulador cancelou o envio do terreno RAW (código %1$d).</string>

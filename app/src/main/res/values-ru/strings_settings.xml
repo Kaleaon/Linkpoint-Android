@@ -1089,8 +1089,18 @@
     <string name="settings_estate_admin_terrain_xfer_download_init_timeout">Превышено время ожидания запуска загрузки RAW-рельефа симулятором.</string>
     <string name="settings_estate_admin_terrain_xfer_download_packet_timeout">Превышено время ожидания пакетов передачи RAW-рельефа от симулятора.</string>
     <string name="settings_estate_admin_terrain_xfer_download_size_exceeded">Размер загружаемого RAW-рельефа превысил максимально допустимый.</string>
-    <string name="settings_estate_admin_terrain_xfer_download_size_exceeded_bytes">Размер загружаемого RAW-рельефа превысил максимально допустимый (%1$d байт).</string>
-    <string name="settings_estate_admin_terrain_xfer_invalid_file_size">Размер файла RAW-рельефа должен составлять ровно %1$d байт (получено %2$d байт).</string>
+    <plurals name="settings_estate_admin_terrain_xfer_download_size_exceeded_bytes">
+        <item quantity="one">Размер загружаемого RAW-рельефа превысил максимально допустимый (%1$d байт).</item>
+        <item quantity="few">Размер загружаемого RAW-рельефа превысил максимально допустимый (%1$d байта).</item>
+        <item quantity="many">Размер загружаемого RAW-рельефа превысил максимально допустимый (%1$d байт).</item>
+        <item quantity="other">Размер загружаемого RAW-рельефа превысил максимально допустимый (%1$d байта).</item>
+    </plurals>
+    <plurals name="settings_estate_admin_terrain_xfer_invalid_file_size">
+        <item quantity="one">Размер файла RAW-рельефа должен составлять ровно %1$d байт (получен %2$d байт).</item>
+        <item quantity="few">Размер файла RAW-рельефа должен составлять ровно %1$d байт (получено %2$d байта).</item>
+        <item quantity="many">Размер файла RAW-рельефа должен составлять ровно %1$d байт (получено %2$d байт).</item>
+        <item quantity="other">Размер файла RAW-рельефа должен составлять ровно %1$d байт (получено %2$d байта).</item>
+    </plurals>
     <string name="settings_estate_admin_terrain_xfer_session_disconnected">Сеанс был отключён во время передачи RAW-рельефа.</string>
     <string name="settings_estate_admin_terrain_xfer_simulator_aborted_download">Симулятор прервал загрузку RAW-рельефа (код %1$d).</string>
     <string name="settings_estate_admin_terrain_xfer_simulator_aborted_upload">Симулятор прервал отправку RAW-рельефа (код %1$d).</string>

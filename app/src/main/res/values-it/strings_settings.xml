@@ -1066,8 +1066,16 @@
     <string name="settings_estate_admin_terrain_xfer_download_init_timeout">Timeout in attesa che il simulatore avviasse il download del terreno RAW.</string>
     <string name="settings_estate_admin_terrain_xfer_download_packet_timeout">Timeout durante la ricezione dei pacchetti di trasferimento del terreno RAW dal simulatore.</string>
     <string name="settings_estate_admin_terrain_xfer_download_size_exceeded">Il download del terreno RAW ha superato la dimensione massima consentita.</string>
-    <string name="settings_estate_admin_terrain_xfer_download_size_exceeded_bytes">Il download del terreno RAW ha superato la dimensione massima consentita (%1$d byte).</string>
-    <string name="settings_estate_admin_terrain_xfer_invalid_file_size">Il file del terreno RAW deve essere esattamente di %1$d byte (ricevuti %2$d byte).</string>
+    <plurals name="settings_estate_admin_terrain_xfer_download_size_exceeded_bytes">
+        <item quantity="one">Il download del terreno RAW ha superato la dimensione massima consentita (%1$d byte).</item>
+        <item quantity="many">Il download del terreno RAW ha superato la dimensione massima consentita (%1$d byte).</item>
+        <item quantity="other">Il download del terreno RAW ha superato la dimensione massima consentita (%1$d byte).</item>
+    </plurals>
+    <plurals name="settings_estate_admin_terrain_xfer_invalid_file_size">
+        <item quantity="one">Il file del terreno RAW deve essere esattamente di %1$d byte (ricevuto %2$d byte).</item>
+        <item quantity="many">Il file del terreno RAW deve essere esattamente di %1$d byte (ricevuti %2$d byte).</item>
+        <item quantity="other">Il file del terreno RAW deve essere esattamente di %1$d byte (ricevuti %2$d byte).</item>
+    </plurals>
     <string name="settings_estate_admin_terrain_xfer_session_disconnected">Sessione disconnessa durante il trasferimento del terreno RAW.</string>
     <string name="settings_estate_admin_terrain_xfer_simulator_aborted_download">Il simulatore ha interrotto il download del terreno RAW (codice %1$d).</string>
     <string name="settings_estate_admin_terrain_xfer_simulator_aborted_upload">Il simulatore ha interrotto il caricamento del terreno RAW (codice %1$d).</string>

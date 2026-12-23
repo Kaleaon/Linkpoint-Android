@@ -1066,8 +1066,16 @@
     <string name="settings_estate_admin_terrain_xfer_download_init_timeout">Délai dépassé en attendant que le simulateur démarre le téléchargement du terrain RAW.</string>
     <string name="settings_estate_admin_terrain_xfer_download_packet_timeout">Délai dépassé lors de la réception des paquets de transfert de terrain RAW depuis le simulateur.</string>
     <string name="settings_estate_admin_terrain_xfer_download_size_exceeded">Le téléchargement du terrain RAW a dépassé la taille maximale autorisée.</string>
-    <string name="settings_estate_admin_terrain_xfer_download_size_exceeded_bytes">Le téléchargement du terrain RAW a dépassé la taille maximale autorisée (%1$d octets).</string>
-    <string name="settings_estate_admin_terrain_xfer_invalid_file_size">Le fichier de terrain RAW doit faire exactement %1$d octets (%2$d octets reçus).</string>
+    <plurals name="settings_estate_admin_terrain_xfer_download_size_exceeded_bytes">
+        <item quantity="one">Le téléchargement du terrain RAW a dépassé la taille maximale autorisée (%1$d octet).</item>
+        <item quantity="many">Le téléchargement du terrain RAW a dépassé la taille maximale autorisée (%1$d octets).</item>
+        <item quantity="other">Le téléchargement du terrain RAW a dépassé la taille maximale autorisée (%1$d octets).</item>
+    </plurals>
+    <plurals name="settings_estate_admin_terrain_xfer_invalid_file_size">
+        <item quantity="one">Le fichier de terrain RAW doit faire exactement %1$d octets (%2$d octet reçu).</item>
+        <item quantity="many">Le fichier de terrain RAW doit faire exactement %1$d octets (%2$d octets reçus).</item>
+        <item quantity="other">Le fichier de terrain RAW doit faire exactement %1$d octets (%2$d octets reçus).</item>
+    </plurals>
     <string name="settings_estate_admin_terrain_xfer_session_disconnected">Session déconnectée pendant le transfert du terrain RAW.</string>
     <string name="settings_estate_admin_terrain_xfer_simulator_aborted_download">Le simulateur a annulé le téléchargement du terrain RAW (code %1$d).</string>
     <string name="settings_estate_admin_terrain_xfer_simulator_aborted_upload">Le simulateur a annulé l\'envoi du terrain RAW (code %1$d).</string>

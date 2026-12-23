@@ -1135,8 +1135,22 @@
     <string name="settings_estate_admin_terrain_xfer_download_init_timeout">انتهت مهلة انتظار بدء المحاكي لتنزيل ملف التضاريس RAW.</string>
     <string name="settings_estate_admin_terrain_xfer_download_packet_timeout">انتهت مهلة استلام حزم نقل التضاريس RAW من المحاكي.</string>
     <string name="settings_estate_admin_terrain_xfer_download_size_exceeded">تجاوز تنزيل ملف التضاريس RAW الحد الأقصى المسموح به للحجم.</string>
-    <string name="settings_estate_admin_terrain_xfer_download_size_exceeded_bytes">تجاوز تنزيل ملف التضاريس RAW الحد الأقصى المسموح به للحجم (%1$d بايت).</string>
-    <string name="settings_estate_admin_terrain_xfer_invalid_file_size">يجب أن يكون حجم ملف التضاريس RAW بالضبط %1$d بايت (تم استلام %2$d بايت).</string>
+    <plurals name="settings_estate_admin_terrain_xfer_download_size_exceeded_bytes">
+        <item quantity="zero">تجاوز تنزيل ملف التضاريس RAW الحد الأقصى المسموح به للحجم (%1$d بايت).</item>
+        <item quantity="one">تجاوز تنزيل ملف التضاريس RAW الحد الأقصى المسموح به للحجم (بايت واحد، %1$d).</item>
+        <item quantity="two">تجاوز تنزيل ملف التضاريس RAW الحد الأقصى المسموح به للحجم (بايتان، %1$d).</item>
+        <item quantity="few">تجاوز تنزيل ملف التضاريس RAW الحد الأقصى المسموح به للحجم (%1$d بايتات).</item>
+        <item quantity="many">تجاوز تنزيل ملف التضاريس RAW الحد الأقصى المسموح به للحجم (%1$d بايتًا).</item>
+        <item quantity="other">تجاوز تنزيل ملف التضاريس RAW الحد الأقصى المسموح به للحجم (%1$d بايت).</item>
+    </plurals>
+    <plurals name="settings_estate_admin_terrain_xfer_invalid_file_size">
+        <item quantity="zero">يجب أن يكون حجم ملف التضاريس RAW بالضبط %1$d بايت (تم استلام %2$d بايت).</item>
+        <item quantity="one">يجب أن يكون حجم ملف التضاريس RAW بالضبط %1$d بايت (تم استلام بايت واحد، %2$d).</item>
+        <item quantity="two">يجب أن يكون حجم ملف التضاريس RAW بالضبط %1$d بايت (تم استلام بايتين، %2$d).</item>
+        <item quantity="few">يجب أن يكون حجم ملف التضاريس RAW بالضبط %1$d بايت (تم استلام %2$d بايتات).</item>
+        <item quantity="many">يجب أن يكون حجم ملف التضاريس RAW بالضبط %1$d بايت (تم استلام %2$d بايتًا).</item>
+        <item quantity="other">يجب أن يكون حجم ملف التضاريس RAW بالضبط %1$d بايت (تم استلام %2$d بايت).</item>
+    </plurals>
     <string name="settings_estate_admin_terrain_xfer_session_disconnected">انقطع اتصال الجلسة أثناء نقل ملف التضاريس RAW.</string>
     <string name="settings_estate_admin_terrain_xfer_simulator_aborted_download">ألغى المحاكي تنزيل ملف التضاريس RAW (الرمز %1$d).</string>
     <string name="settings_estate_admin_terrain_xfer_simulator_aborted_upload">ألغى المحاكي رفع ملف التضاريس RAW (الرمز %1$d).</string>

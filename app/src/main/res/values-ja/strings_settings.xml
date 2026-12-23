@@ -1020,8 +1020,12 @@
     <string name="settings_estate_admin_terrain_xfer_download_init_timeout">シミュレーターが RAW 地形ダウンロードを開始するのを待機中にタイムアウトしました。</string>
     <string name="settings_estate_admin_terrain_xfer_download_packet_timeout">シミュレーターから RAW 地形転送パケットを受信中にタイムアウトしました。</string>
     <string name="settings_estate_admin_terrain_xfer_download_size_exceeded">RAW 地形ダウンロードが最大許容サイズを超えました。</string>
-    <string name="settings_estate_admin_terrain_xfer_download_size_exceeded_bytes">RAW 地形ダウンロードが最大許容サイズを超えました（%1$d バイト）。</string>
-    <string name="settings_estate_admin_terrain_xfer_invalid_file_size">RAW 地形ファイルは正確に %1$d バイトである必要があります（現在 %2$d バイト）。</string>
+    <plurals name="settings_estate_admin_terrain_xfer_download_size_exceeded_bytes">
+        <item quantity="other">RAW 地形ダウンロードが最大許容サイズを超えました（%1$d バイト）。</item>
+    </plurals>
+    <plurals name="settings_estate_admin_terrain_xfer_invalid_file_size">
+        <item quantity="other">RAW 地形ファイルは正確に %1$d バイトである必要があります（現在 %2$d バイト）。</item>
+    </plurals>
     <string name="settings_estate_admin_terrain_xfer_session_disconnected">RAW 地形の転送中にセッションが切断されました。</string>
     <string name="settings_estate_admin_terrain_xfer_simulator_aborted_download">シミュレーターが RAW 地形ダウンロードを中止しました（コード %1$d）。</string>
     <string name="settings_estate_admin_terrain_xfer_simulator_aborted_upload">シミュレーターが RAW 地形アップロードを中止しました（コード %1$d）。</string>

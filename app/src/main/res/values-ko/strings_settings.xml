@@ -1020,8 +1020,12 @@
     <string name="settings_estate_admin_terrain_xfer_download_init_timeout">시뮬레이터가 RAW 지형 다운로드를 시작하기를 기다리는 중 시간이 초과되었습니다.</string>
     <string name="settings_estate_admin_terrain_xfer_download_packet_timeout">시뮬레이터에서 RAW 지형 전송 패킷을 받는 중 시간이 초과되었습니다.</string>
     <string name="settings_estate_admin_terrain_xfer_download_size_exceeded">RAW 지형 다운로드가 최대 허용 크기를 초과했습니다.</string>
-    <string name="settings_estate_admin_terrain_xfer_download_size_exceeded_bytes">RAW 지형 다운로드가 최대 허용 크기를 초과했습니다(%1$d바이트).</string>
-    <string name="settings_estate_admin_terrain_xfer_invalid_file_size">RAW 지형 파일은 정확히 %1$d바이트여야 합니다(현재 %2$d바이트).</string>
+    <plurals name="settings_estate_admin_terrain_xfer_download_size_exceeded_bytes">
+        <item quantity="other">RAW 지형 다운로드가 최대 허용 크기를 초과했습니다(%1$d바이트).</item>
+    </plurals>
+    <plurals name="settings_estate_admin_terrain_xfer_invalid_file_size">
+        <item quantity="other">RAW 지형 파일은 정확히 %1$d바이트여야 합니다(현재 %2$d바이트).</item>
+    </plurals>
     <string name="settings_estate_admin_terrain_xfer_session_disconnected">RAW 지형 전송 중 세션 연결이 끊어졌습니다.</string>
     <string name="settings_estate_admin_terrain_xfer_simulator_aborted_download">시뮬레이터가 RAW 지형 다운로드를 중단했습니다(코드 %1$d).</string>
     <string name="settings_estate_admin_terrain_xfer_simulator_aborted_upload">시뮬레이터가 RAW 지형 업로드를 중단했습니다(코드 %1$d).</string>

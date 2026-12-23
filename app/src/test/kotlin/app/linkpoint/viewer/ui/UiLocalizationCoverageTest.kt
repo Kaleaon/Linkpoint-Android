@@ -3359,8 +3359,6 @@ class UiLocalizationCoverageTest {
                 "settings_estate_admin_terrain_xfer_download_init_timeout",
                 "settings_estate_admin_terrain_xfer_download_packet_timeout",
                 "settings_estate_admin_terrain_xfer_download_size_exceeded",
-                "settings_estate_admin_terrain_xfer_download_size_exceeded_bytes",
-                "settings_estate_admin_terrain_xfer_invalid_file_size",
                 "settings_estate_admin_terrain_xfer_session_disconnected",
                 "settings_estate_admin_terrain_xfer_simulator_aborted_download",
                 "settings_estate_admin_terrain_xfer_simulator_aborted_upload",
@@ -3368,17 +3366,28 @@ class UiLocalizationCoverageTest {
                 "settings_estate_admin_terrain_xfer_upload_packet_stalled",
                 "settings_estate_admin_terrain_xfer_upload_timeout",
             )
+            val requiredSettingsPlurals = setOf(
+                "settings_estate_admin_terrain_xfer_download_size_exceeded_bytes",
+                "settings_estate_admin_terrain_xfer_invalid_file_size",
+            )
             val settingsFile = File(File(resDir, dirName), "strings_settings.xml")
             assertTrue("Missing catalog ${settingsFile.path}", settingsFile.isFile)
             val settingsDoc = factory.newDocumentBuilder().parse(settingsFile)
             val settingsStringKeys = mutableSetOf<String>()
+            val settingsPluralKeys = mutableSetOf<String>()
             val settingsChildren = settingsDoc.documentElement.childNodes
             for (i in 0 until settingsChildren.length) {
                 val node = settingsChildren.item(i) as? Element ?: continue
-                if (node.tagName == "string") settingsStringKeys += node.getAttribute("name")
+                when (node.tagName) {
+                    "string" -> settingsStringKeys += node.getAttribute("name")
+                    "plurals" -> settingsPluralKeys += node.getAttribute("name")
+                }
             }
             for (key in requiredSettingsStrings - settingsStringKeys) {
                 missing += "$dirName/strings_settings.xml missing <string name=\"$key\">"
+            }
+            for (key in requiredSettingsPlurals - settingsPluralKeys) {
+                missing += "$dirName/strings_settings.xml missing <plurals name=\"$key\">"
             }
 
             val requiredWorldStrings = setOf(
