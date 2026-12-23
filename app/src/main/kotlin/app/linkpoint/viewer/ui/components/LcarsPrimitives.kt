@@ -26,13 +26,17 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.theme.LcarsChromeTokens
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import kotlin.math.ceil
 
 /**
  * Pure geometry builder for an authentic LCARS concave quarter-arc elbow [Path].
@@ -249,6 +253,38 @@ internal fun resolveLcarsElbowOverhang(
     elbowOverhang: Dp,
 ): Dp = if (showSweepBar) elbowOverhang.coerceAtLeast(0.dp) else 0.dp
 
+internal const val LCARS_ELBOW_LABEL_HORIZONTAL_PADDING_DP = 6
+internal const val LCARS_ELBOW_MAX_SPINE_WIDTH_FRACTION = 0.32f
+
+/**
+ * Pure helper resolving effective [LcarsElbowHeader] vertical spine width so a non-blank
+ * [elbowLabel] fits without clipping while clamping expansion to [maxSpineFraction] of
+ * [maxContainerWidth]. When [elbowLabel] is null or blank, [baseSpineWidth] is preserved
+ * unchanged.
+ */
+internal fun resolveLcarsElbowSpineWidth(
+    baseSpineWidth: Dp,
+    elbowLabel: String?,
+    measuredLabelWidth: Dp,
+    maxContainerWidth: Dp,
+    horizontalPadding: Dp = (LCARS_ELBOW_LABEL_HORIZONTAL_PADDING_DP * 2).dp,
+    maxSpineFraction: Float = LCARS_ELBOW_MAX_SPINE_WIDTH_FRACTION,
+): Dp {
+    val safeBase = baseSpineWidth.coerceAtLeast(0.dp)
+    if (elbowLabel.isNullOrBlank()) {
+        return safeBase
+    }
+    val requiredForLabel = measuredLabelWidth.coerceAtLeast(0.dp) + horizontalPadding.coerceAtLeast(0.dp)
+    val desired = maxOf(safeBase, requiredForLabel)
+    val safeContainer = maxContainerWidth.coerceAtLeast(0.dp)
+    if (safeContainer <= 0.dp) {
+        return desired
+    }
+    val safeFraction = if (maxSpineFraction.isFinite()) maxSpineFraction.coerceIn(0f, 1f) else 0f
+    val maxAllowed = maxOf(safeBase, safeContainer * safeFraction)
+    return desired.coerceAtMost(maxAllowed)
+}
+
 /**
  * Shared LCARS concave-elbow header combining a [buildLcarsElbowPath] spine/elbow canvas,
  * optional spine code label, tokenized [LcarsSweepBar], and optional header content slot.
@@ -276,6 +312,30 @@ fun LcarsElbowHeader(
     showLeadingElbow: Boolean = true,
     headerContent: (@Composable () -> Unit)? = null,
 ) {
+    val density = LocalDensity.current
+    val containerWidthDp = with(density) { LocalWindowInfo.current.containerSize.width.toDp() }
+    val elbowLabelStyle = MaterialTheme.typography.labelSmall.copy(
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 0.8.sp,
+    )
+    val textMeasurer = rememberTextMeasurer()
+    val measuredLabelWidthDp = if (!elbowLabel.isNullOrBlank()) {
+        val measuredPx = textMeasurer.measure(
+            text = elbowLabel,
+            style = elbowLabelStyle,
+            maxLines = 1,
+            softWrap = false,
+        ).size.width
+        ceil(measuredPx / density.density).dp + 2.dp
+    } else {
+        0.dp
+    }
+    val effectiveSpineWidth = resolveLcarsElbowSpineWidth(
+        baseSpineWidth = spineWidth,
+        elbowLabel = elbowLabel,
+        measuredLabelWidth = measuredLabelWidthDp,
+        maxContainerWidth = containerWidthDp,
+    )
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -291,14 +351,14 @@ fun LcarsElbowHeader(
             val effectiveInnerRadius = if (showSweepBar) innerRadius else 0.dp
             Box(
                 modifier = Modifier
-                    .width(spineWidth + effectiveOverhang)
+                    .width(effectiveSpineWidth + effectiveOverhang)
                     .fillMaxHeight(),
             ) {
                 Canvas(Modifier.fillMaxSize()) {
                     val elbowPath = buildLcarsElbowPath(
                         widthPx = size.width,
                         heightPx = size.height,
-                        spineWidthPx = spineWidth.toPx(),
+                        spineWidthPx = effectiveSpineWidth.toPx(),
                         barHeightPx = barHeight.toPx(),
                         outerRadiusPx = outerRadius.toPx(),
                         innerRadiusPx = effectiveInnerRadius.toPx(),
@@ -308,16 +368,18 @@ fun LcarsElbowHeader(
                 if (!elbowLabel.isNullOrEmpty()) {
                     Text(
                         text = elbowLabel,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.8.sp,
+                        style = elbowLabelStyle,
                         color = elbowLabelColor,
                         maxLines = 1,
+                        softWrap = false,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
                             .align(Alignment.BottomStart)
-                            .width(spineWidth)
-                            .padding(horizontal = 6.dp, vertical = 4.dp),
+                            .width(effectiveSpineWidth)
+                            .padding(
+                                horizontal = LCARS_ELBOW_LABEL_HORIZONTAL_PADDING_DP.dp,
+                                vertical = 4.dp,
+                            ),
                     )
                 }
             }

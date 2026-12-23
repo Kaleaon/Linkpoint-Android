@@ -984,6 +984,9 @@ class DesktopChromeComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("desktop_menu_buttons_row").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_menu_status_strip").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed()
+        val taskbarBounds = composeRule.onNodeWithTag("desktop_taskbar").getUnclippedBoundsInRoot()
+        assertEquals(40f, taskbarBounds.height.value, 1f)
+        composeRule.onNodeWithTag("win95_start_button").assertDoesNotExist()
         composeRule.onNodeWithTag("shell_winamp_rail").assertDoesNotExist()
         composeRule.onNodeWithTag("shell_winamp_dock").assertDoesNotExist()
 
@@ -1058,6 +1061,7 @@ class DesktopChromeComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("shell_winamp_led_strip").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_menu_buttons_row").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed()
+        composeRule.onNodeWithTag("win95_start_button").assertDoesNotExist()
     }
 
     @Test
