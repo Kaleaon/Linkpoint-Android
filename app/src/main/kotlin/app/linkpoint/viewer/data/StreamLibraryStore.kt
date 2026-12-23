@@ -3,6 +3,7 @@ package app.linkpoint.viewer.data
 import android.content.Context
 import app.linkpoint.core.audio.StreamUrlResolver
 import app.linkpoint.core.cache.GridCacheKey
+import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.viewer.net.ParcelMediaHttpGuard
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
@@ -517,6 +518,43 @@ class TrackJournalStore(
             }
         }
         byGrid
+    }
+
+    /**
+     * Reclaims up to [bytesToFree] bytes of persisted track journals by deleting the oldest
+     * `journal.json` files first and pruning empty account directories.
+     */
+    fun reclaimBytes(bytesToFree: Long): PurgeResult {
+        if (bytesToFree <= 0L) return PurgeResult()
+        return synchronized(lock) {
+            if (!rootDir.isDirectory) return@synchronized PurgeResult()
+            val candidates = rootDir.listFiles()
+                ?.asSequence()
+                ?.filter { it.isDirectory }
+                ?.mapNotNull { accountDir ->
+                    val journalFile = File(accountDir, JOURNAL_FILE_NAME)
+                    if (journalFile.isFile) {
+                        Triple(journalFile, journalFile.lastModified(), journalFile.length().coerceAtLeast(0L))
+                    } else {
+                        null
+                    }
+                }
+                ?.sortedBy { it.second }
+                ?.toList()
+                .orEmpty()
+            if (candidates.isEmpty()) return@synchronized PurgeResult()
+            var filesRemoved = 0
+            var bytesFreed = 0L
+            for ((file, _, sizeBytes) in candidates) {
+                if (bytesFreed >= bytesToFree) break
+                if (runCatching { file.delete() }.getOrDefault(false)) {
+                    filesRemoved++
+                    bytesFreed += sizeBytes
+                    file.parentFile?.let { pruneEmptyAccountDirLocked(it) }
+                }
+            }
+            PurgeResult(filesRemoved = filesRemoved, bytesFreed = bytesFreed)
+        }
     }
 
     private fun pruneEmptyAccountDirLocked(accountDir: File) {

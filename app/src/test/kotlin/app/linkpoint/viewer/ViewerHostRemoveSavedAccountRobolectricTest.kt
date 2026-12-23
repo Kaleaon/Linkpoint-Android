@@ -372,4 +372,88 @@ class ViewerHostRemoveSavedAccountRobolectricTest {
         assertEquals(listOf("Bob Agni Tour"), host.hopItineraryStore.load(bobAgniScope).itineraries.map { it.name })
         assertEquals(listOf("Alice Aditi Tour"), host.hopItineraryStore.load(aliceAditiScope).itineraries.map { it.name })
     }
+
+    @Test
+    fun removeSavedAccountClearsVipFriendsAndProtectedFoldersForActiveAccount() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+
+        host.prefs.gridKey = Grid.AGNI.key
+        host.prefs.rememberedName = "Alice Resident"
+        val activeProfile = SavedAccountProfile(Grid.AGNI.key, Grid.AGNI.label, "Alice Resident")
+        val _ = host.prefs.upsertSavedAccount(activeProfile)
+        val activeScope = host.prefs.canonicalAccountScope(activeProfile.gridKey, activeProfile.residentName)
+
+        val vipIds = setOf(UUID.randomUUID(), UUID.randomUUID())
+        val protectedIds = setOf(UUID.randomUUID())
+        host.prefs.saveVipFriendIds(activeScope, vipIds)
+        host.prefs.saveProtectedFolderIds(activeScope, protectedIds)
+        host.vipFriendIds.value = vipIds
+        host.session.setVipFriendIds(vipIds)
+        host.session.setUserProtectedFolderIds(protectedIds)
+
+        host.removeSavedAccount(activeProfile)
+
+        assertTrue("Active vipFriendIds must be cleared", host.vipFriendIds.value.isEmpty())
+        assertTrue("Active session vipFriendIds must be cleared", host.session.vipFriendIds.value.isEmpty())
+        assertTrue(
+            "Active session userProtectedFolderIds must be cleared",
+            host.session.inventory.value.userProtectedFolderIds.isEmpty(),
+        )
+        assertTrue("Persisted VIP friends must be cleared", host.prefs.loadVipFriendIds(activeScope).isEmpty())
+        assertTrue("Persisted protected folders must be cleared", host.prefs.loadProtectedFolderIds(activeScope).isEmpty())
+    }
+
+    @Test
+    fun removeSavedAccountPreservesActiveVipFriendsAndProtectedFoldersWhenRemovingInactiveAccount() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+
+        host.prefs.gridKey = Grid.AGNI.key
+        host.prefs.rememberedName = "Alice Resident"
+        val aliceAgni = SavedAccountProfile(Grid.AGNI.key, Grid.AGNI.label, "Alice Resident")
+        val bobAgni = SavedAccountProfile(Grid.AGNI.key, Grid.AGNI.label, "Bob Resident")
+        val aliceAditi = SavedAccountProfile(Grid.ADITI.key, Grid.ADITI.label, "Alice Resident")
+        val _ = host.prefs.upsertSavedAccount(aliceAgni)
+        val _ = host.prefs.upsertSavedAccount(bobAgni)
+        val _ = host.prefs.upsertSavedAccount(aliceAditi)
+
+        val aliceAgniScope = host.prefs.canonicalAccountScope(aliceAgni.gridKey, aliceAgni.residentName)
+        val bobAgniScope = host.prefs.canonicalAccountScope(bobAgni.gridKey, bobAgni.residentName)
+        val aliceAditiScope = host.prefs.canonicalAccountScope(aliceAditi.gridKey, aliceAditi.residentName)
+
+        val activeVipIds = setOf(UUID.randomUUID())
+        val activeProtectedIds = setOf(UUID.randomUUID())
+        val bobVipIds = setOf(UUID.randomUUID())
+        val bobProtectedIds = setOf(UUID.randomUUID())
+        val aditiVipIds = setOf(UUID.randomUUID())
+        val aditiProtectedIds = setOf(UUID.randomUUID())
+
+        host.prefs.saveVipFriendIds(aliceAgniScope, activeVipIds)
+        host.prefs.saveProtectedFolderIds(aliceAgniScope, activeProtectedIds)
+        host.prefs.saveVipFriendIds(bobAgniScope, bobVipIds)
+        host.prefs.saveProtectedFolderIds(bobAgniScope, bobProtectedIds)
+        host.prefs.saveVipFriendIds(aliceAditiScope, aditiVipIds)
+        host.prefs.saveProtectedFolderIds(aliceAditiScope, aditiProtectedIds)
+
+        host.vipFriendIds.value = activeVipIds
+        host.session.setVipFriendIds(activeVipIds)
+        host.session.setUserProtectedFolderIds(activeProtectedIds)
+
+        host.removeSavedAccount(bobAgni)
+        host.removeSavedAccount(aliceAditi)
+
+        // Active account in-memory and persisted state remain intact.
+        assertEquals(activeVipIds, host.vipFriendIds.value)
+        assertEquals(activeVipIds, host.session.vipFriendIds.value)
+        assertEquals(activeProtectedIds, host.session.inventory.value.userProtectedFolderIds)
+        assertEquals(activeVipIds, host.prefs.loadVipFriendIds(aliceAgniScope))
+        assertEquals(activeProtectedIds, host.prefs.loadProtectedFolderIds(aliceAgniScope))
+
+        // Removed inactive accounts' persisted keys are purged.
+        assertTrue(host.prefs.loadVipFriendIds(bobAgniScope).isEmpty())
+        assertTrue(host.prefs.loadProtectedFolderIds(bobAgniScope).isEmpty())
+        assertTrue(host.prefs.loadVipFriendIds(aliceAditiScope).isEmpty())
+        assertTrue(host.prefs.loadProtectedFolderIds(aliceAditiScope).isEmpty())
+    }
 }

@@ -1036,13 +1036,21 @@ fun FriendsScreen(
             if (isExpanded) {
                 val activeFriend = selectedFriend
                 if (activeFriend != null) {
+                    val detailPaneWidth = computeAdaptiveSidePaneWidth(
+                        containerWidth = maxWidth,
+                        fraction = FRIEND_DETAIL_PANE_WIDTH_FRACTION,
+                        minWidth = FRIEND_DETAIL_PANE_MIN_WIDTH,
+                        maxWidth = FRIEND_DETAIL_PANE_MAX_WIDTH,
+                        minPrimaryWidth = FRIEND_LIST_MIN_PRIMARY_WIDTH,
+                    )
                     Row(Modifier.fillMaxSize()) {
-                        friendListColumn(Modifier.weight(1f).fillMaxHeight())
+                        friendListColumn(Modifier.weight(1f).fillMaxHeight().testTag("friends_primary_pane"))
                         ThemedVerticalDivider()
                         Box(
                             modifier = Modifier
-                                .width(340.dp)
+                                .width(detailPaneWidth)
                                 .fillMaxHeight()
+                                .testTag("friends_detail_pane")
                                 .padding(10.dp),
                         ) {
                             friendDetailContent(activeFriend, { selectedFriendId = null }, Modifier)
@@ -2141,6 +2149,7 @@ internal fun RadarScreenContent(
             }
         }
 
+        val windowLayoutClass = LocalWindowLayoutClass.current
         Column(Modifier.fillMaxSize()) {
             if (showSubViewFilterBar) {
                 PeopleSubScreenFilterStrip(
@@ -2151,8 +2160,8 @@ internal fun RadarScreenContent(
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                 val availW = maxWidth
                 val availH = maxHeight
-                if (availW >= 600.dp) {
-                    Row(Modifier.fillMaxSize()) {
+                if (windowLayoutClass.supportsTwoPaneForContainer(availW)) {
+                    Row(Modifier.fillMaxSize().testTag("radar_two_pane_row")) {
                         val plotSize = minOf(availH, availW * 0.45f)
                         radarPlot(Modifier.size(plotSize).align(Alignment.CenterVertically))
                         ThemedVerticalDivider()
