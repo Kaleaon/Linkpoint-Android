@@ -2643,11 +2643,14 @@ class WorldRenderOptimizationTest {
             "WorldRenderer must preserve explicit ToneMapperCurve.LINEAR selection",
             rendererSrc.contains("ToneMapperCurve.LINEAR -> ToneMapper.Linear()"),
         )
+        val envRendererSrc = readWorldSource("EnvironmentRenderer.kt")
         assertTrue(
             "WorldRenderer must route adaptive exposure to camera.setExposure via resolveCameraExposure and gate qualityPostDirty without folding adaptiveExposureEv into ColorGrading",
-            "camera.setExposure(" in rendererSrc &&
-                "FilamentRenderPolicy.resolveCameraExposure(" in rendererSrc &&
+            "applyCameraExposureForSky(" in rendererSrc &&
+                "camera.setExposure(" in envRendererSrc &&
+                "FilamentRenderPolicy.resolveCameraExposure(" in envRendererSrc &&
                 "FilamentRenderPolicy.applyAdaptiveExposure(" !in rendererSrc &&
+                "FilamentRenderPolicy.applyAdaptiveExposure(" !in envRendererSrc &&
                 "WorldRenderOptimization.shouldMarkQualityPostDirtyAfterGlowSync(" in rendererSrc,
         )
         assertTrue(

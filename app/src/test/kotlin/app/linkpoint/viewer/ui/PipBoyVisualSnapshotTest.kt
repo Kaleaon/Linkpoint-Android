@@ -31,10 +31,14 @@ import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.NearbyAvatar
+import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.model.SimTelemetry
+import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.MiniMapState
+import app.linkpoint.core.scene.PredictivePreloadTelemetry
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.ContactSet
+import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.core.tools.PresenceConfig
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.tools.ResolvedContactSetInfo
@@ -44,6 +48,8 @@ import app.linkpoint.viewer.KeywordAlertScope
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.audio.SoundRadarBlip
+import app.linkpoint.viewer.audio.SoundRadarBlipKind
 import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -54,7 +60,10 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.PaletteDef
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.world.ExternalPresentationState
+import app.linkpoint.viewer.world.WorldStats
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureRoboImage
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -69,15 +78,18 @@ import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 import java.util.TimeZone
 import java.util.UUID
+import kotlin.math.PI
 
 /**
  * Deterministic Roborazzi visual snapshot tests for the Pip-Boy layout pack
  * ([LayoutPacks.PIP_BOY] / [NavChrome.PIP_BOY]) across compact portrait phone
  * (`w360dp-h800dp`), compact landscape rail (`w640dp-h360dp-land`), wide-rail tablet
  * (`w1024dp-h768dp-land`), `1.5x` accessibility font scaling, the light `pipboy_manual`
- * palette with CRT scanlines, the split-pane [PipBoyInventoryTerminal], Pip-Boy world HUD
- * overlays ([WorldMinimapOverlay], [VirtualTouchJoystick], [WorldChatBar]), and Pip-Boy
- * chat transcripts ([TranscriptList]).
+ * palette with CRT scanlines, compact and split-pane [PipBoyInventoryTerminal], Pip-Boy world HUD
+ * overlays ([WorldMinimapOverlay], [VirtualTouchJoystick], [WorldChatBar]), tactical and map
+ * surfaces ([SoundRadarOverlay], [WorldTouchCockpit], [MapScreen]), telemetry HUDs
+ * ([AvatarHealthSheet], [WorldPerformanceMonitorOverlay], [WorldLagMeterOverlay],
+ * [WorldStatsAndPerformanceOverlay]), and Pip-Boy chat transcripts ([TranscriptList]).
  *
  * Baseline environment:
  * - Pinned to Linux JVM (`ubuntu-latest` CI runners) with Robolectric SDK 35, pinned
@@ -171,6 +183,52 @@ class PipBoyVisualSnapshotTest {
             PresenceConfig(status = PresenceStatus.ONLINE),
         )
     }
+
+    private fun seedDeterministicRegion(host: ViewerHost) {
+        setSessionFlow(
+            host.session,
+            "_region",
+            RegionInfo(
+                name = "Ahern",
+                access = 13,
+                handle = MapTiles.regionHandle(1000, 1000),
+                waterHeight = 20f,
+            ),
+        )
+    }
+
+    private fun sampleWorldStats(): WorldStats = WorldStats(
+        fps = 60,
+        targetFps = 60,
+        frameTimeMs = 16.6f,
+        vramUsedMb = 384,
+        drawCalls = 980,
+        triangleCount = 142_000,
+        drawn = 240,
+        objectsInRegion = 420,
+        avatars = 12,
+        frameSampleCount = 60,
+        p50FrameMs = 16.2f,
+        p95FrameMs = 18.4f,
+        p99FrameMs = 20.1f,
+    )
+
+    private fun sampleLiveHealthySimTelemetry(nowMs: Long): SimTelemetry = SimTelemetry(
+        simFps = 45.0f,
+        timeDilation = 1.0f,
+        physicsFps = 45.0f,
+        pingRttMs = 42L,
+        packetLossRatio = 0.0f,
+        activeAgents = 12,
+        activeScripts = 420,
+        updatedAtMs = nowMs - 500L,
+        frameTimeMs = 22.1f,
+        netTimeMs = 0.8f,
+        physicsTimeMs = 1.2f,
+        scriptsTimeMs = 4.5f,
+        agentTimeMs = 0.9f,
+        imageTimeMs = 0.6f,
+    )
 
     private fun sampleInventoryState(): InventoryState {
         val jacketItem = InventoryItem(
@@ -538,11 +596,8 @@ class PipBoyVisualSnapshotTest {
         captureRootSnapshot(frameCount = 4)
     }
 
-    @Test
-    @Config(qualifiers = "w360dp-h800dp")
-    fun compactPhone360dpPipBoyWorldHud() {
-        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
-        seedDeterministicShellSession(host)
+    @Composable
+    private fun PipBoyWorldHudContent(host: ViewerHost) {
         val nearbyAvatars = listOf(
             NearbyAvatar(
                 id = AVATAR_OVERSEER_ID,
@@ -561,61 +616,54 @@ class PipBoyVisualSnapshotTest {
                 distance = 13.4,
             ),
         )
-        composeRule.mainClock.autoAdvance = false
-        composeRule.setContent {
-            PipBoyDeterministicFixture {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(MaterialTheme.colorScheme.background)
-                        .padding(12.dp),
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .padding(12.dp),
+        ) {
+            WorldMinimapOverlay(
+                state = MiniMapState(visible = true, showChatRings = true),
+                selfPos = Vec3(128f, 128f, 25f),
+                selfId = AVATAR_SELF_ID,
+                cameraYawRad = 0f,
+                nearbyAvatars = nearbyAvatars,
+                rlvaCanShowMinimap = true,
+                rlvaCanShowLocation = true,
+                onTapWalk = { _, _ -> },
+                onLongPressTeleport = { _, _ -> },
+                onCycleZoom = {},
+                onToggleRotate = {},
+                onClose = {},
+                compact = false,
+                modifier = Modifier.align(Alignment.TopEnd),
+            )
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Start,
                 ) {
-                    WorldMinimapOverlay(
-                        state = MiniMapState(visible = true, showChatRings = true),
-                        selfPos = Vec3(128f, 128f, 25f),
-                        selfId = AVATAR_SELF_ID,
-                        cameraYawRad = 0f,
-                        nearbyAvatars = nearbyAvatars,
-                        rlvaCanShowMinimap = true,
-                        rlvaCanShowLocation = true,
-                        onTapWalk = { _, _ -> },
-                        onLongPressTeleport = { _, _ -> },
-                        onCycleZoom = {},
-                        onToggleRotate = {},
-                        onClose = {},
-                        compact = false,
-                        modifier = Modifier.align(Alignment.TopEnd),
+                    VirtualTouchJoystick(
+                        horizontalMode = JoystickHorizontalMode.TURN,
+                        onStateChanged = {},
                     )
-                    Column(
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.Start,
-                        ) {
-                            VirtualTouchJoystick(
-                                horizontalMode = JoystickHorizontalMode.TURN,
-                                onStateChanged = {},
-                            )
-                        }
-                        WorldChatBar(
-                            host = host,
-                            focusRequester = remember { FocusRequester() },
-                            onOpenFullChat = {},
-                        )
-                    }
                 }
+                WorldChatBar(
+                    host = host,
+                    focusRequester = remember { FocusRequester() },
+                    onOpenFullChat = {},
+                )
             }
         }
-        captureRootSnapshot(frameCount = 6)
     }
 
-    @Test
-    @Config(qualifiers = "w360dp-h800dp")
-    fun compactPhone360dpPipBoyChatTranscript() {
+    @Composable
+    private fun PipBoyChatTranscriptContent() {
         val contactSet = ContactSet(id = "vip", name = "VIP", colorArgb = 0xFF33FF66L)
         val messages = listOf(
             TranscriptMessage(
@@ -659,6 +707,126 @@ class PipBoyVisualSnapshotTest {
                 watchLocalChat = true,
             ),
         )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background),
+        ) {
+            TranscriptList(
+                messages = messages,
+                emptyMessage = "No messages",
+                clipboardLabel = "Chat",
+                rowTestTagPrefix = "local_chat_row_",
+                resolveContactSet = { id, _ ->
+                    if (id == CHAT_SENDER_ID) {
+                        ResolvedContactSetInfo(
+                            sets = listOf(contactSet),
+                            primarySet = contactSet,
+                            colorArgb = contactSet.colorArgb,
+                            alias = null,
+                        )
+                    } else {
+                        ResolvedContactSetInfo()
+                    }
+                },
+                keywordMatcher = matcher,
+                keywordScope = KeywordAlertScope.LOCAL_CHAT,
+            )
+        }
+    }
+
+    private fun captureCompactInventorySnapshot(
+        palette: PaletteDef = pipBoyGreenPalette,
+        crtEffectsEnabled: Boolean = true,
+    ) {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        seedDeterministicShellSession(host)
+        setSessionFlow(host.session, "_inventory", sampleInventoryState())
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            PipBoyShellFixture(
+                host = host,
+                isWide = false,
+                palette = palette,
+                crtEffectsEnabled = crtEffectsEnabled,
+                selectedDestination = NavDestination.INVENTORY,
+                title = "Inventory",
+                subtitle = "Ahern (128, 128)",
+            ) {
+                InventoryScreen(host = host)
+            }
+        }
+        advanceDeterministicFrames(frameCount = 6)
+        val _ = composeRule.onNodeWithText("Gear Locker").performClick()
+        advanceDeterministicFrames(frameCount = 4)
+        val _ = composeRule.onNodeWithText("Vault Jumpsuit").performClick()
+        captureRootSnapshot(frameCount = 4)
+    }
+
+    private fun captureMapScreenSnapshot(
+        palette: PaletteDef = pipBoyGreenPalette,
+        crtEffectsEnabled: Boolean = true,
+    ) {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        seedDeterministicShellSession(host)
+        seedDeterministicRegion(host)
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                PipBoyDeterministicFixture(
+                    palette = palette,
+                    crtEffectsEnabled = crtEffectsEnabled,
+                ) {
+                    MapScreen(host = host)
+                }
+            }
+        }
+        captureRootSnapshot(frameCount = 6)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpPipBoyWorldHud() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        seedDeterministicShellSession(host)
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            PipBoyDeterministicFixture {
+                PipBoyWorldHudContent(host = host)
+            }
+        }
+        captureRootSnapshot(frameCount = 6)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpPipBoyChatTranscript() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            PipBoyDeterministicFixture {
+                PipBoyChatTranscriptContent()
+            }
+        }
+        captureRootSnapshot(frameCount = 6)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpPipBoySoundRadarOverlay() {
+        val blipsFlow = MutableStateFlow(
+            listOf(
+                SoundRadarBlip(
+                    id = "voice:1",
+                    kind = SoundRadarBlipKind.VOICE,
+                    azimuthRad = 0f,
+                    elevationRad = (PI / 3.0).toFloat(),
+                    distanceMeters = 6f,
+                    intensity = 0.85f,
+                    label = "Vault Radio",
+                ),
+            ),
+        )
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             PipBoyDeterministicFixture {
@@ -667,30 +835,221 @@ class PipBoyVisualSnapshotTest {
                         .fillMaxSize()
                         .background(MaterialTheme.colorScheme.background),
                 ) {
-                    TranscriptList(
-                        messages = messages,
-                        emptyMessage = "No messages",
-                        clipboardLabel = "Chat",
-                        rowTestTagPrefix = "local_chat_row_",
-                        resolveContactSet = { id, _ ->
-                            if (id == CHAT_SENDER_ID) {
-                                ResolvedContactSetInfo(
-                                    sets = listOf(contactSet),
-                                    primarySet = contactSet,
-                                    colorArgb = contactSet.colorArgb,
-                                    alias = null,
-                                )
-                            } else {
-                                ResolvedContactSetInfo()
-                            }
-                        },
-                        keywordMatcher = matcher,
-                        keywordScope = KeywordAlertScope.LOCAL_CHAT,
+                    SoundRadarOverlay(
+                        blipsFlow = blipsFlow,
+                        visible = true,
+                        hudTopClearance = 80.dp,
+                        hudBottomClearance = 120.dp,
                     )
                 }
             }
         }
         captureRootSnapshot(frameCount = 6)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpPipBoyWorldTouchCockpit() {
+        val cameraRig = CameraRig()
+        val presentationState = ExternalPresentationState(
+            theaterModeEnabled = true,
+            activeDisplayId = 1,
+            activeDisplayName = "RobCo Terminal Display",
+            activeDisplayWidthPx = 1920,
+            activeDisplayHeightPx = 1080,
+            externalSurfaceReady = true,
+        )
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            PipBoyDeterministicFixture {
+                WorldTouchCockpit(
+                    presentationState = presentationState,
+                    cameraRig = cameraRig,
+                    bodyYawRadiansProvider = { 0f },
+                    onToggleShowWornHuds = {},
+                    onExitTheaterMode = {},
+                    chatContent = { Text("Chat") },
+                    radarContent = { Text("Radar") },
+                    inventoryContent = { Text("Inventory") },
+                    phototoolsContent = { Text("Phototools") },
+                )
+            }
+        }
+        captureRootSnapshot(frameCount = 6)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpPipBoyWorldMapScreen() {
+        captureMapScreenSnapshot(
+            palette = pipBoyGreenPalette,
+            crtEffectsEnabled = true,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpPipBoyAvatarHealthSheet() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        seedDeterministicShellSession(host)
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            PipBoyDeterministicFixture {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background)
+                        .padding(8.dp),
+                ) {
+                    AvatarHealthSheet(
+                        host = host,
+                        onResetSkeleton = {},
+                        onClose = {},
+                    )
+                }
+            }
+        }
+        captureRootSnapshot(frameCount = 6)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpPipBoyWorldPerformanceMonitorOverlay() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            PipBoyDeterministicFixture {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background)
+                        .padding(12.dp),
+                ) {
+                    WorldPerformanceMonitorOverlay(
+                        stats = sampleWorldStats(),
+                        vramBudgetMb = 512,
+                        preloadTelemetry = PredictivePreloadTelemetry(),
+                        diagnosticHudEnabled = false,
+                        onDisableOverlay = {},
+                    )
+                }
+            }
+        }
+        captureRootSnapshot(frameCount = 6)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpPipBoyWorldLagMeterOverlay() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            PipBoyDeterministicFixture {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background)
+                        .padding(12.dp),
+                ) {
+                    WorldLagMeterOverlay(
+                        worldStats = sampleWorldStats(),
+                        simTelemetry = sampleLiveHealthySimTelemetry(FIXED_TIMESTAMP_MS),
+                        regionName = "Vault 101",
+                        vramBudgetMb = 512,
+                        onDisableOverlay = {},
+                        initialExpanded = true,
+                        nowMsOverride = FIXED_TIMESTAMP_MS,
+                    )
+                }
+            }
+        }
+        captureRootSnapshot(frameCount = 6)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpPipBoyWorldStatsAndPerformanceOverlay() {
+        val statsFlow = MutableStateFlow(sampleWorldStats())
+        val preloadFlow = MutableStateFlow(PredictivePreloadTelemetry())
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            PipBoyDeterministicFixture {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background)
+                        .padding(12.dp),
+                ) {
+                    WorldStatsAndPerformanceOverlay(
+                        perfMonitorEnabled = false,
+                        showRenderStats = true,
+                        latestWorldStatsFlow = statsFlow,
+                        preloadTelemetryFlow = preloadFlow,
+                        vramBudgetMb = 512,
+                        developerMode = false,
+                        onDisablePerfMonitor = {},
+                    )
+                }
+            }
+        }
+        captureRootSnapshot(frameCount = 6)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpPipBoyInventoryTerminal() {
+        captureCompactInventorySnapshot(
+            palette = pipBoyGreenPalette,
+            crtEffectsEnabled = true,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpPipBoyWorldHudManualLight() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        seedDeterministicShellSession(host)
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            PipBoyDeterministicFixture(
+                palette = pipBoyManualPalette,
+                crtEffectsEnabled = true,
+            ) {
+                PipBoyWorldHudContent(host = host)
+            }
+        }
+        captureRootSnapshot(frameCount = 6)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpPipBoyChatTranscriptManualLight() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            PipBoyDeterministicFixture(
+                palette = pipBoyManualPalette,
+                crtEffectsEnabled = true,
+            ) {
+                PipBoyChatTranscriptContent()
+            }
+        }
+        captureRootSnapshot(frameCount = 6)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpPipBoyWorldMapScreenManualLight() {
+        captureMapScreenSnapshot(
+            palette = pipBoyManualPalette,
+            crtEffectsEnabled = true,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpPipBoyInventoryTerminalManualLight() {
+        captureCompactInventorySnapshot(
+            palette = pipBoyManualPalette,
+            crtEffectsEnabled = true,
+        )
     }
 
     private companion object {
