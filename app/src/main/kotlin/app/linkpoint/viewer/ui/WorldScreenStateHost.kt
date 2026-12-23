@@ -185,6 +185,9 @@ internal data class WorldHudLayoutMetrics(
     val imeBottomInsetDp: Dp,
     val resolved2dClusterPlacements: Map<Hud2dClusterId, WorldHudSlotLayout.Hud2dResolvedClusterPlacement>,
     val effectiveOneHandedMode: OneHandedHudMode = OneHandedHudMode.OFF,
+    val bottomCenterBandBottomPadding: Dp = bottomCenterClearance,
+    val showMacroStrip: Boolean = false,
+    val hudTapMacros: List<HudTapMacro> = emptyList(),
 ) {
     val isOneHandedActive: Boolean
         get() = effectiveOneHandedMode.isActive
@@ -448,6 +451,8 @@ internal class WorldScreenState(
     var movementPadHeightPx by mutableIntStateOf(0)
     var actionClusterWidthPx by mutableIntStateOf(0)
     var actionClusterHeightPx by mutableIntStateOf(0)
+    var macroStripWidthPx by mutableIntStateOf(0)
+    var macroStripHeightPx by mutableIntStateOf(0)
     var desktopCameraHudWidthPx by mutableIntStateOf(0)
     var desktopCameraHudHeightPx by mutableIntStateOf(0)
     var desktopCameraHudTaskbarWidthPx by mutableIntStateOf(0)
@@ -2193,6 +2198,7 @@ internal fun WorldScreenState.solveActive2dClusterPlacements(
     trailingDrawerClearance: Dp,
     effectiveOneHandedMode: OneHandedHudMode = OneHandedHudMode.OFF,
     imeBottomInsetDp: Dp = 0.dp,
+    macroStripObstacleBounds: HudRect? = null,
     extraFixedObstacles: List<HudRect> = emptyList(),
     keypadActive: Boolean = false,
 ): Map<Hud2dClusterId, WorldHudSlotLayout.Hud2dResolvedClusterPlacement> {
@@ -2211,8 +2217,11 @@ internal fun WorldScreenState.solveActive2dClusterPlacements(
         null
     }
     val activeSpecs = ArrayList<WorldHudSlotLayout.Hud2dClusterLayoutSpec>(Hud2dClusterId.entries.size)
-    val fixedObstacles = ArrayList<HudRect>(Hud2dClusterId.entries.size + extraFixedObstacles.size)
+    val fixedObstacles = ArrayList<HudRect>(Hud2dClusterId.entries.size + extraFixedObstacles.size + 1)
     fixedObstacles.addAll(extraFixedObstacles)
+    if (safeArea != null && macroStripObstacleBounds != null && macroStripObstacleBounds.width > 0f && macroStripObstacleBounds.height > 0f) {
+        fixedObstacles.add(macroStripObstacleBounds)
+    }
     for (clusterId in Hud2dClusterId.entries) {
         val isClusterActive = when (clusterId) {
             Hud2dClusterId.TOP_ESSENTIALS -> hudVisibility.showTopEssentialsBar || hud2dEditLayoutMode
