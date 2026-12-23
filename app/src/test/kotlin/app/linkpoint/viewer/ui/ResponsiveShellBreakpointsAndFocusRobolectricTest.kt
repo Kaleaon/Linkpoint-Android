@@ -728,10 +728,13 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
                     startBounds.height >= 47.5.dp,
                 )
             } else {
-                // Wide rails stay within [68dp, 148dp] (or [148dp, 220dp] for Metro's TOP_PIVOT and Press's BOTTOM_EDITORIAL text-only rails).
+                // Wide rails stay within [68dp, 148dp] (or [148dp, 220dp] for Metro's TOP_PIVOT, Press's BOTTOM_EDITORIAL, and Terminal's BOTTOM_TERMINAL text-only rails).
                 val railTag = requireNotNull(railTags[chrome]) { "Missing rail tag for $chrome" }
                 val railBounds = composeRule.onNodeWithTag(railTag).getUnclippedBoundsInRoot()
-                val isTextOnlyRail = chrome == NavChrome.TOP_PIVOT || chrome == NavChrome.BOTTOM_EDITORIAL
+                val isTextOnlyRail =
+                    chrome == NavChrome.TOP_PIVOT ||
+                        chrome == NavChrome.BOTTOM_EDITORIAL ||
+                        chrome == NavChrome.BOTTOM_TERMINAL
                 val minRailWidth = if (isTextOnlyRail) {
                     SHELL_TEXT_RAIL_MIN_WIDTH
                 } else {
@@ -3619,6 +3622,156 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
             assertTrue(
                 "Polished rail (${widthDp}x$heightDp compact) $tabTag label should be offset right of icon in horizontal Row (tabCenterX=$tabCenterX, textCenterX=$textCenterX)",
                 textCenterX > tabCenterX + 4.dp,
+            )
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun terminalWideRail_usesTextOnlyWidthAndBudgetsMergedHeaderOnStandardAndCompactLandscapeViewports() {
+        var viewportWidth by mutableStateOf(840.dp)
+        var viewportHeight by mutableStateOf(800.dp)
+        var isCompactHeight by mutableStateOf(false)
+        var selected by mutableStateOf(NavDestination.WORLD)
+
+        composeRule.setContent {
+            val layout = LayoutPacks.ALL.first { it.navChrome == NavChrome.BOTTOM_TERMINAL }
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = layout) {
+                Box(Modifier.size(width = viewportWidth, height = viewportHeight)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.BOTTOM_TERMINAL,
+                        state = makeState(
+                            isWide = true,
+                            isCompactHeight = isCompactHeight,
+                            viewportWidthDp = viewportWidth,
+                            selected = selected,
+                            onSelect = { selected = it },
+                        ),
+                    ) {
+                        Text("Terminal wide body")
+                    }
+                }
+            }
+        }
+
+        fun resolveTextLayout(matcher: SemanticsMatcher, label: String): TextLayoutResult {
+            val node = composeRule.onNode(matcher, useUnmergedTree = true)
+            val _ = node.assertExists()
+            val action = node.fetchSemanticsNode().config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action
+            val results = mutableListOf<TextLayoutResult>()
+            assertTrue("Expected GetTextLayoutResult action on $label", action?.invoke(results) == true)
+            assertTrue("Expected non-empty TextLayoutResult for $label", results.isNotEmpty())
+            return results.first()
+        }
+
+        // Standard wide viewport (840x800dp): 150dp text-only rail with non-clipped uppercase monospace labels.
+        composeRule.waitForIdle()
+        val standardRailBounds = composeRule.onNodeWithTag("shell_terminal_rail").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Terminal wide rail width ${standardRailBounds.width} must resolve to ~150.dp",
+            standardRailBounds.width >= 149.dp && standardRailBounds.width <= 151.dp,
+        )
+        composeRule.onNodeWithTag("shell_compact_rail_header").assertDoesNotExist()
+
+        val expectedLabels = listOf(
+            NavDestination.WORLD to "3D WORLD",
+            NavDestination.FRIENDS to "FRIENDS",
+            NavDestination.OUTFITS to "OUTFITS",
+            NavDestination.OBJECTS to "OBJECTS",
+        )
+        for ((dest, expectedLabel) in expectedLabels) {
+            val tabTag = "nav_tab_${dest.testTagKey}"
+            val tabBounds = composeRule.onNodeWithTag(tabTag).getUnclippedBoundsInRoot()
+            assertTrue(
+                "Terminal tab $tabTag height ${tabBounds.height} must be >= 48.dp",
+                tabBounds.height >= 47.5.dp,
+            )
+            assertTrue(
+                "Terminal tab $tabTag must stay within rail bounds (${tabBounds.left}..${tabBounds.right} vs ${standardRailBounds.left}..${standardRailBounds.right})",
+                tabBounds.left >= standardRailBounds.left - 0.5.dp && tabBounds.right <= standardRailBounds.right + 0.5.dp,
+            )
+            val labelMatcher = hasAnyAncestor(hasTestTag("shell_terminal_rail")) and
+                hasAnyAncestor(hasTestTag(tabTag)) and
+                hasText(expectedLabel, substring = false, ignoreCase = false)
+            val textLayout = resolveTextLayout(
+                matcher = labelMatcher,
+                label = "shell_terminal_rail/$tabTag (840x800)",
+            )
+            assertFalse(
+                "Terminal tab $tabTag label '$expectedLabel' must not be ellipsized at 150dp " +
+                    "(lines=${textLayout.lineCount}, size=${textLayout.size}, maxWidth=${textLayout.layoutInput.constraints.maxWidth})",
+                textLayout.isLineEllipsized(textLayout.lineCount - 1),
+            )
+            assertFalse(
+                "Terminal tab $tabTag label '$expectedLabel' must not overflow vertically at 150dp",
+                textLayout.didOverflowHeight,
+            )
+            assertTrue(
+                "Terminal tab $tabTag label '$expectedLabel' width (${textLayout.size.width}) must fit within maxWidth (${textLayout.layoutInput.constraints.maxWidth})",
+                textLayout.size.width <= textLayout.layoutInput.constraints.maxWidth,
+            )
+            assertEquals(
+                "Terminal tab $tabTag label '$expectedLabel' should fit on a single line at 150dp",
+                1,
+                textLayout.lineCount,
+            )
+        }
+
+        // Compact landscape viewport (840x412dp): merged header + divider + NAV budgeted with >= 48dp touch targets.
+        composeRule.runOnUiThread {
+            viewportWidth = 840.dp
+            viewportHeight = 412.dp
+            isCompactHeight = true
+        }
+        composeRule.waitForIdle()
+
+        val compactRailBounds = composeRule.onNodeWithTag("shell_terminal_rail").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Compact landscape Terminal rail width ${compactRailBounds.width} must resolve to ~150.dp",
+            compactRailBounds.width >= 149.dp && compactRailBounds.width <= 151.dp,
+        )
+        val headerTriggerBounds = composeRule.onNodeWithTag("shell_rail_header_actions_button").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Compact landscape merged header trigger height ${headerTriggerBounds.height} must be >= 48.dp",
+            headerTriggerBounds.height >= 47.5.dp,
+        )
+        assertTrue(
+            "Compact landscape merged header trigger width ${headerTriggerBounds.width} must be >= 48.dp",
+            headerTriggerBounds.width >= 47.5.dp,
+        )
+
+        for ((dest, expectedLabel) in listOf(NavDestination.WORLD to "3D WORLD", NavDestination.FRIENDS to "FRIENDS")) {
+            val tabTag = "nav_tab_${dest.testTagKey}"
+            val _ = composeRule.onNodeWithTag(tabTag).performScrollTo()
+            composeRule.waitForIdle()
+            val tabBounds = composeRule.onNodeWithTag(tabTag).getUnclippedBoundsInRoot()
+            assertTrue(
+                "Compact landscape Terminal tab $tabTag height ${tabBounds.height} must be >= 48.dp",
+                tabBounds.height >= 47.5.dp,
+            )
+            assertTrue(
+                "Compact landscape Terminal tab $tabTag must stay within rail horizontal bounds",
+                tabBounds.left >= compactRailBounds.left - 0.5.dp && tabBounds.right <= compactRailBounds.right + 0.5.dp,
+            )
+            val labelMatcher = hasAnyAncestor(hasTestTag("shell_terminal_rail")) and
+                hasAnyAncestor(hasTestTag(tabTag)) and
+                hasText(expectedLabel, substring = false, ignoreCase = false)
+            val textLayout = resolveTextLayout(
+                matcher = labelMatcher,
+                label = "shell_terminal_rail/$tabTag (840x412 compact)",
+            )
+            assertFalse(
+                "Compact landscape Terminal tab $tabTag label '$expectedLabel' must not be ellipsized",
+                textLayout.isLineEllipsized(textLayout.lineCount - 1),
+            )
+            assertFalse(
+                "Compact landscape Terminal tab $tabTag label '$expectedLabel' must not overflow vertically",
+                textLayout.didOverflowHeight,
+            )
+            assertEquals(
+                "Compact landscape Terminal tab $tabTag label '$expectedLabel' should fit on a single line",
+                1,
+                textLayout.lineCount,
             )
         }
     }
