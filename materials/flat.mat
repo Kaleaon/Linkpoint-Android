@@ -6,13 +6,15 @@ material {
     culling : none,
     variantFilter : [ shadowReceiver, skinning, vsm, stereo, motionVectors ],
     parameters : [
-        { type : float4, name : uColor }
+        { type : float4, name : uColor } // Straight linear-space RGB + linear alpha
     ]
 }
 
 fragment {
     void material(inout MaterialInputs material) {
         prepareMaterial(material);
-        material.baseColor = materialParams.uColor;
+        float alpha = clamp(materialParams.uColor.a, 0.0, 1.0);
+        // Scale by camera exposure and premultiply RGB by alpha for Filament transparent blending.
+        material.baseColor = vec4(materialParams.uColor.rgb * getExposure() * alpha, alpha);
     }
 }

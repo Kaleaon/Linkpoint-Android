@@ -140,6 +140,13 @@ class LcarsChromeTokensTest {
             compact.wideHeaderMinHeight >= ResolvedDensityTokens.MIN_TOUCH_TARGET,
         )
         assertTrue(
+            "compactHeaderMinHeight must preserve >= 48.dp touch target floor even in COMPACT density",
+            compact.compactHeaderMinHeight >= ResolvedDensityTokens.MIN_TOUCH_TARGET,
+        )
+        assertEquals(48.dp, compact.compactHeaderMinHeight)
+        assertEquals(52.dp, standard.compactHeaderMinHeight)
+        assertEquals(59.8.dp, comfortable.compactHeaderMinHeight)
+        assertTrue(
             "hudSurfaceBorderWidth must remain >= 1.dp in COMPACT density",
             compact.hudSurfaceBorderWidth >= 1.dp,
         )
