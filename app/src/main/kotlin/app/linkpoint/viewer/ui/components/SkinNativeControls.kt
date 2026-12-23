@@ -260,6 +260,64 @@ internal fun resolveXmbSliderOrbColors(resolved: ResolvedLook): XmbSliderOrbColo
 
 internal fun resolveRoundedSliderTrackHeight(thumbStyle: SliderThumbStyle): Dp = if (thumbStyle == SliderThumbStyle.XMB_ORB) 5.dp else 8.dp
 
+internal data class LcarsCheckboxColors(
+    val boxFill: Color,
+    val checkTint: Color,
+)
+
+internal fun resolveLcarsCheckboxColors(
+    colorScheme: ColorScheme,
+    checked: Boolean,
+): LcarsCheckboxColors = LcarsCheckboxColors(
+    boxFill = if (checked) colorScheme.primary else colorScheme.surfaceContainerHigh,
+    checkTint = ColorContrast.bestOnColor(
+        colorScheme.primary,
+        colorScheme.onPrimary,
+        colorScheme.onSurface,
+        ColorContrast.WCAG_AA_TEXT,
+    ),
+)
+
+internal data class SegmentedPillTrackGeometry(
+    val segments: Int,
+    val filledCount: Int,
+    val gapPx: Float,
+    val segmentWidthPx: Float,
+    val segmentHeightPx: Float,
+)
+
+internal fun resolveSegmentedPillTrackGeometry(
+    trackWidthPx: Float,
+    trackHeightPx: Float,
+    segments: Int,
+    nominalGapPx: Float,
+    nominalHeightPx: Float,
+    fraction: Float,
+): SegmentedPillTrackGeometry? {
+    if (trackWidthPx <= 0f || trackHeightPx <= 0f || segments <= 0) return null
+    val clampedFraction = if (fraction.isFinite()) fraction.coerceIn(0f, 1f) else 0f
+    val filledCount = (clampedFraction * segments).roundToInt().coerceIn(0, segments)
+    val safeNominalGap = if (nominalGapPx.isFinite()) nominalGapPx.coerceAtLeast(0f) else 0f
+    val effectiveGapPx = if (segments > 1) {
+        val maxTotalGap = (trackWidthPx - segments * 1f).coerceAtLeast(0f)
+        val nominalTotalGap = safeNominalGap * (segments - 1)
+        minOf(nominalTotalGap, maxTotalGap) / (segments - 1)
+    } else {
+        0f
+    }
+    val segmentWidthPx = ((trackWidthPx - effectiveGapPx * (segments - 1)) / segments).coerceAtLeast(0f)
+    val safeNominalHeight = if (nominalHeightPx.isFinite()) nominalHeightPx else 0f
+    val segmentHeightPx = safeNominalHeight.coerceIn(0f, trackHeightPx)
+    if (segmentWidthPx <= 0f || segmentHeightPx <= 0f) return null
+    return SegmentedPillTrackGeometry(
+        segments = segments,
+        filledCount = filledCount,
+        gapPx = effectiveGapPx,
+        segmentWidthPx = segmentWidthPx,
+        segmentHeightPx = segmentHeightPx,
+    )
+}
+
 internal fun resolveWinampLedSwitchLabelColor(
     colorScheme: ColorScheme,
     checked: Boolean,
@@ -392,7 +450,7 @@ fun SkinSwitchIndicator(
                     .defaultMinSize(minWidth = 64.dp, minHeight = 28.dp)
                     .clip(pillShape)
                     .background(trackBg)
-                    .border(1.dp, if (checked) cs.primary else cs.outlineVariant, pillShape)
+                    .border(resolved.controlBorderWidth, if (checked) cs.primary else cs.outlineVariant, pillShape)
                     .padding(horizontal = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
@@ -1083,18 +1141,24 @@ fun SkinCheckboxIndicator(
 
         CheckboxControlStyle.LCARS_PILL -> {
             val boxShape = resolved.checkboxShape
+            val lcarsCheckboxColors = resolveLcarsCheckboxColors(cs, checked)
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
                     .size(width = 24.dp, height = 18.dp)
                     .clip(boxShape)
-                    .background(if (checked) cs.primary else cs.background)
-                    .border(1.5.dp, cs.primary, boxShape)
+                    .background(lcarsCheckboxColors.boxFill)
+                    .border(resolved.controlBorderWidth, cs.primary, boxShape)
                     .testTag("skin_checkbox_lcars"),
                 contentAlignment = Alignment.Center,
             ) {
                 if (checked) {
-                    Icon(LinkpointIcons.Status.Confirm, contentDescription = null, tint = cs.onPrimary, modifier = Modifier.size(12.dp))
+                    Icon(
+                        LinkpointIcons.Status.Confirm,
+                        contentDescription = null,
+                        tint = lcarsCheckboxColors.checkTint,
+                        modifier = Modifier.size(12.dp),
+                    )
                 }
             }
         }
@@ -1571,7 +1635,7 @@ fun SkinRadioIndicator(
                     .size(width = 24.dp, height = 14.dp)
                     .clip(pillShape)
                     .background(if (selected) cs.primary else cs.surfaceContainerHigh)
-                    .border(1.dp, cs.primary, pillShape)
+                    .border(resolved.controlBorderWidth, cs.primary, pillShape)
                     .testTag("skin_radio_lcars"),
                 contentAlignment = Alignment.Center,
             ) {
@@ -2403,27 +2467,46 @@ fun SkinSlider(
 
                         SliderTrackStyle.SEGMENTED_PILLS -> {
                             // 10 discrete pill-shaped fader segments matching the approved Stitch LCARS design
-                            val segments = 10
-                            val gap = 4.dp.toPx()
-                            val segW = ((size.width - gap * (segments - 1)) / segments).coerceAtLeast(3f)
-                            val segH = 12.dp.toPx()
-                            val r = CornerRadius(segH / 2f, segH / 2f)
-                            val filled = (frac * segments).toInt().coerceIn(0, segments)
-                            for (i in 0 until segments) {
-                                val x = i * (segW + gap)
+                            val geometry = resolveSegmentedPillTrackGeometry(
+                                trackWidthPx = size.width,
+                                trackHeightPx = size.height,
+                                segments = 10,
+                                nominalGapPx = resolved.lcars.sliderSegmentGap.toPx(),
+                                nominalHeightPx = resolved.lcars.sliderSegmentHeight.toPx(),
+                                fraction = frac,
+                            ) ?: return@Canvas
+                            val pillStrokePx = resolved.controlBorderWidth.toPx()
+                            val r = CornerRadius(geometry.segmentHeightPx / 2f, geometry.segmentHeightPx / 2f)
+                            val top = centerY - geometry.segmentHeightPx / 2f
+                            for (i in 0 until geometry.segments) {
+                                val x = i * (geometry.segmentWidthPx + geometry.gapPx)
+                                val isFilled = i < geometry.filledCount
                                 drawRoundRect(
-                                    color = if (i < filled) cs.primary else lp.trackFill,
-                                    topLeft = Offset(x, centerY - segH / 2f),
-                                    size = Size(segW, segH),
+                                    color = if (isFilled) cs.primary else lp.trackFill,
+                                    topLeft = Offset(x, top),
+                                    size = Size(geometry.segmentWidthPx, geometry.segmentHeightPx),
                                     cornerRadius = r,
                                 )
-                                drawRoundRect(
-                                    color = lp.trackOutline,
-                                    topLeft = Offset(x + strokePx / 2f, centerY - segH / 2f + strokePx / 2f),
-                                    size = Size((segW - strokePx).coerceAtLeast(1f), (segH - strokePx).coerceAtLeast(1f)),
-                                    cornerRadius = r,
-                                    style = Stroke(width = strokePx),
-                                )
+                                if (!isFilled) {
+                                    val insetStroke = pillStrokePx.coerceAtMost(
+                                        minOf(geometry.segmentWidthPx, geometry.segmentHeightPx),
+                                    )
+                                    if (insetStroke > 0f) {
+                                        drawRoundRect(
+                                            color = lp.trackOutline,
+                                            topLeft = Offset(x + insetStroke / 2f, top + insetStroke / 2f),
+                                            size = Size(
+                                                (geometry.segmentWidthPx - insetStroke).coerceAtLeast(0f),
+                                                (geometry.segmentHeightPx - insetStroke).coerceAtLeast(0f),
+                                            ),
+                                            cornerRadius = CornerRadius(
+                                                (r.x - insetStroke / 2f).coerceAtLeast(0f),
+                                                (r.y - insetStroke / 2f).coerceAtLeast(0f),
+                                            ),
+                                            style = Stroke(width = insetStroke),
+                                        )
+                                    }
+                                }
                             }
                         }
 
@@ -2661,13 +2744,13 @@ internal fun resolveSkeuomorphHighlightColor(
 internal fun resolveSkeuomorphRecessedLighting(
     isLight: Boolean,
     scrim: Color,
-    surfaceContainerLowest: Color,
+    surfaceContainerLowest: Color = Color.Unspecified,
     specularHighlight: Color,
 ): SkeuomorphRecessedLighting = SkeuomorphRecessedLighting(
     topShadowColor = scrim.copy(alpha = if (isLight) 0.26f else 0.38f),
     bottomCatchlightColor = resolveSkeuomorphHighlightColor(
         isLight = isLight,
-        surfaceContainerLowest = surfaceContainerLowest,
+        surfaceContainerLowest = if (surfaceContainerLowest == Color.Unspecified) specularHighlight else surfaceContainerLowest,
         specularHighlight = specularHighlight,
     ).copy(alpha = if (isLight) 0.24f else 0.18f),
 )

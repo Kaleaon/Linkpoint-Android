@@ -1321,4 +1321,75 @@ class GroundSitTest {
             }
         }
     }
+
+    @Test
+    fun concurrentSitOnGroundQueueingAndMovementCancellationPreservesConsistentState() = runBlocking {
+        MockGrid().start().use { grid ->
+            val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+            val executor = java.util.concurrent.Executors.newFixedThreadPool(3)
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Ground Race Cancel", "pw", deviceId = "ground-race-cancel"),
+                )
+                val session = createTestViewerSession(http, scope)
+                session.connect(login)
+                val _ = session.scene.awaitObject(40L)
+
+                val benchId = UUID(0x1234, 1L)
+                assertTrue(session.sitOn(benchId))
+                val _ = session.isSeated.awaitState(what = "avatar seated on bench") { it }
+                val _ = session.scene.awaitSceneValue(what = "avatar parented to bench") { scene ->
+                    scene.get(40L)?.takeIf { it.parentId != 0L }
+                }
+
+                // Keep STAND_UP unacknowledged during the concurrent queueing/cancellation rounds.
+                grid.dropInitialStandUpPackets = Int.MAX_VALUE
+
+                repeat(25) {
+                    val barrier = java.util.concurrent.CyclicBarrier(3)
+                    val groundSitFuture = executor.submit {
+                        val _ = barrier.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                        val _ = session.sitOnGround()
+                    }
+                    val moveFuture = executor.submit {
+                        val _ = barrier.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                        session.setMovement(forward = 1, strafe = 0)
+                        session.setMovement(forward = 0, strafe = 0)
+                    }
+                    val followFuture = executor.submit {
+                        val _ = barrier.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                        session.followOwnAvatar()
+                    }
+                    val _ = groundSitFuture.get(10, java.util.concurrent.TimeUnit.SECONDS)
+                    val _ = moveFuture.get(10, java.util.concurrent.TimeUnit.SECONDS)
+                    val _ = followFuture.get(10, java.util.concurrent.TimeUnit.SECONDS)
+
+                    // A subsequent directional input must always clear any queued ground sit cleanly.
+                    session.setMovement(forward = 1, strafe = 0)
+                    session.setMovement(forward = 0, strafe = 0)
+                    assertFalse(
+                        "Directional movement must clear pendingGroundSitAfterStand",
+                        session.hasPendingGroundSitAfterStandForTest(),
+                    )
+                }
+
+                // Allow stand-up to complete and verify no stale queued ground-sit fires.
+                grid.dropInitialStandUpPackets = 0
+                assertTrue(session.standUp())
+                val _ = session.scene.awaitSceneValue(what = "avatar unparented after stand-up") { scene ->
+                    scene.get(40L)?.takeIf { it.parentId == 0L }
+                }
+                session.followOwnAvatar()
+                assertEquals("Cancelled queued ground-sit must not send SIT_ON_GROUND", 0, grid.sitOnGroundCount.get())
+                assertFalse(session.isGroundSitting.value)
+
+                session.logout()
+            } finally {
+                val _ = executor.shutdownNow()
+                scope.cancel()
+            }
+        }
+    }
 }
