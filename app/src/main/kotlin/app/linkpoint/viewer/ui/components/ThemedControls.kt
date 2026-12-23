@@ -630,7 +630,10 @@ fun ThemedTextField(
             .linkpointFieldError(errorMessage)
             .then(
                 when {
-                    retroBevel.enabled -> Modifier.sunkenWellBevel(thickness = retroBevel.thickness)
+                    retroBevel.enabled -> Modifier.sunkenWellBevel(
+                        thickness = retroBevel.thickness,
+                        doubleBevel = retroBevel.doubleBevel,
+                    )
 
                     look.usesRetroBevelChrome() -> Modifier.retroBevelChrome(
                         look = look,
@@ -746,7 +749,10 @@ fun ThemedTextField(
             .linkpointFieldError(errorMessage)
             .then(
                 when {
-                    retroBevel.enabled -> Modifier.sunkenWellBevel(thickness = retroBevel.thickness)
+                    retroBevel.enabled -> Modifier.sunkenWellBevel(
+                        thickness = retroBevel.thickness,
+                        doubleBevel = retroBevel.doubleBevel,
+                    )
 
                     look.usesRetroBevelChrome() -> Modifier.retroBevelChrome(
                         look = look,
@@ -1684,7 +1690,8 @@ internal fun resolveThemedSurfaceStyle(
 
             ThemedSurfaceRole.TILE -> if (
                 look.surfaceTreatment == SurfaceTreatment.FROSTED ||
-                look.surfaceTreatment == SurfaceTreatment.GLOSS
+                look.surfaceTreatment == SurfaceTreatment.GLOSS ||
+                look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN
             ) {
                 look.cardTonalElevation
             } else {
@@ -1702,7 +1709,8 @@ internal fun resolveThemedSurfaceStyle(
 
             ThemedSurfaceRole.TILE -> if (
                 look.surfaceTreatment == SurfaceTreatment.FROSTED ||
-                look.surfaceTreatment == SurfaceTreatment.GLOSS
+                look.surfaceTreatment == SurfaceTreatment.GLOSS ||
+                look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN
             ) {
                 look.cardShadowElevation
             } else {
@@ -1723,8 +1731,8 @@ internal fun resolveThemedSurfaceStyle(
 }
 
 private fun bevelThicknessFor(look: ResolvedLook, layout: LayoutPack): Dp = when {
-    look.retroControlBevel.enabled -> look.retroControlBevel.thickness
     LookResolver.isSharpBevel(layout) || layout.navChrome == NavChrome.WINAMP_CLASSIC -> 2.dp
+    look.retroControlBevel.enabled -> look.retroControlBevel.thickness
     else -> 1.5.dp
 }
 
