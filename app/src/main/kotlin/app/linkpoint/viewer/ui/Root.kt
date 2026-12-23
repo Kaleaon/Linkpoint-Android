@@ -3619,6 +3619,44 @@ private fun PolishedGlassShell(
     }
 }
 
+private val TERMINAL_RAIL_NAV_HEADER_HEIGHT = 24.dp
+
+/**
+ * Fixed vertical chrome budget passed from [TerminalWireframeShell] to [ScrollableShellRail] so
+ * [computeFitRailMetrics] accounts for the `// NAV` header label and, when compact landscape mode
+ * merges the top bar into the rail, the 48dp [ShellCompactRailHeaderSection], horizontal divider,
+ * and two extra `Column` gaps.
+ */
+@Immutable
+internal data class TerminalRailChromeBudget(
+    val baseHeaderHeight: Dp,
+    val minHeaderHeight: Dp,
+    val extraFixedHeight: Dp,
+)
+
+internal fun resolveTerminalRailChromeBudget(
+    baseGap: Dp,
+    mergeHeaderIntoRail: Boolean,
+    dividerThickness: Dp,
+): TerminalRailChromeBudget {
+    val safeGap = baseGap.coerceAtLeast(0.dp)
+    val safeDivider = dividerThickness.coerceAtLeast(0.dp)
+    return if (mergeHeaderIntoRail) {
+        val mergedHeaderHeight = TERMINAL_RAIL_NAV_HEADER_HEIGHT + SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT
+        TerminalRailChromeBudget(
+            baseHeaderHeight = mergedHeaderHeight,
+            minHeaderHeight = mergedHeaderHeight,
+            extraFixedHeight = safeDivider + safeGap * 2,
+        )
+    } else {
+        TerminalRailChromeBudget(
+            baseHeaderHeight = TERMINAL_RAIL_NAV_HEADER_HEIGHT,
+            minHeaderHeight = TERMINAL_RAIL_NAV_HEADER_HEIGHT,
+            extraFixedHeight = 0.dp,
+        )
+    }
+}
+
 /** 2. Terminal: crisp 1dp wireframe chrome, monospace status readout, `>` active command tabs. */
 @Composable
 private fun TerminalWireframeShell(
@@ -3635,10 +3673,17 @@ private fun TerminalWireframeShell(
     val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth)
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
     val compactPolicy = rememberShellCompactHeightPolicy(state)
+    val railBaseGap = (panelGap * 0.5f).coerceIn(2.dp, 8.dp)
+    val railBudget = resolveTerminalRailChromeBudget(
+        baseGap = railBaseGap,
+        mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
+        dividerThickness = chromeRuleWidth,
+    )
     Row(Modifier.fillMaxSize().background(cs.background)) {
         if (compactPolicy.useStartRail) {
             ScrollableShellRail(
-                baseWidth = resolvePackRailBaseWidth(packGeometry),
+                baseWidth = resolveTextOnlyPackRailBaseWidth(packGeometry),
+                maxWidth = SHELL_TEXT_RAIL_MAX_WIDTH,
                 modifier =
                 Modifier
                     .fillMaxHeight()
@@ -3646,9 +3691,11 @@ private fun TerminalWireframeShell(
                     .shadow(chromeElevation, RectangleShape)
                     .testTag("shell_terminal_rail"),
                 contentPadding = PaddingValues((spacingUnit * 0.5f).coerceIn(4.dp, 8.dp)),
-                baseGap = (panelGap * 0.5f).coerceIn(2.dp, 8.dp),
+                baseGap = railBaseGap,
                 baseItemHeight = 48.dp,
-                baseHeaderHeight = 24.dp,
+                baseHeaderHeight = railBudget.baseHeaderHeight,
+                minHeaderHeight = railBudget.minHeaderHeight,
+                extraFixedHeight = railBudget.extraFixedHeight,
                 overflowFadeColor = cs.surface,
             ) {
                 if (compactPolicy.mergeHeaderIntoRail) {
