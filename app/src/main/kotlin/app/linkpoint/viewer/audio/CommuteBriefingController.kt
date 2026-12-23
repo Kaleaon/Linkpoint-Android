@@ -60,6 +60,7 @@ internal data class CommuteBriefingEntry(
     val channel: SpokenReadoutChannel,
     val spokenText: String,
     val nowPlayingSubtitle: String,
+    val preRedacted: Boolean = false,
 )
 
 /**
@@ -78,7 +79,6 @@ class CommuteBriefingController(
     private val spokenReadout: SpokenReadoutCoordinator,
     private val isPrivacyShieldActive: () -> Boolean = { false },
     private val isHideLocationActive: () -> Boolean = { false },
-    private val isMasterMuted: () -> Boolean = { false },
     private val stringsProvider: () -> CommuteBriefingStrings = { CommuteBriefingStrings() },
     private val clockMs: () -> Long = System::currentTimeMillis,
 ) {
@@ -110,7 +110,6 @@ class CommuteBriefingController(
      * the paused segment if a briefing is currently paused.
      */
     fun startOrResume(): Boolean {
-        if (isMasterMuted()) return false
         val toSpeak: CommuteBriefingEntry
         val capturedGeneration: Long
         synchronized(lock) {
@@ -194,6 +193,7 @@ class CommuteBriefingController(
                 respectDoNotDisturb = false,
                 enqueuedAtMs = clockMs(),
                 isExplicitBriefing = true,
+                preRedacted = entry.preRedacted,
                 onCompleted = { onEntryCompleted(expectedGeneration) },
                 onInterrupted = { onEntryInterrupted(expectedGeneration) },
             ),
@@ -303,6 +303,7 @@ class CommuteBriefingController(
                         channel = channel,
                         spokenText = redacted,
                         nowPlayingSubtitle = strings.readingRedactedDigest,
+                        preRedacted = true,
                     )
                 } else {
                     val spoken = formatDigestForSpeech(
@@ -349,6 +350,7 @@ class CommuteBriefingController(
                     } else {
                         strings.title
                     },
+                    preRedacted = privacyShieldActive,
                 )
             }
 

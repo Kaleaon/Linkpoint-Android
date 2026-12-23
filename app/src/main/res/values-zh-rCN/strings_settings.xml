@@ -519,6 +519,12 @@
     <string name="settings_background_battery_opt_title">Android 电池优化</string>
     <string name="settings_background_battery_opt_unavailable">无法自动打开系统电池设置。请打开 Android 设置，进入“应用”，选择 Linkpoint，然后选择“电池”。</string>
     <string name="settings_background_battery_opt_unrestricted">无限制 — Android 不会在后台暂停 Linkpoint。点击查看系统设置。</string>
+    <string name="settings_background_exact_alarm_allowed">已允许 — Linkpoint 可在低电耗模式下安排精确的 25 秒后台保活闹钟。点按可查看系统设置。</string>
+    <string name="settings_background_exact_alarm_badge_allowed">已允许</string>
+    <string name="settings_background_exact_alarm_badge_restricted">受限</string>
+    <string name="settings_background_exact_alarm_restricted">受限 — Android 可能会在低电耗模式下延迟 25 秒后台保活闹钟并断开空闲会话。点按以允许闹钟和提醒。</string>
+    <string name="settings_background_exact_alarm_title">闹钟和提醒</string>
+    <string name="settings_background_exact_alarm_unavailable">无法自动打开闹钟和提醒设置。请打开 Android 设置，进入应用列表，选择 Linkpoint 并允许闹钟和提醒。</string>
     <string name="settings_background_keep_wifi_on_summary_off">关闭——当闲置时让Android去睡Wi-Fi去保存电池</string>
     <string name="settings_background_keep_wifi_on_summary_on">活动 – 在登录时持有低常态的 Wi- Fi 锁来减少背景投放</string>
     <string name="settings_background_keep_wifi_on_title">连接时保持 Wi-Fi 醒来</string>
@@ -631,6 +637,7 @@
     <string name="settings_cache_shared_bug_reports_label">诊断错误报告</string>
     <string name="settings_cache_shared_build_studio_projects_label">构建工作室项目</string>
     <string name="settings_cache_shared_chat_logs_label">旧版聊天记录</string>
+    <string name="settings_cache_shared_exports_label">共享导出文件</string>
     <string name="settings_cache_shared_filamat_cache_label">已编译着色器材质</string>
     <string name="settings_cache_shared_hop_itineraries_label">跳转行程</string>
     <string name="settings_cache_shared_linden_ledger_label">L$ 交易账本</string>
@@ -646,7 +653,9 @@
     <string name="settings_cache_shared_studio_local_textures_label">构建工作室本地纹理</string>
     <string name="settings_cache_shared_track_journal_label">曲目日志</string>
     <string name="settings_cache_shared_translation_models_label">离线翻译语言包 (ML Kit)</string>
+    <string name="settings_cache_shared_ui_sounds_label">界面音效缓存</string>
     <string name="settings_cache_shared_unknown_contributor_label">其他应用存储</string>
+    <string name="settings_cache_shared_update_apks_label">应用更新安装包</string>
     <string name="settings_cache_shared_webview_overhead_label">共享 WebView 开销</string>
     <string name="settings_cache_size_gb">%1$d GB</string>
     <string name="settings_cache_size_mb">%1$d MB</string>
@@ -766,6 +775,8 @@
     <string name="settings_connection_subtitle_battery_optimized">电池优化</string>
     <string name="settings_connection_subtitle_battery_restricted">电池受限</string>
     <string name="settings_connection_subtitle_battery_unrestricted">电池不受限制</string>
+    <string name="settings_connection_subtitle_exact_alarm_allowed">闹钟已允许</string>
+    <string name="settings_connection_subtitle_exact_alarm_restricted">闹钟受限</string>
     <string name="settings_connection_subtitle_reconnect_off">自动重接关闭</string>
     <string name="settings_connection_subtitle_reconnect_on">自动重接</string>
     <string name="settings_controller_action_short_crouch_fly_down">蹲下 / 下降</string>
