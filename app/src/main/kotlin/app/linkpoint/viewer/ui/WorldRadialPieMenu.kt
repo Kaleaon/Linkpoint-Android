@@ -92,6 +92,7 @@ import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.effectiveFontScale
+import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -827,11 +828,11 @@ internal fun WorldRadialPieMenuContent(
         val useFrostedGlass = isFrostedSurface && glassEnabled
         val isGlossSurface = look.surfaceTreatment == SurfaceTreatment.GLOSS
         val aeroGlossColors = remember(cs, lp) { resolveFrutigerAeroGlossColors(cs, lp) }
-        val sliceColors = remember(cs, lp, look.surfaceTreatment, glassEnabled) {
+        val sliceColors = remember(cs, lp, look, glassEnabled) {
             resolveRadialPieSliceColors(
                 colorScheme = cs,
                 extra = lp,
-                surfaceTreatment = look.surfaceTreatment,
+                look = look,
                 glassEnabled = glassEnabled,
             )
         }
@@ -1097,11 +1098,11 @@ internal fun WorldRadialPieMenuContent(
                 playInteractionSound = false,
                 role = ThemedSurfaceRole.CARD,
                 shape = look.buttonShape,
-                color = cs.surfaceContainer.copy(alpha = 0.94f),
+                color = cs.hudOverlaySurface(look),
                 contentColor = cs.onSurface,
                 border = resolveRadialPieButtonBorder(
                     look = look,
-                    fallbackColor = cs.outlineVariant.copy(alpha = 0.7f),
+                    fallbackColor = cs.hudOverlayBorderColor(look),
                 ),
                 modifier = Modifier
                     .align(Alignment.Center)
@@ -1161,11 +1162,11 @@ internal fun WorldRadialPieMenuContent(
             onClick = onMoreActions,
             role = ThemedSurfaceRole.CARD,
             shape = look.buttonShape,
-            color = cs.hudOverlaySurface(),
+            color = cs.hudOverlaySurface(look),
             contentColor = cs.onSurface,
             border = resolveRadialPieButtonBorder(
                 look = look,
-                fallbackColor = cs.outlineVariant.copy(alpha = 0.6f),
+                fallbackColor = cs.hudOverlayBorderColor(look),
             ),
             modifier = Modifier
                 .layout { measurable, constraints ->
@@ -1261,7 +1262,7 @@ internal data class RadialPieSliceColors(
 )
 
 /**
- * Resolves [WorldRadialPieMenuContent] slice fills, borders, and label ink for [surfaceTreatment].
+ * Resolves [WorldRadialPieMenuContent] slice fills, borders, and label ink for [look].
  * Under [SurfaceTreatment.GLOSS], enforces opaque fills when [glassEnabled] is `false`, derives
  * WCAG-verified outer rims via [resolveFrutigerAeroOuterRimColor], and calibrates active/inactive
  * slice labels via [ColorContrast.bestOnGlossedColor].
@@ -1269,13 +1270,14 @@ internal data class RadialPieSliceColors(
 internal fun resolveRadialPieSliceColors(
     colorScheme: ColorScheme,
     extra: LinkpointColors,
-    surfaceTreatment: SurfaceTreatment,
+    look: ResolvedLook,
     glassEnabled: Boolean,
 ): RadialPieSliceColors {
+    val surfaceTreatment = look.surfaceTreatment
     if (surfaceTreatment == SurfaceTreatment.GLOSS) {
         val aeroColors = resolveFrutigerAeroGlossColors(colorScheme, extra)
         val activeFill = resolveFrutigerAeroGlossBase(colorScheme.primaryContainer, glassEnabled)
-        val inactiveFill = resolveFrutigerAeroGlossBase(colorScheme.hudOverlaySurface(), glassEnabled)
+        val inactiveFill = resolveFrutigerAeroGlossBase(colorScheme.hudOverlaySurface(look), glassEnabled)
         val disabledFill = resolveFrutigerAeroGlossBase(
             colorScheme.surfaceContainerLowest.copy(alpha = 0.55f),
             glassEnabled,
@@ -1310,9 +1312,9 @@ internal fun resolveRadialPieSliceColors(
         activeStroke = colorScheme.onPrimaryContainer.copy(alpha = 0.28f),
         activeText = colorScheme.onPrimaryContainer,
         inactiveFill = if (isFrostedSurface && !glassEnabled) {
-            colorScheme.hudOverlaySurface().copy(alpha = 1f)
+            colorScheme.hudOverlaySurface(look).copy(alpha = 1f)
         } else {
-            colorScheme.hudOverlaySurface()
+            colorScheme.hudOverlaySurface(look)
         },
         inactiveStroke = colorScheme.onSurface.copy(alpha = 0.16f),
         inactiveText = colorScheme.onSurface,

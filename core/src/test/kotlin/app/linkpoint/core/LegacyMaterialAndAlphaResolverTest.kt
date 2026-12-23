@@ -593,6 +593,120 @@ class LegacyMaterialAndAlphaResolverTest {
         }
     }
 
+    @Test
+    fun `LegacyMaterialFetcher retries transient HTTP failures after cooldown expiry and on clear without poisoning LRU`() = kotlinx.coroutines.test.runTest {
+        val retryId = UUID.fromString("70000000-0000-0000-0000-000000000001")
+        val resetId = UUID.fromString("70000000-0000-0000-0000-000000000002")
+        val postCalls = AtomicInteger(0)
+        var failNext = true
+        var nowMs = 1_000L
+
+        val http = FakeHttp { _, reqBody ->
+            val _ = postCalls.incrementAndGet()
+            if (failNext) {
+                HttpResponse(503, ByteArray(0))
+            } else {
+                val root = Llsd.parseXml(reqBody) as Map<*, *>
+                val zipped = root["Zipped"] as ByteArray
+                val reqIds = (LlsdBinary.parse(LegacyMaterialCodec.zlibDecompress(zipped)).value as List<*>)
+                    .mapNotNull { LegacyMaterialCodec.bytesToUuid(it as ByteArray) }
+                val entries = reqIds.map { id -> id to mapOf("DiffuseAlphaMode" to 2, "AlphaMaskCutoff" to 96) }
+                HttpResponse(200, buildZippedRenderMaterialsXml(entries))
+            }
+        }
+
+        val fetcher = LegacyMaterialFetcher(
+            http = http,
+            scope = this,
+            capability = { "https://sim.example/cap/render_materials" },
+            batchDelayMs = 10L,
+            retryAfterMs = 30_000L,
+            clock = { nowMs },
+        )
+
+        // 1. Transient HTTP 503 records a bounded failure tombstone instead of a permanent null LRU slot.
+        fetcher.request(retryId)
+        testScheduler.advanceUntilIdle()
+        assertEquals(1, postCalls.get())
+        assertEquals(0, fetcher.cachedCount)
+        assertNull(fetcher.peek(retryId))
+        assertNotNull(fetcher.failure(retryId))
+
+        // 2. Requests during the cooldown window are suppressed without hammering the simulator.
+        nowMs += 10_000L
+        fetcher.request(retryId)
+        testScheduler.advanceUntilIdle()
+        assertEquals(1, postCalls.get())
+        assertEquals(0, fetcher.pending)
+
+        // 3. Once the cooldown expires, retryId fetches cleanly and caches the decoded material.
+        failNext = false
+        nowMs += 20_000L
+        assertNull(fetcher.failure(retryId))
+        fetcher.request(retryId)
+        testScheduler.advanceUntilIdle()
+        assertEquals(2, postCalls.get())
+        assertEquals(1, fetcher.cachedCount)
+        assertEquals(LegacyMaterial(LegacyAlphaMode.MASK, 96), fetcher.peek(retryId))
+        assertNull(fetcher.failure(retryId))
+
+        // 4. clear() (region change / reset) clears failure tombstones immediately so retries do not wait.
+        failNext = true
+        fetcher.request(resetId)
+        testScheduler.advanceUntilIdle()
+        assertEquals(3, postCalls.get())
+        assertNotNull(fetcher.failure(resetId))
+
+        fetcher.clear()
+        assertNull(fetcher.failure(resetId))
+        failNext = false
+        fetcher.request(resetId)
+        testScheduler.advanceUntilIdle()
+        assertEquals(4, postCalls.get())
+        assertEquals(LegacyMaterial(LegacyAlphaMode.MASK, 96), fetcher.peek(resetId))
+    }
+
+    @Test
+    fun `LegacyMaterialFetcher caches explicit server omission as null slot without refetching after cooldown`() = kotlinx.coroutines.test.runTest {
+        val presentId = UUID.fromString("71000000-0000-0000-0000-000000000001")
+        val omittedId = UUID.fromString("71000000-0000-0000-0000-000000000002")
+        val postCalls = AtomicInteger(0)
+        var nowMs = 1_000L
+
+        val http = FakeHttp { _, _ ->
+            val _ = postCalls.incrementAndGet()
+            // Valid HTTP 200 response containing presentId and explicitly omitting omittedId.
+            HttpResponse(
+                200,
+                buildZippedRenderMaterialsXml(listOf(presentId to mapOf("DiffuseAlphaMode" to 1, "AlphaMaskCutoff" to 0))),
+            )
+        }
+
+        val fetcher = LegacyMaterialFetcher(
+            http = http,
+            scope = this,
+            capability = { "https://sim.example/cap/render_materials" },
+            batchDelayMs = 10L,
+            retryAfterMs = 30_000L,
+            clock = { nowMs },
+        )
+
+        fetcher.request(presentId)
+        fetcher.request(omittedId)
+        testScheduler.advanceUntilIdle()
+        assertEquals(1, postCalls.get())
+        assertEquals(2, fetcher.cachedCount)
+        assertEquals(LegacyMaterial(LegacyAlphaMode.BLEND, 0), fetcher.peek(presentId))
+        assertNull(fetcher.peek(omittedId))
+        assertNull(fetcher.failure(omittedId))
+
+        // Advancing past cooldown must not re-fetch an explicitly omitted material.
+        nowMs += 60_000L
+        fetcher.request(omittedId)
+        testScheduler.advanceUntilIdle()
+        assertEquals(1, postCalls.get())
+    }
+
     // ---- AlphaResolver ----
 
     @Test

@@ -547,7 +547,7 @@ class AeroGlossContrastContractTest {
                 val pieColors = resolveRadialPieSliceColors(
                     colorScheme = cs,
                     extra = extra,
-                    surfaceTreatment = look.surfaceTreatment,
+                    look = look,
                     glassEnabled = glassEnabled,
                 )
                 if (!glassEnabled) {
