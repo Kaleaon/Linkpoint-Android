@@ -564,31 +564,29 @@ object ObjectPermissionsLogic {
             return ExportEligibility.denied(ExportDenyReason.NOT_OWNER)
         }
 
-        val resolvedCreatorId = itemCreatorId?.takeIf { it != ZERO_UUID }
-            ?: parentObjectProperties?.creatorId?.takeIf { it != ZERO_UUID }
-
         if (isOpenSim) {
+            val openSimCreatorId = itemCreatorId?.takeIf { it != ZERO_UUID }
+                ?: parentObjectProperties?.creatorId?.takeIf { it != ZERO_UUID }
             if (hasExportFlag(item.ownerMask) || hasExportFlag(item.baseMask)) {
                 return ExportEligibility.permitted(viaOpenSimExportFlag = true)
             }
-            if (resolvedCreatorId == agentId && hasFullModCopyTransfer(item.ownerMask)) {
+            if (openSimCreatorId == agentId && hasFullModCopyTransfer(item.ownerMask)) {
                 return ExportEligibility.permitted(viaOpenSimExportFlag = false)
             }
             if (allowOpenSimFullPermExport && hasFullModCopyTransfer(item.ownerMask)) {
                 return ExportEligibility.permitted(viaOpenSimExportFlag = true)
             }
-            return if (resolvedCreatorId != null && resolvedCreatorId != agentId) {
+            return if (openSimCreatorId != null && openSimCreatorId != agentId) {
                 ExportEligibility.denied(ExportDenyReason.MISSING_EXPORT_PERMISSION)
             } else {
                 ExportEligibility.denied(ExportDenyReason.MISSING_FULL_PERMISSIONS)
             }
         }
 
-        // Strict Second Life IP rules for task inventory items.
-        if (resolvedCreatorId == null) {
-            return ExportEligibility.denied(ExportDenyReason.MISSING_METADATA)
-        }
-        if (resolvedCreatorId != agentId) {
+        // Strict Second Life IP rules for task inventory items: fail closed when creator metadata is missing.
+        val verifiedCreatorId = itemCreatorId?.takeIf { it != ZERO_UUID }
+            ?: return ExportEligibility.denied(ExportDenyReason.MISSING_METADATA)
+        if (verifiedCreatorId != agentId) {
             return ExportEligibility.denied(ExportDenyReason.NOT_CREATOR)
         }
         if (!hasFullModCopyTransfer(item.ownerMask)) {
@@ -598,13 +596,14 @@ object ObjectPermissionsLogic {
     }
 
     /**
-     * Evaluate whether a referenced texture or PBR material asset on a prim may be downloaded and
+     * Evaluate whether a referenced texture or material asset on a prim may be downloaded and
      * bundled into a `.oxp` archive.
      *
-     * When [matchingInventoryItem] is present in the resident's inventory, its own creator/owner/
-     * permission masks are checked strictly; otherwise, the prim's export eligibility is used
-     * (matching Firestorm's asset-export fallback when the creator owns the prim with full perms
-     * or OpenSim `PERM_EXPORT` applies).
+     * On Second Life, creator ownership must be verified via [matchingInventoryItem] with a
+     * non-null creator matching [agentId] and full mod/copy/transfer permissions; missing metadata
+     * fails closed with [ExportDenyReason.MISSING_METADATA]. On OpenSim/local grids, OpenSim
+     * `PERM_EXPORT` rules and prim-level fallback are preserved when [matchingInventoryItem] is
+     * absent.
      */
     fun evaluateReferencedAssetExportEligibility(
         primEligibility: ExportEligibility,
@@ -616,13 +615,17 @@ object ObjectPermissionsLogic {
         if (!primEligibility.allowed) {
             return primEligibility
         }
+        val isOpenSim = gridPlatform == GridPlatform.OPENSIM || gridPlatform == GridPlatform.LOCAL
         if (matchingInventoryItem == null) {
-            return primEligibility
+            return if (isOpenSim) {
+                primEligibility
+            } else {
+                ExportEligibility.denied(ExportDenyReason.MISSING_METADATA)
+            }
         }
         if (agentId == null || agentId == ZERO_UUID) {
             return ExportEligibility.denied(ExportDenyReason.MISSING_METADATA)
         }
-        val isOpenSim = gridPlatform == GridPlatform.OPENSIM || gridPlatform == GridPlatform.LOCAL
         if (isOpenSim && hasExportFlag(matchingInventoryItem.everyoneMask)) {
             return ExportEligibility.permitted(viaOpenSimExportFlag = true)
         }
@@ -647,7 +650,10 @@ object ObjectPermissionsLogic {
                 ExportEligibility.denied(ExportDenyReason.MISSING_FULL_PERMISSIONS)
             }
         }
-        if (itemCreator != null && itemCreator != agentId) {
+        if (itemCreator == null) {
+            return ExportEligibility.denied(ExportDenyReason.MISSING_METADATA)
+        }
+        if (itemCreator != agentId) {
             return ExportEligibility.denied(ExportDenyReason.NOT_CREATOR)
         }
         if (!hasFullModCopyTransfer(matchingInventoryItem.ownerMask)) {
