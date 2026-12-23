@@ -3671,6 +3671,17 @@ jobs:
             # Clean pass writes an empty rerun file.
             clean_dir = os.path.join(tmp, "clean")
             os.makedirs(clean_dir)
+            clean_baseline_path = os.path.join(tmp, "clean_baseline.json")
+            _write_json(
+                clean_baseline_path,
+                {
+                    "schemaVersion": 1,
+                    "defaults": baseline["defaults"],
+                    "benchmarks": {
+                        "SuiteClean::m1": baseline["benchmarks"]["SuiteClean::m1"],
+                    },
+                },
+            )
             _write_json(
                 os.path.join(clean_dir, "SuiteClean.json"),
                 _suite_envelope("SuiteClean", [{
@@ -3685,7 +3696,7 @@ jobs:
             with mock.patch.object(sys, "stdout", io.StringIO()):
                 rc_clean = report_benchmarks.main([
                     "--results-dir", clean_dir,
-                    "--baseline", baseline_path,
+                    "--baseline", clean_baseline_path,
                     "--write-spread-rerun-suites", rerun_file,
                     "--no-fail-on-regression",
                     "--summary-file", summary_file,
