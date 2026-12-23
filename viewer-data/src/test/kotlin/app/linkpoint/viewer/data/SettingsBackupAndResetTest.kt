@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.data
 
 import android.content.SharedPreferences
+import app.linkpoint.core.audio.MediaFilterRules
 import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.login.AccountKey
@@ -1198,5 +1199,45 @@ class SettingsBackupAndResetTest {
         targetPrefs.restoreSettingsRollback(rollback)
         assertEquals(agniEntries, targetPrefs.loadMultiHudState(avatarId, agniScope))
         assertEquals(osgridEntries, targetPrefs.loadMultiHudState(avatarId, osgridScope))
+    }
+
+    @Test
+    fun mediaFilterRulesAreRegisteredBackedUpRestoredResetAndRolledBackUnderControlsAudio() {
+        val resolved = PrefsKeyRegistry.resolve("media_filter_v1_agni_alice")
+        assertNotNull(resolved)
+        assertEquals(SettingsCategory.CONTROLS_AUDIO, resolved!!.category)
+        assertEquals(PrefValueType.STRING, resolved.valueType)
+        assertNull("Bare media_filter_v1_ prefix must be rejected", PrefsKeyRegistry.resolve(Prefs.KEY_MEDIA_FILTER_V1_PREFIX))
+
+        val sourceSp = BackupTestSharedPreferences()
+        val sourcePrefs = Prefs(sourceSp)
+        val agniAliceScope = sourcePrefs.canonicalAccountScope(Grid.AGNI.key, "Alice Resident")
+        val agniAliceKey = "${Prefs.KEY_MEDIA_FILTER_V1_PREFIX}${ChatLogStore.sanitizeKey(agniAliceScope)}"
+        val rules = MediaFilterRules(
+            allowedDomains = listOf("stream.somafm.com"),
+            blockedDomains = listOf("ads.example.net"),
+        )
+        sourcePrefs.saveMediaFilterRules(agniAliceScope, rules)
+
+        val exported = sourcePrefs.exportSettingsBackup(
+            appVersion = "2.5.0",
+            categories = setOf(SettingsCategory.CONTROLS_AUDIO),
+            now = Instant.parse("2026-12-23T12:00:00Z"),
+        )
+        val json = SettingsBackupCodec.encode(exported)
+        val decoded = (SettingsBackupCodec.decode(json) as SettingsBackupParseResult.Success).document
+        val controlsEntries = decoded.categories[SettingsCategory.CONTROLS_AUDIO].orEmpty()
+        assertTrue(agniAliceKey in controlsEntries)
+
+        val targetSp = BackupTestSharedPreferences()
+        val targetPrefs = Prefs(targetSp)
+        val _ = targetPrefs.importSettingsBackup(decoded, setOf(SettingsCategory.CONTROLS_AUDIO))
+        assertEquals(rules, targetPrefs.loadMediaFilterRules(agniAliceScope))
+
+        val rollback = targetPrefs.resetSettingsCategories(setOf(SettingsCategory.CONTROLS_AUDIO))
+        assertEquals(MediaFilterRules.EMPTY, targetPrefs.loadMediaFilterRules(agniAliceScope))
+
+        targetPrefs.restoreSettingsRollback(rollback)
+        assertEquals(rules, targetPrefs.loadMediaFilterRules(agniAliceScope))
     }
 }
