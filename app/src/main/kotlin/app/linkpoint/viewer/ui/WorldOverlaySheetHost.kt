@@ -1129,6 +1129,19 @@ internal fun WorldDockedViewportHostFrame(
         activeDragDeltaPx[0] += delta
         onDockedDragDeltaChange(delta)
     }
+    val selectSoftKeyLabel = stringResource(R.string.shell_soft_key_select)
+    val closeSoftKeyLabel = stringResource(R.string.shell_soft_key_close)
+    RegisterSoftKeys(
+        left = null,
+        center = SoftKeyAction(
+            label = selectSoftKeyLabel,
+            legendOnly = true,
+        ),
+        right = SoftKeyAction(
+            label = closeSoftKeyLabel,
+            onInvoke = { currentOnDismissDockedTool() },
+        ),
+    )
 
     val safeChromeInsets = safeAreaChromeInsets()
     val topSafeInsetDp = with(density) { safeChromeInsets.getTop(density).toDp() }

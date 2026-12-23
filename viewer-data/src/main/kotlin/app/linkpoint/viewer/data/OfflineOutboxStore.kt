@@ -5,6 +5,7 @@ import android.security.keystore.KeyProperties
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.core.inventory.NotecardParser
+import app.linkpoint.core.scene.StudioBuildConflictResolution
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -54,6 +55,23 @@ sealed interface OfflineOutboxPayload {
     ) : OfflineOutboxPayload {
         fun folderUuidOrNull(): UUID? = runCatching { UUID.fromString(folderId.trim()) }.getOrNull()
     }
+
+    /**
+     * Lightweight deferred studio build sync reference encrypted inside `outbox.enc`.
+     * Stores only the `.pfs` file reference, target region metadata, and explicit user
+     * approval state — never duplicating `.pfs` binary blobs inside the outbox store.
+     */
+    data class DeferredStudioBuildSync(
+        val projectId: String,
+        val projectName: String,
+        val pfsFilePath: String,
+        val targetRegionName: String? = null,
+        val targetRegionHandle: Long? = null,
+        val targetParcelName: String? = null,
+        val uploadBundledAssets: Boolean = true,
+        val approvedUploadFeeLinden: Int? = null,
+        val conflictResolution: StudioBuildConflictResolution = StudioBuildConflictResolution.PAUSE_ON_CONFLICT,
+    ) : OfflineOutboxPayload
 }
 
 data class OfflineOutboxItem(
@@ -355,6 +373,66 @@ class OfflineOutboxStore constructor(
             replace = replace,
         )
         return enqueueItem(scope, payload, replaceExistingReplaceOutfit = replace)
+    }
+
+    /**
+     * Queues a lightweight deferred `.pfs` studio build sync reference.
+     * Replaces any existing queued entry for the same [projectId] within [accountScope].
+     */
+    fun enqueueStudioBuildSync(
+        accountScope: String,
+        projectId: String,
+        projectName: String,
+        pfsFilePath: String,
+        targetRegionName: String? = null,
+        targetRegionHandle: Long? = null,
+        targetParcelName: String? = null,
+        uploadBundledAssets: Boolean = true,
+        approvedUploadFeeLinden: Int? = null,
+        conflictResolution: StudioBuildConflictResolution = StudioBuildConflictResolution.PAUSE_ON_CONFLICT,
+    ): OfflineOutboxResult<OfflineOutboxItem> {
+        val scope = sanitizeScope(accountScope)
+        val cleanProjectId = projectId.trim()
+        val cleanPath = pfsFilePath.trim()
+        if (scope.isEmpty() || cleanProjectId.isEmpty() || cleanPath.isEmpty()) {
+            return OfflineOutboxResult.Error(OfflineOutboxError.INVALID_TARGET)
+        }
+        val cleanName = projectName.trim().ifBlank { cleanProjectId }
+        val payload = OfflineOutboxPayload.DeferredStudioBuildSync(
+            projectId = cleanProjectId,
+            projectName = cleanName,
+            pfsFilePath = cleanPath,
+            targetRegionName = targetRegionName?.trim()?.takeIf { it.isNotEmpty() },
+            targetRegionHandle = targetRegionHandle?.takeIf { it != 0L },
+            targetParcelName = targetParcelName?.trim()?.takeIf { it.isNotEmpty() },
+            uploadBundledAssets = uploadBundledAssets,
+            approvedUploadFeeLinden = approvedUploadFeeLinden?.coerceAtLeast(0),
+            conflictResolution = conflictResolution,
+        )
+        return enqueueItem(
+            scope = scope,
+            payload = payload,
+            replaceExistingReplaceOutfit = false,
+            replaceExistingProjectId = cleanProjectId,
+        )
+    }
+
+    fun updateStudioBuildSync(
+        accountScope: String,
+        itemId: String,
+        uploadBundledAssets: Boolean,
+        approvedUploadFeeLinden: Int?,
+        conflictResolution: StudioBuildConflictResolution,
+    ): OfflineOutboxResult<OfflineOutboxItem> = updateItemPayload(accountScope, itemId) { existing ->
+        val current = existing.payload as? OfflineOutboxPayload.DeferredStudioBuildSync
+            ?: return@updateItemPayload OfflineOutboxResult.Error(OfflineOutboxError.INVALID_TARGET)
+        OfflineOutboxResult.Ok(
+            current.copy(
+                uploadBundledAssets = uploadBundledAssets,
+                approvedUploadFeeLinden = approvedUploadFeeLinden?.coerceAtLeast(0),
+                conflictResolution = conflictResolution,
+            ),
+        )
     }
 
     fun updateImReply(
@@ -800,6 +878,7 @@ class OfflineOutboxStore constructor(
         scope: String,
         payload: OfflineOutboxPayload,
         replaceExistingReplaceOutfit: Boolean,
+        replaceExistingProjectId: String? = null,
     ): OfflineOutboxResult<OfflineOutboxItem> = synchronized(lock) {
         val loaded = when (val res = readOutboxEnvelopeLocked(scope)) {
             is OfflineOutboxLoadResult.Ok -> res.items
@@ -807,12 +886,13 @@ class OfflineOutboxStore constructor(
             OfflineOutboxLoadResult.EncryptionUnavailable ->
                 return@synchronized OfflineOutboxResult.Error(OfflineOutboxError.ENCRYPTION_UNAVAILABLE)
         }
-        val baseList = if (replaceExistingReplaceOutfit) {
-            loaded.filterNot { item ->
-                item.payload is OfflineOutboxPayload.DeferredOutfitEquip && item.payload.replace
-            }
-        } else {
-            loaded
+        val baseList = loaded.filterNot { item ->
+            (replaceExistingReplaceOutfit && item.payload is OfflineOutboxPayload.DeferredOutfitEquip && item.payload.replace) ||
+                (
+                    replaceExistingProjectId != null &&
+                        item.payload is OfflineOutboxPayload.DeferredStudioBuildSync &&
+                        item.payload.projectId == replaceExistingProjectId
+                    )
         }
         if (baseList.size >= MAX_ITEMS_PER_ACCOUNT) {
             return@synchronized OfflineOutboxResult.Error(
@@ -1246,6 +1326,15 @@ class OfflineOutboxStore constructor(
             val folderId: String? = null,
             val outfitTitle: String? = null,
             val replace: Boolean? = null,
+            val projectId: String? = null,
+            val projectName: String? = null,
+            val pfsFilePath: String? = null,
+            val targetRegionName: String? = null,
+            val targetRegionHandle: Long? = null,
+            val targetParcelName: String? = null,
+            val uploadBundledAssets: Boolean? = null,
+            val approvedUploadFeeLinden: Int? = null,
+            val conflictResolution: String? = null,
         )
 
         @Serializable
@@ -1312,6 +1401,26 @@ class OfflineOutboxStore constructor(
                         outfitTitle = payload.outfitTitle,
                         replace = payload.replace,
                     )
+
+                    is OfflineOutboxPayload.DeferredStudioBuildSync -> OutboxItemDto(
+                        id = item.id,
+                        accountScope = item.accountScope,
+                        createdAtMs = item.createdAtMs,
+                        updatedAtMs = item.updatedAtMs,
+                        status = item.status.name,
+                        lastError = item.lastError,
+                        lastErrorCode = item.lastErrorCode?.name,
+                        kind = "studio_build_sync",
+                        projectId = payload.projectId,
+                        projectName = payload.projectName,
+                        pfsFilePath = payload.pfsFilePath,
+                        targetRegionName = payload.targetRegionName,
+                        targetRegionHandle = payload.targetRegionHandle,
+                        targetParcelName = payload.targetParcelName,
+                        uploadBundledAssets = payload.uploadBundledAssets,
+                        approvedUploadFeeLinden = payload.approvedUploadFeeLinden,
+                        conflictResolution = payload.conflictResolution.name,
+                    )
                 }
             }
             return outboxJson.encodeToString(
@@ -1359,6 +1468,26 @@ class OfflineOutboxStore constructor(
                         outfitTitle = dto.outfitTitle.orEmpty(),
                         replace = dto.replace ?: true,
                     )
+
+                    "studio_build_sync" -> {
+                        val projectId = dto.projectId?.trim().orEmpty()
+                        val pfsFilePath = dto.pfsFilePath?.trim().orEmpty()
+                        if (projectId.isEmpty() || pfsFilePath.isEmpty()) continue
+                        val resolution = dto.conflictResolution?.let { rawRes ->
+                            runCatching { StudioBuildConflictResolution.valueOf(rawRes) }.getOrNull()
+                        } ?: StudioBuildConflictResolution.PAUSE_ON_CONFLICT
+                        OfflineOutboxPayload.DeferredStudioBuildSync(
+                            projectId = projectId,
+                            projectName = dto.projectName?.trim()?.ifBlank { projectId } ?: projectId,
+                            pfsFilePath = pfsFilePath,
+                            targetRegionName = dto.targetRegionName?.trim()?.takeIf { it.isNotEmpty() },
+                            targetRegionHandle = dto.targetRegionHandle?.takeIf { it != 0L },
+                            targetParcelName = dto.targetParcelName?.trim()?.takeIf { it.isNotEmpty() },
+                            uploadBundledAssets = dto.uploadBundledAssets ?: true,
+                            approvedUploadFeeLinden = dto.approvedUploadFeeLinden?.coerceAtLeast(0),
+                            conflictResolution = resolution,
+                        )
+                    }
 
                     else -> continue
                 }
