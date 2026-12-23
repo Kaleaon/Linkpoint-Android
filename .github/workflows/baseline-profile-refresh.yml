@@ -68,10 +68,9 @@ jobs:
 
       - name: Restore Gradle configuration cache (baseline-profile)
         id: restore-config-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: ./.github/actions/setup-gradle-config-cache
         with:
-          path: .gradle/configuration-cache
-          key: gradle-config-cache-v2-${{ runner.os }}-baseline-profile-refresh-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts') }}
+          scope: baseline-profile-refresh
 
       - name: Set up and restore ccache (baseline-profile)
         id: restore-ccache
@@ -165,7 +164,7 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .gradle/configuration-cache
-          key: gradle-config-cache-v2-${{ runner.os }}-baseline-profile-refresh-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts') }}
+          key: ${{ steps.restore-config-cache.outputs.cache-key }}
 
       - name: Save ccache (baseline-profile)
         if: success() && steps.baseline-profile-generate.outcome == 'success' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true'

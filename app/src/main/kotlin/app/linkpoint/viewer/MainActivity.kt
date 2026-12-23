@@ -524,7 +524,6 @@ class MainActivity :
             ) {
                 releaseWindowPointerCapture()
             }
-            if (host.worldInput.onKeyEvent(event)) return@wrapKeyInterceptingWindowCallback true
             if (
                 app.linkpoint.viewer.ui.dispatchSoftKeyIfEligible(
                     event = event,
@@ -535,6 +534,7 @@ class MainActivity :
             ) {
                 return@wrapKeyInterceptingWindowCallback true
             }
+            if (host.worldInput.onKeyEvent(event)) return@wrapKeyInterceptingWindowCallback true
             if (
                 host.worldInput.tryConsumeGlobalAction(
                     event = event,
@@ -864,8 +864,8 @@ class MainActivity :
             val filamentApi = app.linkpoint.viewer.world.FilamentGraphicsApi.byKey(rawFilamentApi)
             host.setFilamentGraphicsApi(filamentApi)
         }
-        if (shouldEnablePbrForBenchmarkWorkload(workloadExtra)) {
-            host.setPbrMaterialsEnabled(true)
+        resolveBenchmarkWorkloadPbrEnabled(workloadExtra)?.let { enabled ->
+            host.setPbrMaterialsEnabled(enabled)
         }
         val resolvedTab = explicitTab ?: if (workloadExtra != null) "WORLD" else null
         if (resolvedTab != null) {
@@ -909,13 +909,17 @@ class MainActivity :
     }
 }
 
-internal fun shouldEnablePbrForBenchmarkWorkload(workloadExtra: String?): Boolean {
+internal fun resolveBenchmarkWorkloadPbrEnabled(workloadExtra: String?): Boolean? {
     val normalized = workloadExtra
         ?.trim()
         ?.lowercase()
         ?.replace('_', '-')
-        ?: return false
-    return normalized == "dense-pbr" || normalized == "teleport-churn"
+        ?: return null
+    return when (normalized) {
+        "dense-pbr", "crowded-avatars", "teleport-churn" -> true
+        "sparse-baseline", "local" -> false
+        else -> null
+    }
 }
 
 internal fun resolveApplicationLabel(

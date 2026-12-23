@@ -343,6 +343,95 @@ object WallClockPollingScanner {
         return errors
     }
 
+    fun verifyNoVirtualTimeUdpMixing(
+        moduleName: String,
+        testRoot: File,
+        exemptFiles: Set<String> = DEFAULT_EXEMPT_FILES,
+    ): List<String> {
+        val modulePrefix = "$moduleName/src/test/kotlin/"
+        val errors = mutableListOf<String>()
+
+        testRoot.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .filterNot { it.name in exemptFiles }
+            .sortedBy { it.path }
+            .forEach { file ->
+                val relativePath = file.relativeTo(testRoot).path.replace('\\', '/')
+                val repoPath = "$modulePrefix$relativePath"
+                val fileViolations = scanVirtualTimeUdpSource(repoPath, file.readText(Charsets.UTF_8))
+                if (fileViolations.isNotEmpty()) {
+                    errors +=
+                        "File '$repoPath' mixes runTest virtual time with unisolated real UDP calls " +
+                        "(${fileViolations.size} violation(s)). Wrap ViewerSession.connect, logout, and real " +
+                        "DatagramSocket/socket waits inside withContext(Dispatchers.Default) so virtual time " +
+                        "cannot expire real UDP handshakes prematurely:\n" +
+                        fileViolations.joinToString("\n") { "  $it" }
+                }
+            }
+
+        return errors
+    }
+
+    fun scanVirtualTimeUdpSource(
+        filePath: String,
+        source: String,
+    ): List<Violation> {
+        val lines = source.lines()
+        val tokens = tokenize(source)
+        val violations = mutableListOf<Violation>()
+
+        for ((funIndex, bodyRange) in findTopLevelFunctions(tokens)) {
+            if (!isRunTestFunction(tokens, funIndex, bodyRange)) continue
+
+            val isolatedRanges = findRealDispatcherWithContextRanges(tokens, bodyRange).map { it.second }
+            var idx = bodyRange.first
+            while (idx <= bodyRange.last) {
+                if (isolatedRanges.any { idx in it }) {
+                    idx++
+                    continue
+                }
+                if (
+                    idx + 2 <= bodyRange.last &&
+                    tokens[idx].kind == TokenKind.DOT &&
+                    tokens[idx + 1].kind == TokenKind.IDENT &&
+                    tokens[idx + 1].text == "connect" &&
+                    tokens[idx + 2].kind == TokenKind.LPAREN
+                ) {
+                    val lineNo = tokens[idx + 1].lineNumber
+                    violations +=
+                        Violation(
+                            filePath = filePath,
+                            lineNumber = lineNo,
+                            reason = "Unisolated .connect() call inside runTest virtual time; wrap in withContext(Dispatchers.Default)",
+                            line = lines.getOrElse(lineNo - 1) { "" },
+                        )
+                    idx += 3
+                    continue
+                }
+                if (
+                    idx + 1 <= bodyRange.last &&
+                    tokens[idx].kind == TokenKind.IDENT &&
+                    tokens[idx].text == "DatagramSocket" &&
+                    tokens[idx + 1].kind == TokenKind.LPAREN
+                ) {
+                    val lineNo = tokens[idx].lineNumber
+                    violations +=
+                        Violation(
+                            filePath = filePath,
+                            lineNumber = lineNo,
+                            reason = "Unisolated DatagramSocket usage inside runTest virtual time; isolate on Dispatchers.Default",
+                            line = lines.getOrElse(lineNo - 1) { "" },
+                        )
+                    idx += 2
+                    continue
+                }
+                idx++
+            }
+        }
+
+        return violations.sortedWith(compareBy<Violation>({ it.lineNumber }, { it.reason }))
+    }
+
     fun scanRealDispatcherSource(
         filePath: String,
         source: String,
@@ -350,6 +439,15 @@ object WallClockPollingScanner {
         val lines = source.lines()
         val tokens = tokenize(source)
         val violations = mutableListOf<Violation>()
+
+        val topLevelFunctions = findTopLevelFunctions(tokens)
+        val isolatedRunTestDispatcherIndices = hashSetOf<Int>()
+        for ((funIndex, bodyRange) in topLevelFunctions) {
+            if (!isRunTestFunction(tokens, funIndex, bodyRange)) continue
+            for ((dispatcherIdx, _) in findRealDispatcherWithContextRanges(tokens, bodyRange)) {
+                isolatedRunTestDispatcherIndices += dispatcherIdx
+            }
+        }
 
         val realDispatcherIndices = mutableListOf<Int>()
         for (i in 0 until tokens.size - 2) {
@@ -360,6 +458,7 @@ object WallClockPollingScanner {
                 tokens[i + 2].kind == TokenKind.IDENT &&
                 tokens[i + 2].text in REAL_DISPATCHER_NAMES
             ) {
+                if (i in isolatedRunTestDispatcherIndices) continue
                 realDispatcherIndices += i
                 val lineNo = tokens[i].lineNumber
                 violations +=
@@ -374,20 +473,6 @@ object WallClockPollingScanner {
 
         if (realDispatcherIndices.isEmpty()) {
             return violations
-        }
-
-        val topLevelFunctions = mutableListOf<Pair<Int, IntRange>>()
-        var i = 0
-        while (i < tokens.size) {
-            if (tokens[i].kind == TokenKind.IDENT && tokens[i].text == "fun") {
-                val bodyRange = findFunctionBodyRange(tokens, i)
-                if (bodyRange != null) {
-                    topLevelFunctions += i to bodyRange
-                    i = bodyRange.last + 1
-                    continue
-                }
-            }
-            i++
         }
 
         val hasFileScopeRealDispatcher =
@@ -407,6 +492,70 @@ object WallClockPollingScanner {
         }
 
         return violations.sortedWith(compareBy<Violation>({ it.lineNumber }, { it.reason }))
+    }
+
+    private fun findTopLevelFunctions(tokens: List<Token>): List<Pair<Int, IntRange>> {
+        val topLevelFunctions = mutableListOf<Pair<Int, IntRange>>()
+        var i = 0
+        while (i < tokens.size) {
+            if (tokens[i].kind == TokenKind.IDENT && tokens[i].text == "fun") {
+                val bodyRange = findFunctionBodyRange(tokens, i)
+                if (bodyRange != null) {
+                    topLevelFunctions += i to bodyRange
+                    i = bodyRange.last + 1
+                    continue
+                }
+            }
+            i++
+        }
+        return topLevelFunctions
+    }
+
+    private fun findRealDispatcherWithContextRanges(
+        tokens: List<Token>,
+        bodyRange: IntRange,
+    ): List<Pair<Int, IntRange>> {
+        val isolated = mutableListOf<Pair<Int, IntRange>>()
+        var i = bodyRange.first
+        while (i <= bodyRange.last) {
+            if (
+                tokens[i].kind == TokenKind.IDENT &&
+                tokens[i].text == "withContext" &&
+                i + 1 <= bodyRange.last &&
+                tokens[i + 1].kind == TokenKind.LPAREN
+            ) {
+                val closeParen = findMatching(tokens, i + 1, TokenKind.LPAREN, TokenKind.RPAREN)
+                if (
+                    closeParen != -1 &&
+                    closeParen + 1 <= bodyRange.last &&
+                    tokens[closeParen + 1].kind == TokenKind.LBRACE
+                ) {
+                    var dispatcherIdx = -1
+                    for (j in (i + 2)..(closeParen - 3)) {
+                        if (
+                            tokens[j].kind == TokenKind.IDENT &&
+                            tokens[j].text == "Dispatchers" &&
+                            tokens[j + 1].kind == TokenKind.DOT &&
+                            tokens[j + 2].kind == TokenKind.IDENT &&
+                            tokens[j + 2].text in REAL_DISPATCHER_NAMES
+                        ) {
+                            dispatcherIdx = j
+                            break
+                        }
+                    }
+                    if (dispatcherIdx != -1) {
+                        val closeBrace = findMatching(tokens, closeParen + 1, TokenKind.LBRACE, TokenKind.RBRACE)
+                        if (closeBrace != -1 && closeBrace <= bodyRange.last) {
+                            isolated += dispatcherIdx to ((closeParen + 1)..closeBrace)
+                            i = closeBrace + 1
+                            continue
+                        }
+                    }
+                }
+            }
+            i++
+        }
+        return isolated
     }
 
     private fun isRunTestFunction(

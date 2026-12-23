@@ -21,9 +21,6 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -61,6 +58,7 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -375,7 +373,7 @@ internal fun ResidentPickerDialog(
                         ),
                     )
                 },
-                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
                 trailingIcon = {
                     if (searchQuery.isNotEmpty()) {
                         ThemedIconButton(onClick = { searchQuery = "" }) {
@@ -445,7 +443,7 @@ internal fun ResidentPickerDialog(
                                     Text(option.subtitle)
                                 }
                             },
-                            leadingContent = { Icon(Icons.Filled.Person, contentDescription = null) },
+                            leadingContent = { Icon(LinkpointIcons.Avatar.Profile, contentDescription = null) },
                             modifier =
                             Modifier
                                 .defaultMinSize(minHeight = 48.dp)
@@ -1159,7 +1157,7 @@ private fun PropertyIdentifierRow(
                     .testTag(copyTestTag),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.ContentCopy,
+                    imageVector = LinkpointIcons.Action.Copy,
                     contentDescription = null,
                     modifier = Modifier.size(16.dp),
                 )

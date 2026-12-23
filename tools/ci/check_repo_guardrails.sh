@@ -655,7 +655,9 @@ python3 ./tools/ci/report_pss_soak.py \
 python3 ./tools/ci/verify_thermal_stability_report.py \
   --validate-baseline tools/ci/thermal_stability_baseline.json \
   --check-refresh-workflow .github/workflows/thermal-stability-baseline-refresh.yml
-python3 ./tools/ci/report_junit.py --validate-latency-baseline tools/ci/opensim_live_latency_baseline.json
+python3 ./tools/ci/report_junit.py \
+  --validate-latency-baseline tools/ci/opensim_live_latency_baseline.json \
+  --check-refresh-workflow .github/workflows/opensim-live-latency-baseline-refresh.yml
 
 # Verify app/src/main/baseline-prof.txt and app/src/main/startup-prof.txt anti-placeholder guardrails:
 # - Reject missing, empty, or wildcard-only ART baseline profiles (zero non-wildcard rules).
@@ -1828,19 +1830,88 @@ else
     end
   end
 
-  app_test_and_lint_job = reusable_jobs["app-test-and-lint"]
-  if !app_test_and_lint_job.is_a?(Hash)
-    errors << "reusable-verify.yml: must define an app-test-and-lint job"
+  app_checks_job = reusable_jobs["app-checks"]
+  if !app_checks_job.is_a?(Hash)
+    errors << "reusable-verify.yml: must define an app-checks job"
   else
-    app_steps = app_test_and_lint_job["steps"].is_a?(Array) ? app_test_and_lint_job["steps"] : []
-    app_tests_step = app_steps.find { |s| s.is_a?(Hash) && s["id"] == "app-tests" }
-    if app_tests_step.nil?
-      errors << "reusable-verify.yml (job app-test-and-lint): must define an app-tests step"
+    app_checks_needs = Array(app_checks_job["needs"])
+    if app_checks_needs != ["preflight"]
+      errors << "reusable-verify.yml (job app-checks): needs must be [\"preflight\"] (got #{app_checks_needs.inspect})"
+    end
+    app_checks_steps = app_checks_job["steps"].is_a?(Array) ? app_checks_job["steps"] : []
+    app_checks_step = app_checks_steps.find { |s| s.is_a?(Hash) && s["id"] == "app-checks" }
+    if app_checks_step.nil?
+      errors << "reusable-verify.yml (job app-checks): must define an app-checks step"
     else
-      app_tests_run = app_tests_step["run"].to_s
-      unless app_tests_run.match?(/(?:^|\s)--continue(?:\s|$)/)
-        errors << "reusable-verify.yml (job app-test-and-lint, step app-tests): must pass --continue so all test and guardrail tasks run before failing"
+      app_checks_run = app_checks_step["run"].to_s
+      unless app_checks_run.match?(/(?:^|\s)--continue(?:\s|$)/)
+        errors << "reusable-verify.yml (job app-checks, step app-checks): must pass --continue so all test and guardrail tasks run before failing"
       end
+    end
+  end
+
+  app_unit_tests_job = reusable_jobs["app-unit-tests"]
+  if !app_unit_tests_job.is_a?(Hash)
+    errors << "reusable-verify.yml: must define an app-unit-tests job"
+  else
+    app_unit_needs = Array(app_unit_tests_job["needs"])
+    if app_unit_needs != ["preflight"]
+      errors << "reusable-verify.yml (job app-unit-tests): needs must be [\"preflight\"] (got #{app_unit_needs.inspect})"
+    end
+    app_unit_steps = app_unit_tests_job["steps"].is_a?(Array) ? app_unit_tests_job["steps"] : []
+    app_unit_step = app_unit_steps.find { |s| s.is_a?(Hash) && s["id"] == "app-unit-tests" }
+    if app_unit_step.nil?
+      errors << "reusable-verify.yml (job app-unit-tests): must define an app-unit-tests step"
+    else
+      app_unit_run = app_unit_step["run"].to_s
+      unless app_unit_run.match?(/(?:^|\s):app:testDebugUnitTest(?:\s|$)/)
+        errors << "reusable-verify.yml (job app-unit-tests, step app-unit-tests): must run :app:testDebugUnitTest"
+      end
+      unless app_unit_run.match?(/(?:^|\s)--continue(?:\s|$)/)
+        errors << "reusable-verify.yml (job app-unit-tests, step app-unit-tests): must pass --continue"
+      end
+    end
+  end
+
+  lib_lint_debug_job = reusable_jobs["lib-lint-debug"]
+  if !lib_lint_debug_job.is_a?(Hash)
+    errors << "reusable-verify.yml: must define a parallel lib-lint-debug job running library :lintDebug tasks"
+  else
+    lib_lint_needs = Array(lib_lint_debug_job["needs"])
+    if lib_lint_needs != ["preflight"]
+      errors << "reusable-verify.yml (job lib-lint-debug): needs must be [\"preflight\"] so library debug lint runs in parallel (got #{lib_lint_needs.inspect})"
+    end
+    lib_lint_if = lib_lint_debug_job["if"].to_s
+    unless lib_lint_if.include?("needs.preflight.outputs.app == '\''true'\''")
+      errors << "reusable-verify.yml (job lib-lint-debug): \"if\" condition must gate on needs.preflight.outputs.app == '\''true'\'' (got #{lib_lint_if.inspect})"
+    end
+    lib_lint_steps = lib_lint_debug_job["steps"].is_a?(Array) ? lib_lint_debug_job["steps"] : []
+    lib_lint_gradle_step = lib_lint_steps.find do |step|
+      step.is_a?(Hash) && step["run"].to_s.include?("./gradlew")
+    end
+    lib_lint_run = lib_lint_gradle_step ? lib_lint_gradle_step["run"].to_s : ""
+    %w[:world:lintDebug :viewer-data:lintDebug :media-audio:lintDebug].each do |task|
+      unless lib_lint_run.match?(/(?:^|\s)#{Regexp.escape(task)}(?:\s|$)/)
+        errors << "reusable-verify.yml (job lib-lint-debug): must run #{task}"
+      end
+    end
+    unless lib_lint_run.match?(/(?:^|\s)--continue(?:\s|$)/)
+      errors << "reusable-verify.yml (job lib-lint-debug): must pass --continue so all library lint modules report errors in one run"
+    end
+    lib_lint_upload_steps = lib_lint_steps.select do |s|
+      s.is_a?(Hash) && s["uses"].to_s.start_with?("actions/upload-artifact@")
+    end
+    has_lib_lint_report_upload = lib_lint_upload_steps.any? do |step|
+      with_cfg = step["with"].is_a?(Hash) ? step["with"] : {}
+      upload_path = with_cfg["path"].to_s
+      upload_if = step["if"].to_s
+      upload_path.include?("world/build/reports/lint-results-*.*") &&
+        upload_path.include?("viewer-data/build/reports/lint-results-*.*") &&
+        upload_path.include?("media-audio/build/reports/lint-results-*.*") &&
+        upload_if.include?("failure()")
+    end
+    unless has_lib_lint_report_upload
+      errors << "reusable-verify.yml (job lib-lint-debug): must upload library lint-results-*.* reports on failure()"
     end
   end
 
@@ -1850,18 +1921,20 @@ else
   else
     lint_needs = Array(app_lint_debug_job["needs"])
     if lint_needs != ["preflight"]
-      errors << "reusable-verify.yml (job app-lint-debug): needs must be [\"preflight\"] so :app:lintDebug runs in parallel independent of app-test-and-lint (got #{lint_needs.inspect})"
+      errors << "reusable-verify.yml (job app-lint-debug): needs must be [\"preflight\"] so :app:lintDebug runs in parallel independent of app-checks and app-unit-tests (got #{lint_needs.inspect})"
     end
     lint_if = app_lint_debug_job["if"].to_s
     unless lint_if.include?("needs.preflight.outputs.app == '\''true'\''")
       errors << "reusable-verify.yml (job app-lint-debug): \"if\" condition must gate on needs.preflight.outputs.app == '\''true'\'' (got #{lint_if.inspect})"
     end
     lint_steps = app_lint_debug_job["steps"].is_a?(Array) ? app_lint_debug_job["steps"] : []
-    has_lint_debug_run = lint_steps.any? do |step|
+    lint_gradle_step = lint_steps.find do |step|
       step.is_a?(Hash) && step["run"].to_s.match?(/(?:^|\s):app:lintDebug(?:\s|$)/)
     end
-    unless has_lint_debug_run
+    if lint_gradle_step.nil?
       errors << "reusable-verify.yml (job app-lint-debug): must run :app:lintDebug"
+    elsif !lint_gradle_step["run"].to_s.match?(/(?:^|\s)--continue(?:\s|$)/)
+      errors << "reusable-verify.yml (job app-lint-debug): must pass --continue"
     end
     lint_upload_steps = lint_steps.select do |s|
       s.is_a?(Hash) && s["uses"].to_s.start_with?("actions/upload-artifact@")
@@ -2378,7 +2451,7 @@ end
 # 6. Enforce shared ./.github/actions/setup-android-sdk usage instead of inline sdkmanager/cache steps.
 expected_sdk_action_jobs = {
   "refresh-verification-metadata.yml" => ["compute-refresh"],
-  "reusable-verify.yml" => ["app-test-and-lint", "app-lint-debug", "app-lint-release", "app-build", "app-instrumentation", "app-macrobenchmark", "wear-test-and-lint", "import-build-compile"],
+  "reusable-verify.yml" => ["app-checks", "app-unit-tests", "lib-lint-debug", "app-lint-debug", "app-lint-release", "app-build", "app-instrumentation", "app-macrobenchmark", "wear-test-and-lint", "import-build-compile"],
   "publish.yml" => ["build", "build-wear"]
 }
 
@@ -2658,18 +2731,14 @@ elsif cache_shas.keys.length > 1
   errors << "actions/cache: all actions/cache* references must pin one uniform commit SHA, found #{cache_shas.keys.length} distinct SHAs: #{details}"
 end
 
-# 8b. Reject unallowlisted duplicate static .gradle/configuration-cache save keys across distinct workflow jobs.
+# 8b. Reject unallowlisted duplicate .gradle/configuration-cache scopes or static save keys across distinct workflow jobs.
 allowed_shared_config_cache_job_groups = [
   [
     ".github/workflows/reusable-verify.yml:benchmarks",
     ".github/workflows/benchmark-baseline-refresh.yml:refresh-baseline",
   ],
-  [
-    ".github/workflows/reusable-verify.yml:app-instrumentation",
-    ".github/workflows/pss-soak-baseline-refresh.yml:refresh-pss-soak-baseline",
-    ".github/workflows/thermal-stability-baseline-refresh.yml:refresh-thermal-stability-baseline",
-  ],
 ]
+config_cache_scopes_by_pair = Hash.new { |h, k| h[k] = [] }
 config_cache_saves_by_key = Hash.new { |h, k| h[k] = [] }
 workflow_paths.each do |file_path|
   rel_path = file_path.delete_prefix("#{repo_root}/")
@@ -2679,13 +2748,30 @@ workflow_paths.each do |file_path|
   doc["jobs"].each do |job_id, job|
     next unless job.is_a?(Hash) && job["steps"].is_a?(Array)
 
+    has_restore_config_cache_action = false
     job["steps"].each_with_index do |step, idx|
       next unless step.is_a?(Hash)
 
       uses = step["uses"].to_s.strip
+      step_label = step["name"] || "step ##{idx + 1}"
+      loc = "#{rel_path} (job #{job_id}, #{step_label.inspect})"
+      with_cfg = step["with"].is_a?(Hash) ? step["with"] : {}
+
+      if uses == "./.github/actions/setup-gradle-config-cache"
+        has_restore_config_cache_action = true if step["id"].to_s.strip == "restore-config-cache"
+        scope = with_cfg["scope"].to_s.strip
+        key_version = with_cfg["key-version"].to_s.strip
+        key_version = "v2" if key_version.empty?
+        if scope.empty?
+          errors << "#{loc}: ./.github/actions/setup-gradle-config-cache must define a non-empty scope"
+        else
+          config_cache_scopes_by_pair["#{key_version}:#{scope}"] << { job_ref: "#{rel_path}:#{job_id}", loc: loc }
+        end
+        next
+      end
+
       next unless uses.start_with?("actions/cache/save@")
 
-      with_cfg = step["with"].is_a?(Hash) ? step["with"] : {}
       cache_paths = with_cfg["path"].to_s.lines.map(&:strip).reject(&:empty?)
       targets_config_cache = cache_paths.any? do |p|
         p == ".gradle/configuration-cache" || p.end_with?("/.gradle/configuration-cache")
@@ -2693,15 +2779,30 @@ workflow_paths.each do |file_path|
       next unless targets_config_cache
 
       cache_key = with_cfg["key"].to_s.strip
-      step_label = step["name"] || "step ##{idx + 1}"
-      loc = "#{rel_path} (job #{job_id}, #{step_label.inspect})"
       if cache_key.empty?
         errors << "#{loc}: actions/cache/save targeting .gradle/configuration-cache must define a non-empty key"
+      elsif cache_key == "${{ steps.restore-config-cache.outputs.cache-key }}"
+        unless has_restore_config_cache_action
+          errors << "#{loc}: actions/cache/save references steps.restore-config-cache.outputs.cache-key without a preceding ./.github/actions/setup-gradle-config-cache step with id: restore-config-cache"
+        end
       else
         config_cache_saves_by_key[cache_key] << { job_ref: "#{rel_path}:#{job_id}", loc: loc }
       end
     end
   end
+end
+
+config_cache_scopes_by_pair.each do |pair, entries|
+  distinct_jobs = entries.map { |entry| entry[:job_ref] }.uniq
+  next if distinct_jobs.length <= 1
+
+  allowlisted = allowed_shared_config_cache_job_groups.any? do |group|
+    (distinct_jobs - group).empty?
+  end
+  next if allowlisted
+
+  locs = entries.map { |entry| entry[:loc] }.join(", ")
+  errors << "gradle configuration-cache: duplicate (key-version, scope) #{pair.inspect} shared across unallowlisted distinct jobs (#{locs})"
 end
 
 config_cache_saves_by_key.each do |cache_key, entries|

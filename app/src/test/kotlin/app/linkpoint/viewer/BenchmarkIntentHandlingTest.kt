@@ -219,7 +219,18 @@ class BenchmarkIntentHandlingTest {
         val host = app.host
         val activity = MainActivity()
 
-        for (workload in listOf("dense-pbr", "dense_pbr", "DENSE-PBR", "teleport-churn", "teleport_churn", "Teleport_Churn")) {
+        val workloads = listOf(
+            "dense-pbr",
+            "dense_pbr",
+            "DENSE-PBR",
+            "crowded-avatars",
+            "crowded_avatars",
+            "Crowded_Avatars",
+            "teleport-churn",
+            "teleport_churn",
+            "Teleport_Churn",
+        )
+        for (workload in workloads) {
             host.setPbrMaterialsEnabled(false)
             assertFalse(host.pbrMaterialsEnabled.value)
 
@@ -234,22 +245,57 @@ class BenchmarkIntentHandlingTest {
     }
 
     @Test
-    fun benchmarkLocalWorkloadAndNormalLaunchLeavePbrMaterialsUnchanged() {
+    fun benchmarkBaselineWorkloadsDisablePbrMaterialsRegardlessOfSeparatorOrCase() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val activity = MainActivity()
+
+        val workloads = listOf(
+            "sparse-baseline",
+            "sparse_baseline",
+            "SPARSE-BASELINE",
+            "local",
+            "LOCAL",
+        )
+        for (workload in workloads) {
+            for (initialEnabled in listOf(false, true)) {
+                host.setPbrMaterialsEnabled(initialEnabled)
+                val intent = Intent().apply {
+                    val _ = putExtra("benchmark_workload", workload)
+                }
+                activity.handleBenchmarkIntent(host, intent)
+
+                assertFalse("Expected PBR disabled for workload '$workload'", host.pbrMaterialsEnabled.value)
+                assertFalse("Expected PBR pref disabled for workload '$workload'", host.prefs.pbrMaterialsEnabled)
+            }
+        }
+    }
+
+    @Test
+    fun benchmarkAbsentUnknownOrTeleportOnlyIntentsLeavePbrMaterialsUnchanged() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
         val activity = MainActivity()
 
         for (initialEnabled in listOf(false, true)) {
             host.setPbrMaterialsEnabled(initialEnabled)
-            val localIntent = Intent().apply {
-                val _ = putExtra("benchmark_workload", "local")
-            }
-            activity.handleBenchmarkIntent(host, localIntent)
+            activity.handleBenchmarkIntent(host, Intent())
             assertEquals(initialEnabled, host.pbrMaterialsEnabled.value)
             assertEquals(initialEnabled, host.prefs.pbrMaterialsEnabled)
 
             host.setPbrMaterialsEnabled(initialEnabled)
-            activity.handleBenchmarkIntent(host, Intent())
+            val unknownWorkloadIntent = Intent().apply {
+                val _ = putExtra("benchmark_workload", "unknown-workload")
+            }
+            activity.handleBenchmarkIntent(host, unknownWorkloadIntent)
+            assertEquals(initialEnabled, host.pbrMaterialsEnabled.value)
+            assertEquals(initialEnabled, host.prefs.pbrMaterialsEnabled)
+
+            host.setPbrMaterialsEnabled(initialEnabled)
+            val teleportOnlyIntent = Intent().apply {
+                val _ = putExtra("benchmark_teleport_region", "BenchmarkRegionB")
+            }
+            activity.handleBenchmarkIntent(host, teleportOnlyIntent)
             assertEquals(initialEnabled, host.pbrMaterialsEnabled.value)
             assertEquals(initialEnabled, host.prefs.pbrMaterialsEnabled)
         }
