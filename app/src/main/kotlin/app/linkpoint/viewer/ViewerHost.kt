@@ -3724,8 +3724,12 @@ class ViewerHost(
                 block()
             }
         },
-        onHeartbeat = { session.onBackgroundHeartbeat() },
-        wakeAutoReconnect = { autoReconnectController.wakeScheduledBackoff() },
+        onHeartbeat = {
+            session.onBackgroundHeartbeatAndFlush(timeoutMs = BACKGROUND_KEEPALIVE_WORK_TIMEOUT_MS)
+        },
+        wakeAutoReconnect = {
+            autoReconnectController.wakeScheduledBackoffAndAwait(timeoutMs = BACKGROUND_KEEPALIVE_WORK_TIMEOUT_MS)
+        },
         elapsedRealtimeMs = SystemClock::elapsedRealtime,
     )
 
