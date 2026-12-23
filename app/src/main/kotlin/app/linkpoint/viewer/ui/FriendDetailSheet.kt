@@ -30,6 +30,7 @@ import app.linkpoint.core.tools.ContactSets
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
@@ -112,13 +113,13 @@ internal fun FriendDetailSheetContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("friend_detail_section_social"),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 ThemedSectionTitle(title = stringResource(R.string.social_people_detail_section_social))
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     val messageLabel = stringResource(R.string.social_people_message)
                     ThemedHudChip(
@@ -200,13 +201,13 @@ internal fun FriendDetailSheetContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("friend_detail_section_utilities"),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 ThemedSectionTitle(title = stringResource(R.string.social_people_detail_section_utilities))
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     val payLabel = stringResource(R.string.social_people_pay_linden)
                     ThemedHudChip(
@@ -293,13 +294,13 @@ internal fun FriendDetailSheetContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("friend_detail_section_moderation"),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 ThemedSectionTitle(title = stringResource(R.string.social_people_detail_section_moderation))
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     val blockLabel = stringResource(if (blocked) R.string.chat_action_unblock else R.string.chat_action_block)
                     ThemedHudChip(
