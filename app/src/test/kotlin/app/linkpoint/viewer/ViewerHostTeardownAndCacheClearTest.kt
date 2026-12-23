@@ -814,12 +814,7 @@ class ViewerHostTeardownAndCacheClearTest {
             val targetGrid = if (host.caches.activeGridKey() == Grid.OSGRID.key) Grid.ADITI else Grid.OSGRID
             seedMediaDomainFilter(host)
 
-            val done = CompletableDeferred<Unit>()
-            val _ = CoroutineScope(Dispatchers.IO).launch {
-                host.switchActiveGridCache(targetGrid)
-                done.complete(Unit)
-            }
-            runBlocking { withTimeout(10_000L) { done.await() } }
+            runBlocking { withTimeout(10_000L) { host.switchActiveGridCache(targetGrid) } }
 
             assertEquals(MediaFilterSnapshot.EMPTY, host.mediaDomainFilterStore.state.value)
             assertEquals(MediaFilterSnapshot.EMPTY, host.mediaDomainFilter.value)

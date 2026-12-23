@@ -5472,6 +5472,92 @@ class InventoryActionLogicTest {
     }
 
     @Test
+    fun capabilitiesForDisablesPermanentDeleteForWornItemsAndWornDescendantFolders() {
+        val base = sampleState()
+        val wornTrashedFolderId = UUID.fromString("63000000-0000-4000-8000-000000000001")
+        val linkOnlyTrashedOutfitId = UUID.fromString("63000000-0000-4000-8000-000000000002")
+        val unwornTrashedFolderId = UUID.fromString("63000000-0000-4000-8000-000000000003")
+        val wornItem = InventoryItem(
+            id = UUID.fromString("63000000-0000-4000-8000-000000000010"),
+            parentId = wornTrashedFolderId,
+            name = "Worn Sweater",
+            assetType = InventoryActionLogic.ASSET_CLOTHING,
+            invType = 18,
+            description = "",
+            assetId = UUID.randomUUID(),
+        )
+        val linkToWornItem = InventoryItem(
+            id = UUID.fromString("63000000-0000-4000-8000-000000000011"),
+            parentId = linkOnlyTrashedOutfitId,
+            name = "Worn Sweater",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 18,
+            description = "",
+            assetId = wornItem.id,
+        )
+        val unwornItem = InventoryItem(
+            id = UUID.fromString("63000000-0000-4000-8000-000000000012"),
+            parentId = unwornTrashedFolderId,
+            name = "Unworn Hat",
+            assetType = InventoryActionLogic.ASSET_CLOTHING,
+            invType = 18,
+            description = "",
+            assetId = UUID.randomUUID(),
+        )
+        val wornFolder = InventoryFolder(wornTrashedFolderId, trashId, "Worn Folder", -1, 1)
+        val linkOnlyOutfit = InventoryFolder(linkOnlyTrashedOutfitId, trashId, "Saved Outfit", 47, 1)
+        val unwornFolder = InventoryFolder(unwornTrashedFolderId, trashId, "Unworn Folder", -1, 1)
+        val state = base.copy(
+            folders = base.folders + mapOf(
+                wornTrashedFolderId to wornFolder,
+                linkOnlyTrashedOutfitId to linkOnlyOutfit,
+                unwornTrashedFolderId to unwornFolder,
+            ),
+            items = base.items + mapOf(
+                wornTrashedFolderId to listOf(wornItem),
+                linkOnlyTrashedOutfitId to listOf(linkToWornItem),
+                unwornTrashedFolderId to listOf(unwornItem),
+            ),
+            loaded = base.loaded + setOf(wornTrashedFolderId, linkOnlyTrashedOutfitId, unwornTrashedFolderId),
+        )
+        val wornWearables = mapOf(
+            WearableType.SHIRT to listOf(WornWearable(WearableType.SHIRT, wornItem.id, wornItem.assetId ?: UUID.randomUUID())),
+        )
+        val activeWorn = state.activeWornItemIds(wornWearables = wornWearables)
+
+        assertFalse(
+            InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Item(wornItem), activeWornItemIds = activeWorn)
+                .canDeletePermanentlyWithConfirm,
+        )
+        assertFalse(
+            InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Folder(wornFolder), activeWornItemIds = activeWorn)
+                .canDeletePermanentlyWithConfirm,
+        )
+        assertTrue(
+            InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Folder(linkOnlyOutfit), activeWornItemIds = activeWorn)
+                .canDeletePermanentlyWithConfirm,
+        )
+        assertTrue(
+            InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Item(unwornItem), activeWornItemIds = activeWorn)
+                .canDeletePermanentlyWithConfirm,
+        )
+
+        val mixedBulk = InventoryActionLogic.bulkCapabilitiesFor(
+            state = state,
+            targets = listOf(InventoryTarget.Item(wornItem), InventoryTarget.Item(unwornItem)),
+            wornWearables = wornWearables,
+        )
+        assertFalse(mixedBulk.canDeletePermanently)
+
+        val unwornBulk = InventoryActionLogic.bulkCapabilitiesFor(
+            state = state,
+            targets = listOf(InventoryTarget.Folder(linkOnlyOutfit), InventoryTarget.Item(unwornItem)),
+            wornWearables = wornWearables,
+        )
+        assertTrue(unwornBulk.canDeletePermanently)
+    }
+
+    @Test
     fun dateFilterSupportsSinceLogoffFallbackNewerOlderHoursDaysCombinedSearchAndActiveCount() {
         val now = 1_700_200_000L
         val lastLogoff = now - 3_600L // 1 hour ago
