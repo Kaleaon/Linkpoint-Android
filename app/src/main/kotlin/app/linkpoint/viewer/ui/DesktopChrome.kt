@@ -403,7 +403,6 @@ internal fun DesktopMenuButtonsRow(
                     containerColor = if (isSharpBevel) cs.surface else look.panelSurface,
                     modifier = Modifier
                         .widthIn(min = DESKTOP_DROPDOWN_MIN_WIDTH)
-                        .then(if (isSharpBevel) Modifier.bevel3DFrame(sunken = false) else Modifier)
                         .onPreviewKeyEvent { keyEvent ->
                             if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                             val result = DesktopMenuNavigationReducer.onKeyDown(
@@ -656,7 +655,14 @@ internal fun DesktopTaskbar(
                 .heightIn(min = if (isSharpBevel) 48.dp else DESKTOP_CHROME_TASKBAR_HEIGHT)
                 .then(
                     when {
-                        isSharpBevel -> Modifier.bevel3DFrame(raised = true, thickness = 2.dp)
+                        isSharpBevel -> {
+                            val retroBevel = state.look.retroControlBevel
+                            Modifier.bevel3DFrame(
+                                raised = retroBevel.raisedPolarity,
+                                thickness = if (retroBevel.enabled) retroBevel.thickness else 2.dp,
+                                doubleBevel = retroBevel.doubleBevel,
+                            )
+                        }
 
                         isRoundedBevel -> Modifier.roundedTactileBevel(
                             cornerRadius = 0.dp,
