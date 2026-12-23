@@ -4,7 +4,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.horizontalScroll
@@ -165,6 +164,7 @@ import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import app.linkpoint.viewer.ui.components.SurfaceCornerRadii
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
+import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.chromeSurfaceUsesShaderBackdrop
 import app.linkpoint.viewer.ui.components.resolveChromeSurfaceContainerColor
@@ -1859,7 +1859,7 @@ private fun AdaptiveRailOverflowOverlay(
                     .fillMaxWidth()
                     .height(24.dp)
                     .background(Brush.verticalGradient(topColors))
-                    .clickable(role = Role.Button) {
+                    .audioClickable(role = Role.Button) {
                         val _ = scope.launch { scrollState.animateScrollBy(-stepPx) }
                     }
                     .testTag("adaptive_rail_overflow_top"),
@@ -1880,7 +1880,7 @@ private fun AdaptiveRailOverflowOverlay(
                     .fillMaxWidth()
                     .height(24.dp)
                     .background(Brush.verticalGradient(bottomColors))
-                    .clickable(role = Role.Button) {
+                    .audioClickable(role = Role.Button) {
                         val _ = scope.launch { scrollState.animateScrollBy(stepPx) }
                     }
                     .testTag("adaptive_rail_overflow_bottom"),
