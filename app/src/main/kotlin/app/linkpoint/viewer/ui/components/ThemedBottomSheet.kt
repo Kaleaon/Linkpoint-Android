@@ -1116,6 +1116,7 @@ private fun ThemedBottomSheetImpl(
                     playTransitionSound = false,
                     canDismiss = canDismiss,
                     onDismissBlocked = onDismissBlocked,
+                    hingeSafe = false,
                     registerSoftKeys = false,
                     showSoftKeyBar = false,
                 ) { _ ->
@@ -1167,6 +1168,7 @@ private fun ThemedBottomSheetImpl(
                 playTransitionSound = false,
                 canDismiss = canDismiss,
                 onDismissBlocked = onDismissBlocked,
+                hingeSafe = false,
                 dimBehind = trailingScrimColor != Color.Transparent,
                 registerSoftKeys = false,
                 showSoftKeyBar = false,
@@ -1223,6 +1225,7 @@ private fun ThemedBottomSheetImpl(
                 playTransitionSound = false,
                 canDismiss = canDismiss,
                 onDismissBlocked = onDismissBlocked,
+                hingeSafe = false,
                 dimBehind = centeredScrimColor != Color.Transparent,
                 registerSoftKeys = false,
                 showSoftKeyBar = false,

@@ -967,8 +967,8 @@ object LayoutPacks {
                     fontFamily = df,
                     fontWeight = FontWeight.SemiBold,
                     letterSpacing = tracking,
-                    fontSize = 22.sp,
-                    lineHeight = 32.sp,
+                    fontSize = if (isEditorial) 26.sp else 22.sp,
+                    lineHeight = if (isEditorial) 36.sp else 32.sp,
                 ),
                 titleMedium = base.titleMedium.copy(
                     fontFamily = df,
@@ -984,7 +984,11 @@ object LayoutPacks {
                     fontSize = 18.sp,
                     lineHeight = 26.sp,
                 ),
-                bodyLarge = base.bodyLarge.copy(fontFamily = bf, fontSize = 18.sp, lineHeight = 29.sp),
+                bodyLarge = base.bodyLarge.copy(
+                    fontFamily = bf,
+                    fontSize = if (isEditorial) 20.sp else 18.sp,
+                    lineHeight = if (isEditorial) 32.sp else 29.sp,
+                ),
                 bodyMedium = base.bodyMedium.copy(fontFamily = bf, fontSize = 18.sp, lineHeight = 29.sp),
                 bodySmall = base.bodySmall.copy(fontFamily = bf, fontSize = 16.sp, lineHeight = 26.sp),
                 labelLarge = base.labelLarge.copy(
@@ -999,7 +1003,7 @@ object LayoutPacks {
                     fontWeight = FontWeight.Medium,
                     letterSpacing = if (hasExplicitTracking) tracking else base.labelMedium.letterSpacing,
                     fontSize = 15.sp,
-                    lineHeight = 22.sp,
+                    lineHeight = if (isEditorial) 24.sp else 22.sp,
                 ),
                 labelSmall = base.labelSmall.copy(
                     fontFamily = bf,

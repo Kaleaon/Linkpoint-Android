@@ -969,6 +969,54 @@ class ReportPssSoakTest(unittest.TestCase):
             self.assertEqual(rc_bad, 1)
             self.assertIn("provenance.runId", stderr_buf.getvalue())
 
+    def test_fail_on_new_promotes_unbaselined_metrics_to_blocking_failure(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            baseline = _sample_baseline()
+            del baseline["backends"]["gles"]
+            baseline_path = os.path.join(tmp, "baseline.json")
+            _write_json(baseline_path, baseline)
+
+            report_dir = os.path.join(tmp, "reports")
+            _write_json(
+                os.path.join(report_dir, "multi-teleport-pss-soak-report-filament.json"),
+                _sample_soak_report("filament"),
+            )
+            _write_json(
+                os.path.join(report_dir, "multi-teleport-pss-soak-report-gles.json"),
+                _sample_soak_report("gles"),
+            )
+
+            # Without --fail-on-new, unbaselined metrics are reported as STATUS_NEW and exit 0.
+            summary_no_flag = os.path.join(tmp, "summary_no_flag.md")
+            with mock.patch.object(sys, "stdout", io.StringIO()):
+                rc_default = report_pss_soak.main([
+                    "--results-dir", report_dir,
+                    "--baseline", baseline_path,
+                    "--summary-file", summary_no_flag,
+                ])
+            self.assertEqual(rc_default, 0)
+            with open(summary_no_flag, encoding="utf-8") as fh:
+                self.assertIn("**NEW**", fh.read())
+
+            # With --fail-on-new, unbaselined metrics become STATUS_FAIL and exit 1 (even with --no-fail-on-regression).
+            summary_fail_new = os.path.join(tmp, "summary_fail_new.md")
+            stdout_buf = io.StringIO()
+            with mock.patch.object(sys, "stdout", stdout_buf):
+                rc_fail_new = report_pss_soak.main([
+                    "--results-dir", report_dir,
+                    "--baseline", baseline_path,
+                    "--fail-on-new",
+                    "--no-fail-on-regression",
+                    "--summary-file", summary_fail_new,
+                ])
+            self.assertEqual(rc_fail_new, 1)
+            self.assertIn("::error", stdout_buf.getvalue())
+            self.assertIn("Unbaselined PSS soak metric gles::peakTotalPssKb", stdout_buf.getvalue())
+            with open(summary_fail_new, encoding="utf-8") as fh:
+                summary_text = fh.read()
+            self.assertIn("**FAIL**", summary_text)
+            self.assertNotIn("**NEW**", summary_text)
+
 
 if __name__ == "__main__":
     unittest.main()

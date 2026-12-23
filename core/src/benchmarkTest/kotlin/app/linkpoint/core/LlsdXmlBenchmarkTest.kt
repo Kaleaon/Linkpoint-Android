@@ -51,8 +51,8 @@ class LlsdXmlBenchmarkTest {
         assertEquals("Linkpoint XML Bench Sandbox", parsed?.get("region"))
         assertEquals(48, parsed?.get("entries").asLlsdList()?.size)
 
-        val warmupBatches = 5
-        val sampleCount = 15
+        val warmupBatches = 10
+        val sampleCount = 30
         val opsPerSample = 20
 
         repeat(warmupBatches) {

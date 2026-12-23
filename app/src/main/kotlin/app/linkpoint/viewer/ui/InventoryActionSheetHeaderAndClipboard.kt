@@ -2,16 +2,12 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ContentPaste
-import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.FolderCopy
 import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -35,6 +31,7 @@ import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocalPanelHeaderFocusRequester
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -133,7 +130,7 @@ internal fun InventoryActionSheetHeader(
                     modifier = Modifier.testTag("inventory_sheet_protected_badge"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Lock,
+                        imageVector = LinkpointIcons.System.Locked,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(14.dp),
@@ -153,7 +150,7 @@ internal fun InventoryActionSheetHeader(
                 .testTag("inventory_action_sheet_close"),
         ) {
             Icon(
-                imageVector = Icons.Filled.Close,
+                imageVector = LinkpointIcons.Action.Close,
                 contentDescription = stringResource(R.string.inventory_action_sheet_close_cd, LocaleFormatters.isolateBidi(target.name)),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -191,7 +188,7 @@ internal fun InventoryActionSheetDestructiveActions(
             },
             leadingContent = {
                 Icon(
-                    Icons.Filled.DeleteForever,
+                    LinkpointIcons.Action.DeletePermanent,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.error,
                 )
@@ -379,7 +376,7 @@ internal fun InventoryClipboardActionSection(
         SafeListItem(
             headlineContent = { Text(stringResource(R.string.inventory_action_copy)) },
             supportingContent = { Text(stringResource(copyClipboardSubtitleRes)) },
-            leadingContent = { Icon(Icons.Filled.ContentCopy, contentDescription = null) },
+            leadingContent = { Icon(LinkpointIcons.Action.Copy, contentDescription = null) },
             modifier = Modifier
                 .defaultMinSize(minHeight = 48.dp)
                 .audioClickable(role = Role.Button) { onCopyToClipboard(target.item) }
