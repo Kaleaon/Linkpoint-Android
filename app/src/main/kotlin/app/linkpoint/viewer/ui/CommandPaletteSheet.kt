@@ -5,9 +5,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -27,19 +25,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -94,9 +87,16 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
@@ -243,7 +243,8 @@ internal fun CommandPaletteSheetContent(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    val layout = LocalLinkpointLayout.current
+    val look = LocalLinkpointLook.current
+    val density = look.densityTokens
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val performHaptic = rememberHapticPerformer()
@@ -514,10 +515,11 @@ internal fun CommandPaletteSheetContent(
         // Emergency Kill Switch status banner
         if (killSwitchEngaged) {
             Spacer(Modifier.height(10.dp))
-            Surface(
-                color = cs.errorContainer,
+            ThemedSurface(
+                role = ThemedSurfaceRole.CARD,
+                containerColor = cs.errorContainer,
                 contentColor = cs.onErrorContainer,
-                shape = RoundedCornerShape(layout.cornerMedium),
+                shape = look.cardShape,
                 modifier = Modifier
                     .fillMaxWidth()
                     .linkpointPoliteStatus(stringResource(R.string.world_command_palette_kill_switch_banner))
@@ -526,7 +528,7 @@ internal fun CommandPaletteSheetContent(
                 Row(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                 ) {
                     Icon(
                         imageVector = LinkpointIcons.Status.Warning,
@@ -555,10 +557,11 @@ internal fun CommandPaletteSheetContent(
         // Inline execution feedback banner with optional Undo
         feedback?.let { fb ->
             Spacer(Modifier.height(10.dp))
-            Surface(
-                color = if (fb.isError) cs.errorContainer else cs.secondaryContainer,
+            ThemedSurface(
+                role = ThemedSurfaceRole.CARD,
+                containerColor = if (fb.isError) cs.errorContainer else cs.secondaryContainer,
                 contentColor = if (fb.isError) cs.onErrorContainer else cs.onSecondaryContainer,
-                shape = RoundedCornerShape(layout.cornerMedium),
+                shape = look.cardShape,
                 modifier = Modifier
                     .fillMaxWidth()
                     .linkpointPoliteStatus(fb.message)
@@ -567,7 +570,7 @@ internal fun CommandPaletteSheetContent(
                 Row(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                 ) {
                     Icon(
                         imageVector = if (fb.isError) LinkpointIcons.Status.BadgeAlert else LinkpointIcons.Status.Confirm,
@@ -582,7 +585,7 @@ internal fun CommandPaletteSheetContent(
                         modifier = Modifier.weight(1f),
                     )
                     if (fb.canUndo || (!fb.isError && canUndo)) {
-                        OutlinedButton(
+                        ThemedButton(
                             onClick = {
                                 performHaptic(HapticEffect.CONFIRM)
                                 onUndo()
@@ -592,6 +595,7 @@ internal fun CommandPaletteSheetContent(
                                     canUndo = false,
                                 )
                             },
+                            variant = ThemedButtonVariant.OUTLINED,
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
@@ -641,12 +645,12 @@ internal fun CommandPaletteSheetContent(
                     .fillMaxWidth()
                     .weight(1f, fill = false),
                 contentPadding = PaddingValues(bottom = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
             ) {
                 // Best Match section
                 if (bestMatch != null) {
                     item(key = "best_match_${bestMatch.entry.id}") {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing)) {
                             SectionHeading(
                                 text = stringResource(R.string.world_command_palette_section_best_match),
                                 color = cs.primary,
@@ -671,7 +675,7 @@ internal fun CommandPaletteSheetContent(
                 if (recentMatches.isNotEmpty()) {
                     item(key = "recent_section") {
                         Column(
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                             modifier = Modifier.testTag("command_palette_recent_section"),
                         ) {
                             SectionHeading(
@@ -681,7 +685,7 @@ internal fun CommandPaletteSheetContent(
                             GroupedCommandContainer {
                                 recentMatches.forEachIndexed { idx, match ->
                                     if (idx > 0) {
-                                        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.25f))
+                                        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                                     }
                                     CommandActionRow(
                                         match = match,
@@ -717,7 +721,7 @@ internal fun CommandPaletteSheetContent(
                         ) {
                             routineMatches.forEachIndexed { idx, match ->
                                 if (idx > 0) {
-                                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.25f))
+                                    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                                 }
                                 CommandRoutineRow(
                                     match = match,
@@ -741,10 +745,11 @@ internal fun CommandPaletteSheetContent(
                         items = actionMatches,
                         key = { "action_${it.entry.id}" },
                     ) { match ->
-                        Surface(
-                            color = cs.surfaceContainer,
-                            shape = RoundedCornerShape(layout.cornerMedium),
-                            border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.35f)),
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.CARD,
+                            containerColor = cs.surfaceContainer,
+                            shape = look.cardShape,
+                            border = look.borderStroke(cs.outlineVariant.copy(alpha = 0.35f)),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             CommandActionRow(
@@ -780,6 +785,8 @@ private fun CommandPaletteSearchBar(
     onVoiceClick: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val density = look.densityTokens
     val clearCd = stringResource(R.string.world_command_palette_clear_cd)
     val voiceCd = if (isListening) {
         stringResource(R.string.world_command_palette_voice_stop_cd)
@@ -808,11 +815,11 @@ private fun CommandPaletteSearchBar(
         1f
     }
 
-    Surface(
-        shape = CircleShape,
-        color = cs.surfaceContainerLow,
-        border = BorderStroke(
-            width = 1.dp,
+    ThemedSurface(
+        role = ThemedSurfaceRole.TILE,
+        shape = look.inputShape,
+        containerColor = cs.surfaceContainerLow,
+        border = look.borderStroke(
             color = if (isListening) cs.primary else cs.outlineVariant.copy(alpha = 0.55f),
         ),
         modifier = Modifier
@@ -824,7 +831,7 @@ private fun CommandPaletteSearchBar(
                 .fillMaxWidth()
                 .padding(start = 14.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Icon(
                 imageVector = LinkpointIcons.Action.Search,
@@ -865,7 +872,7 @@ private fun CommandPaletteSearchBar(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .clip(CircleShape)
+                        .clip(look.buttonShape)
                         .clickable(role = Role.Button, onClick = onClear)
                         .semantics { contentDescription = clearCd }
                         .testTag("command_palette_clear_button"),
@@ -883,7 +890,7 @@ private fun CommandPaletteSearchBar(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .clip(CircleShape)
+                        .clip(look.buttonShape)
                         .clickable(role = Role.Button, onClick = onVoiceClick)
                         .semantics {
                             contentDescription = voiceCd
@@ -896,15 +903,16 @@ private fun CommandPaletteSearchBar(
                             modifier = Modifier
                                 .size(38.dp)
                                 .scale(pulseScale)
-                                .clip(CircleShape)
-                                .background(cs.primaryContainer.copy(alpha = 0.4f)),
+                                .alpha(0.4f)
+                                .clip(look.buttonShape)
+                                .background(cs.primaryContainer),
                         )
                     }
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .size(38.dp)
-                            .clip(CircleShape)
+                            .clip(look.buttonShape)
                             .background(if (isListening) cs.error else cs.primaryContainer),
                     ) {
                         Icon(
@@ -926,11 +934,13 @@ private fun CommandPaletteCategoryRow(
     onSelect: (CommandPaletteCategory) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val density = look.densityTokens
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         for (cat in CommandPaletteCategory.entries) {
@@ -940,25 +950,25 @@ private fun CommandPaletteCategoryRow(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
-                    .clip(CircleShape)
+                    .clip(look.chipShape)
                     .clickable(role = Role.Tab) { onSelect(cat) }
                     .semantics {
                         this.selected = isSelected
                     }
                     .testTag("command_palette_category_${cat.name.lowercase()}"),
             ) {
-                Surface(
-                    shape = CircleShape,
-                    color = if (isSelected) cs.primaryContainer.copy(alpha = 0.25f) else cs.surfaceContainer,
-                    border = BorderStroke(
-                        width = 1.dp,
+                ThemedSurface(
+                    role = ThemedSurfaceRole.TILE,
+                    shape = look.chipShape,
+                    containerColor = if (isSelected) cs.primaryContainer else cs.surfaceContainer,
+                    border = look.borderStroke(
                         color = if (isSelected) cs.primary else cs.outlineVariant.copy(alpha = 0.45f),
                     ),
                 ) {
                     Text(
                         text = label,
                         style = MaterialTheme.typography.labelMedium,
-                        color = if (isSelected) cs.primary else cs.onSurfaceVariant,
+                        color = if (isSelected) cs.onPrimaryContainer else cs.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                     )
                 }
@@ -978,13 +988,15 @@ private fun BestMatchCard(
     onRun: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val layout = LocalLinkpointLayout.current
+    val look = LocalLinkpointLook.current
+    val density = look.densityTokens
     val entry = match.entry
 
-    Surface(
-        shape = RoundedCornerShape(layout.cornerMedium),
-        color = cs.surfaceContainer,
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        shape = look.cardShape,
+        containerColor = cs.surfaceContainer,
+        border = look.borderStroke(cs.outlineVariant.copy(alpha = 0.45f)),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("command_palette_best_match"),
@@ -1005,23 +1017,24 @@ private fun BestMatchCard(
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(density.cardPadding),
                 ) {
-                    val iconShape = RoundedCornerShape(layout.cornerSmall)
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(iconShape)
-                            .background(cs.primaryContainer.copy(alpha = 0.18f))
-                            .border(1.dp, cs.primary.copy(alpha = 0.35f), iconShape),
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.BADGE,
+                        shape = look.badgeShape,
+                        containerColor = cs.primaryContainer,
+                        contentColor = cs.onPrimaryContainer,
+                        border = look.borderStroke(cs.primary.copy(alpha = 0.35f)),
+                        modifier = Modifier.size(40.dp),
                     ) {
-                        Icon(
-                            imageVector = iconForEntry(entry),
-                            contentDescription = null,
-                            tint = cs.primary,
-                            modifier = Modifier.size(22.dp),
-                        )
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = iconForEntry(entry),
+                                contentDescription = null,
+                                tint = cs.onPrimaryContainer,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
@@ -1047,10 +1060,10 @@ private fun BestMatchCard(
                             )
                         }
                     }
-                    Button(
+                    ThemedButton(
                         onClick = onRun,
                         enabled = !disabled && !isExecuting,
-                        shape = CircleShape,
+                        shape = look.buttonShape,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = cs.primaryContainer,
                             contentColor = cs.onPrimaryContainer,
@@ -1071,9 +1084,9 @@ private fun BestMatchCard(
                 // Inline editable parameter chips
                 if (entry.slots.isNotEmpty()) {
                     Spacer(Modifier.height(10.dp))
-                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.25f))
+                    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                     Spacer(Modifier.height(10.dp))
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing)) {
                         for (slot in entry.slots) {
                             SlotEditorRow(
                                 entryId = entry.id,
@@ -1097,14 +1110,15 @@ private fun SlotEditorRow(
     onValueChange: (String) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val layout = LocalLinkpointLayout.current
+    val look = LocalLinkpointLook.current
+    val density = look.densityTokens
     when (slot.kind) {
         CommandSlotKind.CHOICE -> {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(look.spacingUnit),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 for (opt in slot.options) {
@@ -1114,23 +1128,23 @@ private fun SlotEditorRow(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
-                            .clip(CircleShape)
+                            .clip(look.chipShape)
                             .clickable(role = Role.RadioButton) { onValueChange(opt.value) }
                             .semantics { selected = isSelected }
                             .testTag("command_palette_slot_${entryId}_${slot.key}_${opt.value}"),
                     ) {
-                        Surface(
-                            shape = CircleShape,
-                            color = if (isSelected) cs.primaryContainer.copy(alpha = 0.25f) else cs.surfaceContainerLow,
-                            border = BorderStroke(
-                                width = 1.dp,
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.TILE,
+                            shape = look.chipShape,
+                            containerColor = if (isSelected) cs.primaryContainer else cs.surfaceContainerLow,
+                            border = look.borderStroke(
                                 color = if (isSelected) cs.primary else cs.outlineVariant.copy(alpha = 0.45f),
                             ),
                         ) {
                             Text(
                                 text = chipText,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (isSelected) cs.primary else cs.onSurfaceVariant,
+                                color = if (isSelected) cs.onPrimaryContainer else cs.onSurfaceVariant,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                             )
                         }
@@ -1143,10 +1157,11 @@ private fun SlotEditorRow(
         CommandSlotKind.NUMBER,
         CommandSlotKind.BOOLEAN,
         -> {
-            Surface(
-                shape = RoundedCornerShape(layout.cornerSmall),
-                color = cs.surfaceContainerLow,
-                border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
+            ThemedSurface(
+                role = ThemedSurfaceRole.TILE,
+                shape = look.inputShape,
+                containerColor = cs.surfaceContainerLow,
+                border = look.borderStroke(cs.outlineVariant.copy(alpha = 0.45f)),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(
@@ -1154,7 +1169,7 @@ private fun SlotEditorRow(
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                 ) {
                     Text(
                         text = "${slot.label}:",
@@ -1195,6 +1210,8 @@ private fun CommandRoutineRow(
 ) {
     val cs = MaterialTheme.colorScheme
     val layout = LocalLinkpointLayout.current
+    val look = LocalLinkpointLook.current
+    val density = look.densityTokens
     val entry = match.entry
     val runCd = stringResource(R.string.world_command_palette_run_cd, entry.title)
     Row(
@@ -1205,7 +1222,7 @@ private fun CommandRoutineRow(
             .padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp)
             .testTag("command_palette_row_${entry.id}"),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(density.cardPadding),
     ) {
         Box(
             contentAlignment = Alignment.Center,
@@ -1241,7 +1258,7 @@ private fun CommandRoutineRow(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                .clip(CircleShape)
+                .clip(look.buttonShape)
                 .clickable(enabled = !disabled, role = Role.Button, onClick = onRun)
                 .semantics { contentDescription = runCd }
                 .testTag("command_palette_run_${entry.id}"),
@@ -1267,6 +1284,8 @@ private fun CommandActionRow(
 ) {
     val cs = MaterialTheme.colorScheme
     val layout = LocalLinkpointLayout.current
+    val look = LocalLinkpointLook.current
+    val density = look.densityTokens
     val entry = match.entry
     val isOff = permission == McpToolPermission.OFF
     Row(
@@ -1277,7 +1296,7 @@ private fun CommandActionRow(
             .padding(horizontal = 14.dp, vertical = 10.dp)
             .testTag("command_palette_row_${entry.id}"),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(density.cardPadding),
     ) {
         Box(
             contentAlignment = Alignment.Center,
@@ -1320,10 +1339,11 @@ private fun CommandActionRow(
             }
 
             !shortcutLabel.isNullOrBlank() -> {
-                Surface(
-                    shape = RoundedCornerShape(layout.cornerSmall),
-                    color = cs.surfaceContainerHigh,
-                    border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.4f)),
+                ThemedSurface(
+                    role = ThemedSurfaceRole.BADGE,
+                    shape = look.badgeShape,
+                    containerColor = cs.surfaceContainerHigh,
+                    border = look.borderStroke(cs.outlineVariant.copy(alpha = 0.4f)),
                 ) {
                     Text(
                         text = shortcutLabel,
@@ -1355,17 +1375,19 @@ private fun GuardBadge(
     requiresConfirm: Boolean,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     if (isOff) {
-        Surface(
-            shape = CircleShape,
-            color = cs.surfaceContainerHighest,
-            border = BorderStroke(1.dp, cs.outlineVariant),
+        ThemedSurface(
+            role = ThemedSurfaceRole.BADGE,
+            shape = look.badgeShape,
+            containerColor = cs.surfaceContainerHighest,
+            border = look.borderStroke(cs.outlineVariant),
             modifier = Modifier.testTag("command_palette_badge_off_$entryId"),
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(look.spacingUnit),
             ) {
                 Icon(
                     imageVector = LinkpointIcons.Action.BlockBan,
@@ -1381,28 +1403,29 @@ private fun GuardBadge(
             }
         }
     } else if (requiresConfirm) {
-        val amber = cs.tertiary
-        Surface(
-            shape = CircleShape,
-            color = amber.copy(alpha = 0.16f),
-            border = BorderStroke(1.dp, amber.copy(alpha = 0.45f)),
+        ThemedSurface(
+            role = ThemedSurfaceRole.BADGE,
+            shape = look.badgeShape,
+            containerColor = cs.tertiaryContainer,
+            contentColor = cs.onTertiaryContainer,
+            border = look.borderStroke(cs.tertiary),
             modifier = Modifier.testTag("command_palette_badge_confirm_$entryId"),
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(look.spacingUnit),
             ) {
                 Icon(
                     imageVector = LinkpointIcons.System.Locked,
                     contentDescription = null,
-                    tint = amber,
+                    tint = cs.onTertiaryContainer,
                     modifier = Modifier.size(13.dp),
                 )
                 Text(
                     text = stringResource(R.string.world_command_palette_badge_confirm),
                     style = MaterialTheme.typography.labelSmall,
-                    color = amber,
+                    color = cs.onTertiaryContainer,
                 )
             }
         }
@@ -1416,12 +1439,15 @@ private fun CommandPaletteApprovalCard(
     onDeny: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val layout = LocalLinkpointLayout.current
+    val look = LocalLinkpointLook.current
+    val density = look.densityTokens
     val title = stringResource(R.string.world_command_palette_confirm_title, approval.toolTitle)
-    Surface(
-        shape = RoundedCornerShape(layout.cornerMedium),
-        color = cs.tertiaryContainer.copy(alpha = 0.35f),
-        border = BorderStroke(1.dp, cs.tertiary),
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        shape = look.cardShape,
+        containerColor = cs.tertiaryContainer,
+        contentColor = cs.onTertiaryContainer,
+        border = look.borderStroke(cs.tertiary),
         modifier = Modifier
             .fillMaxWidth()
             .linkpointPoliteStatus(title)
@@ -1429,44 +1455,45 @@ private fun CommandPaletteApprovalCard(
     ) {
         Column(
             modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
                 Icon(
                     imageVector = LinkpointIcons.System.Locked,
                     contentDescription = null,
-                    tint = cs.tertiary,
+                    tint = cs.onTertiaryContainer,
                     modifier = Modifier.size(18.dp),
                 )
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleSmall,
-                    color = cs.onSurface,
+                    color = cs.onTertiaryContainer,
                 )
             }
             if (approval.argumentsSummary.isNotBlank()) {
                 Text(
                     text = approval.argumentsSummary,
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = cs.onTertiaryContainer,
                 )
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing, Alignment.End),
             ) {
-                OutlinedButton(
+                ThemedButton(
                     onClick = onDeny,
+                    variant = ThemedButtonVariant.OUTLINED,
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("command_palette_approval_deny"),
                 ) {
                     Text(stringResource(R.string.world_command_palette_deny))
                 }
-                Button(
+                ThemedButton(
                     onClick = onApprove,
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
@@ -1485,11 +1512,12 @@ private fun GroupedCommandContainer(
     content: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val layout = LocalLinkpointLayout.current
-    Surface(
-        shape = RoundedCornerShape(layout.cornerMedium),
-        color = cs.surfaceContainer,
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.4f)),
+    val look = LocalLinkpointLook.current
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        shape = look.cardShape,
+        containerColor = cs.surfaceContainer,
+        border = look.borderStroke(cs.outlineVariant.copy(alpha = 0.4f)),
         modifier = modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
