@@ -1355,7 +1355,8 @@ class ViewerHost(
     private val renderBackendProbeDispatcher: CoroutineDispatcher = Dispatchers.Default,
     credentialGatewayOverride: LoginCredentialGateway? = null,
     networkMonitorOverride: NetworkMonitor? = null,
-    notificationIoDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    @Volatile
+    internal var notificationIoDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     companion object {
         /** Default background teardown grace period aligned with `AgentPause` background throttling (~10s). */
@@ -7249,6 +7250,13 @@ class ViewerHost(
         }
     }
 
+    /** Dismisses any active incoming voice call notification off the main thread. */
+    internal fun dismissIncomingVoiceCallNotificationAsync() {
+        val _ = scope.launch(notificationIoDispatcher) {
+            VoiceCallNotifications.dismissIncomingCall(app)
+        }
+    }
+
     /** Initiates a return P2P or group voice call from a missed-call card or notification. */
     fun callBackMissedVoiceCall(
         sessionId: UUID,
@@ -7258,7 +7266,9 @@ class ViewerHost(
         notificationId: String? = null,
     ) {
         notificationId?.let { session.markNotificationRead(it) }
-        VoiceCallNotifications.dismissMissedCall(app, sessionId.toString())
+        val _ = scope.launch(notificationIoDispatcher) {
+            VoiceCallNotifications.dismissMissedCall(app, sessionId.toString())
+        }
         openVoiceCallUi()
         scope.launch {
             val _ = runCatching {
@@ -10254,7 +10264,12 @@ class ViewerHost(
             prefs.appLocaleMigratedToPlatform = true
         }
         appLanguageTag.value = normalized
-        AppLocaleController.applyAppLocaleAndRefresh(app, normalized)
+        AppLocaleController.applyAppLocaleAndRefresh(
+            context = app,
+            languageTag = normalized,
+            onRefresh = (app as? LinkpointApp)?.let { it::enqueueLocaleRefresh }
+                ?: LocaleRefreshCoordinator::refresh,
+        )
         refreshChatTranslationTargetLocale(app)
     }
 
