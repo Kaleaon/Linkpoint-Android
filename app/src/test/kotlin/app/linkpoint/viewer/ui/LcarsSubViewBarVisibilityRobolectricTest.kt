@@ -12,15 +12,25 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onChild
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.model.ChatUnreadState
+import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.net.GridCapabilityProfile
+import app.linkpoint.core.net.GridPlatform
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SimObject
@@ -34,6 +44,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -438,5 +449,325 @@ class LcarsSubViewBarVisibilityRobolectricTest {
         val _ = composeRule.onNodeWithTag("subview_tab_transactions_receipts")
             .assertExists()
             .assertTextContains("BELEGE")
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun <T> setSessionFlow(
+        session: ViewerSession,
+        fieldName: String,
+        value: T,
+    ) {
+        val field = ViewerSession::class.java.getDeclaredField(fieldName).apply { isAccessible = true }
+        (field.get(session) as MutableStateFlow<T>).value = value
+    }
+
+    private fun sampleInboxInventory(itemCount: Int): InventoryState {
+        val rootId = UUID.fromString("00000000-0000-4000-8000-000000000201")
+        val inboxFolderId = UUID.fromString("00000000-0000-4000-8000-000000000202")
+        val inboxItems = List(itemCount) { index ->
+            InventoryItem(
+                id = UUID(0L, 1000L + index),
+                parentId = inboxFolderId,
+                name = "Gift $index",
+                assetType = InventoryActionLogic.ASSET_OBJECT,
+                invType = 6,
+                description = "",
+                assetId = null,
+                ownerMask = InventoryItem.PERM_COPY,
+            )
+        }
+        return InventoryState(
+            rootId = rootId,
+            folders = linkedMapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                inboxFolderId to InventoryFolder(inboxFolderId, rootId, "Received Items", 50, 1),
+            ),
+            items = linkedMapOf(inboxFolderId to inboxItems),
+            loaded = setOf(rootId, inboxFolderId),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun wideLcarsRailGatesMarketplaceOnLocalAndOpenSimAndFallsBackToAll() {
+        val host = testHost()
+        val originalProfile = host.session.gridCapabilityProfile.value
+        val originalSelection = host.subViews.activeSubViews.value[ScreenSubViewRegistry.SCREEN_INVENTORY] ?: "all"
+        try {
+            setSessionFlow(
+                host.session,
+                "_gridCapabilityProfile",
+                GridCapabilityProfile(platform = GridPlatform.SECOND_LIFE),
+            )
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "marketplace")
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = lcarsLayout()) {
+                    Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.LCARS_SPLIT_FRAME,
+                            state = makeLcarsState(
+                                isWide = true,
+                                selected = NavDestination.INVENTORY,
+                                onSelect = {},
+                            ),
+                        ) {
+                            Box(Modifier.fillMaxSize())
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Second Life grid keeps Marketplace visible and selected in wide LCARS rail.
+            val _ = composeRule.onNodeWithTag("lcars_subview_inventory_marketplace")
+                .assertExists()
+                .assertIsSelected()
+
+            // Local grid hides Marketplace and falls back active selection to "all".
+            composeRule.runOnUiThread {
+                setSessionFlow(
+                    host.session,
+                    "_gridCapabilityProfile",
+                    GridCapabilityProfile(platform = GridPlatform.LOCAL),
+                )
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("lcars_subview_inventory_marketplace").assertDoesNotExist()
+            assertEquals("all", host.subViews.activeSubViews.value[ScreenSubViewRegistry.SCREEN_INVENTORY])
+            val _ = composeRule.onNodeWithTag("lcars_subview_inventory_all")
+                .assertExists()
+                .assertIsSelected()
+
+            // OpenSim grid also hides Marketplace and falls back if "marketplace" is selected.
+            composeRule.runOnUiThread {
+                host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "marketplace")
+                setSessionFlow(
+                    host.session,
+                    "_gridCapabilityProfile",
+                    GridCapabilityProfile(platform = GridPlatform.OPENSIM),
+                )
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("lcars_subview_inventory_marketplace").assertDoesNotExist()
+            assertEquals("all", host.subViews.activeSubViews.value[ScreenSubViewRegistry.SCREEN_INVENTORY])
+            val _ = composeRule.onNodeWithTag("lcars_subview_inventory_all")
+                .assertExists()
+                .assertIsSelected()
+        } finally {
+            setSessionFlow(host.session, "_gridCapabilityProfile", originalProfile)
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, originalSelection)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun wideLcarsRailDisplaysLiveChatAndInboxBadgesAndClearsLocalChatRead() {
+        val host = testHost()
+        val originalUnread = host.session.chatUnreadState.value
+        val originalNotices = host.session.unreadNoticeCount.value
+        val originalInventory = host.session.inventory.value
+        val originalChatSelection = host.subViews.activeSubViews.value[ScreenSubViewRegistry.SCREEN_CHAT] ?: "local"
+        val imSessionId = UUID.randomUUID()
+        val groupId = UUID.randomUUID()
+        try {
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "im")
+            setSessionFlow(
+                host.session,
+                "_chatUnreadState",
+                ChatUnreadState(
+                    localCount = 3,
+                    imCounts = mapOf(imSessionId to 5),
+                    groupCounts = mapOf(groupId to 2),
+                ),
+            )
+            setSessionFlow(host.session, "_unreadNoticeCount", 4)
+            setSessionFlow(host.session, "_inventory", sampleInboxInventory(itemCount = 2))
+
+            var selectedDestination by mutableStateOf(NavDestination.CHAT)
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = lcarsLayout()) {
+                    Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.LCARS_SPLIT_FRAME,
+                            state = makeLcarsState(
+                                isWide = true,
+                                selected = selectedDestination,
+                                onSelect = { selectedDestination = it },
+                            ),
+                        ) {
+                            Box(Modifier.fillMaxSize())
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Chat rail rows show live badges, unread-inclusive content descriptions, and rail touch targets.
+            val localRow = composeRule.onNodeWithTag("lcars_subview_chat_local").assertExists()
+            val _ = localRow.assertContentDescriptionEquals("Local, 3 unread")
+            val localBounds = localRow.getUnclippedBoundsInRoot()
+            assertTrue(
+                "Expected >= 48.dp touch target width for lcars_subview_chat_local, was ${localBounds.width}",
+                localBounds.width >= 48.dp,
+            )
+            assertTrue(
+                "Expected >= 36.dp solved rail height for lcars_subview_chat_local, was ${localBounds.height}",
+                localBounds.height >= 36.dp,
+            )
+            val _ = composeRule.onNodeWithTag("lcars_subview_chat_local_badge", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .onChild()
+                .assertTextContains("3")
+
+            val _ = composeRule.onNodeWithTag("lcars_subview_chat_im")
+                .assertExists()
+                .assertContentDescriptionEquals("Messages, 5 unread")
+            val _ = composeRule.onNodeWithTag("lcars_subview_chat_im_badge", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .onChild()
+                .assertTextContains("5")
+
+            // Group badge combines group chat unread (2) + unread notices (4) = 6.
+            val _ = composeRule.onNodeWithTag("lcars_subview_chat_group")
+                .assertExists()
+                .assertContentDescriptionEquals("Groups, 6 unread")
+            val _ = composeRule.onNodeWithTag("lcars_subview_chat_group_badge", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .onChild()
+                .assertTextContains("6")
+
+            // Clicking "local" in the wide LCARS rail marks local chat read and clears its badge.
+            val _ = localRow.performClick()
+            composeRule.waitForIdle()
+            assertEquals("local", host.subViews.activeSubViews.value[ScreenSubViewRegistry.SCREEN_CHAT])
+            assertEquals(0, host.session.chatUnreadState.value.localCount)
+            composeRule.onNodeWithTag("lcars_subview_chat_local_badge", useUnmergedTree = true).assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("lcars_subview_chat_local")
+                .assertExists()
+                .assertContentDescriptionEquals("Local")
+
+            // Switch to Inventory and verify received items inbox badge and content description.
+            composeRule.runOnUiThread {
+                selectedDestination = NavDestination.INVENTORY
+            }
+            composeRule.waitForIdle()
+            val inboxRow = composeRule.onNodeWithTag("lcars_subview_inventory_inbox").assertExists()
+            val _ = inboxRow.assertContentDescriptionEquals("Inbox, 2 unread")
+            val inboxBounds = inboxRow.getUnclippedBoundsInRoot()
+            assertTrue(
+                "Expected >= 48.dp touch target width for lcars_subview_inventory_inbox, was ${inboxBounds.width}",
+                inboxBounds.width >= 48.dp,
+            )
+            assertTrue(
+                "Expected >= 36.dp solved rail height for lcars_subview_inventory_inbox, was ${inboxBounds.height}",
+                inboxBounds.height >= 36.dp,
+            )
+            val _ = composeRule.onNodeWithTag("lcars_subview_inventory_inbox_badge", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .onChild()
+                .assertTextContains("2")
+        } finally {
+            setSessionFlow(host.session, "_chatUnreadState", originalUnread)
+            setSessionFlow(host.session, "_unreadNoticeCount", originalNotices)
+            setSessionFlow(host.session, "_inventory", originalInventory)
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, originalChatSelection)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun subViewBarHostMaintainsMarketplaceGatingBadgesAndLocalChatReadParity() {
+        val host = testHost()
+        val originalProfile = host.session.gridCapabilityProfile.value
+        val originalUnread = host.session.chatUnreadState.value
+        val originalNotices = host.session.unreadNoticeCount.value
+        val originalInventory = host.session.inventory.value
+        val originalChatSelection = host.subViews.activeSubViews.value[ScreenSubViewRegistry.SCREEN_CHAT] ?: "local"
+        val originalInvSelection = host.subViews.activeSubViews.value[ScreenSubViewRegistry.SCREEN_INVENTORY] ?: "all"
+        val imSessionId = UUID.randomUUID()
+        val groupId = UUID.randomUUID()
+        try {
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "im")
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "marketplace")
+            setSessionFlow(
+                host.session,
+                "_gridCapabilityProfile",
+                GridCapabilityProfile(platform = GridPlatform.OPENSIM),
+            )
+            setSessionFlow(
+                host.session,
+                "_chatUnreadState",
+                ChatUnreadState(
+                    localCount = 2,
+                    imCounts = mapOf(imSessionId to 3),
+                    groupCounts = mapOf(groupId to 1),
+                ),
+            )
+            setSessionFlow(host.session, "_unreadNoticeCount", 2)
+            setSessionFlow(host.session, "_inventory", sampleInboxInventory(itemCount = 3))
+
+            var activeScreenKey by mutableStateOf(ScreenSubViewRegistry.SCREEN_INVENTORY)
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = lcarsLayout()) {
+                    Box(Modifier.size(width = 360.dp, height = 800.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.LCARS_SPLIT_FRAME,
+                            state = makeLcarsState(
+                                isWide = false,
+                                selected = NavDestination.INVENTORY,
+                                onSelect = {},
+                            ),
+                        ) {
+                            Column(Modifier.fillMaxSize()) {
+                                SubViewBarHost(
+                                    host = host,
+                                    screenKey = activeScreenKey,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Compact LCARS SubViewBarHost hides Marketplace on OpenSim, falls back to "all", and shows inbox badge.
+            composeRule.onNodeWithTag("inventory_tab_marketplace").assertDoesNotExist()
+            assertEquals("all", host.subViews.activeSubViews.value[ScreenSubViewRegistry.SCREEN_INVENTORY])
+            val _ = composeRule.onNodeWithTag("inventory_tab_all").assertExists().assertIsSelected()
+            val _ = composeRule.onNodeWithTag("inventory_tab_inbox_badge")
+                .assertIsDisplayed()
+                .assertTextContains("3")
+
+            // Switch to Chat and verify chat badges + markLocalChatRead on local tab tap.
+            composeRule.runOnUiThread {
+                activeScreenKey = ScreenSubViewRegistry.SCREEN_CHAT
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("chat_tab_local_badge")
+                .assertIsDisplayed()
+                .assertTextContains("2")
+            val _ = composeRule.onNodeWithTag("chat_tab_messages_badge")
+                .assertIsDisplayed()
+                .assertTextContains("3")
+            val _ = composeRule.onNodeWithTag("chat_tab_groups_badge")
+                .assertIsDisplayed()
+                .assertTextContains("3")
+
+            val _ = composeRule.onNodeWithTag("chat_tab_local").performClick()
+            composeRule.waitForIdle()
+            assertEquals("local", host.subViews.activeSubViews.value[ScreenSubViewRegistry.SCREEN_CHAT])
+            assertEquals(0, host.session.chatUnreadState.value.localCount)
+            composeRule.onNodeWithTag("chat_tab_local_badge").assertDoesNotExist()
+        } finally {
+            setSessionFlow(host.session, "_gridCapabilityProfile", originalProfile)
+            setSessionFlow(host.session, "_chatUnreadState", originalUnread)
+            setSessionFlow(host.session, "_unreadNoticeCount", originalNotices)
+            setSessionFlow(host.session, "_inventory", originalInventory)
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, originalChatSelection)
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, originalInvSelection)
+        }
     }
 }
