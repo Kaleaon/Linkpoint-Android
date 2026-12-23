@@ -476,10 +476,54 @@ private fun VisualLensActionChip(
                     cs.primary,
                 )
 
-                is ViewerUriAction.Parcel -> Triple(
+                is ViewerUriAction.Parcel,
+                is ViewerUriAction.Place,
+                -> Triple(
                     stringResource(R.string.visual_lens_action_open_parcel),
                     Icons.Filled.Map,
                     cs.primary,
+                )
+
+                is ViewerUriAction.Region -> Triple(
+                    stringResource(R.string.visual_lens_action_open_map, action.destination.toDisplayLabel()),
+                    Icons.Filled.Map,
+                    cs.primary,
+                )
+
+                is ViewerUriAction.ObjectIm -> Triple(
+                    action.name.ifBlank { stringResource(R.string.uri_label_object_info) },
+                    Icons.Filled.LocationOn,
+                    cs.primary,
+                )
+
+                is ViewerUriAction.Inventory -> Triple(
+                    stringResource(R.string.uri_label_inventory_item),
+                    Icons.Filled.QrCode2,
+                    cs.primary,
+                )
+
+                is ViewerUriAction.Experience -> Triple(
+                    stringResource(R.string.uri_label_experience_profile),
+                    Icons.Filled.Public,
+                    cs.primary,
+                )
+
+                is ViewerUriAction.Classified -> Triple(
+                    stringResource(R.string.uri_label_classified_info),
+                    Icons.Filled.Public,
+                    cs.primary,
+                )
+
+                is ViewerUriAction.Event -> Triple(
+                    stringResource(R.string.uri_label_event_info),
+                    Icons.Filled.Public,
+                    cs.primary,
+                )
+
+                is ViewerUriAction.UnsupportedAppCommand -> Triple(
+                    stringResource(R.string.uri_unsupported_command_title),
+                    Icons.Filled.Language,
+                    cs.onSurfaceVariant,
                 )
             }
         }

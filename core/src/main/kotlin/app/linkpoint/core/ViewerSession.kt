@@ -6329,7 +6329,7 @@ class ViewerSession(
             var extendedForHandshake = false
             while (true) {
                 val remaining = deadline - monotonicClock()
-                if (remaining <= 0) throw TimeoutCancellationException("arrival timeout")
+                if (remaining <= 0) withTimeout(0L) { done.await() }
                 try {
                     withTimeout(remaining) { done.await() }
                     break
@@ -26432,6 +26432,16 @@ class ViewerSession(
         val _ = scope.launch(Dispatchers.IO) {
             fetchUncachedExperienceSummaries(listOf(prompt.experienceId))
         }
+    }
+
+    /**
+     * Fetches and caches metadata for a single Second Life Experience via `GetExperienceInfo`,
+     * returning the cached [ExperienceSummary] when already known.
+     */
+    suspend fun requestExperienceSummary(experienceId: UUID): ExperienceSummary? {
+        experienceSummaryCache[experienceId]?.let { return it }
+        fetchUncachedExperienceSummaries(listOf(experienceId))
+        return experienceSummaryCache[experienceId]
     }
 
     private suspend fun fetchUncachedExperienceSummaries(experienceIds: Collection<UUID>) {
