@@ -1,4 +1,7 @@
 pluginManagement {
+    if (file("build-logic").isDirectory) {
+        includeBuild("build-logic")
+    }
     repositories {
         maven { url = java.net.URI("https://maven-central.storage-download.googleapis.com/maven2/") }
         google()
