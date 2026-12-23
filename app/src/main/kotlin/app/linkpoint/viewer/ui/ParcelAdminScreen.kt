@@ -59,21 +59,15 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -156,8 +150,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
-import kotlin.math.ceil
-import kotlin.math.floor
 import kotlin.math.roundToInt
 
 // Uses ResidentPicker.kt helpers (resolveResidentDisplayName falls back to "Loading resident...").
@@ -2692,227 +2684,6 @@ private fun ParcelAdminScreenState.ConfirmationDialogs(
             onDismiss = { pendingReturnSelectedIds = null },
             confirmTestTag = "parcel_confirm_return_selected",
         )
-    }
-}
-
-@Composable
-private fun ParcelObjectsSection(
-    parcel: ParcelInfo,
-    host: ViewerHost,
-    canManage: Boolean,
-    saving: Boolean,
-    savingAutoReturn: Boolean,
-    autoReturnText: String,
-    autoReturnError: String?,
-    onAutoReturnTextChange: (String) -> Unit,
-    onApplyAutoReturn: () -> Unit,
-    objectOwners: List<ParcelObjectOwner>,
-    knownNames: Map<UUID, String>,
-    selectedOwnerIds: Set<UUID>,
-    onToggleOwner: (UUID, Boolean) -> Unit,
-    onRefreshOwners: () -> Unit,
-    onRequestReturnSelected: () -> Unit,
-    onRequestReturnOthers: () -> Unit,
-    onRequestReturnGroup: () -> Unit,
-    showScriptInfo: Boolean,
-    onToggleScriptInfo: () -> Unit,
-    landResourcesState: ResourceLoadState<LandResourcesReport>,
-    onRefreshScriptInfo: () -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    val primFraction = computePrimUsageFraction(parcel.totalPrims, parcel.maxPrims)
-
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
-        shape = MaterialTheme.shapes.medium,
-        containerColor = cs.surfaceContainerLow,
-        borderColor = cs.outlineVariant,
-        modifier = Modifier.fillMaxWidth().testTag("parcel_objects_prim_summary"),
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text =
-                    stringResource(
-                        R.string.parcel_prim_usage_label,
-                        parcel.totalPrims?.toString() ?: "—",
-                        parcel.maxPrims?.toString() ?: "—",
-                    ),
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = cs.onSurface,
-                )
-                Text(
-                    text = stringResource(R.string.parcel_area_sqm_label, parcel.areaSqm.toString()),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = cs.onSurfaceVariant,
-                )
-            }
-            ThemedLinearTrack(
-                progress = primFraction,
-                fillColor = if (primFraction >= 0.90f) cs.error else cs.primary,
-                contentDescription = stringResource(R.string.parcel_prim_usage_meter_cd),
-                modifier = Modifier.fillMaxWidth().height(8.dp),
-            )
-        }
-    }
-
-    ThemedButton(
-        onClick = onToggleScriptInfo,
-        variant = ThemedButtonVariant.OUTLINED,
-        modifier = Modifier
-            .fillMaxWidth()
-            .defaultMinSize(minHeight = 48.dp)
-            .testTag("parcel_objects_script_info_toggle"),
-    ) {
-        Text(
-            stringResource(
-                if (showScriptInfo) {
-                    R.string.settings_parcel_script_info_toggle_hide
-                } else {
-                    R.string.settings_parcel_script_info_toggle_show
-                },
-            ),
-        )
-    }
-    if (showScriptInfo) {
-        ParcelScriptInfoSection(
-            state = landResourcesState,
-            onRefresh = onRefreshScriptInfo,
-        )
-    }
-
-    ThemedSectionTitle(stringResource(R.string.settings_parcel_admin_objects_section_title))
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        ThemedTextField(
-            value = autoReturnText,
-            onValueChange = onAutoReturnTextChange,
-            readOnly = !canManage,
-            label = { Text(stringResource(R.string.settings_parcel_admin_auto_return_label)) },
-            isError = autoReturnError != null,
-            supportingText = autoReturnError?.let { err -> { Text(err) } },
-            singleLine = true,
-            modifier =
-            Modifier
-                .weight(1f)
-                .worldTextInputFocus(host.worldInput)
-                .linkpointFieldError(autoReturnError)
-                .testTag("parcel_auto_return_input"),
-        )
-        ThemedButton(
-            onClick = onApplyAutoReturn,
-            enabled = canManage && !saving,
-            modifier =
-            Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("parcel_auto_return_apply"),
-        ) {
-            if (savingAutoReturn) {
-                CrystalLoader(
-                    modifier = Modifier.size(16.dp).testTag("parcel_auto_return_apply_progress"),
-                    variant = CrystalLoaderVariant.Inline,
-                    bounded = true,
-                )
-                Spacer(Modifier.width(8.dp))
-            }
-            Text(stringResource(R.string.settings_parcel_admin_auto_return_apply))
-        }
-    }
-
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        ThemedSectionTitle(stringResource(R.string.settings_parcel_admin_object_owners_title))
-        ThemedButton(
-            onClick = onRefreshOwners,
-            variant = ThemedButtonVariant.OUTLINED,
-            modifier =
-            Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("parcel_owners_refresh"),
-        ) {
-            Text(stringResource(R.string.settings_parcel_admin_refresh_owners))
-        }
-    }
-
-    if (objectOwners.isEmpty()) {
-        Text(
-            text = stringResource(R.string.settings_parcel_admin_no_object_owners),
-            style = MaterialTheme.typography.bodySmall,
-            color = cs.onSurfaceVariant,
-            modifier = Modifier.linkpointPoliteStatus(),
-        )
-    } else {
-        for (owner in objectOwners) {
-            val ownerLabel =
-                resolveResidentDisplayName(
-                    owner.name,
-                    if (!owner.isGroupOwned) knownNames[owner.ownerId] else null,
-                )
-            val summary =
-                if (owner.isGroupOwned) {
-                    stringResource(R.string.settings_parcel_admin_owner_group_prim_summary, owner.count)
-                } else {
-                    stringResource(R.string.settings_parcel_admin_owner_prim_summary, owner.count)
-                }
-            ThemedCheckboxRow(
-                title = ownerLabel,
-                summary = summary,
-                checked = owner.ownerId in selectedOwnerIds,
-                onCheckedChange = { checked -> onToggleOwner(owner.ownerId, checked) },
-                enabled = canManage,
-                modifier = Modifier.testTag("parcel_owner_row_${owner.ownerId}"),
-            )
-        }
-    }
-
-    ThemedButton(
-        onClick = onRequestReturnSelected,
-        enabled = canManage && selectedOwnerIds.isNotEmpty(),
-        modifier =
-        Modifier
-            .fillMaxWidth()
-            .defaultMinSize(minHeight = 48.dp)
-            .testTag("parcel_return_selected"),
-    ) {
-        Text(stringResource(R.string.settings_parcel_admin_return_selected, selectedOwnerIds.size))
-    }
-
-    ThemedHorizontalDivider()
-    Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
-        ThemedButton(
-            onClick = onRequestReturnOthers,
-            enabled = canManage,
-            modifier =
-            Modifier
-                .weight(1f)
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("parcel_return_others"),
-            variant = ThemedButtonVariant.OUTLINED,
-        ) { Text(stringResource(R.string.settings_parcel_admin_return_others)) }
-        ThemedButton(
-            onClick = onRequestReturnGroup,
-            enabled = canManage,
-            modifier =
-            Modifier
-                .weight(1f)
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("parcel_return_group"),
-            variant = ThemedButtonVariant.OUTLINED,
-        ) { Text(stringResource(R.string.settings_parcel_admin_return_group)) }
     }
 }
 

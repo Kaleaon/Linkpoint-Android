@@ -3,7 +3,9 @@ package app.linkpoint.viewer.ui
 import android.content.Context
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -12,8 +14,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectableGroup
@@ -39,15 +45,19 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.DisplayNameFormat
@@ -72,6 +82,7 @@ import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.family
 import app.linkpoint.viewer.theme.localizedName
+import app.linkpoint.viewer.ui.components.HingeSafeModalFrame
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
@@ -90,10 +101,14 @@ import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedModalDialog
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.centeredModalMaxHeightFor
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.resolveTabletModalBounds
 import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.GraphicsQualitySnapshot
 import app.linkpoint.viewer.world.WorldRenderOptimization
@@ -2114,17 +2129,91 @@ private fun SettingsChatCommandAndAutoReplaceSection(
         )
     }
     if (showAutoReplaceManager) {
-        ThemedModalDialog(
-            onDismissRequest = { showAutoReplaceManager = false },
-            properties = androidx.compose.ui.window.DialogProperties(
-                usePlatformDefaultWidth = false,
-                decorFitsSystemWindows = false,
-            ),
-        ) { dismiss ->
-            AutoReplaceSettingsScreen(
-                host = host,
-                onBack = dismiss,
+        AutoReplaceSettingsDialogHost(
+            host = host,
+            onDismiss = { showAutoReplaceManager = false },
+        )
+    }
+}
+
+@Composable
+internal fun AutoReplaceSettingsDialogHost(
+    host: ViewerHost,
+    onDismiss: () -> Unit,
+) {
+    val density = LocalDensity.current
+    val containerSize = LocalWindowInfo.current.containerSize
+    val windowWidthDp = with(density) { containerSize.width.toDp() }
+    val windowHeightDp = with(density) { containerSize.height.toDp() }
+    val isTabletOrDesktop = resolveTabletModalBounds(
+        windowWidthDp = windowWidthDp,
+        windowHeightDp = windowHeightDp,
+    ).isBoundedTabletModal
+    val modalShape = LocalLinkpointLook.current.cardShape
+    ThemedModalDialog(
+        onDismissRequest = onDismiss,
+        properties = androidx.compose.ui.window.DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+        ),
+    ) { dismiss ->
+        HingeSafeModalFrame(
+            paneContentAlignment = Alignment.Center,
+            fillWindowWhenUnconstrained = isTabletOrDesktop,
+            scrimColor = if (isTabletOrDesktop) MaterialTheme.colorScheme.scrim.copy(alpha = 0.55f) else Color.Unspecified,
+            scrimTestTag = if (isTabletOrDesktop) "auto_replace_settings_scrim" else null,
+            onScrimClick = if (isTabletOrDesktop) dismiss else null,
+            paneTestTag = "hinge_safe_auto_replace_settings_pane",
+        ) { activePane ->
+            val effectiveHeightDp = if (activePane.isConstrained && activePane.paneHeightDp > 0.dp) {
+                activePane.paneHeightDp
+            } else {
+                windowHeightDp
+            }
+            val bounds = resolveTabletModalBounds(
+                windowWidthDp = windowWidthDp,
+                windowHeightDp = windowHeightDp,
+                safePaneWidthDp = if (activePane.isConstrained) activePane.paneWidthDp else Dp.Unspecified,
+                safePaneHeightDp = if (activePane.isConstrained) activePane.paneHeightDp else Dp.Unspecified,
+                tabletMaxWidthDp = 680.dp,
+                desktopMaxWidthDp = 760.dp,
+                tabletMaxHeightDp = centeredModalMaxHeightFor(effectiveHeightDp),
+                phoneMaxHeightDp = Dp.Unspecified,
             )
+            if (bounds.isBoundedTabletModal) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .safeAreaChromePadding()
+                        .imePadding()
+                        .padding(24.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.PANEL,
+                        shape = modalShape,
+                        modifier = Modifier
+                            .then(if (bounds.maxWidth != Dp.Unspecified) Modifier.widthIn(max = bounds.maxWidth) else Modifier)
+                            .then(if (bounds.maxHeight != Dp.Unspecified) Modifier.heightIn(max = bounds.maxHeight) else Modifier)
+                            .fillMaxSize()
+                            .pointerInput(Unit) {
+                                detectTapGestures {}
+                            }
+                            .testTag("auto_replace_settings_modal_frame"),
+                    ) {
+                        AutoReplaceSettingsScreen(
+                            host = host,
+                            onBack = dismiss,
+                            embeddedInModal = true,
+                        )
+                    }
+                }
+            } else {
+                AutoReplaceSettingsScreen(
+                    host = host,
+                    onBack = dismiss,
+                )
+            }
         }
     }
 }
