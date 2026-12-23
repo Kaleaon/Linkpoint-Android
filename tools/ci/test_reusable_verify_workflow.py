@@ -370,7 +370,6 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                     and s.get("with", {}).get("path") == expected_config_path
                 ]
                 self.assertEqual(len(config_restores), 1, f"{job_id}: expected 1 config-cache restore step")
-                self.assertEqual(len(config_saves), 1, f"{job_id}: expected 1 config-cache save step")
 
                 expected_config_hash = (
                     EXPECTED_IMPORT_BUILD_CONFIG_CACHE_HASH
@@ -383,6 +382,16 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                 )
                 self.assertEqual(config_restores[0].get("id"), "restore-config-cache")
                 self.assertEqual(config_restores[0]["with"]["key"], expected_config_key)
+
+                if job_id == "app-lint-debug":
+                    self.assertEqual(
+                        len(config_saves),
+                        0,
+                        "app-lint-debug is pull_request-only and must not define an unreachable non-PR config-cache save step",
+                    )
+                    continue
+
+                self.assertEqual(len(config_saves), 1, f"{job_id}: expected 1 config-cache save step")
                 self.assertEqual(config_saves[0]["with"]["key"], expected_config_key)
 
                 config_save_if = str(config_saves[0].get("if") or "")
@@ -782,7 +791,10 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
 
         lint_job = self._jobs["app-lint-debug"]
         self.assertEqual(lint_job.get("needs"), ["preflight"])
-        self.assertEqual(lint_job.get("if"), "needs.preflight.outputs.app == 'true'")
+        self.assertEqual(
+            lint_job.get("if"),
+            "github.event_name == 'pull_request' && needs.preflight.outputs.app == 'true'",
+        )
 
         lint_steps = lint_job["steps"]
         gradle_steps = [s for s in lint_steps if isinstance(s, dict) and "./gradlew" in str(s.get("run") or "")]
