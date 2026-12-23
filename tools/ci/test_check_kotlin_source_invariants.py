@@ -15,8 +15,10 @@ from check_kotlin_source_invariants import (
     COLLECT_AS_STATE_ALLOWLIST_REL_PATH,
     COMPOSE_STABILITY_CONF_REL_PATH,
     MAIN_KOTLIN_REL_PATH,
+    MEDIA_AUDIO_MAIN_KOTLIN_REL_PATH,
     RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH,
     UI_KOTLIN_REL_PATH,
+    VIEWER_DATA_MAIN_KOTLIN_REL_PATH,
     WORLD_MAIN_KOTLIN_REL_PATH,
     check_repo,
     find_android10_version_code_violations,
@@ -632,6 +634,36 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
             [],
         )
 
+    def test_themed_bottom_sheet_archetype_rejects_default_value(self) -> None:
+        bad_source = (
+            "fun Screen() {\n"
+            "    ThemedBottomSheet(\n"
+            "        onDismissRequest = {},\n"
+            '        title = "Fallback",\n'
+            "        archetype = AdaptiveSheetArchetype.DEFAULT,\n"
+            "    ) {}\n"
+            "    ThemedBottomSheet(\n"
+            "        onDismissRequest = {},\n"
+            '        paneTitleText = "Qualified",\n'
+            "        archetype =\n"
+            "            app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype.DEFAULT,\n"
+            "    ) {}\n"
+            "    ThemedBottomSheet(\n"
+            "        onDismissRequest = {},\n"
+            '        paneTitleText = "Imported",\n'
+            "        archetype = DEFAULT,\n"
+            "    ) {}\n"
+            "}\n"
+        )
+        violations = find_themed_bottom_sheet_archetype_violations(
+            bad_source, "app/src/main/kotlin/app/linkpoint/viewer/ui/DefaultSheet.kt"
+        )
+        self.assertEqual(len(violations), 3)
+        self.assertIn("DefaultSheet.kt:2:", violations[0])
+        self.assertIn("AdaptiveSheetArchetype.DEFAULT", violations[0])
+        self.assertIn("DefaultSheet.kt:7:", violations[1])
+        self.assertIn("DefaultSheet.kt:13:", violations[2])
+
     # --- Invariant 12: Non-AutoMirrored directional icons & non-Filled families ---
 
     def test_material_icon_guardrail_rejects_non_automirrored_directional_and_non_filled(self) -> None:
@@ -929,6 +961,168 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
                         violations[0],
                     )
                     self.assertIn(f"Build.VERSION_CODES.{code}", violations[0])
+
+    def test_check_repo_scans_viewer_data_and_media_audio_for_android10_version_codes(self) -> None:
+        module_cases = (
+            (
+                "viewer-data",
+                VIEWER_DATA_MAIN_KOTLIN_REL_PATH,
+                "app/linkpoint/viewer/data",
+                "app.linkpoint.viewer.data",
+            ),
+            (
+                "media-audio",
+                MEDIA_AUDIO_MAIN_KOTLIN_REL_PATH,
+                "app/linkpoint/viewer/audio",
+                "app.linkpoint.viewer.audio",
+            ),
+        )
+        for module_name, rel_root, pkg_dir, pkg_name in module_cases:
+            with self.subTest(module=module_name):
+                with tempfile.TemporaryDirectory() as tmp:
+                    root = Path(tmp)
+                    ui_dir = root / UI_KOTLIN_REL_PATH
+                    ui_dir.mkdir(parents=True)
+                    (ui_dir / "CleanScreen.kt").write_text(
+                        "package app.linkpoint.viewer.ui\nfun Clean() {}\n",
+                        encoding="utf-8",
+                    )
+                    mod_dir = root / rel_root / pkg_dir
+                    mod_dir.mkdir(parents=True)
+                    (mod_dir / "ModernApi.kt").write_text(
+                        f"package {pkg_name}\n"
+                        "val ok = Build.VERSION_CODES.R\n",
+                        encoding="utf-8",
+                    )
+
+                    violations, ui_count, main_count = check_repo(root)
+                    self.assertEqual(violations, [])
+                    self.assertEqual(ui_count, 1)
+                    self.assertEqual(main_count, 2)
+
+                    for code in ("O", "O_MR1", "P", "Q"):
+                        with self.subTest(module=module_name, version_code=code):
+                            legacy_file = mod_dir / "LegacyApi.kt"
+                            legacy_file.write_text(
+                                f"package {pkg_name}\n"
+                                f"val bad = Build.VERSION_CODES.{code}\n",
+                                encoding="utf-8",
+                            )
+                            violations, _, scanned_main_count = check_repo(root)
+                            self.assertEqual(scanned_main_count, 3)
+                            self.assertEqual(len(violations), 1)
+                            self.assertIn(
+                                f"{rel_root.as_posix()}/{pkg_dir}/LegacyApi.kt:2:",
+                                violations[0],
+                            )
+                            self.assertIn(f"Build.VERSION_CODES.{code}", violations[0])
+
+    def test_compose_stability_rejects_mutable_viewer_data_and_media_audio_classes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            vd_dir = root / VIEWER_DATA_MAIN_KOTLIN_REL_PATH / "app/linkpoint/viewer/data"
+            vd_dir.mkdir(parents=True)
+            (vd_dir / "ViewerDataModels.kt").write_text(
+                "package app.linkpoint.viewer.data\n"
+                "data class StreamBookmark(val title: String)\n"
+                "data class MutableDraft(var body: String)\n"
+                "class InMemoryProfileLruStore { private var size: Int = 0 }\n",
+                encoding="utf-8",
+            )
+            ma_dir = root / MEDIA_AUDIO_MAIN_KOTLIN_REL_PATH / "app/linkpoint/viewer/audio"
+            ma_dir.mkdir(parents=True)
+            (ma_dir / "MediaAudioModels.kt").write_text(
+                "package app.linkpoint.viewer.audio\n"
+                "data class AudioSettings(val masterVolume: Float)\n"
+                "data class RawPcmFrame(val samples: ByteArray)\n"
+                "class ParcelAudioPlayer { var playing: Boolean = false }\n",
+                encoding="utf-8",
+            )
+            (root / COMPOSE_STABILITY_CONF_REL_PATH).write_text(
+                "app.linkpoint.viewer.data.StreamBookmark\n"
+                "app.linkpoint.viewer.data.MutableDraft\n"
+                "app.linkpoint.viewer.data.InMemoryProfileLruStore\n"
+                "app.linkpoint.viewer.audio.AudioSettings\n"
+                "app.linkpoint.viewer.audio.RawPcmFrame\n"
+                "app.linkpoint.viewer.audio.ParcelAudioPlayer\n",
+                encoding="utf-8",
+            )
+
+            violations = find_compose_stability_config_violations(root, main_sources={})
+            self.assertEqual(len(violations), 4)
+            self.assertTrue(any("MutableDraft" in v for v in violations))
+            self.assertTrue(any("InMemoryProfileLruStore" in v for v in violations))
+            self.assertTrue(any("RawPcmFrame" in v for v in violations))
+            self.assertTrue(any("ParcelAudioPlayer" in v for v in violations))
+
+    def test_compose_stability_enforces_immutable_viewer_data_and_media_audio_coverage(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            vd_dir = root / VIEWER_DATA_MAIN_KOTLIN_REL_PATH / "app/linkpoint/viewer/data"
+            vd_dir.mkdir(parents=True)
+            (vd_dir / "ViewerDataModels.kt").write_text(
+                "package app.linkpoint.viewer.data\n"
+                "data class StreamBookmark(val title: String)\n"
+                "data class SavedAccountProfile(val handle: String)\n"
+                "data class MutableDraft(var body: String)\n",
+                encoding="utf-8",
+            )
+            ma_dir = root / MEDIA_AUDIO_MAIN_KOTLIN_REL_PATH / "app/linkpoint/viewer/audio"
+            ma_dir.mkdir(parents=True)
+            (ma_dir / "MediaAudioModels.kt").write_text(
+                "package app.linkpoint.viewer.audio\n"
+                "data class AudioSettings(val masterVolume: Float)\n"
+                "data class SoundRadarBlip(val bearingDeg: Float)\n"
+                "data class RawPcmFrame(val samples: ByteArray)\n",
+                encoding="utf-8",
+            )
+            ui_dir = root / UI_KOTLIN_REL_PATH
+            ui_dir.mkdir(parents=True)
+            (ui_dir / "MediaAndDataPanel.kt").write_text(
+                "package app.linkpoint.viewer.ui\n"
+                "import app.linkpoint.viewer.audio.AudioSettings\n"
+                "import app.linkpoint.viewer.audio.RawPcmFrame\n"
+                "import app.linkpoint.viewer.audio.SoundRadarBlip\n"
+                "import app.linkpoint.viewer.data.MutableDraft\n"
+                "import app.linkpoint.viewer.data.SavedAccountProfile\n"
+                "import app.linkpoint.viewer.data.StreamBookmark\n"
+                "@Composable\n"
+                "fun MediaAndDataPanel(\n"
+                "    bookmark: StreamBookmark,\n"
+                "    settings: AudioSettings,\n"
+                "    blips: List<SoundRadarBlip>,\n"
+                "    draft: MutableDraft,\n"
+                "    pcm: RawPcmFrame?,\n"
+                "    onSelectAccount: (SavedAccountProfile) -> Unit = {},\n"
+                ") {}\n",
+                encoding="utf-8",
+            )
+            (root / COMPOSE_STABILITY_CONF_REL_PATH).write_text(
+                "app.linkpoint.viewer.audio.AudioSettings\n",
+                encoding="utf-8",
+            )
+
+            violations, _, _ = check_repo(root)
+            self.assertEqual(len(violations), 2)
+            self.assertIn(
+                "missing immutable :media-audio model 'app.linkpoint.viewer.audio.SoundRadarBlip'",
+                violations[0],
+            )
+            self.assertIn("MediaAndDataPanel.kt:12", violations[0])
+            self.assertIn(
+                "missing immutable :viewer-data model 'app.linkpoint.viewer.data.StreamBookmark'",
+                violations[1],
+            )
+            self.assertIn("MediaAndDataPanel.kt:10", violations[1])
+
+            (root / COMPOSE_STABILITY_CONF_REL_PATH).write_text(
+                "app.linkpoint.viewer.audio.AudioSettings\n"
+                "app.linkpoint.viewer.audio.SoundRadarBlip\n"
+                "app.linkpoint.viewer.data.StreamBookmark\n",
+                encoding="utf-8",
+            )
+            violations, _, _ = check_repo(root)
+            self.assertEqual(violations, [])
 
 
 if __name__ == "__main__":

@@ -1887,12 +1887,14 @@ internal fun PipBoyInventoryTerminalBody(
         }
 
         val imeOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+        val splitSelection = LocalNonWorldSplitSelection.current
+        val isSplitHostActive = splitSelection?.isSplitDetailPaneActive == true
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("inventory_screen_content"),
         ) {
-            val isWidePipBoy = maxWidth >= PIPBOY_TERMINAL_WIDE_MIN_WIDTH
+            val isWidePipBoy = !isSplitHostActive && maxWidth >= PIPBOY_TERMINAL_WIDE_MIN_WIDTH
             LaunchedEffect(imeOpen, isWidePipBoy) {
                 if (imeOpen && !isWidePipBoy) {
                     pipBoyInspectorExpanded = false
@@ -2089,7 +2091,9 @@ internal fun PipBoyInventoryTerminalBody(
                     }
                     val onPipBoyItemFocus: (InventoryItem) -> Unit = { tapped ->
                         focusedTarget = InventoryTarget.Item(tapped)
-                        if (!isWidePipBoy && !imeOpen) {
+                        if (isSplitHostActive) {
+                            handlePrimaryItemTap(tapped)
+                        } else if (!isWidePipBoy && !imeOpen) {
                             pipBoyInspectorExpanded = true
                         }
                     }
@@ -2204,36 +2208,38 @@ internal fun PipBoyInventoryTerminalBody(
                                     handlePrimaryItemTap = onPipBoyItemFocus,
                                     focusedEntryId = focusedEntryId,
                                 )
-                                PipBoyInventoryInspectorPane(
-                                    target = liveFocusedTarget,
-                                    inv = inv,
-                                    host = host,
-                                    wornWearables = wornWearables,
-                                    wornAttachmentIds = wornAttachmentIds,
-                                    isConnected = isConnected,
-                                    isOutfitSwapBusy = isOutfitSwapBusy,
-                                    mutationBusy = mutationBusy,
-                                    isWidePane = false,
-                                    expanded = effectiveInspectorExpanded,
-                                    onToggleExpanded = { pipBoyInspectorExpanded = !pipBoyInspectorExpanded },
-                                    onOpenFolder = ::openFolderFromTerminal,
-                                    onOpenItem = handlePrimaryItemTap,
-                                    onTeleportLandmark = { resolved -> confirmLandmarkTeleport = resolved },
-                                    onAttachPicker = { item -> attachPickerItem = item },
-                                    onWearFolderOutfit = ::wearFolderOutfitFromInspector,
-                                    onRemoveFolderOutfit = ::removeFolderOutfitFromInspector,
-                                    onOpenMoreSheet = { target -> activeSheetTarget = target },
-                                    onOutfitNotice = showOutfitNotice,
-                                    onOutfitError = showOutfitError,
-                                    modifier = if (effectiveInspectorExpanded) {
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .heightIn(max = inspectorBudget.maxDockHeight)
-                                    } else {
-                                        Modifier.fillMaxWidth()
-                                    },
-                                    compactMaxFieldsHeight = inspectorBudget.maxFieldsHeight,
-                                )
+                                if (!isSplitHostActive) {
+                                    PipBoyInventoryInspectorPane(
+                                        target = liveFocusedTarget,
+                                        inv = inv,
+                                        host = host,
+                                        wornWearables = wornWearables,
+                                        wornAttachmentIds = wornAttachmentIds,
+                                        isConnected = isConnected,
+                                        isOutfitSwapBusy = isOutfitSwapBusy,
+                                        mutationBusy = mutationBusy,
+                                        isWidePane = false,
+                                        expanded = effectiveInspectorExpanded,
+                                        onToggleExpanded = { pipBoyInspectorExpanded = !pipBoyInspectorExpanded },
+                                        onOpenFolder = ::openFolderFromTerminal,
+                                        onOpenItem = handlePrimaryItemTap,
+                                        onTeleportLandmark = { resolved -> confirmLandmarkTeleport = resolved },
+                                        onAttachPicker = { item -> attachPickerItem = item },
+                                        onWearFolderOutfit = ::wearFolderOutfitFromInspector,
+                                        onRemoveFolderOutfit = ::removeFolderOutfitFromInspector,
+                                        onOpenMoreSheet = { target -> activeSheetTarget = target },
+                                        onOutfitNotice = showOutfitNotice,
+                                        onOutfitError = showOutfitError,
+                                        modifier = if (effectiveInspectorExpanded) {
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .heightIn(max = inspectorBudget.maxDockHeight)
+                                        } else {
+                                            Modifier.fillMaxWidth()
+                                        },
+                                        compactMaxFieldsHeight = inspectorBudget.maxFieldsHeight,
+                                    )
+                                }
                             }
                         }
                     }

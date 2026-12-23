@@ -453,6 +453,10 @@ internal class WorldScreenState(
     var movementPadHeightPx by mutableIntStateOf(0)
     var actionClusterWidthPx by mutableIntStateOf(0)
     var actionClusterHeightPx by mutableIntStateOf(0)
+    var desktopCameraHudWidthPx by mutableIntStateOf(0)
+    var desktopCameraHudHeightPx by mutableIntStateOf(0)
+    var desktopCameraHudTaskbarWidthPx by mutableIntStateOf(0)
+    var desktopCameraHudTaskbarHeightPx by mutableIntStateOf(0)
     var hudTouchRestoreNonce by mutableIntStateOf(0)
     var wasImeVisible by mutableStateOf(false)
     var stepFwd by mutableIntStateOf(0)
@@ -693,6 +697,8 @@ internal class WorldScreenState(
             arCoreSessionFailed = arCoreSessionFailed,
             arCoreTrackingStatus = arCoreTrackingStatus,
             liveLightMatchRequested = liveLightMatchRequested,
+            rendererSupportsArCore = renderer.supportsArCorePassthrough,
+            stereoPreviewEnabled = stereoEnabled,
         )
     val cameraPassthroughNotice: String?
         get() = passthroughCameraError
@@ -2222,6 +2228,8 @@ internal fun WorldScreenState.solveActive2dClusterPlacements(
     trailingDrawerClearance: Dp,
     effectiveOneHandedMode: OneHandedHudMode = OneHandedHudMode.OFF,
     imeBottomInsetDp: Dp = 0.dp,
+    extraFixedObstacles: List<HudRect> = emptyList(),
+    keypadActive: Boolean = false,
 ): Map<Hud2dClusterId, WorldHudSlotLayout.Hud2dResolvedClusterPlacement> {
     if (zenMode || effectiveOneHandedMode.isActive || (!hud2dEditLayoutMode && hudOverlayLayout.clusterPositions.isEmpty())) {
         return emptyMap()
@@ -2238,14 +2246,24 @@ internal fun WorldScreenState.solveActive2dClusterPlacements(
         null
     }
     val activeSpecs = ArrayList<WorldHudSlotLayout.Hud2dClusterLayoutSpec>(Hud2dClusterId.entries.size)
-    val fixedObstacles = ArrayList<HudRect>(Hud2dClusterId.entries.size)
+    val fixedObstacles = ArrayList<HudRect>(Hud2dClusterId.entries.size + extraFixedObstacles.size)
+    fixedObstacles.addAll(extraFixedObstacles)
     for (clusterId in Hud2dClusterId.entries) {
         val isClusterActive = when (clusterId) {
             Hud2dClusterId.TOP_ESSENTIALS -> hudVisibility.showTopEssentialsBar || hud2dEditLayoutMode
+
             Hud2dClusterId.PERF_LAG -> hudVisibility.showPerformanceOverlays || hud2dEditLayoutMode
+
             Hud2dClusterId.MINIMAP -> (miniMapState.visible && !anyBottomSheetExpanded && !dockedTrailingDrawerActive) || hud2dEditLayoutMode
-            Hud2dClusterId.MOVEMENT_PAD -> !imeVisible && (hudVisibility.showMovementPad || hud2dEditLayoutMode)
+
+            Hud2dClusterId.MOVEMENT_PAD -> !imeVisible && shouldReserveMovementPadCluster(
+                showMovementPadSetting = hudVisibility.showMovementPad,
+                keypadActive = keypadActive,
+                hud2dEditLayoutMode = hud2dEditLayoutMode,
+            )
+
             Hud2dClusterId.ACTION_CLUSTER -> !imeVisible && (hudVisibility.showActionCluster || hud2dEditLayoutMode)
+
             Hud2dClusterId.CHAT_BAR -> (chatBarVisible && activeTool.presentationMode != WorldToolPresentationMode.DOCKED_VIEWPORT && !camControlsExpanded) || liveCaptionHeightPx > 0 || hud2dEditLayoutMode
         }
         if (!isClusterActive) continue

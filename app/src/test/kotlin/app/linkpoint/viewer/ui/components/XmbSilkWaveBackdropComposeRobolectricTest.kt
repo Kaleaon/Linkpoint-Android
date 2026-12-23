@@ -7,11 +7,13 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -22,6 +24,7 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.AppearanceBottomSheet
 import app.linkpoint.viewer.ui.MoreScreen
 import app.linkpoint.viewer.ui.resolveMoreHubChromeConfig
 import org.junit.Assert.assertEquals
@@ -150,6 +153,53 @@ class XmbSilkWaveBackdropComposeRobolectricTest {
         }
 
         val _ = composeRule.onNodeWithTag("more_item_my_profile").assertIsDisplayed()
+        val _ = composeRule.onAllNodesWithTag("psp_xmb_wave_backdrop").assertCountEquals(0)
+    }
+
+    @Test
+    fun xmbSilkWaveBackdropUsesCustomTestTagWhenProvided() {
+        composeRule.setContent {
+            MaterialTheme {
+                CompositionLocalProvider(
+                    LocalGlassEffectsEnabled provides true,
+                    LocalDecorativeMotionAllowed provides false,
+                ) {
+                    XmbSilkWaveBackdrop(
+                        animate = false,
+                        testTag = "custom_xmb_wave_backdrop",
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("custom_xmb_wave_backdrop").assertExists().assertIsDisplayed()
+        val _ = composeRule.onAllNodesWithTag("psp_xmb_wave_backdrop").assertCountEquals(0)
+    }
+
+    @Test
+    fun liveDesignPreviewCardUnderPspXmbUsesDistinctWaveTagWithoutDuplicateShellTag() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        app.host.resetCustomTheme()
+        app.host.setLayout(LayoutPacks.PSP_XMB.key)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.PSP_XMB,
+            ) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides true) {
+                    AppearanceBottomSheet(host = app.host, onDismiss = {})
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("appearance_tab_layouts")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("appearance_live_preview_card").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("appearance_live_preview_xmb_wave").assertExists().assertIsDisplayed()
         val _ = composeRule.onAllNodesWithTag("psp_xmb_wave_backdrop").assertCountEquals(0)
     }
 }
