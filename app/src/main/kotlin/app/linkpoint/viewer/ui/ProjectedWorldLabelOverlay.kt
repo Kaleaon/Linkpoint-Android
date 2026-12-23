@@ -742,20 +742,57 @@ fun ProjectedWorldLabelOverlay(
                     if (arcLayout != null && arcColors != null) {
                         if (titleLayout != null || subLayout != null) cursorY += arcGap
                         val badgeLeft = left + (pillW - arcBadgeW) * 0.5f
-                        val badgeCorner = CornerRadius(arcBadgeH * 0.5f, arcBadgeH * 0.5f)
-                        drawRoundRect(
-                            color = arcColors.badgeContainerColor,
-                            topLeft = Offset(badgeLeft, cursorY),
-                            size = Size(arcBadgeW, arcBadgeH),
-                            cornerRadius = badgeCorner,
-                        )
-                        drawRoundRect(
-                            color = arcColors.badgeBorderColor,
-                            topLeft = Offset(badgeLeft, cursorY),
-                            size = Size(arcBadgeW, arcBadgeH),
-                            cornerRadius = badgeCorner,
-                            style = Stroke(width = borderWidth),
-                        )
+                        val badgeTopLeft = Offset(badgeLeft, cursorY)
+                        val badgeSize = Size(arcBadgeW, arcBadgeH)
+                        when (frameStyle.cornerStyle) {
+                            HudOverlayCornerStyle.CHAMFER -> {
+                                buildChamferedRectPath(
+                                    path = framePath,
+                                    left = badgeLeft,
+                                    top = cursorY,
+                                    width = arcBadgeW,
+                                    height = arcBadgeH,
+                                    cutPx = chamferCutPx,
+                                )
+                                drawPath(path = framePath, color = arcColors.badgeContainerColor)
+                                drawPath(
+                                    path = framePath,
+                                    color = arcColors.badgeBorderColor,
+                                    style = Stroke(width = borderWidth),
+                                )
+                            }
+
+                            HudOverlayCornerStyle.SHARP -> {
+                                drawRect(
+                                    color = arcColors.badgeContainerColor,
+                                    topLeft = badgeTopLeft,
+                                    size = badgeSize,
+                                )
+                                drawRect(
+                                    color = arcColors.badgeBorderColor,
+                                    topLeft = badgeTopLeft,
+                                    size = badgeSize,
+                                    style = Stroke(width = borderWidth),
+                                )
+                            }
+
+                            HudOverlayCornerStyle.ROUNDED -> {
+                                val badgeCorner = CornerRadius(arcBadgeH * 0.5f, arcBadgeH * 0.5f)
+                                drawRoundRect(
+                                    color = arcColors.badgeContainerColor,
+                                    topLeft = badgeTopLeft,
+                                    size = badgeSize,
+                                    cornerRadius = badgeCorner,
+                                )
+                                drawRoundRect(
+                                    color = arcColors.badgeBorderColor,
+                                    topLeft = badgeTopLeft,
+                                    size = badgeSize,
+                                    cornerRadius = badgeCorner,
+                                    style = Stroke(width = borderWidth),
+                                )
+                            }
+                        }
                         drawText(
                             textLayoutResult = arcLayout,
                             color = arcColors.badgeTextColor,

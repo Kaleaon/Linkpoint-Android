@@ -1013,10 +1013,6 @@ internal fun PeopleSearchResultRow(
     ThemedCard(
         modifier = Modifier
             .fillMaxWidth()
-            .audioClickable(
-                role = Role.Button,
-                onClick = onOpenProfile,
-            )
             .testTag("grid_search_people_row_${person.agentId}"),
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
     ) {
@@ -1058,15 +1054,11 @@ internal fun PeopleSearchResultRow(
                     Text(
                         text = person.fullName,
                         style = MaterialTheme.typography.bodyMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         text = statusLabel,
                         style = MaterialTheme.typography.labelSmall,
                         color = if (person.online) lp.ok else cs.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                     )
                 }
                 when (relationship) {
