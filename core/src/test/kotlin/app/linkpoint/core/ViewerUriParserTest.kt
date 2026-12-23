@@ -106,12 +106,141 @@ class ViewerUriParserTest {
         assertNull(SlurlParser.parseAction("secondlife:///app/agent/00000000-0000-0000-0000-000000000000/about"))
         assertNull(SlurlParser.parseAction("secondlife:///app/agent/$sampleAgentId/unknown"))
         assertNull(SlurlParser.parseAction("secondlife:///app/group/$sampleGroupId/delete"))
+        assertNull(SlurlParser.parseAction("secondlife:///app/group/$sampleGroupId/join"))
         assertNull(SlurlParser.parseAction("secondlife:///app/parcel/$sampleParcelId/inspect"))
         assertNull(SlurlParser.parseAction("secondlife:///app/chat/notanint/hello"))
         assertNull(SlurlParser.parseAction("secondlife:///app/chat/0/   "))
         assertNull(SlurlParser.parseAction("secondlife:///app/chat/0/%ZZ"))
-        assertNull(SlurlParser.parseAction("secondlife:///app/unknown/foo"))
+        assertNull(SlurlParser.parseAction("secondlife:///app/inventory/$sampleParcelId/open"))
+        assertNull(SlurlParser.parseAction("secondlife:///app/experience/$sampleParcelId/about"))
+        assertNull(SlurlParser.parseAction("secondlife:///app/place/$sampleParcelId/inspect"))
+        assertNull(SlurlParser.parseAction("secondlife:///app/classified/$sampleParcelId/edit"))
+        assertNull(SlurlParser.parseAction("secondlife:///app/event/0/about"))
+        assertNull(SlurlParser.parseAction("secondlife:///app/event/-5/about"))
+        assertNull(SlurlParser.parseAction("secondlife:///app/event/notanumber/about"))
+        assertNull(SlurlParser.parseAction("secondlife:///app/objectim/not-a-uuid?name=Box"))
         assertNull(SlurlParser.parseAction("hop://grid.osgrid.org:8002/"))
+    }
+
+    @Test
+    fun parsesExtendedAgentVerbsAndInlineNameTokens() {
+        val expectedVerbs =
+            listOf(
+                "pay" to ViewerAgentVerb.PAY,
+                "offerteleport" to ViewerAgentVerb.OFFER_TELEPORT,
+                "requestfriend" to ViewerAgentVerb.REQUEST_FRIEND,
+                "removefriend" to ViewerAgentVerb.REMOVE_FRIEND,
+                "mute" to ViewerAgentVerb.MUTE,
+                "unmute" to ViewerAgentVerb.UNMUTE,
+                "mention" to ViewerAgentVerb.MENTION,
+                "completename" to ViewerAgentVerb.COMPLETE_NAME,
+                "legacyname" to ViewerAgentVerb.LEGACY_NAME,
+                "displayname" to ViewerAgentVerb.DISPLAY_NAME,
+                "username" to ViewerAgentVerb.USERNAME,
+            )
+        for ((token, verb) in expectedVerbs) {
+            assertEquals(
+                ViewerUriAction.Agent(sampleAgentId, verb),
+                SlurlParser.parseAction("secondlife:///app/agent/$sampleAgentId/$token"),
+            )
+        }
+        assertTrue(ViewerAgentVerb.PAY.requiresConfirmation)
+        assertTrue(ViewerAgentVerb.OFFER_TELEPORT.requiresConfirmation)
+        assertTrue(ViewerAgentVerb.REQUEST_FRIEND.requiresConfirmation)
+        assertTrue(ViewerAgentVerb.REMOVE_FRIEND.requiresConfirmation)
+        assertTrue(ViewerAgentVerb.MUTE.requiresConfirmation)
+        assertTrue(ViewerAgentVerb.UNMUTE.requiresConfirmation)
+        assertTrue(ViewerAgentVerb.COMPLETE_NAME.isNameToken)
+        assertTrue(ViewerAgentVerb.LEGACY_NAME.isNameToken)
+        assertTrue(ViewerAgentVerb.DISPLAY_NAME.isNameToken)
+        assertTrue(ViewerAgentVerb.USERNAME.isNameToken)
+        assertTrue(ViewerAgentVerb.MENTION.isNameToken)
+    }
+
+    @Test
+    fun parsesObjectImInventoryExperienceRegionPlaceClassifiedEventAndUnsupportedCommands() {
+        val objectId = UUID.fromString("22222222-3333-4444-5555-666666666666")
+        val itemId = UUID.fromString("33333333-4444-5555-6666-777777777777")
+        val expId = UUID.fromString("44444444-5555-6666-7777-888888888888")
+        val classifiedId = UUID.fromString("55555555-6666-7777-8888-999999999999")
+
+        assertEquals(
+            ViewerUriAction.ObjectIm(
+                objectId = objectId,
+                name = "Aurora Boutique Vendor",
+                ownerId = sampleAgentId,
+                slurl = SlurlDestination("Welcome Hub", 100, 200, 35),
+                rawSlurl = "Welcome Hub/100/200/35",
+                groupOwned = true,
+            ),
+            SlurlParser.parseAction(
+                "secondlife:///app/objectim/$objectId?name=Aurora%20Boutique%20Vendor&owner=$sampleAgentId&slurl=Welcome%20Hub/100/200/35&groupowned=true",
+            ),
+        )
+
+        // Sanitizes control & bidi override characters in objectim name (newlines collapse to space)
+        val sanitizedObjectIm =
+            SlurlParser.parseAction(
+                "secondlife:///app/objectim/$objectId?name=Spoof%0A%0D%E2%80%AEVendor&owner=$sampleAgentId",
+            ) as ViewerUriAction.ObjectIm
+        assertEquals("Spoof Vendor", sanitizedObjectIm.name)
+        assertEquals(false, sanitizedObjectIm.groupOwned)
+
+        assertEquals(
+            ViewerUriAction.Inventory(itemId),
+            SlurlParser.parseAction("secondlife:///app/inventory/$itemId/select"),
+        )
+        assertEquals(
+            ViewerUriAction.Experience(expId),
+            SlurlParser.parseAction("secondlife:///app/experience/$expId/profile"),
+        )
+        assertEquals(
+            ViewerUriAction.Region(SlurlDestination("Welcome Hub", 128, 128, 30)),
+            SlurlParser.parseAction("secondlife:///app/region/Welcome%20Hub"),
+        )
+        assertEquals(
+            ViewerUriAction.Place(sampleParcelId),
+            SlurlParser.parseAction("secondlife:///app/place/$sampleParcelId/about"),
+        )
+        assertEquals(
+            ViewerUriAction.Classified(classifiedId),
+            SlurlParser.parseAction("secondlife:///app/classified/$classifiedId/about"),
+        )
+        assertEquals(
+            ViewerUriAction.Event(482910L),
+            SlurlParser.parseAction("secondlife:///app/event/482910/about"),
+        )
+        assertEquals(
+            ViewerUriAction.UnsupportedAppCommand(command = "unknown"),
+            SlurlParser.parseAction("secondlife:///app/unknown/foo"),
+        )
+        assertEquals(
+            ViewerUriAction.UnsupportedAppCommand(command = "thirdpartycmd", gridHost = "grid.example.org:8002"),
+            SlurlParser.parseAction("hop://grid.example.org:8002/app/ThirdPartyCmd/bar"),
+        )
+    }
+
+    @Test
+    fun extractsBracketedLabeledSlurlsWithSanitizationAndLengthCap() {
+        val longLabel = "A".repeat(120)
+        val text =
+            "Visit [secondlife://Ahern/128/128/25 Crystal\u202E Plaza\tMarket] or " +
+                "[secondlife:///app/agent/$sampleAgentId/pay $longLabel] and plain secondlife:///app/region/Ahern."
+        val links = SlurlParser.extractInlineLinks(text)
+        assertEquals(3, links.size)
+
+        assertEquals("secondlife://Ahern/128/128/25", links[0].rawUri)
+        assertEquals("Crystal Plaza Market", links[0].customLabel)
+        assertTrue(links[0].action is ViewerUriAction.Teleport)
+
+        assertEquals("secondlife:///app/agent/$sampleAgentId/pay", links[1].rawUri)
+        assertEquals(SlurlParser.MAX_INLINE_LABEL_LENGTH, links[1].customLabel?.length)
+        assertTrue(links[1].customLabel?.endsWith("\u2026") == true)
+        assertEquals(ViewerUriAction.Agent(sampleAgentId, ViewerAgentVerb.PAY), links[1].action)
+
+        assertEquals("secondlife:///app/region/Ahern", links[2].rawUri)
+        assertNull(links[2].customLabel)
+        assertTrue(links[2].action is ViewerUriAction.Region)
     }
 
     @Test
