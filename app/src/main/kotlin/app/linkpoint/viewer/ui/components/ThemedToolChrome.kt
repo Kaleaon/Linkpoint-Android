@@ -7,7 +7,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -106,6 +105,8 @@ import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.HeadStyle
+import app.linkpoint.viewer.theme.HudChipBorderColorRole
+import app.linkpoint.viewer.theme.HudChipInactiveColorRole
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointColors
@@ -122,8 +123,14 @@ import app.linkpoint.viewer.theme.MetallicVariant
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.RetroControlBevelTokens
+import app.linkpoint.viewer.theme.SectionTitleColorRole
+import app.linkpoint.viewer.theme.SectionTitleDividerKind
+import app.linkpoint.viewer.theme.SectionTitleLeadingIndicator
+import app.linkpoint.viewer.theme.SectionTitleTypographyRole
 import app.linkpoint.viewer.theme.ShadowPolicy
+import app.linkpoint.viewer.theme.SurfaceCornerFrame
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.ToolPanelLeadingBadge
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 
 /**
@@ -157,7 +164,7 @@ internal fun activeAccentForeground(
 
 /**
  * Computes the header title/icon foreground and effective header container background for
- * [ThemedToolPanel] across all 17 layout packs by delegating to [LookResolver.headerColorsFor].
+ * [ThemedToolPanel] across all [NavChrome] layout packs by delegating to [LookResolver.headerColorsFor].
  */
 internal fun panelHeaderColors(
     navChrome: NavChrome,
@@ -171,17 +178,7 @@ internal fun panelHeaderColors(
 
 internal enum class PanelSpineStyle { NONE, LCARS_ELBOW, ART_DECO_RULE }
 
-internal enum class PanelLeadingBadge {
-    NONE,
-    ORBITAL_DOT,
-    STARGATE_CHEVRON,
-    WINAMP_BAR,
-    MAC_AQUA_TRAFFIC_LIGHTS,
-    M3_PILL,
-    PSP_DOT,
-    CYBERPUNK_BRACKET,
-    ART_DECO_DIAMOND,
-}
+internal typealias PanelLeadingBadge = ToolPanelLeadingBadge
 
 internal enum class PanelDividerStyle { NONE, SINGLE, DOUBLE_EDITORIAL, ART_DECO_RULE }
 
@@ -220,7 +217,8 @@ internal fun chromeElevationFor(
 
 /**
  * Resolved per-[NavChrome] visual tokens for [ThemedToolPanel], mirroring the
- * single-skeleton token pattern of [ThemedHudChip] across all 17 layout packs.
+ * single-skeleton token pattern of [ThemedHudChip] across all [NavChrome] layout packs
+ * via exhaustive [LookResolver] profiles.
  */
 internal data class PanelChromeStyle(
     val shape: Shape,
@@ -342,22 +340,8 @@ internal fun panelChromeStyle(
         pack.navChrome == NavChrome.LEFT_RAIL -> PanelSpineStyle.ART_DECO_RULE
         else -> PanelSpineStyle.NONE
     }
-    val leadingBadge = when (pack.navChrome) {
-        NavChrome.ORBITAL_HUD -> PanelLeadingBadge.ORBITAL_DOT
-        NavChrome.STARGATE_COMMAND -> PanelLeadingBadge.STARGATE_CHEVRON
-        NavChrome.WINAMP_CLASSIC -> PanelLeadingBadge.WINAMP_BAR
-        NavChrome.MAC_AQUA -> PanelLeadingBadge.MAC_AQUA_TRAFFIC_LIGHTS
-        NavChrome.M3_EXPRESSIVE -> PanelLeadingBadge.M3_PILL
-        NavChrome.PSP_XMB -> PanelLeadingBadge.PSP_DOT
-        NavChrome.CYBERPUNK -> PanelLeadingBadge.CYBERPUNK_BRACKET
-        NavChrome.LEFT_RAIL -> PanelLeadingBadge.ART_DECO_DIAMOND
-        else -> PanelLeadingBadge.NONE
-    }
-    val topStripHeight = when (pack.navChrome) {
-        NavChrome.TOP_PIVOT, NavChrome.SWISS_GRID -> 4.dp
-        NavChrome.PIP_BOY -> 2.dp
-        else -> 0.dp
-    }
+    val leadingBadge = resolved.toolPanelChrome.leadingBadge
+    val topStripHeight = resolved.toolPanelChrome.topStripHeight
     val closeStyle = if (isBeveled) PanelCloseStyle.BEVELED_SQUARE else PanelCloseStyle.ICON_BUTTON
     val closeIconSize: Dp? = when {
         isBeveled -> 13.dp
@@ -651,11 +635,6 @@ internal fun panelChromeStyle(
         bodyContentColor = bodyContentColor,
     )
 }
-
-private fun isFrostedNavChrome(navChrome: NavChrome): Boolean = navChrome == NavChrome.BOTTOM_DOCK ||
-    navChrome == NavChrome.LIQUID_GLASS ||
-    navChrome == NavChrome.ORBITAL_HUD ||
-    navChrome == NavChrome.PSP_XMB
 
 private fun clampFrostedHeaderTintAlpha(
     accentColor: Color,
@@ -1957,10 +1936,10 @@ internal fun Modifier.themedChromeSurfaceDecoration(
 
         ChromeSurfaceDecorationKind.STANDARD -> this
     }
-    return when (pack.navChrome) {
-        NavChrome.PIP_BOY -> treatmentModifier.pipBoyCornerBrackets(color = accentColor)
+    return when (LookResolver.toolPanelChromeFor(pack).surfaceCornerFrame) {
+        SurfaceCornerFrame.PIP_BOY_BRACKETS -> treatmentModifier.pipBoyCornerBrackets(color = accentColor)
 
-        NavChrome.STARGATE_COMMAND -> {
+        SurfaceCornerFrame.STARGATE_TACTICAL_FRAME -> {
             val tactical = stargateTacticalColors(
                 colorScheme = colorScheme,
                 accentColor = accentColor,
@@ -1973,9 +1952,9 @@ internal fun Modifier.themedChromeSurfaceDecoration(
             )
         }
 
-        NavChrome.CYBERPUNK -> treatmentModifier.cyberpunkCornerTicks(color = accentColor)
+        SurfaceCornerFrame.CYBERPUNK_CORNER_TICKS -> treatmentModifier.cyberpunkCornerTicks(color = accentColor)
 
-        else -> treatmentModifier
+        SurfaceCornerFrame.NONE -> treatmentModifier
     }
 }
 
@@ -2022,7 +2001,6 @@ internal fun PanelLeadingDecoration(
                     .clip(badgeShape)
                     .background(accentColor),
             )
-            Spacer(Modifier.width(10.dp))
         }
 
         PanelLeadingBadge.PSP_DOT -> Box(
@@ -2093,7 +2071,7 @@ val LocalPanelHeaderFocusRequester = staticCompositionLocalOf<FocusRequester?> {
 
 /**
  * Computes WCAG 2.2 AA (>= 4.5:1) content foreground and opaque reference background for
- * [ThemedHudSurface] across all 17 [LayoutPack] styles, supporting both default pack surfaces
+ * [ThemedHudSurface] across all [LayoutPack] styles, supporting both default pack surfaces
  * and semantic container overrides (e.g. warning/error strips).
  */
 internal fun hudSurfaceColors(
@@ -2414,7 +2392,7 @@ fun ThemedTerminalBanner(
 
 /**
  * Shared theme-aware tool chrome so every floating panel, drawer, sheet, pill, and HUD widget
- * adapts natively to all 17 Linkpoint Layout Packs and all Ktheme palettes without a single hardcoded color.
+ * adapts natively to all Linkpoint [LayoutPack]s and all Ktheme palettes without a single hardcoded color.
  */
 @Composable
 fun ThemedToolPanel(
@@ -2920,7 +2898,7 @@ fun ThemedToolPanelCollapseButton(
 
 /**
  * Computes the foreground and opaque reference background for [ThemedHudChip] in both
- * active and inactive states across all 8 [NavChrome] styles.
+ * active and inactive states across all [NavChrome] styles via exhaustive [LookResolver.hudChipChromeFor].
  */
 internal fun hudChipColors(
     active: Boolean,
@@ -2934,42 +2912,41 @@ internal fun hudChipColors(
         val bg = accent.copy(alpha = 1f)
         return activeAccentForeground(bg, colorScheme, extra) to bg
     }
-    return when {
-        navChrome == NavChrome.LCARS_SPLIT_FRAME -> {
+    return when (LookResolver.hudChipChromeFor(navChrome).inactiveColorRole) {
+        HudChipInactiveColorRole.ACCENT_ON_BACKGROUND -> {
             val fg = ColorContrast.ensureMinContrast(accent, colorScheme.background, ColorContrast.WCAG_AA_TEXT)
             fg to colorScheme.background
         }
 
-        navChrome == NavChrome.BOTTOM_TERMINAL || navChrome == NavChrome.PIP_BOY -> {
-            val fg = ColorContrast.ensureMinContrast(accent, colorScheme.background, ColorContrast.WCAG_AA_TEXT)
-            fg to colorScheme.background
-        }
-
-        navChrome == NavChrome.STARGATE_COMMAND -> {
+        HudChipInactiveColorRole.ON_SURFACE_ON_CONTAINER_LOW -> {
             val fg = ColorContrast.ensureMinContrast(colorScheme.onSurface, colorScheme.surfaceContainerLow, ColorContrast.WCAG_AA_TEXT)
             fg to colorScheme.surfaceContainerLow
         }
 
-        navChrome == NavChrome.CYBERPUNK -> {
+        HudChipInactiveColorRole.ACCENT_ON_CONTAINER_LOW -> {
             val fg = ColorContrast.ensureMinContrast(accent, colorScheme.surfaceContainerLow, ColorContrast.WCAG_AA_TEXT)
             fg to colorScheme.surfaceContainerLow
         }
 
-        isFrostedNavChrome(navChrome) && glassEnabled -> {
-            val backgrounds = listOf(colorScheme.surfaceContainerHigh) + frostedChipCompositeEnvelope(
-                baseSurface = colorScheme.surfaceContainerHigh,
-                colorScheme = colorScheme,
-                extra = extra,
-            )
-            val fg = ColorContrast.ensureMinContrastAgainstAll(
-                colorScheme.onSurface,
-                backgrounds,
-                ColorContrast.WCAG_AA_TEXT,
-            )
+        HudChipInactiveColorRole.FROSTED_ON_SURFACE_ON_CONTAINER_HIGH -> {
+            val fg = if (glassEnabled) {
+                val backgrounds = listOf(colorScheme.surfaceContainerHigh) + frostedChipCompositeEnvelope(
+                    baseSurface = colorScheme.surfaceContainerHigh,
+                    colorScheme = colorScheme,
+                    extra = extra,
+                )
+                ColorContrast.ensureMinContrastAgainstAll(
+                    colorScheme.onSurface,
+                    backgrounds,
+                    ColorContrast.WCAG_AA_TEXT,
+                )
+            } else {
+                ColorContrast.ensureMinContrast(colorScheme.onSurface, colorScheme.surfaceContainerHigh, ColorContrast.WCAG_AA_TEXT)
+            }
             fg to colorScheme.surfaceContainerHigh
         }
 
-        else -> {
+        HudChipInactiveColorRole.ON_SURFACE_ON_CONTAINER_HIGH -> {
             val fg = ColorContrast.ensureMinContrast(colorScheme.onSurface, colorScheme.surfaceContainerHigh, ColorContrast.WCAG_AA_TEXT)
             fg to colorScheme.surfaceContainerHigh
         }
@@ -2992,16 +2969,17 @@ internal fun hudChipActiveBorderColor(
 }
 
 /**
- * Returns the active visual cue thickness for a stateful [ThemedHudChip] under [navChrome]:
- * `3.dp` bottom bar for [NavChrome.TOP_PIVOT], `1.dp` wireframe border for [NavChrome.BRUTALIST]
- * and [NavChrome.BOTTOM_TERMINAL], and `2.dp` active border for all other framed packs.
- * Delegates to [LookResolver.hudChipActiveCueThicknessFor].
+ * Returns the active visual cue thickness for a stateful [ThemedHudChip] under [navChrome]
+ * from [LookResolver.hudChipChromeFor]: `3.dp` bottom bar for [NavChrome.TOP_PIVOT], `1.dp`
+ * wireframe border for [NavChrome.BRUTALIST] and [NavChrome.BOTTOM_TERMINAL], and `2.dp` active
+ * border for all other framed packs.
  */
-internal fun hudChipActiveCueThickness(navChrome: NavChrome): Dp = LookResolver.hudChipActiveCueThicknessFor(navChrome)
+internal fun hudChipActiveCueThickness(navChrome: NavChrome): Dp = LookResolver.hudChipChromeFor(navChrome).activeCueThickness
 
 /**
  * Computes the WCAG 2.2 SC 1.4.11 (>= 3.0:1) border color for [ThemedHudChip] across all
- * 17 [NavChrome] styles, including [NavChrome.TOP_PIVOT] and [NavChrome.LIQUID_GLASS].
+ * [NavChrome] styles via exhaustive [LookResolver.hudChipChromeFor], including
+ * [NavChrome.TOP_PIVOT] and [NavChrome.LIQUID_GLASS].
  */
 internal fun hudChipBorderColor(
     active: Boolean,
@@ -3010,30 +2988,32 @@ internal fun hudChipBorderColor(
     colorScheme: ColorScheme,
     extra: LinkpointColors? = null,
     glassEnabled: Boolean = true,
-): Color = when {
-    navChrome == NavChrome.LCARS_SPLIT_FRAME -> accent
+): Color = when (LookResolver.hudChipChromeFor(navChrome).borderColorRole) {
+    HudChipBorderColorRole.ACCENT_ALWAYS -> accent
 
-    navChrome == NavChrome.LEFT_RAIL || navChrome == NavChrome.BOTTOM_EDITORIAL -> colorScheme.outlineVariant
+    HudChipBorderColorRole.OUTLINE_VARIANT_ALWAYS -> colorScheme.outlineVariant
 
-    active -> accent
+    HudChipBorderColorRole.ACCENT_WHEN_ACTIVE -> if (active) accent else colorScheme.outlineVariant
 
-    isFrostedNavChrome(navChrome) && glassEnabled -> ColorContrast.ensureMinContrastAgainstAll(
-        fg = colorScheme.outlineVariant,
-        backgrounds = listOf(colorScheme.surfaceContainerHigh) + frostedChipCompositeEnvelope(
-            baseSurface = colorScheme.surfaceContainerHigh,
-            colorScheme = colorScheme,
-            extra = extra,
-        ),
-        minRatio = ColorContrast.WCAG_AA_CHROME,
-    )
+    HudChipBorderColorRole.FROSTED_ACCENT_WHEN_ACTIVE -> when {
+        active -> accent
 
-    isFrostedNavChrome(navChrome) -> ColorContrast.ensureMinContrast(
-        fg = colorScheme.outlineVariant,
-        bg = colorScheme.surfaceContainerHigh,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
-    )
+        glassEnabled -> ColorContrast.ensureMinContrastAgainstAll(
+            fg = colorScheme.outlineVariant,
+            backgrounds = listOf(colorScheme.surfaceContainerHigh) + frostedChipCompositeEnvelope(
+                baseSurface = colorScheme.surfaceContainerHigh,
+                colorScheme = colorScheme,
+                extra = extra,
+            ),
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        )
 
-    else -> colorScheme.outlineVariant
+        else -> ColorContrast.ensureMinContrast(
+            fg = colorScheme.outlineVariant,
+            bg = colorScheme.surfaceContainerHigh,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        )
+    }
 }
 
 internal data class HudChipBorderPolicy(
@@ -3189,7 +3169,7 @@ fun ThemedHudIconButton(
         glassEnabled = glassEnabled,
     )
     val borderModifier = if (tokens.drawExplicitBorder) {
-        Modifier.border(tokens.borderWidth, tokens.borderColor, tokens.shape)
+        Modifier.themedBorder(color = tokens.borderColor, width = tokens.borderWidth, shape = tokens.shape)
     } else {
         Modifier
     }
@@ -3293,6 +3273,7 @@ fun ThemedHudChip(
     stateDescription: String? = null,
     accessibilityLabel: String? = null,
     playInteractionSound: Boolean = true,
+    shape: Shape? = null,
     trailingContent: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val pack = LocalLinkpointLayout.current
@@ -3303,7 +3284,7 @@ fun ThemedHudChip(
     val isStateful = selected != null || checked != null || role == Role.Tab || role == Role.RadioButton
     val isActive = checked ?: selected ?: active
     val showStatefulActiveCue = isStateful && isActive
-    val shape: Shape = resolvedLook.chipShape
+    val resolvedShape: Shape = shape ?: resolvedLook.chipShape
     val (fg, baseBg) = hudChipColors(
         active = isActive,
         accent = accent,
@@ -3463,7 +3444,7 @@ fun ThemedHudChip(
                     if (skeuomorphChipElevation > 0.dp) {
                         Modifier.shadow(
                             elevation = skeuomorphChipElevation,
-                            shape = shape,
+                            shape = resolvedShape,
                             clip = false,
                         )
                     } else {
@@ -3491,7 +3472,7 @@ fun ThemedHudChip(
         else -> Modifier
     }
 
-    CompositionLocalProvider(LocalFocusRingShape provides shape) {
+    CompositionLocalProvider(LocalFocusRingShape provides resolvedShape) {
         Row(
             modifier = modifier
                 .then(semanticsModifier)
@@ -3502,17 +3483,17 @@ fun ThemedHudChip(
                     minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
                 )
                 .then(skinSurfaceModifier)
-                .clip(shape)
+                .clip(resolvedShape)
                 .then(
                     if (effectiveBg != Color.Transparent) {
-                        Modifier.background(effectiveBg, shape)
+                        Modifier.background(effectiveBg, resolvedShape)
                     } else {
                         Modifier
                     },
                 )
                 .then(
                     if (chipBorderPolicy.modifierBorder != null) {
-                        Modifier.border(chipBorderPolicy.modifierBorder, shape)
+                        Modifier.themedBorder(border = chipBorderPolicy.modifierBorder, shape = resolvedShape)
                     } else {
                         Modifier
                     },
@@ -3604,11 +3585,15 @@ fun AudioMuteHudChip(
     )
 }
 
-/** Resolves the divider style for [ThemedSectionTitle] based on the active [NavChrome]. */
-internal fun sectionTitleDividerStyle(navChrome: NavChrome): ThemedDividerStyle? = when (navChrome) {
-    NavChrome.BOTTOM_EDITORIAL -> ThemedDividerStyle.DOUBLE_EDITORIAL
-    NavChrome.WIN95_CLASSIC, NavChrome.SWISS_GRID -> ThemedDividerStyle.SINGLE
-    else -> null
+/** Resolves the divider style for [ThemedSectionTitle] from [LookResolver.sectionTitleChromeFor]. */
+internal fun sectionTitleDividerStyle(navChrome: NavChrome): ThemedDividerStyle? = when (LookResolver.sectionTitleChromeFor(navChrome).dividerKind) {
+    SectionTitleDividerKind.DOUBLE_EDITORIAL -> ThemedDividerStyle.DOUBLE_EDITORIAL
+
+    SectionTitleDividerKind.SINGLE -> ThemedDividerStyle.SINGLE
+
+    SectionTitleDividerKind.ART_DECO_RULE,
+    SectionTitleDividerKind.NONE,
+    -> null
 }
 
 /** Theme-adapted section divider label inside tool panels and settings screens. */
@@ -3620,29 +3605,28 @@ fun ThemedSectionTitle(
     colorOverride: Color? = null,
 ) {
     val pack = LocalLinkpointLayout.current
+    val look = LocalLinkpointLook.current
+    val sectionChrome = look.sectionTitleChrome
     val cs = MaterialTheme.colorScheme
-    val titleColor = colorOverride ?: when (pack.navChrome) {
-        NavChrome.LCARS_SPLIT_FRAME -> cs.secondary
-        else -> cs.primary
+    val titleColor = colorOverride ?: when (sectionChrome.titleColorRole) {
+        SectionTitleColorRole.SECONDARY -> cs.secondary
+        SectionTitleColorRole.PRIMARY -> cs.primary
     }
-    val text = when {
-        pack.navChrome == NavChrome.TOP_PIVOT -> title.lowercase()
-        pack.uppercaseHeaders -> title.uppercase()
-        else -> title
+    val text = when (sectionChrome.typographyRole) {
+        SectionTitleTypographyRole.METRO_LIGHT_LOWERCASE -> title.lowercase()
+        SectionTitleTypographyRole.LABEL_LARGE -> if (pack.uppercaseHeaders) title.uppercase() else title
     }
-    val textStyle = when (pack.navChrome) {
-        NavChrome.TOP_PIVOT -> MaterialTheme.typography.titleMedium.copy(
+    val textStyle = when (sectionChrome.typographyRole) {
+        SectionTitleTypographyRole.METRO_LIGHT_LOWERCASE -> MaterialTheme.typography.titleMedium.copy(
             fontWeight = FontWeight.Light,
             letterSpacing = pack.headerLetterSpacing.sp,
         )
 
-        else -> MaterialTheme.typography.labelLarge.copy(
+        SectionTitleTypographyRole.LABEL_LARGE -> MaterialTheme.typography.labelLarge.copy(
             letterSpacing = pack.headerLetterSpacing.sp,
         )
     }
-    val dividerStyle = sectionTitleDividerStyle(pack.navChrome)
-    val hasArtDecoDivider = pack.navChrome == NavChrome.LEFT_RAIL
-    val hasDivider = dividerStyle != null || hasArtDecoDivider
+    val hasDivider = sectionChrome.dividerKind != SectionTitleDividerKind.NONE
     Column(
         modifier = modifier
             .then(
@@ -3656,11 +3640,11 @@ fun ThemedSectionTitle(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
-            when (pack.navChrome) {
-                NavChrome.LCARS_SPLIT_FRAME -> {
-                    val lcars = LocalLinkpointLook.current.lcars
+            when (sectionChrome.leadingIndicator) {
+                SectionTitleLeadingIndicator.LCARS_PILL_CAP -> {
+                    val lcars = look.lcars
                     LcarsPillCap(
                         color = titleColor,
                         width = lcars.sectionCapWidth,
@@ -3669,28 +3653,28 @@ fun ThemedSectionTitle(
                     )
                 }
 
-                NavChrome.ORBITAL_HUD, NavChrome.PSP_XMB -> Box(
+                SectionTitleLeadingIndicator.CIRCLE_DOT -> Box(
                     Modifier
                         .size(width = 8.dp, height = 8.dp)
                         .clip(CircleShape)
                         .background(titleColor),
                 )
 
-                NavChrome.STARGATE_COMMAND -> Box(
+                SectionTitleLeadingIndicator.STARGATE_CHEVRON -> Box(
                     Modifier
                         .size(width = 14.dp, height = 6.dp)
                         .clip(ChamferedCornerShape(2.dp))
                         .background(titleColor),
                 )
 
-                NavChrome.LEFT_RAIL -> Text(
+                SectionTitleLeadingIndicator.ART_DECO_DIAMOND -> Text(
                     text = "◆",
                     style = MaterialTheme.typography.labelSmall,
                     color = titleColor,
                     modifier = Modifier.clearAndSetSemantics {},
                 )
 
-                NavChrome.BOTTOM_TERMINAL, NavChrome.PIP_BOY -> Text(
+                SectionTitleLeadingIndicator.TERMINAL_PROMPT -> Text(
                     text = ">",
                     style = MaterialTheme.typography.labelLarge.copy(
                         letterSpacing = pack.headerLetterSpacing.sp,
@@ -3699,22 +3683,22 @@ fun ThemedSectionTitle(
                     modifier = Modifier.clearAndSetSemantics {},
                 )
 
-                NavChrome.WINAMP_CLASSIC -> Box(
+                SectionTitleLeadingIndicator.WINAMP_LED_DOT -> Box(
                     Modifier
                         .size(6.dp)
                         .clip(CircleShape)
                         .background(titleColor),
                 )
 
-                NavChrome.M3_EXPRESSIVE -> Box(
+                SectionTitleLeadingIndicator.M3_EXPRESSIVE_PILL -> Box(
                     Modifier
                         .size(width = 4.dp, height = 16.dp)
-                        .clip(LocalLinkpointLook.current.badgeShape)
+                        .clip(look.badgeShape)
                         .background(titleColor)
                         .testTag("section_title_m3_expressive_pill"),
                 )
 
-                NavChrome.CYBERPUNK -> Box(
+                SectionTitleLeadingIndicator.CYBERPUNK_CHAMFER -> Box(
                     Modifier
                         .size(width = 12.dp, height = 8.dp)
                         .clip(ChamferedCornerShape(2.dp))
@@ -3722,7 +3706,7 @@ fun ThemedSectionTitle(
                         .clearAndSetSemantics {},
                 )
 
-                NavChrome.TOP_PIVOT -> Box(
+                SectionTitleLeadingIndicator.METRO_BAR -> Box(
                     Modifier
                         .size(width = 3.dp, height = 20.dp)
                         .clip(RectangleShape)
@@ -3731,7 +3715,7 @@ fun ThemedSectionTitle(
                         .clearAndSetSemantics {},
                 )
 
-                else -> Unit
+                SectionTitleLeadingIndicator.NONE -> Unit
             }
             Text(
                 text = text,
@@ -3739,16 +3723,27 @@ fun ThemedSectionTitle(
                 color = titleColor,
             )
         }
-        if (hasArtDecoDivider) {
-            Spacer(Modifier.height(4.dp))
-            ArtDecoRuleHeaderDivider(
-                metallic = LocalLinkpoint.current.metallic,
-                fallbackAccent = titleColor,
-                showSteppedTicks = true,
-            )
-        } else if (dividerStyle != null) {
-            Spacer(Modifier.height(4.dp))
-            ThemedHorizontalDivider(style = dividerStyle)
+        when (sectionChrome.dividerKind) {
+            SectionTitleDividerKind.ART_DECO_RULE -> {
+                Spacer(Modifier.height(4.dp))
+                ArtDecoRuleHeaderDivider(
+                    metallic = LocalLinkpoint.current.metallic,
+                    fallbackAccent = titleColor,
+                    showSteppedTicks = true,
+                )
+            }
+
+            SectionTitleDividerKind.DOUBLE_EDITORIAL -> {
+                Spacer(Modifier.height(4.dp))
+                ThemedHorizontalDivider(style = ThemedDividerStyle.DOUBLE_EDITORIAL)
+            }
+
+            SectionTitleDividerKind.SINGLE -> {
+                Spacer(Modifier.height(4.dp))
+                ThemedHorizontalDivider(style = ThemedDividerStyle.SINGLE)
+            }
+
+            SectionTitleDividerKind.NONE -> Unit
         }
     }
 }
@@ -3777,7 +3772,7 @@ fun ThemedArtDecoRuleHeader(
                 stepInset = 2.5.dp,
             )
             .padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
     ) {
         ArtDecoRuleHeaderDivider(
             metallic = metallic,
@@ -3909,7 +3904,7 @@ fun ThemedLinearTrack(
                     Modifier
                 },
             )
-            .border(borderWidth, borderColor, resolvedShape),
+            .themedBorder(color = borderColor, width = borderWidth, shape = resolvedShape),
     ) {
         if (clamped > 0f) {
             Box(
@@ -3993,7 +3988,7 @@ fun ThemedStackedTrack(
                     Modifier
                 },
             )
-            .border(borderWidth, borderColor, resolvedShape),
+            .themedBorder(color = borderColor, width = borderWidth, shape = resolvedShape),
     ) {
         var cursorX = 0f
         val minNonZeroPx = minSegmentWidth.toPx()

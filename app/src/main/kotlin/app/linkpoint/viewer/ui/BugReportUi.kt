@@ -26,12 +26,8 @@ import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.CloudUpload
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -77,6 +73,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.diagnostics.BugReportSaveResult
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
@@ -313,7 +310,7 @@ fun CrashDetectedDialog(
                 .testTag("crash_dialog_save_downloads"),
             variant = ThemedButtonVariant.OUTLINED,
         ) {
-            Icon(Icons.Filled.Download, contentDescription = null)
+            Icon(LinkpointIcons.Action.Download, contentDescription = null)
             Spacer(Modifier.width(8.dp))
             Text(stringResource(R.string.shell_bug_report_save_to_downloads))
         }
@@ -339,7 +336,7 @@ fun CrashDetectedDialog(
                 .testTag("crash_dialog_share"),
             variant = ThemedButtonVariant.OUTLINED,
         ) {
-            Icon(Icons.Filled.Share, contentDescription = null)
+            Icon(LinkpointIcons.Action.Share, contentDescription = null)
             Spacer(Modifier.width(6.dp))
             Text(stringResource(R.string.shell_bug_report_share))
         }
@@ -467,7 +464,7 @@ fun PostCrashLoginBanner(
                     .testTag("login_banner_save_downloads_button"),
                 variant = ThemedButtonVariant.OUTLINED,
             ) {
-                Icon(Icons.Filled.Download, contentDescription = null)
+                Icon(LinkpointIcons.Action.Download, contentDescription = null)
                 Spacer(Modifier.width(4.dp))
                 Text(stringResource(R.string.shell_bug_report_save))
             }
@@ -754,7 +751,7 @@ fun DiagnosticsAndBugReportsContent(
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.ContentCopy,
+                            imageVector = LinkpointIcons.Action.Copy,
                             contentDescription = null,
                         )
                         Spacer(Modifier.width(8.dp))
@@ -1268,7 +1265,7 @@ fun DiagnosticsAndBugReportsContent(
                                 .testTag("manual_bug_save_downloads"),
                             variant = ThemedButtonVariant.OUTLINED,
                         ) {
-                            Icon(Icons.Filled.Download, contentDescription = null)
+                            Icon(LinkpointIcons.Action.Download, contentDescription = null)
                             Spacer(Modifier.width(6.dp))
                             Text(stringResource(R.string.shell_bug_report_save_to_downloads))
                         }
@@ -1347,7 +1344,7 @@ fun DiagnosticsAndBugReportsContent(
                                 .testTag("bug_export_all_downloads"),
                             variant = ThemedButtonVariant.TEXT,
                         ) {
-                            Icon(Icons.Filled.Download, contentDescription = null)
+                            Icon(LinkpointIcons.Action.Download, contentDescription = null)
                             Spacer(Modifier.width(4.dp))
                             Text(stringResource(R.string.shell_bug_report_save_all))
                         }
@@ -1884,26 +1881,26 @@ private fun BugReportCard(
                 style = EntityActionButtonStyle.TEXT,
             )
             ThemedEntityIconButton(
-                icon = Icons.Filled.Download,
+                icon = LinkpointIcons.Action.Download,
                 actionLabel = stringResource(R.string.shell_bug_report_save_report_downloads_cd),
                 entityName = report.title,
                 onClick = onSaveToDownloads,
                 modifier = Modifier.testTag("bug_card_save_downloads_${report.fingerprint}"),
             )
             ThemedEntityIconButton(
-                icon = Icons.Filled.ContentCopy,
+                icon = LinkpointIcons.Action.Copy,
                 actionLabel = stringResource(R.string.shell_bug_report_copy_report_cd),
                 entityName = report.title,
                 onClick = onCopy,
             )
             ThemedEntityIconButton(
-                icon = Icons.Filled.Share,
+                icon = LinkpointIcons.Action.Share,
                 actionLabel = stringResource(R.string.shell_bug_report_share_report_cd),
                 entityName = report.title,
                 onClick = onShare,
             )
             ThemedEntityIconButton(
-                icon = Icons.Filled.Delete,
+                icon = LinkpointIcons.Action.Trash,
                 actionLabel = stringResource(R.string.shell_bug_report_delete_report_cd),
                 entityName = report.title,
                 onClick = onDelete,
@@ -2163,7 +2160,7 @@ internal fun LiveSimulatorTelemetryPanel(
             variant = ThemedButtonVariant.OUTLINED,
         ) {
             Icon(
-                imageVector = Icons.Filled.ContentCopy,
+                imageVector = LinkpointIcons.Action.Copy,
                 contentDescription = null,
             )
             Spacer(Modifier.width(8.dp))

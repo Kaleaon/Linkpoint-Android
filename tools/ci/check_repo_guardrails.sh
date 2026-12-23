@@ -3794,7 +3794,7 @@ for module_name, rel_path, heap_prop, required_tokens in module_specs:
                 for hardcoded_2g in re.finditer(r"\bmaxHeapSize\s*=\s*\"2[gG]\"", plugin_stripped):
                     line_no = plugin_stripped.count("\n", 0, hardcoded_2g.start()) + 1
                     errors.append(
-                        f"check_repo_guardrails error: {convention_plugin_rel}:{line_no}: must not hardcode maxHeapSize = \"2g\"."
+                        f"check_repo_guardrails error: {convention_plugin_rel}:{line_no}: must not hardcode maxHeapSize = \"2g\"; use linkpoint.${{camelModuleName}}TestMaxHeapSize with 1536m default."
                     )
                 plugin_do_first_spans = find_do_first_spans(plugin_stripped)
                 for match in re.finditer(r"\bavailableProcessors\s*\(\s*\)", plugin_stripped):
