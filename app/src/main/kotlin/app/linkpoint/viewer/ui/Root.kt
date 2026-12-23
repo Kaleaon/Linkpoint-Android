@@ -1067,9 +1067,13 @@ internal fun Main(
                             activeWorldToolName = shellActiveWorldTool,
                             activePeopleHubTab = shellActivePeopleHubTab,
                         )
+                        val shellNavChrome = LocalLinkpointLayout.current.navChrome
+                        val shellIsWide = currentWindowClassForKeys.useWideRail
+                        val shellImeVisible = rememberImeVisible()
                         val suppressTopSubViewBar = shouldSuppressTopSubViewBar(
-                            navChrome = LocalLinkpointLayout.current.navChrome,
+                            navChrome = shellNavChrome,
                             screenKey = shellSubViewKey,
+                            isWide = shellIsWide,
                         )
                         if (!isZen && !suppressTopSubViewBar) {
                             SubViewBarHost(
@@ -1218,6 +1222,23 @@ internal fun Main(
                                 } else {
                                     destinationBody()
                                 }
+                            }
+                        }
+                        val dockBottomSubViewBar = shouldDockBottomSubViewBar(
+                            navChrome = shellNavChrome,
+                            screenKey = shellSubViewKey,
+                            isWide = shellIsWide,
+                        )
+                        if (!isZen && dockBottomSubViewBar && !shellImeVisible) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("shell_pipboy_bottom_subview_bar"),
+                            ) {
+                                SubViewBarHost(
+                                    host = host,
+                                    screenKey = shellSubViewKey,
+                                )
                             }
                         }
                         ErrorRecoveryModal(
@@ -6325,13 +6346,34 @@ private fun CompactDockShell(
 
 /**
  * Returns true when the shell should suppress the top [SubViewBarHost] because the active screen
- * renders its own layout-specific sub-tab bar (for example, Pip-Boy Inventory docks sub-tabs in
- * the bottom thumb zone above the shell telemetry bar).
+ * or compact Pip-Boy shell docks sub-view tabs in the bottom thumb zone (for example, Pip-Boy
+ * Inventory owns [PipBoyInventoryThumbTabs] across compact and wide layouts, and compact Pip-Boy
+ * live shell screens dock [SubViewBarHost] above `shell_pipboy_bottom_dock`).
  */
 internal fun shouldSuppressTopSubViewBar(
     navChrome: NavChrome,
     screenKey: String?,
-): Boolean = navChrome == NavChrome.PIP_BOY && screenKey == ScreenSubViewRegistry.SCREEN_INVENTORY
+    isWide: Boolean = false,
+): Boolean {
+    if (navChrome != NavChrome.PIP_BOY || screenKey == null) return false
+    if (screenKey == ScreenSubViewRegistry.SCREEN_INVENTORY) return true
+    return !isWide && ScreenSubViewRegistry.hasLiveShellConsumer(screenKey)
+}
+
+/**
+ * Returns true when the shell should dock a shared bottom [SubViewBarHost] directly above
+ * `shell_pipboy_bottom_dock` in compact Pip-Boy mode. Excludes [ScreenSubViewRegistry.SCREEN_INVENTORY]
+ * because Pip-Boy Inventory renders its own [PipBoyInventoryThumbTabs] bar.
+ */
+internal fun shouldDockBottomSubViewBar(
+    navChrome: NavChrome,
+    screenKey: String?,
+    isWide: Boolean,
+): Boolean = navChrome == NavChrome.PIP_BOY &&
+    !isWide &&
+    screenKey != null &&
+    screenKey != ScreenSubViewRegistry.SCREEN_INVENTORY &&
+    ScreenSubViewRegistry.hasLiveShellConsumer(screenKey)
 
 /**
  * Resolved sub-view state shared by [LcarsSplitFrameShell] and [SubViewBarHost] so Marketplace
