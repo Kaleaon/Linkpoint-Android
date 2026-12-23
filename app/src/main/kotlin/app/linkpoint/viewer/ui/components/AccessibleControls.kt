@@ -2032,6 +2032,7 @@ fun AccessibleModalOverlayHost(
     val resolvedSoftKeyRight = softKeyRight ?: if (canDismiss) {
         SoftKeyAction(
             label = defaultOverlayCloseLabel,
+            sound = null,
             onInvoke = handleDismiss,
         )
     } else {

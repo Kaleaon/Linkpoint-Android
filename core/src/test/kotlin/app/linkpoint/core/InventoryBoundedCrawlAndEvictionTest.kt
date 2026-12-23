@@ -12,6 +12,7 @@ import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -20,6 +21,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -1124,6 +1126,272 @@ class InventoryBoundedCrawlAndEvictionTest {
                 assertTrue(
                     "Loaded folder count (${session.inventory.value.loaded.size}) must return within cap (8)",
                     session.inventory.value.loaded.size <= 8,
+                )
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `startInventoryCrawl detects folder added concurrently during in-flight wave and fetches it before exiting`(): Unit = runBlocking {
+        val rootId = UUID(0, 1)
+        val folderA = UUID(70, 1)
+        val folderB = UUID(70, 2)
+        val deliveredFolderId = UUID(70, 99)
+        val deliveredItemId = UUID(70, 199)
+
+        val skeleton = listOf(
+            InventoryFolder(rootId, UUID(0, 0), "My Inventory", typeDefault = 8, version = 1),
+            InventoryFolder(folderA, rootId, "Alpha Folder", typeDefault = -1, version = 1),
+            InventoryFolder(folderB, rootId, "Beta Folder", typeDefault = -1, version = 1),
+        )
+        val childrenByParent = skeleton.filter { it.parentId != null }.groupBy { it.parentId!! }
+        val injected = AtomicBoolean(false)
+        val fetchedIds = MutableStateFlow<List<UUID>>(emptyList())
+        lateinit var session: ViewerSession
+
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher())
+            try {
+                session = buildConnectedSession(
+                    sim = sim,
+                    scope = scope,
+                    rootId = rootId,
+                    skeleton = skeleton,
+                    deviceTier = DeviceTier.STANDARD,
+                ) { requestedIds ->
+                    // Inject a concurrent delivered folder while the first in-flight crawl wave (folderA) is suspended.
+                    if (folderA in requestedIds && injected.compareAndSet(false, true)) {
+                        session.mergeLiveInventoryUpdate(
+                            folders = listOf(
+                                InventoryFolder(
+                                    id = deliveredFolderId,
+                                    parentId = rootId,
+                                    name = "Marketplace Delivery",
+                                    typeDefault = -1,
+                                    version = 1,
+                                ),
+                            ),
+                            items = emptyList(),
+                        )
+                    }
+                    fetchedIds.update { it + requestedIds }
+                    val records = requestedIds.map { fid ->
+                        val items = if (fid == deliveredFolderId) {
+                            listOf(
+                                llsdItemRecord(
+                                    id = deliveredItemId,
+                                    parentId = deliveredFolderId,
+                                    name = "Delivered Jacket",
+                                ),
+                            )
+                        } else {
+                            emptyList()
+                        }
+                        llsdFolderRecord(fid, items = items, children = childrenByParent[fid].orEmpty())
+                    }
+                    mapOf("folders" to records)
+                }
+
+                // Load rootId first so subsequent crawl waves only fetch folderA and folderB,
+                // ensuring deliveredFolderId is only introduced via concurrent updateInventoryState.
+                session.fetchInventoryFolder(rootId)
+                assertTrue(rootId in session.inventory.value.loaded)
+                fetchedIds.value = emptyList()
+
+                session.startInventoryCrawl(batchSize = 1, maxConcurrentBatches = 1, batchDelayMs = 0L)
+                try {
+                    val _ = combine(session.inventoryCrawlProgress, fetchedIds) { progress, fetched ->
+                        progress to fetched
+                    }.awaitFirst(timeoutMs = 5_000L, what = "crawl with concurrent mid-wave delivery to finish") { (progress, fetched) ->
+                        !progress.isCrawling && fetched.size >= 3
+                    }
+                } catch (e: AssertionError) {
+                    throw AssertionError(
+                        "crawl with concurrent mid-wave delivery did not finish " +
+                            "(progress=${session.inventoryCrawlProgress.value}, fetched=${fetchedIds.value})",
+                        e,
+                    )
+                }
+
+                val inv = session.inventory.value
+                assertTrue("Concurrently added folder must be loaded before crawl exits", deliveredFolderId in inv.loaded)
+                assertEquals(
+                    listOf("Delivered Jacket"),
+                    inv.items[deliveredFolderId].orEmpty().map { it.name },
+                )
+                assertTrue(
+                    "Expected queue rebuild after concurrent skeleton version bump, was ${session.inventoryCrawlQueueRebuildCountForTest()}",
+                    session.inventoryCrawlQueueRebuildCountForTest() >= 2,
+                )
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `startInventoryCrawl detects folder added concurrently during final wave instead of exiting early`(): Unit = runBlocking {
+        val rootId = UUID(0, 1)
+        val onlyFolder = UUID(71, 1)
+        val finalWaveFolderId = UUID(71, 99)
+        val finalWaveItemId = UUID(71, 199)
+
+        val skeleton = listOf(
+            InventoryFolder(rootId, UUID(0, 0), "My Inventory", typeDefault = 8, version = 1),
+            InventoryFolder(onlyFolder, rootId, "Only Folder", typeDefault = -1, version = 1),
+        )
+        val childrenByParent = skeleton.filter { it.parentId != null }.groupBy { it.parentId!! }
+        val injected = AtomicBoolean(false)
+        val fetchedIds = MutableStateFlow<List<UUID>>(emptyList())
+        lateinit var session: ViewerSession
+
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher())
+            try {
+                session = buildConnectedSession(
+                    sim = sim,
+                    scope = scope,
+                    rootId = rootId,
+                    skeleton = skeleton,
+                    deviceTier = DeviceTier.STANDARD,
+                ) { requestedIds ->
+                    // onlyFolder is the sole folder in the final crawl wave; inject a new folder while it is in flight.
+                    if (onlyFolder in requestedIds && injected.compareAndSet(false, true)) {
+                        session.mergeLiveInventoryUpdate(
+                            folders = listOf(
+                                InventoryFolder(
+                                    id = finalWaveFolderId,
+                                    parentId = rootId,
+                                    name = "Final Wave Delivery",
+                                    typeDefault = -1,
+                                    version = 1,
+                                ),
+                            ),
+                            items = emptyList(),
+                        )
+                    }
+                    fetchedIds.update { it + requestedIds }
+                    val records = requestedIds.map { fid ->
+                        val items = if (fid == finalWaveFolderId) {
+                            listOf(
+                                llsdItemRecord(
+                                    id = finalWaveItemId,
+                                    parentId = finalWaveFolderId,
+                                    name = "Final Wave Item",
+                                ),
+                            )
+                        } else {
+                            emptyList()
+                        }
+                        llsdFolderRecord(fid, items = items, children = childrenByParent[fid].orEmpty())
+                    }
+                    mapOf("folders" to records)
+                }
+
+                // Load rootId first so onlyFolder is the sole folder queued for the crawl's final wave.
+                session.fetchInventoryFolder(rootId)
+                assertTrue(rootId in session.inventory.value.loaded)
+                fetchedIds.value = emptyList()
+
+                session.startInventoryCrawl(batchSize = 2, maxConcurrentBatches = 1, batchDelayMs = 0L)
+                try {
+                    val _ = combine(session.inventoryCrawlProgress, fetchedIds) { progress, fetched ->
+                        progress to fetched
+                    }.awaitFirst(timeoutMs = 5_000L, what = "crawl with concurrent final-wave delivery to finish") { (progress, fetched) ->
+                        !progress.isCrawling && fetched.size >= 2
+                    }
+                } catch (e: AssertionError) {
+                    throw AssertionError(
+                        "crawl with concurrent final-wave delivery did not finish " +
+                            "(progress=${session.inventoryCrawlProgress.value}, fetched=${fetchedIds.value})",
+                        e,
+                    )
+                }
+
+                val inv = session.inventory.value
+                assertTrue("Folder added during final wave must be fetched instead of exiting early", finalWaveFolderId in inv.loaded)
+                assertEquals(
+                    listOf("Final Wave Item"),
+                    inv.items[finalWaveFolderId].orEmpty().map { it.name },
+                )
+                assertTrue(
+                    "Expected queue rebuild after final-wave concurrent mutation, was ${session.inventoryCrawlQueueRebuildCountForTest()}",
+                    session.inventoryCrawlQueueRebuildCountForTest() >= 2,
+                )
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `startInventoryCrawl preserves incremental enqueue without queue rebuilds when no concurrent mutations occur`(): Unit = runBlocking {
+        val rootId = UUID(0, 1)
+        val folderA = UUID(72, 1)
+        val folderB = UUID(72, 2)
+        val discoveredChild = UUID(72, 3)
+
+        val skeleton = listOf(
+            InventoryFolder(rootId, UUID(0, 0), "My Inventory", typeDefault = 8, version = 1),
+            InventoryFolder(folderA, rootId, "Folder A", typeDefault = -1, version = 1),
+            InventoryFolder(folderB, rootId, "Folder B", typeDefault = -1, version = 1),
+        )
+        val childrenByParent = skeleton.filter { it.parentId != null }.groupBy { it.parentId!! }
+        val fetchedIds = MutableStateFlow<List<UUID>>(emptyList())
+
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher())
+            try {
+                val session = buildConnectedSession(
+                    sim = sim,
+                    scope = scope,
+                    rootId = rootId,
+                    skeleton = skeleton,
+                    deviceTier = DeviceTier.STANDARD,
+                ) { requestedIds ->
+                    fetchedIds.update { it + requestedIds }
+                    val records = requestedIds.map { fid ->
+                        val discovered = if (fid == folderA) {
+                            listOf(InventoryFolder(discoveredChild, folderA, "Discovered Child", typeDefault = -1, version = 1))
+                        } else {
+                            emptyList()
+                        }
+                        llsdFolderRecord(fid, children = childrenByParent[fid].orEmpty() + discovered)
+                    }
+                    mapOf("folders" to records)
+                }
+
+                session.startInventoryCrawl(batchSize = 2, maxConcurrentBatches = 1, batchDelayMs = 0L)
+                try {
+                    val _ = combine(session.inventoryCrawlProgress, session.inventory) { progress, inventory ->
+                        progress to inventory
+                    }.awaitFirst(timeoutMs = 5_000L, what = "clean multi-wave crawl to finish") { (progress, inventory) ->
+                        !progress.isCrawling && inventory.loaded.size >= 4
+                    }
+                } catch (e: AssertionError) {
+                    throw AssertionError(
+                        "clean multi-wave crawl did not finish " +
+                            "(progress=${session.inventoryCrawlProgress.value}, loaded=${session.inventory.value.loaded.size})",
+                        e,
+                    )
+                }
+
+                assertTrue(discoveredChild in session.inventory.value.loaded)
+                assertEquals(
+                    "Only the initial queue build should run when no concurrent external mutations occur",
+                    1,
+                    session.inventoryCrawlQueueRebuildCountForTest(),
                 )
 
                 session.logout()

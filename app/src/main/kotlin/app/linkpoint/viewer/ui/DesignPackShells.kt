@@ -1022,6 +1022,45 @@ internal enum class StargateChevronSector(
     }
 }
 
+private val STARGATE_RAIL_HEADER_LABEL_HEIGHT = 20.dp
+private val STARGATE_RAIL_UNMERGED_BASE_HEADER_HEIGHT = 44.dp
+
+/**
+ * Fixed vertical chrome budget passed from [StargateCommandShell] to [ScrollableShellRail] so
+ * [computeFitRailMetrics] accounts for the `SGC` label, horizontal divider(s), uncounted `Column`
+ * gaps, and, when compact landscape mode merges the top bar into the rail, the 48dp
+ * [ShellCompactRailHeaderSection].
+ */
+@Immutable
+internal data class StargateRailChromeBudget(
+    val baseHeaderHeight: Dp,
+    val minHeaderHeight: Dp,
+    val extraFixedHeight: Dp,
+)
+
+internal fun resolveStargateRailChromeBudget(
+    baseGap: Dp,
+    mergeHeaderIntoRail: Boolean,
+    dividerThickness: Dp,
+): StargateRailChromeBudget {
+    val safeGap = baseGap.coerceAtLeast(0.dp)
+    val safeDivider = dividerThickness.coerceAtLeast(0.dp)
+    return if (mergeHeaderIntoRail) {
+        val mergedHeaderHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT + STARGATE_RAIL_HEADER_LABEL_HEIGHT
+        StargateRailChromeBudget(
+            baseHeaderHeight = mergedHeaderHeight,
+            minHeaderHeight = mergedHeaderHeight,
+            extraFixedHeight = safeDivider * 2 + safeGap * 3,
+        )
+    } else {
+        StargateRailChromeBudget(
+            baseHeaderHeight = STARGATE_RAIL_UNMERGED_BASE_HEADER_HEIGHT,
+            minHeaderHeight = STARGATE_RAIL_HEADER_LABEL_HEIGHT,
+            extraFixedHeight = safeDivider + safeGap,
+        )
+    }
+}
+
 /**
  * 10. Stargate Command: angular tactical shell crowned by a 7-chevron telemetry strip
  * with active chevron lock indicator and geometric bottom/side navigation.
@@ -1050,6 +1089,12 @@ internal fun StargateCommandShell(
     val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth, fallback = 1.25.dp)
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
     val compactPolicy = rememberShellCompactHeightPolicy(state)
+    val railBaseGap = (panelGap * 0.75f).coerceIn(4.dp, 8.dp)
+    val railBudget = resolveStargateRailChromeBudget(
+        baseGap = railBaseGap,
+        mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
+        dividerThickness = chromeRuleWidth,
+    )
 
     Row(
         modifier = Modifier
@@ -1069,10 +1114,11 @@ internal fun StargateCommandShell(
                     vertical = (spacingUnit * 0.75f).coerceIn(6.dp, 10.dp),
                     horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
                 ),
-                baseGap = (panelGap * 0.75f).coerceIn(4.dp, 8.dp),
+                baseGap = railBaseGap,
                 baseItemHeight = 68.dp,
-                baseHeaderHeight = 44.dp,
-                extraFixedHeight = 8.dp,
+                baseHeaderHeight = railBudget.baseHeaderHeight,
+                minHeaderHeight = railBudget.minHeaderHeight,
+                extraFixedHeight = railBudget.extraFixedHeight,
                 horizontalAlignment = Alignment.CenterHorizontally,
                 overflowFadeColor = cs.surfaceContainerLow,
             ) {
@@ -1188,7 +1234,17 @@ internal fun StargateCommandShell(
 
         ShellScaffoldFrame(
             state = state,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .weight(1f)
+                .then(
+                    if (compactPolicy.useStartRail) {
+                        Modifier.consumeWindowInsets(
+                            safeAreaChromeInsets().only(WindowInsetsSides.Start),
+                        )
+                    } else {
+                        Modifier
+                    },
+                ),
             containerColor = cs.background,
             topBar = {
                 ShellTopBarFrame(
@@ -1630,6 +1686,7 @@ internal fun LiquidGlassShell(
     )
     val glassContainerShape = RoundedCornerShape(layout.cornerLarge)
     val compactPolicy = rememberShellCompactHeightPolicy(state)
+    val collapseHeader = compactPolicy.collapseHeaderToSingleLine || state.isUltraCompactWidth
     val dockPillRadius = 999.dp
     val dockPillShape = RoundedCornerShape(dockPillRadius)
     val showBottomDock = !compactPolicy.hideBottomBar && !imeVisible
@@ -1753,6 +1810,7 @@ internal fun LiquidGlassShell(
                             refractionStrength = 1.0f,
                             rimWidth = chromeRuleWidth,
                         )
+                        .clip(glassContainerShape)
                         .testTag("shell_liquid_glass_rail"),
                 ) {
                     ScrollableShellRail(
@@ -1766,6 +1824,7 @@ internal fun LiquidGlassShell(
                         baseGap = (panelGap * 0.4f).coerceIn(4.dp, 6.dp),
                         baseItemHeight = 64.dp,
                         overflowFadeColor = cs.surfaceContainer,
+                        surfaceTreatment = look.surfaceTreatment,
                     ) {
                         val isCompressed = fitMetrics.compressionPass > 0
                         if (compactPolicy.mergeHeaderIntoRail) {
@@ -1874,17 +1933,21 @@ internal fun LiquidGlassShell(
                         .fillMaxWidth()
                         .padding(
                             horizontal = panelGap,
-                            vertical = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else 4.dp,
+                            vertical = if (collapseHeader) 0.dp else 4.dp,
                         ),
                     contentAlignment = Alignment.TopCenter,
                 ) {
                     Box(
                         modifier = Modifier
                             .then(
-                                if (state.isWide) {
-                                    Modifier.widthIn(max = 400.dp).fillMaxWidth()
-                                } else {
-                                    Modifier.fillMaxWidth()
+                                when {
+                                    state.isWide -> Modifier.widthIn(max = 400.dp).fillMaxWidth()
+
+                                    state.isUltraCompactWidth && isWorldDestination -> {
+                                        Modifier.widthIn(max = 208.dp).fillMaxWidth()
+                                    }
+
+                                    else -> Modifier.fillMaxWidth()
                                 },
                             )
                             .shadow(chromeElevation, glassContainerShape)
@@ -1903,6 +1966,7 @@ internal fun LiquidGlassShell(
                             titleFontWeight = FontWeight.SemiBold,
                             titleLetterSpacing = layout.headerLetterSpacing.sp,
                             subtitleColor = look.liquidGlassSecondaryForeground,
+                            collapseToSingleLine = collapseHeader,
                             trailingActions = {
                                 HeaderActionIcons(
                                     state = state,
@@ -1910,10 +1974,10 @@ internal fun LiquidGlassShell(
                                 )
                             },
                             modifier = Modifier.padding(
-                                start = 16.dp,
-                                end = 6.dp,
-                                top = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else 2.dp,
-                                bottom = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else 2.dp,
+                                start = if (state.isUltraCompactWidth) 12.dp else 16.dp,
+                                end = if (state.isUltraCompactWidth) 4.dp else 6.dp,
+                                top = if (collapseHeader) 0.dp else 2.dp,
+                                bottom = if (collapseHeader) 0.dp else 2.dp,
                             ),
                         )
                     }
@@ -1941,13 +2005,18 @@ internal fun LiquidGlassShell(
 
         // Floating pill bottom dock (compact portrait / non-wide, hidden when IME is visible)
         if (showBottomDock) {
+            val dockOuterVerticalPadding = if (state.isUltraCompactWidth) {
+                2.dp
+            } else {
+                (panelGap * 0.5f).coerceAtLeast(4.dp)
+            }
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .onSizeChanged { bottomDockHeightPx = it.height }
                     .safeBottomBarPadding()
-                    .padding(horizontal = panelGap, vertical = (panelGap * 0.5f).coerceAtLeast(4.dp)),
+                    .padding(horizontal = panelGap, vertical = dockOuterVerticalPadding),
             ) {
                 Box(
                     modifier = Modifier
@@ -1960,6 +2029,7 @@ internal fun LiquidGlassShell(
                             refractionStrength = 1.1f,
                             rimWidth = chromeRuleWidth,
                         )
+                        .clip(dockPillShape)
                         .testTag("shell_liquid_glass_dock"),
                 ) {
                     AdaptiveCompactNavBar(
@@ -1967,7 +2037,7 @@ internal fun LiquidGlassShell(
                         selectedItem = state.selectedDestination.compactSelection(),
                         contentPadding = PaddingValues(
                             horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
-                            vertical = 4.dp,
+                            vertical = if (state.isUltraCompactWidth) 2.dp else 4.dp,
                         ),
                         horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.25f).coerceIn(2.dp, 4.dp)),
                         scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.4f).coerceIn(2.dp, 6.dp)),

@@ -518,7 +518,7 @@ class OfflineBuildStudioViewportWiringRobolectricTest {
         // Create a prim, scroll inspector to Position X input, focus it, and type a value.
         val _ = composeRule.onNodeWithTag("offline_build_create_prim_button").performClick()
         composeRule.waitForIdle()
-        val posXInput = composeRule.onNodeWithTag("offline_build_pos_x")
+        val posXInput = composeRule.onNodeWithTag("build_pos_x")
         val _ = posXInput.performScrollTo()
         val _ = posXInput.performClick()
         posXInput.performTextReplacement("42.5")
@@ -542,8 +542,8 @@ class OfflineBuildStudioViewportWiringRobolectricTest {
         assertTrue(composeRule.onAllNodesWithTag("posture_hinge_spacer").fetchSemanticsNodes().isEmpty())
         assertEquals(1, createdRenderers.size)
         assertEquals(0, renderer.destroyCount)
-        val _ = composeRule.onNodeWithTag("offline_build_pos_x").assertIsFocused()
-        val _ = composeRule.onNodeWithTag("offline_build_pos_x").assertTextContains("42.5")
+        val _ = composeRule.onNodeWithTag("build_pos_x").assertIsFocused()
+        val _ = composeRule.onNodeWithTag("build_pos_x").assertTextContains("42.5")
 
         // 2. Wide flat -> BOOK posture
         composeRule.runOnIdle {
@@ -558,8 +558,8 @@ class OfflineBuildStudioViewportWiringRobolectricTest {
         val _ = composeRule.onNodeWithTag("posture_hinge_spacer").assertIsDisplayed()
         assertEquals(1, createdRenderers.size)
         assertEquals(0, renderer.destroyCount)
-        val _ = composeRule.onNodeWithTag("offline_build_pos_x").assertIsFocused()
-        val _ = composeRule.onNodeWithTag("offline_build_pos_x").assertTextContains("42.5")
+        val _ = composeRule.onNodeWithTag("build_pos_x").assertIsFocused()
+        val _ = composeRule.onNodeWithTag("build_pos_x").assertTextContains("42.5")
 
         // 3. BOOK -> TABLETOP posture
         composeRule.runOnIdle {
@@ -574,8 +574,8 @@ class OfflineBuildStudioViewportWiringRobolectricTest {
         val _ = composeRule.onNodeWithTag("posture_hinge_spacer").assertIsDisplayed()
         assertEquals(1, createdRenderers.size)
         assertEquals(0, renderer.destroyCount)
-        val _ = composeRule.onNodeWithTag("offline_build_pos_x").assertIsFocused()
-        val _ = composeRule.onNodeWithTag("offline_build_pos_x").assertTextContains("42.5")
+        val _ = composeRule.onNodeWithTag("build_pos_x").assertIsFocused()
+        val _ = composeRule.onNodeWithTag("build_pos_x").assertTextContains("42.5")
 
         // 4. TABLETOP -> Compact flat (<600dp)
         composeRule.runOnIdle {
@@ -587,9 +587,9 @@ class OfflineBuildStudioViewportWiringRobolectricTest {
         assertTrue(composeRule.onAllNodesWithTag("posture_hinge_spacer").fetchSemanticsNodes().isEmpty())
         assertEquals(1, createdRenderers.size)
         assertEquals(0, renderer.destroyCount)
-        val _ = composeRule.onNodeWithTag("offline_build_pos_x").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("offline_build_pos_x").assertIsFocused()
-        val _ = composeRule.onNodeWithTag("offline_build_pos_x").assertTextContains("42.5")
+        val _ = composeRule.onNodeWithTag("build_pos_x").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("build_pos_x").assertIsFocused()
+        val _ = composeRule.onNodeWithTag("build_pos_x").assertTextContains("42.5")
         val restoredInspectorBounds = composeRule.onNodeWithTag("offline_build_inspector_pane").getUnclippedBoundsInRoot()
         val restoredHeaderBounds = composeRule.onNodeWithTag("offline_build_prim_count").getUnclippedBoundsInRoot()
         assertTrue(
