@@ -450,6 +450,10 @@
         <item quantity="many">%1$d notifiche non lette</item>
         <item quantity="other">%1$d notifiche non lette</item>
     </plurals>
+    <string name="notif_vip_dnd_override_active">La deroga a Non disturbare è attiva nelle impostazioni del canale Android.</string>
+    <string name="notif_vip_dnd_override_open_settings">Apri impostazioni canale</string>
+    <string name="notif_vip_dnd_override_required_body">Gli IM degli amici VIP ignorano la modalità Occupato nel mondo, ma Android richiede di attivare Ignora Non disturbare nelle impostazioni di sistema del canale.</string>
+    <string name="notif_vip_dnd_override_required_title">La deroga a Non disturbare di Android è disattivata</string>
     <string name="notif_world_alert_fallback">Avviso del mondo</string>
     <string name="outfits_attachment_actions_cd">Opzioni accessorio</string>
     <string name="outfits_worn_attachment_attach_to">Collega a…</string>

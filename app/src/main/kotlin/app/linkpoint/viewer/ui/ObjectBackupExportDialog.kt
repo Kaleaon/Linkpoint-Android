@@ -127,7 +127,7 @@ internal fun ObjectBackupExportDialog(
         }
     }
 
-    val runExportToStream: (suspend () -> OutputStream?) -> Unit = { openStream ->
+    val runExportAndWrite: (suspend (ByteArray) -> Boolean) -> Unit = { writeBytes ->
         val currentAudit = auditReport
         if (!isExporting && currentAudit != null) {
             isExporting = true
@@ -152,9 +152,7 @@ internal fun ObjectBackupExportDialog(
                     if (result is OxpExportOutcome.Completed) {
                         val bytes = buffer.toByteArray()
                         val wroteOk = withContext(Dispatchers.IO) {
-                            val os = openStream() ?: return@withContext false
-                            os.use { it.write(bytes) }
-                            true
+                            writeBytes(bytes)
                         }
                         if (wroteOk) {
                             outcome = result
@@ -184,8 +182,11 @@ internal fun ObjectBackupExportDialog(
         contract = ActivityResultContracts.CreateDocument("application/octet-stream"),
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
-        runExportToStream {
-            context.contentResolver.openOutputStream(uri)
+        runExportAndWrite { bytes ->
+            context.contentResolver.openOutputStream(uri)?.use { out ->
+                out.write(bytes)
+                true
+            } ?: false
         }
     }
 
@@ -194,7 +195,12 @@ internal fun ObjectBackupExportDialog(
         val safeBase = rawName.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "object_backup" }
         val suggestedFileName = if (safeBase.endsWith(".oxp", ignoreCase = true)) safeBase else "$safeBase.oxp"
         if (exportSinkOverride != null) {
-            runExportToStream { exportSinkOverride(suggestedFileName) }
+            runExportAndWrite { bytes ->
+                exportSinkOverride(suggestedFileName)?.use { out ->
+                    out.write(bytes)
+                    true
+                } ?: false
+            }
         } else {
             val _ = createDocumentLauncher.safeLaunch(suggestedFileName) {
                 writeError = resources.getString(R.string.picker_file_unavailable)

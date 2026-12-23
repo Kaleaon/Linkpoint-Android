@@ -55,7 +55,6 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.borderStroke
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -619,13 +618,12 @@ private fun OwnedParcelCard(
     }
 
     ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("my_land_parcel_card_$index"),
+        role = ThemedSurfaceRole.CARD,
         shape = look.cardShape,
         containerColor = cs.surfaceContainerLow,
-        border = look.borderStroke(cs.outlineVariant, 1.dp),
     ) {
         Column(
             modifier = Modifier
@@ -660,10 +658,9 @@ private fun OwnedParcelCard(
                 }
                 Spacer(Modifier.width(12.dp))
                 ThemedSurface(
-                    role = ThemedSurfaceRole.TILE,
+                    role = ThemedSurfaceRole.BADGE,
                     shape = look.chipShape,
                     containerColor = cs.surfaceContainerHigh,
-                    border = look.borderStroke(cs.outlineVariant, 1.dp),
                     modifier = Modifier
                         .semantics(mergeDescendants = true) {}
                         .testTag("my_land_parcel_type_$index"),
@@ -738,13 +735,12 @@ private fun GroupContributionsSection(
     }
 
     ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("my_land_groups_list"),
+        role = ThemedSurfaceRole.CARD,
         shape = look.cardShape,
         containerColor = cs.surfaceContainerLow,
-        border = look.borderStroke(cs.outlineVariant, 1.dp),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             contributions.forEachIndexed { index, group ->
@@ -804,7 +800,7 @@ private fun MyLandCountPill(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     ThemedSurface(
-        role = ThemedSurfaceRole.TILE,
+        role = ThemedSurfaceRole.BADGE,
         shape = look.badgeShape,
         containerColor = cs.surfaceContainerHigh,
         useDefaultBorder = false,

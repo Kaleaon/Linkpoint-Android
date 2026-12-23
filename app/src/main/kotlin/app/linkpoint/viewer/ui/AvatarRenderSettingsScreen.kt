@@ -25,13 +25,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -49,7 +48,6 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
-import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
@@ -57,6 +55,8 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.audioSelectable
 import java.time.Instant
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
@@ -437,7 +437,13 @@ internal fun AvatarRenderSettingsScreen(
                 }
             },
         ) {
-            Text(stringResource(R.string.avatar_render_settings_clear_all_message, allRows.size))
+            Text(
+                pluralStringResource(
+                    R.plurals.avatar_render_settings_clear_all_message,
+                    allRows.size,
+                    allRows.size,
+                ),
+            )
         }
     }
 }
@@ -531,18 +537,21 @@ private fun AvatarRenderSegmentButton(
     val borderColor = if (selected) accentColor else cs.outlineVariant.copy(alpha = 0.6f)
     val textColor = if (selected) accentColor else cs.onSurfaceVariant
 
-    ThemedClickableSurface(
-        onClick = onClick,
-        shape = MaterialTheme.shapes.small,
-        color = containerColor,
+    val shape = MaterialTheme.shapes.small
+    ThemedSurface(
+        shape = shape,
+        containerColor = containerColor,
         contentColor = textColor,
         borderColor = borderColor,
         modifier = modifier
             .defaultMinSize(minHeight = 48.dp)
-            .semantics {
-                this.selected = selected
-                role = Role.RadioButton
-            },
+            .clip(shape)
+            .audioSelectable(
+                selected = selected,
+                role = Role.RadioButton,
+                sound = UiInteractionSound.SELECTION_TICK,
+                onClick = onClick,
+            ),
     ) {
         Box(
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp),
@@ -575,7 +584,11 @@ private fun formatAvatarOverrideUpdatedLabel(
 
             days == 1L -> context.getString(R.string.avatar_render_settings_updated_yesterday)
 
-            days in 2L..6L -> context.getString(R.string.avatar_render_settings_updated_days_ago, days.toInt())
+            days in 2L..6L -> context.resources.getQuantityString(
+                R.plurals.avatar_render_settings_updated_days_ago,
+                days.toInt(),
+                days.toInt(),
+            )
 
             days in 7L..13L -> context.getString(R.string.avatar_render_settings_updated_last_week)
 

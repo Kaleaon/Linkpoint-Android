@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui.components
 
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.LocalIndication
@@ -61,6 +62,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LocalLinkpointMotion
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.RadioControlStyle
 import app.linkpoint.viewer.theme.ResolvedLook
@@ -89,6 +91,139 @@ internal data class XmbSliderOrbColors(
     val fill: Color,
     val border: Color,
 )
+
+internal data class StargateSwitchColors(
+    val trackFill: Color,
+    val border: Color,
+    val thumb: Color,
+)
+
+internal data class StargateCheckboxColors(
+    val boxFill: Color,
+    val border: Color,
+    val checkTint: Color,
+)
+
+internal data class StargateRadioColors(
+    val ringBorder: Color,
+    val dotFill: Color,
+)
+
+internal data class StargateSliderThumbColors(
+    val fill: Color,
+    val border: Color,
+)
+
+internal fun resolveStargateSwitchColors(
+    colorScheme: ColorScheme,
+    stateTokens: ThemedControlStateTokens,
+    checked: Boolean,
+): StargateSwitchColors {
+    val trackFill = (if (checked) colorScheme.primaryContainer else colorScheme.surfaceContainerHigh).copy(alpha = 1f)
+    val border = ColorContrast.ensureMinContrast(
+        fg = if (checked) colorScheme.primary else stateTokens.switchUncheckedOutlineColor,
+        bg = trackFill,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    val thumb = if (checked) {
+        ColorContrast.ensureMinContrast(
+            fg = colorScheme.primary,
+            bg = trackFill,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        )
+    } else {
+        ColorContrast.bestOnColor(
+            container = trackFill,
+            preferred = colorScheme.onSurfaceVariant,
+            alternate = colorScheme.onSurface,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        )
+    }
+    return StargateSwitchColors(
+        trackFill = trackFill,
+        border = border,
+        thumb = thumb,
+    )
+}
+
+internal fun resolveStargateCheckboxColors(
+    colorScheme: ColorScheme,
+    stateTokens: ThemedControlStateTokens,
+    checked: Boolean,
+): StargateCheckboxColors {
+    val surfaceOpaque = colorScheme.surface.copy(alpha = 1f)
+    val boxFill = if (checked) {
+        ColorContrast.ensureMinContrast(
+            fg = colorScheme.primary,
+            bg = surfaceOpaque,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        )
+    } else {
+        colorScheme.surfaceContainerLow.copy(alpha = 1f)
+    }
+    val border = if (checked) {
+        boxFill
+    } else {
+        ColorContrast.ensureMinContrast(
+            fg = stateTokens.switchUncheckedOutlineColor,
+            bg = boxFill,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        )
+    }
+    val checkTint = ColorContrast.bestOnColor(
+        container = boxFill,
+        preferred = colorScheme.onPrimary,
+        alternate = colorScheme.onSurface,
+        minRatio = ColorContrast.WCAG_AA_TEXT,
+    )
+    return StargateCheckboxColors(
+        boxFill = boxFill,
+        border = border,
+        checkTint = checkTint,
+    )
+}
+
+internal fun resolveStargateRadioColors(
+    colorScheme: ColorScheme,
+    stateTokens: ThemedControlStateTokens,
+    selected: Boolean,
+): StargateRadioColors {
+    val surfaceOpaque = colorScheme.surface.copy(alpha = 1f)
+    val ringBorder = ColorContrast.ensureMinContrast(
+        fg = if (selected) colorScheme.primary else stateTokens.switchUncheckedOutlineColor,
+        bg = surfaceOpaque,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    val dotFill = ColorContrast.ensureMinContrast(
+        fg = colorScheme.primary,
+        bg = surfaceOpaque,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    return StargateRadioColors(
+        ringBorder = ringBorder,
+        dotFill = dotFill,
+    )
+}
+
+internal fun resolveStargateSliderThumbColors(
+    colorScheme: ColorScheme,
+): StargateSliderThumbColors {
+    val fill = ColorContrast.ensureMinContrast(
+        fg = colorScheme.primary,
+        bg = colorScheme.surface.copy(alpha = 1f),
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    val border = ColorContrast.bestOnColor(
+        container = fill,
+        preferred = colorScheme.onPrimary,
+        alternate = colorScheme.onSurface,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    return StargateSliderThumbColors(
+        fill = fill,
+        border = border,
+    )
+}
 
 internal fun resolveXmbSwitchColors(resolved: ResolvedLook, checked: Boolean): XmbSwitchColors = XmbSwitchColors(
     trackLine = if (checked) resolved.controlTrackOn else resolved.controlBorder,
@@ -291,13 +426,14 @@ fun SkinSwitchIndicator(
 
         SwitchControlStyle.STARGATE_CHAMFER -> {
             val shape = ChamferedCornerShape(4.dp)
+            val stargateSwitchColors = resolveStargateSwitchColors(cs, stateTokens, checked)
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
                     .size(width = 48.dp, height = 24.dp)
                     .clip(shape)
-                    .background(if (checked) cs.primaryContainer else cs.surfaceContainerHigh)
-                    .border(1.25.dp, if (checked) cs.primary else cs.outlineVariant, shape)
+                    .background(stargateSwitchColors.trackFill)
+                    .border(1.25.dp, stargateSwitchColors.border, shape)
                     .padding(3.dp)
                     .testTag("skin_switch_stargate"),
             ) {
@@ -306,7 +442,7 @@ fun SkinSwitchIndicator(
                         .align(if (checked) Alignment.CenterEnd else Alignment.CenterStart)
                         .size(width = 18.dp, height = 16.dp)
                         .clip(ChamferedCornerShape(3.dp))
-                        .background(if (checked) cs.primary else cs.onSurfaceVariant),
+                        .background(stargateSwitchColors.thumb),
                 )
             }
         }
@@ -529,13 +665,22 @@ fun SkinSwitchIndicator(
             val recessedLighting = resolveSkeuomorphRecessedLighting(
                 isLight = lp.isLight,
                 scrim = cs.scrim,
+                surfaceContainerLowest = cs.surfaceContainerLowest,
                 specularHighlight = lp.specularHighlight,
             )
-            val thumbOffsetX by animateDpAsState(
-                targetValue = if (checked) 24.dp else 0.dp,
-                animationSpec = tween(durationMillis = 160),
+            val thumbHighlight = resolveSkeuomorphHighlightColor(
+                isLight = lp.isLight,
+                surfaceContainerLowest = cs.surfaceContainerLowest,
+                specularHighlight = lp.specularHighlight,
+            )
+            val reducedMotion = rememberReducedMotionEnabled() || LocalLinkpointMotion.current.isMotionCollapsed
+            val targetThumbOffsetX = if (checked) 24.dp else 0.dp
+            val animatedThumbOffsetX by animateDpAsState(
+                targetValue = targetThumbOffsetX,
+                animationSpec = if (reducedMotion) snap() else tween(durationMillis = 160),
                 label = "skeuomorph_switch_thumb_offset",
             )
+            val thumbOffsetX = if (reducedMotion) targetThumbOffsetX else animatedThumbOffsetX
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
@@ -563,7 +708,7 @@ fun SkinSwitchIndicator(
                         .background(
                             Brush.verticalGradient(
                                 listOf(
-                                    lp.specularHighlight,
+                                    thumbHighlight,
                                     cs.surfaceContainerHigh,
                                 ),
                             ),
@@ -885,6 +1030,9 @@ fun SkinCheckboxIndicator(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val glassEnabled = LocalGlassEffectsEnabled.current
+    val stateTokens = remember(resolved, cs, lp.trackFill) {
+        ThemedControlStateTokens.resolve(resolved, cs, lp.trackFill)
+    }
     val disabledAlpha = if (enabled) 1f else ThemedControlStateTokens.DISABLED_ALPHA
 
     when (profile.checkboxStyle) {
@@ -942,18 +1090,24 @@ fun SkinCheckboxIndicator(
 
         CheckboxControlStyle.STARGATE_CHAMFER -> {
             val shape = ChamferedCornerShape(4.dp)
+            val stargateCheckboxColors = resolveStargateCheckboxColors(cs, stateTokens, checked)
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
                     .size(20.dp)
                     .clip(shape)
-                    .background(if (checked) cs.primary else cs.surfaceContainerLow)
-                    .border(1.25.dp, if (checked) cs.primary else cs.outlineVariant, shape)
+                    .background(stargateCheckboxColors.boxFill)
+                    .border(1.25.dp, stargateCheckboxColors.border, shape)
                     .testTag("skin_checkbox_stargate"),
                 contentAlignment = Alignment.Center,
             ) {
                 if (checked) {
-                    Icon(LinkpointIcons.Status.Confirm, contentDescription = null, tint = cs.onPrimary, modifier = Modifier.size(13.dp))
+                    Icon(
+                        LinkpointIcons.Status.Confirm,
+                        contentDescription = null,
+                        tint = stargateCheckboxColors.checkTint,
+                        modifier = Modifier.size(13.dp),
+                    )
                 }
             }
         }
@@ -1195,6 +1349,7 @@ fun SkinCheckboxIndicator(
             val recessedLighting = resolveSkeuomorphRecessedLighting(
                 isLight = lp.isLight,
                 scrim = cs.scrim,
+                surfaceContainerLowest = cs.surfaceContainerLowest,
                 specularHighlight = lp.specularHighlight,
             )
             Box(
@@ -1424,17 +1579,18 @@ fun SkinRadioIndicator(
 
         RadioControlStyle.STARGATE_CHAMFER -> {
             val shape = ChamferedCornerShape(5.dp)
+            val stargateRadioColors = resolveStargateRadioColors(cs, stateTokens, selected)
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
                     .size(20.dp)
                     .clip(shape)
-                    .border(1.5.dp, if (selected) cs.primary else cs.outlineVariant, shape)
+                    .border(1.5.dp, stargateRadioColors.ringBorder, shape)
                     .testTag("skin_radio_stargate"),
                 contentAlignment = Alignment.Center,
             ) {
                 if (selected) {
-                    Box(Modifier.size(9.dp).clip(ChamferedCornerShape(2.dp)).background(cs.primary))
+                    Box(Modifier.size(9.dp).clip(ChamferedCornerShape(2.dp)).background(stargateRadioColors.dotFill))
                 }
             }
         }
@@ -1666,6 +1822,7 @@ fun SkinRadioIndicator(
             val recessedLighting = resolveSkeuomorphRecessedLighting(
                 isLight = lp.isLight,
                 scrim = cs.scrim,
+                surfaceContainerLowest = cs.surfaceContainerLowest,
                 specularHighlight = lp.specularHighlight,
             )
             Box(
@@ -1944,13 +2101,15 @@ fun SkinSlider(
 
                         SliderThumbStyle.STARGATE_CHAMFER -> {
                             val shape = ChamferedCornerShape(3.dp)
+                            val stargateThumbColors = resolveStargateSliderThumbColors(cs)
                             Box(
                                 modifier = Modifier
                                     .size(width = 14.dp, height = 20.dp)
                                     .linkpointFocusRing(interactionSource = interactionSource, shape = shape)
                                     .clip(shape)
-                                    .background(cs.primary)
-                                    .border(1.dp, cs.onPrimary.copy(alpha = 0.65f), shape),
+                                    .background(stargateThumbColors.fill)
+                                    .border(1.dp, stargateThumbColors.border, shape)
+                                    .testTag("skin_slider_thumb_stargate"),
                             )
                         }
 
@@ -2099,6 +2258,11 @@ fun SkinSlider(
                         }
 
                         SliderThumbStyle.SKEUOMORPH_KNOB -> {
+                            val knobHighlight = resolveSkeuomorphHighlightColor(
+                                isLight = lp.isLight,
+                                surfaceContainerLowest = cs.surfaceContainerLowest,
+                                specularHighlight = lp.specularHighlight,
+                            )
                             Box(
                                 modifier = Modifier
                                     .size(20.dp)
@@ -2113,7 +2277,7 @@ fun SkinSlider(
                                     .clip(resolved.controlThumbShape)
                                     .background(
                                         Brush.verticalGradient(
-                                            listOf(lp.specularHighlight, cs.surfaceContainerHigh),
+                                            listOf(knobHighlight, cs.surfaceContainerHigh),
                                         ),
                                     )
                                     .border(1.25.dp, resolved.controlTrackOn, resolved.controlThumbShape)
@@ -2350,6 +2514,7 @@ fun SkinSlider(
                             val grooveLighting = resolveSkeuomorphRecessedLighting(
                                 isLight = lp.isLight,
                                 scrim = cs.scrim,
+                                surfaceContainerLowest = cs.surfaceContainerLowest,
                                 specularHighlight = lp.specularHighlight,
                             )
                             drawRoundRect(
@@ -2475,16 +2640,27 @@ internal data class SkeuomorphRecessedLighting(
     val bottomCatchlightColor: Color,
 )
 
+internal fun resolveSkeuomorphHighlightColor(
+    isLight: Boolean,
+    surfaceContainerLowest: Color,
+    specularHighlight: Color,
+): Color = if (isLight) surfaceContainerLowest else specularHighlight
+
 internal fun resolveSkeuomorphRecessedLighting(
     isLight: Boolean,
     scrim: Color,
+    surfaceContainerLowest: Color,
     specularHighlight: Color,
 ): SkeuomorphRecessedLighting = SkeuomorphRecessedLighting(
     topShadowColor = scrim.copy(alpha = if (isLight) 0.26f else 0.38f),
-    bottomCatchlightColor = specularHighlight.copy(alpha = if (isLight) 0.24f else 0.18f),
+    bottomCatchlightColor = resolveSkeuomorphHighlightColor(
+        isLight = isLight,
+        surfaceContainerLowest = surfaceContainerLowest,
+        specularHighlight = specularHighlight,
+    ).copy(alpha = if (isLight) 0.24f else 0.18f),
 )
 
-private fun skeuomorphRecessedWellBrush(lighting: SkeuomorphRecessedLighting): Brush = Brush.verticalGradient(
+internal fun skeuomorphRecessedWellBrush(lighting: SkeuomorphRecessedLighting): Brush = Brush.verticalGradient(
     colorStops = arrayOf(
         0.0f to lighting.topShadowColor,
         0.48f to Color.Transparent,

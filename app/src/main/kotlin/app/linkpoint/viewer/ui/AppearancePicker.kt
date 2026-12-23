@@ -170,33 +170,87 @@ fun AppearanceBottomSheet(
     val desktopFloatersEnabled by host.desktopFloatersEnabled.collectAsStateWithLifecycle()
     var family by remember { mutableStateOf(PaletteFamily.ALL) }
     var activeTab by rememberSaveable { mutableStateOf(ThemeStudioTab.CUSTOMIZE) }
+    val context = LocalContext.current
+    val systemDarkTheme = isSystemInDarkTheme()
+    val uiMode = LocalConfiguration.current.uiMode
     val activePalette = Palettes.byKey(paletteKey)
-    val fallbackColors = remember(activePalette.key) {
-        CustomThemeCodec.fallbackColorsForPalette(activePalette)
+    val resolvedActivePalette = remember(context, activePalette.key, activeLayout.key, systemDarkTheme, uiMode) {
+        if (!activePalette.isDynamicPalette()) {
+            activePalette
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val rawDynamicScheme = if (systemDarkTheme) {
+                dynamicDarkColorScheme(context)
+            } else {
+                dynamicLightColorScheme(context)
+            }
+            val dynamicScheme = buildLinkpointColorScheme(
+                dynamicScheme = rawDynamicScheme,
+                isLight = !systemDarkTheme,
+                layout = activeLayout,
+            )
+            val dynamicExtra = buildLinkpointExtraColors(
+                dynamicScheme = rawDynamicScheme,
+                isLight = !systemDarkTheme,
+                layout = activeLayout,
+                scheme = dynamicScheme,
+            )
+            CustomThemeCodec.paletteFromDynamicColors(
+                scheme = dynamicScheme,
+                extra = dynamicExtra,
+                darkTheme = systemDarkTheme,
+            )
+        } else {
+            val fallback = Palettes.dynamicFallbackFor(darkTheme = systemDarkTheme)
+            PaletteDef(
+                key = activePalette.key,
+                name = activePalette.name,
+                light = fallback.light,
+                note = activePalette.note,
+                c = fallback.c,
+                surfaceDim = fallback.surfaceDim,
+                surfaceContainerLowest = fallback.surfaceContainerLowest,
+                surfaceContainerLow = fallback.surfaceContainerLow,
+                surfaceContainer = fallback.surfaceContainer,
+                surfaceContainerHigh = fallback.surfaceContainerHigh,
+                surfaceContainerHighest = fallback.surfaceContainerHighest,
+                surfaceBright = fallback.surfaceBright,
+                effects = fallback.effects,
+                desktopAdaptation = fallback.desktopAdaptation,
+            )
+        }
+    }
+    val fallbackColors = remember(resolvedActivePalette) {
+        CustomThemeCodec.fallbackColorsForPalette(resolvedActivePalette)
     }
     var persistedRevision by remember { mutableIntStateOf(0) }
     val persistedCustomTheme = remember(savedCustomTheme, paletteKey, persistedRevision) {
         CustomThemeCodec.parsePersistedOrNull(host.prefs.customThemeJson)
     }
-    var draftTheme by remember(activePalette.key) {
+    var draftTheme by remember(resolvedActivePalette) {
         mutableStateOf(
-            savedCustomTheme ?: CustomThemeCodec.themeFromPalette(activePalette, name = activePalette.name),
+            savedCustomTheme ?: CustomThemeCodec.themeFromPalette(
+                resolvedActivePalette,
+                name = resolvedActivePalette.name,
+            ),
         )
     }
-    LaunchedEffect(savedCustomTheme, activePalette.key) {
+    LaunchedEffect(savedCustomTheme, resolvedActivePalette) {
         val external = savedCustomTheme
         if (external != null && external != draftTheme) {
             draftTheme = external
         } else if (external == null && draftTheme.active) {
-            draftTheme = CustomThemeCodec.themeFromPalette(activePalette, name = activePalette.name)
+            draftTheme = CustomThemeCodec.themeFromPalette(
+                resolvedActivePalette,
+                name = resolvedActivePalette.name,
+            )
         }
     }
 
-    val isDirty = remember(draftTheme, persistedCustomTheme, activePalette.key) {
+    val isDirty = remember(draftTheme, persistedCustomTheme, resolvedActivePalette) {
         isCustomThemeDraftDirty(
             draftTheme = draftTheme,
             persistedTheme = persistedCustomTheme,
-            activePalette = activePalette,
+            activePalette = resolvedActivePalette,
         )
     }
     val latestIsDirty by rememberUpdatedState(isDirty)
@@ -211,7 +265,6 @@ fun AppearanceBottomSheet(
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var pendingExportJson by remember { mutableStateOf<String?>(null) }
 
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val performUiAudio = rememberUiAudioPerformer()
@@ -582,7 +635,10 @@ fun AppearanceBottomSheet(
                                 } else {
                                     host.resetCustomTheme()
                                     persistedRevision++
-                                    draftTheme = CustomThemeCodec.themeFromPalette(activePalette, name = activePalette.name)
+                                    draftTheme = CustomThemeCodec.themeFromPalette(
+                                        resolvedActivePalette,
+                                        name = resolvedActivePalette.name,
+                                    )
                                     errorMessage = null
                                     validationErrors = emptyList()
                                     statusMessage = context.getString(R.string.theme_studio_status_reset, activePalette.name)
@@ -809,7 +865,10 @@ fun AppearanceBottomSheet(
                 showResetConfirmDialog = false
                 host.resetCustomTheme()
                 persistedRevision++
-                draftTheme = CustomThemeCodec.themeFromPalette(activePalette, name = activePalette.name)
+                draftTheme = CustomThemeCodec.themeFromPalette(
+                    resolvedActivePalette,
+                    name = resolvedActivePalette.name,
+                )
                 errorMessage = null
                 validationErrors = emptyList()
                 statusMessage = resetStatus
@@ -1269,7 +1328,11 @@ private fun LiveDesignPreviewCard(
                             previewCardAppliesBackdropInsideSurfaceClip(previewLook.previewCardChrome) &&
                             previewLook.previewCardChrome == PreviewCardChrome.PSP_XMB_FROSTED
                         ) {
-                            XmbSilkWaveBackdrop(modifier = Modifier.matchParentSize())
+                            XmbSilkWaveBackdrop(
+                                modifier = Modifier.matchParentSize(),
+                                animate = false,
+                                testTag = "appearance_live_preview_xmb_wave",
+                            )
                         }
                         if (topRuleWidth > 0.dp && !useEditorialInkRules) {
                             Box(
@@ -2296,6 +2359,80 @@ internal fun computeCompactDockWireframeRects(
     )
 }
 
+internal data class TerminalWireframeGeometry(
+    val strokePx: Float,
+    val headerTopLeft: Offset,
+    val headerSize: Size,
+    val bodyTopLeft: Offset,
+    val bodySize: Size,
+    val bodyVerticalDividerStart: Offset,
+    val bodyVerticalDividerEnd: Offset,
+    val bodyHorizontalDividerStart: Offset,
+    val bodyHorizontalDividerEnd: Offset,
+    val footerTopLeft: Offset,
+    val footerSize: Size,
+    val footerPromptStart: Offset,
+    val footerPromptEnd: Offset,
+)
+
+/**
+ * Computes density-scaled header, split body, and footer prompt wireframe geometry for
+ * [NavChrome.BOTTOM_TERMINAL].
+ */
+internal fun computeTerminalWireframeGeometry(
+    widthPx: Float,
+    heightPx: Float,
+    density: Float,
+): TerminalWireframeGeometry {
+    val safeWidth = widthPx.coerceAtLeast(0f)
+    val safeHeight = heightPx.coerceAtLeast(0f)
+    val safeDensity = density.coerceAtLeast(0f)
+
+    val strokePx = 1f * safeDensity
+    val horizontalInset = (2f * safeDensity).coerceAtMost(safeWidth * 0.5f)
+    val verticalInset = (2f * safeDensity).coerceAtMost(safeHeight * 0.5f)
+    val contentLeft = horizontalInset
+    val contentRight = (safeWidth - horizontalInset).coerceAtLeast(contentLeft)
+    val contentWidth = (contentRight - contentLeft).coerceAtLeast(0f)
+
+    val availableHeight = (safeHeight - verticalInset * 2f).coerceAtLeast(0f)
+    val headerTop = verticalInset
+    val headerHeight = (6f * safeDensity).coerceAtMost(availableHeight)
+    val headerBottom = headerTop + headerHeight
+
+    val remainingAfterHeader = (availableHeight - headerHeight).coerceAtLeast(0f)
+    val footerHeight = (6f * safeDensity).coerceAtMost(remainingAfterHeader)
+    val footerTop = (safeHeight - verticalInset - footerHeight).coerceAtLeast(headerBottom)
+
+    val spaceBetween = (footerTop - headerBottom).coerceAtLeast(0f)
+    val gap = (2f * safeDensity).coerceAtMost(spaceBetween * 0.5f)
+    val bodyTop = headerBottom + gap
+    val bodyHeight = (footerTop - gap - bodyTop).coerceAtLeast(0f)
+
+    val bodyDividerX = (safeWidth * 0.42f).coerceIn(contentLeft, contentRight)
+    val bodyDividerY = bodyTop + bodyHeight * 0.5f
+
+    val footerPromptY = footerTop + footerHeight * 0.5f
+    val footerPromptStartX = (5f * safeDensity).coerceIn(contentLeft, contentRight)
+    val footerPromptEndX = (safeWidth * 0.32f).coerceIn(footerPromptStartX, contentRight)
+
+    return TerminalWireframeGeometry(
+        strokePx = strokePx,
+        headerTopLeft = Offset(contentLeft, headerTop),
+        headerSize = Size(contentWidth, headerHeight),
+        bodyTopLeft = Offset(contentLeft, bodyTop),
+        bodySize = Size(contentWidth, bodyHeight),
+        bodyVerticalDividerStart = Offset(bodyDividerX, bodyTop),
+        bodyVerticalDividerEnd = Offset(bodyDividerX, bodyTop + bodyHeight),
+        bodyHorizontalDividerStart = Offset(contentLeft, bodyDividerY),
+        bodyHorizontalDividerEnd = Offset(contentRight, bodyDividerY),
+        footerTopLeft = Offset(contentLeft, footerTop),
+        footerSize = Size(contentWidth, footerHeight),
+        footerPromptStart = Offset(footerPromptStartX, footerPromptY),
+        footerPromptEnd = Offset(footerPromptEndX, footerPromptY),
+    )
+}
+
 /** Miniature schematic showing where navigation & chrome live for each layout pack. */
 @Composable
 internal fun LayoutWireframePreview(
@@ -2372,49 +2509,56 @@ internal fun LayoutWireframePreview(
                     frameBg,
                     ColorContrast.WCAG_AA_CHROME,
                 )
-                val headerTop = 2f
-                val headerHeight = 6f
-                val bodyTop = headerTop + headerHeight + 2f
-                val footerHeight = 6f
-                val footerTop = h - footerHeight - 2f
-                val bodyHeight = (footerTop - bodyTop - 2f).coerceAtLeast(4f)
+                val layout = computeTerminalWireframeGeometry(
+                    widthPx = w,
+                    heightPx = h,
+                    density = density,
+                )
 
-                drawRect(
-                    color = frameStrokeColor,
-                    topLeft = Offset(2f, headerTop),
-                    size = Size(w - 4f, headerHeight),
-                    style = stroke,
-                )
-                drawRect(
-                    color = frameStrokeColor,
-                    topLeft = Offset(2f, bodyTop),
-                    size = Size(w - 4f, bodyHeight),
-                    style = stroke,
-                )
-                drawLine(
-                    color = gridLineColor,
-                    start = Offset(w * 0.42f, bodyTop),
-                    end = Offset(w * 0.42f, bodyTop + bodyHeight),
-                    strokeWidth = strokePx,
-                )
-                drawLine(
-                    color = gridLineColor,
-                    start = Offset(2f, bodyTop + bodyHeight * 0.5f),
-                    end = Offset(w - 2f, bodyTop + bodyHeight * 0.5f),
-                    strokeWidth = strokePx,
-                )
-                drawRect(
-                    color = frameStrokeColor,
-                    topLeft = Offset(2f, footerTop),
-                    size = Size(w - 4f, footerHeight),
-                    style = stroke,
-                )
-                drawLine(
-                    color = frameStrokeColor,
-                    start = Offset(5f, footerTop + footerHeight * 0.5f),
-                    end = Offset(w * 0.32f, footerTop + footerHeight * 0.5f),
-                    strokeWidth = strokePx,
-                )
+                if (layout.headerSize.width > 0f && layout.headerSize.height > 0f) {
+                    drawRect(
+                        color = frameStrokeColor,
+                        topLeft = layout.headerTopLeft,
+                        size = layout.headerSize,
+                        style = stroke,
+                    )
+                }
+                if (layout.bodySize.width > 0f && layout.bodySize.height > 0f) {
+                    drawRect(
+                        color = frameStrokeColor,
+                        topLeft = layout.bodyTopLeft,
+                        size = layout.bodySize,
+                        style = stroke,
+                    )
+                    drawLine(
+                        color = gridLineColor,
+                        start = layout.bodyVerticalDividerStart,
+                        end = layout.bodyVerticalDividerEnd,
+                        strokeWidth = strokePx,
+                    )
+                    drawLine(
+                        color = gridLineColor,
+                        start = layout.bodyHorizontalDividerStart,
+                        end = layout.bodyHorizontalDividerEnd,
+                        strokeWidth = strokePx,
+                    )
+                }
+                if (layout.footerSize.width > 0f && layout.footerSize.height > 0f) {
+                    drawRect(
+                        color = frameStrokeColor,
+                        topLeft = layout.footerTopLeft,
+                        size = layout.footerSize,
+                        style = stroke,
+                    )
+                    if (layout.footerPromptEnd.x > layout.footerPromptStart.x) {
+                        drawLine(
+                            color = frameStrokeColor,
+                            start = layout.footerPromptStart,
+                            end = layout.footerPromptEnd,
+                            strokeWidth = strokePx,
+                        )
+                    }
+                }
             }
 
             NavChrome.LCARS_SPLIT_FRAME -> {

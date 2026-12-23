@@ -499,4 +499,142 @@ class InventoryCrawlPerformanceTest {
             inv.isItemByIdInitialized(),
         )
     }
+
+    @Test
+    fun `crawl wave commits carry folder and item indexes forward across 20 waves without rebuilding structural maps`(): Unit = runBlocking {
+        val folderCount = 5_000
+        val itemsPerFolder = 4 // 5,000 * 4 = 20,000 items
+        val rootId = UUID(0, 1)
+        val trashId = UUID(0, 14)
+        val lostAndFoundId = UUID(0, 16)
+        val visibleFolderId = UUID(0, 50)
+        val skeleton = ArrayList<InventoryFolder>(folderCount)
+        skeleton.add(InventoryFolder(rootId, UUID(0, 0), "My Inventory", typeDefault = 8, version = 1))
+        skeleton.add(InventoryFolder(trashId, rootId, "Trash", typeDefault = 14, version = 1))
+        skeleton.add(InventoryFolder(lostAndFoundId, rootId, "Lost And Found", typeDefault = 16, version = 1))
+        skeleton.add(InventoryFolder(visibleFolderId, rootId, "Visible Folder", typeDefault = -1, version = 1))
+
+        val visibleChildCount = 24
+        for (c in 0 until visibleChildCount) {
+            val cid = UUID(50, c.toLong())
+            skeleton.add(InventoryFolder(cid, visibleFolderId, "Child_%02d".format(visibleChildCount - c), typeDefault = -1, version = 1))
+        }
+        val bgFolderIds = ArrayList<UUID>(folderCount - skeleton.size)
+        for (i in skeleton.size until folderCount) {
+            val fid = UUID(100, i.toLong())
+            skeleton.add(InventoryFolder(fid, rootId, "BgFolder_%04d".format(i), typeDefault = -1, version = 1))
+            val _ = bgFolderIds.add(fid)
+        }
+
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+            try {
+                val session = buildConnectedSession(sim, scope, rootId, skeleton) { requestedIds ->
+                    mapOf(
+                        "folders" to requestedIds.map { fid ->
+                            mapOf(
+                                "folder_id" to fid,
+                                "version" to 1,
+                                "descendents" to 0,
+                                "categories" to emptyList<Any>(),
+                                "items" to emptyList<Any>(),
+                            )
+                        },
+                    )
+                }
+
+                // Populate 20,000 items into the initial state to mirror a loaded inventory.
+                val initialItems = LinkedHashMap<UUID, List<InventoryItem>>(folderCount)
+                var itemSeq = 1L
+                var selectedItemId = UUID(200, 1L)
+                for (folder in skeleton) {
+                    val list = ArrayList<InventoryItem>(itemsPerFolder)
+                    for (k in 0 until itemsPerFolder) {
+                        val iid = UUID(200, itemSeq)
+                        if (itemSeq == 10_000L) selectedItemId = iid
+                        val _ = list.add(
+                            InventoryItem(
+                                id = iid,
+                                parentId = folder.id,
+                                name = "Item_$itemSeq",
+                                assetType = 6,
+                                invType = 6,
+                                description = "",
+                                assetId = UUID(201, itemSeq),
+                            ),
+                        )
+                        itemSeq++
+                    }
+                    initialItems[folder.id] = list
+                }
+                session.updateInventoryState { st, index ->
+                    for ((fid, list) in initialItems) {
+                        for (item in list) {
+                            index[item.id] = fid
+                        }
+                    }
+                    st.copy(items = initialItems, loaded = setOf(rootId, visibleFolderId))
+                }
+
+                // Warm folderIndex and itemIndex (simulating InventoryScreen open with 1 selected item).
+                val initialState = session.inventory.value
+                assertEquals(trashId, initialState.trashFolderId())
+                assertEquals(selectedItemId, initialState.findItem(selectedItemId)?.id)
+                val initialFolderIndex = initialState.folderIndexIfInitialized()
+                assertTrue(initialFolderIndex != null)
+
+                // Simulate 20 background crawl waves of 16 unrelated folders with metadata updates.
+                val waveCount = 20
+                for (w in 0 until waveCount) {
+                    val start = w * 16
+                    val batchIds = bgFolderIds.subList(start, start + 16)
+                    val folderUpdates = batchIds.map { fid ->
+                        session.inventory.value.folders[fid]!!.copy(version = 2, descendents = itemsPerFolder)
+                    }
+                    val waveItems = LinkedHashMap<UUID, List<InventoryItem>>(16)
+                    for (fid in batchIds) {
+                        waveItems[fid] = initialItems[fid].orEmpty()
+                    }
+                    session.applyFetchedInventoryBatchForTest(
+                        folderUpdates = folderUpdates,
+                        newItems = waveItems,
+                        refreshedParents = batchIds.toSet(),
+                    )
+                    val emitted = session.inventory.value
+                    val emittedIndex = emitted.folderIndexIfInitialized()
+                    assertTrue("Wave $w must carry InventoryFolderIndex forward", emittedIndex != null)
+                    assertTrue(
+                        "Wave $w metadata-only update must preserve childIdsByParent reference",
+                        emittedIndex!!.childIdsByParent === initialFolderIndex!!.childIdsByParent,
+                    )
+                    assertTrue(
+                        "Wave $w metadata-only update must preserve librarySubtreeIds reference",
+                        emittedIndex.librarySubtreeIds === initialFolderIndex.librarySubtreeIds,
+                    )
+                    assertTrue(
+                        "Wave $w metadata-only update must preserve personalFolderIdsByTypeDefault reference",
+                        emittedIndex.personalFolderIdsByTypeDefault === initialFolderIndex.personalFolderIdsByTypeDefault,
+                    )
+                    assertTrue("Wave $w must carry initialized itemIndex forward", emitted.itemIndexIfInitialized() != null)
+                    assertEquals(trashId, emitted.trashFolderId())
+                    assertEquals(visibleChildCount, emitted.children(visibleFolderId).size)
+                    assertEquals(selectedItemId, emitted.findItem(selectedItemId)?.id)
+                    assertEquals(folderCount - 2 - (w + 1) * 16, emitted.unloadedFolderCount)
+                }
+
+                // Final carried state matches a cold copy() fallback identically.
+                val finalState = session.inventory.value
+                val freshCopy = finalState.copy()
+                assertEquals(freshCopy.trashFolderId(), finalState.trashFolderId())
+                assertEquals(freshCopy.children(visibleFolderId), finalState.children(visibleFolderId))
+                assertEquals(freshCopy.unloadedFolderCount, finalState.unloadedFolderCount)
+                assertEquals(freshCopy.firstUnloadedPersonalFolderId(), finalState.firstUnloadedPersonalFolderId())
+                assertEquals(freshCopy.findItem(selectedItemId), finalState.findItem(selectedItemId))
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
 }
