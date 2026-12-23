@@ -1622,6 +1622,26 @@ class ThemedToolPanelStyleTest {
                             glassEnabled = false,
                         ),
                     )
+                    assertEquals(
+                        "${pack.key} FROSTED must force opaque alpha = 1f fallback for translucent overrides",
+                        translucentFallback.copy(alpha = 1f),
+                        resolveChromeSurfaceContainerColor(
+                            pack = pack,
+                            fallbackContainerColor = translucentFallback,
+                            hasContainerColorOverride = true,
+                            glassEnabled = false,
+                        ),
+                    )
+                    assertEquals(
+                        "${pack.key} FROSTED with Color.Transparent override must stay transparent",
+                        Color.Transparent,
+                        resolveChromeSurfaceContainerColor(
+                            pack = pack,
+                            fallbackContainerColor = Color.Transparent,
+                            hasContainerColorOverride = true,
+                            glassEnabled = false,
+                        ),
+                    )
                     assertFalse(decoratedGlassOff.usesShaderBackdrop)
                     assertEquals(overrideColor.copy(alpha = 1f), decoratedGlassOff.containerColor)
                     assertEquals(4.dp, decoratedGlassOff.tonalElevation)

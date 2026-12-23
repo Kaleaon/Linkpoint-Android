@@ -838,6 +838,45 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
     }
 
     @Test
+    fun stargateWireframeUsesSharpOuterCornersAndRendersInLayoutsTab() {
+        assertEquals(CornerRadius(0f, 0f), wireframeOuterCornerRadius(NavChrome.STARGATE_COMMAND))
+        assertEquals(
+            wireframeOuterCornerRadius(NavChrome.CYBERPUNK),
+            wireframeOuterCornerRadius(NavChrome.STARGATE_COMMAND),
+        )
+
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        app.host.setPalette("stargate_sg1")
+        app.host.setLayout(LayoutPacks.STARGATE.key)
+        app.host.resetCustomTheme()
+
+        composeRule.setContent {
+            val paletteKey by app.host.palette.collectAsState()
+            val layoutKey by app.host.layout.collectAsState()
+            LinkpointTheme(
+                palette = Palettes.byKey(paletteKey),
+                layout = LayoutPacks.byKey(layoutKey),
+            ) {
+                AppearanceBottomSheet(host = app.host, onDismiss = {})
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("appearance_tab_layouts")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNode(hasScrollToNodeAction())
+            .performScrollToNode(hasTestTag("layout_pack_stargate"))
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("layout_pack_stargate")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertIsSelected()
+    }
+
+    @Test
     fun materialYouLightModeSingleTokenEditKeepsLightModeAndResolvedBaseTokens() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         app.host.setPalette("ink")

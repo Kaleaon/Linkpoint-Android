@@ -2150,6 +2150,25 @@ class ThemeAndLayoutTest {
 
         for (pack in LayoutPacks.ALL) {
             when (pack.key) {
+                LayoutPacks.STARGATE.key -> {
+                    assertEquals(
+                        "STARGATE layout must set windowChrome.cornerStyle to SHARP",
+                        DesktopCornerStyle.SHARP,
+                        pack.desktopAdaptation.windowChrome.cornerStyle,
+                    )
+                    assertEquals(DesktopHeaderStyle.STANDARD, pack.desktopAdaptation.windowChrome.headerStyle)
+                    assertEquals(26.dp, pack.desktopAdaptation.windowChrome.titleBarHeight)
+                    assertEquals(6.dp, pack.desktopAdaptation.windowChrome.panelRadius)
+                    assertEquals(4.dp, pack.desktopAdaptation.windowChrome.controlRadius)
+                    assertEquals(6.dp, pack.desktopAdaptation.menuBar.dropdownRadius)
+                    assertEquals(4.dp, pack.desktopAdaptation.taskbar.buttonRadius)
+                    assertEquals(4.dp, pack.desktopAdaptation.taskbar.quickChatBorderRadius)
+                    assertEquals(6.dp, pack.desktopAdaptation.cameraHud.panelRadius)
+                    assertEquals(4.dp, pack.desktopAdaptation.cameraHud.buttonRadius)
+                    assertEquals(4.dp, pack.desktopAdaptation.sweep.titleCapRadius)
+                    assertFalse(pack.desktopAdaptation.sweep.showElbowBar)
+                }
+
                 LayoutPacks.LCARS.key -> {
                     assertEquals(
                         "LCARS layout must set windowChrome.headerStyle to LCARS_ELBOW",
