@@ -295,6 +295,7 @@ internal fun WorldWornHudSheet(
                         performHaptic(HapticEffect.CONFIRM)
                     }
                 },
+                worldInput = host.worldInput,
                 onShowAll = {
                     if (!canShowHuds) return@WornHudPanel
                     performHaptic(HapticEffect.CHIP_TAP)

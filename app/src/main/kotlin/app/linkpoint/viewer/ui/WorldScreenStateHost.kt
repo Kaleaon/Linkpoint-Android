@@ -678,7 +678,9 @@ internal class WorldScreenState(
         classifiedInspectorState != null ||
         eventInspectorState != null ||
         activeTeleport != null ||
-        activeError != null
+        activeError != null ||
+        pendingMacroDraftHit != null ||
+        hudLoupeActive
     val worldInputOverlaySuppressed: Boolean get() = resolveWorldInputOverlaySuppressed(
         anyOverlayOpen = anyOverlayOpen,
         theaterCockpitActive = theaterCockpitActive,

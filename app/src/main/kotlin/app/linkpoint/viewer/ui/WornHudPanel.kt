@@ -39,6 +39,7 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
@@ -56,6 +57,7 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.world.HudOption
 import app.linkpoint.viewer.world.HudTapMacro
 import kotlinx.coroutines.CancellationException
@@ -372,6 +374,7 @@ internal fun WornHudPanel(
     onMoveMacro: (String, Int) -> Unit = { _, _ -> },
     onDeleteMacro: (String) -> Unit = {},
     onDetachAllHuds: () -> Unit = {},
+    worldInput: WorldInputController? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     var pendingDropHud by remember { mutableStateOf<HudOption?>(null) }
@@ -978,6 +981,7 @@ internal fun WornHudPanel(
                 onRenameMacro(target.id, nextLabel)
             },
             onDismiss = { renamingMacro = null },
+            nameInputModifier = worldInput?.let { Modifier.worldTextInputFocus(it) } ?: Modifier,
         )
     }
 }
