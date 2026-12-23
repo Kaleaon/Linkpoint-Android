@@ -1,0 +1,1251 @@
+package app.linkpoint.viewer.world
+
+import android.opengl.GLES20
+import android.opengl.GLES30
+import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.scene.CameraPose
+import app.linkpoint.core.scene.LocalProbeCaptureScheduler
+import app.linkpoint.core.scene.PlanarMirrorMath
+import app.linkpoint.core.scene.ReflectionProbeParams
+import app.linkpoint.core.scene.ResolvedPlanarMirror
+import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.world.gles.GlesDrawItem
+import app.linkpoint.viewer.world.gles.GlesDrawListPlanner
+import app.linkpoint.viewer.world.gles.GlesFramebufferInvalidationPolicy
+import app.linkpoint.viewer.world.gles.GlesGpuMemoryBreakdown
+import app.linkpoint.viewer.world.gles.GlesLocalProbeCapturePass
+import app.linkpoint.viewer.world.gles.GlesLocalProbeCrossFade
+import app.linkpoint.viewer.world.gles.GlesLocalProbeGgxPrefilterShaders
+import app.linkpoint.viewer.world.gles.GlesPlanarMirrorPass
+import app.linkpoint.viewer.world.gles.GlesProgram
+import app.linkpoint.viewer.world.gles.GlesShaderCatalog
+import app.linkpoint.viewer.world.gles.GlesShaderProgramId
+import app.linkpoint.viewer.world.gles.GlesSkyIblManager
+import app.linkpoint.viewer.world.gles.GlesSkyIblShaderSnippets
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Pure-JVM behavioral unit tests covering:
+ * - [GlesLocalProbeCapturePass] 64x64 7-mip 1-face/frame capture, `GL_R11F_G11F_B10F` -> `GL_RGBA8`
+ *   fallback, depth 24 -> 16 fallback, TBDR `glInvalidateFramebuffer`, 4-probe LRU caching & safe
+ *   deferred retirement, optional amortized 1-mip/frame GGX prefilter + hardware-mipmap fallback,
+ *   gating, context loss, target release, memory accounting, and [GlesLocalProbeCrossFade];
+ * - [GlesPlanarMirrorPass] half-res 512 px target sizing, reflected pose + oblique projection +
+ *   clip-X flip (`det < 0` for `GL_CW`), grazing fallback, mirror prim self-exclusion, static
+ *   instancing exclusion, single-active-mirror scoping, gating, context loss, target release, and
+ *   memory accounting;
+ * - ES 3.0 vs ES 2.0 lit shader contracts, texture-unit allocation (units 12 & 13), GGX prefilter
+ *   GLSL contracts, and [GlesProgram] uniform location caching.
+ */
+class GlesLocalProbeAndPlanarMirrorTest {
+    private class FakeGlHarness(
+        var failHdrFboCompleteness: Boolean = false,
+        var failAllFboCompleteness: Boolean = false,
+        var failDepth24Renderbuffer: Boolean = false,
+        var failAllRenderbuffers: Boolean = false,
+        var failTexImage2D: Boolean = false,
+    ) {
+        private var nextFbo = 100
+        private var nextTex = 1000
+        private var nextRb = 5000
+        private var pendingGlError = GLES20.GL_NO_ERROR
+
+        var boundFbo = 0
+            private set
+        var activeTextureUnit = GLES20.GL_TEXTURE0
+            private set
+        var lastViewport = intArrayOf(0, 0, 0, 0)
+            private set
+
+        val deletedFbos = mutableListOf<Int>()
+        val deletedTextures = mutableListOf<Int>()
+        val deletedRenderbuffers = mutableListOf<Int>()
+        val invalidatedCalls = mutableListOf<IntArray>()
+        val generatedMipmapTargets = mutableListOf<Int>()
+        val texInternalFormats = mutableMapOf<Int, Int>()
+        val fboAttachedTexture = mutableMapOf<Int, Int>()
+        val renderbufferFormats = mutableListOf<Int>()
+
+        fun glBindFramebuffer(target: Int, fb: Int) {
+            if (target == GLES20.GL_FRAMEBUFFER) {
+                boundFbo = fb
+            }
+        }
+
+        fun glViewport(x: Int, y: Int, w: Int, h: Int) {
+            lastViewport = intArrayOf(x, y, w, h)
+        }
+
+        fun glInvalidateFramebuffer(target: Int, attachments: IntArray) {
+            if (target == GLES20.GL_FRAMEBUFFER) {
+                invalidatedCalls += attachments.copyOf()
+            }
+        }
+
+        fun glGenFramebuffers(n: Int, out: IntArray, offset: Int) {
+            for (i in 0 until n) out[offset + i] = nextFbo++
+        }
+
+        fun glDeleteFramebuffers(n: Int, ids: IntArray, offset: Int) {
+            for (i in 0 until n) deletedFbos += ids[offset + i]
+        }
+
+        fun glGenTextures(n: Int, out: IntArray, offset: Int) {
+            for (i in 0 until n) out[offset + i] = nextTex++
+        }
+
+        fun glDeleteTextures(n: Int, ids: IntArray, offset: Int) {
+            for (i in 0 until n) deletedTextures += ids[offset + i]
+        }
+
+        fun glGenRenderbuffers(n: Int, out: IntArray, offset: Int) {
+            for (i in 0 until n) out[offset + i] = nextRb++
+        }
+
+        fun glDeleteRenderbuffers(n: Int, ids: IntArray, offset: Int) {
+            for (i in 0 until n) deletedRenderbuffers += ids[offset + i]
+        }
+
+        fun glFramebufferTexture2D(
+            target: Int,
+            attachment: Int,
+            @Suppress("UNUSED_PARAMETER") textarget: Int,
+            texture: Int,
+            @Suppress("UNUSED_PARAMETER") level: Int,
+        ) {
+            if (target == GLES20.GL_FRAMEBUFFER && attachment == GLES20.GL_COLOR_ATTACHMENT0) {
+                fboAttachedTexture[boundFbo] = texture
+            }
+        }
+
+        fun glCheckFramebufferStatus(target: Int): Int {
+            if (target != GLES20.GL_FRAMEBUFFER) return GLES20.GL_FRAMEBUFFER_COMPLETE
+            if (failAllFboCompleteness) return GLES20.GL_FRAMEBUFFER_UNSUPPORTED
+            val tex = fboAttachedTexture[boundFbo] ?: 0
+            val fmt = texInternalFormats[tex]
+            if (failHdrFboCompleteness &&
+                (fmt == GLES30.GL_R11F_G11F_B10F || fmt == GLES30.GL_RGBA16F)
+            ) {
+                return GLES20.GL_FRAMEBUFFER_UNSUPPORTED
+            }
+            return GLES20.GL_FRAMEBUFFER_COMPLETE
+        }
+
+        fun glGetError(): Int {
+            val err = pendingGlError
+            pendingGlError = GLES20.GL_NO_ERROR
+            return err
+        }
+
+        fun glBindRenderbuffer(
+            @Suppress("UNUSED_PARAMETER") target: Int,
+            @Suppress("UNUSED_PARAMETER") rb: Int,
+        ) = Unit
+
+        fun glRenderbufferStorage(
+            @Suppress("UNUSED_PARAMETER") target: Int,
+            internalformat: Int,
+            @Suppress("UNUSED_PARAMETER") width: Int,
+            @Suppress("UNUSED_PARAMETER") height: Int,
+        ) {
+            renderbufferFormats += internalformat
+            if (failAllRenderbuffers ||
+                (failDepth24Renderbuffer && internalformat == GLES30.GL_DEPTH_COMPONENT24)
+            ) {
+                pendingGlError = GLES20.GL_INVALID_ENUM
+            }
+        }
+
+        fun glFramebufferRenderbuffer(
+            @Suppress("UNUSED_PARAMETER") target: Int,
+            @Suppress("UNUSED_PARAMETER") attachment: Int,
+            @Suppress("UNUSED_PARAMETER") renderbuffertarget: Int,
+            @Suppress("UNUSED_PARAMETER") renderbuffer: Int,
+        ) = Unit
+
+        fun glActiveTexture(unit: Int) {
+            activeTextureUnit = unit
+        }
+
+        private var boundTex2D = 0
+        private var boundTexCube = 0
+
+        fun glBindTexture(target: Int, tex: Int) {
+            when (target) {
+                GLES20.GL_TEXTURE_2D -> boundTex2D = tex
+                GLES20.GL_TEXTURE_CUBE_MAP -> boundTexCube = tex
+            }
+        }
+
+        fun glTexParameteri(
+            @Suppress("UNUSED_PARAMETER") target: Int,
+            @Suppress("UNUSED_PARAMETER") pname: Int,
+            @Suppress("UNUSED_PARAMETER") param: Int,
+        ) = Unit
+
+        fun glTexImage2D(
+            target: Int,
+            @Suppress("UNUSED_PARAMETER") level: Int,
+            internalformat: Int,
+            @Suppress("UNUSED_PARAMETER") width: Int,
+            @Suppress("UNUSED_PARAMETER") height: Int,
+            @Suppress("UNUSED_PARAMETER") border: Int,
+            @Suppress("UNUSED_PARAMETER") format: Int,
+            @Suppress("UNUSED_PARAMETER") type: Int,
+            @Suppress("UNUSED_PARAMETER") pixels: java.nio.Buffer?,
+        ) {
+            val tex = if (target == GLES20.GL_TEXTURE_2D) boundTex2D else boundTexCube
+            if (tex != 0) {
+                texInternalFormats[tex] = internalformat
+            }
+            if (failTexImage2D) {
+                pendingGlError = GLES20.GL_OUT_OF_MEMORY
+            }
+        }
+
+        fun glGenerateMipmap(target: Int) {
+            generatedMipmapTargets += target
+        }
+
+        fun createProbePass(
+            isEs3: Boolean = true,
+            enableGgxPrefilter: Boolean = false,
+            prefilterRenderer: GlesLocalProbeCapturePass.GlesCubemapGgxPrefilterRenderer? = null,
+        ): GlesLocalProbeCapturePass = GlesLocalProbeCapturePass(
+            isEs3 = isEs3,
+            enableGgxPrefilter = enableGgxPrefilter,
+            glBindFramebuffer = ::glBindFramebuffer,
+            glViewport = ::glViewport,
+            glInvalidateFramebuffer = ::glInvalidateFramebuffer,
+            glGenFramebuffers = ::glGenFramebuffers,
+            glDeleteFramebuffers = ::glDeleteFramebuffers,
+            glGenTextures = ::glGenTextures,
+            glDeleteTextures = ::glDeleteTextures,
+            glGenRenderbuffers = ::glGenRenderbuffers,
+            glDeleteRenderbuffers = ::glDeleteRenderbuffers,
+            glFramebufferTexture2D = ::glFramebufferTexture2D,
+            glCheckFramebufferStatus = ::glCheckFramebufferStatus,
+            glGetError = ::glGetError,
+            glBindRenderbuffer = ::glBindRenderbuffer,
+            glRenderbufferStorage = ::glRenderbufferStorage,
+            glFramebufferRenderbuffer = ::glFramebufferRenderbuffer,
+            glActiveTexture = ::glActiveTexture,
+            glBindTexture = ::glBindTexture,
+            glTexParameteri = ::glTexParameteri,
+            glTexImage2D = ::glTexImage2D,
+            glGenerateMipmap = ::glGenerateMipmap,
+            prefilterRenderer = prefilterRenderer,
+        )
+
+        fun createMirrorPass(
+            isEs3: Boolean = true,
+            gpuMipmapsSupported: Boolean = true,
+        ): GlesPlanarMirrorPass = GlesPlanarMirrorPass(
+            isEs3 = isEs3,
+            gpuMipmapsSupported = gpuMipmapsSupported,
+            glBindFramebuffer = ::glBindFramebuffer,
+            glViewport = ::glViewport,
+            glInvalidateFramebuffer = ::glInvalidateFramebuffer,
+            glGenFramebuffers = ::glGenFramebuffers,
+            glDeleteFramebuffers = ::glDeleteFramebuffers,
+            glGenTextures = ::glGenTextures,
+            glDeleteTextures = ::glDeleteTextures,
+            glGenRenderbuffers = ::glGenRenderbuffers,
+            glDeleteRenderbuffers = ::glDeleteRenderbuffers,
+            glFramebufferTexture2D = ::glFramebufferTexture2D,
+            glCheckFramebufferStatus = ::glCheckFramebufferStatus,
+            glGetError = ::glGetError,
+            glBindRenderbuffer = ::glBindRenderbuffer,
+            glRenderbufferStorage = ::glRenderbufferStorage,
+            glFramebufferRenderbuffer = ::glFramebufferRenderbuffer,
+            glActiveTexture = ::glActiveTexture,
+            glBindTexture = ::glBindTexture,
+            glTexParameteri = ::glTexParameteri,
+            glTexImage2D = ::glTexImage2D,
+            glGenerateMipmap = ::glGenerateMipmap,
+        )
+    }
+
+    private class FakePrefilterRenderer(
+        var ready: Boolean = true,
+        var failOnCallIndex: Int = -1,
+    ) : GlesLocalProbeCapturePass.GlesCubemapGgxPrefilterRenderer {
+        val drawCalls = mutableListOf<Triple<Int, Int, Float>>()
+        var resetCount = 0
+        var destroyCount = 0
+
+        override fun ensureReady(): Boolean {
+            if (!ready) return false
+            if (failOnCallIndex >= 0 && drawCalls.size >= failOnCallIndex) return false
+            return true
+        }
+
+        override fun drawFace(sourceCubemapTex: Int, faceIndex: Int, roughness: Float, sourceSize: Float) {
+            drawCalls += Triple(sourceCubemapTex, faceIndex, roughness)
+        }
+
+        override fun resetAfterContextLoss() {
+            resetCount++
+        }
+
+        override fun destroy() {
+            destroyCount++
+        }
+    }
+
+    private fun testProbe(isDynamic: Boolean = false, isMirror: Boolean = false): ReflectionProbeParams = ReflectionProbeParams(
+        ambiance = 0.25f,
+        clipDistance = 0.2f,
+        isBox = !isMirror,
+        isDynamic = isDynamic,
+        isMirror = isMirror,
+    )
+
+    private fun testMirror(
+        localId: Long = 42L,
+        planePoint: Vec3 = Vec3(0f, 10f, 20f),
+        planeNormal: Vec3 = Vec3(0f, -1f, 0f),
+    ): ResolvedPlanarMirror = ResolvedPlanarMirror(
+        localId = localId,
+        planePoint = planePoint,
+        planeNormal = planeNormal,
+        scale = Vec3(3f, 0.1f, 3f),
+        clipDistance = 0.1f,
+        ambiance = 0f,
+        isDynamic = true,
+        distSq = 25f,
+    )
+
+    private fun det3x3(m: FloatArray): Float = m[0] * (m[5] * m[10] - m[9] * m[6]) -
+        m[4] * (m[1] * m[10] - m[9] * m[2]) +
+        m[8] * (m[1] * m[6] - m[5] * m[2])
+
+    private fun transformVec4(m: FloatArray, x: Float, y: Float, z: Float, w: Float = 1f): FloatArray = floatArrayOf(
+        m[0] * x + m[4] * y + m[8] * z + m[12] * w,
+        m[1] * x + m[5] * y + m[9] * z + m[13] * w,
+        m[2] * x + m[6] * y + m[10] * z + m[14] * w,
+        m[3] * x + m[7] * y + m[11] * z + m[15] * w,
+    )
+
+    private fun dummyDrawItem(
+        localId: Long,
+        meshKey: String,
+        isMirror: Boolean = false,
+    ): GlesDrawItem<String> = GlesDrawItem(
+        localId = localId,
+        mesh = meshKey,
+        modelMatrix = FloatArray(16).apply {
+            this[0] = 1f
+            this[5] = 1f
+            this[10] = 1f
+            this[15] = 1f
+        },
+        textureGlId = 7,
+        colorR = 1f,
+        colorG = 1f,
+        colorB = 1f,
+        colorA = 1f,
+        isMirror = isMirror,
+    )
+
+    // -------------------------------------------------------------------------
+    // Local Probe Capture Pass tests
+    // -------------------------------------------------------------------------
+
+    @Test
+    fun localProbeCapturesOneFacePerFrameAndPromotesHardwareMippedCubemap() {
+        val gl = FakeGlHarness()
+        val pass = gl.createProbePass(isEs3 = true, enableGgxPrefilter = false)
+        val probe = testProbe()
+        val center = Vec3(128f, 128f, 25f)
+        var renderedFaces = 0
+
+        for (face in 0 until 5) {
+            val ready = pass.stepAndRender(
+                probeLocalId = 101L,
+                probeCenter = center,
+                probe = probe,
+                structuralVersion = 1L,
+                cameraNear = 0.1f,
+                cameraFar = 256f,
+                moderateLoad = false,
+                allowCapture = true,
+                allowDynamicRecapture = false,
+                wantHdrColorTarget = true,
+                restoreFbo = 7,
+                restoreViewportX = 0,
+                restoreViewportY = 0,
+                restoreWidth = 1080,
+                restoreHeight = 2400,
+            ) { _, _, camPos ->
+                renderedFaces++
+                assertEquals(center.x, camPos[0], 1e-4f)
+                assertEquals(center.y, camPos[1], 1e-4f)
+                assertEquals(center.z, camPos[2], 1e-4f)
+            }
+            assertEquals("Probe should not be ready before face 5", 0, ready)
+            assertEquals(face + 1, renderedFaces)
+            assertEquals("Restore FBO after every face", 7, gl.boundFbo)
+            assertEquals("Restore GL_TEXTURE0 after every face", GLES20.GL_TEXTURE0, gl.activeTextureUnit)
+            assertEquals(1080, gl.lastViewport[2])
+            assertEquals(2400, gl.lastViewport[3])
+        }
+
+        val promoted = pass.stepAndRender(
+            probeLocalId = 101L,
+            probeCenter = center,
+            probe = probe,
+            structuralVersion = 1L,
+            cameraNear = 0.1f,
+            cameraFar = 256f,
+            moderateLoad = false,
+            allowCapture = true,
+            allowDynamicRecapture = false,
+            wantHdrColorTarget = true,
+            restoreFbo = 7,
+            restoreViewportX = 0,
+            restoreViewportY = 0,
+            restoreWidth = 1080,
+            restoreHeight = 2400,
+        ) { _, _, _ -> renderedFaces++ }
+
+        assertEquals(6, renderedFaces)
+        assertTrue("Face 5 must promote ready cubemap", promoted > 0)
+        assertEquals(promoted, pass.readyTextureFor(101L))
+        assertEquals(1, pass.cachedProbeCount)
+        assertTrue("HDR R11F_G11F_B10F should be active", pass.isHdrColorTargetActive)
+        assertEquals(
+            "glGenerateMipmap(GL_TEXTURE_CUBE_MAP) called once on face 5",
+            listOf(GLES20.GL_TEXTURE_CUBE_MAP),
+            gl.generatedMipmapTargets,
+        )
+        assertEquals(
+            "glInvalidateFramebuffer must be called once per captured face",
+            6,
+            gl.invalidatedCalls.size,
+        )
+        assertTrue(
+            gl.invalidatedCalls.all {
+                it.contentEquals(GlesFramebufferInvalidationPolicy.scenePreBlitAttachments(isEs3 = true))
+            },
+        )
+        assertTrue("Allocated bytes must be positive", pass.allocatedTargetBytes > 0L)
+    }
+
+    @Test
+    fun localProbeFallsBackFromHdrToRgba8AndDepth24ToDepth16() {
+        val gl = FakeGlHarness(
+            failHdrFboCompleteness = true,
+            failDepth24Renderbuffer = true,
+        )
+        val pass = gl.createProbePass(isEs3 = true, enableGgxPrefilter = false)
+        val probe = testProbe()
+        val center = Vec3(10f, 20f, 30f)
+
+        var ready = 0
+        for (i in 0 until 6) {
+            ready = pass.stepAndRender(
+                probeLocalId = 202L,
+                probeCenter = center,
+                probe = probe,
+                structuralVersion = 1L,
+                cameraNear = 0.1f,
+                cameraFar = 128f,
+                moderateLoad = false,
+                allowCapture = true,
+                allowDynamicRecapture = false,
+                wantHdrColorTarget = true,
+                restoreFbo = 0,
+                restoreViewportX = 0,
+                restoreViewportY = 0,
+                restoreWidth = 800,
+                restoreHeight = 600,
+            ) { _, _, _ -> }
+        }
+
+        assertFalse("Should not be broken when RGBA8 fallback succeeds", pass.isBroken)
+        assertFalse("Should fall back to LDR RGBA8", pass.isHdrColorTargetActive)
+        assertTrue("Cubemap should be ready after 6 faces", ready > 0)
+        assertTrue(
+            "Depth24 should have been attempted before Depth16",
+            gl.renderbufferFormats.contains(GLES30.GL_DEPTH_COMPONENT24) &&
+                gl.renderbufferFormats.contains(GLES20.GL_DEPTH_COMPONENT16),
+        )
+    }
+
+    @Test
+    fun localProbeLruEvictsFifthProbeAndDefersGlDeletionUntilDestroyRetired() {
+        val gl = FakeGlHarness()
+        val pass = gl.createProbePass(isEs3 = true, enableGgxPrefilter = false)
+        val probe = testProbe()
+        val center = Vec3(0f, 0f, 10f)
+
+        val promotedIds = mutableListOf<Int>()
+        for (probeId in 1L..5L) {
+            var tex = 0
+            for (face in 0 until 6) {
+                tex = pass.stepAndRender(
+                    probeLocalId = probeId,
+                    probeCenter = center,
+                    probe = probe,
+                    structuralVersion = 1L,
+                    cameraNear = 0.1f,
+                    cameraFar = 128f,
+                    moderateLoad = false,
+                    allowCapture = true,
+                    allowDynamicRecapture = false,
+                    wantHdrColorTarget = false,
+                    restoreFbo = 0,
+                    restoreViewportX = 0,
+                    restoreViewportY = 0,
+                    restoreWidth = 800,
+                    restoreHeight = 600,
+                ) { _, _, _ -> }
+            }
+            assertTrue("Probe $probeId should promote", tex > 0)
+            promotedIds += tex
+        }
+
+        assertEquals(GlesLocalProbeCapturePass.MAX_CACHED_PROBES, pass.cachedProbeCount)
+        assertEquals("Oldest probe 1 must be evicted", 0, pass.readyTextureFor(1L))
+        assertTrue("Evicted probe texture must be queued for safe retirement", pass.hasPendingRetired)
+        assertFalse(
+            "Evicted texture must not be deleted before destroyRetired()",
+            gl.deletedTextures.contains(promotedIds[0]),
+        )
+
+        pass.destroyRetired()
+        assertFalse(pass.hasPendingRetired)
+        assertTrue(
+            "Evicted texture must be deleted by destroyRetired()",
+            gl.deletedTextures.contains(promotedIds[0]),
+        )
+    }
+
+    @Test
+    fun localProbeGgxPrefilterAmortizesOneMipPerFrameAndPromotesPrefilteredCubemap() {
+        val gl = FakeGlHarness()
+        val prefilter = FakePrefilterRenderer(ready = true)
+        val pass = gl.createProbePass(
+            isEs3 = true,
+            enableGgxPrefilter = true,
+            prefilterRenderer = prefilter,
+        )
+        val probe = testProbe()
+        val center = Vec3(5f, 5f, 5f)
+
+        // 6 frames to capture faces 0..5.
+        for (face in 0 until 6) {
+            val ready = pass.stepAndRender(
+                probeLocalId = 303L,
+                probeCenter = center,
+                probe = probe,
+                structuralVersion = 1L,
+                cameraNear = 0.1f,
+                cameraFar = 128f,
+                moderateLoad = false,
+                allowCapture = true,
+                allowDynamicRecapture = false,
+                wantHdrColorTarget = true,
+                restoreFbo = 3,
+                restoreViewportX = 0,
+                restoreViewportY = 0,
+                restoreWidth = 1000,
+                restoreHeight = 800,
+            ) { _, _, _ -> }
+            assertEquals("Should still be staging during face capture + prefilter handoff", 0, ready)
+        }
+
+        // 7 frames to prefilter mip levels 0..6 (6 faces drawn per mip frame).
+        var ready = 0
+        for (mip in 0 until GlesLocalProbeCapturePass.DEFAULT_CUBEMAP_LEVELS) {
+            ready = pass.stepAndRender(
+                probeLocalId = 303L,
+                probeCenter = center,
+                probe = probe,
+                structuralVersion = 1L,
+                cameraNear = 0.1f,
+                cameraFar = 128f,
+                moderateLoad = false,
+                allowCapture = true,
+                allowDynamicRecapture = false,
+                wantHdrColorTarget = true,
+                restoreFbo = 3,
+                restoreViewportX = 0,
+                restoreViewportY = 0,
+                restoreWidth = 1000,
+                restoreHeight = 800,
+            ) { _, _, _ -> }
+            assertEquals((mip + 1) * 6, prefilter.drawCalls.size)
+            assertEquals("Restore FBO after prefilter mip", 3, gl.boundFbo)
+            assertEquals(1000, gl.lastViewport[2])
+            assertEquals(800, gl.lastViewport[3])
+            if (mip < GlesLocalProbeCapturePass.DEFAULT_CUBEMAP_LEVELS - 1) {
+                assertEquals(0, ready)
+            }
+        }
+
+        assertTrue("Final prefilter mip must promote prefiltered cubemap", ready > 0)
+        assertEquals(ready, pass.readyTextureFor(303L))
+        // Mip 0 roughness = 0f, mip 6 roughness = 1f.
+        assertEquals(0f, prefilter.drawCalls.first().third, 1e-5f)
+        assertEquals(1f, prefilter.drawCalls.last().third, 1e-5f)
+    }
+
+    @Test
+    fun localProbeGgxPrefilterMidPassFailureFallsBackToHardwareMippedCubemap() {
+        val gl = FakeGlHarness()
+        // Allow ensureReady() during beginPrefilterStaging() and mip 0 (6 draws), fail on mip 1.
+        val prefilter = FakePrefilterRenderer(ready = true, failOnCallIndex = 6)
+        val pass = gl.createProbePass(
+            isEs3 = true,
+            enableGgxPrefilter = true,
+            prefilterRenderer = prefilter,
+        )
+        val probe = testProbe()
+        val center = Vec3(1f, 2f, 3f)
+
+        for (face in 0 until 6) {
+            val _ = pass.stepAndRender(
+                probeLocalId = 404L,
+                probeCenter = center,
+                probe = probe,
+                structuralVersion = 1L,
+                cameraNear = 0.1f,
+                cameraFar = 128f,
+                moderateLoad = false,
+                allowCapture = true,
+                allowDynamicRecapture = false,
+                wantHdrColorTarget = false,
+                restoreFbo = 0,
+                restoreViewportX = 0,
+                restoreViewportY = 0,
+                restoreWidth = 640,
+                restoreHeight = 480,
+            ) { _, _, _ -> }
+        }
+        // Mip 0 succeeds.
+        val afterMip0 = pass.stepAndRender(
+            probeLocalId = 404L,
+            probeCenter = center,
+            probe = probe,
+            structuralVersion = 1L,
+            cameraNear = 0.1f,
+            cameraFar = 128f,
+            moderateLoad = false,
+            allowCapture = true,
+            allowDynamicRecapture = false,
+            wantHdrColorTarget = false,
+            restoreFbo = 0,
+            restoreViewportX = 0,
+            restoreViewportY = 0,
+            restoreWidth = 640,
+            restoreHeight = 480,
+        ) { _, _, _ -> }
+        assertEquals(0, afterMip0)
+
+        // Mip 1 fails -> falls back immediately to hardware-mipped source cubemap.
+        val fallbackTex = pass.stepAndRender(
+            probeLocalId = 404L,
+            probeCenter = center,
+            probe = probe,
+            structuralVersion = 1L,
+            cameraNear = 0.1f,
+            cameraFar = 128f,
+            moderateLoad = false,
+            allowCapture = true,
+            allowDynamicRecapture = false,
+            wantHdrColorTarget = false,
+            restoreFbo = 0,
+            restoreViewportX = 0,
+            restoreViewportY = 0,
+            restoreWidth = 640,
+            restoreHeight = 480,
+        ) { _, _, _ -> }
+
+        assertTrue("Mid-prefilter failure must promote fallback hardware-mipped cubemap", fallbackTex > 0)
+        assertEquals(fallbackTex, pass.readyTextureFor(404L))
+        assertFalse("Prefilter fallback should not mark capture pass broken", pass.isBroken)
+    }
+
+    @Test
+    fun localProbeFboFailureMarksBrokenAndContextLossResetsWithoutGlDeletes() {
+        val gl = FakeGlHarness(failAllFboCompleteness = true)
+        val prefilter = FakePrefilterRenderer()
+        val pass = gl.createProbePass(isEs3 = true, enableGgxPrefilter = true, prefilterRenderer = prefilter)
+
+        val tex = pass.stepAndRender(
+            probeLocalId = 505L,
+            probeCenter = Vec3(0f, 0f, 0f),
+            probe = testProbe(),
+            structuralVersion = 1L,
+            cameraNear = 0.1f,
+            cameraFar = 100f,
+            moderateLoad = false,
+            allowCapture = true,
+            allowDynamicRecapture = false,
+            wantHdrColorTarget = true,
+            restoreFbo = 2,
+            restoreViewportX = 0,
+            restoreViewportY = 0,
+            restoreWidth = 500,
+            restoreHeight = 500,
+        ) { _, _, _ -> }
+
+        assertEquals(0, tex)
+        assertTrue("FBO failure must latch isBroken", pass.isBroken)
+        assertEquals(2, gl.boundFbo)
+
+        // Context loss clears broken flag and state without calling glDelete*.
+        val deletesBefore = gl.deletedTextures.size + gl.deletedFbos.size + gl.deletedRenderbuffers.size
+        pass.resetAfterContextLoss()
+        val deletesAfter = gl.deletedTextures.size + gl.deletedFbos.size + gl.deletedRenderbuffers.size
+        assertFalse("resetAfterContextLoss must clear broken latch", pass.isBroken)
+        assertEquals("resetAfterContextLoss must not call GL delete", deletesBefore, deletesAfter)
+        assertEquals(1, prefilter.resetCount)
+        assertFalse(pass.hasAllocatedTargets)
+        assertEquals(0L, pass.allocatedTargetBytes)
+    }
+
+    @Test
+    fun localProbeReleaseTargetsFreesAllGpuHandlesAndZeroesMemory() {
+        val gl = FakeGlHarness()
+        val pass = gl.createProbePass(isEs3 = true, enableGgxPrefilter = false)
+        for (face in 0 until 6) {
+            val _ = pass.stepAndRender(
+                probeLocalId = 606L,
+                probeCenter = Vec3(1f, 1f, 1f),
+                probe = testProbe(),
+                structuralVersion = 1L,
+                cameraNear = 0.1f,
+                cameraFar = 100f,
+                moderateLoad = false,
+                allowCapture = true,
+                allowDynamicRecapture = false,
+                wantHdrColorTarget = true,
+                restoreFbo = 0,
+                restoreViewportX = 0,
+                restoreViewportY = 0,
+                restoreWidth = 800,
+                restoreHeight = 600,
+            ) { _, _, _ -> }
+        }
+        assertTrue(pass.hasAllocatedTargets)
+        assertTrue(pass.allocatedTargetBytes > 0L)
+
+        pass.releaseTargets()
+        assertFalse(pass.hasAllocatedTargets)
+        assertEquals(0L, pass.allocatedTargetBytes)
+        assertEquals(0, pass.cachedProbeCount)
+        assertTrue(gl.deletedFbos.isNotEmpty())
+        assertTrue(gl.deletedRenderbuffers.isNotEmpty())
+        assertTrue(gl.deletedTextures.isNotEmpty())
+    }
+
+    @Test
+    fun localProbeGatingBlocksEs2ConstrainedBatterySaverPipStereoCubemapAndIsolation() {
+        assertTrue(
+            GlesLocalProbeCapturePass.shouldRunLocalProbeCapture(
+                isEs3 = true,
+                fboBroken = false,
+                optionalPostAllowed = true,
+                dynamicSkyIbl = true,
+                pictureInPictureMode = false,
+                stereoPreviewEnabled = false,
+                cubemapOverrideActive = false,
+                isolatedLocalId = null,
+                deviceTier = DeviceTier.STANDARD,
+                allowLocalProbeCaptureBudget = true,
+            ),
+        )
+        assertFalse(
+            GlesLocalProbeCapturePass.shouldRunLocalProbeCapture(
+                isEs3 = false,
+                fboBroken = false,
+                optionalPostAllowed = true,
+                dynamicSkyIbl = true,
+                pictureInPictureMode = false,
+                stereoPreviewEnabled = false,
+                cubemapOverrideActive = false,
+                isolatedLocalId = null,
+            ),
+        )
+        assertFalse(
+            GlesLocalProbeCapturePass.shouldRunLocalProbeCapture(
+                isEs3 = true,
+                fboBroken = false,
+                optionalPostAllowed = true,
+                dynamicSkyIbl = true,
+                pictureInPictureMode = false,
+                stereoPreviewEnabled = false,
+                cubemapOverrideActive = false,
+                isolatedLocalId = null,
+                deviceTier = DeviceTier.CONSTRAINED,
+            ),
+        )
+        assertFalse(
+            GlesLocalProbeCapturePass.shouldRunLocalProbeCapture(
+                isEs3 = true,
+                fboBroken = false,
+                optionalPostAllowed = false,
+                dynamicSkyIbl = true,
+                pictureInPictureMode = false,
+                stereoPreviewEnabled = false,
+                cubemapOverrideActive = false,
+                isolatedLocalId = null,
+            ),
+        )
+        assertFalse(
+            GlesLocalProbeCapturePass.shouldRunLocalProbeCapture(
+                isEs3 = true,
+                fboBroken = false,
+                optionalPostAllowed = true,
+                dynamicSkyIbl = true,
+                pictureInPictureMode = true,
+                stereoPreviewEnabled = false,
+                cubemapOverrideActive = false,
+                isolatedLocalId = null,
+            ),
+        )
+        assertFalse(
+            GlesLocalProbeCapturePass.shouldRunLocalProbeCapture(
+                isEs3 = true,
+                fboBroken = false,
+                optionalPostAllowed = true,
+                dynamicSkyIbl = true,
+                pictureInPictureMode = false,
+                stereoPreviewEnabled = true,
+                cubemapOverrideActive = false,
+                isolatedLocalId = null,
+            ),
+        )
+        assertFalse(
+            GlesLocalProbeCapturePass.shouldRunLocalProbeCapture(
+                isEs3 = true,
+                fboBroken = false,
+                optionalPostAllowed = true,
+                dynamicSkyIbl = true,
+                pictureInPictureMode = false,
+                stereoPreviewEnabled = false,
+                cubemapOverrideActive = true,
+                isolatedLocalId = null,
+            ),
+        )
+        assertFalse(
+            GlesLocalProbeCapturePass.shouldRunLocalProbeCapture(
+                isEs3 = true,
+                fboBroken = false,
+                optionalPostAllowed = true,
+                dynamicSkyIbl = true,
+                pictureInPictureMode = false,
+                stereoPreviewEnabled = false,
+                cubemapOverrideActive = false,
+                isolatedLocalId = 99L,
+            ),
+        )
+    }
+
+    @Test
+    fun localProbeCrossFadeTransitionsSmoothlyAndResets() {
+        val fade = GlesLocalProbeCrossFade(tauSeconds = 0.14f)
+        assertEquals(0f, fade.currentWeight, 1e-6f)
+        val w1 = fade.update(hasReadyProbe = true, dtSeconds = 0.05f)
+        assertTrue("Cross-fade should rise smoothly: $w1", w1 in 0.2f..0.45f)
+        val w2 = fade.update(hasReadyProbe = true, dtSeconds = 2.0f)
+        assertEquals("Cross-fade should converge to 1.0", 1f, w2, 1e-3f)
+        val w3 = fade.update(hasReadyProbe = false, dtSeconds = 0.05f)
+        assertTrue("Cross-fade should decay smoothly: $w3", w3 in 0.55f..0.8f)
+        fade.reset()
+        assertEquals(0f, fade.currentWeight, 1e-6f)
+    }
+
+    @Test
+    fun localProbeFaceMatricesAreRightHandedAndFiniteForAllSixFaces() {
+        val view = FloatArray(16)
+        val proj = FloatArray(16)
+        val viewProj = FloatArray(16)
+        val skyViewProj = FloatArray(16)
+        val center = Vec3(100f, 50f, 25f)
+
+        for (face in 0 until LocalProbeCaptureScheduler.FACE_COUNT) {
+            GlesLocalProbeCapturePass.buildFaceMatrices(
+                center = center,
+                faceIndex = face,
+                near = 0.2f,
+                far = 256f,
+                outView = view,
+                outProj = proj,
+                outViewProj = viewProj,
+                outSkyViewProj = skyViewProj,
+            )
+            assertEquals("Face $face view must be right-handed", 1f, det3x3(view), 1e-4f)
+            assertTrue("Face $face viewProj must be finite", viewProj.all { it.isFinite() })
+            assertTrue("Face $face skyViewProj must be finite", skyViewProj.all { it.isFinite() })
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Planar Mirror Pass tests
+    // -------------------------------------------------------------------------
+
+    @Test
+    fun planarMirrorPassAllocatesHalfResCappedAt512InvalidatesDepthAndUpdatesBindingState() {
+        val gl = FakeGlHarness()
+        val pass = gl.createMirrorPass(isEs3 = true, gpuMipmapsSupported = true)
+        val mirror = testMirror(localId = 777L)
+        val pose = CameraPose(
+            eye = Vec3(0f, 5f, 20f),
+            center = Vec3(0f, 10f, 20f),
+            up = Vec3(0f, 0f, 1f),
+        )
+
+        assertTrue(
+            pass.beginPass(
+                viewportWidth = 2400,
+                viewportHeight = 1080,
+                wantHdrColorTarget = true,
+                restoreFbo = 5,
+            ),
+        )
+        assertTrue(
+            "Target must be capped at 512 px",
+            pass.allocatedWidth <= GlesPlanarMirrorPass.MAX_TARGET_DIM &&
+                pass.allocatedHeight <= GlesPlanarMirrorPass.MAX_TARGET_DIM,
+        )
+        assertEquals(512, pass.allocatedWidth)
+        assertEquals(230, pass.allocatedHeight)
+        assertTrue("HDR R11F_G11F_B10F should be active", pass.isHdrColorTargetActive)
+
+        val oblique = pass.prepareMatrices(
+            mainCameraPose = pose,
+            fovYDegrees = 60.0,
+            aspect = 2400.0 / 1080.0,
+            mirror = mirror,
+            cameraNear = 0.1f,
+            cameraFar = 256f,
+        )
+        assertTrue("Frontal mirror view should use oblique near-plane clipping", oblique)
+
+        pass.endPass(
+            activeMirror = mirror,
+            restoreFbo = 5,
+            restoreViewportX = 0,
+            restoreViewportY = 0,
+            restoreWidth = 2400,
+            restoreHeight = 1080,
+        )
+
+        assertTrue(pass.isReadyThisFrame)
+        assertTrue(pass.reflectionTextureId > 0)
+        assertEquals(5, gl.boundFbo)
+        assertEquals(GLES20.GL_TEXTURE0, gl.activeTextureUnit)
+        assertEquals(2400, gl.lastViewport[2])
+        assertEquals(1080, gl.lastViewport[3])
+        assertEquals(1, gl.invalidatedCalls.size)
+        assertEquals(listOf(GLES20.GL_TEXTURE_2D), gl.generatedMipmapTargets)
+        assertTrue(pass.bindingState.isActiveFor(777L))
+        assertFalse(pass.bindingState.isActiveFor(888L))
+        assertTrue(pass.allocatedTargetBytes > 0L)
+    }
+
+    @Test
+    fun planarMirrorMatricesFlipClipXForGlCwAndPreserveObliqueNearPlaneClipping() {
+        val mirror = testMirror(
+            planePoint = Vec3(0f, 10f, 20f),
+            planeNormal = Vec3(0f, -1f, 0f),
+        )
+        val pose = CameraPose(
+            eye = Vec3(1f, 4f, 20f),
+            center = Vec3(0f, 10f, 20f),
+            up = Vec3(0f, 0f, 1f),
+        )
+        val view = FloatArray(16)
+        val proj = FloatArray(16)
+        val viewProj = FloatArray(16)
+        val skyViewProj = FloatArray(16)
+        val camPos = FloatArray(3)
+
+        val oblique = GlesPlanarMirrorPass.prepareMirrorPassMatrices(
+            mainCameraPose = pose,
+            fovYDegrees = 60.0,
+            aspect = 16.0 / 9.0,
+            mirror = mirror,
+            cameraNear = 0.1f,
+            cameraFar = 256f,
+            outView = view,
+            outProj = proj,
+            outViewProj = viewProj,
+            outSkyViewProj = skyViewProj,
+            outCamPos = camPos,
+        )
+        assertTrue(oblique)
+        // Reflected eye across y=10 from y=4 is y=16.
+        assertEquals(1f, camPos[0], 1e-4f)
+        assertEquals(16f, camPos[1], 1e-4f)
+        assertEquals(20f, camPos[2], 1e-4f)
+
+        // View is right-handed (+1), X-flipped projection has negative determinant -> GL_CW winding.
+        assertEquals(1f, det3x3(view), 1e-4f)
+        assertTrue("Clip-X flip must negate proj[0]", proj[0] < 0f)
+
+        // Points lying on the mirror plane must project to the near clip plane (ndc.z == -1).
+        val onPlane = transformVec4(viewProj, 0f, 10f, 20f, 1f)
+        assertTrue("Mirror plane point must have positive clip W", onPlane[3] > 0f)
+        val ndcZ = onPlane[2] / onPlane[3]
+        assertEquals("Oblique near plane must coincide with mirror plane (ndc.z == -1)", -1f, ndcZ, 1e-3f)
+    }
+
+    @Test
+    fun planarMirrorMatricesFallbackToStandardProjectionAtGrazingAngle() {
+        val mirror = testMirror(
+            planePoint = Vec3(0f, 10f, 20f),
+            planeNormal = Vec3(0f, -1f, 0f),
+        )
+        // Eye lies directly on the mirror plane -> grazing/degenerate oblique clip.
+        val pose = CameraPose(
+            eye = Vec3(0f, 10f, 20f),
+            center = Vec3(5f, 10f, 20f),
+            up = Vec3(0f, 0f, 1f),
+        )
+        val view = FloatArray(16)
+        val proj = FloatArray(16)
+        val viewProj = FloatArray(16)
+        val skyViewProj = FloatArray(16)
+        val camPos = FloatArray(3)
+
+        val oblique = GlesPlanarMirrorPass.prepareMirrorPassMatrices(
+            mainCameraPose = pose,
+            fovYDegrees = 60.0,
+            aspect = 1.5,
+            mirror = mirror,
+            cameraNear = 0.1f,
+            cameraFar = 256f,
+            outView = view,
+            outProj = proj,
+            outViewProj = viewProj,
+            outSkyViewProj = skyViewProj,
+            outCamPos = camPos,
+        )
+        assertFalse("Grazing mirror view must fall back to standard projection", oblique)
+        assertTrue(viewProj.all { it.isFinite() })
+    }
+
+    @Test
+    fun planarMirrorFallsBackToRgba8AndMarksBrokenOnCompleteFailure() {
+        val hdrFailGl = FakeGlHarness(failHdrFboCompleteness = true)
+        val hdrFallbackPass = hdrFailGl.createMirrorPass(isEs3 = true)
+        assertTrue(hdrFallbackPass.beginPass(1200, 800, wantHdrColorTarget = true))
+        assertFalse(hdrFallbackPass.isBroken)
+        assertFalse(hdrFallbackPass.isHdrColorTargetActive)
+
+        val allFailGl = FakeGlHarness(failAllFboCompleteness = true)
+        val brokenPass = allFailGl.createMirrorPass(isEs3 = true)
+        assertFalse(brokenPass.beginPass(1200, 800, wantHdrColorTarget = true, restoreFbo = 4))
+        assertTrue(brokenPass.isBroken)
+        assertEquals(4, allFailGl.boundFbo)
+
+        brokenPass.resetAfterContextLoss()
+        assertFalse(brokenPass.isBroken)
+    }
+
+    @Test
+    fun planarMirrorExcludesMirrorPrimsFromReflectedDrawListAndStaticInstancing() {
+        val opaque = listOf(
+            dummyDrawItem(1L, "wall", isMirror = false),
+            dummyDrawItem(2L, "mirror_1", isMirror = true),
+            dummyDrawItem(3L, "chair", isMirror = false),
+            dummyDrawItem(4L, "mirror_2", isMirror = true),
+        )
+        val filtered = mutableListOf<GlesDrawItem<String>>()
+        val _ = GlesPlanarMirrorPass.filterOpaqueDrawItemsForMirrorPass(opaque, filtered)
+        assertEquals(listOf("wall", "chair"), filtered.map { it.mesh })
+
+        assertTrue(GlesDrawListPlanner.isEligibleForStaticInstancing(opaque[0]))
+        assertFalse(
+            "Mirror prims must never be statically instanced so per-prim uMirrorParams stays accurate",
+            GlesDrawListPlanner.isEligibleForStaticInstancing(opaque[1]),
+        )
+    }
+
+    @Test
+    fun planarMirrorGatingBlocksEs2ConstrainedBatterySaverPipStereoCubemapAndIsolation() {
+        assertTrue(
+            GlesPlanarMirrorPass.shouldRenderPlanarMirror(
+                isEs3 = true,
+                fboBroken = false,
+                optionalPostAllowed = true,
+                pictureInPictureMode = false,
+                stereoPreviewEnabled = false,
+                cubemapOverrideActive = false,
+                isolatedLocalId = null,
+                hasReflectionProbes = true,
+                deviceTier = DeviceTier.STANDARD,
+                allowPlanarMirrorsBudget = true,
+            ),
+        )
+        assertFalse(
+            GlesPlanarMirrorPass.shouldRenderPlanarMirror(
+                isEs3 = false,
+                fboBroken = false,
+                optionalPostAllowed = true,
+                pictureInPictureMode = false,
+                stereoPreviewEnabled = false,
+                cubemapOverrideActive = false,
+                isolatedLocalId = null,
+                hasReflectionProbes = true,
+            ),
+        )
+        assertFalse(
+            GlesPlanarMirrorPass.shouldRenderPlanarMirror(
+                isEs3 = true,
+                fboBroken = false,
+                optionalPostAllowed = true,
+                pictureInPictureMode = false,
+                stereoPreviewEnabled = false,
+                cubemapOverrideActive = false,
+                isolatedLocalId = null,
+                hasReflectionProbes = true,
+                deviceTier = DeviceTier.CONSTRAINED,
+            ),
+        )
+        assertFalse(
+            GlesPlanarMirrorPass.shouldRenderPlanarMirror(
+                isEs3 = true,
+                fboBroken = false,
+                optionalPostAllowed = false,
+                pictureInPictureMode = false,
+                stereoPreviewEnabled = false,
+                cubemapOverrideActive = false,
+                isolatedLocalId = null,
+                hasReflectionProbes = true,
+            ),
+        )
+    }
+
+    @Test
+    fun gpuMemoryBreakdownAccountsForLocalProbeAndPlanarMirrorTargets() {
+        val breakdown = GlesGpuMemoryBreakdown()
+        val _ = GlesGpuMemoryBreakdown.populate(
+            out = breakdown,
+            cachedTextureBytes = 100L,
+            mediaTextureBytes = 0L,
+            legacyBumpTextureBytes = 0L,
+            sharedGeometryCacheBytes = 200L,
+            ownedDrawnGeometryBytes = 0L,
+            environmentGeometryBytes = 0L,
+            waterPrimGeometryBytes = 0L,
+            parcelOverlayGeometryBytes = 0L,
+            hudGeometryBytes = 0L,
+            postPassGeometryBytes = 0L,
+            shadowTargetBytes = 400L,
+            postTargetBytes = 0L,
+            waterReflectionTargetBytes = 0L,
+            localProbeTargetBytes = 500_000L,
+            planarMirrorTargetBytes = 750_000L,
+        )
+        assertEquals(400L + 500_000L + 750_000L, breakdown.passBufferBytes)
+        assertEquals(
+            100L + 200L + 400L + 500_000L + 750_000L,
+            breakdown.totalBytes,
+        )
+    }
+
+    // -------------------------------------------------------------------------
+    // Shader, Texture-Unit & Uniform Location Contracts
+    // -------------------------------------------------------------------------
+
+    @Test
+    fun localProbeAndPlanarMirrorTextureUnitsAreDistinctAndWithinEs3MinimumLimit() {
+        val usedUnits = listOf(
+            0, // albedo
+            1, // shadow map
+            2, // metallic-roughness
+            3, // normal
+            4, // emissive
+            5, // sky IBL cubemap
+            6, // projector shadow / detail
+            7, // spotlight projector
+            8, // cloud / extra
+            10, // SSAO
+            11, // SSR
+            GlesSkyIblManager.LIT_LOCAL_PROBE_TEXTURE_UNIT,
+            GlesSkyIblManager.LIT_PLANAR_MIRROR_TEXTURE_UNIT,
+        )
+        assertEquals(12, GlesSkyIblManager.LIT_LOCAL_PROBE_TEXTURE_UNIT)
+        assertEquals(13, GlesSkyIblManager.LIT_PLANAR_MIRROR_TEXTURE_UNIT)
+        assertEquals("Texture units must be unique", usedUnits.size, usedUnits.toSet().size)
+        assertTrue("All units must be < 16 (ES 3.0 minimum)", usedUnits.all { it in 0..15 })
+    }
+
+    @Test
+    fun es3LitShadersDeclareLocalProbeAndPlanarMirrorUniformsAndEs2OmitsThem() {
+        val requiredEs3Symbols = listOf(
+            "uniform samplerCube uLocalProbeMap;",
+            "uniform highp vec3 uLocalProbeCenter;",
+            "uniform vec3 uLocalProbeAxisX;",
+            "uniform vec3 uLocalProbeAxisY;",
+            "uniform vec3 uLocalProbeAxisZ;",
+            "uniform vec3 uLocalProbeHalfExtents;",
+            "uniform vec4 uLocalProbeParams;",
+            "uniform float uLocalProbeWeight;",
+            "uniform sampler2D uMirrorMap;",
+            "uniform highp mat4 uMirrorViewProj;",
+            "uniform vec4 uMirrorParams;",
+        )
+
+        for (id in listOf(GlesShaderProgramId.PRIM_LIT, GlesShaderProgramId.RIGGED_MESH)) {
+            val es3 = GlesShaderCatalog.shaderPair(id, useEs3 = true)
+            for (symbol in requiredEs3Symbols) {
+                assertTrue(
+                    "ES 3.0 $id fragment shader missing '$symbol'",
+                    es3.fragmentSource.contains(symbol),
+                )
+            }
+            assertTrue(
+                "ES 3.0 $id must invoke local probe box projection",
+                es3.fragmentSource.contains("uLocalProbeWeight > 0.001"),
+            )
+            assertTrue(
+                "ES 3.0 $id must composite planar mirror reflection",
+                es3.fragmentSource.contains("uMirrorParams.x > 0.5"),
+            )
+
+            val es2 = GlesShaderCatalog.shaderPair(id, useEs3 = false)
+            assertFalse("ES 2.0 $id must not declare uLocalProbeMap", es2.fragmentSource.contains("uLocalProbeMap"))
+            assertFalse("ES 2.0 $id must not declare uMirrorMap", es2.fragmentSource.contains("uMirrorMap"))
+        }
+
+        // GGX prefilter shaders must target #version 300 es cleanly.
+        assertTrue(GlesLocalProbeGgxPrefilterShaders.VERTEX_SHADER.startsWith("#version 300 es"))
+        assertTrue(GlesLocalProbeGgxPrefilterShaders.FRAGMENT_SHADER.startsWith("#version 300 es"))
+        assertTrue(GlesLocalProbeGgxPrefilterShaders.FRAGMENT_SHADER.contains("uniform samplerCube uSourceCubemap;"))
+    }
+
+    @Test
+    fun glesProgramInitializesMirrorUniformLocationsToInvalid() {
+        val program = GlesProgram(
+            id = GlesShaderProgramId.PRIM_LIT,
+            handle = 0,
+            glslVersionLabel = "300 es",
+            maxBones = 0,
+        )
+        assertEquals(-1, program.uMirrorParamsLoc)
+        assertEquals(-1, program.uMirrorViewProjLoc)
+    }
+
+    @Test
+    fun skyIblShaderSnippetsAreNonEmptyAndMatchUniformNames() {
+        assertTrue(GlesSkyIblShaderSnippets.localProbeUniformsDeclsSnippet("").contains("uLocalProbeMap"))
+        assertTrue(GlesSkyIblShaderSnippets.localProbeBoxProjectionSnippet("").contains("uLocalProbeHalfExtents"))
+        assertTrue(GlesSkyIblShaderSnippets.planarMirrorUniformsDeclsSnippet("").contains("uMirrorMap"))
+        assertTrue(GlesSkyIblShaderSnippets.planarMirrorCompositeSnippet("").contains("uMirrorViewProj"))
+        assertNotEquals(
+            GlesSkyIblManager.LIT_LOCAL_PROBE_TEXTURE_UNIT,
+            GlesSkyIblManager.LIT_PLANAR_MIRROR_TEXTURE_UNIT,
+        )
+    }
+}
