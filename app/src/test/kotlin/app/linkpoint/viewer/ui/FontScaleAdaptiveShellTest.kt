@@ -341,7 +341,7 @@ class FontScaleAdaptiveShellTest {
 
         assertTrue(src.contains("rememberShouldScrollCompactNavBar()"))
         assertTrue(src.contains("BringIntoViewRequester()"))
-        assertTrue(src.contains("LaunchedEffect(selected, useScroll)"))
+        assertTrue(src.contains("LaunchedEffect(selected, useScroll, isPlaced)"))
         assertTrue(src.contains(".bringIntoViewRequester(bringIntoViewRequester)"))
         assertTrue(src.contains(".onFocusChanged"))
         assertTrue(src.contains("subview_tab_"))

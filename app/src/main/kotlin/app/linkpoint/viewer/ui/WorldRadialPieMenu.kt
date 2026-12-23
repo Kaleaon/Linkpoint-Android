@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -1161,7 +1160,7 @@ internal fun WorldRadialPieMenuContent(
             Row(
                 modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing, Alignment.CenterHorizontally),
             ) {
                 Text(
                     text = moreActionsLabel,
@@ -1190,8 +1189,8 @@ internal fun WorldRadialPieMenuContent(
 internal fun resolveRadialPieButtonBorder(
     look: ResolvedLook,
     fallbackColor: Color,
-): BorderStroke? = if (look.usesRetroBevelChrome()) {
+): androidx.compose.foundation.BorderStroke? = if (look.usesRetroBevelChrome()) {
     null
 } else {
-    BorderStroke(1.dp, fallbackColor)
+    look.borderStroke(color = fallbackColor, width = 1.dp)
 }

@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,7 +22,6 @@ import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -61,6 +59,7 @@ import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
+import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -371,9 +370,9 @@ internal fun DeveloperSettingsScreen(
                         onCheckedChange = { host.setPerformanceMonitorEnabled(it) },
                         modifier = Modifier.testTag("dev_settings_perf_monitor_toggle"),
                     )
-                    Surface(
-                        color = cs.surfaceContainerLow,
-                        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.65f)),
+                    ThemedSurface(
+                        containerColor = cs.surfaceContainerLow,
+                        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.65f)),
                         shape = MaterialTheme.shapes.small,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -535,8 +534,8 @@ internal fun DeveloperSettingsScreen(
                     val statusMsg = exportFeedback ?: lastExport
                     if (!statusMsg.isNullOrBlank()) {
                         val statusColors = cs.opaqueContainerColors(ContainerTone.SECONDARY)
-                        Surface(
-                            color = statusColors.container,
+                        ThemedSurface(
+                            containerColor = statusColors.container,
                             contentColor = statusColors.content,
                             shape = MaterialTheme.shapes.small,
                             modifier = Modifier
@@ -555,9 +554,9 @@ internal fun DeveloperSettingsScreen(
             }
 
             item(key = "dev_settings_perf_hint_footer") {
-                Surface(
-                    color = cs.surfaceContainerLowest,
-                    border = BorderStroke(0.75.dp, cs.outlineVariant.copy(alpha = 0.6f)),
+                ThemedSurface(
+                    containerColor = cs.surfaceContainerLowest,
+                    border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.6f), width = 0.75.dp),
                     shape = MaterialTheme.shapes.small,
                     modifier = Modifier.fillMaxWidth(),
                 ) {

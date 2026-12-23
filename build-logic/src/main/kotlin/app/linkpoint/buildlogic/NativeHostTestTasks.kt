@@ -582,3 +582,482 @@ constructor(
         )
     }
 }
+
+abstract class BenchmarkNativeTexcompTask
+@Inject
+constructor(
+    private val execOperations: ExecOperations,
+) : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val headerFile: RegularFileProperty
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val sourceFile: RegularFileProperty
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val benchmarkHeaderFile: RegularFileProperty
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val benchmarkSourceFile: RegularFileProperty
+
+    @get:Input
+    abstract val compilerExecutable: Property<String>
+
+    @get:Input
+    abstract val compilerVersion: Property<String>
+
+    @get:Input
+    abstract val hostOsName: Property<String>
+
+    @get:Input
+    abstract val hostOsArch: Property<String>
+
+    @get:Internal
+    abstract val outputDir: DirectoryProperty
+
+    @get:OutputFile
+    abstract val reportFile: RegularFileProperty
+
+    @TaskAction
+    fun runNativeBenchmark() {
+        val header = headerFile.get().asFile
+        val source = sourceFile.get().asFile
+        val benchHeader = benchmarkHeaderFile.get().asFile
+        val benchSource = benchmarkSourceFile.get().asFile
+        val cxx = compilerExecutable.get()
+        val outDir = outputDir.get().asFile
+        val report = reportFile.get().asFile
+        outDir.mkdirs()
+        report.parentFile?.mkdirs()
+        report.delete()
+
+        val isWindows = hostOsName.get().lowercase().contains("win")
+        val binary = outDir.resolve(if (isWindows) "linkpoint_texcomp_benchmark.exe" else "linkpoint_texcomp_benchmark")
+        binary.delete()
+
+        val cmd =
+            mutableListOf(
+                cxx,
+                "-std=c++17",
+                "-O3",
+                "-Wall",
+                "-Wextra",
+                "-I${header.parentFile.absolutePath}",
+                "-I${benchHeader.parentFile.absolutePath}",
+                source.absolutePath,
+                benchSource.absolutePath,
+                "-o",
+                binary.absolutePath,
+            )
+        if (!isWindows) {
+            cmd.add("-lm")
+        }
+
+        val compileResult =
+            try {
+                execOperations.exec { spec ->
+                    spec.commandLine(cmd)
+                    spec.isIgnoreExitValue = true
+                }
+            } catch (e: Exception) {
+                throw GradleException(
+                    "C++ compiler '$cxx' was not found on PATH or could not be executed. " +
+                        "Install a host C++17 compiler (c++) or set the CXX environment variable.",
+                    e,
+                )
+            }
+        if (compileResult.exitValue != 0) {
+            throw GradleException(
+                "Failed to compile linkpoint_texcomp_benchmark with '$cxx' (exit code ${compileResult.exitValue}).",
+            )
+        }
+
+        val runResult =
+            execOperations.exec { spec ->
+                spec.commandLine(binary.absolutePath, report.absolutePath)
+                spec.isIgnoreExitValue = true
+            }
+        if (runResult.exitValue != 0) {
+            throw GradleException(
+                "linkpoint_texcomp_benchmark failed (exit code ${runResult.exitValue}).",
+            )
+        }
+        if (!report.isFile) {
+            throw GradleException("linkpoint_texcomp_benchmark did not write report JSON to ${report.absolutePath}.")
+        }
+    }
+}
+
+abstract class BenchmarkNativeJ2kTask
+@Inject
+constructor(
+    private val execOperations: ExecOperations,
+) : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val headerFile: RegularFileProperty
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val sourceFile: RegularFileProperty
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val benchmarkHeaderFile: RegularFileProperty
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val benchmarkSourceFile: RegularFileProperty
+
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val openjpegDir: DirectoryProperty
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val openjpegObjectFile: RegularFileProperty
+
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val corpusDir: DirectoryProperty
+
+    @get:Input
+    abstract val cxxCompilerExecutable: Property<String>
+
+    @get:Input
+    abstract val cxxCompilerVersion: Property<String>
+
+    @get:Input
+    abstract val hostOsName: Property<String>
+
+    @get:Input
+    abstract val hostOsArch: Property<String>
+
+    @get:Internal
+    abstract val outputDir: DirectoryProperty
+
+    @get:OutputFile
+    abstract val reportFile: RegularFileProperty
+
+    @TaskAction
+    fun runNativeBenchmark() {
+        val header = headerFile.get().asFile
+        val source = sourceFile.get().asFile
+        val benchHeader = benchmarkHeaderFile.get().asFile
+        val benchSource = benchmarkSourceFile.get().asFile
+        val opjDir = openjpegDir.get().asFile
+        val opjObj = openjpegObjectFile.get().asFile
+        val corpus = corpusDir.get().asFile
+        val cxx = cxxCompilerExecutable.get()
+        val outDir = outputDir.get().asFile
+        val report = reportFile.get().asFile
+        outDir.mkdirs()
+        report.parentFile?.mkdirs()
+        report.delete()
+
+        val isWindows = hostOsName.get().lowercase().contains("win")
+        val binary = outDir.resolve(if (isWindows) "linkpoint_j2k_benchmark.exe" else "linkpoint_j2k_benchmark")
+        binary.delete()
+
+        val cmd =
+            mutableListOf(
+                cxx,
+                "-std=c++17",
+                "-O3",
+                "-Wall",
+                "-Wextra",
+                "-DOPJ_STATIC",
+                "-I${header.parentFile.absolutePath}",
+                "-I${benchHeader.parentFile.absolutePath}",
+                "-I${opjDir.absolutePath}",
+                source.absolutePath,
+                benchSource.absolutePath,
+                opjObj.absolutePath,
+                "-o",
+                binary.absolutePath,
+            )
+        if (!isWindows) {
+            cmd.add("-lm")
+        }
+
+        val compileResult =
+            try {
+                execOperations.exec { spec ->
+                    spec.commandLine(cmd)
+                    spec.isIgnoreExitValue = true
+                }
+            } catch (e: Exception) {
+                throw GradleException(
+                    "C++ compiler '$cxx' was not found on PATH or could not be executed. " +
+                        "Install a host C++17 compiler (c++) or set the CXX environment variable.",
+                    e,
+                )
+            }
+        if (compileResult.exitValue != 0) {
+            throw GradleException(
+                "Failed to compile linkpoint_j2k_benchmark with '$cxx' (exit code ${compileResult.exitValue}).",
+            )
+        }
+
+        val runResult =
+            execOperations.exec { spec ->
+                spec.commandLine(binary.absolutePath, corpus.absolutePath, report.absolutePath)
+                spec.isIgnoreExitValue = true
+            }
+        if (runResult.exitValue != 0) {
+            throw GradleException(
+                "linkpoint_j2k_benchmark failed (exit code ${runResult.exitValue}).",
+            )
+        }
+        if (!report.isFile) {
+            throw GradleException("linkpoint_j2k_benchmark did not write report JSON to ${report.absolutePath}.")
+        }
+    }
+}
+
+abstract class BenchmarkNativeVorbisTask
+@Inject
+constructor(
+    private val execOperations: ExecOperations,
+) : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val headerFile: RegularFileProperty
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val sourceFile: RegularFileProperty
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val benchmarkHeaderFile: RegularFileProperty
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val benchmarkSourceFile: RegularFileProperty
+
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val oggDir: DirectoryProperty
+
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val vorbisDir: DirectoryProperty
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val oggObjectFile: RegularFileProperty
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val vorbisObjectFile: RegularFileProperty
+
+    @get:Input
+    abstract val cxxCompilerExecutable: Property<String>
+
+    @get:Input
+    abstract val cxxCompilerVersion: Property<String>
+
+    @get:Input
+    abstract val hostOsName: Property<String>
+
+    @get:Input
+    abstract val hostOsArch: Property<String>
+
+    @get:Internal
+    abstract val outputDir: DirectoryProperty
+
+    @get:OutputFile
+    abstract val reportFile: RegularFileProperty
+
+    @TaskAction
+    fun runNativeBenchmark() {
+        val header = headerFile.get().asFile
+        val source = sourceFile.get().asFile
+        val benchHeader = benchmarkHeaderFile.get().asFile
+        val benchSource = benchmarkSourceFile.get().asFile
+        val ogg = oggDir.get().asFile
+        val vorbis = vorbisDir.get().asFile
+        val oggObj = oggObjectFile.get().asFile
+        val vorbisObj = vorbisObjectFile.get().asFile
+        val cxx = cxxCompilerExecutable.get()
+        val outDir = outputDir.get().asFile
+        val report = reportFile.get().asFile
+        outDir.mkdirs()
+        report.parentFile?.mkdirs()
+        report.delete()
+
+        val isWindows = hostOsName.get().lowercase().contains("win")
+        val binary = outDir.resolve(if (isWindows) "linkpoint_vorbis_benchmark.exe" else "linkpoint_vorbis_benchmark")
+        binary.delete()
+
+        val cmd =
+            mutableListOf(
+                cxx,
+                "-std=c++17",
+                "-O3",
+                "-Wall",
+                "-Wextra",
+                "-I${header.parentFile.absolutePath}",
+                "-I${benchHeader.parentFile.absolutePath}",
+                "-I${ogg.absolutePath}",
+                "-I${vorbis.absolutePath}",
+                source.absolutePath,
+                benchSource.absolutePath,
+                oggObj.absolutePath,
+                vorbisObj.absolutePath,
+                "-o",
+                binary.absolutePath,
+            )
+        if (!isWindows) {
+            cmd.add("-lm")
+        }
+
+        val compileResult =
+            try {
+                execOperations.exec { spec ->
+                    spec.commandLine(cmd)
+                    spec.isIgnoreExitValue = true
+                }
+            } catch (e: Exception) {
+                throw GradleException(
+                    "C++ compiler '$cxx' was not found on PATH or could not be executed. " +
+                        "Install a host C++17 compiler (c++) or set the CXX environment variable.",
+                    e,
+                )
+            }
+        if (compileResult.exitValue != 0) {
+            throw GradleException(
+                "Failed to compile linkpoint_vorbis_benchmark with '$cxx' (exit code ${compileResult.exitValue}).",
+            )
+        }
+
+        val runResult =
+            execOperations.exec { spec ->
+                spec.commandLine(binary.absolutePath, report.absolutePath)
+                spec.isIgnoreExitValue = true
+            }
+        if (runResult.exitValue != 0) {
+            throw GradleException(
+                "linkpoint_vorbis_benchmark failed (exit code ${runResult.exitValue}).",
+            )
+        }
+        if (!report.isFile) {
+            throw GradleException("linkpoint_vorbis_benchmark did not write report JSON to ${report.absolutePath}.")
+        }
+    }
+}
+
+abstract class BenchmarkNativeVoiceApmTask
+@Inject
+constructor(
+    private val execOperations: ExecOperations,
+) : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val sourceFile: RegularFileProperty
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val benchmarkHeaderFile: RegularFileProperty
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val benchmarkSourceFile: RegularFileProperty
+
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val hostStubsDir: DirectoryProperty
+
+    @get:Input
+    abstract val cxxCompilerExecutable: Property<String>
+
+    @get:Input
+    abstract val cxxCompilerVersion: Property<String>
+
+    @get:Input
+    abstract val hostOsName: Property<String>
+
+    @get:Input
+    abstract val hostOsArch: Property<String>
+
+    @get:Internal
+    abstract val outputDir: DirectoryProperty
+
+    @get:OutputFile
+    abstract val reportFile: RegularFileProperty
+
+    @TaskAction
+    fun runNativeBenchmark() {
+        val source = sourceFile.get().asFile
+        val benchHeader = benchmarkHeaderFile.get().asFile
+        val benchSource = benchmarkSourceFile.get().asFile
+        val stubs = hostStubsDir.get().asFile
+        val cxx = cxxCompilerExecutable.get()
+        val outDir = outputDir.get().asFile
+        val report = reportFile.get().asFile
+        outDir.mkdirs()
+        report.parentFile?.mkdirs()
+        report.delete()
+
+        val isWindows = hostOsName.get().lowercase().contains("win")
+        val binary = outDir.resolve(if (isWindows) "linkpoint_voice_apm_benchmark.exe" else "linkpoint_voice_apm_benchmark")
+        binary.delete()
+
+        val cmd =
+            mutableListOf(
+                cxx,
+                "-std=c++17",
+                "-O3",
+                "-Wall",
+                "-Wextra",
+                "-I${stubs.absolutePath}",
+                "-I${benchHeader.parentFile.absolutePath}",
+                source.absolutePath,
+                benchSource.absolutePath,
+                "-o",
+                binary.absolutePath,
+            )
+        if (!isWindows) {
+            cmd.add("-rdynamic")
+            cmd.add("-ldl")
+        }
+
+        val compileResult =
+            try {
+                execOperations.exec { spec ->
+                    spec.commandLine(cmd)
+                    spec.isIgnoreExitValue = true
+                }
+            } catch (e: Exception) {
+                throw GradleException(
+                    "C++ compiler '$cxx' was not found on PATH or could not be executed. " +
+                        "Install a host C++17 compiler (c++) or set the CXX environment variable.",
+                    e,
+                )
+            }
+        if (compileResult.exitValue != 0) {
+            throw GradleException(
+                "Failed to compile linkpoint_voice_apm_benchmark with '$cxx' (exit code ${compileResult.exitValue}).",
+            )
+        }
+
+        val runResult =
+            execOperations.exec { spec ->
+                spec.commandLine(binary.absolutePath, report.absolutePath)
+                spec.isIgnoreExitValue = true
+            }
+        if (runResult.exitValue != 0) {
+            throw GradleException(
+                "linkpoint_voice_apm_benchmark failed (exit code ${runResult.exitValue}).",
+            )
+        }
+        if (!report.isFile) {
+            throw GradleException("linkpoint_voice_apm_benchmark did not write report JSON to ${report.absolutePath}.")
+        }
+    }
+}
