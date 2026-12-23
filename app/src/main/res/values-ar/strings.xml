@@ -2314,7 +2314,7 @@
     <string name="uri_agent_confirm_offer_tp_body">أرسل عرض انتقال فوري إلى %1$s للانضمام إليك في موقعك الحالي.</string>
     <string name="uri_agent_confirm_offer_tp_cta">إرسال العرض</string>
     <string name="uri_agent_confirm_offer_tp_title">عرض انتقال فوري</string>
-    <string name="uri_agent_confirm_pay_body">هل تريد فتح نافذة الدفع لإرسال L$ إلى %1$s؟</string>
+    <string name="uri_agent_confirm_pay_body">هل تريد فتح نافذة الدفع لإرسال &#x2066;L$&#x2069; إلى %1$s؟</string>
     <string name="uri_agent_confirm_pay_cta">متابعة الدفع</string>
     <string name="uri_agent_confirm_pay_title">الدفع للمقيم</string>
     <string name="uri_agent_confirm_remove_friend_body">هل تريد إزالة %1$s من قائمة أصدقائك؟</string>

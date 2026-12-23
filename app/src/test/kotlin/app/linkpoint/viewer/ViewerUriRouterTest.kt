@@ -457,8 +457,8 @@ class ViewerUriRouterTest {
         assertTrue(linkified.contains("LinkAnnotation.Clickable"))
         assertTrue(linkified.contains("remember(messageId, rawText, linkColor)"))
 
-        val chatScreen = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt").readText()
-        assertTrue(chatScreen.contains("LinkifiedMessageText("))
+        val chatTranscriptList = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ChatTranscriptList.kt").readText()
+        assertTrue(chatTranscriptList.contains("LinkifiedMessageText("))
 
         val worldChatBar = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt").readText()
         assertTrue(worldChatBar.contains("LinkifiedMessageText("))

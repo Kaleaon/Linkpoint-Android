@@ -144,7 +144,7 @@ internal fun UriAgentActionConfirmSheet(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing + 8.dp),
         ) {
             ThemedSurface(
                 role = ThemedSurfaceRole.CARD,
@@ -155,15 +155,15 @@ internal fun UriAgentActionConfirmSheet(
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(14.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing + 4.dp),
                 ) {
                     ThemedSurface(
                         role = ThemedSurfaceRole.CARD,
                         shape = look.badgeShape,
                         containerColor = if (isDestructive) {
-                            cs.errorContainer.copy(alpha = 0.4f)
+                            cs.errorContainer
                         } else {
-                            cs.primaryContainer.copy(alpha = 0.25f)
+                            cs.primaryContainer
                         },
                         useDefaultBorder = false,
                         modifier = Modifier.size(48.dp),
@@ -173,7 +173,7 @@ internal fun UriAgentActionConfirmSheet(
                                 text = avatarMonogram(targetName),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (isDestructive) cs.error else cs.primary,
+                                color = if (isDestructive) cs.onErrorContainer else cs.onPrimaryContainer,
                                 maxLines = 1,
                             )
                         }
