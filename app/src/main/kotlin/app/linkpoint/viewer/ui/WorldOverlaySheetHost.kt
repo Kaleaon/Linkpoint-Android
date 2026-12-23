@@ -1032,16 +1032,9 @@ internal fun WorldScreenState.WorldDockedToolContent(
                                                 ?: (null to nextTab)
                                     },
                                     onLinkSelected = {
-                                        if (buildMultiSelectedIds.size >= 2) {
-                                            // Last selected prim is root; ObjectLink expects root prim first.
-                                            val rootId = buildMultiSelectedIds.last()
-                                            val ordered = listOf(rootId) + buildMultiSelectedIds.dropLast(1)
-                                            if (runConnectedSessionAction(host.session) {
-                                                    host.session.linkObjects(ordered)
-                                                }
-                                            ) {
-                                                buildMultiSelectedIds = listOf(rootId)
-                                            }
+                                        val distinct = buildMultiSelectedIds.distinct()
+                                        if (distinct.size >= 2) {
+                                            buildMultiSelectedIds = listOf(distinct.last())
                                         }
                                     },
                                     onClearMultiSelect = {
