@@ -9,6 +9,8 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.core.model.PrimPreset
 import app.linkpoint.core.model.UploadedAssetResult
+import app.linkpoint.core.util.DEFAULT_ASSET_BATCH_CONCURRENCY
+import app.linkpoint.core.util.mapBoundedParallel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
@@ -242,7 +244,16 @@ class ViewerSessionOxpImportAdapter(
 class OxpImportCoordinator(
     private val session: OxpImportSession,
     private val rezObjectTimeoutMs: Long = StudioPlanRezCoordinator.DEFAULT_REZ_OBJECT_TIMEOUT_MS,
+    private val assetBatchConcurrency: Int = DEFAULT_ASSET_BATCH_CONCURRENCY,
 ) {
+    init {
+        require(assetBatchConcurrency >= 1) {
+            "assetBatchConcurrency must be >= 1 (was $assetBatchConcurrency)"
+        }
+    }
+
+    private class PhaseDisconnectedException(val reason: String) : RuntimeException(reason)
+
     /** Evaluate current parcel eligibility and remaining prim capacity for [archive]. */
     fun evaluatePreflight(archive: OxpArchive): StudioPlanPreflightResult = evaluateOxpImportPreflight(
         connectionState = session.state.value,
@@ -271,12 +282,12 @@ class OxpImportCoordinator(
             )
         }
         val candidates = selectAssetsForUpload(archive, restoreScriptsAndNotecards)
-        val quotes = LinkedHashMap<UUID, AssetUploadQuote>()
-        var totalPrice = 0
-        var skipped = 0
         val description = "Imported from ${archive.name}"
 
-        for (asset in candidates) {
+        val quotedPairs = mapBoundedParallel(
+            items = candidates,
+            maxConcurrency = assetBatchConcurrency,
+        ) { _, asset ->
             currentCoroutineContext().ensureActive()
             val name = asset.name.ifBlank { "Asset ${asset.assetId.toString().take(8)}" }.take(63)
             val quote = when (asset.assetType) {
@@ -299,14 +310,20 @@ class OxpImportCoordinator(
 
                 OxpArchiveCodec.ASSET_TYPE_LSL_TEXT -> session.requestScriptUploadQuote(name, description)
 
-                else -> {
-                    skipped++
-                    null
-                }
+                else -> null
             }
+            asset.assetId to quote
+        }
+
+        val quotes = LinkedHashMap<UUID, AssetUploadQuote>()
+        var totalPrice = 0
+        var skipped = 0
+        for ((assetId, quote) in quotedPairs) {
             if (quote != null) {
-                quotes[asset.assetId] = quote
+                quotes[assetId] = quote
                 totalPrice += quote.uploadPrice
+            } else {
+                skipped++
             }
         }
 
@@ -361,88 +378,102 @@ class OxpImportCoordinator(
         val linkStep = if (archive.linkset.size >= 2) 1 else 0
         val totalSteps = (uploadQueue.size + archive.linkset.size + totalContentItems + linkStep).coerceAtLeast(1)
 
+        val stateLock = Any()
         var completedSteps = 0
+        var lastReportedStep = 0
         var uploadedAssetsCount = 0
         var restoredItemsCount = 0
         val uploadedByOriginalId = LinkedHashMap<UUID, UploadedAssetResult>()
         val remappedAssetIds = LinkedHashMap<UUID, UUID>()
         val rezzedLocalIds = ArrayList<Long>(archive.linkset.size)
 
+        fun emitUploadProgressLocked(activeLabel: String, forCompletion: Boolean = false) {
+            val rawStep = if (forCompletion) completedSteps else completedSteps + 1
+            val step = rawStep.coerceAtLeast(lastReportedStep).coerceIn(1, totalSteps)
+            lastReportedStep = step
+            onProgress(
+                OxpImportProgress(
+                    phase = OxpImportPhase.UPLOADING_ASSETS,
+                    currentStep = step,
+                    totalSteps = totalSteps,
+                    uploadedAssetsCount = uploadedAssetsCount,
+                    totalAssetsCount = uploadQueue.size,
+                    rezzedPrimsCount = rezzedLocalIds.size,
+                    totalPrimsCount = archive.linkset.size,
+                    restoredItemsCount = restoredItemsCount,
+                    totalItemsCount = totalContentItems,
+                    activeLabel = activeLabel,
+                ),
+            )
+        }
+
         return try {
-            // Phase 1: Upload bundled assets for cross-grid use.
+            // Phase 1: Upload bundled assets for cross-grid use with bounded concurrency.
             val uploadDesc = "Imported from ${archive.name}"
-            for (asset in uploadQueue) {
-                currentCoroutineContext().ensureActive()
-                if (session.state.value != ConnectionState.CONNECTED) {
-                    return OxpImportOutcome.Interrupted(
-                        rezzedPrimsCount = rezzedLocalIds.size,
-                        uploadedAssetsCount = uploadedAssetsCount,
-                        restoredItemsCount = restoredItemsCount,
-                        localIds = rezzedLocalIds.toList(),
-                        reason = "Disconnected before uploading ${asset.name.ifBlank { asset.assetId.toString() }}",
-                    )
-                }
-                val assetName = asset.name.ifBlank { "Asset ${asset.assetId.toString().take(8)}" }.take(63)
-                onProgress(
-                    OxpImportProgress(
-                        phase = OxpImportPhase.UPLOADING_ASSETS,
-                        currentStep = completedSteps + 1,
-                        totalSteps = totalSteps,
-                        uploadedAssetsCount = uploadedAssetsCount,
-                        totalAssetsCount = uploadQueue.size,
-                        rezzedPrimsCount = rezzedLocalIds.size,
-                        totalPrimsCount = archive.linkset.size,
-                        restoredItemsCount = restoredItemsCount,
-                        totalItemsCount = totalContentItems,
-                        activeLabel = assetName,
-                    ),
-                )
-                val quote = if (isSupportedUploadAssetType(asset.assetType)) {
-                    prequotedUploads[asset.assetId]
-                        ?: return OxpImportOutcome.Failed(
-                            rezzedPrimsCount = rezzedLocalIds.size,
-                            uploadedAssetsCount = uploadedAssetsCount,
-                            restoredItemsCount = restoredItemsCount,
-                            localIds = rezzedLocalIds.toList(),
-                            cause = IllegalStateException(
-                                "Missing confirmed upload quote for asset $assetName (${asset.assetId})",
-                            ),
+            if (uploadQueue.isNotEmpty()) {
+                val uploadResults = mapBoundedParallel(
+                    items = uploadQueue,
+                    maxConcurrency = assetBatchConcurrency,
+                ) { _, asset ->
+                    currentCoroutineContext().ensureActive()
+                    if (session.state.value != ConnectionState.CONNECTED) {
+                        throw PhaseDisconnectedException(
+                            "Disconnected before uploading ${asset.name.ifBlank { asset.assetId.toString() }}",
                         )
-                } else {
-                    null
+                    }
+                    val assetName = asset.name.ifBlank { "Asset ${asset.assetId.toString().take(8)}" }.take(63)
+                    synchronized(stateLock) {
+                        emitUploadProgressLocked(assetName)
+                    }
+                    val quote = if (isSupportedUploadAssetType(asset.assetType)) {
+                        prequotedUploads[asset.assetId]
+                            ?: throw IllegalStateException(
+                                "Missing confirmed upload quote for asset $assetName (${asset.assetId})",
+                            )
+                    } else {
+                        null
+                    }
+                    val result = when (asset.assetType) {
+                        OxpArchiveCodec.ASSET_TYPE_TEXTURE,
+                        OxpArchiveCodec.ASSET_TYPE_TEXTURE_TGA,
+                        OxpArchiveCodec.ASSET_TYPE_SNAPSHOT,
+                        OxpArchiveCodec.ASSET_TYPE_IMAGE_TGA,
+                        OxpArchiveCodec.ASSET_TYPE_IMAGE_JPEG,
+                        -> session.uploadTexture(assetName, asset.bytes, uploadDesc, quote)
+
+                        OxpArchiveCodec.ASSET_TYPE_MATERIAL ->
+                            session.uploadMaterialAsset(assetName, asset.bytes, uploadDesc, quote)
+
+                        OxpArchiveCodec.ASSET_TYPE_SOUND,
+                        OxpArchiveCodec.ASSET_TYPE_SOUND_WAV,
+                        -> session.uploadSoundAsset(assetName, asset.bytes, uploadDesc, quote)
+
+                        OxpArchiveCodec.ASSET_TYPE_ANIMATION ->
+                            session.uploadAnimationAsset(assetName, asset.bytes, uploadDesc, quote)
+
+                        OxpArchiveCodec.ASSET_TYPE_NOTECARD ->
+                            session.uploadNotecardAsset(assetName, asset.bytes, uploadDesc, quote)
+
+                        OxpArchiveCodec.ASSET_TYPE_LSL_TEXT ->
+                            session.uploadScriptAsset(assetName, asset.bytes, uploadDesc, quote)
+
+                        else -> null
+                    }
+                    synchronized(stateLock) {
+                        if (result != null) {
+                            uploadedAssetsCount++
+                        }
+                        completedSteps++
+                        emitUploadProgressLocked(assetName, forCompletion = true)
+                    }
+                    asset.assetId to result
                 }
-                val result = when (asset.assetType) {
-                    OxpArchiveCodec.ASSET_TYPE_TEXTURE,
-                    OxpArchiveCodec.ASSET_TYPE_TEXTURE_TGA,
-                    OxpArchiveCodec.ASSET_TYPE_SNAPSHOT,
-                    OxpArchiveCodec.ASSET_TYPE_IMAGE_TGA,
-                    OxpArchiveCodec.ASSET_TYPE_IMAGE_JPEG,
-                    -> session.uploadTexture(assetName, asset.bytes, uploadDesc, quote)
-
-                    OxpArchiveCodec.ASSET_TYPE_MATERIAL ->
-                        session.uploadMaterialAsset(assetName, asset.bytes, uploadDesc, quote)
-
-                    OxpArchiveCodec.ASSET_TYPE_SOUND,
-                    OxpArchiveCodec.ASSET_TYPE_SOUND_WAV,
-                    -> session.uploadSoundAsset(assetName, asset.bytes, uploadDesc, quote)
-
-                    OxpArchiveCodec.ASSET_TYPE_ANIMATION ->
-                        session.uploadAnimationAsset(assetName, asset.bytes, uploadDesc, quote)
-
-                    OxpArchiveCodec.ASSET_TYPE_NOTECARD ->
-                        session.uploadNotecardAsset(assetName, asset.bytes, uploadDesc, quote)
-
-                    OxpArchiveCodec.ASSET_TYPE_LSL_TEXT ->
-                        session.uploadScriptAsset(assetName, asset.bytes, uploadDesc, quote)
-
-                    else -> null
+                for ((assetId, result) in uploadResults) {
+                    if (result != null) {
+                        uploadedByOriginalId[assetId] = result
+                        remappedAssetIds[assetId] = result.assetId
+                    }
                 }
-                if (result != null) {
-                    uploadedByOriginalId[asset.assetId] = result
-                    remappedAssetIds[asset.assetId] = result.assetId
-                    uploadedAssetsCount++
-                }
-                completedSteps++
             }
 
             // Phase 2: Sequential prim rezzing and property/texture/material application.
@@ -668,6 +699,14 @@ class OxpImportCoordinator(
                 restoredItemsCount = restoredItemsCount,
                 linked = linked,
                 localIds = rezzedLocalIds.toList(),
+            )
+        } catch (e: PhaseDisconnectedException) {
+            OxpImportOutcome.Interrupted(
+                rezzedPrimsCount = rezzedLocalIds.size,
+                uploadedAssetsCount = uploadedAssetsCount,
+                restoredItemsCount = restoredItemsCount,
+                localIds = rezzedLocalIds.toList(),
+                reason = e.reason,
             )
         } catch (_: CancellationException) {
             OxpImportOutcome.Cancelled(
