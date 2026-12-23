@@ -2057,7 +2057,10 @@ class ViewerHost(
     val mapTileLoader: MapTileLoader = MapTileLoader(
         http = assetHttp,
         diskCacheProvider = caches::activeMapTileDiskCache,
-        maxMemoryEntries = prefs.deviceTierDefaults.worldMapTileBitmapCacheEntries.coerceAtLeast(32),
+        maxMemoryEntries = prefs.deviceTierDefaults.worldMapTileBitmapCacheEntries,
+        maxMemoryBytes = memoryBudgetProfile.mapTileCacheBytes,
+        maxTileDimensionPx = mapTileMaxDimensionPx(deviceTier),
+        preferRgb565 = deviceTier == DeviceTier.CONSTRAINED,
     )
     val cacheOverview = MutableStateFlow(caches.initialOverview())
     internal val cacheOperationCoordinator = CacheOperationCoordinator(scope = scope)
@@ -12107,6 +12110,13 @@ class ViewerHost(
         soundController.updateCacheLimits(profile.soundPcmCacheBytes)
         backgroundCache.updateCacheLimits(profile.backgroundPendingWriteBytes)
         streamingCache.updateCacheLimits(profile.coilMemoryCacheBytes)
+        mapTileLoader.updateCacheLimits(maxMemoryBytes = profile.mapTileCacheBytes)
+    }
+
+    private fun mapTileMaxDimensionPx(tier: DeviceTier): Int = if (tier == DeviceTier.CONSTRAINED) {
+        MapTileLoader.CONSTRAINED_MAX_TILE_DIMENSION_PX
+    } else {
+        MapTileLoader.DEFAULT_MAX_TILE_DIMENSION_PX
     }
 
     fun setVramBudgetMb(mb: Int) {
@@ -14509,6 +14519,12 @@ class ViewerHost(
             vramBudgetMb.value = resolvedVramMb
         }
         applyRenderMemoryBudget(resolvedVramMb)
+        mapTileLoader.updateCacheLimits(
+            maxMemoryEntries = nextDefaults.worldMapTileBitmapCacheEntries,
+            maxMemoryBytes = memoryBudgetProfile.mapTileCacheBytes,
+            maxTileDimensionPx = mapTileMaxDimensionPx(newTier),
+            preferRgb565 = newTier == DeviceTier.CONSTRAINED,
+        )
         val streamingTier = AssetStreamingTier.fromDeviceTier(newTier)
         sculpts.updateTierLimits(streamingTier)
         meshes.updateTierLimits(streamingTier)
