@@ -458,7 +458,7 @@ fun MapScreen(host: ViewerHost) {
             initialOverlayLayers = WorldMapOverlayLayers.fromPrefs(host.prefs),
         )
     }
-    var worldZoomLevel by rememberSaveable { mutableStateOf(1) }
+    var worldZoomLevel by rememberSaveable { mutableIntStateOf(1) }
     var activeInspectorTab by rememberSaveable { mutableStateOf("sim_info") }
     var isInspectorExpanded by rememberSaveable { mutableStateOf(false) }
     var jumpGridXInput by rememberSaveable { mutableStateOf("") }
