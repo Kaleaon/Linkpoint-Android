@@ -305,60 +305,7 @@ object CanonicalLayoutPacks {
             chips = true,
             gap = 6.dp,
         ),
-        desktopAdaptation = DesktopAdaptation(
-            windowChrome = DesktopWindowChromeTokens(
-                titleBarHeight = 28.dp,
-                headerStyle = DesktopHeaderStyle.LCARS_ELBOW,
-                cornerStyle = DesktopCornerStyle.PILL,
-                panelRadius = 22.dp,
-                controlRadius = 999.dp,
-                borderWidth = 1.dp,
-                shadow = DesktopShadowSpec(
-                    enabled = false,
-                    offsetX = 0.dp,
-                    offsetY = 0.dp,
-                    blurRadius = 0.dp,
-                    color = Color(0x00000000),
-                ),
-            ),
-            menuBar = DesktopMenuBarTokens(
-                height = 28.dp,
-                fontSize = 11.sp,
-                letterSpacingEm = 0.12f,
-                textTransform = DesktopTextTransform.UPPERCASE,
-                dropdownRadius = 12.dp,
-                dropdownShadow = DesktopShadowSpec(
-                    enabled = false,
-                    offsetX = 0.dp,
-                    offsetY = 0.dp,
-                    blurRadius = 0.dp,
-                    color = Color(0x00000000),
-                ),
-            ),
-            taskbar = DesktopTaskbarTokens(
-                height = 40.dp,
-                buttonRadius = 999.dp,
-                dockAlignment = DesktopDockAlignment.LEFT,
-                quickChatBorderRadius = 999.dp,
-            ),
-            cameraHud = DesktopAdaptationCameraHudTokens(
-                panelRadius = 16.dp,
-                buttonRadius = 999.dp,
-                shadow = DesktopShadowSpec(
-                    enabled = false,
-                    offsetX = 0.dp,
-                    offsetY = 0.dp,
-                    blurRadius = 0.dp,
-                    color = Color(0x00000000),
-                ),
-            ),
-            sweep = DesktopSweepTokens(
-                elbowWidth = 36.dp,
-                titleCapRadius = 999.dp,
-                accentBand = DesktopAccentBand.PRIMARY,
-                showElbowBar = true,
-            ),
-        ),
+        desktopAdaptation = DEFAULT_DESKTOP_ADAPTATION,
     )
 
     val METRO = LayoutPack(

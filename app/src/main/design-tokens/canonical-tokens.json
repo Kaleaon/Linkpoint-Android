@@ -403,61 +403,7 @@
       "cornerProfile": "PILLED",
       "densityProfile": "COMPACT",
       "motionProfile": "STANDARD",
-      "shadowPolicy": "NONE",
-      "desktopAdaptation": {
-        "windowChrome": {
-          "titleBarHeightDp": 28,
-          "headerStyle": "LCARS_ELBOW",
-          "cornerStyle": "PILL",
-          "panelRadiusDp": 22,
-          "controlRadiusDp": 999,
-          "borderWidthDp": 1,
-          "shadow": {
-            "enabled": false,
-            "offsetXDp": 0,
-            "offsetYDp": 0,
-            "blurRadiusDp": 0,
-            "color": "#00000000"
-          }
-        },
-        "menuBar": {
-          "heightDp": 28,
-          "fontSizeSp": 11,
-          "letterSpacingEm": 0.12,
-          "textTransform": "UPPERCASE",
-          "dropdownRadiusDp": 12,
-          "dropdownShadow": {
-            "enabled": false,
-            "offsetXDp": 0,
-            "offsetYDp": 0,
-            "blurRadiusDp": 0,
-            "color": "#00000000"
-          }
-        },
-        "taskbar": {
-          "heightDp": 40,
-          "buttonRadiusDp": 999,
-          "dockAlignment": "LEFT",
-          "quickChatBorderRadiusDp": 999
-        },
-        "cameraHud": {
-          "panelRadiusDp": 16,
-          "buttonRadiusDp": 999,
-          "shadow": {
-            "enabled": false,
-            "offsetXDp": 0,
-            "offsetYDp": 0,
-            "blurRadiusDp": 0,
-            "color": "#00000000"
-          }
-        },
-        "sweep": {
-          "elbowWidthDp": 36,
-          "titleCapRadiusDp": 999,
-          "accentBand": "PRIMARY",
-          "showElbowBar": true
-        }
-      }
+      "shadowPolicy": "NONE"
     },
     {
       "canonicalId": "metro",
