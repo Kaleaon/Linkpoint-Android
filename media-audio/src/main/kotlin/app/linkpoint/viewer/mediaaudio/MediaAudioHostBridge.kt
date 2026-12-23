@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.mediaaudio
 
 import android.app.Notification
-import android.app.NotificationChannel
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -274,6 +273,9 @@ object MediaAudioHostBridge {
         if (tag.isNotEmpty()) mapOf("Accept-Language" to tag) else emptyMap()
     }
 
+    @Volatile
+    private var dispatchBackgroundHeadsetPttMediaButtonImpl: (Context, Intent) -> Boolean = { _, _ -> false }
+
     fun install(
         resourceProvider: MediaAudioResourceProvider,
         wrapLocalizedContext: (Context) -> Context = { ViewerDataHostBridge.wrapLocalizedContext(it) },
@@ -314,6 +316,7 @@ object MediaAudioHostBridge {
             val tag = explicit?.trim().orEmpty()
             if (tag.isNotEmpty()) mapOf("Accept-Language" to tag) else emptyMap()
         },
+        dispatchBackgroundHeadsetPttMediaButton: (Context, Intent) -> Boolean = { _, _ -> false },
     ) {
         resourceProviderImpl = resourceProvider
         wrapLocalizedContextImpl = wrapLocalizedContext
@@ -341,6 +344,7 @@ object MediaAudioHostBridge {
         resolveSharedMediaPluginImpl = resolveSharedMediaPlugin
         createGuardedWebViewImpl = createGuardedWebView
         acceptLanguageHeadersImpl = acceptLanguageHeaders
+        dispatchBackgroundHeadsetPttMediaButtonImpl = dispatchBackgroundHeadsetPttMediaButton
         installed = true
     }
 
@@ -567,5 +571,13 @@ object MediaAudioHostBridge {
     ): Map<String, String> {
         ensureInitialized()
         return acceptLanguageHeadersImpl(context, explicitLanguageTag)
+    }
+
+    fun dispatchBackgroundHeadsetPttMediaButton(
+        context: Context,
+        intent: Intent,
+    ): Boolean {
+        ensureInitialized()
+        return dispatchBackgroundHeadsetPttMediaButtonImpl(context, intent)
     }
 }

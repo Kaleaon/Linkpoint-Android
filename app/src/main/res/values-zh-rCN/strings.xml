@@ -168,6 +168,7 @@
     <string name="core_login_update_required">此网格需要更新版本的客户端</string>
     <string name="core_login_xmlrpc_fault">登录服务器 XML-RPC 错误：%1$s</string>
     <string name="core_notice_ancestor_contains_protected_folder">文件夹 %1$s 包含受保护文件夹 %2$s，无法修改。</string>
+    <string name="core_notice_ancestor_contains_worn_item">文件夹 %1$s 包含正在穿戴的项目 %2$s，无法移至回收站。请先脱下或卸下。</string>
     <plurals name="core_notice_broken_outfit_links_skipped">
         <item quantity="other">已跳过服装中 %1$d 个损坏的链接。</item>
     </plurals>
@@ -372,6 +373,8 @@
     <string name="core_notice_user_folder_cannot_empty">无法清空受保护文件夹 %1$s。请先取消保护。</string>
     <string name="core_notice_user_folder_protected">无法修改受保护文件夹 %1$s。请先取消保护。</string>
     <string name="core_notice_wearables_syncing">穿戴物品仍在与服务器同步，请稍后重试。</string>
+    <string name="core_notice_worn_item_cannot_trash">%1$s 正在穿戴，无法移至回收站。请先脱下或卸下。</string>
+    <string name="core_notice_worn_item_cannot_trash_generic">正在穿戴的项目无法移至回收站。请先脱下或卸下。</string>
     <string name="core_recovery_attempts_progress">第 %1$d 次尝试（共 %2$d 次）</string>
     <string name="core_recovery_custom_error">达到重试上限 (%2$d) 后发生恢复错误 (%1$s)</string>
     <string name="core_recovery_hide_technical_details">隐藏技术详情</string>
@@ -882,6 +885,7 @@
     <plurals name="inventory_clipboard_count">
         <item quantity="other">%1$d件物品</item>
     </plurals>
+    <string name="inventory_clipboard_open_folder_hint">打开文件夹以粘贴</string>
     <string name="inventory_clipboard_paste_as_link_failed">无法粘贴为链接</string>
     <string name="inventory_clipboard_paste_cd">将%1$s粘贴到%2$s</string>
     <string name="inventory_clipboard_paste_failed">无法粘贴</string>
@@ -1395,6 +1399,48 @@
     <string name="offline_grid_status_online_pill">在线</string>
     <string name="offline_grid_status_starting_pill">启动中</string>
     <string name="offline_grid_stop_grid_btn">停止网格</string>
+    <string name="offline_hub_inventory_badge_cached">已缓存</string>
+    <string name="offline_hub_inventory_badge_metadata_only">仅元数据</string>
+    <string name="offline_hub_inventory_clear_search_cd">清除库存搜索</string>
+    <string name="offline_hub_inventory_empty">尚无缓存的库存快照。连接一次即可保存只读副本以供离线浏览。</string>
+    <string name="offline_hub_inventory_empty_search">没有与您的搜索匹配的缓存库存项目。</string>
+    <string name="offline_hub_inventory_filter_all">全部</string>
+    <string name="offline_hub_inventory_filter_landmarks">地标</string>
+    <string name="offline_hub_inventory_filter_notecards">记事卡</string>
+    <string name="offline_hub_inventory_filter_objects">物体</string>
+    <string name="offline_hub_inventory_filter_outfits">服装搭配</string>
+    <string name="offline_hub_inventory_filter_scripts">脚本</string>
+    <string name="offline_hub_inventory_filter_textures">贴图</string>
+    <string name="offline_hub_inventory_folder_empty">此文件夹中没有缓存的项目。</string>
+    <string name="offline_hub_inventory_notecard_draft_saved">已将“%1$s”保存为发件箱记事卡草稿。</string>
+    <string name="offline_hub_inventory_notecard_uncached_notice">“%1$s”仅有元数据。下次在线打开时其正文会自动缓存。</string>
+    <string name="offline_hub_inventory_readonly_item_notice">“%1$s”在离线模式下为只读。请连接后再编辑、移动或使用此项目。</string>
+    <plurals name="offline_hub_inventory_result_count">
+        <item quantity="other">%1$d 个匹配项目</item>
+    </plurals>
+    <string name="offline_hub_inventory_root_label">我的库存</string>
+    <string name="offline_hub_inventory_search_label">搜索库存</string>
+    <string name="offline_hub_inventory_search_placeholder">搜索已缓存的库存</string>
+    <string name="offline_hub_inventory_snapshot_saved_at">离线模式 · 快照保存于 %1$s</string>
+    <string name="offline_hub_inventory_type_item">项目</string>
+    <string name="offline_hub_inventory_type_landmark">地标</string>
+    <string name="offline_hub_inventory_type_notecard">记事卡</string>
+    <string name="offline_hub_inventory_type_object">物体</string>
+    <string name="offline_hub_inventory_type_outfit">服装搭配</string>
+    <string name="offline_hub_inventory_type_script">脚本</string>
+    <string name="offline_hub_inventory_type_texture">贴图</string>
+    <string name="offline_hub_notecard_close_cd">关闭记事卡</string>
+    <string name="offline_hub_notecard_copy_slurl">复制 SLURL</string>
+    <string name="offline_hub_notecard_copy_text">复制文本</string>
+    <string name="offline_hub_notecard_empty_body">（空白记事卡）</string>
+    <string name="offline_hub_notecard_queue_teleport">登录时传送</string>
+    <string name="offline_hub_notecard_save_as_draft">保存为发件箱草稿</string>
+    <string name="offline_hub_notecard_sheet_subtitle">已离线缓存</string>
+    <string name="offline_hub_notecard_sheet_subtitle_with_path">%1$s · 已离线缓存</string>
+    <string name="offline_hub_notecard_slurl_copied">已将 SLURL 复制到剪贴板</string>
+    <string name="offline_hub_notecard_slurls_heading">此记事卡中的 SLURL</string>
+    <string name="offline_hub_notecard_text_copied">已将记事卡文本复制到剪贴板</string>
+    <string name="offline_hub_tab_inventory">库存</string>
     <string name="outfits_action_add_count">添加 (%1$d)</string>
     <string name="outfits_action_blocked_by_rlva">此操作受 RLVa 限制。</string>
     <string name="outfits_action_edit_tags">编辑标签</string>
@@ -1708,6 +1754,7 @@
     <string name="settings_backup_security_note">已保存的密码、MFA 设备哈希、MCP 令牌、设备 ID、服务条款标记以及安全控制项（生物识别、消费限额、RLVa 与 Lovense 信任设置、MCP 及错误上传端点）仅保留在本机，绝不会被导出、覆盖或重置。</string>
     <string name="settings_backup_select_all">全选</string>
     <string name="settings_backup_select_none">全不选</string>
+    <string name="settings_cache_shared_inventory_snapshots_label">离线库存快照</string>
     <string name="settings_graphics_max_texture_res_summary">限制世界与化身纹理的解码尺寸（受 GPU 硬件上限约束），以平衡清晰度与内存占用</string>
     <string name="settings_graphics_max_texture_res_title">最大纹理分辨率</string>
     <string name="settings_local_region_clipboard_invite_code_label">本地区域邀请码</string>

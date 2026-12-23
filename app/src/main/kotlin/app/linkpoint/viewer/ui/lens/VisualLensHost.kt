@@ -27,7 +27,6 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TriggerSource
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ViewerUriRouter
-import app.linkpoint.viewer.chat.ChatTranslationController
 import app.linkpoint.viewer.lens.MlKitVisualLensOcrEngine
 import app.linkpoint.viewer.lens.NormalizedCropRect
 import app.linkpoint.viewer.lens.VisualLensActionItem

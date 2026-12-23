@@ -252,6 +252,10 @@
         <item quantity="other">Move %1$d demo entries to Trash? Items in Current Outfit, Library, and protected system folders are skipped. Nothing is permanently deleted.</item>
     </plurals>
     <string name="inventory_demo_trash_dialog_confirm">Move to Trash</string>
+    <plurals name="inventory_demo_trash_dialog_skipped_worn">
+        <item quantity="one">%1$d worn item or folder containing a worn item will be skipped.</item>
+        <item quantity="other">%1$d worn items or folders containing worn items will be skipped.</item>
+    </plurals>
     <string name="inventory_demo_trash_dialog_title">Move demos to Trash?</string>
     <string name="inventory_filter_more_types_helper">Selecting an extra type clears the category filter.</string>
     <string name="inventory_filter_section_category">Category (single select)</string>
@@ -639,6 +643,10 @@
     <string name="social_chat_logs_chip">Logs</string>
     <string name="social_chat_logs_loading">Loading chat logs…</string>
     <string name="social_chat_lure_from">From %1$s</string>
+    <plurals name="social_chat_many_typing">
+        <item quantity="one">%1$s and %2$d other are typing…</item>
+        <item quantity="other">%1$s and %2$d others are typing…</item>
+    </plurals>
     <string name="social_chat_mention_chip_cd">Mention %1$s</string>
     <plurals name="social_chat_mention_chip_distance_cd">
         <item quantity="one">Mention %1$s, %2$d meter away</item>
@@ -668,6 +676,7 @@
     <string name="social_chat_send_im">Send IM</string>
     <string name="social_chat_show_original">Show original</string>
     <string name="social_chat_show_translation">Show translation</string>
+    <string name="social_chat_someone_is_typing">Someone is typing…</string>
     <string name="social_chat_switch_range_action">Switch to %1$s range</string>
     <string name="social_chat_tap_to_open_conversation">Tap to open conversation</string>
     <string name="social_chat_teleport_offer">Teleport Offer</string>
@@ -683,6 +692,7 @@
     <string name="social_chat_translation_error_translation_failed">Translation failed</string>
     <string name="social_chat_translation_pack_required">Language pack required</string>
     <string name="social_chat_translation_retry">Retry</string>
+    <string name="social_chat_two_typing">%1$s and %2$s are typing…</string>
     <string name="social_chat_unblock_resident">Unblock Resident</string>
     <string name="social_conference_cancel">Cancel</string>
     <string name="social_conference_select">Conference</string>
@@ -1580,7 +1590,7 @@
     <string name="social_voice_chat_bar_mode_ptt_ready">PTT Ready</string>
     <string name="social_voice_chat_bar_mode_speaking">Speaking</string>
     <string name="social_voice_hardware_ptt_headset_hook">Headset Button</string>
-    <string name="social_voice_hardware_ptt_hint">Active during spatial voice when Push-to-Talk is enabled. The other volume button keeps normal system volume.</string>
+    <string name="social_voice_hardware_ptt_hint">Active during spatial voice when Push-to-Talk is enabled. Headset Button works in the background; Volume Down and Volume Up work in the foreground only, and the other volume button keeps normal system volume.</string>
     <string name="social_voice_hardware_ptt_off">Off</string>
     <string name="social_voice_hardware_ptt_title">Hardware PTT Button</string>
     <string name="social_voice_hardware_ptt_volume_down">Volume Down</string>

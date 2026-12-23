@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui.components
 
-import androidx.annotation.StringRes
 import androidx.compose.foundation.Indication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -215,6 +214,47 @@ fun Modifier.audioToggleable(
     }
     return base.toggleable(
         value = value,
+        enabled = enabled,
+        role = role,
+        onValueChange = { nextValue ->
+            if (sound != null) {
+                sound(nextValue)?.let(performUiAudio)
+            } else {
+                LinkpointUiAudio.performToggle(performUiAudio, nextValue)
+            }
+            onValueChange(nextValue)
+        },
+    )
+}
+
+/**
+ * Audio-aware [toggleable] modifier overload accepting explicit [interactionSource] and
+ * [indication] (for controls with custom ripples or focus rings such as desktop menu items
+ * and taskbar toggles).
+ */
+@Composable
+fun Modifier.audioToggleable(
+    value: Boolean,
+    interactionSource: MutableInteractionSource?,
+    indication: Indication?,
+    enabled: Boolean = true,
+    role: Role? = null,
+    onClickLabel: String? = null,
+    sound: ((Boolean) -> UiInteractionSound?)? = null,
+    onValueChange: (Boolean) -> Unit,
+): Modifier {
+    val performUiAudio = LocalUiAudioFeedback.current
+    val base = if (onClickLabel != null) {
+        this.semantics {
+            onClick(label = onClickLabel, action = null)
+        }
+    } else {
+        this
+    }
+    return base.toggleable(
+        value = value,
+        interactionSource = interactionSource,
+        indication = indication,
         enabled = enabled,
         role = role,
         onValueChange = { nextValue ->

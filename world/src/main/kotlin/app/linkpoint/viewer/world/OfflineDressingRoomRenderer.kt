@@ -26,7 +26,6 @@ import app.linkpoint.core.scene.AvatarAppearanceResolver
 import app.linkpoint.core.scene.AvatarAppearanceState
 import app.linkpoint.core.scene.AvatarBodyMesh
 import app.linkpoint.core.scene.AvatarPoser
-import app.linkpoint.core.scene.AvatarRig
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.BundledAnims
 import app.linkpoint.core.scene.FaceAppearance
@@ -81,7 +80,6 @@ import java.util.UUID
 import java.util.concurrent.Executor
 import kotlin.math.cos
 import kotlin.math.sin
-import kotlin.math.sqrt
 
 /**
  * Pure-Kotlin pre-flight decision for [OfflineDressingRoomRenderer] reusing

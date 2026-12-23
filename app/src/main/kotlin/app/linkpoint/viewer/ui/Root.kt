@@ -3,14 +3,12 @@ package app.linkpoint.viewer.ui
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -31,7 +29,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -49,7 +46,6 @@ import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.GraphicEq
-import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
@@ -80,7 +76,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -94,7 +89,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
@@ -150,20 +144,17 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalBackdropBlurController
 import app.linkpoint.viewer.theme.LocalBackdropBlurEnabled
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
-import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
-import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ArtDecoRuleHeaderDivider
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LcarsCodeBadge
 import app.linkpoint.viewer.ui.components.LcarsElbowHeader
-import app.linkpoint.viewer.ui.components.LinkpointBadge
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
@@ -196,7 +187,6 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
@@ -2437,156 +2427,6 @@ private fun UriGroupInspectorDialog(host: ViewerHost) {
 }
 
 @Composable
-internal fun UriParcelInspectorDialog(host: ViewerHost) {
-    val state by host.parcelInspectorState.collectAsStateWithLifecycle()
-    val current = state ?: return
-    val cs = MaterialTheme.colorScheme
-
-    when (current) {
-        is app.linkpoint.viewer.UriParcelInspectorState.Loading -> {
-            ThemedDialog(
-                title = stringResource(R.string.uri_parcel_inspector_title),
-                subtitle = current.parcelId.toString(),
-                accentColor = cs.primary,
-                onDismissRequest = host::dismissParcelInspector,
-                modifier = Modifier.testTag("uri_parcel_inspector_dialog"),
-            ) {
-                val loadingText = stringResource(R.string.uri_parcel_inspector_loading)
-                Text(
-                    text = loadingText,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurfaceVariant,
-                )
-                SkeletonDetail(
-                    contentDescription = loadingText,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        }
-
-        is app.linkpoint.viewer.UriParcelInspectorState.Error -> {
-            ThemedDialog(
-                title = stringResource(R.string.uri_parcel_inspector_title),
-                subtitle = current.parcelId.toString(),
-                accentColor = cs.error,
-                onDismissRequest = host::dismissParcelInspector,
-                modifier = Modifier.testTag("uri_parcel_inspector_dialog"),
-                confirmButton = {
-                    ThemedButton(
-                        onClick = host::dismissParcelInspector,
-                        variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                    ) {
-                        Text(stringResource(R.string.uri_dialog_close))
-                    }
-                },
-            ) {
-                Text(
-                    text = current.message.ifBlank { stringResource(R.string.uri_parcel_inspector_unavailable) },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = cs.error,
-                )
-            }
-        }
-
-        is app.linkpoint.viewer.UriParcelInspectorState.Loaded -> {
-            val info = current.info
-            val simDisplayName = info.simName.ifBlank {
-                stringResource(R.string.shell_root_region_grid_coords, info.gridX, info.gridY)
-            }
-            ThemedDialog(
-                title = info.name.ifBlank { stringResource(R.string.uri_parcel_inspector_title) },
-                subtitle = "$simDisplayName (${info.localX.toInt()}, ${info.localY.toInt()}, ${info.localZ.toInt()}) · ${info.maturityLabel}",
-                accentColor = cs.primary,
-                onDismissRequest = host::dismissParcelInspector,
-                modifier = Modifier.testTag("uri_parcel_inspector_dialog"),
-            ) {
-                Text(
-                    text =
-                    info.description.ifBlank {
-                        stringResource(
-                            R.string.uri_parcel_inspector_no_description,
-                        )
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurface,
-                )
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    if (info.ownerId != app.linkpoint.core.net.Messages.NULL_UUID) {
-                        ThemedButton(
-                            onClick = {
-                                val ownerId = info.ownerId
-                                val ownerName = host.session.knownName(ownerId).orEmpty()
-                                host.dismissParcelInspector()
-                                host.openProfile(ownerId, ownerName)
-                            },
-                            variant = ThemedButtonVariant.OUTLINED,
-                            modifier =
-                            Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("uri_parcel_inspector_owner"),
-                        ) {
-                            Text(stringResource(R.string.commerce_grid_search_owner_profile))
-                        }
-                    }
-                    ThemedButton(
-                        onClick = {
-                            val dest =
-                                app.linkpoint.core.tools.SlurlDestination(
-                                    region = info.simName,
-                                    x = info.localX.toInt().coerceIn(0, 255),
-                                    y = info.localY.toInt().coerceIn(0, 255),
-                                    z = info.localZ.toInt().coerceIn(0, 4095),
-                                )
-                            host.dismissParcelInspector()
-                            host.openLocationOnMap(dest)
-                        },
-                        enabled = info.simName.isNotBlank(),
-                        variant = ThemedButtonVariant.OUTLINED,
-                        modifier =
-                        Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("uri_parcel_inspector_show_on_map"),
-                    ) {
-                        Text(stringResource(R.string.commerce_grid_search_show_on_map))
-                    }
-                    if (info.simName.isNotBlank() || info.regionHandle != 0L) {
-                        ThemedButton(
-                            onClick = {
-                                host.dismissParcelInspector()
-                                if (info.simName.isNotBlank()) {
-                                    val dest =
-                                        app.linkpoint.core.tools.SlurlDestination(
-                                            region = info.simName,
-                                            x = info.localX.toInt().coerceIn(0, 255),
-                                            y = info.localY.toInt().coerceIn(0, 255),
-                                            z = info.localZ.toInt().coerceIn(0, 4095),
-                                        )
-                                    host.pendingTeleportPrompt.value = dest
-                                } else {
-                                    host.teleportToParcel(info.parcelId)
-                                }
-                            },
-                            variant = ThemedButtonVariant.PRIMARY,
-                            modifier =
-                            Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("uri_parcel_inspector_teleport"),
-                        ) {
-                            Text(stringResource(R.string.shell_root_teleport))
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun ExternalLocalRegionPairingDialog(host: ViewerHost) {
     val pending by host.pendingLocalRegionPairing.collectAsStateWithLifecycle()
     val payload = pending ?: return
@@ -4261,15 +4101,29 @@ private fun TerminalWireframeShell(
                         thickness = chromeRuleWidth,
                         color = cs.primary.copy(alpha = 0.65f),
                     )
+                    val terminalBarHorizontalPadding = (spacingUnit * 0.2f).coerceIn(2.dp, 4.dp)
+                    val terminalInterTabSpacing = (listSpacing * 0.25f).coerceIn(2.dp, 4.dp)
+                    val terminalTabHorizontalPadding = 2.dp
+                    val terminalTabLabelStyle = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.2.sp)
+                    val terminalNeedsOverflowScroll = rememberCompactNavBarNeedsOverflowScroll(
+                        items = NavDestination.COMPACT_ITEMS,
+                        labelStyle = terminalTabLabelStyle,
+                        casing = ShellTabLabelCasing.UPPERCASE,
+                        barHorizontalPadding = terminalBarHorizontalPadding,
+                        interTabSpacing = terminalInterTabSpacing,
+                        tabHorizontalPadding = terminalTabHorizontalPadding,
+                        activePrefix = ">",
+                    )
                     AdaptiveCompactNavBar(
                         items = NavDestination.COMPACT_ITEMS,
                         selectedItem = state.selectedDestination.compactSelection(),
                         contentPadding = PaddingValues(
-                            horizontal = (spacingUnit * 0.4f).coerceIn(2.dp, 6.dp),
+                            horizontal = terminalBarHorizontalPadding,
                             vertical = (spacingUnit * 0.4f).coerceIn(2.dp, 6.dp),
                         ),
-                        horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 6.dp)),
-                        scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 6.dp)),
+                        horizontalArrangement = Arrangement.spacedBy(terminalInterTabSpacing),
+                        scrollHorizontalArrangement = Arrangement.spacedBy(terminalInterTabSpacing),
+                        forceScroll = terminalNeedsOverflowScroll,
                     ) { dest, itemModifier, isScrollable ->
                         val active = state.selectedDestination.compactSelection() == dest
                         val badgeCount = state.badgeCount(dest)
@@ -4291,7 +4145,7 @@ private fun TerminalWireframeShell(
                                     selected = active,
                                     shape = navShape,
                                     onClick = { state.onSelectDestination(dest) },
-                                ).padding(vertical = 5.dp, horizontal = if (isScrollable) 10.dp else 2.dp)
+                                ).padding(vertical = 5.dp, horizontal = if (isScrollable) 10.dp else terminalTabHorizontalPadding)
                                 .testTag("nav_tab_${dest.testTagKey}"),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center,
@@ -4307,14 +4161,14 @@ private fun TerminalWireframeShell(
                                 if (active) {
                                     Text(
                                         text = ">",
-                                        style = MaterialTheme.typography.labelSmall,
+                                        style = terminalTabLabelStyle,
                                         color = tabFg,
                                         modifier = Modifier.clearAndSetSemantics {},
                                     )
                                 }
                                 Text(
                                     text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE),
-                                    style = MaterialTheme.typography.labelSmall,
+                                    style = terminalTabLabelStyle,
                                     color = tabFg,
                                     maxLines = 1,
                                     softWrap = false,

@@ -206,6 +206,9 @@ object AppMediaAudioHostBridge {
             resolveSharedMediaPlugin = { url -> SharedMediaLogic.resolvePluginWithFallback(url, null).first },
             createGuardedWebView = WebViewLocaleGuard::createWebView,
             acceptLanguageHeaders = WebViewLocaleGuard::acceptLanguageHeaders,
+            dispatchBackgroundHeadsetPttMediaButton = { ctx, intent ->
+                (ctx.applicationContext as? LinkpointApp)?.hostOrNull?.dispatchBackgroundHeadsetPttMediaButton(intent) == true
+            },
         )
     }
 }
