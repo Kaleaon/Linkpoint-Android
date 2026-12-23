@@ -82,12 +82,15 @@ fragment {
         }
         prepareMaterial(material);
 
-        vec2 baseUv = khrUv(uv, materialParams.uKhrXform, materialParams.uKhrRotation);
-        vec4 tex = texture(materialParams_uTexture, baseUv);
-        if (materialParams.uUseTexture > 1.5) {
-            tex.rgb = srgbToLinear(tex.rgb);
+        vec4 tex = vec4(1.0);
+        if (materialParams.uUseTexture > 0.5) {
+            vec2 baseUv = khrUv(uv, materialParams.uKhrXform, materialParams.uKhrRotation);
+            tex = texture(materialParams_uTexture, baseUv);
+            if (materialParams.uUseTexture > 1.5) {
+                tex.rgb = srgbToLinear(tex.rgb);
+            }
         }
-        vec4 base = materialParams.uUseTexture > 0.5 ? tex : vec4(1.0);
+        vec4 base = tex;
         vec3 baseRgb = base.rgb * materialParams.uColor.rgb;
         material.baseColor = vec4(baseRgb, 1.0);
 

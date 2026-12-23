@@ -146,6 +146,7 @@ fragment {
         vec3 high = pow((c + vec3(0.055)) / vec3(1.055), vec3(2.4));
         return mix(high, low, lessThanEqual(c, vec3(0.04045)));
     }
+//!include pbr_projector_helper.glsl
 
     // Composed 2D affine UV transform (regionTransform followed by slot KHR_texture_transform):
     // xform = (m00, m01, m10, m11), offset = (offsetU, offsetV).
