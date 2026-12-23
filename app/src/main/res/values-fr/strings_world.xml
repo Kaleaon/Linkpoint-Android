@@ -116,6 +116,11 @@
     <string name="automation_trigger_thermal">Thermique</string>
     <string name="automation_undo_button">Annuler</string>
     <string name="automation_update_step_button">Mettre à jour l’étape</string>
+    <string name="bom_layer_channel_clear_local_preview">Effacer l\'aperçu</string>
+    <string name="bom_layer_channel_local_preview_active">Aperçu local actif (L$0, client uniquement)</string>
+    <string name="bom_layer_sketch_bom">Croquis BoM</string>
+    <string name="bom_layer_sketch_channel_action">Dessiner sur %1$s</string>
+    <string name="bom_layer_sketch_channel_subtitle">Aperçu BoM local en direct sur %1$s · %2$d×%3$d px (plafond %4$d px)</string>
     <string name="enum_ao_slot_crouch">Accroupi</string>
     <string name="enum_ao_slot_crouch_short_label">Croûte</string>
     <string name="enum_ao_slot_crouch_walk">Marche accroupie</string>
@@ -517,6 +522,24 @@
     <string name="render_fallback_vulkan_init_failed">Filament Vulkan n\'a pas pu initialiser sur ce GPU (%1$s). Filament a automatiquement changé en OpenGL ES.</string>
     <string name="render_fallback_vulkan_unavailable">La prise en charge matérielle Vulkan 1.1+ n\'est pas disponible sur cet appareil. Filament passe automatiquement à OpenGL ES.</string>
     <string name="render_fallback_vulkan_unsupported">Ce périphérique rapporte Vulkan %1$d.%2$d, alors que Linkpoint nécessite Vulkan 1.1+. Filament est automatiquement passé à OpenGL ES.</string>
+    <string name="sketchpad_brush_size_label">Taille : %1$dpx</string>
+    <string name="sketchpad_clear_cd">Effacer la toile de croquis</string>
+    <string name="sketchpad_color_swatch_cd">Sélectionner la couleur du pinceau %1$d</string>
+    <string name="sketchpad_opacity_label">Opacité : %1$d%%</string>
+    <string name="sketchpad_promote_action">Promouvoir</string>
+    <string name="sketchpad_redo_cd">Rétablir le trait</string>
+    <string name="sketchpad_reset_view_cd">Réinitialiser le zoom et le cadrage</string>
+    <string name="sketchpad_resolution_status">Toile : %1$d×%2$d px (plafond %3$d px) · Rechargement direct L$0</string>
+    <string name="sketchpad_status_finger_fallback">Toucher dessine · 2 doigts déplacent/zooment · Rechargements : %1$d</string>
+    <string name="sketchpad_status_stylus_active">Stylet actif (paume ignorée, doigt déplace/zoome) · Rechargements : %1$d</string>
+    <string name="sketchpad_title">Carnet de croquis de texture UV</string>
+    <string name="sketchpad_tool_brush">Pinceau</string>
+    <string name="sketchpad_tool_eraser">Gomme</string>
+    <string name="sketchpad_undo_cd">Annuler le trait</string>
+    <string name="sketchpad_uv_head">UV tête</string>
+    <string name="sketchpad_uv_lower">UV bas</string>
+    <string name="sketchpad_uv_none">Sans UV</string>
+    <string name="sketchpad_uv_upper">UV haut</string>
     <string name="snapshot_preview_split_compare_cd">Basculer le rideau de comparaison avant/après</string>
     <string name="snapshot_preview_split_compare_toggle">Division A/B</string>
     <string name="sound_audio_profile_glass_aqua">Verre et eau</string>
@@ -1500,6 +1523,7 @@
     <string name="world_build_studio_local_texture_apply_failed">Impossible d\'appliquer la texture locale sur cette face du prim.</string>
     <string name="world_build_studio_local_texture_badge">Aperçu local · L$0</string>
     <string name="world_build_studio_local_texture_capture_camera">Prendre une photo</string>
+    <string name="world_build_studio_local_texture_edit_sketch">Modifier dans le carnet</string>
     <string name="world_build_studio_local_texture_empty">Aucune texture locale dans cette session pour l\'instant. Choisissez une photo ou prenez-en une avec l\'appareil photo pour l\'apercevoir sur cette face.</string>
     <string name="world_build_studio_local_texture_importing">Importation de la texture…</string>
     <string name="world_build_studio_local_texture_load_failed">Impossible de charger l\'image sélectionnée comme texture locale.</string>
@@ -1509,6 +1533,7 @@
     <string name="world_build_studio_local_texture_removed_status">Texture locale \"%1$s\" supprimée.</string>
     <string name="world_build_studio_local_texture_revert">Rétablir</string>
     <string name="world_build_studio_local_texture_reverted_status">Aperçu de texture locale rétabli sur la texture du serveur.</string>
+    <string name="world_build_studio_local_texture_sketchpad">Croquis</string>
     <string name="world_build_studio_local_texture_subtitle">Prévisualisez des images de votre appareil ou caméra sur cette face côté client sans frais en L$. Vous seul voyez les textures locales tant qu\'elles ne sont pas importées.</string>
     <string name="world_build_studio_local_texture_title">Aperçu de texture locale (L$0)</string>
     <string name="world_build_studio_local_texture_undo">Annuler</string>
@@ -2582,7 +2607,7 @@
         <item quantity="other">Minimap · Nord vers le haut · résidents %1$d à proximité</item>
     </plurals>
     <string name="world_map_mini_title">Carte Mini · %1$s</string>
-    <string name="world_map_navigation_mode_active_state">%1$s · Navigation active</string>
+    <string name="world_map_navigation_mode_active_state">%1$s · Navigation activée</string>
     <string name="world_map_no_regions_found">Aucune région en ligne ne correspond à \"%1$s\".</string>
     <string name="world_map_offline_water">Hors ligne / Eau</string>
     <string name="world_map_offline_water_unavailable">Hors ligne / Eau (%1$d, %2$d) — téléportation indisponible</string>
@@ -3042,6 +3067,7 @@
     <string name="world_pose_stand_auto_stand">Posture auto</string>
     <string name="world_pose_stand_hud_ao_default_name">AO HUD</string>
     <string name="world_pose_stand_hud_ao_hint">Un AO HUD scripté (%1$s) peut remplacer le support de pose tant qu\'il n\'est pas en pause.</string>
+    <string name="world_pose_stand_local_preview">Aperçu local · %1$s</string>
     <string name="world_pose_stand_off">Support de pose : Non</string>
     <string name="world_pose_stand_on">Support de pose : Oui</string>
     <string name="world_pose_stand_stance_arms_downward">Bras en bas</string>

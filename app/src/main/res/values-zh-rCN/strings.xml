@@ -946,7 +946,7 @@
     <string name="inventory_marketplace_error_invalid_response">收到来自 Marketplace 的无效响应。</string>
     <string name="inventory_marketplace_error_load_failed">无法加载 Marketplace 商品。</string>
     <string name="inventory_marketplace_error_missing_capability">此区域不支持 Direct Delivery。</string>
-    <string name="inventory_marketplace_error_unsupported_grid">此网格不支持 Direct Delivery Marketplace。</string>
+    <string name="inventory_marketplace_error_unsupported_grid">此网格不支持市场直接交付。</string>
     <string name="inventory_marketplace_fallback_listing_title">商品 #%1$d</string>
     <string name="inventory_marketplace_filter_active">已上架</string>
     <string name="inventory_marketplace_filter_all">全部</string>

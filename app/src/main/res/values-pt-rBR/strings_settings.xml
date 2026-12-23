@@ -1484,7 +1484,7 @@
     <string name="settings_lovense_paired_toy_item">%1$s · %2$s · Bateria: %3$s</string>
     <string name="settings_lovense_paired_toys_header">Brinquedos emparelhados (%1$d)</string>
     <string name="settings_lovense_panel_title">Lovense Haptics (A API padrão)</string>
-    <string name="settings_lovense_panic_stop_action">1-Tap Pânico PARE TODOS OS Brinquedos</string>
+    <string name="settings_lovense_panic_stop_action">PARADA DE EMERGÊNCIA em 1 toque (todos os brinquedos)</string>
     <string name="settings_lovense_panic_stop_engaged">PARADA DE EMERGÊNCIA ATIVA (Toque para parar novamente)</string>
     <string name="settings_lovense_pulse_error">Erro no pulso de teste: %1$s</string>
     <string name="settings_lovense_resume_action">Retomar Saída Háptica</string>

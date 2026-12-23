@@ -1484,8 +1484,8 @@
     <string name="settings_lovense_paired_toy_item">%1$s · %2$s · Batterie: %3$s</string>
     <string name="settings_lovense_paired_toys_header">Jouets jumelés (%1$d)</string>
     <string name="settings_lovense_panel_title">Lovense Haptiques (API standard)</string>
-    <string name="settings_lovense_panic_stop_action">1-Tap PANIC STOP Tous les jouets</string>
-    <string name="settings_lovense_panic_stop_engaged">PANIC STOP ENGAGED (Appliquez-vous à Re-Stop)</string>
+    <string name="settings_lovense_panic_stop_action">ARRÊT D\'URGENCE en 1 appui (tous les jouets)</string>
+    <string name="settings_lovense_panic_stop_engaged">ARRÊT D\'URGENCE ACTIF (Appuyez pour arrêter à nouveau)</string>
     <string name="settings_lovense_pulse_error">Erreur d\'impulsion de test : %1$s</string>
     <string name="settings_lovense_resume_action">Reprendre la sortie haptique</string>
     <string name="settings_lovense_revoke">Révocation</string>

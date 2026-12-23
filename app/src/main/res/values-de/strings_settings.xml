@@ -1443,7 +1443,7 @@
         <item quantity="one">%1$d Spielzeug gefunden: %2$s</item>
         <item quantity="other">%1$d Spielzeuge gefunden: %2$s</item>
     </plurals>
-    <string name="settings_lovense_hide_control_sheet">Hide Control und Panic Stop</string>
+    <string name="settings_lovense_hide_control_sheet">Steuerung und Not-Aus ausblenden</string>
     <string name="settings_lovense_host_label">Companion Host (127.0.0.1 oder LAN IP)</string>
     <string name="settings_lovense_http_port_label">HTTP-Port</string>
     <string name="settings_lovense_https_port_label">HTTPS-Port</string>
@@ -1453,12 +1453,12 @@
     <string name="settings_lovense_intensity_cap_summary">Clamps alle Scripted Funktion und Pattern Motor Ebenen an dieser Decke</string>
     <string name="settings_lovense_last_status">Letzter Status: %1$s</string>
     <string name="settings_lovense_no_toys_yet">Noch kein Spielzeug entdeckt. Verwenden Sie Einstellungen → Lovense Haptics → Entdecken Sie Spielzeug (GetToys).</string>
-    <string name="settings_lovense_open_control_sheet">Offene Steuerung &amp; Panic Stop Sheet</string>
+    <string name="settings_lovense_open_control_sheet">Steuerung &amp; Not-Aus-Bereich öffnen</string>
     <string name="settings_lovense_paired_toy_item">%1$s · %2$s · Batterie: %3$s</string>
     <string name="settings_lovense_paired_toys_header">Gepaartes Spielzeug (%1$d)</string>
     <string name="settings_lovense_panel_title">Lovense Haptics (Standard-API)</string>
     <string name="settings_lovense_panic_stop_action">1-Tipp NOT-AUS für alle Geräte</string>
-    <string name="settings_lovense_panic_stop_engaged">PANIC STOP ENGAGED (Tap zum Re-Stop)</string>
+    <string name="settings_lovense_panic_stop_engaged">NOT-AUS AKTIV (Tippen zum erneuten Stoppen)</string>
     <string name="settings_lovense_pulse_error">Testimpuls-Fehler: %1$s</string>
     <string name="settings_lovense_resume_action">Lebenslauf Haptische Ausgabe</string>
     <string name="settings_lovense_revoke">Widerruf</string>
