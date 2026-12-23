@@ -12,8 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -51,6 +49,9 @@ import app.linkpoint.core.scene.StudioPlanTextureQuoteSummary
 import app.linkpoint.core.scene.ViewerSessionStudioPlanAdapter
 import app.linkpoint.core.scene.evaluateStudioPlanPreflight
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.data.SafDocumentReadResult
+import app.linkpoint.viewer.data.SafDocumentReader
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -152,17 +153,39 @@ internal fun RezStudioPlanWizardDialog(
         outcome = null
         scope.launch {
             try {
-                val raw = withContext(Dispatchers.IO) {
-                    context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
-                }
-                if (raw == null) {
-                    selectedPlan = null
-                    loadError = resources.getString(
-                        R.string.world_build_rez_studio_plan_load_error,
-                        resources.getString(R.string.world_build_rez_studio_plan_error_open_file),
+                val readResult = withContext(Dispatchers.IO) {
+                    SafDocumentReader.readDocument(
+                        context = context,
+                        uri = uri,
+                        maxBytes = StudioPlanCodec.MAX_PLAN_BYTES,
+                        fallbackDisplayName = "studio-plan.pfs",
                     )
-                } else {
-                    selectedPlan = StudioPlanCodec.parse(raw)
+                }
+                when (readResult) {
+                    is SafDocumentReadResult.Success -> {
+                        val raw = readResult.bytes.toString(Charsets.UTF_8)
+                        selectedPlan = StudioPlanCodec.parse(raw)
+                    }
+
+                    is SafDocumentReadResult.TooLarge -> {
+                        selectedPlan = null
+                        val maxMb = (readResult.maxBytes / (1024L * 1024L)).coerceAtLeast(1L)
+                        loadError = resources.getString(
+                            R.string.world_build_rez_studio_plan_load_error,
+                            resources.getString(R.string.world_build_rez_studio_plan_error_too_large, maxMb),
+                        )
+                    }
+
+                    is SafDocumentReadResult.Unreadable -> {
+                        selectedPlan = null
+                        val detail = readResult.message.ifBlank {
+                            resources.getString(R.string.world_build_rez_studio_plan_error_open_file)
+                        }
+                        loadError = resources.getString(
+                            R.string.world_build_rez_studio_plan_load_error,
+                            detail,
+                        )
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -354,9 +377,7 @@ private fun RezStudioPlanPickerSection(
     ThemedSectionTitle(stringResource(R.string.world_build_rez_studio_plan_section_plan))
     ThemedCard(modifier = Modifier.fillMaxWidth()) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(density.cardPadding),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             if (plan == null) {
@@ -392,7 +413,7 @@ private fun RezStudioPlanPickerSection(
                     .testTag("rez_studio_plan_pick_file_button"),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.FolderOpen,
+                    imageVector = LinkpointIcons.Inventory.FolderOpen,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
@@ -427,9 +448,7 @@ private fun RezStudioPlanPreflightSection(
     ThemedSectionTitle(stringResource(R.string.world_build_rez_studio_plan_section_preflight))
     ThemedCard(modifier = Modifier.fillMaxWidth()) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(density.cardPadding),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             val parcelDisplay = preflight.parcelName ?: stringResource(R.string.world_build_rez_studio_plan_unknown_value)
@@ -520,9 +539,7 @@ private fun RezStudioPlanTexturesSection(
     ThemedSectionTitle(stringResource(R.string.world_build_rez_studio_plan_section_textures))
     ThemedCard(modifier = Modifier.fillMaxWidth()) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(density.cardPadding),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Text(
@@ -637,9 +654,7 @@ private fun RezStudioPlanProgressSection(
             .testTag("rez_studio_plan_progress_card"),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(density.cardPadding),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Row(

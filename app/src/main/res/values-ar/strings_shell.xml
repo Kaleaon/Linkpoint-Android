@@ -834,6 +834,8 @@
     <string name="privacy_shield_topbar_turn_off_action">إيقاف درع الخصوصية</string>
     <string name="qr_action_close">إغلاق لوحة رمز QR</string>
     <string name="qr_action_scan">مسح رمز QR</string>
+    <string name="qr_action_scan_pass">مسح البطاقة</string>
+    <string name="qr_action_share_pass">مشاركة البطاقة</string>
     <string name="qr_action_show">إظهار رمز QR</string>
     <string name="qr_action_write_nfc">الكتابة إلى علامة NFC</string>
     <string name="qr_code_content_description">رمز QR لـ %1$s</string>
@@ -865,6 +867,19 @@
     <string name="qr_nfc_waiting_body">قرّب علامة NFC قابلة للكتابة من الجزء الخلفي لجهازك.</string>
     <string name="qr_nfc_waiting_title">جاهز للكتابة إلى علامة NFC</string>
     <string name="qr_nfc_write_success">تمت الكتابة إلى علامة NFC.</string>
+    <string name="qr_pass_copy_link">نسخ الرابط</string>
+    <string name="qr_pass_mode_request_linden">طلب &#x2066;L$&#x2069;</string>
+    <string name="qr_pass_mode_resident">بطاقة المقيم</string>
+    <string name="qr_pass_summary_amount">المبلغ</string>
+    <string name="qr_pass_summary_group">المجموعة</string>
+    <string name="qr_pass_summary_link">رابط الدعوة</string>
+    <string name="qr_pass_summary_memo">ملاحظة</string>
+    <string name="qr_pass_summary_resident">المقيم</string>
+    <string name="qr_pass_summary_slurl">رابط SLurl للملف</string>
+    <string name="qr_pay_amount_custom">مخصص</string>
+    <string name="qr_pay_custom_amount_label">مبلغ &#x2066;L$&#x2069; مخصص</string>
+    <string name="qr_pay_guardrail_notice">تفتح المدفوعات الممسوحة شاشة المراجعة والتأكيد البيومتري.</string>
+    <string name="qr_pay_memo_placeholder">أضف ملاحظة…</string>
     <string name="qr_places_share_current_cd">إظهار رمز QR للموقع الحالي</string>
     <string name="qr_scan_confirm_apply">تعبئة التفاصيل</string>
     <string name="qr_scan_confirm_local_region_body">راجع رابط تسجيل الدخول عبر الشبكة المحلية ورمز الدعوة المكوّن من 8 أرقام قبل تعبئتهما. اتصل فقط عبر شبكات Wi-Fi موثوقة.</string>
@@ -873,8 +888,10 @@
     <string name="qr_scan_error_non_lan">تم رفض رمز QR للمنطقة المحلية: يُسمح فقط بعناوين Wi-Fi/LAN الخاصة.</string>
     <string name="qr_scan_error_unrecognized">لم يتم العثور على SLurl أو رمز إقران Linkpoint مدعوم في رمز QR هذا.</string>
     <string name="qr_screen_capture_blocked">التقاط الشاشة محظور أثناء عرض الأسرار</string>
+    <string name="qr_sheet_title_group_pass">مشاركة بطاقة المجموعة</string>
     <string name="qr_sheet_title_local_region">مشاركة المنطقة المحلية</string>
     <string name="qr_sheet_title_mcp">إقران عميل MCP</string>
+    <string name="qr_sheet_title_resident_pass">مشاركة بطاقة المقيم</string>
     <string name="qr_sheet_title_slurl">مشاركة الوجهة</string>
     <string name="qr_summary_destination">الوجهة</string>
     <string name="qr_summary_endpoint">نقطة النهاية</string>
@@ -1676,7 +1693,10 @@
     <string name="shell_login_password_optional">كلمة السر (اختيارية)</string>
     <string name="shell_login_password_saved_disclosure">يتم تشفير كلمات المرور المحفوظة وتجزئات المصادقة متعددة العوامل في Android Keystore ولا تُرسل إلا إلى الشبكة المحددة.</string>
     <string name="shell_login_qr_destination_set">تم تعيين الوجهة: %1$s</string>
+    <string name="shell_login_qr_group_signin_hint">سجّل الدخول لفتح دعوة المجموعة الممسوحة.</string>
     <string name="shell_login_qr_mcp_hint">يتم مسح رموز QR الخاصة بـ MCP بواسطة عميل الذكاء الاصطناعي الخارجي.</string>
+    <string name="shell_login_qr_pass_signin_hint">سجّل الدخول لفتح بطاقة المقيم الممسوحة.</string>
+    <string name="shell_login_qr_pay_signin_hint">سجّل الدخول لمراجعة طلب الدفع الممسوح بقيمة &#x2066;L$ %1$d&#x2069;.</string>
     <string name="shell_login_qr_routine_hint">سجّل الدخول أولًا لتشغيل وسوم تشغيل الروتين.</string>
     <string name="shell_login_read_the_terms_of_service">قراءة شروط الخدمة %1$s</string>
     <string name="shell_login_region_region_x_y_z">المنطقة/الإقليم/الفئة/الفئة أو SLurl</string>
@@ -1864,6 +1884,9 @@
         <item quantity="other">%1$d غير مقروء</item>
     </plurals>
     <string name="shell_notification_web_link_clipboard_label">رابط ويب</string>
+    <string name="shell_pipboy_telemetry_cell_cd">%1$s: %2$s</string>
+    <string name="shell_pipboy_telemetry_link_cd">%1$s: %2$s، قوة الإشارة %3$d من %4$d</string>
+    <string name="shell_pipboy_telemetry_unavailable">غير متاح</string>
     <string name="shell_reconnecting_action_unavailable">عودوا إلى المُحاكاة، رجاءً انتظروا حتى تصلوا.</string>
     <string name="shell_reconnecting_simulator_notice">إعادة التواصل مع المحاكاة، إجراءات التبسيط تتوقف إلى أن يتم ربطها</string>
     <string name="shell_redo_action">إعادة</string>
@@ -2176,6 +2199,7 @@
     <string name="system_dialog_experience_permission_announcement">طلب إذن للتجربة %1$s، المالك %2$s. %3$s</string>
     <string name="system_dialog_experience_permission_explanation">السماح لهذه التجربة يتيح لبرامجها النصية تحريك صورتك الرمزية وإرفاق كائنات مؤقتة والتحكم في الكاميرا ونقلك فوريًا دون طلب الإذن مرة أخرى.</string>
     <string name="tab_chat">الدردشة</string>
+    <string name="tab_chat_compact">دردشة</string>
     <string name="tab_friends">الأصدقاء</string>
     <string name="tab_inventory">المخزون</string>
     <string name="tab_inventory_rail">المخزون</string>
@@ -2187,6 +2211,7 @@
     <string name="tab_outfits">الأزياء</string>
     <string name="tab_parcel">القطعة</string>
     <string name="tab_people">الأشخاص</string>
+    <string name="tab_people_compact">أشخاص</string>
     <string name="tab_radar">الرادار</string>
     <string name="tab_transactions">المعاملات</string>
     <string name="tab_world">العالم</string>

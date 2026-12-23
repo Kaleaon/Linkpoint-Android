@@ -48,6 +48,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -68,9 +69,11 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
+import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
@@ -214,7 +217,7 @@ internal fun PipBoyConsoleShell(
                     baseGap = (panelGap * 0.5f).coerceIn(2.dp, 6.dp),
                     baseItemHeight = 48.dp,
                     baseHeaderHeight = 28.dp,
-                    extraFixedHeight = if (dockTelemetryInRail) 96.dp else 0.dp,
+                    extraFixedHeight = if (dockTelemetryInRail) 128.dp else 0.dp,
                     overflowFadeColor = cs.surface,
                 ) {
                     if (compactPolicy.mergeHeaderIntoRail) {
@@ -279,6 +282,7 @@ internal fun PipBoyConsoleShell(
                             color = cs.primary.copy(alpha = 0.7f),
                         )
                         PipBoyRailTelemetryBlock(
+                            positionValue = formatPipBoyCoordinates(agentPosition),
                             status = presence.status,
                             statusLabel = linkStatusLabel,
                             simTelemetry = simTelemetry,
@@ -321,9 +325,8 @@ internal fun PipBoyConsoleShell(
                                         balance = state.balance,
                                         crtEnabled = crtEnabled,
                                         borderWidth = chromeRuleWidth,
-                                        modifier = Modifier
-                                            .padding(horizontal = 6.dp, vertical = 3.dp)
-                                            .testTag("shell_pipboy_telemetry_bar"),
+                                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 3.dp),
+                                        modifier = Modifier.testTag("shell_pipboy_telemetry_bar"),
                                     )
                                 }
                                 ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.7f))
@@ -365,7 +368,7 @@ internal fun PipBoyConsoleShell(
                                 balance = state.balance,
                                 crtEnabled = crtEnabled,
                                 borderWidth = chromeRuleWidth,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 5.dp),
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 5.dp),
                             )
                         }
                     } else {
@@ -521,6 +524,16 @@ internal fun stepCompactDestination(
     return items[targetIndex]
 }
 
+internal const val PIPBOY_TELEMETRY_TWO_ROW_FONT_SCALE_THRESHOLD: Float = 1.35f
+internal val PIPBOY_TELEMETRY_TWO_ROW_WIDTH_THRESHOLD: Dp = 360.dp
+private const val PIPBOY_LINK_GAUGE_BAR_COUNT: Int = 8
+
+internal fun shouldUsePipBoyTwoRowTelemetryGrid(
+    maxWidth: Dp,
+    effectiveFontScale: Float,
+): Boolean = effectiveFontScale >= PIPBOY_TELEMETRY_TWO_ROW_FONT_SCALE_THRESHOLD ||
+    maxWidth < PIPBOY_TELEMETRY_TWO_ROW_WIDTH_THRESHOLD
+
 @Composable
 private fun PipBoyTelemetryStrip(
     agentPosition: Vec3?,
@@ -531,37 +544,99 @@ private fun PipBoyTelemetryStrip(
     crtEnabled: Boolean,
     borderWidth: Dp,
     modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(0.dp),
 ) {
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        PipBoyTelemetryCell(
-            label = stringResource(R.string.shell_pipboy_telemetry_pos),
-            value = formatPipBoyCoordinates(agentPosition),
-            borderWidth = borderWidth,
-            modifier = Modifier.weight(1.1f),
-        )
-        PipBoyLinkGaugeCell(
-            status = presenceStatus,
-            statusLabel = presenceStatusLabel,
-            simTelemetry = simTelemetry,
-            borderWidth = borderWidth,
-            modifier = Modifier.weight(1.15f),
-        )
-        PipBoyTelemetryCell(
-            label = "L$",
-            value = formatPipBoyBalanceValue(balance),
-            borderWidth = borderWidth,
-            modifier = Modifier.weight(0.9f),
-        )
-        PipBoyTelemetryCell(
-            label = stringResource(R.string.shell_pipboy_telemetry_crt),
-            value = stringResource(if (crtEnabled) R.string.shell_state_on else R.string.shell_state_off),
-            borderWidth = borderWidth,
-            modifier = Modifier.weight(0.75f),
-        )
+    val scale = effectiveFontScale(
+        fontScale = LocalDensity.current.fontScale,
+        largeTypeEnabled = LocalLargeTypeEnabled.current,
+    )
+    val posLabel = stringResource(R.string.shell_pipboy_telemetry_pos)
+    val posValue = formatPipBoyCoordinates(agentPosition)
+    val balanceValue = formatPipBoyBalanceValue(balance)
+    val crtLabel = stringResource(R.string.shell_pipboy_telemetry_crt)
+    val crtValue = stringResource(if (crtEnabled) R.string.shell_state_on else R.string.shell_state_off)
+
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        if (shouldUsePipBoyTwoRowTelemetryGrid(maxWidth = maxWidth, effectiveFontScale = scale)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(contentPadding),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    PipBoyTelemetryCell(
+                        label = posLabel,
+                        value = posValue,
+                        borderWidth = borderWidth,
+                        modifier = Modifier.weight(1f),
+                    )
+                    PipBoyLinkGaugeCell(
+                        status = presenceStatus,
+                        statusLabel = presenceStatusLabel,
+                        simTelemetry = simTelemetry,
+                        borderWidth = borderWidth,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    PipBoyTelemetryCell(
+                        label = "L$",
+                        value = balanceValue,
+                        borderWidth = borderWidth,
+                        modifier = Modifier.weight(1f),
+                    )
+                    PipBoyTelemetryCell(
+                        label = crtLabel,
+                        value = crtValue,
+                        borderWidth = borderWidth,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(contentPadding),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                PipBoyTelemetryCell(
+                    label = posLabel,
+                    value = posValue,
+                    borderWidth = borderWidth,
+                    modifier = Modifier.weight(1.1f),
+                )
+                PipBoyLinkGaugeCell(
+                    status = presenceStatus,
+                    statusLabel = presenceStatusLabel,
+                    simTelemetry = simTelemetry,
+                    borderWidth = borderWidth,
+                    modifier = Modifier.weight(1.15f),
+                )
+                PipBoyTelemetryCell(
+                    label = "L$",
+                    value = balanceValue,
+                    borderWidth = borderWidth,
+                    modifier = Modifier.weight(0.9f),
+                )
+                PipBoyTelemetryCell(
+                    label = crtLabel,
+                    value = crtValue,
+                    borderWidth = borderWidth,
+                    modifier = Modifier.weight(0.75f),
+                )
+            }
+        }
     }
 }
 
@@ -605,6 +680,7 @@ internal fun resolvePipBoyLinkGaugeBars(
 
 @Composable
 private fun PipBoyRailTelemetryBlock(
+    positionValue: String,
     status: PresenceStatus,
     statusLabel: String,
     simTelemetry: SimTelemetry,
@@ -617,6 +693,12 @@ private fun PipBoyRailTelemetryBlock(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
+        PipBoyTelemetryCell(
+            label = stringResource(R.string.shell_pipboy_telemetry_pos),
+            value = positionValue,
+            borderWidth = borderWidth,
+            modifier = Modifier.fillMaxWidth(),
+        )
         PipBoyLinkGaugeCell(
             status = status,
             statusLabel = statusLabel,
@@ -648,10 +730,19 @@ private fun PipBoyTelemetryCell(
 ) {
     val cs = MaterialTheme.colorScheme
     val cellShape = RoundedCornerShape(LocalLinkpointLayout.current.cornerSmall)
+    val spokenValue = if (value == "—") {
+        stringResource(R.string.shell_pipboy_telemetry_unavailable)
+    } else {
+        value
+    }
+    val cellDescription = stringResource(R.string.shell_pipboy_telemetry_cell_cd, label, spokenValue)
     Row(
         modifier = modifier
             .background(cs.subtleContainerTint(ContainerTone.PRIMARY), cellShape)
             .border(borderWidth, cs.outlineVariant, cellShape)
+            .semantics(mergeDescendants = true) {
+                contentDescription = cellDescription
+            }
             .padding(horizontal = 6.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -687,11 +778,22 @@ private fun PipBoyLinkGaugeCell(
 ) {
     val cs = MaterialTheme.colorScheme
     val cellShape = RoundedCornerShape(LocalLinkpointLayout.current.cornerSmall)
+    val linkLabel = stringResource(R.string.shell_design_pack_link)
     val filledBars = resolvePipBoyLinkGaugeBars(status, simTelemetry)
+    val linkDescription = stringResource(
+        R.string.shell_pipboy_telemetry_link_cd,
+        linkLabel,
+        statusLabel,
+        filledBars,
+        PIPBOY_LINK_GAUGE_BAR_COUNT,
+    )
     Column(
         modifier = modifier
             .background(cs.subtleContainerTint(ContainerTone.PRIMARY), cellShape)
             .border(borderWidth, cs.outlineVariant, cellShape)
+            .semantics(mergeDescendants = true) {
+                contentDescription = linkDescription
+            }
             .padding(horizontal = 6.dp, vertical = 3.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
@@ -701,7 +803,7 @@ private fun PipBoyLinkGaugeCell(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = stringResource(R.string.shell_design_pack_link),
+                text = linkLabel,
                 style = MaterialTheme.typography.labelSmall,
                 color = cs.onSurfaceVariant,
                 maxLines = 1,
@@ -725,7 +827,7 @@ private fun PipBoyLinkGaugeCell(
                 .testTag("shell_pipboy_link_gauge_bars"),
             horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            for (i in 0 until 8) {
+            for (i in 0 until PIPBOY_LINK_GAUGE_BAR_COUNT) {
                 val filled = i < filledBars
                 Box(
                     modifier = Modifier
@@ -1508,6 +1610,7 @@ internal fun LiquidGlassShell(
                             titleColor = look.liquidGlassForeground,
                             titleFontWeight = FontWeight.SemiBold,
                             titleLetterSpacing = layout.headerLetterSpacing.sp,
+                            subtitleColor = look.liquidGlassSecondaryForeground,
                             modifier = Modifier.padding(
                                 start = 16.dp,
                                 end = 6.dp,
@@ -1654,6 +1757,7 @@ internal fun M3ExpressiveShell(
     val chromeBorder = look.panelBorder
     val chromeRuleWidth = resolveShellRuleWidth(layout.borderWidth)
     val chromeElevation = resolveShellChromeElevation(look.shadowPolicy, look.cardElevation)
+    val chromeTonalElevation = resolveShellChromeElevation(look.shadowPolicy, look.cardTonalElevation)
     val bodySheetShape = resolveM3ExpressiveBodySheetShape(state.selectedDestination, layout.cornerLarge)
     val selectedRailTextColor = resolveM3ExpressiveSelectedNavLabelColor(cs.onSurface, cs.surfaceContainer)
     val selectedCompressedRailTextColor = resolveM3ExpressiveSelectedNavLabelColor(
@@ -1793,7 +1897,7 @@ internal fun M3ExpressiveShell(
                         minHeight = dockBarHeight,
                         color = cs.surfaceContainerHigh,
                         border = chromeBorder,
-                        tonalElevation = chromeElevation,
+                        tonalElevation = chromeTonalElevation,
                         shadowElevation = chromeElevation,
                         modifier = Modifier.testTag("shell_m3_expressive_dock"),
                     ) {
@@ -1853,7 +1957,7 @@ internal fun M3ExpressiveShell(
                 } else {
                     NavigationBar(
                         containerColor = cs.surfaceContainerHigh,
-                        tonalElevation = chromeElevation,
+                        tonalElevation = chromeTonalElevation,
                         windowInsets = safeAreaChromeInsets().only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal),
                         modifier = Modifier
                             .heightIn(min = dockBarHeight)

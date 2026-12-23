@@ -133,6 +133,9 @@ class StudioPlanParseException(
 object StudioPlanCodec {
     const val CURRENT_SCHEMA_VERSION: Int = 1
 
+    /** Maximum `.pfs` studio plan payload size accepted when importing from SAF (16 MiB). */
+    const val MAX_PLAN_BYTES: Long = 16L * 1024L * 1024L
+
     private val prettyJson = Json {
         prettyPrint = true
         ignoreUnknownKeys = true

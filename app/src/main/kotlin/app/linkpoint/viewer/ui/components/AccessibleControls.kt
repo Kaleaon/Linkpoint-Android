@@ -146,6 +146,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.HUD_OVERLAY_SURFACE_ALPHA
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -803,9 +804,9 @@ object AccessibleControlsDefaults {
         tonalFloating: Boolean = false,
     ): MasterAudioMuteColors {
         val rawContainer = when {
-            !muted && tonalFloating -> ColorContrast.blend(surface, primaryContainer, 0.25f).copy(alpha = 0.88f)
+            !muted && tonalFloating -> ColorContrast.blend(surface, primaryContainer, 0.25f).copy(alpha = HUD_OVERLAY_SURFACE_ALPHA)
             !muted -> primaryContainer.copy(alpha = MAX_SUBTLE_CONTAINER_TINT_ALPHA)
-            tonalFloating -> surface.copy(alpha = 0.82f)
+            tonalFloating -> surface.copy(alpha = HUD_OVERLAY_SURFACE_ALPHA)
             else -> surfaceContainer
         }
         val effectiveBg = if (rawContainer.alpha < 0.999f) {
@@ -816,22 +817,53 @@ object AccessibleControlsDefaults {
         val rawIcon = if (muted) error else primary
         val rawBorder = if (muted) outlineVariant else primary
 
-        val safeIcon = ColorContrast.ensureMinContrast(
-            fg = rawIcon,
-            bg = effectiveBg,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
-        )
-        val safeBorder = ColorContrast.ensureMinContrastAgainstBoth(
-            fg = rawBorder,
-            bg1 = surface,
-            bg2 = effectiveBg,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
-        )
+        val safeIcon = if (tonalFloating) {
+            val darkBackdropBg = compositeOverSrgb(rawContainer, Color.Black)
+            val lightBackdropBg = compositeOverSrgb(rawContainer, Color.White)
+            ColorContrast.ensureMinContrastAgainstAll(
+                fg = rawIcon,
+                backgrounds = listOf(effectiveBg, darkBackdropBg, lightBackdropBg),
+                minRatio = ColorContrast.WCAG_AA_TEXT,
+            )
+        } else {
+            ColorContrast.ensureMinContrast(
+                fg = rawIcon,
+                bg = effectiveBg,
+                minRatio = ColorContrast.WCAG_AA_TEXT,
+            )
+        }
+        val safeBorder = if (tonalFloating) {
+            val darkBackdropBg = compositeOverSrgb(rawContainer, Color.Black)
+            val lightBackdropBg = compositeOverSrgb(rawContainer, Color.White)
+            ColorContrast.ensureMinContrastAgainstAll(
+                fg = rawBorder,
+                backgrounds = listOf(surface, effectiveBg, darkBackdropBg, lightBackdropBg),
+                minRatio = ColorContrast.WCAG_AA_CHROME,
+            )
+        } else {
+            ColorContrast.ensureMinContrastAgainstBoth(
+                fg = rawBorder,
+                bg1 = surface,
+                bg2 = effectiveBg,
+                minRatio = ColorContrast.WCAG_AA_CHROME,
+            )
+        }
         return MasterAudioMuteColors(
             containerColor = rawContainer,
             effectiveBackground = effectiveBg,
             iconTint = safeIcon,
             borderColor = safeBorder,
+        )
+    }
+
+    private fun compositeOverSrgb(fg: Color, bg: Color): Color {
+        val a = fg.alpha.coerceIn(0f, 1f)
+        val inv = 1f - a
+        return Color(
+            red = fg.red * a + bg.red * inv,
+            green = fg.green * a + bg.green * inv,
+            blue = fg.blue * a + bg.blue * inv,
+            alpha = 1f,
         )
     }
 

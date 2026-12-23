@@ -53,7 +53,10 @@ fragment {
             float fadeDist = max(materialParams.uSoftFadeDistance, 0.05);
             c.a *= smoothstep(0.0, fadeDist, max(sceneViewZ - fragViewZ, 0.0));
         }
-        // Fade transparent texels toward neutral white (1.0) so multiply blending does not darken edges.
-        material.baseColor = vec4(mix(vec3(1.0), c.rgb * getExposure(), c.a), c.a);
+        // Multiply transmittance is dimensionless on the already pre-exposed HDR framebuffer;
+        // omit camera exposure and clamp to [0, 1], fading transparent texels toward neutral white (1.0).
+        float alpha = clamp(c.a, 0.0, 1.0);
+        vec3 transmittance = clamp(c.rgb, vec3(0.0), vec3(1.0));
+        material.baseColor = vec4(mix(vec3(1.0), transmittance, alpha), alpha);
     }
 }

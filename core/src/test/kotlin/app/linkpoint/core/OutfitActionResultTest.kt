@@ -8,6 +8,7 @@ import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.WireReader
@@ -488,6 +489,137 @@ class OutfitActionResultTest {
                     detachBulk.errors,
                 )
                 assertFalse(detachBulk.errors.any { it.contains("NotWorn(") || it.contains("MandatoryBodyPart(") })
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun defaultOneArgAttachInventoryItemResultStacksAdditivelyAndPreservesExplicitReplace() = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(coroutineContext + SupervisorJob())
+            try {
+                val session = ViewerSession(noopHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                session.connect(buildLogin(sim))
+                val _ = sim.awaitPacket(Msg.CompleteAgentMovement)
+
+                val meshItem = InventoryItem(
+                    id = UUID.randomUUID(),
+                    parentId = objectsId,
+                    name = "Additive Mesh Bracelet",
+                    assetType = 49,
+                    invType = 22,
+                    description = "",
+                    assetId = UUID.randomUUID(),
+                )
+                val existingTatId = UUID.randomUUID()
+                val existingTatAssetId = UUID.randomUUID()
+                val stackedTat = InventoryItem(
+                    id = UUID.randomUUID(),
+                    parentId = rootId,
+                    name = "Stacked BoM Freckles",
+                    assetType = 5,
+                    invType = 18,
+                    description = "",
+                    assetId = UUID.randomUUID(),
+                    flags = WearableType.TATTOO.code,
+                )
+                val secondStackedTat = InventoryItem(
+                    id = UUID.randomUUID(),
+                    parentId = rootId,
+                    name = "Stacked BoM Blush",
+                    assetType = 5,
+                    invType = 18,
+                    description = "",
+                    assetId = UUID.randomUUID(),
+                    flags = WearableType.TATTOO.code,
+                )
+
+                val initialWearablesBody = WireWriter()
+                    .uuid(sim.agent)
+                    .uuid(UUID.randomUUID())
+                    .u32(1L)
+                    .u8(1)
+                    .uuid(existingTatId)
+                    .uuid(existingTatAssetId)
+                    .u8(WearableType.TATTOO.code and 0xFF)
+                    .toByteArray()
+                sim.inject(Outgoing(Msg.AgentWearablesUpdate, initialWearablesBody, true))
+                val _ = session.wornWearables.awaitState(what = "initial BoM tattoo layer") {
+                    it[WearableType.TATTOO]?.any { w -> w.itemId == existingTatId } == true
+                }
+
+                // 1-argument attachInventoryItemResult(item) sends 0x80 on RezSingleAttachmentFromInv
+                assertTrue(session.attachInventoryItemResult(meshItem) is OutfitActionResult.Success)
+                val defaultAddBody = sim.awaitState(what = "1st RezSingleAttachmentFromInv (default add)") { s ->
+                    s.packets.filter { it.first == Msg.RezSingleAttachmentFromInv }.getOrNull(0)?.second
+                }
+                val defaultAddReader = WireReader(defaultAddBody)
+                defaultAddReader.uuid() // agentId
+                defaultAddReader.uuid() // sessionId
+                assertEquals(meshItem.id, defaultAddReader.uuid())
+                defaultAddReader.uuid() // ownerId
+                assertEquals(Messages.ATTACHMENT_ADD_FLAG, defaultAddReader.u8())
+
+                // 1-argument attachInventoryItemResult(wearable) preserves stacked BoM layers
+                assertTrue(session.attachInventoryItemResult(stackedTat) is OutfitActionResult.Success)
+                assertEquals(
+                    listOf(existingTatId, stackedTat.id),
+                    session.wornWearables.value[WearableType.TATTOO]?.map { it.itemId },
+                )
+
+                // Under RLVa removal locks (@remattach=n, @remoutfit=n), 1-arg additive succeeds while explicit replace is blocked
+                session.rlva.enabled = true
+                val rlvRelayId = UUID.randomUUID()
+                val _ = session.rlva.processCommand(rlvRelayId, "RLV Relay", "@remattach=n")
+                val _ = session.rlva.processCommand(rlvRelayId, "RLV Relay", "@remoutfit=n")
+
+                assertTrue(session.attachInventoryItemResult(meshItem) is OutfitActionResult.Success)
+                assertTrue(session.attachInventoryItemResult(secondStackedTat) is OutfitActionResult.Success)
+                assertEquals(
+                    listOf(existingTatId, stackedTat.id, secondStackedTat.id),
+                    session.wornWearables.value[WearableType.TATTOO]?.map { it.itemId },
+                )
+                assertTrue(session.attachInventoryItemResult(meshItem, 0) is OutfitActionResult.BlockedByRlva)
+                assertTrue(session.attachInventoryItemResult(meshItem, add = false) is OutfitActionResult.BlockedByRlva)
+                assertTrue(session.attachInventoryItemResult(secondStackedTat, 0) is OutfitActionResult.BlockedByRlva)
+
+                // Clear RLVa removal locks and verify explicit replace callers still clear bit 0x80
+                val _ = session.rlva.processCommand(rlvRelayId, "RLV Relay", "@clear")
+
+                assertTrue(session.attachInventoryItemResult(meshItem, 0) is OutfitActionResult.Success)
+                val defaultReplaceBody = sim.awaitState(what = "3rd RezSingleAttachmentFromInv (default replace)") { s ->
+                    s.packets.filter { it.first == Msg.RezSingleAttachmentFromInv }.getOrNull(2)?.second
+                }
+                val defaultReplaceReader = WireReader(defaultReplaceBody)
+                defaultReplaceReader.uuid() // agentId
+                defaultReplaceReader.uuid() // sessionId
+                assertEquals(meshItem.id, defaultReplaceReader.uuid())
+                defaultReplaceReader.uuid() // ownerId
+                assertEquals(0, defaultReplaceReader.u8())
+
+                assertTrue(session.attachInventoryItemResult(meshItem, 2) is OutfitActionResult.Success)
+                val headReplaceBody = sim.awaitState(what = "4th RezSingleAttachmentFromInv (point 2 replace)") { s ->
+                    s.packets.filter { it.first == Msg.RezSingleAttachmentFromInv }.getOrNull(3)?.second
+                }
+                val headReplaceReader = WireReader(headReplaceBody)
+                headReplaceReader.uuid() // agentId
+                headReplaceReader.uuid() // sessionId
+                assertEquals(meshItem.id, headReplaceReader.uuid())
+                headReplaceReader.uuid() // ownerId
+                assertEquals(2, headReplaceReader.u8())
+
+                assertTrue(session.attachInventoryItemResult(meshItem, add = false) is OutfitActionResult.Success)
+                val namedReplaceBody = sim.awaitState(what = "5th RezSingleAttachmentFromInv (named add=false)") { s ->
+                    s.packets.filter { it.first == Msg.RezSingleAttachmentFromInv }.getOrNull(4)?.second
+                }
+                val namedReplaceReader = WireReader(namedReplaceBody)
+                namedReplaceReader.uuid() // agentId
+                namedReplaceReader.uuid() // sessionId
+                assertEquals(meshItem.id, namedReplaceReader.uuid())
+                namedReplaceReader.uuid() // ownerId
+                assertEquals(0, namedReplaceReader.u8())
             } finally {
                 scope.cancel()
             }

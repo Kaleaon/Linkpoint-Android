@@ -122,7 +122,7 @@ class HeadingSemanticsContractTest {
             .sortedBy { it.relativeTo(viewerRoot).path }
             .toList()
 
-        val rawAlertDialogRegex = Regex("""(?<!Themed)\b(?:androidx\.compose\.material3\.)?AlertDialog\s*\(""")
+        val rawDialogRegex = Regex("""(?<!Themed)\b(?:androidx\.compose\.material3\.)?(?:AlertDialog|DatePickerDialog)\s*\(""")
         val violations = mutableListOf<String>()
 
         for (file in ktFiles) {
@@ -131,14 +131,14 @@ class HeadingSemanticsContractTest {
             file.readLines().forEachIndexed { idx, line ->
                 val trimmed = line.trim()
                 if (trimmed.startsWith("//") || trimmed.startsWith("*")) return@forEachIndexed
-                if (rawAlertDialogRegex.containsMatchIn(line)) {
+                if (rawDialogRegex.containsMatchIn(line)) {
                     violations += "$relPath:${idx + 1}: $trimmed"
                 }
             }
         }
 
         assertEquals(
-            "Expected 0 raw Material 3 AlertDialog( calls anywhere in app/src/main/kotlin/app/linkpoint/viewer/ " +
+            "Expected 0 raw Material 3 AlertDialog( or DatePickerDialog( calls anywhere in app/src/main/kotlin/app/linkpoint/viewer/ " +
                 "(use ThemedDialog, ThemedAlertDialog, or ConfirmDestructiveDialog instead):\n" +
                 violations.joinToString("\n"),
             emptyList<String>(),

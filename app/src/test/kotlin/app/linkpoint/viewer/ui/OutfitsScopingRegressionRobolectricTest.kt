@@ -1,0 +1,277 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.ObjectPropertiesInfo
+import app.linkpoint.core.scene.AttachmentPoint
+import app.linkpoint.core.scene.AvatarComplexityReport
+import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.ScreenSubViewRegistry
+import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import java.util.UUID
+
+@RunWith(RobolectricTestRunner::class)
+class OutfitsScopingRegressionRobolectricTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private val selfId = UUID.fromString("00000000-0000-4000-8000-000000000811")
+    private val rootId = UUID.fromString("00000000-0000-4000-8000-000000000812")
+    private val cofId = UUID.fromString("00000000-0000-4000-8000-000000000813")
+    private val myOutfitsId = UUID.fromString("00000000-0000-4000-8000-000000000814")
+    private val outfitAId = UUID.fromString("00000000-0000-4000-8000-000000000815")
+    private val unrelatedFolderId = UUID.fromString("00000000-0000-4000-8000-000000000816")
+
+    private fun setAgentId(session: ViewerSession, id: UUID) {
+        val field = ViewerSession::class.java.getDeclaredField("agentIdBacking")
+        field.isAccessible = true
+        field.set(session, id)
+    }
+
+    private fun emitObjectProperties(session: ViewerSession, props: Map<UUID, ObjectPropertiesInfo>) {
+        val field = ViewerSession::class.java.getDeclaredField("_objectProperties")
+        field.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        val flow = field.get(session) as MutableStateFlow<Map<UUID, ObjectPropertiesInfo>>
+        flow.value = props
+    }
+
+    private fun setInventory(session: ViewerSession, state: InventoryState) {
+        val field = ViewerSession::class.java.getDeclaredField("_inventory")
+        field.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        val flow = field.get(session) as MutableStateFlow<InventoryState>
+        flow.value = state
+    }
+
+    private fun seedInventory(session: ViewerSession) {
+        val root = InventoryFolder(rootId, UUID(0, 0), "My Inventory", 8, 1)
+        val cof = InventoryFolder(cofId, rootId, "Current Outfit", 46, 1)
+        val myOutfits = InventoryFolder(myOutfitsId, rootId, "My Outfits", 48, 1)
+        val outfitA = InventoryFolder(outfitAId, myOutfitsId, "Cyber Streetwear", 47, 1)
+        val unrelated = InventoryFolder(unrelatedFolderId, rootId, "Textures", 0, 1)
+        val cofLink = InventoryItem(
+            id = UUID.fromString("00000000-0000-4000-8000-000000000820"),
+            parentId = cofId,
+            name = "Cyber Streetwear",
+            description = "",
+            assetType = InventoryActionLogic.ASSET_LINK_FOLDER,
+            invType = 8,
+            assetId = outfitAId,
+        )
+        setInventory(
+            session,
+            InventoryState(
+                rootId = rootId,
+                folders = mapOf(
+                    rootId to root,
+                    cofId to cof,
+                    myOutfitsId to myOutfits,
+                    outfitAId to outfitA,
+                    unrelatedFolderId to unrelated,
+                ),
+                items = mapOf(cofId to listOf(cofLink)),
+                loaded = setOf(rootId, cofId, myOutfitsId, outfitAId),
+            ),
+        )
+    }
+
+    private class CountingObserver : OutfitsRecompositionObserver {
+        var tabCount = 0
+        var heroCount = 0
+        var wornCount = 0
+        var savedCount = 0
+
+        override fun onOutfitsTabComposed() {
+            tabCount++
+        }
+
+        override fun onHeroHeaderComposed() {
+            heroCount++
+        }
+
+        override fun onWornSubViewComposed() {
+            wornCount++
+        }
+
+        override fun onSavedSubViewComposed() {
+            savedCount++
+        }
+    }
+
+    @Test
+    fun unrelatedRegionAndInventoryChurnTriggerZeroRecompositionsOnWornAndSavedSubViews() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val session = host.session
+        session.scene.clear()
+        setAgentId(session, selfId)
+        seedInventory(session)
+
+        val selfLocalId = 500L
+        session.scene.putObject(SimObject(localId = selfLocalId, fullId = selfId, pcode = PCode.AVATAR))
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "outfits")
+
+        val observer = CountingObserver()
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalReduceMotionPreference provides true,
+                LocalOutfitsRecompositionObserver provides observer,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    OutfitsAppearanceScreen(host = host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val initialTab = observer.tabCount
+        val initialHero = observer.heroCount
+        val initialWorn = observer.wornCount
+        val initialSelfRev = session.scene.selfAttachmentRevision.value
+        val initialStructRev = session.scene.structuralRevision.value
+        val initialSnapshot = session.outfitsInventorySnapshot.value
+
+        // 1. Unrelated region object churn + unrelated objectProperties flushes on WORN sub-view.
+        val unrelatedProps = LinkedHashMap<UUID, ObjectPropertiesInfo>()
+        for (i in 1..10) {
+            val id = UUID.randomUUID()
+            val localId = 10_000L + i
+            session.scene.putObject(SimObject(localId = localId, fullId = id, position = Vec3(i.toFloat(), 0f, 20f)))
+            session.scene.updateObjectLocal(localId) { it.copy(scale = Vec3(1f, 2f, 1f)) }
+            unrelatedProps[id] = ObjectPropertiesInfo(objectId = id, name = "Region Prim $i")
+        }
+        emitObjectProperties(session, unrelatedProps)
+
+        // 2. Unrelated inventory folder update.
+        val textureItem = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = unrelatedFolderId,
+            name = "Cobblestone Albedo",
+            description = "",
+            assetType = 0,
+            invType = 0,
+            assetId = UUID.randomUUID(),
+        )
+        val currentInv = session.inventory.value
+        setInventory(
+            session,
+            currentInv.copy(
+                items = currentInv.items + (unrelatedFolderId to listOf(textureItem)),
+                loaded = currentInv.loaded + unrelatedFolderId,
+            ),
+        )
+        composeRule.waitForIdle()
+
+        assertTrue("Expected structuralRevision to advance on region churn", session.scene.structuralRevision.value > initialStructRev)
+        assertEquals("Unrelated region churn must not increment selfAttachmentRevision", initialSelfRev, session.scene.selfAttachmentRevision.value)
+        assertSame("Unrelated folder update must leave outfitsInventorySnapshot reference-equal", initialSnapshot, session.outfitsInventorySnapshot.value)
+        assertEquals("Unrelated churn must trigger zero OutfitsAndWornTab recompositions", initialTab, observer.tabCount)
+        assertEquals("Unrelated churn must trigger zero Hero recompositions", initialHero, observer.heroCount)
+        assertEquals("Unrelated churn must trigger zero WORN sub-view recompositions", initialWorn, observer.wornCount)
+
+        // 3. Local avatar attachment attach + point change + detach MUST increment selfAttachmentRevision
+        //    and update wornAttachments / wornHudCount / selfComplexity immediately.
+        val hudFullId = UUID.randomUUID()
+        val hudItemId = UUID.randomUUID()
+        val hudLocalId = 501L
+        emitObjectProperties(
+            session,
+            unrelatedProps + (hudFullId to ObjectPropertiesInfo(objectId = hudFullId, name = "Tactical Radar HUD")),
+        )
+        session.scene.putObject(
+            SimObject(
+                localId = hudLocalId,
+                fullId = hudFullId,
+                parentId = selfLocalId,
+                attachmentPoint = AttachmentPoint.HUD_TOP_RIGHT,
+                attachItemId = hudItemId,
+            ),
+        )
+        composeRule.waitForIdle()
+
+        assertTrue(session.scene.selfAttachmentRevision.value > initialSelfRev)
+        assertTrue(observer.wornCount > initialWorn)
+        assertTrue(observer.heroCount > initialHero)
+        assertEquals(initialTab, observer.tabCount)
+        val _ = composeRule.onNodeWithText("Tactical Radar HUD", substring = true).assertExists()
+
+        // Filter check: only the local attachment property is kept, none of the 10 unrelated region props.
+        val filteredLocalProps = host.filterLocalAttachmentObjectProperties()
+        assertEquals(setOf(hudFullId), filteredLocalProps.keys)
+
+        // Move attachment from HUD to Chest (body attachment) -> selfComplexity reflects it.
+        val revBeforeMove = session.scene.selfAttachmentRevision.value
+        session.scene.updateObjectLocal(hudLocalId) { it.copy(attachmentPoint = 1) } // Chest
+        composeRule.waitForIdle()
+        assertTrue(session.scene.selfAttachmentRevision.value > revBeforeMove)
+        val complexityAfterMove = host.resolveSelfAvatarComplexity(rendererReport = null)
+        assertNotNull(complexityAfterMove)
+        assertEquals(1, complexityAfterMove!!.attachmentCount)
+
+        // 4. Switch to SAVED sub-view and verify unrelated region churn, unrelated inventory updates,
+        //    AND selfAvatarComplexity updates trigger zero SAVED sub-view recompositions.
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "saved")
+        composeRule.waitForIdle()
+
+        val savedTabBefore = observer.tabCount
+        val savedHeroBefore = observer.heroCount
+        val savedSubViewBefore = observer.savedCount
+
+        session.scene.putObject(SimObject(localId = 20_001L, fullId = UUID.randomUUID()))
+        emitObjectProperties(
+            session,
+            unrelatedProps + (UUID.randomUUID() to ObjectPropertiesInfo(objectId = UUID.randomUUID(), name = "Unrelated Prop")),
+        )
+        host.updateSelfAvatarComplexity(
+            AvatarComplexityReport(
+                avatarId = selfId,
+                localId = selfLocalId,
+                score = 42_000,
+                attachmentCount = 1,
+                triangleEstimate = 10_000,
+                isJellyDoll = false,
+                attachments = emptyList(),
+            ),
+        )
+        val invBeforeSavedChurn = session.inventory.value
+        setInventory(
+            session,
+            invBeforeSavedChurn.copy(
+                items = invBeforeSavedChurn.items + (
+                    unrelatedFolderId to listOf(
+                        textureItem,
+                        textureItem.copy(id = UUID.randomUUID(), name = "Sand Normal"),
+                    )
+                    ),
+                loaded = invBeforeSavedChurn.loaded + unrelatedFolderId,
+            ),
+        )
+        composeRule.waitForIdle()
+
+        assertEquals(savedTabBefore, observer.tabCount)
+        assertTrue(observer.heroCount > savedHeroBefore)
+        assertEquals(savedSubViewBefore, observer.savedCount)
+    }
+}

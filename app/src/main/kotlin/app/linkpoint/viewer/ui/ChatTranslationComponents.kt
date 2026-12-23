@@ -8,8 +8,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -39,6 +37,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.chat.MessageTranslationState
 import app.linkpoint.viewer.chat.PendingModelDownloadPrompt
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
@@ -170,6 +169,8 @@ internal data class OutgoingTranslationPreviewState(
     val sourceText: String = "",
 )
 
+private val EMPTY_OUTGOING_TRANSLATION_PREVIEW = OutgoingTranslationPreviewState()
+
 /**
  * Debounced outgoing translation preview helper enforcing slash-command, RLVa, gesture-trigger,
  * and SLURL guardrails before sending.
@@ -182,6 +183,9 @@ internal fun rememberOutgoingTranslationPreview(
     replyLanguageCode: String,
     isLocalChat: Boolean,
 ): OutgoingTranslationPreviewState {
+    if (!enabled) {
+        return EMPTY_OUTGOING_TRANSLATION_PREVIEW
+    }
     val activeGestures by host.session.activeGestures.collectAsState()
     val chatBarCommandLineEnabled by host.chatBarCommandLineEnabled.collectAsState()
     val chatAutoReplaceEnabled by host.chatAutoReplaceEnabled.collectAsState()
@@ -202,6 +206,7 @@ internal fun rememberOutgoingTranslationPreview(
         chatAutoReplaceLists,
         sessionEpoch,
     ) {
+        ChatDraftRecompositionHooks.onOutgoingTranslationEffectLaunched?.invoke()
         if (!enabled) {
             previewState = OutgoingTranslationPreviewState()
             return@LaunchedEffect
@@ -346,7 +351,7 @@ internal fun OutgoingTranslationPreviewStrip(
                         .testTag("chat_reply_preview_close"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Close,
+                        imageVector = LinkpointIcons.Action.Close,
                         contentDescription = stringResource(R.string.social_chat_reply_translate_close_cd),
                         tint = cs.onSurfaceVariant,
                         modifier = Modifier.size(18.dp),

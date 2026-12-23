@@ -488,7 +488,6 @@ object VoiceCallNotifications {
                 enableLights(priorChannel.shouldShowLights())
                 lockscreenVisibility = priorChannel.lockscreenVisibility
                 setShowBadge(priorChannel.canShowBadge())
-                setBypassDnd(priorChannel.canBypassDnd())
             } else {
                 enableVibration(true)
                 lockscreenVisibility = Notification.VISIBILITY_PUBLIC
@@ -550,7 +549,6 @@ object VoiceCallNotifications {
                 enableLights(priorChannel.shouldShowLights())
                 lockscreenVisibility = priorChannel.lockscreenVisibility
                 setShowBadge(priorChannel.canShowBadge())
-                setBypassDnd(priorChannel.canBypassDnd())
             } else {
                 lockscreenVisibility = Notification.VISIBILITY_PUBLIC
                 if (isVipChannel) {
