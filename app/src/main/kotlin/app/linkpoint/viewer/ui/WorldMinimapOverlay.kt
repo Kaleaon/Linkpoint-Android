@@ -131,8 +131,8 @@ import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementHelper
 import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementTracker
 import app.linkpoint.viewer.ui.components.NonModalPanelFocusEffect
 import app.linkpoint.viewer.ui.components.PIP_BOY_SHOUT_RING_ALPHA
-import app.linkpoint.viewer.ui.components.PIP_BOY_TERRAIN_SCRIM_ALPHA
 import app.linkpoint.viewer.ui.components.PIP_BOY_WHISPER_RING_ALPHA
+import app.linkpoint.viewer.ui.components.PipBoyMapTerrainScrimOverlay
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -142,9 +142,10 @@ import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.TransitionPoliteAnnouncer
 import app.linkpoint.viewer.ui.components.autoPilotAnnouncementLabels
-import app.linkpoint.viewer.ui.components.drawPipBoyRadarScope
+import app.linkpoint.viewer.ui.components.drawPipBoyMapScopeOverlay
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
+import app.linkpoint.viewer.ui.components.pipBoyMapBackdropColor
 import kotlinx.coroutines.flow.StateFlow
 import java.util.UUID
 import kotlin.math.PI
@@ -1066,7 +1067,7 @@ fun WorldMinimapOverlay(
                         .size(radarCanvasSize)
                         .align(Alignment.CenterHorizontally)
                         .clip(look.tileShape)
-                        .background(if (isPipBoy) cs.background else Color(MapTiles.WATER_COLOR))
+                        .background(pipBoyMapBackdropColor(isPipBoy = isPipBoy, background = cs.background))
                         .linkpointDpadCapture(
                             shape = look.tileShape,
                             onNavigationKeyEvent = { event ->
@@ -1328,12 +1329,11 @@ fun WorldMinimapOverlay(
                                 },
                         )
                     }
-                    val minimapScrimColor = if (isPipBoy) {
-                        cs.background.copy(alpha = PIP_BOY_TERRAIN_SCRIM_ALPHA)
-                    } else {
-                        mapPalette.overlayScrim.copy(alpha = MINIMAP_OVERLAY_SCRIM_ALPHA)
-                    }
-                    Box(modifier = Modifier.fillMaxSize().background(minimapScrimColor))
+                    PipBoyMapTerrainScrimOverlay(
+                        isPipBoy = isPipBoy,
+                        background = cs.background,
+                        defaultScrimColor = mapPalette.overlayScrim.copy(alpha = MINIMAP_OVERLAY_SCRIM_ALPHA),
+                    )
 
                     val haloColor = cs.background
                     val friendColor = lp.ok
@@ -1503,9 +1503,8 @@ fun WorldMinimapOverlay(
 
                         // Subtle viewport crosshairs or shared Pip-Boy phosphor radar scope
                         if (isPipBoy) {
-                            drawPipBoyRadarScope(
-                                scopeCenter = Offset(w * 0.5f, h * 0.5f),
-                                outerRadius = minOf(w, h) * 0.46f,
+                            drawPipBoyMapScopeOverlay(
+                                isPipBoy = true,
                                 primary = cs.primary,
                                 reticleStroke = lp.trackOutline,
                             )

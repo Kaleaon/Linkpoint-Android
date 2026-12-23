@@ -1266,6 +1266,19 @@ class ViewerSession(
         }
     }
 
+    private val _outfitsInventorySnapshot = MutableStateFlow(OutfitsInventorySnapshot())
+
+    /**
+     * Scoped inventory projection for the Outfits screen, updated only when COF, My Outfits,
+     * active base outfit link, or saved outfit folders/contents change.
+     */
+    val outfitsInventorySnapshot: StateFlow<OutfitsInventorySnapshot> = _outfitsInventorySnapshot.asStateFlow()
+
+    private val outfitsPublishLock = Any()
+    private var lastOutfitsInventoryState: InventoryState? = null
+    private var lastOutfitsFoldersRef: Map<UUID, InventoryFolder>? = null
+    private var lastOutfitsLibraryRootId: UUID? = null
+
     private val landmarkPublishLock = Any()
     private var favoriteLandmarkOrder: List<UUID> = emptyList()
     private var lastPublishedFavoriteOrder: List<UUID> = emptyList()
@@ -1299,10 +1312,11 @@ class ViewerSession(
         scope.launch(Dispatchers.Unconfined) {
             _inventory.collect {
                 // Updates originating from updateInventoryState() publish derived landmarks
-                // immediately after releasing inventoryLock so lock hold time never includes
-                // landmark extraction or downstream StateFlow emission.
+                // and outfits snapshots immediately after releasing inventoryLock so lock hold
+                // time never includes extraction or downstream StateFlow emission.
                 if (!Thread.holdsLock(inventoryLock)) {
                     publishDerivedLandmarks()
+                    publishDerivedOutfitsSnapshot()
                 }
             }
         }
@@ -1342,6 +1356,112 @@ class ViewerSession(
             _favoriteLandmarks.value = nextFavorites
             _allLandmarks.value = nextAll
             syncResolvedLandmarksCache(nextFavorites, nextAll)
+        }
+    }
+
+    private fun publishDerivedOutfitsSnapshot() {
+        synchronized(outfitsPublishLock) {
+            val effective = _inventory.value
+            if (effective === lastOutfitsInventoryState) return
+            val current = _outfitsInventorySnapshot.value
+            val sameFoldersRef = effective.folders === lastOutfitsFoldersRef
+            val sameLibraryRoot = effective.libraryRootId == lastOutfitsLibraryRootId
+            if (sameFoldersRef && sameLibraryRoot && lastOutfitsInventoryState != null) {
+                val cofId = current.cofId
+                val myOutfitsId = current.myOutfitsId
+                val nextCofItems = cofId?.let { effective.items[it] }.orEmpty()
+                val nextCofLoaded = cofId != null && cofId in effective.loaded
+                val nextMyOutfitsLoaded = myOutfitsId != null && myOutfitsId in effective.loaded
+                var outfitsChanged = false
+                for (folder in current.savedOutfitFolders) {
+                    val fid = folder.id
+                    val prevItems = current.outfitFolderItems[fid].orEmpty()
+                    val nextItems = effective.items[fid].orEmpty()
+                    if (prevItems !== nextItems && prevItems != nextItems) {
+                        outfitsChanged = true
+                        break
+                    }
+                    if ((fid in current.loadedOutfitFolderIds) != (fid in effective.loaded)) {
+                        outfitsChanged = true
+                        break
+                    }
+                }
+                if (
+                    (nextCofItems === current.cofItems || nextCofItems == current.cofItems) &&
+                    nextCofLoaded == current.cofLoaded &&
+                    nextMyOutfitsLoaded == current.myOutfitsLoaded &&
+                    !outfitsChanged
+                ) {
+                    lastOutfitsInventoryState = effective
+                    return
+                }
+            }
+
+            val cofId = if (sameFoldersRef && sameLibraryRoot && lastOutfitsInventoryState != null) {
+                current.cofId
+            } else {
+                effective.personalSystemFolderId(FT_CURRENT_OUTFIT)
+            }
+            val myOutfitsId = if (sameFoldersRef && sameLibraryRoot && lastOutfitsInventoryState != null) {
+                current.myOutfitsId
+            } else {
+                effective.personalSystemFolderId(48)
+            }
+            val cofItems = cofId?.let { effective.items[it] }.orEmpty()
+            var activeBaseOutfitId: UUID? = null
+            for (item in cofItems) {
+                if (item.assetType != AT_LINK_FOLDER) continue
+                val resolvedFolderId = effective.resolveLinkedFolderId(item)
+                if (resolvedFolderId != null) {
+                    activeBaseOutfitId = resolvedFolderId
+                    break
+                }
+            }
+            val activeOutfitTitle =
+                activeBaseOutfitId?.let { effective.folders[it]?.name?.trim() }?.takeIf { it.isNotEmpty() }
+            val savedOutfitFolders = if (sameFoldersRef && sameLibraryRoot && lastOutfitsInventoryState != null) {
+                current.savedOutfitFolders
+            } else {
+                myOutfitsId?.let { effective.children(it) }.orEmpty()
+            }
+            val outfitFolderItems = if (savedOutfitFolders.isEmpty()) {
+                emptyMap()
+            } else {
+                LinkedHashMap<UUID, List<InventoryItem>>(savedOutfitFolders.size).apply {
+                    for (folder in savedOutfitFolders) {
+                        effective.items[folder.id]?.let { put(folder.id, it) }
+                    }
+                }
+            }
+            val loadedOutfitFolderIds = if (savedOutfitFolders.isEmpty()) {
+                emptySet()
+            } else {
+                LinkedHashSet<UUID>(savedOutfitFolders.size).apply {
+                    for (folder in savedOutfitFolders) {
+                        if (folder.id in effective.loaded) {
+                            val _ = add(folder.id)
+                        }
+                    }
+                }
+            }
+            val next = OutfitsInventorySnapshot(
+                cofId = cofId,
+                myOutfitsId = myOutfitsId,
+                activeBaseOutfitId = activeBaseOutfitId,
+                activeOutfitTitle = activeOutfitTitle,
+                cofItems = cofItems,
+                savedOutfitFolders = savedOutfitFolders,
+                outfitFolderItems = outfitFolderItems,
+                cofLoaded = cofId != null && cofId in effective.loaded,
+                myOutfitsLoaded = myOutfitsId != null && myOutfitsId in effective.loaded,
+                loadedOutfitFolderIds = loadedOutfitFolderIds,
+            )
+            lastOutfitsInventoryState = effective
+            lastOutfitsFoldersRef = effective.folders
+            lastOutfitsLibraryRootId = effective.libraryRootId
+            if (next != current) {
+                _outfitsInventorySnapshot.value = next
+            }
         }
     }
 
@@ -1670,6 +1790,7 @@ class ViewerSession(
         }
         if (changed) {
             publishDerivedLandmarks()
+            publishDerivedOutfitsSnapshot()
         }
     }
 
@@ -5015,7 +5136,7 @@ class ViewerSession(
     val materialFlushNeeded: Boolean get() = materialWriter.flushNeeded
 
     /** Objects of the current region, kept up to date from the simulator's object messages. */
-    val scene = SceneStore()
+    val scene = SceneStore(selfIdProvider = { agentIdBacking })
 
     /** Session-scoped client-only Local Textures & PBR Materials (Firestorm parity) for zero-L$ prim preview. */
     val localTextures = app.linkpoint.core.image.LocalTextureRegistry.forDeviceTier(
@@ -16145,9 +16266,15 @@ class ViewerSession(
         if (m.targetId == Messages.NULL_UUID) {
             synchronized(sitStateLock) {
                 pendingSitRequest = null
-                pendingSitTarget = null
-                pendingSitUntilMs = 0L
-                _sitCamera.value = null
+                val parented = scene.findByFullId(agentId)?.let { it.parentId != 0L } == true
+                val stillSeatedOnObject = parented || (_isSeated.value && !_isGroundSitting.value)
+                if (!stillSeatedOnObject) {
+                    if (pendingSitTarget == PendingSitTarget.OBJECT) {
+                        pendingSitTarget = null
+                        pendingSitUntilMs = 0L
+                    }
+                    _sitCamera.value = null
+                }
             }
             _notices.tryEmit(ViewerNotice.Error("Unable to sit on target object", typedReason = SessionNoticeReason.UnableToSitOnObject))
             return

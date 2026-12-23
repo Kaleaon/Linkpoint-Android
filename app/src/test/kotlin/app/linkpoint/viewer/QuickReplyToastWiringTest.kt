@@ -189,5 +189,11 @@ class QuickReplyToastWiringTest {
         draftStore.clear(ChatDraftKey.Im(peerId))
         assertEquals("", controller.items.value.single().draft)
         assertFalse(controller.items.value.single().expiryPaused)
+        assertFalse(draftStore.hasActiveAggregateDraftsCollectorsForTesting())
+        assertEquals(1, draftStore.activeKeyFlowCountForTesting())
+
+        // Dismissing the toast cancels the per-key collector and prunes the key flow.
+        assertTrue(controller.dismiss(shown.item!!.coalesceKey))
+        assertEquals(0, draftStore.activeKeyFlowCountForTesting())
     }
 }
