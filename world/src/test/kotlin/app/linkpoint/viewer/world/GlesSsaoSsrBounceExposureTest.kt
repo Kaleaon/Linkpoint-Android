@@ -548,6 +548,38 @@ class GlesSsaoSsrBounceExposureTest {
     }
 
     @Test
+    fun ssrTargetCandidatesProbeRgba16fForAllHdrSceneTargetsAndFallbackCleanly() {
+        assertEquals(
+            listOf(GlesOffscreenFormatPolicy.SPEC_RGBA16F, GlesOffscreenFormatPolicy.SPEC_RGBA8),
+            GlesOffscreenFormatPolicy.ssrTargetCandidates(
+                isEs3 = true,
+                sceneColorTarget = GlesOffscreenFormatPolicy.SPEC_RGBA16F,
+            ),
+        )
+        assertEquals(
+            listOf(GlesOffscreenFormatPolicy.SPEC_RGBA16F, GlesOffscreenFormatPolicy.SPEC_RGBA8),
+            GlesOffscreenFormatPolicy.ssrTargetCandidates(
+                isEs3 = true,
+                sceneColorTarget = GlesOffscreenFormatPolicy.SPEC_R11F_G11F_B10F,
+            ),
+        )
+        assertEquals(
+            listOf(GlesOffscreenFormatPolicy.SPEC_RGBA8),
+            GlesOffscreenFormatPolicy.ssrTargetCandidates(
+                isEs3 = true,
+                sceneColorTarget = GlesOffscreenFormatPolicy.SPEC_RGBA8,
+            ),
+        )
+        assertEquals(
+            listOf(GlesOffscreenFormatPolicy.SPEC_RGBA_ES2),
+            GlesOffscreenFormatPolicy.ssrTargetCandidates(
+                isEs3 = false,
+                sceneColorTarget = GlesOffscreenFormatPolicy.SPEC_RGBA16F,
+            ),
+        )
+    }
+
+    @Test
     fun postBloomShaderDeclaresPortableEs3SsaoSsrAndAdaptiveExposurePasses() {
         val es3Fs = GlesShaderCatalog.shaderPair(GlesShaderProgramId.POST_BLOOM, useEs3 = true).fragmentSource
         assertTrue(es3Fs.contains("#version 300 es"))
@@ -558,12 +590,100 @@ class GlesSsaoSsrBounceExposureTest {
         assertTrue(es3Fs.contains("uniform highp vec2 uProjScale;"))
         assertTrue(es3Fs.contains("uniform vec4 uSsaoParams;"))
         assertTrue(es3Fs.contains("uniform float uSsrStrength;"))
+        assertTrue(es3Fs.contains("uniform float uSsrHdrTarget;"))
         assertTrue(es3Fs.contains("exp2(uGradeExposureEv + uAdaptiveExposureEv)"))
         assertTrue(es3Fs.contains("uPassMode == 5"))
         assertTrue(es3Fs.contains("uPassMode == 6"))
         assertTrue(es3Fs.contains("uPassMode == 7"))
         assertTrue(es3Fs.contains("uPassMode == 8"))
         assertTrue(es3Fs.contains("reconstructViewNormal"))
+        assertTrue("Pass 8 must compress fallback SSR hits reversibly", es3Fs.contains("sqrt(safeHit / (vec3(1.0) + safeHit))"))
+        assertTrue("Pass 8 must premultiply SSR output by hitWeight", es3Fs.contains("vec4(ssrRgb * hitWeight, hitWeight)"))
+        assertTrue(
+            "Pass 2 must composite premultiplied HDR SSR without dark halos",
+            es3Fs.contains("sceneCol = sceneCol * (1.0 - ssrAlpha) + ssr.rgb;"),
+        )
+        assertTrue(
+            "Pass 2 must guard miss pixels and clamp unpremultiplied RGBA8 SSR before inverting",
+            es3Fs.contains("else if (ssr.a > 1e-4)") &&
+                es3Fs.contains("clamp(ssr.rgb / max(ssr.a, 1e-4), 0.0, 0.992)") &&
+                es3Fs.contains("ssrSq / max(vec3(1.0) - ssrSq, vec3(1e-4))"),
+        )
+    }
+
+    @Test
+    fun finishAndCompositeUploadsSsrHdrTargetFlagMatchingActiveSsrTarget() {
+        val locSsrHdrTarget = 21
+        val postProgram = GlesProgram(
+            id = GlesShaderProgramId.POST_BLOOM,
+            handle = 43,
+            glslVersionLabel = "300 es",
+            maxBones = 0,
+        )
+        val uniformCacheField =
+            GlesProgram::class.java.getDeclaredField("uniformCache").apply { isAccessible = true }
+        val uniformCache = uniformCacheField.get(postProgram)
+        val putMethod = Map::class.java.getMethod("put", Any::class.java, Any::class.java)
+        check(putMethod.invoke(uniformCache, "uSsrHdrTarget", locSsrHdrTarget) == null)
+
+        val uniformFloats = HashMap<Int, Float>()
+        val pass = GlesPostBloomPass(
+            isEs3 = true,
+            glBindFramebuffer = { _, _ -> },
+            glViewport = { _, _, _, _ -> },
+            glActiveTexture = { _ -> },
+            glBindTexture = { _, _ -> },
+            glUniform1i = { _, _ -> },
+            glUniform1f = { location, value -> uniformFloats[location] = value },
+            glDrawArrays = { _, _, _ -> },
+        )
+
+        fun setField(name: String, value: Any) {
+            GlesPostBloomPass::class.java.getDeclaredField(name).apply {
+                isAccessible = true
+                set(pass, value)
+            }
+        }
+
+        setField("quadVbo", 7)
+        setField("fboWidth", 640)
+        setField("fboHeight", 360)
+        setField("sceneFbo", 100)
+        setField("sceneColorTex", 101)
+        setField("sceneDepthTex", 102)
+        setField("depthTexAllocated", true)
+        setField("ssrFbo", 501)
+        setField("ssrTex", 502)
+        setField("activeColorTarget", GlesOffscreenFormatPolicy.SPEC_R11F_G11F_B10F)
+
+        // HDR RGBA16F SSR target uploads uSsrHdrTarget = 1f.
+        setField("activeSsrTarget", GlesOffscreenFormatPolicy.SPEC_RGBA16F)
+        assertTrue(pass.isHdrSsrTargetActive)
+        setField("activeOffscreen", true)
+        pass.finishAndComposite(
+            program = postProgram,
+            viewportWidth = 1080,
+            viewportHeight = 1920,
+            frame = sampleAuroraFrame(bloomEnabled = false),
+            grade = CinematicLook.resolve(CinematicLookSettings.DEFAULT),
+            ssrEnabled = true,
+        )
+        assertEquals(1f, uniformFloats[locSsrHdrTarget] ?: -1f, 1e-6f)
+
+        // RGBA8 fallback SSR target uploads uSsrHdrTarget = 0f.
+        uniformFloats.clear()
+        setField("activeSsrTarget", GlesOffscreenFormatPolicy.SPEC_RGBA8)
+        assertFalse(pass.isHdrSsrTargetActive)
+        setField("activeOffscreen", true)
+        pass.finishAndComposite(
+            program = postProgram,
+            viewportWidth = 1080,
+            viewportHeight = 1920,
+            frame = sampleAuroraFrame(bloomEnabled = false),
+            grade = CinematicLook.resolve(CinematicLookSettings.DEFAULT),
+            ssrEnabled = true,
+        )
+        assertEquals(0f, uniformFloats[locSsrHdrTarget] ?: -1f, 1e-6f)
     }
 
     @Test
