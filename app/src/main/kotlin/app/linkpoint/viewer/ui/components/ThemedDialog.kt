@@ -61,6 +61,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.RegisterBackdropBlurOverlay
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
@@ -143,16 +144,50 @@ internal fun modalChromeTokens(
         fallbackContainerColor = opaqueSurfaceRef,
         glassEnabled = glassEnabled,
     )
-    val contentColor = if (isGloss) {
-        ColorContrast.bestOnGlossedColor(
+    val frostedModalEnvelope = if (isFrosted && glassEnabled) {
+        val isLight = extra?.isLight ?: (ColorContrast.relativeLuminance(baseSurfaceRef) >= 0.35)
+        val frostedBaseTint = if (resolved.paletteOverlayEnabled) {
+            applyLiquidGlassOverlayTint(
+                tint = baseSurfaceRef,
+                overlayColor = resolved.paletteOverlayColor,
+                overlayOpacity = resolved.paletteOverlayOpacity,
+                overlayBlendMode = resolved.paletteOverlayBlendMode,
+            )
+        } else {
+            baseSurfaceRef
+        }
+        val frostedModalTint = ColorContrast.resolveLiquidGlassTint(
+            baseTint = frostedBaseTint,
+            alpha = 0.88f,
+            highlight = glossHighlight,
+            isLight = isLight,
+            refractionStrength = 0.95f,
+        )
+        listOf(opaqueSurfaceRef) + ColorContrast.liquidGlassCompositeEnvelope(
+            tint = frostedModalTint,
+            highlight = glossHighlight,
+            isLight = isLight,
+            refractionStrength = 0.95f,
+        )
+    } else {
+        emptyList()
+    }
+    val contentColor = when {
+        isFrosted && glassEnabled -> ColorContrast.ensureMinContrastAgainstAll(
+            fg = colorScheme.onSurface,
+            backgrounds = frostedModalEnvelope,
+            minRatio = ColorContrast.WCAG_AA_TEXT,
+        )
+
+        isGloss -> ColorContrast.bestOnGlossedColor(
             base = baseSurfaceRef,
             highlight = glossHighlight,
             preferred = colorScheme.onSurface,
             alternate = colorScheme.onBackground,
             minRatio = ColorContrast.WCAG_AA_TEXT,
         )
-    } else {
-        ColorContrast.bestOnColor(
+
+        else -> ColorContrast.bestOnColor(
             container = opaqueSurfaceRef,
             preferred = colorScheme.onSurface,
             alternate = colorScheme.onBackground,
@@ -165,11 +200,19 @@ internal fun modalChromeTokens(
         style.headerBackground != Color.Transparent -> headerBgRef
         else -> opaqueSurfaceRef
     }
-    val subtitleColor = ColorContrast.ensureMinContrast(
-        fg = style.subtitleColor,
-        bg = subtitleBgRef,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
-    )
+    val subtitleColor = if (isFrosted && glassEnabled && subtitleBgRef == opaqueSurfaceRef) {
+        ColorContrast.ensureMinContrastAgainstAll(
+            fg = style.subtitleColor,
+            backgrounds = frostedModalEnvelope,
+            minRatio = ColorContrast.WCAG_AA_TEXT,
+        )
+    } else {
+        ColorContrast.ensureMinContrast(
+            fg = style.subtitleColor,
+            bg = subtitleBgRef,
+            minRatio = ColorContrast.WCAG_AA_TEXT,
+        )
+    }
 
     val rawBorderColor = when {
         resolved.chromeProfile == ChromeProfile.TERMINAL_CRT ||
@@ -178,11 +221,19 @@ internal fun modalChromeTokens(
 
         else -> colorScheme.outlineVariant
     }
-    val borderColor = ColorContrast.ensureMinContrast(
-        fg = rawBorderColor,
-        bg = opaqueSurfaceRef,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
-    )
+    val borderColor = if (isFrosted && glassEnabled) {
+        ColorContrast.ensureMinContrastAgainstAll(
+            fg = rawBorderColor,
+            backgrounds = frostedModalEnvelope,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        )
+    } else {
+        ColorContrast.ensureMinContrast(
+            fg = rawBorderColor,
+            bg = opaqueSurfaceRef,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        )
+    }
     val borderWidth = when (pack.look.card) {
         CardStyle.CHAMFER -> 1.25.dp
 
@@ -191,9 +242,14 @@ internal fun modalChromeTokens(
         -> pack.borderWidth.coerceAtLeast(1.dp)
     }
     val border: BorderStroke? = when {
-        (isFrosted && glassEnabled) || pack.look.card == CardStyle.GLOSS -> null
+        (isFrosted && glassEnabled) ||
+            pack.look.card == CardStyle.GLOSS ||
+            pack.navChrome == NavChrome.STARGATE_COMMAND -> null
+
         pack.look.card == CardStyle.BEVEL -> resolved.panelBorder
+
         pack.look.card == CardStyle.TONAL -> null
+
         else -> BorderStroke(borderWidth, borderColor)
     }
 
@@ -204,11 +260,19 @@ internal fun modalChromeTokens(
 
         else -> colorScheme.outline
     }
-    val dragHandleColor = ColorContrast.ensureMinContrast(
-        fg = rawDragHandleColor,
-        bg = opaqueSurfaceRef,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
-    )
+    val dragHandleColor = if (isFrosted && glassEnabled) {
+        ColorContrast.ensureMinContrastAgainstAll(
+            fg = rawDragHandleColor,
+            backgrounds = frostedModalEnvelope,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        )
+    } else {
+        ColorContrast.ensureMinContrast(
+            fg = rawDragHandleColor,
+            bg = opaqueSurfaceRef,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        )
+    }
 
     val destructiveContainer = colorScheme.error
     val destructiveContent = ColorContrast.bestOnColor(
@@ -217,11 +281,19 @@ internal fun modalChromeTokens(
         alternate = colorScheme.onSurface,
         minRatio = ColorContrast.WCAG_AA_TEXT,
     )
-    val dismissContent = ColorContrast.ensureMinContrast(
-        fg = resolved.outlinedButtonContent,
-        bg = opaqueSurfaceRef,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
-    )
+    val dismissContent = if (isFrosted && glassEnabled) {
+        ColorContrast.ensureMinContrastAgainstAll(
+            fg = resolved.outlinedButtonContent,
+            backgrounds = frostedModalEnvelope,
+            minRatio = ColorContrast.WCAG_AA_TEXT,
+        )
+    } else {
+        ColorContrast.ensureMinContrast(
+            fg = resolved.outlinedButtonContent,
+            bg = opaqueSurfaceRef,
+            minRatio = ColorContrast.WCAG_AA_TEXT,
+        )
+    }
 
     return ModalChromeTokens(
         panelStyle = style.copy(
@@ -229,6 +301,12 @@ internal fun modalChromeTokens(
             subtitleColor = subtitleColor,
             closeIconTint = if (style.headerBackground != Color.Transparent || style.closeStyle == PanelCloseStyle.BEVELED_SQUARE) {
                 style.closeIconTint
+            } else if (isFrosted && glassEnabled) {
+                ColorContrast.ensureMinContrastAgainstAll(
+                    fg = style.closeIconTint,
+                    backgrounds = frostedModalEnvelope,
+                    minRatio = ColorContrast.WCAG_AA_CHROME,
+                )
             } else {
                 ColorContrast.ensureMinContrast(
                     fg = style.closeIconTint,
@@ -273,6 +351,7 @@ internal fun modalChromeTokens(
 @Composable
 fun ThemedModalDialog(
     onDismissRequest: () -> Unit,
+    paneTitle: String,
     properties: DialogProperties = DialogProperties(decorFitsSystemWindows = false),
     playTransitionSound: Boolean = true,
     canDismiss: Boolean = true,
@@ -367,6 +446,13 @@ fun ThemedModalDialog(
                         false
                     }
                 }
+                val rootModifier = if (paneTitle.isNotBlank()) {
+                    Modifier
+                        .accessibleOverlayPane(paneTitle)
+                        .then(keyDispatchModifier)
+                } else {
+                    keyDispatchModifier
+                }
                 val dialogBody: @Composable () -> Unit = {
                     if (hingeSafe) {
                         HingeSafeModalFrame(
@@ -400,7 +486,7 @@ fun ThemedModalDialog(
                     }
                 }
                 if (renderSoftKeyBar) {
-                    Column(modifier = keyDispatchModifier) {
+                    Column(modifier = rootModifier) {
                         Box(modifier = Modifier.weight(1f, fill = false)) {
                             dialogBody()
                         }
@@ -409,7 +495,7 @@ fun ThemedModalDialog(
                         )
                     }
                 } else {
-                    Box(modifier = keyDispatchModifier) {
+                    Box(modifier = rootModifier) {
                         dialogBody()
                     }
                 }

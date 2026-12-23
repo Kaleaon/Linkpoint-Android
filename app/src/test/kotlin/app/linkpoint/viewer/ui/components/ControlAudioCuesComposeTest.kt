@@ -386,6 +386,7 @@ class ControlAudioCuesComposeTest {
                     if (showDialog) {
                         ThemedModalDialog(
                             onDismissRequest = { showDialog = false },
+                            paneTitle = "Modal Panel",
                         ) { dismiss ->
                             ThemedToolPanel(
                                 title = "Modal Panel",
@@ -449,6 +450,7 @@ class ControlAudioCuesComposeTest {
                     if (showDialog) {
                         ThemedModalDialog(
                             onDismissRequest = { showDialog = false },
+                            paneTitle = "Silent Modal",
                             playTransitionSound = false,
                         ) { _ ->
                             Text("Silent modal body")
@@ -488,6 +490,7 @@ class ControlAudioCuesComposeTest {
                                 dismissCallbackCount++
                                 showDialog = false
                             },
+                            paneTitle = "Guarded Modal",
                             canDismiss = canDismiss,
                             onDismissBlocked = { blockedCount++ },
                         ) { dismiss ->

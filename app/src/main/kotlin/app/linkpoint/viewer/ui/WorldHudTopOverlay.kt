@@ -45,7 +45,6 @@ import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.viewer.McpRuntimeStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.Hud2dClusterId
-import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.data.OneHandedHudMode
 import app.linkpoint.viewer.land.LandQuotaAlert
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -463,6 +462,7 @@ internal fun WorldScreenState.resolveActiveTopBanner(
         mcpApprovalPending = mcpPendingApprovals.isNotEmpty(),
         lovenseConsentPending = !zenMode && !doNotDisturb && lovenseStatus.enabled && lovenseStatus.pendingPrompts.isNotEmpty(),
         griefGuardBannerVisible = !zenMode && (griefPanicShield.active || griefGuardState.latestBannerIncident != null),
+        safeArrivalActive = !zenMode && safeArrivalOverride.active,
         renderFallbackVisible = !zenMode && renderBackendStatus.showFallbackBanner,
         landQuotaBannerVisible = !zenMode && activeQuotaAlert != null,
         autopilotActive = !zenMode && (miniMapState.activeWaypoint != null || autoPilotState !is AutoPilotState.Idle),
@@ -830,50 +830,6 @@ internal fun WorldScreenState.WorldHudTopOverlay(
 
             // Slot 3 banner slot & land watchdog lease prompt
             val pendingLeasePrompt by host.landWatchdog.pendingLeasePrompt.collectAsStateWithLifecycle()
-            LaunchedEffect(activeTopBanner) {
-                if (activeTopBanner == null) {
-                    topBannerHeightPx = 0
-                }
-            }
-            val camFlyOnTrailingEdge = bottomSlots.camFlyHorizontalAlignment == Alignment.End
-            val bottomEndClusterId = if (camFlyOnTrailingEdge) {
-                Hud2dClusterId.ACTION_CLUSTER
-            } else {
-                Hud2dClusterId.MOVEMENT_PAD
-            }
-            val bottomEndClusterAtBottomEnd = isBottomClusterInBottomEndCorner(
-                customPosition = hudOverlayLayout.clusterPositions[bottomEndClusterId],
-            )
-            val minimapClearance = computeMinimapAndBannerClearance(
-                viewportWidthDp = maxWidth,
-                viewportMaxHeightDp = viewportMaxHeight,
-                hudTopClearance = hudTopClearance,
-                hudBottomClearance = hudBottomClearance,
-                measuredBannerHeight = with(density) { topBannerHeightPx.toDp() },
-                isCompactPhone = isCompactPhone,
-                bannerActive = activeTopBanner != null && !isOneHandedActive,
-                camFlyOnTrailingEdge = camFlyOnTrailingEdge,
-                measuredActionClusterHeight = with(density) { actionClusterHeightPx.toDp() },
-                measuredMovementPadHeight = with(density) { movementPadHeightPx.toDp() },
-                isNarrowActionStack = isNarrowActionStack,
-                useDpad = movementControlStyle == MovementControlStyle.DPAD,
-                autoHideWhenIdle = bottomSlots.autoHideWhenIdle,
-                movementPadRevealed = movementPadRevealed,
-                joystickDiameterDp = joystickDiameter,
-                zenMode = zenMode,
-                imeVisible = imeVisible,
-                minimapScale = minimapScale,
-                extraHorizontalInsetDp = extraHudPadH,
-                minimapVisible = miniMapState.visible,
-                minimapPanned = miniMapState.isPanned,
-                anyBottomSheetExpanded = anyBottomSheetExpanded,
-                trailingDrawerClearance = trailingDrawerClearance,
-                effectiveOneHandedMode = effectiveOneHandedMode,
-                desktopCameraHudVisible = desktopCameraHudVisible && !hud2dEditLayoutMode,
-                measuredDesktopCameraHudHeight = with(density) { desktopCameraHudHeightPx.toDp() },
-                extraBottomInsetDp = extraHudPadBottom,
-                bottomEndClusterAtBottomEnd = bottomEndClusterAtBottomEnd,
-            )
             val minimapTopClearance = minimapClearance.minimapTopClearance
             val minimapBudget = minimapClearance.minimapBudget
             val topBannerLayout = minimapClearance.topBannerLayout
@@ -932,6 +888,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                     camMode = camMode,
                     camFocusTarget = camFocusTarget,
                     griefPanicShield = griefPanicShield,
+                    safeArrivalOverride = safeArrivalOverride,
                     griefGuardState = griefGuardState,
                     activeQuotaAlert = activeQuotaAlert,
                     onOpenGriefGuardTray = {
