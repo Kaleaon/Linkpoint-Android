@@ -115,6 +115,7 @@ class WaterPrimRenderer(
         var ib: IndexBuffer?,
         val water: WaterMaterialDriver,
         var positions: FloatArray,
+        var indexCount: Int,
         var wall: WallWater?,
         /** Cached world-space AABB for frustum visibility culling of the refraction pass. */
         var worldBounds: WaterAabb,
@@ -154,6 +155,32 @@ class WaterPrimRenderer(
 
     /** True while at least one custom water prim surface is live in the scene. */
     val hasActiveWaterPrims: Boolean get() = prims.isNotEmpty()
+
+    /** Active custom water prim surface and wall draw calls currently in the scene. */
+    val activeDrawCalls: Int
+        get() {
+            var calls = 0
+            for (i in 0 until activePrims.size) {
+                val pw = activePrims[i]
+                if (pw.indexCount > 0) calls++
+                val w = pw.wall
+                if (w != null && w.gpuFace.indexCount > 0) calls++
+            }
+            return calls
+        }
+
+    /** Total triangles across active custom water prim surfaces and walls. */
+    val activeTriangleCount: Int
+        get() {
+            var tris = 0
+            for (i in 0 until activePrims.size) {
+                val pw = activePrims[i]
+                tris += pw.indexCount / 3
+                val w = pw.wall
+                if (w != null) tris += w.gpuFace.indexCount / 3
+            }
+            return tris
+        }
 
     /** Lightweight world-space AABBs for all currently synced water prims (zero per-frame allocation). */
     val activeWaterPrimBounds: List<WaterAabb> get() = cachedWaterPrimBounds
@@ -515,6 +542,7 @@ class WaterPrimRenderer(
             ib = ib,
             water = water,
             positions = entry.geometry.positions,
+            indexCount = entry.geometry.indexCount,
             wall = null,
             worldBounds = worldBounds,
             eyeInsideVolume = entry.underwater,
@@ -552,6 +580,7 @@ class WaterPrimRenderer(
             pw.vb = vb
             pw.ib = ib
             pw.positions = geometry.positions
+            pw.indexCount = geometry.indexCount
             oldVb?.let { engine.destroyVertexBuffer(it) }
             oldIb?.let { engine.destroyIndexBuffer(it) }
         } else {

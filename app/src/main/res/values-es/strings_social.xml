@@ -849,6 +849,8 @@
     <string name="social_display_name_format_display_only">Nombre de la pantalla sólo</string>
     <string name="social_display_name_format_legacy_only">Nombre de usuario de Legacy solamente</string>
     <string name="social_display_name_format_title">Formato de nombre de pantalla</string>
+    <string name="social_group_notice_meta_from">De %1$s</string>
+    <string name="social_group_notice_meta_group_and_from">%1$s · De %2$s</string>
     <string name="social_group_tab_bans">Bloqueos</string>
     <string name="social_group_tab_land_and_money">Terreno y dinero</string>
     <string name="social_group_tab_members">Miembros</string>
