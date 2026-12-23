@@ -12,6 +12,7 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.ObjectPermissionsLogic
+import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.model.ParcelFlags
 import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.core.model.PrimPreset
@@ -21,10 +22,12 @@ import app.linkpoint.core.model.UploadedAssetResult
 import app.linkpoint.core.net.GridPlatform
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Received
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -714,6 +717,212 @@ class OxpExportImportCoordinatorTest {
         assertTrue(completed.linked)
         assertEquals(2, fakeImportSession.copiedTaskItems.size)
         assertEquals(listOf(500L, 501L), fakeImportSession.linkedLocalIds)
+        assertEquals(listOf(SimObject.FLAGS_CREATE_SELECTED, SimObject.FLAGS_CREATE_SELECTED), fakeImportSession.sentAddFlags)
+        assertEquals(listOf(500L, 501L), fakeImportSession.deselectedLocalIds)
+    }
+
+    @Test
+    fun `import ignores unrelated streaming prims children attachments out-of-radius and foreign-owned prims`() = runTest {
+        val archive = OxpArchive(
+            name = "Busy Sandbox Build",
+            linkset = listOf(
+                OxpPrim(
+                    linkNumber = 1,
+                    isRoot = true,
+                    name = "Safe Box",
+                    params = PrimParams(pathCurve = PrimPreset.BOX.pathCurve, profileCurve = PrimPreset.BOX.profileCurve),
+                    contents = listOf(
+                        OxpInventoryItem(
+                            itemId = UUID.randomUUID(),
+                            assetId = notecardAssetId,
+                            name = "Readme",
+                            assetType = OxpArchiveCodec.ASSET_TYPE_NOTECARD,
+                            invType = 7,
+                        ),
+                    ),
+                ),
+            ),
+            assets = mapOf(
+                notecardAssetId to OxpBundledAsset(
+                    assetId = notecardAssetId,
+                    assetType = OxpArchiveCodec.ASSET_TYPE_NOTECARD,
+                    name = "Readme",
+                    extension = "notecard",
+                    bytes = "Safe".toByteArray(),
+                ),
+            ),
+        )
+
+        val target = Vec3(130f, 128f, 30f)
+        val fakeImportSession = FakeOxpImportSession(selfId = creatorId)
+        fakeImportSession.autoEmitObjectUpdate = false
+        fakeImportSession.rezTargetOverride = target
+
+        val foreignId = 8001L
+        val foreignFullId = UUID(0x4444, foreignId)
+        val childId = 8002L
+        val attachmentId = 8003L
+        val distantId = 8004L
+        val realId = 8005L
+
+        val rezStarted = CompletableDeferred<Unit>()
+        fakeImportSession.onRezPrim = {
+            fakeImportSession.emitSimObject(localId = foreignId, fullId = foreignFullId, updateFlags = SimObject.FLAGS_CREATE_SELECTED, position = target)
+            fakeImportSession.emitOwnerProperty(foreignFullId, thirdPartyId)
+            fakeImportSession.emitSimObject(localId = childId, parent = 999L, updateFlags = SimObject.FLAGS_CREATE_SELECTED, position = target)
+            fakeImportSession.emitSimObject(localId = attachmentId, state = 0x10, updateFlags = SimObject.FLAGS_CREATE_SELECTED, position = target)
+            fakeImportSession.emitSimObject(
+                localId = distantId,
+                updateFlags = SimObject.FLAGS_CREATE_SELECTED,
+                position = Vec3(target.x + 20f, target.y, target.z),
+            )
+            val _ = rezStarted.complete(Unit)
+        }
+
+        val coordinator = OxpImportCoordinator(fakeImportSession, rezObjectTimeoutMs = 5_000L)
+        val quote = coordinator.quoteAssetUploads(archive, uploadBundledAssets = true)
+        var outcome: OxpImportOutcome? = null
+        val job = launch {
+            outcome = coordinator.importArchive(
+                archive = archive,
+                uploadBundledAssets = true,
+                prequotedUploads = quote.quotesByAssetId,
+            )
+        }
+
+        rezStarted.await()
+        testScheduler.runCurrent()
+        assertTrue(fakeImportSession.mutatedLocalIds.isEmpty())
+        assertTrue(fakeImportSession.copiedTaskItems.isEmpty())
+
+        fakeImportSession.emitSimObject(
+            localId = realId,
+            updateFlags = SimObject.FLAGS_CREATE_SELECTED,
+            position = Vec3(target.x + 0.5f, target.y, target.z),
+            params = PrimParams(pathCurve = PrimPreset.BOX.pathCurve, profileCurve = PrimPreset.BOX.profileCurve),
+        )
+        job.join()
+
+        assertTrue("Expected Completed, got $outcome", outcome is OxpImportOutcome.Completed)
+        val completed = outcome as OxpImportOutcome.Completed
+        assertEquals(listOf(realId), completed.localIds)
+        assertEquals(setOf(realId), fakeImportSession.mutatedLocalIds.toSet())
+        assertEquals(listOf(realId), fakeImportSession.copiedTaskItems.map { it.first })
+        assertEquals(listOf(realId), fakeImportSession.deselectedLocalIds)
+    }
+
+    @Test
+    fun `import inspects nearby unknown-owner prims when create-selected flag is cleared early`() = runTest {
+        val archive = OxpArchive(
+            name = "OpenSim Fallback Build",
+            linkset = listOf(
+                OxpPrim(
+                    linkNumber = 1,
+                    isRoot = true,
+                    name = "Fallback Pillar",
+                    params = PrimParams(pathCurve = PrimPreset.CYLINDER.pathCurve, profileCurve = PrimPreset.CYLINDER.profileCurve),
+                ),
+            ),
+        )
+
+        val target = Vec3(130f, 128f, 30f)
+        val fakeImportSession = FakeOxpImportSession(selfId = creatorId)
+        fakeImportSession.autoEmitObjectUpdate = false
+        fakeImportSession.rezTargetOverride = target
+
+        val foreignCylinderId = 9001L
+        val foreignCylinderFullId = UUID(0x5555, foreignCylinderId)
+        val selfCylinderId = 9002L
+        val selfCylinderFullId = UUID(0x5555, selfCylinderId)
+
+        val inspectedBoth = CompletableDeferred<Unit>()
+        fakeImportSession.onInspectObject = { localId ->
+            if (localId == foreignCylinderId) {
+                fakeImportSession.emitOwnerProperty(foreignCylinderFullId, thirdPartyId)
+            }
+            if (foreignCylinderId in fakeImportSession.inspectedLocalIds && selfCylinderId in fakeImportSession.inspectedLocalIds) {
+                val _ = inspectedBoth.complete(Unit)
+            }
+        }
+        fakeImportSession.onRezPrim = {
+            fakeImportSession.emitSimObject(
+                localId = foreignCylinderId,
+                fullId = foreignCylinderFullId,
+                updateFlags = 0L,
+                position = target,
+                params = PrimParams(pathCurve = PrimPreset.CYLINDER.pathCurve, profileCurve = PrimPreset.CYLINDER.profileCurve),
+            )
+            fakeImportSession.emitSimObject(
+                localId = selfCylinderId,
+                fullId = selfCylinderFullId,
+                updateFlags = 0L,
+                position = Vec3(target.x + 1.0f, target.y, target.z),
+                params = PrimParams(pathCurve = PrimPreset.CYLINDER.pathCurve, profileCurve = PrimPreset.CYLINDER.profileCurve),
+            )
+        }
+
+        val coordinator = OxpImportCoordinator(fakeImportSession, rezObjectTimeoutMs = 5_000L)
+        var outcome: OxpImportOutcome? = null
+        val job = launch {
+            outcome = coordinator.importArchive(archive, uploadBundledAssets = false)
+        }
+
+        inspectedBoth.await()
+        assertTrue(fakeImportSession.mutatedLocalIds.isEmpty())
+
+        fakeImportSession.emitOwnerProperty(selfCylinderFullId, creatorId)
+        job.join()
+
+        assertTrue("Expected Completed, got $outcome", outcome is OxpImportOutcome.Completed)
+        val completed = outcome as OxpImportOutcome.Completed
+        assertEquals(listOf(selfCylinderId), completed.localIds)
+        assertEquals(setOf(selfCylinderId), fakeImportSession.mutatedLocalIds.toSet())
+        assertEquals(listOf(selfCylinderId), fakeImportSession.deselectedLocalIds)
+    }
+
+    @Test
+    fun `import times out without mutating or copying inventory into unowned or foreign prims`() = runTest {
+        val archive = OxpArchive(
+            name = "Timeout Build",
+            linkset = listOf(
+                OxpPrim(
+                    linkNumber = 1,
+                    isRoot = true,
+                    name = "Untouched Box",
+                    contents = listOf(
+                        OxpInventoryItem(
+                            itemId = UUID.randomUUID(),
+                            assetId = notecardAssetId,
+                            name = "Secret",
+                            assetType = OxpArchiveCodec.ASSET_TYPE_NOTECARD,
+                            invType = 7,
+                        ),
+                    ),
+                ),
+            ),
+        )
+
+        val target = Vec3(130f, 128f, 30f)
+        val fakeImportSession = FakeOxpImportSession(selfId = creatorId)
+        fakeImportSession.autoEmitObjectUpdate = false
+        fakeImportSession.rezTargetOverride = target
+
+        val unownedId = 9501L
+        fakeImportSession.onRezPrim = {
+            fakeImportSession.emitSimObject(
+                localId = unownedId,
+                updateFlags = 0L,
+                position = target,
+                params = PrimParams(pathCurve = PrimPreset.BOX.pathCurve, profileCurve = PrimPreset.BOX.profileCurve),
+            )
+        }
+
+        val coordinator = OxpImportCoordinator(fakeImportSession, rezObjectTimeoutMs = 50L)
+        val outcome = coordinator.importArchive(archive, uploadBundledAssets = false)
+        assertTrue("Expected Failed, got $outcome", outcome is OxpImportOutcome.Failed)
+        assertTrue(fakeImportSession.mutatedLocalIds.isEmpty())
+        assertTrue(fakeImportSession.copiedTaskItems.isEmpty())
+        assertTrue(fakeImportSession.deselectedLocalIds.isEmpty())
     }
 
     @Test
@@ -733,6 +942,199 @@ class OxpExportImportCoordinatorTest {
         val interrupted = outcome as OxpImportOutcome.Interrupted
         assertEquals(1, interrupted.rezzedPrimsCount)
         assertTrue(fakeImportSession.linkedLocalIds.isEmpty())
+    }
+
+    @Test
+    fun `export aborts with LimitExceeded when cumulative downloaded bytes exceed maxTotalExportBytes`() = runTest {
+        val scene = SceneStore()
+        val rootFullId = UUID.randomUUID()
+        val tex1 = UUID.randomUUID()
+        val tex2 = UUID.randomUUID()
+        val tex3 = UUID.randomUUID()
+
+        scene.process(
+            Received(
+                Msg.ObjectUpdate,
+                ObjectPackets.full(
+                    ObjectSpec(
+                        localId = 300L,
+                        fullId = rootFullId,
+                        position = Vec3(128f, 128f, 30f),
+                        scale = Vec3(1f, 1f, 1f),
+                    ),
+                ),
+            ),
+        )
+        scene.updateObjectLocal(300L) {
+            it.copy(
+                textures = TextureEntry(
+                    default = FaceAppearance(tex1, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                    faces = mapOf(
+                        1 to FaceAppearance(tex2, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                        2 to FaceAppearance(tex3, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                    ),
+                ),
+            )
+        }
+
+        val folderId = UUID.randomUUID()
+        val fetchedIds = mutableListOf<UUID>()
+        val fakeSession = FakeOxpExportSession(
+            selfId = creatorId,
+            gridPlatform = GridPlatform.SECOND_LIFE,
+            scene = scene,
+            objectProperties = MutableStateFlow(
+                mapOf(
+                    rootFullId to ObjectInspectInfo(
+                        objectId = rootFullId,
+                        creatorId = creatorId,
+                        ownerId = creatorId,
+                        ownerMask = ObjectPermissionsLogic.PERM_ALL,
+                        name = "Heavy Build",
+                    ),
+                ),
+            ),
+            taskInventories = MutableStateFlow(emptyMap()),
+            taskInventoryStates = MutableStateFlow(mapOf(rootFullId to TaskInventoryLoadState.Loaded(emptyList()))),
+            inventory = MutableStateFlow(
+                InventoryState(
+                    items = mapOf(
+                        folderId to listOf(tex1, tex2, tex3).mapIndexed { index, texId ->
+                            InventoryItem(
+                                id = UUID.randomUUID(),
+                                parentId = folderId,
+                                name = "Heavy Texture ${index + 1}",
+                                assetType = 0,
+                                invType = 0,
+                                description = "",
+                                assetId = texId,
+                                creatorId = creatorId,
+                                ownerId = creatorId,
+                                ownerMask = ObjectPermissionsLogic.PERM_ALL,
+                            )
+                        },
+                    ),
+                ),
+            ),
+            textureBytes = mapOf(
+                tex1 to ByteArray(600) { 1 },
+                tex2 to ByteArray(600) { 2 },
+                tex3 to ByteArray(600) { 3 },
+            ),
+            onTextureFetched = { fetchedIds += it },
+        )
+
+        val coordinator = OxpExportCoordinator(fakeSession, metadataTimeoutMs = 200L)
+        val audit = coordinator.auditLinkset(300L, includeContents = false)
+        assertEquals(3, audit.permittedAssets.size)
+
+        val out = ByteArrayOutputStream()
+        val outcome = coordinator.exportLinkset(
+            audit = audit,
+            includeContents = false,
+            output = out,
+            maxTotalExportBytes = 1_000L,
+            maxEntryBytes = 800L,
+        )
+
+        assertTrue("Expected LimitExceeded outcome, got $outcome", outcome is OxpExportOutcome.LimitExceeded)
+        val exceeded = outcome as OxpExportOutcome.LimitExceeded
+        assertFalse(exceeded.isEntryLimit)
+        assertEquals(1_000L, exceeded.maxBytes)
+        assertEquals(1_200L, exceeded.accumulatedBytes)
+        assertEquals(1, exceeded.downloadedAssetsCount)
+        assertEquals(3, exceeded.totalAssetsCount)
+        // Must abort immediately on tex2 without downloading tex3 or writing partial ZIP bytes.
+        assertEquals(listOf(tex1, tex2), fetchedIds)
+        assertEquals(0, out.size())
+    }
+
+    @Test
+    fun `export aborts with LimitExceeded when single asset exceeds maxEntryBytes`() = runTest {
+        val scene = SceneStore()
+        val rootFullId = UUID.randomUUID()
+        val hugeTex = UUID.randomUUID()
+
+        scene.process(
+            Received(
+                Msg.ObjectUpdate,
+                ObjectPackets.full(
+                    ObjectSpec(
+                        localId = 301L,
+                        fullId = rootFullId,
+                        position = Vec3(128f, 128f, 30f),
+                        scale = Vec3(1f, 1f, 1f),
+                    ),
+                ),
+            ),
+        )
+        scene.updateObjectLocal(301L) {
+            it.copy(
+                textures = TextureEntry(
+                    default = FaceAppearance(hugeTex, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                    faces = emptyMap(),
+                ),
+            )
+        }
+
+        val folderId = UUID.randomUUID()
+        val fakeSession = FakeOxpExportSession(
+            selfId = creatorId,
+            gridPlatform = GridPlatform.SECOND_LIFE,
+            scene = scene,
+            objectProperties = MutableStateFlow(
+                mapOf(
+                    rootFullId to ObjectInspectInfo(
+                        objectId = rootFullId,
+                        creatorId = creatorId,
+                        ownerId = creatorId,
+                        ownerMask = ObjectPermissionsLogic.PERM_ALL,
+                        name = "Single Oversized Texture",
+                    ),
+                ),
+            ),
+            taskInventories = MutableStateFlow(emptyMap()),
+            taskInventoryStates = MutableStateFlow(mapOf(rootFullId to TaskInventoryLoadState.Loaded(emptyList()))),
+            inventory = MutableStateFlow(
+                InventoryState(
+                    items = mapOf(
+                        folderId to listOf(
+                            InventoryItem(
+                                id = UUID.randomUUID(),
+                                parentId = folderId,
+                                name = "Oversized Texture",
+                                assetType = 0,
+                                invType = 0,
+                                description = "",
+                                assetId = hugeTex,
+                                creatorId = creatorId,
+                                ownerId = creatorId,
+                                ownerMask = ObjectPermissionsLogic.PERM_ALL,
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+            textureBytes = mapOf(hugeTex to ByteArray(1_024) { 7 }),
+        )
+
+        val coordinator = OxpExportCoordinator(fakeSession, metadataTimeoutMs = 200L)
+        val audit = coordinator.auditLinkset(301L, includeContents = false)
+        val out = ByteArrayOutputStream()
+        val outcome = coordinator.exportLinkset(
+            audit = audit,
+            includeContents = false,
+            output = out,
+            maxTotalExportBytes = 4_096L,
+            maxEntryBytes = 512L,
+        )
+
+        assertTrue("Expected LimitExceeded outcome, got $outcome", outcome is OxpExportOutcome.LimitExceeded)
+        val exceeded = outcome as OxpExportOutcome.LimitExceeded
+        assertTrue(exceeded.isEntryLimit)
+        assertEquals(512L, exceeded.maxBytes)
+        assertEquals(1_024L, exceeded.accumulatedBytes)
+        assertEquals(0, out.size())
     }
 
     @Test
@@ -2262,6 +2664,7 @@ class OxpExportImportCoordinatorTest {
         override val inventory: MutableStateFlow<InventoryState>,
         private val textureBytes: Map<UUID, ByteArray> = emptyMap(),
         private val taskAssetBytes: Map<UUID, ByteArray> = emptyMap(),
+        private val onTextureFetched: (UUID) -> Unit = {},
         private val legacyMaterials: Map<UUID, LegacyMaterial> = emptyMap(),
     ) : OxpExportSession {
         override val state: StateFlow<ConnectionState> = MutableStateFlow(ConnectionState.CONNECTED)
@@ -2269,7 +2672,10 @@ class OxpExportImportCoordinatorTest {
 
         override fun requestObjectProperties(localId: Long, fullId: UUID?, force: Boolean) {}
         override fun requestTaskInventory(localId: Long) {}
-        override suspend fun fetchRawTextureBytes(textureId: UUID): ByteArray? = textureBytes[textureId]
+        override suspend fun fetchRawTextureBytes(textureId: UUID): ByteArray? {
+            onTextureFetched(textureId)
+            return textureBytes[textureId]
+        }
         override suspend fun fetchRawAssetBytes(assetId: UUID, assetType: Int): ByteArray? = textureBytes[assetId] ?: taskAssetBytes[assetId]
         override suspend fun fetchTaskAssetBytes(
             taskId: UUID,
@@ -2333,20 +2739,23 @@ class OxpExportImportCoordinatorTest {
         override val rlvaAllowsRez: Boolean = true
         override val scene = SceneStore()
         override val inventory = MutableStateFlow(initialInventory)
-        override val objectProperties = MutableStateFlow<Map<UUID, ObjectInspectInfo>>(emptyMap())
+        override val objectProperties = MutableStateFlow<Map<UUID, ObjectPropertiesInfo>>(emptyMap())
 
         val uploadOrder: MutableList<String> = Collections.synchronizedList(mutableListOf())
         val uploadedMaterialPayloads: MutableList<Pair<String, ByteArray>> = Collections.synchronizedList(mutableListOf())
         val appliedSculpts = mutableListOf<Pair<Long, SculptInfo?>>()
         val copiedTaskItems: MutableList<Pair<Long, InventoryItem>> = Collections.synchronizedList(mutableListOf())
         val updatedTextureEntries: MutableList<Pair<Long, TextureEntry>> = Collections.synchronizedList(mutableListOf())
+        val sentAddFlags = mutableListOf<Long>()
+        val inspectedLocalIds = mutableListOf<Long>()
+        val deselectedLocalIds = mutableListOf<Long>()
+        val mutatedLocalIds = mutableListOf<Long>()
         val sentTransforms = mutableListOf<Pair<Long, Vec3?>>()
         val eventLog = mutableListOf<String>()
         val uploadLog: MutableList<String> = Collections.synchronizedList(mutableListOf())
         var linkedLocalIds: List<Long> = emptyList()
         val recordedTransforms = LinkedHashMap<Long, Pair<Vec3?, Vec3?>>()
         val rezFlags = mutableListOf<Long>()
-        val deselectedLocalIds = mutableListOf<Long>()
         val transformEdits = mutableListOf<TransformEdit>()
         val flagUpdates = mutableListOf<FlagUpdate>()
         val clickActionUpdates = mutableListOf<Pair<Long, Int>>()
@@ -2355,6 +2764,10 @@ class OxpExportImportCoordinatorTest {
         val uploadedAssetIdByName: MutableMap<String, UUID> = Collections.synchronizedMap(LinkedHashMap())
         val queuedMaterialApplies = mutableListOf<Triple<UUID, Int, UUID>>()
         val uploadCount: Int get() = uploadCounter.get()
+        var autoEmitObjectUpdate: Boolean = true
+        var rezTargetOverride: Vec3? = null
+        var onRezPrim: (() -> Unit)? = null
+        var onInspectObject: ((Long) -> Unit)? = null
         var flushCount = 0
         var flushResult = true
         private val soundQuoteCounter = AtomicInteger(0)
@@ -2446,42 +2859,95 @@ class OxpExportImportCoordinatorTest {
             return uploaded(name)
         }
 
-        override fun rezPrim(preset: PrimPreset, addFlags: Long): Vec3 {
+        override fun rezPrim(preset: PrimPreset, addFlags: Long): Vec3? {
             onBeforeRez?.invoke(rezCount)
+            sentAddFlags += addFlags
             rezFlags += addFlags
             val id = nextLocalId++
-            val spawnPos = Vec3(128f, 128f, 30f)
-            scene.process(
-                Received(
-                    Msg.ObjectUpdate,
-                    ObjectPackets.full(ObjectSpec(localId = id, fullId = UUID.randomUUID(), position = spawnPos)),
-                ),
-            )
-            scene.updateObjectLocal(id) {
-                it.copy(
-                    ownerId = selfId,
-                    updateFlags = it.updateFlags or addFlags,
-                    params = it.params.copy(pathCurve = preset.pathCurve, profileCurve = preset.profileCurve),
+            val target = rezTargetOverride ?: agentPosition.value ?: Vec3(128f, 128f, 30f)
+            if (autoEmitObjectUpdate) {
+                emitSimObject(
+                    localId = id,
+                    position = target,
+                    updateFlags = addFlags,
+                    params = PrimParams(pathCurve = preset.pathCurve, profileCurve = preset.profileCurve),
                 )
+                scene.updateObjectLocal(id) {
+                    it.copy(
+                        ownerId = selfId,
+                        updateFlags = it.updateFlags or addFlags,
+                        params = it.params.copy(pathCurve = preset.pathCurve, profileCurve = preset.profileCurve),
+                    )
+                }
             }
+            onRezPrim?.invoke()
             rezCount++
             if (rezCount >= disconnectAfterRezzes) {
                 state.value = ConnectionState.DISCONNECTED
             }
-            return spawnPos
+            return target
         }
 
-        override fun inspectObject(localId: Long) {}
+        override fun inspectObject(localId: Long) {
+            inspectedLocalIds += localId
+            onInspectObject?.invoke(localId)
+        }
+
         override fun deselectObject(localId: Long) {
             deselectedLocalIds += localId
         }
-        override fun updateObjectShape(localId: Long, params: PrimParams) {}
+
+        fun emitSimObject(
+            localId: Long,
+            fullId: UUID = UUID.randomUUID(),
+            parent: Long = 0L,
+            state: Int = 0,
+            updateFlags: Long = SimObject.FLAGS_CREATE_SELECTED,
+            position: Vec3 = Vec3(128f, 128f, 30f),
+            params: PrimParams = PrimParams(),
+        ) {
+            scene.process(
+                Received(
+                    Msg.ObjectUpdate,
+                    ObjectPackets.full(
+                        ObjectSpec(
+                            localId = localId,
+                            fullId = fullId,
+                            parent = parent,
+                            state = state,
+                            updateFlags = updateFlags,
+                            position = position,
+                            params = params,
+                        ),
+                    ),
+                ),
+            )
+        }
+
+        fun emitOwnerProperty(fullId: UUID, ownerId: UUID) {
+            objectProperties.value = objectProperties.value + (
+                fullId to ObjectPropertiesInfo(
+                    objectId = fullId,
+                    ownerId = ownerId,
+                )
+                )
+        }
+
+        override fun updateObjectShape(localId: Long, params: PrimParams) {
+            mutatedLocalIds += localId
+        }
+
         override fun editObjectTransform(localId: Long, position: Vec3?, rotationXyz: Vec3?, scale: Vec3?) {
+            mutatedLocalIds += localId
             recordedTransforms[localId] = position to rotationXyz
             transformEdits += TransformEdit(localId, position, rotationXyz, scale)
             sentTransforms += localId to position
         }
-        override fun renameObject(localId: Long, name: String, description: String) {}
+
+        override fun renameObject(localId: Long, name: String, description: String) {
+            mutatedLocalIds += localId
+        }
+
         override fun updateObjectFlags(localId: Long, usePhysics: Boolean, isTemporary: Boolean, isPhantom: Boolean, castShadows: Boolean) {
             flagUpdates += FlagUpdate(localId, usePhysics, isTemporary, isPhantom, castShadows)
             eventLog += "flags:$localId:phys=$usePhysics:temp=$isTemporary:phantom=$isPhantom:shadows=$castShadows"
