@@ -599,6 +599,7 @@ internal fun TransactionLedgerCard(
                         ),
                         color = accentColor,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.testTag("transactions_notice_amount_${notice.id}"),
                     )
                     if (notice.amount > 0) {

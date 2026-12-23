@@ -418,7 +418,6 @@
     <string name="desktop_camera_hud_orbit_up_cd">Ruota fotocamera verso l\'alto</string>
     <string name="desktop_camera_hud_reset_cd">Ripristina fotocamera alla vista predefinita</string>
     <string name="desktop_camera_hud_title">Controlli fotocamera</string>
-    <string name="desktop_floater_resize_handle_cd">Ridimensiona finestra mobile</string>
     <string name="desktop_taskbar_cam_hud">CAMERA</string>
     <string name="desktop_taskbar_cam_hud_cd">Attiva o disattiva HUD mobile controlli fotocamera</string>
     <string name="diagnostics_active_agents_label">Agenti attivi</string>
@@ -1647,8 +1646,16 @@
     <string name="phototools_backend_thermal_limit">%1$s · Limite termico</string>
     <string name="phototools_camera_rail_clear">Cancella</string>
     <string name="phototools_camera_rail_delete">Elimina binario camera</string>
+    <string name="phototools_camera_rail_direction_ccw">Antiorario</string>
+    <string name="phototools_camera_rail_direction_cw">Orario</string>
     <string name="phototools_camera_rail_duration">Durata binario</string>
     <string name="phototools_camera_rail_hint">Seleziona 2–8 preset salvati per una carrellata fluida</string>
+    <string name="phototools_camera_rail_preset_arc_180">Arco 180°</string>
+    <string name="phototools_camera_rail_preset_dolly_push_in">Carrellata avanti</string>
+    <string name="phototools_camera_rail_preset_orbit_360">Orbita 360°</string>
+    <string name="phototools_camera_rail_preset_pedestal_rise">Salita verticale</string>
+    <string name="phototools_camera_rail_preset_selected">%1$s · %2$s</string>
+    <string name="phototools_camera_rail_presets_label">Movimenti rapidi</string>
     <string name="phototools_camera_rail_preview">Anteprima</string>
     <string name="phototools_camera_rail_record">Registra binario</string>
     <string name="phototools_camera_rail_save">Salva binario</string>
