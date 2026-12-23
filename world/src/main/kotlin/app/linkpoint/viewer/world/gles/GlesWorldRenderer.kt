@@ -4223,7 +4223,20 @@ class GlesWorldRenderer(
         frameSyncPhaseNs += (System.nanoTime() - drawListStartNs).coerceAtLeast(0L)
 
         val lookSnap = cinematicLook
-        val grade = resolveEffectiveGlesCinematicGrade(lookSnap, cinematicLookComparison)
+        val splitAvailability = CinematicLook.resolveLiveSplitWipeAvailability(
+            batterySaverEnabled = effectiveBatterySaver,
+            thermalThrottling = appliedThermalTier != ThermalHeadroomTier.NORMAL,
+            stereoPreviewEnabled = stereoPreviewEnabled,
+            isFilamentBackend = false,
+            capturingPanorama = activeFrameCubemapToken.pose != null,
+            isGles3PostProcessSupported = useEs3Pipeline && post?.isFboBroken != true,
+        )
+        val resolvedGrade = resolveEffectiveGlesCinematicGrade(
+            look = lookSnap,
+            comparison = cinematicLookComparison,
+            liveSplitWipeAllowed = splitAvailability.available,
+        )
+        val grade = resolvedGrade.activeGrade
         val effectiveFilter = resolveEffectiveGlesRenderFilter(renderDebugFilter, lookSnap.isolateSelfOnly, ownLocalId)
         val studioOverride = lookSnap.studioBackdrop.overridesWorldSky
         val clearRgb = resolveGlesClearColor(lookSnap.studioBackdrop, lighting.sky)
@@ -4495,7 +4508,7 @@ class GlesWorldRenderer(
                 isEs3 = isEs3,
                 fboBroken = fboBroken,
                 bloomEnabled = aurora.bloomEnabled,
-                gradeActive = grade.active,
+                gradeActive = grade.active || (resolvedGrade.splitWipeEnabled && resolvedGrade.referenceGrade?.active == true),
                 allowOptionalPost = allowOptionalPost,
                 ssaoActive = ssaoRequested,
                 ssrEnabled = activeSsrEnabled,
@@ -4504,7 +4517,8 @@ class GlesWorldRenderer(
             )
             val wantOffscreenPost = postBloomProgram != null
             val wantBloom = wantOffscreenPost && aurora.bloomEnabled
-            val wantDofDepth = wantOffscreenPost && grade.dofEnabled
+            val wantDofDepth = wantOffscreenPost &&
+                (grade.dofEnabled || (resolvedGrade.splitWipeEnabled && resolvedGrade.referenceGrade?.dofEnabled == true))
             val wantSsao = wantOffscreenPost && ssaoRequested
             val wantSsr = wantOffscreenPost && activeSsrEnabled
             val wantWaterRefraction = shouldUseGlesWaterRefraction(
@@ -4603,12 +4617,13 @@ class GlesWorldRenderer(
             )
             if (usePostComposite) {
                 val liveDofTargetDistance = if (wantDofDepth) {
+                    val dofGrade = if (grade.dofEnabled) grade else (resolvedGrade.referenceGrade ?: grade)
                     val cameraTargetDistance = CinematicLook.computeAutoFocusDistanceMeters(
                         pose = lastCameraPose,
-                        fallbackMeters = grade.dofFocusDistanceMeters,
+                        fallbackMeters = dofGrade.dofFocusDistanceMeters,
                     )
                     val resolvedDistance = CinematicLook.resolveLiveDofFocusDistanceMeters(
-                        grade = grade,
+                        grade = dofGrade,
                         cameraTargetDistanceMeters = cameraTargetDistance,
                     )
                     if (CinematicLook.shouldUpdateLiveDofFocusDistance(appliedDofFocusDistanceMeters, resolvedDistance)) {
@@ -4635,6 +4650,9 @@ class GlesWorldRenderer(
                     fovDegrees = fovDegrees,
                     aspect = aspect,
                     counters = frameCounters,
+                    referenceGrade = resolvedGrade.referenceGrade,
+                    splitWipeEnabled = resolvedGrade.splitWipeEnabled,
+                    splitWipeRatio = resolvedGrade.splitRatio,
                 )
             } else if (usingOffscreen) {
                 post.finishAndBlitToDefault(
@@ -7672,21 +7690,54 @@ fun resolveEffectiveGlesRenderFilter(
 }
 
 /**
- * Pure-Kotlin helper resolving the active GLES post-process [ResolvedCinematicGrade] while
- * honoring press-and-hold [CinematicLookComparisonState.bypassActive] against the pinned
- * reference look (or neutral [CinematicLookSettings.DEFAULT]).
+ * Resolved GLES post-process grading state combining the primary (active or bypassed) grade with
+ * optional single-pass live split-wipe comparison state (left-side reference grade and clamped
+ * vertical split seam ratio).
+ */
+data class GlesResolvedCinematicGrade(
+    val activeGrade: ResolvedCinematicGrade,
+    val referenceGrade: ResolvedCinematicGrade? = null,
+    val splitWipeEnabled: Boolean = false,
+    val splitRatio: Float = CinematicLook.DEFAULT_SPLIT_WIPE_RATIO,
+)
+
+/**
+ * Pure-Kotlin helper resolving the active GLES post-process [GlesResolvedCinematicGrade] while
+ * honoring press-and-hold [CinematicLookComparisonState.bypassActive] and live single-pass
+ * [CinematicLookComparisonState.splitWipeEnabled] against the pinned reference look (or neutral
+ * [CinematicLookSettings.DEFAULT]).
  */
 fun resolveEffectiveGlesCinematicGrade(
     look: CinematicLookSettings,
     comparison: CinematicLookComparisonState,
-): ResolvedCinematicGrade {
+    liveSplitWipeAllowed: Boolean = true,
+): GlesResolvedCinematicGrade {
     val safeComparison = comparison.sanitized()
-    val effectiveLook = if (safeComparison.bypassActive) {
-        safeComparison.referenceLook ?: CinematicLookSettings.DEFAULT
-    } else {
-        look
+    if (safeComparison.bypassActive) {
+        val refLook = safeComparison.referenceLook ?: CinematicLookSettings.DEFAULT
+        return GlesResolvedCinematicGrade(
+            activeGrade = CinematicLook.resolve(refLook),
+            referenceGrade = null,
+            splitWipeEnabled = false,
+            splitRatio = safeComparison.splitRatio,
+        )
     }
-    return CinematicLook.resolve(effectiveLook)
+    val activeGrade = CinematicLook.resolve(look)
+    if (liveSplitWipeAllowed && safeComparison.splitWipeEnabled) {
+        val refLook = safeComparison.referenceLook ?: CinematicLookSettings.DEFAULT
+        return GlesResolvedCinematicGrade(
+            activeGrade = activeGrade,
+            referenceGrade = CinematicLook.resolve(refLook),
+            splitWipeEnabled = true,
+            splitRatio = safeComparison.splitRatio,
+        )
+    }
+    return GlesResolvedCinematicGrade(
+        activeGrade = activeGrade,
+        referenceGrade = null,
+        splitWipeEnabled = false,
+        splitRatio = safeComparison.splitRatio,
+    )
 }
 
 /**
