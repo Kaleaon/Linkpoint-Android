@@ -68,6 +68,7 @@ class MoreHubTaxonomyContractTest {
             "SOUND" to MoreScreen.SOUND,
             "ASSET_BLACKLIST" to MoreScreen.ASSET_BLACKLIST,
             "AVATAR_RENDER_SETTINGS" to MoreScreen.AVATAR_RENDER_SETTINGS,
+            "MY_LAND" to MoreScreen.MY_LAND,
             "EXPERIENCES" to MoreScreen.EXPERIENCES,
             "CALENDAR" to MoreScreen.CALENDAR,
             "MCP_AGENT" to MoreScreen.MCP_AGENT,
