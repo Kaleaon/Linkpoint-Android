@@ -92,6 +92,7 @@ internal fun DeveloperSettingsScreen(
 
     val diagnosticHudEnabled by host.developerModeEnabled.collectAsStateWithLifecycle()
     val keypadModeOverride by host.keypadModeOverrideEnabled.collectAsStateWithLifecycle()
+    val keypadMode = LocalKeypadMode.current
     val mouselookSelfVisibility by host.mouselookSelfVisibility.collectAsStateWithLifecycle()
     val showHudsInMouselook by host.showHudsInMouselook.collectAsStateWithLifecycle()
     val renderDebugFilter by host.renderDebugFilter.collectAsStateWithLifecycle()
@@ -129,6 +130,7 @@ internal fun DeveloperSettingsScreen(
     val diagAccent = SettingsThemeStyle.sectionAccent(SettingsSectionRole.DIAGNOSTICS, group, cs, lp)
     val perfAccent = SettingsThemeStyle.sectionAccent(SettingsSectionRole.GRAPHICS, group, cs, lp)
     val exportAccent = SettingsThemeStyle.sectionAccent(SettingsSectionRole.STORAGE, group, cs, lp)
+    val density = LocalLinkpointLook.current.densityTokens
 
     Box(
         modifier = Modifier
@@ -148,8 +150,8 @@ internal fun DeveloperSettingsScreen(
                     modifier = Modifier.testTag("developer_settings_overview_panel"),
                 ) {
                     FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                     ) {
                         SettingsAccentBadge(
                             text = if (diagnosticHudEnabled) "3D HUD: ON" else "3D HUD: OFF",
@@ -164,8 +166,12 @@ internal fun DeveloperSettingsScreen(
                             accent = if (perfMonitorEnabled) cs.tertiary else cs.outline,
                         )
                         SettingsAccentBadge(
-                            text = if (keypadModeOverride) "Keypad Preview: ON" else "Keypad Preview: OFF",
-                            accent = if (keypadModeOverride) lp.ok else cs.outline,
+                            text = when {
+                                keypadMode.hardwareDetected -> "Keypad Hardware: ON"
+                                keypadModeOverride -> "Keypad Preview: ON"
+                                else -> "Keypad Preview: OFF"
+                            },
+                            accent = if (keypadMode.isKeypadActive) lp.ok else cs.outline,
                         )
                     }
                     Text(
@@ -234,10 +240,10 @@ internal fun DeveloperSettingsScreen(
                 ThemedToolPanel(
                     title = stringResource(R.string.shell_dev_keypad_mode_title),
                     subtitle = stringResource(
-                        if (keypadModeOverride) {
-                            R.string.shell_dev_keypad_mode_active_subtitle
-                        } else {
-                            R.string.shell_dev_keypad_mode_inactive_subtitle
+                        when {
+                            keypadMode.hardwareDetected -> R.string.shell_dev_keypad_mode_hardware_subtitle
+                            keypadModeOverride -> R.string.shell_dev_keypad_mode_active_subtitle
+                            else -> R.string.shell_dev_keypad_mode_inactive_subtitle
                         },
                     ),
                     accentColor = diagAccent,
@@ -246,10 +252,10 @@ internal fun DeveloperSettingsScreen(
                     ThemedSwitchRow(
                         title = stringResource(R.string.shell_dev_keypad_mode_switch_title),
                         summary = stringResource(
-                            if (keypadModeOverride) {
-                                R.string.shell_dev_keypad_mode_enabled_summary
-                            } else {
-                                R.string.shell_dev_keypad_mode_disabled_summary
+                            when {
+                                keypadModeOverride -> R.string.shell_dev_keypad_mode_enabled_summary
+                                keypadMode.hardwareDetected -> R.string.shell_dev_keypad_mode_hardware_summary
+                                else -> R.string.shell_dev_keypad_mode_disabled_summary
                             },
                         ),
                         checked = keypadModeOverride,
@@ -353,8 +359,8 @@ internal fun DeveloperSettingsScreen(
                             .testTag("dev_settings_perf_live_summary"),
                     ) {
                         Column(
-                            modifier = Modifier.padding(10.dp),
-                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                            modifier = Modifier.padding(density.cardPadding),
+                            verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
                         ) {
                             Text(
                                 text = stringResource(R.string.settings_developer_settings_configured_render_profile),
@@ -535,9 +541,9 @@ internal fun DeveloperSettingsScreen(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     androidx.compose.foundation.layout.Row(
-                        modifier = Modifier.padding(12.dp),
+                        modifier = Modifier.padding(density.cardPadding),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Speed,

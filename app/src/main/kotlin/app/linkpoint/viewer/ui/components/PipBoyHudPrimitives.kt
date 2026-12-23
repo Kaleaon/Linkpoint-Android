@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.ui.JoystickContrastColors
 import kotlin.math.PI
 import kotlin.math.cos
@@ -496,6 +497,7 @@ internal fun PipBoyTerminalPromptPrefix(
         ),
         color = cs.primary,
         maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
         softWrap = false,
         modifier = modifier.clearAndSetSemantics {
             if (testTagValue != null) {
@@ -553,14 +555,16 @@ internal fun PipBoyTerminalLogRow(
         look.controlBorderWidth.coerceAtLeast(1.dp)
     }
 
+    val rowShape = if (look.navChrome == NavChrome.PIP_BOY) RectangleShape else look.cardShape
+
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
-        shape = RectangleShape,
+        shape = rowShape,
         containerColor = effectiveContainerColor,
         border = look.borderStroke(color = effectiveBorderColor, width = borderWidth),
         modifier = modifier
             .fillMaxWidth()
-            .clip(RectangleShape)
+            .clip(rowShape)
             .semantics {
                 if (isKeywordMatch) {
                     stateDescription = keywordAlertStateA11y
@@ -609,6 +613,7 @@ internal fun PipBoyTerminalLogRow(
                         ),
                         color = cs.primary.copy(alpha = if (isHistorical) 0.65f else 0.90f),
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         softWrap = false,
                     )
                     Text(

@@ -1636,6 +1636,7 @@ private fun FeaturedDesignCombosStrip(
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                             color = chipColors.labelColor,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
@@ -2049,6 +2050,18 @@ internal fun resolveLayoutPackTileTypography(
     ),
 )
 
+internal fun layoutPackTileBorderWidth(
+    activeLayout: LayoutPack,
+    selected: Boolean,
+): Dp = when {
+    selected && activeLayout.navChrome == NavChrome.BRUTALIST -> activeLayout.borderWidth
+    selected -> 2.dp
+    activeLayout.navChrome == NavChrome.TOP_PIVOT -> 0.5.dp
+    else -> activeLayout.borderWidth.coerceAtLeast(1.dp)
+}
+
+internal fun paletteRowSelectedBorderWidth(activeLayout: LayoutPack): Dp = if (activeLayout.navChrome == NavChrome.BRUTALIST) activeLayout.borderWidth else 2.dp
+
 @Composable
 private fun LayoutPackTile(
     pack: LayoutPack,
@@ -2064,11 +2077,7 @@ private fun LayoutPackTile(
         activeLayout.navChrome == NavChrome.LCARS_SPLIT_FRAME -> cs.surfaceContainerLow
         else -> cs.surfaceContainerLow
     }
-    val borderWidth = when {
-        selected -> 2.dp
-        activeLayout.navChrome == NavChrome.TOP_PIVOT -> 0.5.dp
-        else -> activeLayout.borderWidth.coerceAtLeast(1.dp)
-    }
+    val borderWidth = layoutPackTileBorderWidth(activeLayout, selected)
 
     val tileLook = LocalLinkpointLook.current
     ThemedSurface(
@@ -2145,7 +2154,7 @@ internal fun wireframeOuterCornerRadius(chrome: NavChrome): CornerRadius = when 
     NavChrome.BOTTOM_DOCK -> CornerRadius(6f, 6f)
     NavChrome.ORBITAL_HUD, NavChrome.LIQUID_GLASS -> CornerRadius(10f, 10f)
     NavChrome.M3_EXPRESSIVE, NavChrome.SKEUOMORPH, NavChrome.MAC_AQUA -> CornerRadius(9f, 9f)
-    NavChrome.LCARS_SPLIT_FRAME, NavChrome.FRUTIGER_AERO -> CornerRadius(8f, 8f)
+    NavChrome.LCARS_SPLIT_FRAME, NavChrome.FRUTIGER_AERO, NavChrome.PSP_XMB -> CornerRadius(8f, 8f)
     NavChrome.COMPACT_DOCK, NavChrome.STARGATE_COMMAND -> CornerRadius(3f, 3f)
     NavChrome.TOP_PIVOT, NavChrome.BOTTOM_EDITORIAL, NavChrome.SWISS_GRID, NavChrome.BRUTALIST, NavChrome.LEFT_RAIL, NavChrome.CYBERPUNK -> CornerRadius(0f, 0f)
     else -> CornerRadius(2f, 2f)
@@ -2628,7 +2637,14 @@ private fun PaletteRow(
             .defaultMinSize(minHeight = 56.dp),
         containerColor = bgColor,
         contentColor = cs.onSurface,
-        border = if (selected) LocalLinkpointLook.current.borderStroke(borderColor, width = 2.dp) else null,
+        border = if (selected) {
+            LocalLinkpointLook.current.borderStroke(
+                borderColor,
+                width = paletteRowSelectedBorderWidth(activeLayout),
+            )
+        } else {
+            null
+        },
     ) {
         ThemedRadioRow(
             title = SettingsThemeStyle.formatTitle(palette.localizedName(), activeLayout),

@@ -118,7 +118,9 @@ class ConferenceUiTest {
 
     @Test
     fun friendsAndRadarScreensWireMultiSelectConferenceLaunchWithThemedControls() {
-        val peopleScreens = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/PeopleScreens.kt") + "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/FriendDetailSheet.kt")
+        val peopleScreens = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/PeopleScreens.kt") +
+            "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/FriendDetailSheet.kt") +
+            "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/ContactSetsUi.kt")
 
         assertTrue(peopleScreens.contains("friends_conference_select_toggle"))
         assertTrue(peopleScreens.contains("radar_conference_select_toggle"))
@@ -145,5 +147,30 @@ class ConferenceUiTest {
         assertTrue(bgNotif.contains("observeConferenceChat()"))
         assertTrue(root.contains("host.conferenceTarget.collectAsStateWithLifecycle()"))
         assertTrue(root.contains("chatUnread.messagesTotal"))
+    }
+
+    @Test
+    fun filterResidentSuggestionsExcludesExistingParticipantsAndPreservesOrder() {
+        val elena = UUID.fromString("aaaaaaaa-0000-4000-8000-000000000001")
+        val samir = UUID.fromString("bbbbbbbb-0000-4000-8000-000000000002")
+        val maya = UUID.fromString("cccccccc-0000-4000-8000-000000000003")
+
+        val all = listOf(
+            ResidentSuggestion(elena, "Elena Vance", "Nearby"),
+            ResidentSuggestion(maya, "Maya Lin", "Friend"),
+            ResidentSuggestion(samir, "Samir Patel", "Friend"),
+        )
+
+        val filtered = filterResidentSuggestionsExcluding(all, setOf(maya))
+        assertEquals(listOf(elena, samir), filtered.map { it.agentId })
+        assertEquals(all, filterResidentSuggestionsExcluding(all, emptySet()))
+    }
+
+    @Test
+    fun residentMonogramInitialsFormatsSingleMultiWordAndBlankNames() {
+        assertEquals("EV", residentMonogramInitials("Elena Vance"))
+        assertEquals("M", residentMonogramInitials("Maya"))
+        assertEquals("AC", residentMonogramInitials("  avery   chen  "))
+        assertEquals("?", residentMonogramInitials("   "))
     }
 }

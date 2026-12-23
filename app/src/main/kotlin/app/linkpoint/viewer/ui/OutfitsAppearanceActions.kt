@@ -28,11 +28,12 @@ internal fun resolveWornAttachmentLabel(
     scene: SceneStore,
     fallback: String,
     resolveTrackedPointId: ((UUID) -> Int?)? = null,
+    ownerLocalId: Long? = null,
 ): String {
     val targetId = item.assetId ?: item.id
     val liveObj =
-        scene.findByAttachItemId(targetId)
-            ?: if (item.id != targetId) scene.findByAttachItemId(item.id) else null
+        scene.findByAttachItemId(targetId, ownerLocalId = ownerLocalId)
+            ?: if (item.id != targetId) scene.findByAttachItemId(item.id, ownerLocalId = ownerLocalId) else null
     val pt =
         liveObj?.attachmentPoint?.takeIf { it > 0 }
             ?: resolveTrackedPointId?.invoke(targetId)?.takeIf { it > 0 }
@@ -55,18 +56,19 @@ internal data class MergedWornAttachment(
 internal fun resolveLiveWornAttachmentLocalId(
     entry: MergedWornAttachment,
     scene: SceneStore,
+    ownerLocalId: Long? = null,
 ): Long? {
     entry.localId?.let { id ->
         if (scene.get(id) != null) return id
     }
     entry.detachItemId?.let { id ->
-        scene.findByAttachItemId(id)?.localId?.let { return it }
+        scene.findByAttachItemId(id, ownerLocalId = ownerLocalId)?.localId?.let { return it }
     }
     entry.inventoryItem?.let { item ->
         val targetId = item.assetId ?: item.id
-        scene.findByAttachItemId(targetId)?.localId?.let { return it }
+        scene.findByAttachItemId(targetId, ownerLocalId = ownerLocalId)?.localId?.let { return it }
         if (item.id != targetId) {
-            scene.findByAttachItemId(item.id)?.localId?.let { return it }
+            scene.findByAttachItemId(item.id, ownerLocalId = ownerLocalId)?.localId?.let { return it }
         }
     }
     return null
@@ -341,6 +343,7 @@ internal fun resolveMergedWornAttachmentLabel(
     scene: SceneStore,
     fallback: String,
     resolveTrackedPointId: ((UUID) -> Int?)? = null,
+    ownerLocalId: Long? = null,
 ): String {
     if (entry.inventoryItem != null) {
         return resolveWornAttachmentLabel(
@@ -348,12 +351,13 @@ internal fun resolveMergedWornAttachmentLabel(
             scene = scene,
             fallback = fallback,
             resolveTrackedPointId = resolveTrackedPointId,
+            ownerLocalId = ownerLocalId,
         )
     }
     val pt =
         entry.attachmentPoint.takeIf { it > 0 }
             ?: entry.detachItemId?.let { id ->
-                scene.findByAttachItemId(id)?.attachmentPoint?.takeIf { it > 0 }
+                scene.findByAttachItemId(id, ownerLocalId = ownerLocalId)?.attachmentPoint?.takeIf { it > 0 }
                     ?: resolveTrackedPointId?.invoke(id)?.takeIf { it > 0 }
             }
             ?: 0
@@ -425,13 +429,14 @@ internal fun resolveWornAttachmentPointId(
     entry: MergedWornAttachment,
     scene: SceneStore? = null,
     resolveTrackedPointId: ((UUID) -> Int?)? = null,
+    ownerLocalId: Long? = null,
 ): Int {
     entry.attachmentPoint.takeIf { it > 0 }?.let { return it }
     entry.inventoryItem?.let { item ->
         val targetId = item.assetId ?: item.id
-        scene?.findByAttachItemId(targetId)?.attachmentPoint?.takeIf { it > 0 }?.let { return it }
+        scene?.findByAttachItemId(targetId, ownerLocalId = ownerLocalId)?.attachmentPoint?.takeIf { it > 0 }?.let { return it }
         if (item.id != targetId) {
-            scene?.findByAttachItemId(item.id)?.attachmentPoint?.takeIf { it > 0 }?.let { return it }
+            scene?.findByAttachItemId(item.id, ownerLocalId = ownerLocalId)?.attachmentPoint?.takeIf { it > 0 }?.let { return it }
         }
         resolveTrackedPointId?.invoke(targetId)?.takeIf { it > 0 }?.let { return it }
         if (item.id != targetId) {
@@ -439,7 +444,7 @@ internal fun resolveWornAttachmentPointId(
         }
     }
     entry.detachItemId?.let { id ->
-        scene?.findByAttachItemId(id)?.attachmentPoint?.takeIf { it > 0 }?.let { return it }
+        scene?.findByAttachItemId(id, ownerLocalId = ownerLocalId)?.attachmentPoint?.takeIf { it > 0 }?.let { return it }
         resolveTrackedPointId?.invoke(id)?.takeIf { it > 0 }?.let { return it }
     }
     return 0
@@ -449,8 +454,9 @@ internal fun isWornHudAttachment(
     entry: MergedWornAttachment,
     scene: SceneStore? = null,
     resolveTrackedPointId: ((UUID) -> Int?)? = null,
+    ownerLocalId: Long? = null,
 ): Boolean {
-    val pt = resolveWornAttachmentPointId(entry, scene, resolveTrackedPointId)
+    val pt = resolveWornAttachmentPointId(entry, scene, resolveTrackedPointId, ownerLocalId = ownerLocalId)
     return pt > 0 && AttachmentPoints.isHud(pt)
 }
 
@@ -458,7 +464,8 @@ internal fun countWornHudAttachments(
     wornAttachments: List<MergedWornAttachment>,
     scene: SceneStore? = null,
     resolveTrackedPointId: ((UUID) -> Int?)? = null,
-): Int = wornAttachments.count { isWornHudAttachment(it, scene, resolveTrackedPointId) }
+    ownerLocalId: Long? = null,
+): Int = wornAttachments.count { isWornHudAttachment(it, scene, resolveTrackedPointId, ownerLocalId = ownerLocalId) }
 
 internal data class WornItemGroups(
     val bodyAndShape: List<WornWearable>,

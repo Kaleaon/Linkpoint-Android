@@ -622,8 +622,9 @@ internal fun OfflineOutboxItemCard(
             }
 
             val context = LocalContext.current
+            val lastErrorCode = item.lastErrorCode
             val localizedError = when {
-                item.lastErrorCode != null -> formatOfflineOutboxSyncFailure(context, item.lastErrorCode)
+                lastErrorCode != null -> formatOfflineOutboxSyncFailure(context, lastErrorCode)
 
                 item.status == OfflineOutboxItemStatus.FAILED || !item.lastError.isNullOrBlank() ->
                     formatOfflineOutboxSyncFailure(context, OfflineOutboxSyncFailureCode.SYNC_FAILED)

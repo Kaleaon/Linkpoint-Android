@@ -12,13 +12,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
@@ -1127,12 +1129,24 @@ internal fun WorldDockedViewportHostFrame(
         onDockedDragDeltaChange(delta)
     }
 
+    val safeChromeInsets = safeAreaChromeInsets()
+    val topSafeInsetDp = with(density) { safeChromeInsets.getTop(density).toDp() }
+    val bottomSafeInsetDp = with(density) {
+        safeChromeInsets.union(WindowInsets.ime).getBottom(density).toDp()
+    }
+    val clampedDockMaxHeight = if (viewportMaxHeight > 0.dp) {
+        val availableHeight = (viewportMaxHeight - topSafeInsetDp - bottomSafeInsetDp).coerceAtLeast(0.dp)
+        effectiveDockMaxHeight.coerceAtMost(availableHeight)
+    } else {
+        effectiveDockMaxHeight
+    }
+
     ThemedDockedSheetSurface(
         accentColor = cs.primary,
         paneTitleText = dragHandleCd,
         showDragHandle = false,
         applyNavigationBarsPadding = true,
-        applyImePadding = false,
+        applyImePadding = true,
         shape = worldDockedViewportHostShapeFor(
             pack = pack,
             panelShape = look.panelShape,
@@ -1140,14 +1154,13 @@ internal fun WorldDockedViewportHostFrame(
         ),
         modifier = modifier
             .fillMaxWidth()
-            .imePadding()
-            .heightIn(max = effectiveDockMaxHeight)
             .consumeUnconsumedScrollEvents()
             .predictiveBackSheetPreview(
                 progress = backPreviewProgress,
                 reducedMotion = reducedMotion,
             )
             .testTag("world_docked_tool_host"),
+        contentModifier = Modifier.heightIn(max = clampedDockMaxHeight),
         dragHandle = if (dockedTrailingDrawerActive) {
             null
         } else {
@@ -1309,6 +1322,8 @@ internal fun WorldScreenState.WorldPhototoolsDrawer(
         onSelectStudioBackdrop = ::selectStudioBackdrop,
         onToggleCameraPassthroughLens = ::toggleCameraPassthroughLens,
         onRecenterCameraPassthrough = ::recenterCameraPassthrough,
+        onToggleLiveLightMatch = ::toggleLiveLightMatch,
+        onResetArCoreAnchor = ::resetArCoreAnchor,
         selectedVideoResolution = selectedVideoResolution,
         onSelectVideoResolution = { selectedVideoResolution = it },
         selectedVideoAudioMode = selectedVideoAudioMode,

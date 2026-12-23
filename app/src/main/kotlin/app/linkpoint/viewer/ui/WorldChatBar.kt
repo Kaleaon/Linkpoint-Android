@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -2104,6 +2105,7 @@ fun WorldChatBar(
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Bold,
                                         maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 }
                             }
@@ -2201,6 +2203,7 @@ fun WorldChatBar(
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
                             )
                         }
@@ -2229,14 +2232,15 @@ fun WorldChatBar(
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Medium,
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
                             )
                         }
                     }
-                    if (pack.navChrome == NavChrome.PIP_BOY) {
+                    if (look.isCommandPromptChrome) {
                         PipBoyTerminalPromptPrefix(testTagValue = "world_chat_pipboy_prompt")
                     }
-                    val inputFontFamily = if (pack.navChrome == NavChrome.PIP_BOY) look.monoFontFamily else null
+                    val inputFontFamily = if (look.isCommandPromptChrome) look.monoFontFamily else null
                     Box(
                         modifier = Modifier
                             .weight(1f)
@@ -2857,6 +2861,8 @@ private fun WorldChatMiniFeed(
                                     fontWeight = FontWeight.Bold,
                                     color = if (entry.outgoing) cs.primary else cs.tertiary,
                                     maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.widthIn(max = 120.dp),
                                 )
                                 Column(
                                     modifier = Modifier.weight(1f),

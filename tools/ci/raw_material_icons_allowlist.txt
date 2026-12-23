@@ -4,7 +4,6 @@
 # app.linkpoint.viewer.theme.LinkpointIcons and remove entries once they reach 0 references.
 #
 # Format: <repo-relative-path> <max_raw_icon_references>
-app/src/main/kotlin/app/linkpoint/viewer/ui/AdaptiveNonWorldSplitHost.kt 5
 app/src/main/kotlin/app/linkpoint/viewer/ui/AdaptiveSplitCockpit.kt 13
 app/src/main/kotlin/app/linkpoint/viewer/ui/AddCustomGridDialog.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/AppearanceEditorSupport.kt 2
@@ -43,14 +42,12 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/ChatIntelligenceUi.kt 6
 app/src/main/kotlin/app/linkpoint/viewer/ui/ChatMenusAndVoiceCall.kt 5
 app/src/main/kotlin/app/linkpoint/viewer/ui/ChatRichContent.kt 24
 app/src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt 15
-app/src/main/kotlin/app/linkpoint/viewer/ui/ChatTranslationSettingsSection.kt 4
 app/src/main/kotlin/app/linkpoint/viewer/ui/CockpitDragAndDrop.kt 8
 app/src/main/kotlin/app/linkpoint/viewer/ui/ConferenceConversation.kt 6
 app/src/main/kotlin/app/linkpoint/viewer/ui/ConnectedSessionActions.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/ContactSetsUi.kt 26
 app/src/main/kotlin/app/linkpoint/viewer/ui/ControllerMappingDiagram.kt 4
 app/src/main/kotlin/app/linkpoint/viewer/ui/ControlsSettingsScreen.kt 6
-app/src/main/kotlin/app/linkpoint/viewer/ui/CustomThemeStudioSection.kt 4
 app/src/main/kotlin/app/linkpoint/viewer/ui/DesktopCameraHud.kt 7
 app/src/main/kotlin/app/linkpoint/viewer/ui/DesktopFloatersHost.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/DestinationScreens.kt 24
@@ -85,12 +82,10 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/InboundShareDestinationSheet.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryActionBottomSheet.kt 47
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryActionSheetHeaderAndClipboard.kt 11
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryActionSheetRows.kt 18
-app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryAssetPickerSheet.kt 7
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryClipboard.kt 4
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryContentListSection.kt 8
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryCreateMenuSheet.kt 12
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryDialogs.kt 4
-app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryFolderAndItemRows.kt 6
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryGridAndRecents.kt 17
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryHeaderAndBreadcrumbs.kt 24
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryLandmarkInspectorSheet.kt 4
@@ -100,7 +95,6 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/InventorySharePickerSheet.kt 13
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryShoppingToolsUi.kt 15
 app/src/main/kotlin/app/linkpoint/viewer/ui/LandExperiencesPanel.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/LandWatchdogPanel.kt 7
-app/src/main/kotlin/app/linkpoint/viewer/ui/LanguagePicker.kt 4
 app/src/main/kotlin/app/linkpoint/viewer/ui/LindenPaymentModal.kt 9
 app/src/main/kotlin/app/linkpoint/viewer/ui/LindenSpendGuardrailUi.kt 13
 app/src/main/kotlin/app/linkpoint/viewer/ui/LocalTexturePickerSheet.kt 6
@@ -125,7 +119,6 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/MyEnvironmentsPickerSheet.kt 7
 app/src/main/kotlin/app/linkpoint/viewer/ui/NavigationModel.kt 12
 app/src/main/kotlin/app/linkpoint/viewer/ui/NotecardReaderSheet.kt 17
 app/src/main/kotlin/app/linkpoint/viewer/ui/NotificationCenterUi.kt 28
-app/src/main/kotlin/app/linkpoint/viewer/ui/NotificationsAndConnectionSettingsSection.kt 4
 app/src/main/kotlin/app/linkpoint/viewer/ui/ObjectBuySheet.kt 13
 app/src/main/kotlin/app/linkpoint/viewer/ui/ObjectInspectorCards.kt 9
 app/src/main/kotlin/app/linkpoint/viewer/ui/OfflineBuildStudioScreen.kt 7
@@ -137,7 +130,6 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/OfflineTravelJournalTab.kt 7
 app/src/main/kotlin/app/linkpoint/viewer/ui/OutfitBomDialogs.kt 5
 app/src/main/kotlin/app/linkpoint/viewer/ui/OutfitFolderActionBar.kt 8
 app/src/main/kotlin/app/linkpoint/viewer/ui/OutfitLookbookSheet.kt 8
-app/src/main/kotlin/app/linkpoint/viewer/ui/OutfitTagsUi.kt 5
 app/src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt 11
 app/src/main/kotlin/app/linkpoint/viewer/ui/ParcelAdminScreen.kt 11
 app/src/main/kotlin/app/linkpoint/viewer/ui/ParcelBanDurationDialog.kt 6
@@ -149,10 +141,8 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/PlacesDrawer.kt 48
 app/src/main/kotlin/app/linkpoint/viewer/ui/PlacesDrawerTileGrid.kt 9
 app/src/main/kotlin/app/linkpoint/viewer/ui/PlanetScreen.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/PoserDrawer.kt 12
-app/src/main/kotlin/app/linkpoint/viewer/ui/PostDisconnectChatSheet.kt 6
 app/src/main/kotlin/app/linkpoint/viewer/ui/PresenceAndLogsUi.kt 20
 app/src/main/kotlin/app/linkpoint/viewer/ui/ProfileExtrasDialog.kt 26
-app/src/main/kotlin/app/linkpoint/viewer/ui/ProfileExtrasSupport.kt 4
 app/src/main/kotlin/app/linkpoint/viewer/ui/ProfileInventoryTexturePicker.kt 3
 app/src/main/kotlin/app/linkpoint/viewer/ui/ProfileScreen.kt 21
 app/src/main/kotlin/app/linkpoint/viewer/ui/ProfileSocialSheets.kt 4
@@ -174,7 +164,6 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/SettingsThemeStyle.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/ShapeXmlImportPreviewSheet.kt 5
 app/src/main/kotlin/app/linkpoint/viewer/ui/SharedMediaSheet.kt 20
 app/src/main/kotlin/app/linkpoint/viewer/ui/SharedMultiGridCacheComponents.kt 2
-app/src/main/kotlin/app/linkpoint/viewer/ui/ShellChromePrimitives.kt 13
 app/src/main/kotlin/app/linkpoint/viewer/ui/SocialAndRlvaUi.kt 8
 app/src/main/kotlin/app/linkpoint/viewer/ui/SoundScreen.kt 45
 app/src/main/kotlin/app/linkpoint/viewer/ui/SystemDialogSheetHost.kt 16
@@ -188,7 +177,6 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/WorldCamFlyActionCluster.kt 13
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldCameraControlsSheet.kt 7
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt 14
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldDockedOverlayBand.kt 1
-app/src/main/kotlin/app/linkpoint/viewer/ui/WorldGesturesSheet.kt 4
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldHudTopOverlay.kt 14
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldLagMeterOverlay.kt 7
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldMapLandmarksPanel.kt 10
@@ -213,7 +201,6 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/components/LinkifiedMessageText.kt 6
 app/src/main/kotlin/app/linkpoint/viewer/ui/components/LinkpointAsyncStateView.kt 4
 app/src/main/kotlin/app/linkpoint/viewer/ui/components/ParcelAudioBar.kt 9
 app/src/main/kotlin/app/linkpoint/viewer/ui/components/QuickReplyToastHost.kt 4
-app/src/main/kotlin/app/linkpoint/viewer/ui/components/SkinNativeControls.kt 19
 app/src/main/kotlin/app/linkpoint/viewer/ui/components/StatePrimitives.kt 5
 app/src/main/kotlin/app/linkpoint/viewer/ui/components/TeleportHistoryDropdown.kt 10
 app/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedCommerceConfirmationDialog.kt 1

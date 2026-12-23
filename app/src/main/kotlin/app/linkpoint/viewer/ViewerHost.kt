@@ -1642,6 +1642,12 @@ class ViewerHost(
     private var offlineOutboxStoreRef: OfflineOutboxStore? = null
 
     @Volatile
+    private var rentLeaseStoreRef: RentLeaseStore? = null
+
+    @Volatile
+    private var studioLocalAssetStoreRef: StudioLocalAssetStore? = null
+
+    @Volatile
     private var offlineInventorySnapshotStoreRef: OfflineInventorySnapshotStore? = null
 
     private fun queryFreeDiskBytesFor(dir: File): Long {
@@ -1694,6 +1700,18 @@ class ViewerHost(
                     CacheBucket.DOWNLOADS -> streamingCacheRef?.reclaimDownloadsExtraBytes(bytesToFree) ?: PurgeResult()
                     CacheBucket.SOUNDS -> soundControllerRef?.reclaimStagedBytes(bytesToFree) ?: PurgeResult()
                     CacheBucket.STREAMING -> streamingCacheRef?.reclaimStreamingBytes(bytesToFree) ?: PurgeResult()
+                    else -> PurgeResult()
+                }
+            }
+        },
+        externalAgePurger = { bucket, cutoff ->
+            if (cutoff <= 0L) {
+                PurgeResult()
+            } else {
+                when (bucket) {
+                    CacheBucket.DOWNLOADS -> streamingCacheRef?.purgeDownloadsExtraOlderThan(cutoff) ?: PurgeResult()
+                    CacheBucket.SOUNDS -> soundControllerRef?.purgeStagedOlderThan(cutoff) ?: PurgeResult()
+                    CacheBucket.STREAMING -> streamingCacheRef?.purgeStreamingOlderThan(cutoff) ?: PurgeResult()
                     else -> PurgeResult()
                 }
             }
@@ -1823,6 +1841,9 @@ class ViewerHost(
                 id = AssetCacheManager.CONTRIBUTOR_TRACK_JOURNAL,
                 purgePriority = 12,
                 perGridBytesProvider = { trackJournalStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
+                reclaimer = { bytesToFree ->
+                    trackJournalStoreRef?.reclaimBytes(bytesToFree) ?: PurgeResult()
+                },
                 clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_GRID_CLEAR,
             ),
             ExternalStorageContributor(
@@ -1836,6 +1857,22 @@ class ViewerHost(
                 clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_GRID_CLEAR,
             ),
             LocalGridRuntime.studioProjectStorageContributor(app.filesDir) { prefs.deviceTierDefaults },
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_RENT_LEASES,
+                purgePriority = 14,
+                bytesUsedProvider = { rentLeaseStoreRef?.sharedLegacyBytesOnDisk() ?: 0L },
+                perGridBytesProvider = { rentLeaseStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
+                clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+            ),
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_STUDIO_LOCAL_TEXTURES,
+                purgePriority = 15,
+                bytesUsedProvider = { studioLocalAssetStoreRef?.totalBytesOnDisk() ?: 0L },
+                reclaimer = { bytesToFree ->
+                    studioLocalAssetStoreRef?.reclaimOrphanTempBytes(bytesToFree) ?: PurgeResult()
+                },
+                clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+            ),
         ),
         onStreamingDirDeleted = { dir -> streamingCacheRef?.deleteStreamingDirectory(dir) },
         initialExternalLocation = effectiveInitialExternal,
@@ -2071,7 +2108,7 @@ class ViewerHost(
         filesDir = app.filesDir,
         deviceTier = deviceTier,
         localTextureCacheBytes = memoryBudgetProfile.localTextureCacheBytes,
-    )
+    ).also { studioLocalAssetStoreRef = it }
 
     private val localTextureController = ViewerHostLocalTextureController(this)
 
@@ -2991,7 +3028,7 @@ class ViewerHost(
     ).also { lindenLedgerStoreRef = it }
     val rentLeaseStore = RentLeaseStore(
         rootDir = File(app.filesDir, RentLeaseStore.DIRECTORY_NAME),
-    )
+    ).also { rentLeaseStoreRef = it }
     val landWatchdog = LandWatchdogController(
         context = app,
         store = rentLeaseStore,
@@ -3252,9 +3289,6 @@ class ViewerHost(
 
     init {
         syncLookAtPrivacyToSession()
-        val _ = scope.launch(Dispatchers.IO) {
-            studioLocalAssetStore.loadFromDisk()
-        }
     }
 
     /** 3D and minimap parcel property lines overlay toggle (default off). */
@@ -3727,6 +3761,14 @@ class ViewerHost(
     /** Manages scoped Wi-Fi and bounded-timeout partial wake locks for session resilience. */
     val powerAndWifiLocks: PowerAndWifiLockManager = PowerAndWifiLockManager.create(app)
 
+    private data class KeepaliveSyncInputs(
+        val state: ConnectionState,
+        val agentPaused: Boolean,
+        val online: Boolean,
+        val autoReconnectState: AutoReconnectState,
+        val inForeground: Boolean,
+    )
+
     /** Drives bounded AlarmManager wakeup heartbeats while background-paused and online. */
     internal val backgroundKeepaliveScheduler: BackgroundKeepaliveScheduler = BackgroundKeepaliveScheduler(
         scope = scope,
@@ -3734,6 +3776,8 @@ class ViewerHost(
         connectionStateProvider = { session.state.value },
         isAgentPausedProvider = { session.isAgentPaused.value },
         isOnlineProvider = { networkMonitor.isOnline.value },
+        autoReconnectStateProvider = { autoReconnectController.state.value },
+        isInForegroundProvider = { session.inForeground.value },
         withWakeLock = { reason, timeoutMs, block ->
             powerAndWifiLocks.withWakeLock(reason, timeoutMs) {
                 block()
@@ -3807,6 +3851,45 @@ class ViewerHost(
     }
 
     /**
+     * Extracts only the [ObjectPropertiesInfo] entries belonging to the local avatar's currently
+     * attached body and HUD objects from [allProperties]. Used to scope UI observation and
+     * complexity evaluation so unrelated region object metadata flushes do not trigger work.
+     */
+    internal fun filterLocalAttachmentObjectProperties(
+        allProperties: Map<UUID, ObjectPropertiesInfo> = session.objectProperties.value,
+    ): Map<UUID, ObjectPropertiesInfo> {
+        if (allProperties.isEmpty()) return emptyMap()
+        val selfAvatar = session.selfId?.let { session.scene.findByFullId(it) } ?: return emptyMap()
+        val bodyAttachments = session.scene.bodyAttachmentsOf(selfAvatar.localId)
+        val hudAttachments = session.scene.wornHudCandidates(selfAvatar.localId)
+        if (bodyAttachments.isEmpty() && hudAttachments.isEmpty()) return emptyMap()
+        val filtered = LinkedHashMap<UUID, ObjectPropertiesInfo>(bodyAttachments.size + hudAttachments.size)
+        for (obj in bodyAttachments) {
+            val fullId = obj.fullId ?: continue
+            allProperties[fullId]?.let { filtered[fullId] = it }
+        }
+        for (obj in hudAttachments) {
+            val fullId = obj.fullId ?: continue
+            allProperties[fullId]?.let { filtered[fullId] = it }
+        }
+        return filtered
+    }
+
+    /**
+     * Scoped flow of [ObjectPropertiesInfo] containing only entries for the local avatar's live
+     * body and HUD attachments. Emits only when the local avatar's attachments or their metadata
+     * actually change, ignoring unrelated region object metadata flushes.
+     */
+    val localAttachmentObjectProperties: Flow<Map<UUID, ObjectPropertiesInfo>> by lazy {
+        combine(
+            session.scene.selfAttachmentRevision,
+            session.objectProperties,
+        ) { _, allProps ->
+            filterLocalAttachmentObjectProperties(allProps)
+        }.distinctUntilChanged()
+    }
+
+    /**
      * Resolves the local resident's [AvatarComplexityReport], preferring the live renderer report
      * when it matches the current scene's body attachments and falling back to evaluating
      * [AvatarComplexity.evaluate] directly against `session.scene` (using any cached decoded mesh
@@ -3815,6 +3898,7 @@ class ViewerHost(
      */
     fun resolveSelfAvatarComplexity(
         rendererReport: AvatarComplexityReport? = _selfAvatarComplexity.value,
+        localAttachmentProps: Map<UUID, ObjectPropertiesInfo>? = null,
     ): AvatarComplexityReport? {
         val selfId = session.selfId
         val selfAvatar = selfId?.let { session.scene.findByFullId(it) }
@@ -3828,6 +3912,7 @@ class ViewerHost(
         ) {
             return rendererReport
         }
+        val resolvedProps = localAttachmentProps ?: filterLocalAttachmentObjectProperties()
         return AvatarComplexity.evaluate(
             avatar = selfAvatar,
             bodyAttachments = bodyAttachments,
@@ -3841,7 +3926,10 @@ class ViewerHost(
             },
             maxComplexity = maxAvatarComplexity.value,
             isSelf = true,
-            nameLookup = { obj -> session.objectPropertiesFor(obj.localId, obj.fullId)?.name },
+            nameLookup = { obj ->
+                obj.fullId?.let { resolvedProps[it]?.name }
+                    ?: session.objectPropertiesFor(obj.localId, obj.fullId)?.name
+            },
         )
     }
 
@@ -5550,13 +5638,23 @@ class ViewerHost(
                 session.state,
                 session.isAgentPaused,
                 networkMonitor.isOnline,
-            ) { state, paused, online ->
-                Triple(state, paused, online)
-            }.distinctUntilChanged().collect { (state, paused, online) ->
-                backgroundKeepaliveScheduler.sync(
+                autoReconnectController.state,
+                session.inForeground,
+            ) { state, paused, online, reconnectState, inForeground ->
+                KeepaliveSyncInputs(
                     state = state,
                     agentPaused = paused,
                     online = online,
+                    autoReconnectState = reconnectState,
+                    inForeground = inForeground,
+                )
+            }.distinctUntilChanged().collect { inputs ->
+                backgroundKeepaliveScheduler.sync(
+                    state = inputs.state,
+                    agentPaused = inputs.agentPaused,
+                    online = inputs.online,
+                    autoReconnectState = inputs.autoReconnectState,
+                    inForeground = inputs.inForeground,
                 )
             }
         }
@@ -7782,7 +7880,7 @@ class ViewerHost(
                     grid = grid,
                     clearUntilRelogGroupSnoozes = clearTransientForRelog,
                 )
-                session.connect(result, grid)
+                session.connect(result, grid, isAutoReconnect = isAutoReconnect)
                 _pendingHandoffSession.value?.let { pending ->
                     requestAppNavigation(
                         tab = pending.tab,
@@ -8112,7 +8210,7 @@ class ViewerHost(
                     newDownloadsEnabled = caches.isBucketEnabled(CacheBucket.DOWNLOADS),
                 )
                 caches.enforceGlobalBudget()
-                cacheOverview.value = caches.overview()
+                publishCacheOverview(caches.overview())
             }
         }
     }.also {
@@ -8256,6 +8354,8 @@ class ViewerHost(
         pinnedOutfitIds.value = emptySet()
         outfitTagsByFolder.value = emptyMap()
         session.setUserProtectedFolderIds(emptySet())
+        vipFriendIds.value = emptySet()
+        session.setVipFriendIds(emptySet())
         contactSetState.value = ContactSetState.EMPTY
         avatarMarkColors.value = emptyMap()
         synchronized(recentPeoplePersistenceLock) {
@@ -8563,7 +8663,7 @@ class ViewerHost(
                             cacheBucketLabel(bucket),
                         )
                     } finally {
-                        val _ = runCatching { cacheOverview.value = caches.overview() }
+                        val _ = runCatching { publishCacheOverview(caches.overview()) }
                     }
                 }
             }
@@ -13763,7 +13863,7 @@ class ViewerHost(
                                 offlineInventorySnapshotStore.clearGrid(removedCacheKey)
                                 val _ = runCatching { val _ = webViewStorage.refreshStorageSnapshot() }
                             }
-                            cacheOverview.value = caches.overview()
+                            publishCacheOverview(caches.overview())
                         }
                     }
                     "Removed $gridLabel."
@@ -16229,11 +16329,14 @@ class ViewerHost(
         cachedFavoritesRevision.value += 1L
         lastAccountCleanupJob = scope.launch(Dispatchers.IO) {
             chatLogStore.clear(removedScope, legacyAccountKey)
-            val _ = runCatching { cacheOverview.value = caches.overview() }
+            val _ = runCatching { publishCacheOverview(caches.overview()) }
         }
         refreshOutfitLookbookState()
         if (removedScope == activeAccountKey()) {
             clearConnectedOutboxUiState()
+            vipFriendIds.value = emptySet()
+            session.setVipFriendIds(emptySet())
+            session.setUserProtectedFolderIds(emptySet())
             contactSetState.value = ContactSetState.EMPTY
             avatarMarkColors.value = emptyMap()
             clearInMemoryRecentPeopleForPurgedStorage()

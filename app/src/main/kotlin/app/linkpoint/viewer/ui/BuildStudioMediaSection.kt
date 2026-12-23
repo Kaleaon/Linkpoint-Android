@@ -71,26 +71,25 @@ import kotlinx.coroutines.launch
 
 @Composable
 internal fun BuildStudioMediaSection(
-    host: ViewerHost,
+    backend: BuildMutationBackend,
     liveObject: SimObject,
     faceIdx: Int,
     faceCount: Int,
     textureEntry: TextureEntry,
     capabilities: Map<String, String>,
-    isConnected: Boolean,
+    isConnected: Boolean = backend.canMutate,
     canModifyObject: Boolean,
-    disconnectedMsg: String,
     readOnlyMsg: String,
+    host: ViewerHost? = null,
     onTextureEntryUpdated: (TextureEntry, TextureEntry) -> Unit,
     onStatus: (String, Boolean) -> Unit,
     onSceneVersionRefresh: () -> Unit,
 ) {
-    val session = host.session
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    val hasObjectMediaCap = remember(capabilities) {
-        BuildStudioTextureLogic.hasObjectMediaCapability(capabilities)
+    val hasObjectMediaCap = remember(capabilities, backend.isLiveSession) {
+        !backend.isLiveSession || BuildStudioTextureLogic.hasObjectMediaCapability(capabilities)
     }
     val inspectedEntry = remember(liveObject.localId, liveObject.mediaEntries, faceIdx, faceCount) {
         BuildStudioTextureLogic.resolveInspectionMediaEntry(faceIdx, liveObject.mediaEntries, faceCount)
@@ -156,7 +155,7 @@ internal fun BuildStudioMediaSection(
     val invalidSizeMsg = stringResource(R.string.world_build_studio_media_invalid_size_error)
 
     val unavailableReason: String? = when {
-        !isConnected -> disconnectedMsg
+        !isConnected -> backend.disconnectedMessage
         !canModifyObject -> readOnlyMsg
         !hasObjectMediaCap -> capabilityUnavailableMsg
         else -> null
@@ -239,14 +238,14 @@ internal fun BuildStudioMediaSection(
             scope.launch {
                 commitInFlight = true
                 try {
-                    val result = session.updateObjectMedia(
+                    val result = backend.updateObjectMedia(
                         localId = liveObject.localId,
                         faceIndices = targetFaces,
                         entry = nextEntry,
                     )
                     result
                         .onSuccess {
-                            val updatedTe = session.scene.get(liveObject.localId)?.textures
+                            val updatedTe = backend.scene.get(liveObject.localId)?.textures
                             if (updatedTe != null) {
                                 onTextureEntryUpdated(prevTe, updatedTe)
                             }
@@ -291,14 +290,7 @@ internal fun BuildStudioMediaSection(
                 alignment = alignment,
                 faceCount = faceCount,
             )
-            if (runConnectedSessionAction(
-                    session = session,
-                    disconnectedMessage = disconnectedMsg,
-                    onDisconnected = { onStatus(it, true) },
-                ) {
-                    session.updateObjectTextureEntry(liveObject.localId, alignedTe)
-                }
-            ) {
+            if (backend.updateObjectTextureEntry(liveObject.localId, alignedTe, onError = { onStatus(it, true) })) {
                 onTextureEntryUpdated(textureEntry, alignedTe)
                 onSceneVersionRefresh()
                 onStatus(
@@ -402,14 +394,14 @@ internal fun BuildStudioMediaSection(
                 scope.launch {
                     commitInFlight = true
                     try {
-                        val result = session.updateObjectMedia(
+                        val result = backend.updateObjectMedia(
                             localId = liveObject.localId,
                             faceIndices = targetFaces,
                             entry = null,
                         )
                         result
                             .onSuccess {
-                                val updatedTe = session.scene.get(liveObject.localId)?.textures
+                                val updatedTe = backend.scene.get(liveObject.localId)?.textures
                                 if (updatedTe != null) {
                                     onTextureEntryUpdated(prevTe, updatedTe)
                                 }
@@ -590,7 +582,7 @@ private fun BuildStudioMediaSummaryCard(
 
 @Composable
 private fun BuildStudioMediaGeneralControls(
-    host: ViewerHost,
+    host: ViewerHost?,
     authoringEnabled: Boolean,
     homeUrl: String,
     currentUrl: String?,
@@ -627,7 +619,7 @@ private fun BuildStudioMediaGeneralControls(
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
         modifier = Modifier
             .fillMaxWidth()
-            .worldTextInputFocus(host.worldInput)
+            .then(if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier)
             .testTag("build_media_home_url"),
     )
 
@@ -674,7 +666,7 @@ private fun BuildStudioMediaGeneralControls(
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             modifier = Modifier
                 .weight(1f)
-                .worldTextInputFocus(host.worldInput)
+                .then(if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier)
                 .testTag("build_media_width"),
         )
         ThemedTextField(
@@ -687,7 +679,7 @@ private fun BuildStudioMediaGeneralControls(
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             modifier = Modifier
                 .weight(1f)
-                .worldTextInputFocus(host.worldInput)
+                .then(if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier)
                 .testTag("build_media_height"),
         )
     }
@@ -893,7 +885,7 @@ private fun BuildStudioMediaPermissionsAccordion(
 
 @Composable
 private fun BuildStudioMediaWhitelistAccordion(
-    host: ViewerHost,
+    host: ViewerHost?,
     expanded: Boolean,
     authoringEnabled: Boolean,
     whitelistEnable: Boolean,
@@ -981,7 +973,7 @@ private fun BuildStudioMediaWhitelistAccordion(
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                             modifier = Modifier
                                 .weight(1f)
-                                .worldTextInputFocus(host.worldInput)
+                                .then(if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier)
                                 .testTag("build_media_whitelist_input"),
                         )
                         ThemedButton(
