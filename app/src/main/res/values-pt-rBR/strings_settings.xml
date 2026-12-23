@@ -26,7 +26,11 @@
     <string name="avatar_render_settings_always_show_friends_title">Sempre mostrar amigos normalmente</string>
     <string name="avatar_render_settings_clear_all">Limpar tudo</string>
     <string name="avatar_render_settings_clear_all_confirm">Limpar tudo</string>
-    <string name="avatar_render_settings_clear_all_message">Remover todas as %1$d substituições de renderização por residente salvas para esta grade?</string>
+    <plurals name="avatar_render_settings_clear_all_message">
+        <item quantity="one">Remover %1$d exceção de renderização por residente salva para esta grade?</item>
+        <item quantity="many">Remover todas as %1$d exceções de renderização por residente salvas para esta grade?</item>
+        <item quantity="other">Remover todas as %1$d exceções de renderização por residente salvas para esta grade?</item>
+    </plurals>
     <string name="avatar_render_settings_clear_all_title">Limpar todas as substituições de renderização de avatar?</string>
     <string name="avatar_render_settings_empty_filtered_subtitle">Tente outro nome, UUID ou filtro.</string>
     <string name="avatar_render_settings_empty_filtered_title">Nenhum residente correspondente</string>
@@ -41,7 +45,11 @@
     <string name="avatar_render_settings_open_button">Configurações de renderização de avatar</string>
     <string name="avatar_render_settings_open_button_with_count">Configurações de renderização de avatar (%1$d)</string>
     <string name="avatar_render_settings_search_placeholder">Pesquisar nome de residente ou UUID</string>
-    <string name="avatar_render_settings_updated_days_ago">Atualizado há %1$d dias</string>
+    <plurals name="avatar_render_settings_updated_days_ago">
+        <item quantity="one">Atualizado há %1$d dia</item>
+        <item quantity="many">Atualizado há %1$d dias</item>
+        <item quantity="other">Atualizado há %1$d dias</item>
+    </plurals>
     <string name="avatar_render_settings_updated_last_week">Atualizado na semana passada</string>
     <string name="avatar_render_settings_updated_on">Atualizado em %1$s</string>
     <string name="avatar_render_settings_updated_today">Atualizado hoje</string>
@@ -1323,7 +1331,10 @@
     <string name="settings_graphics_max_objects_summary">Limita os objetos visíveis simultâneos mais próximos da câmera para evitar travamentos de CPU/GPU</string>
     <string name="settings_graphics_openxr_stereo">Modo OpenXR / estéreo binocular</string>
     <string name="settings_graphics_openxr_stereo_summary_active">Runtime: %1$s · Ativo (%2$s mm IPD)</string>
+    <string name="settings_graphics_openxr_stereo_summary_battery_saver">Pausado enquanto a Economia de Bateria está ativa para evitar carga dupla de GPU</string>
+    <string name="settings_graphics_openxr_stereo_summary_constrained">Desativado em dispositivos limitados para evitar carga dupla de GPU</string>
     <string name="settings_graphics_openxr_stereo_summary_off">Runtime: %1$s · Desativado</string>
+    <string name="settings_graphics_openxr_stereo_summary_thermal">Pausado enquanto a proteção térmica está ativa para reduzir o calor da GPU</string>
     <plurals name="settings_graphics_panel_subtitle">
         <item quantity="one">%1$s · %2$dm visão · %3$d obj · %4$sx LOD%5$s</item>
         <item quantity="many">%1$s · %2$dm visão · %3$d objs · %4$sx LOD%5$s</item>
