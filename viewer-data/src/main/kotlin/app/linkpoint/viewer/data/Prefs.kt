@@ -948,6 +948,11 @@ class Prefs(
         const val KEY_BUILD_GRID_DECIMAL_PRECISION = "build_grid_decimal_precision"
         const val KEY_BUILD_STRETCH_BOTH_SIDES = "build_stretch_both_sides"
         const val KEY_BUILD_STRETCH_TEXTURES = "build_stretch_textures"
+        const val KEY_LSL_PREPROCESSOR_ENABLED = "lsl_preprocessor_enabled"
+        const val KEY_LSL_PREPROC_OPTIMIZER = "lsl_preproc_optimizer"
+        const val KEY_LSL_PREPROC_SWITCH = "lsl_preproc_switch"
+        const val KEY_LSL_PREPROC_LAZY_LISTS = "lsl_preproc_lazy_lists"
+        const val KEY_LSL_PREPROC_LOCAL_INCLUDE_URI = "lsl_preproc_local_include_uri"
         const val KEY_HUD_SHOW_TOP_ESSENTIALS_BAR = "hud_show_top_essentials_bar"
         const val KEY_HUD_SHOW_MOVEMENT_PAD = "hud_show_movement_pad"
         const val KEY_HUD_SHOW_ACTION_CLUSTER = "hud_show_action_cluster"
@@ -2035,6 +2040,31 @@ class Prefs(
     var scriptDebugClearOnClose: Boolean
         get() = sp.getBoolean(KEY_SCRIPT_DEBUG_CLEAR_ON_CLOSE, false)
         set(v) = sp.edit { putBoolean(KEY_SCRIPT_DEBUG_CLEAR_ON_CLOSE, v) }
+
+    /** Enable the Firestorm-compatible LSL preprocessor on script preview, save, and bulk recompile. */
+    var lslPreprocessorEnabled: Boolean
+        get() = sp.getBoolean(KEY_LSL_PREPROCESSOR_ENABLED, false)
+        set(v) = sp.edit { putBoolean(KEY_LSL_PREPROCESSOR_ENABLED, v) }
+
+    /** Strip unreachable top-level globals and user functions during LSL preprocessing. */
+    var lslPreprocOptimizer: Boolean
+        get() = sp.getBoolean(KEY_LSL_PREPROC_OPTIMIZER, false)
+        set(v) = sp.edit { putBoolean(KEY_LSL_PREPROC_OPTIMIZER, v) }
+
+    /** Enable Firestorm-compatible `switch()` statement lowering during LSL preprocessing. */
+    var lslPreprocSwitch: Boolean
+        get() = sp.getBoolean(KEY_LSL_PREPROC_SWITCH, false)
+        set(v) = sp.edit { putBoolean(KEY_LSL_PREPROC_SWITCH, v) }
+
+    /** Enable Firestorm-compatible lazy-list (`list[idx]`, `list[idx] = val`) lowering during LSL preprocessing. */
+    var lslPreprocLazyLists: Boolean
+        get() = sp.getBoolean(KEY_LSL_PREPROC_LAZY_LISTS, false)
+        set(v) = sp.edit { putBoolean(KEY_LSL_PREPROC_LAZY_LISTS, v) }
+
+    /** Optional persisted Android SAF tree URI used to resolve local `#include` files. */
+    var lslPreprocLocalIncludeUri: String
+        get() = sp.getString(KEY_LSL_PREPROC_LOCAL_INCLUDE_URI, "") ?: ""
+        set(v) = sp.edit { putString(KEY_LSL_PREPROC_LOCAL_INCLUDE_URI, v.trim()) }
 
     /** Post notifications for incoming inventory offers while backgrounded. */
     var notifyInventoryOffers: Boolean

@@ -1,0 +1,1118 @@
+package app.linkpoint.core.lsl
+
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import java.util.UUID
+
+/**
+ * Pure-Kotlin C/Firestorm-style directive and macro preprocessor for LSL.
+ *
+ * Supports:
+ * - `#include "name"` and `#include <name>` with per-run caching, cycle detection, and depth limit
+ * - `#define NAME value` and `#define NAME(a, b) body` (including `#` stringification and `##` pasting)
+ * - `#undef NAME`
+ * - `#ifdef`, `#ifndef`, `#if`, `#elif`, `#else`, `#endif`
+ * - `#warning` and `#error`
+ * - Predefined Firestorm macros: `__AGENTID__`, `__AGENTKEY__`, `__AGENTIDRAW__`,
+ *   `__AGENTNAME__`, `__ASSETID__`, `__SHORTFILE__`, `__FILE__`, `__LINE__`, `__UNIXTIME__`
+ */
+internal class LslMacroPreprocessor(
+    private val config: LslPreprocessorConfig,
+    private val context: LslPreprocessorContext,
+    private val includeResolver: LslIncludeResolver,
+) {
+    private data class MacroDef(
+        val name: String,
+        val params: List<String>?,
+        val body: String,
+    )
+
+    private data class ConditionalFrame(
+        val parentActive: Boolean,
+        var branchTaken: Boolean,
+        var currentlyActive: Boolean,
+        var seenElse: Boolean = false,
+        val startLine: Int,
+        val file: String,
+    )
+
+    internal data class ExpansionOutput(
+        val text: String,
+        val diagnostics: List<LslPreprocessorDiagnostic>,
+        val resolvedIncludes: List<String>,
+    )
+
+    private val macros = LinkedHashMap<String, MacroDef>()
+    private val diagnostics = ArrayList<LslPreprocessorDiagnostic>()
+    private val resolvedIncludes = LinkedHashSet<String>()
+    private val includeCache = HashMap<String, LslIncludeResult>()
+
+    suspend fun expand(source: String): ExpansionOutput {
+        seedPredefinedMacros()
+        val output = StringBuilder(source.length)
+        val normalized = source.replace("\r\n", "\n").replace("\r", "\n")
+        processFile(
+            source = normalized,
+            fileName = context.scriptName,
+            includeStack = ArrayList<String>().apply { add(context.scriptName) },
+            depth = 0,
+            output = output,
+        )
+        return ExpansionOutput(
+            text = output.toString(),
+            diagnostics = diagnostics.toList(),
+            resolvedIncludes = resolvedIncludes.toList(),
+        )
+    }
+
+    private fun seedPredefinedMacros() {
+        val agentUuid = (context.agentId ?: NIL_UUID).toString()
+        val assetUuid = (context.assetId ?: NIL_UUID).toString()
+        val escapedAgentName = escapeLslString(context.agentName.orEmpty())
+        val shortFile = escapeLslString(context.scriptName)
+
+        macros["__AGENTID__"] = MacroDef("__AGENTID__", null, "\"$agentUuid\"")
+        macros["__AGENTKEY__"] = MacroDef("__AGENTKEY__", null, "\"$agentUuid\"")
+        macros["__AGENTIDRAW__"] = MacroDef("__AGENTIDRAW__", null, agentUuid)
+        macros["__AGENTNAME__"] = MacroDef("__AGENTNAME__", null, "\"$escapedAgentName\"")
+        macros["__ASSETID__"] = MacroDef("__ASSETID__", null, "\"$assetUuid\"")
+        macros["__SHORTFILE__"] = MacroDef("__SHORTFILE__", null, "\"$shortFile\"")
+        macros["__UNIXTIME__"] = MacroDef("__UNIXTIME__", null, context.unixTimeSeconds.toString())
+    }
+
+    private suspend fun processFile(
+        source: String,
+        fileName: String,
+        includeStack: MutableList<String>,
+        depth: Int,
+        output: StringBuilder,
+    ) {
+        val rawLines = source.split('\n')
+        val conditionals = ArrayDeque<ConditionalFrame>()
+        var inBlockComment = false
+        var lineIndex = 0
+
+        while (lineIndex < rawLines.size) {
+            currentCoroutineContext().ensureActive()
+            val startLineNumber = lineIndex + 1
+            val currentLine = rawLines[lineIndex]
+            val trimmedStart = currentLine.trimStart()
+
+            if (!inBlockComment && trimmedStart.startsWith("#")) {
+                // Join trailing backslash continuations for directives
+                val joined = StringBuilder(trimmedStart)
+                var consumedLines = 0
+                while (joined.isNotEmpty() && joined[joined.length - 1] == '\\' && lineIndex + 1 < rawLines.size) {
+                    joined.setLength(joined.length - 1)
+                    lineIndex++
+                    consumedLines++
+                    joined.append(rawLines[lineIndex])
+                }
+                handleDirective(
+                    directiveLine = joined.toString(),
+                    lineNumber = startLineNumber,
+                    fileName = fileName,
+                    conditionals = conditionals,
+                    includeStack = includeStack,
+                    depth = depth,
+                    output = output,
+                )
+                repeat(consumedLines) {
+                    // Keep line count rough alignment minimal without bloating output
+                }
+                lineIndex++
+                continue
+            }
+
+            val isActive = conditionals.lastOrNull()?.currentlyActive ?: true
+            if (isActive) {
+                val (expandedLine, nextInBlockComment) = expandCodeLine(
+                    line = currentLine,
+                    lineNumber = startLineNumber,
+                    fileName = fileName,
+                    startInBlockComment = inBlockComment,
+                )
+                inBlockComment = nextInBlockComment
+                if (output.isNotEmpty()) {
+                    output.append('\n')
+                }
+                output.append(expandedLine)
+            } else {
+                inBlockComment = advanceBlockCommentState(currentLine, inBlockComment)
+            }
+            lineIndex++
+        }
+
+        while (conditionals.isNotEmpty()) {
+            val unclosed = conditionals.removeLast()
+            diagnostics.add(
+                LslPreprocessorDiagnostic(
+                    severity = LslPreprocessorDiagnosticSeverity.ERROR,
+                    message = "Unterminated conditional directive (missing #endif)",
+                    line = unclosed.startLine,
+                    col = 1,
+                    file = unclosed.file,
+                ),
+            )
+        }
+    }
+
+    private suspend fun handleDirective(
+        directiveLine: String,
+        lineNumber: Int,
+        fileName: String,
+        conditionals: ArrayDeque<ConditionalFrame>,
+        includeStack: MutableList<String>,
+        depth: Int,
+        output: StringBuilder,
+    ) {
+        val withoutHash = directiveLine.removePrefix("#").trimStart()
+        if (withoutHash.isEmpty()) return
+
+        val splitIdx = withoutHash.indexOfFirst { it.isWhitespace() || it == '(' || it == '"' || it == '<' }
+        val keyword = if (splitIdx < 0) withoutHash else withoutHash.substring(0, splitIdx)
+        val rest = if (splitIdx < 0) "" else withoutHash.substring(splitIdx).trim()
+
+        val parentActive = conditionals.lastOrNull()?.currentlyActive ?: true
+
+        when (keyword) {
+            "ifdef" -> {
+                val name = extractFirstIdentifier(stripComments(rest))
+                val cond = parentActive && name != null && isMacroDefined(name)
+                if (parentActive && name == null) {
+                    addError("Expected macro name after #ifdef", lineNumber, fileName)
+                }
+                conditionals.addLast(
+                    ConditionalFrame(
+                        parentActive = parentActive,
+                        branchTaken = cond,
+                        currentlyActive = cond,
+                        startLine = lineNumber,
+                        file = fileName,
+                    ),
+                )
+            }
+
+            "ifndef" -> {
+                val name = extractFirstIdentifier(stripComments(rest))
+                val cond = parentActive && name != null && !isMacroDefined(name)
+                if (parentActive && name == null) {
+                    addError("Expected macro name after #ifndef", lineNumber, fileName)
+                }
+                conditionals.addLast(
+                    ConditionalFrame(
+                        parentActive = parentActive,
+                        branchTaken = cond,
+                        currentlyActive = cond,
+                        startLine = lineNumber,
+                        file = fileName,
+                    ),
+                )
+            }
+
+            "if" -> {
+                val cond = if (parentActive) {
+                    evaluateIfExpression(stripComments(rest), lineNumber, fileName) != 0L
+                } else {
+                    false
+                }
+                conditionals.addLast(
+                    ConditionalFrame(
+                        parentActive = parentActive,
+                        branchTaken = cond,
+                        currentlyActive = cond,
+                        startLine = lineNumber,
+                        file = fileName,
+                    ),
+                )
+            }
+
+            "elif" -> {
+                val top = conditionals.lastOrNull()
+                if (top == null) {
+                    addError("Unexpected #elif without matching #if", lineNumber, fileName)
+                    return
+                }
+                if (top.seenElse) {
+                    addError("#elif cannot follow #else", lineNumber, fileName)
+                    return
+                }
+                if (!top.parentActive || top.branchTaken) {
+                    top.currentlyActive = false
+                } else {
+                    val cond = evaluateIfExpression(stripComments(rest), lineNumber, fileName) != 0L
+                    top.currentlyActive = cond
+                    if (cond) top.branchTaken = true
+                }
+            }
+
+            "else" -> {
+                val top = conditionals.lastOrNull()
+                if (top == null) {
+                    addError("Unexpected #else without matching #if", lineNumber, fileName)
+                    return
+                }
+                if (top.seenElse) {
+                    addError("Duplicate #else in conditional block", lineNumber, fileName)
+                    return
+                }
+                top.seenElse = true
+                top.currentlyActive = top.parentActive && !top.branchTaken
+                if (top.currentlyActive) top.branchTaken = true
+            }
+
+            "endif" -> {
+                if (conditionals.isEmpty()) {
+                    addError("Unexpected #endif without matching #if", lineNumber, fileName)
+                    return
+                }
+                val _ = conditionals.removeLast()
+            }
+
+            else -> {
+                if (!parentActive) return
+                when (keyword) {
+                    "define" -> handleDefine(rest, lineNumber, fileName)
+
+                    "undef" -> {
+                        val name = extractFirstIdentifier(stripComments(rest))
+                        if (name == null) {
+                            addError("Expected macro name after #undef", lineNumber, fileName)
+                        } else {
+                            val _ = macros.remove(name)
+                        }
+                    }
+
+                    "include" -> handleInclude(
+                        rest = stripComments(rest).trim(),
+                        lineNumber = lineNumber,
+                        fileName = fileName,
+                        includeStack = includeStack,
+                        depth = depth,
+                        output = output,
+                    )
+
+                    "warning" -> {
+                        diagnostics.add(
+                            LslPreprocessorDiagnostic(
+                                severity = LslPreprocessorDiagnosticSeverity.WARNING,
+                                message = stripComments(rest).trim().ifEmpty { "Warning directive triggered" },
+                                line = lineNumber,
+                                col = 1,
+                                file = fileName,
+                            ),
+                        )
+                    }
+
+                    "error" -> {
+                        addError(
+                            message = stripComments(rest).trim().ifEmpty { "Error directive triggered" },
+                            lineNumber = lineNumber,
+                            fileName = fileName,
+                        )
+                    }
+
+                    else -> {
+                        addError("Unknown preprocessor directive #$keyword", lineNumber, fileName)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun handleDefine(rest: String, lineNumber: Int, fileName: String) {
+        val cleaned = stripComments(rest)
+        if (cleaned.isEmpty() || !isIdentStart(cleaned[0])) {
+            addError("Invalid #define directive", lineNumber, fileName)
+            return
+        }
+        var idx = 1
+        while (idx < cleaned.length && isIdentPart(cleaned[idx])) {
+            idx++
+        }
+        val name = cleaned.substring(0, idx)
+        if (idx < cleaned.length && cleaned[idx] == '(') {
+            // Function-like macro: no whitespace between name and '('
+            val closeParen = cleaned.indexOf(')', idx + 1)
+            if (closeParen < 0) {
+                addError("Unterminated parameter list in #define $name", lineNumber, fileName)
+                return
+            }
+            val rawParams = cleaned.substring(idx + 1, closeParen).trim()
+            val params = if (rawParams.isEmpty()) {
+                emptyList()
+            } else {
+                rawParams.split(',').map { it.trim() }
+            }
+            if (params.any { it.isEmpty() || !isValidIdentifier(it) }) {
+                addError("Invalid macro parameter in #define $name", lineNumber, fileName)
+                return
+            }
+            val body = cleaned.substring(closeParen + 1).trim()
+            macros[name] = MacroDef(name = name, params = params, body = body)
+        } else {
+            val body = cleaned.substring(idx).trim()
+            macros[name] = MacroDef(name = name, params = null, body = body)
+        }
+    }
+
+    private suspend fun handleInclude(
+        rest: String,
+        lineNumber: Int,
+        fileName: String,
+        includeStack: MutableList<String>,
+        depth: Int,
+        output: StringBuilder,
+    ) {
+        val includeName = parseIncludeTarget(rest)
+        if (includeName.isNullOrBlank()) {
+            addError("Invalid #include syntax: expected \"name\" or <name>", lineNumber, fileName)
+            return
+        }
+
+        val normalizedKey = includeName.trim()
+        if (includeStack.any { it.equals(normalizedKey, ignoreCase = true) }) {
+            val cycle = (includeStack + normalizedKey).joinToString(" -> ")
+            addError("Circular #include detected: $cycle", lineNumber, fileName)
+            return
+        }
+        if (depth >= config.maxIncludeDepth) {
+            addError(
+                "Maximum #include depth (${config.maxIncludeDepth}) exceeded while including \"$normalizedKey\"",
+                lineNumber,
+                fileName,
+            )
+            return
+        }
+
+        val resolved = includeCache[normalizedKey] ?: includeResolver.resolveInclude(normalizedKey).also {
+            includeCache[normalizedKey] = it
+        }
+        when (resolved) {
+            is LslIncludeResult.Found -> {
+                val _ = resolvedIncludes.add(resolved.resolvedLabel)
+                if (output.isNotEmpty()) {
+                    output.append('\n')
+                }
+                output.append("// Included from ").append(resolved.resolvedLabel)
+                includeStack.add(normalizedKey)
+                try {
+                    processFile(
+                        source = resolved.content.replace("\r\n", "\n").replace("\r", "\n"),
+                        fileName = normalizedKey,
+                        includeStack = includeStack,
+                        depth = depth + 1,
+                        output = output,
+                    )
+                } finally {
+                    val _ = includeStack.removeAt(includeStack.lastIndex)
+                }
+            }
+
+            is LslIncludeResult.NotFound -> {
+                val locationsSuffix = if (resolved.searchedLocations.isNotEmpty()) {
+                    " (searched: ${resolved.searchedLocations.joinToString(", ")})"
+                } else {
+                    ""
+                }
+                addError("Unable to resolve #include \"$normalizedKey\"$locationsSuffix", lineNumber, fileName)
+            }
+
+            is LslIncludeResult.Error -> {
+                addError("Failed to load #include \"$normalizedKey\": ${resolved.message}", lineNumber, fileName)
+            }
+        }
+    }
+
+    private fun parseIncludeTarget(rest: String): String? {
+        if (rest.length < 2) return null
+        val open = rest[0]
+        val close = when (open) {
+            '"' -> '"'
+            '<' -> '>'
+            else -> return null
+        }
+        val endIdx = rest.indexOf(close, 1)
+        if (endIdx <= 1) return null
+        return rest.substring(1, endIdx).trim()
+    }
+
+    private fun isMacroDefined(name: String): Boolean = name == "__LINE__" || name == "__FILE__" || macros.containsKey(name)
+
+    private fun expandCodeLine(
+        line: String,
+        lineNumber: Int,
+        fileName: String,
+        startInBlockComment: Boolean,
+    ): Pair<String, Boolean> {
+        val out = StringBuilder(line.length)
+        var inBlockComment = startInBlockComment
+        var i = 0
+        while (i < line.length) {
+            if (inBlockComment) {
+                val endIdx = line.indexOf("*/", i)
+                if (endIdx < 0) {
+                    out.append(line, i, line.length)
+                    return out.toString() to true
+                }
+                out.append(line, i, endIdx + 2)
+                i = endIdx + 2
+                inBlockComment = false
+                continue
+            }
+
+            val ch = line[i]
+            if (ch == '/' && i + 1 < line.length && line[i + 1] == '/') {
+                out.append(line, i, line.length)
+                return out.toString() to false
+            }
+            if (ch == '/' && i + 1 < line.length && line[i + 1] == '*') {
+                out.append("/*")
+                i += 2
+                inBlockComment = true
+                continue
+            }
+            if (ch == '"') {
+                val endStr = findStringEnd(line, i)
+                out.append(line, i, endStr)
+                i = endStr
+                continue
+            }
+
+            // Collect a code segment until the next comment or string literal
+            val segStart = i
+            while (i < line.length) {
+                val c = line[i]
+                if (c == '"') break
+                if (c == '/' && i + 1 < line.length && (line[i + 1] == '/' || line[i + 1] == '*')) break
+                i++
+            }
+            val segment = line.substring(segStart, i)
+            out.append(expandMacrosInText(segment, lineNumber, fileName, emptySet()))
+        }
+        return out.toString() to inBlockComment
+    }
+
+    private fun expandMacrosInText(
+        text: String,
+        lineNumber: Int,
+        fileName: String,
+        expanding: Set<String>,
+    ): String {
+        val out = StringBuilder(text.length)
+        var i = 0
+        while (i < text.length) {
+            val ch = text[i]
+            if (ch == '"') {
+                val endStr = findStringEnd(text, i)
+                out.append(text, i, endStr)
+                i = endStr
+                continue
+            }
+            if (isIdentStart(ch)) {
+                var j = i + 1
+                while (j < text.length && isIdentPart(text[j])) {
+                    j++
+                }
+                val ident = text.substring(i, j)
+                if (ident == "__LINE__") {
+                    out.append(lineNumber)
+                    i = j
+                    continue
+                }
+                if (ident == "__FILE__") {
+                    out.append('"').append(escapeLslString(fileName)).append('"')
+                    i = j
+                    continue
+                }
+                val macro = macros[ident]
+                if (macro != null && ident !in expanding) {
+                    if (macro.params == null) {
+                        val expanded = expandMacrosInText(
+                            text = macro.body,
+                            lineNumber = lineNumber,
+                            fileName = fileName,
+                            expanding = expanding + ident,
+                        )
+                        out.append(expanded)
+                        i = j
+                        continue
+                    } else {
+                        // Function-like macro invocation: skip optional whitespace before '('
+                        var k = j
+                        while (k < text.length && text[k].isWhitespace()) k++
+                        if (k < text.length && text[k] == '(') {
+                            val parsedArgs = parseMacroCallArgs(text, k)
+                            if (parsedArgs != null) {
+                                val (args, afterParen) = parsedArgs
+                                if (args.size != macro.params.size) {
+                                    addError(
+                                        "Macro $ident expects ${macro.params.size} argument(s) but got ${args.size}",
+                                        lineNumber,
+                                        fileName,
+                                    )
+                                    out.append(text, i, afterParen)
+                                } else {
+                                    val substituted = substituteFunctionMacro(
+                                        macro = macro,
+                                        rawArgs = args,
+                                        lineNumber = lineNumber,
+                                        fileName = fileName,
+                                        expanding = expanding,
+                                    )
+                                    val expanded = expandMacrosInText(
+                                        text = substituted,
+                                        lineNumber = lineNumber,
+                                        fileName = fileName,
+                                        expanding = expanding + ident,
+                                    )
+                                    out.append(expanded)
+                                }
+                                i = afterParen
+                                continue
+                            }
+                        }
+                    }
+                }
+                out.append(ident)
+                i = j
+                continue
+            }
+            out.append(ch)
+            i++
+        }
+        return out.toString()
+    }
+
+    private fun substituteFunctionMacro(
+        macro: MacroDef,
+        rawArgs: List<String>,
+        lineNumber: Int,
+        fileName: String,
+        expanding: Set<String>,
+    ): String {
+        val params = macro.params.orEmpty()
+        val rawByParam = HashMap<String, String>(params.size)
+        val expandedByParam = HashMap<String, String>(params.size)
+        for (idx in params.indices) {
+            val param = params[idx]
+            val rawArg = rawArgs[idx]
+            rawByParam[param] = rawArg
+            expandedByParam[param] = expandMacrosInText(rawArg, lineNumber, fileName, expanding)
+        }
+
+        val body = macro.body
+        val out = StringBuilder(body.length)
+        var i = 0
+        while (i < body.length) {
+            val ch = body[i]
+            if (ch == '"') {
+                val endStr = findStringEnd(body, i)
+                out.append(body, i, endStr)
+                i = endStr
+                continue
+            }
+            // Token pasting: ##
+            if (ch == '#' && i + 1 < body.length && body[i + 1] == '#') {
+                // Trim trailing horizontal whitespace before ##
+                while (out.isNotEmpty() && (out[out.length - 1] == ' ' || out[out.length - 1] == '\t')) {
+                    out.setLength(out.length - 1)
+                }
+                i += 2
+                while (i < body.length && (body[i] == ' ' || body[i] == '\t')) i++
+                if (i < body.length && isIdentStart(body[i])) {
+                    var j = i + 1
+                    while (j < body.length && isIdentPart(body[j])) j++
+                    val rhs = body.substring(i, j)
+                    out.append(rawByParam[rhs] ?: rhs)
+                    i = j
+                }
+                continue
+            }
+            // Stringification: #param
+            if (ch == '#') {
+                var j = i + 1
+                while (j < body.length && (body[j] == ' ' || body[j] == '\t')) j++
+                if (j < body.length && isIdentStart(body[j])) {
+                    var k = j + 1
+                    while (k < body.length && isIdentPart(body[k])) k++
+                    val paramName = body.substring(j, k)
+                    val rawVal = rawByParam[paramName]
+                    if (rawVal != null) {
+                        out.append('"').append(escapeLslString(rawVal.trim())).append('"')
+                        i = k
+                        continue
+                    }
+                }
+            }
+            if (isIdentStart(ch)) {
+                var j = i + 1
+                while (j < body.length && isIdentPart(body[j])) j++
+                val ident = body.substring(i, j)
+                // Check if followed by ## (use raw arg for pasting)
+                var look = j
+                while (look < body.length && (body[look] == ' ' || body[look] == '\t')) look++
+                val followedByPaste = look + 1 < body.length && body[look] == '#' && body[look + 1] == '#'
+                val replacement = if (followedByPaste) rawByParam[ident] else expandedByParam[ident]
+                out.append(replacement ?: ident)
+                i = j
+                continue
+            }
+            out.append(ch)
+            i++
+        }
+        return out.toString()
+    }
+
+    private fun parseMacroCallArgs(text: String, openParenIndex: Int): Pair<List<String>, Int>? {
+        var depth = 0
+        var i = openParenIndex + 1
+        val args = ArrayList<String>()
+        val current = StringBuilder()
+        while (i < text.length) {
+            val ch = text[i]
+            if (ch == '"') {
+                val endStr = findStringEnd(text, i)
+                current.append(text, i, endStr)
+                i = endStr
+                continue
+            }
+            when (ch) {
+                '(' -> {
+                    depth++
+                    current.append(ch)
+                }
+
+                ')' -> {
+                    if (depth == 0) {
+                        val trimmed = current.toString().trim()
+                        if (args.isNotEmpty() || trimmed.isNotEmpty()) {
+                            args.add(trimmed)
+                        }
+                        return args to (i + 1)
+                    }
+                    depth--
+                    current.append(ch)
+                }
+
+                ',' -> {
+                    if (depth == 0) {
+                        args.add(current.toString().trim())
+                        current.setLength(0)
+                    } else {
+                        current.append(ch)
+                    }
+                }
+
+                else -> current.append(ch)
+            }
+            i++
+        }
+        return null
+    }
+
+    private fun evaluateIfExpression(expr: String, lineNumber: Int, fileName: String): Long {
+        if (expr.isBlank()) {
+            addError("Empty #if/#elif expression", lineNumber, fileName)
+            return 0L
+        }
+        val withDefined = resolveDefinedOperators(expr)
+        val expanded = expandMacrosInText(withDefined, lineNumber, fileName, emptySet())
+        val parser = IfExpressionParser(expanded)
+        return try {
+            parser.parseExpression()
+        } catch (err: IllegalArgumentException) {
+            addError("Invalid #if/#elif expression: ${err.message}", lineNumber, fileName)
+            0L
+        }
+    }
+
+    private fun resolveDefinedOperators(expr: String): String {
+        val out = StringBuilder(expr.length)
+        var i = 0
+        while (i < expr.length) {
+            if (isIdentStart(expr[i])) {
+                var j = i + 1
+                while (j < expr.length && isIdentPart(expr[j])) j++
+                val ident = expr.substring(i, j)
+                if (ident == "defined") {
+                    var k = j
+                    while (k < expr.length && expr[k].isWhitespace()) k++
+                    val hasParen = k < expr.length && expr[k] == '('
+                    if (hasParen) {
+                        k++
+                        while (k < expr.length && expr[k].isWhitespace()) k++
+                    }
+                    val nameStart = k
+                    while (k < expr.length && isIdentPart(expr[k])) k++
+                    val macroName = expr.substring(nameStart, k)
+                    if (hasParen) {
+                        while (k < expr.length && expr[k].isWhitespace()) k++
+                        if (k < expr.length && expr[k] == ')') k++
+                    }
+                    out.append(if (isMacroDefined(macroName)) "1" else "0")
+                    i = k
+                    continue
+                }
+                out.append(ident)
+                i = j
+            } else {
+                out.append(expr[i])
+                i++
+            }
+        }
+        return out.toString()
+    }
+
+    private fun addError(message: String, lineNumber: Int, fileName: String) {
+        diagnostics.add(
+            LslPreprocessorDiagnostic(
+                severity = LslPreprocessorDiagnosticSeverity.ERROR,
+                message = message,
+                line = lineNumber,
+                col = 1,
+                file = fileName,
+            ),
+        )
+    }
+
+    private class IfExpressionParser(private val input: String) {
+        private var pos = 0
+
+        fun parseExpression(): Long {
+            val value = parseTernary()
+            skipWhitespace()
+            if (pos < input.length) {
+                throw IllegalArgumentException("Unexpected token '${input.substring(pos).take(16)}'")
+            }
+            return value
+        }
+
+        private fun parseTernary(): Long {
+            val cond = parseLogicalOr()
+            skipWhitespace()
+            if (matchChar('?')) {
+                val whenTrue = parseTernary()
+                skipWhitespace()
+                if (!matchChar(':')) throw IllegalArgumentException("Expected ':' in ternary expression")
+                val whenFalse = parseTernary()
+                return if (cond != 0L) whenTrue else whenFalse
+            }
+            return cond
+        }
+
+        private fun parseLogicalOr(): Long {
+            var left = parseLogicalAnd()
+            while (true) {
+                skipWhitespace()
+                if (matchStr("||")) {
+                    val right = parseLogicalAnd()
+                    left = if (left != 0L || right != 0L) 1L else 0L
+                } else {
+                    return left
+                }
+            }
+        }
+
+        private fun parseLogicalAnd(): Long {
+            var left = parseBitwiseOr()
+            while (true) {
+                skipWhitespace()
+                if (matchStr("&&")) {
+                    val right = parseBitwiseOr()
+                    left = if (left != 0L && right != 0L) 1L else 0L
+                } else {
+                    return left
+                }
+            }
+        }
+
+        private fun parseBitwiseOr(): Long {
+            var left = parseBitwiseXor()
+            while (true) {
+                skipWhitespace()
+                if (peekChar() == '|' && peekStr("||").not()) {
+                    pos++
+                    left = left or parseBitwiseXor()
+                } else {
+                    return left
+                }
+            }
+        }
+
+        private fun parseBitwiseXor(): Long {
+            var left = parseBitwiseAnd()
+            while (true) {
+                skipWhitespace()
+                if (matchChar('^')) {
+                    left = left xor parseBitwiseAnd()
+                } else {
+                    return left
+                }
+            }
+        }
+
+        private fun parseBitwiseAnd(): Long {
+            var left = parseEquality()
+            while (true) {
+                skipWhitespace()
+                if (peekChar() == '&' && peekStr("&&").not()) {
+                    pos++
+                    left = left and parseEquality()
+                } else {
+                    return left
+                }
+            }
+        }
+
+        private fun parseEquality(): Long {
+            var left = parseRelational()
+            while (true) {
+                skipWhitespace()
+                left = when {
+                    matchStr("==") -> if (left == parseRelational()) 1L else 0L
+                    matchStr("!=") -> if (left != parseRelational()) 1L else 0L
+                    else -> return left
+                }
+            }
+        }
+
+        private fun parseRelational(): Long {
+            var left = parseShift()
+            while (true) {
+                skipWhitespace()
+                left = when {
+                    matchStr("<=") -> if (left <= parseShift()) 1L else 0L
+
+                    matchStr(">=") -> if (left >= parseShift()) 1L else 0L
+
+                    peekChar() == '<' && !peekStr("<<") -> {
+                        pos++
+                        if (left < parseShift()) 1L else 0L
+                    }
+
+                    peekChar() == '>' && !peekStr(">>") -> {
+                        pos++
+                        if (left > parseShift()) 1L else 0L
+                    }
+
+                    else -> return left
+                }
+            }
+        }
+
+        private fun parseShift(): Long {
+            var left = parseAdditive()
+            while (true) {
+                skipWhitespace()
+                left = when {
+                    matchStr("<<") -> left shl parseAdditive().toInt()
+                    matchStr(">>") -> left shr parseAdditive().toInt()
+                    else -> return left
+                }
+            }
+        }
+
+        private fun parseAdditive(): Long {
+            var left = parseMultiplicative()
+            while (true) {
+                skipWhitespace()
+                left = when {
+                    matchChar('+') -> left + parseMultiplicative()
+                    matchChar('-') -> left - parseMultiplicative()
+                    else -> return left
+                }
+            }
+        }
+
+        private fun parseMultiplicative(): Long {
+            var left = parseUnary()
+            while (true) {
+                skipWhitespace()
+                left = when {
+                    matchChar('*') -> left * parseUnary()
+
+                    matchChar('/') -> {
+                        val rhs = parseUnary()
+                        if (rhs == 0L) throw IllegalArgumentException("Division by zero")
+                        left / rhs
+                    }
+
+                    matchChar('%') -> {
+                        val rhs = parseUnary()
+                        if (rhs == 0L) throw IllegalArgumentException("Modulo by zero")
+                        left % rhs
+                    }
+
+                    else -> return left
+                }
+            }
+        }
+
+        private fun parseUnary(): Long {
+            skipWhitespace()
+            return when {
+                matchChar('!') -> if (parseUnary() == 0L) 1L else 0L
+                matchChar('~') -> parseUnary().inv()
+                matchChar('+') -> parseUnary()
+                matchChar('-') -> -parseUnary()
+                else -> parsePrimary()
+            }
+        }
+
+        private fun parsePrimary(): Long {
+            skipWhitespace()
+            if (matchChar('(')) {
+                val value = parseTernary()
+                skipWhitespace()
+                if (!matchChar(')')) throw IllegalArgumentException("Missing closing ')'")
+                return value
+            }
+            val start = pos
+            if (pos < input.length && input[pos].isDigit()) {
+                if (input[pos] == '0' && pos + 1 < input.length && (input[pos + 1] == 'x' || input[pos + 1] == 'X')) {
+                    pos += 2
+                    val hexStart = pos
+                    while (pos < input.length && input[pos].isHexDigit()) pos++
+                    val hex = input.substring(hexStart, pos)
+                    return hex.toLongOrNull(16) ?: throw IllegalArgumentException("Invalid hex literal 0x$hex")
+                }
+                while (pos < input.length && input[pos].isDigit()) pos++
+                val num = input.substring(start, pos)
+                return num.toLongOrNull() ?: throw IllegalArgumentException("Invalid integer literal $num")
+            }
+            if (pos < input.length && isIdentStart(input[pos])) {
+                while (pos < input.length && isIdentPart(input[pos])) pos++
+                val ident = input.substring(start, pos)
+                return when (ident) {
+                    "TRUE", "true" -> 1L
+                    "FALSE", "false" -> 0L
+                    else -> 0L // C preprocessor treats undefined identifiers in #if as 0
+                }
+            }
+            throw IllegalArgumentException("Expected expression")
+        }
+
+        private fun skipWhitespace() {
+            while (pos < input.length && input[pos].isWhitespace()) pos++
+        }
+
+        private fun peekChar(): Char? = input.getOrNull(pos)
+        private fun peekStr(s: String): Boolean = input.startsWith(s, pos)
+        private fun matchChar(c: Char): Boolean {
+            if (pos < input.length && input[pos] == c) {
+                pos++
+                return true
+            }
+            return false
+        }
+
+        private fun matchStr(s: String): Boolean {
+            if (input.startsWith(s, pos)) {
+                pos += s.length
+                return true
+            }
+            return false
+        }
+
+        private fun Char.isHexDigit(): Boolean = this in '0'..'9' || this in 'a'..'f' || this in 'A'..'F'
+    }
+
+    companion object {
+        private val NIL_UUID: UUID = UUID(0L, 0L)
+
+        internal fun isIdentStart(c: Char): Boolean = c == '_' || c in 'a'..'z' || c in 'A'..'Z'
+        internal fun isIdentPart(c: Char): Boolean = isIdentStart(c) || c in '0'..'9'
+        private fun isValidIdentifier(s: String): Boolean = s.isNotEmpty() && isIdentStart(s[0]) && s.all(::isIdentPart)
+
+        private fun extractFirstIdentifier(s: String): String? {
+            val trimmed = s.trim()
+            if (trimmed.isEmpty() || !isIdentStart(trimmed[0])) return null
+            var i = 1
+            while (i < trimmed.length && isIdentPart(trimmed[i])) i++
+            return trimmed.substring(0, i)
+        }
+
+        internal fun findStringEnd(text: String, quoteStart: Int): Int {
+            var i = quoteStart + 1
+            while (i < text.length) {
+                val c = text[i]
+                if (c == '\\' && i + 1 < text.length) {
+                    i += 2
+                    continue
+                }
+                if (c == '"') return i + 1
+                i++
+            }
+            return text.length
+        }
+
+        private fun stripComments(line: String): String {
+            val out = StringBuilder(line.length)
+            var i = 0
+            while (i < line.length) {
+                val c = line[i]
+                if (c == '"') {
+                    val end = findStringEnd(line, i)
+                    out.append(line, i, end)
+                    i = end
+                    continue
+                }
+                if (c == '/' && i + 1 < line.length && line[i + 1] == '/') {
+                    break
+                }
+                if (c == '/' && i + 1 < line.length && line[i + 1] == '*') {
+                    val end = line.indexOf("*/", i + 2)
+                    if (end < 0) break
+                    out.append(' ')
+                    i = end + 2
+                    continue
+                }
+                out.append(c)
+                i++
+            }
+            return out.toString()
+        }
+
+        private fun advanceBlockCommentState(line: String, startInBlockComment: Boolean): Boolean {
+            var inComment = startInBlockComment
+            var i = 0
+            while (i < line.length) {
+                if (inComment) {
+                    val end = line.indexOf("*/", i)
+                    if (end < 0) return true
+                    i = end + 2
+                    inComment = false
+                } else {
+                    val c = line[i]
+                    if (c == '"') {
+                        i = findStringEnd(line, i)
+                        continue
+                    }
+                    if (c == '/' && i + 1 < line.length && line[i + 1] == '/') {
+                        return false
+                    }
+                    if (c == '/' && i + 1 < line.length && line[i + 1] == '*') {
+                        inComment = true
+                        i += 2
+                        continue
+                    }
+                    i++
+                }
+            }
+            return inComment
+        }
+
+        private fun escapeLslString(value: String): String = buildString(value.length) {
+            for (c in value) {
+                when (c) {
+                    '\\' -> append("\\\\")
+                    '"' -> append("\\\"")
+                    '\n' -> append("\\n")
+                    '\t' -> append("\\t")
+                    else -> append(c)
+                }
+            }
+        }
+    }
+}

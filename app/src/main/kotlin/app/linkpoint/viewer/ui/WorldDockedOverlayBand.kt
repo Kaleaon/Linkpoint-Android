@@ -44,9 +44,14 @@ internal fun WorldScreenState.WorldDockedOverlayBand(
     val cs = MaterialTheme.colorScheme
     with(boxScope) {
         with(metrics) {
+            val keypadActive = LocalKeypadMode.current.isKeypadActive
             if (!zenMode && (isSeated || banner != null || pick != null || dockedViewportHostActive)) {
                 val bottomCenterBandBottomPadding = resolveDockedBottomCenterBandBottomPadding(
-                    showMovementPad = hudVisibility.showMovementPad,
+                    showMovementPad = shouldShowWorldMovementPadOverlay(
+                        showMovementPadSetting = hudVisibility.showMovementPad,
+                        keypadActive = keypadActive,
+                        hud2dEditLayoutMode = hud2dEditLayoutMode,
+                    ),
                     showActionCluster = hudVisibility.showActionCluster,
                     hudOverlayLayout = hudOverlayLayout,
                     isNarrowActionStack = isNarrowActionStack,
