@@ -212,7 +212,7 @@ internal fun resolveViewportHoverTooltipFrameStyle(
         )
     }
 
-    layout.isSharpCorners -> ViewportHoverTooltipFrameStyle(
+    layout.collapsesToZeroCornerRadius -> ViewportHoverTooltipFrameStyle(
         cornerStyle = HudOverlayCornerStyle.SHARP,
         fillColor = colorScheme.hudOverlaySurface(),
         borderColor = colorScheme.outlineVariant.copy(alpha = 0.65f),
