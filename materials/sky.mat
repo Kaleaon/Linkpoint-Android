@@ -1,7 +1,7 @@
 // Atmospheric sky dome: sun and moon discs over the scattering model in include/atmosphere.glsl.
 // Port of SKY_VERTEX_SHADER / SKY_FRAGMENT_SHADER in src/linkpoint/sky.ts.
 //
-// Draw a unit icosphere (createSkyDome) with an identity transform at renderable priority 0.
+// Draw a unit icosphere (createSkyDome) with an identity transform at renderable priority 7.
 // The dome follows the camera and is pinned to the far plane, so any radius works. The fragment
 // output is linear scene-referred radiance for Filament's post-processing ColorGrading pipeline.
 material {

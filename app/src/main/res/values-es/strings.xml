@@ -832,9 +832,6 @@
     <string name="inbound_share_login_ready_text_choose">Texto compartido listo para elegir destino tras iniciar sesión.</string>
     <string name="inbound_share_login_ready_texture_mode">El estudio de subida de texturas se abrirá tras iniciar sesión.</string>
     <string name="inbound_share_preview_quoted">«%1$s»</string>
-    <string name="inbound_share_queue_progress">Foto %1$d de %2$d (%3$d listas)</string>
-    <string name="inbound_share_queue_skip">Omitir</string>
-    <string name="inbound_share_queue_uploaded_cd">Subida</string>
     <string name="inbound_share_recent_conversations">Conversaciones recientes</string>
     <string name="inbound_share_sheet_close_cd">Cerrar hoja de compartir</string>
     <string name="inbound_share_sheet_title">Compartir en Linkpoint</string>
@@ -1016,6 +1013,8 @@
     <string name="inventory_marketplace_error_invalid_response">Se recibió una respuesta no válida de Marketplace.</string>
     <string name="inventory_marketplace_error_load_failed">No se pudieron cargar los anuncios de Marketplace.</string>
     <string name="inventory_marketplace_error_missing_capability">Direct Delivery no está disponible en esta región.</string>
+    <string name="inventory_marketplace_error_missing_stock_folder">Este anuncio no tiene una carpeta de existencias para sincronizar.</string>
+    <string name="inventory_marketplace_error_stock_folder_fetch_failed">No se pudo obtener la carpeta de existencias del anuncio. Inténtalo de nuevo.</string>
     <string name="inventory_marketplace_error_unsupported_grid">Direct Delivery de Marketplace no es compatible con este grid.</string>
     <string name="inventory_marketplace_fallback_listing_title">Anuncio #%1$d</string>
     <string name="inventory_marketplace_filter_active">Activos</string>

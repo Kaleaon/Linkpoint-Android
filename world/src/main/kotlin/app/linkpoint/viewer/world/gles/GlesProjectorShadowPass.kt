@@ -205,9 +205,10 @@ internal class GlesProjectorShadowPass(
     /**
      * Renders a dedicated tier-scaled `2 * slotSize x slotSize` perspective depth shadow atlas for
      * up to two active ES 3.0 [SpotProjector]s (`primaryProjector` in slot 0 and
-     * `secondaryProjector` in slot 1) when ES 3.0 is active, `shadowDetail >= 2`, Battery Saver
-     * is off, and the GPU is not overloaded. Releases the depth FBO and texture immediately when
-     * inactive.
+     * `secondaryProjector` in slot 1) when ES 3.0 is active, `shadowDetail >= 2`,
+     * [allowSpotShadows] is `true`, [deviceTier] is not [DeviceTier.CONSTRAINED],
+     * `sunCascadeReduction < 2`, Battery Saver is off, and the GPU is not overloaded. Releases the
+     * depth FBO and texture immediately when inactive.
      */
     fun render(
         depthProgram: GlesProgram?,
@@ -236,6 +237,7 @@ internal class GlesProjectorShadowPass(
         shadowUvScratch: FloatArray,
         shadowCastersScratch: ArrayList<GlesDrawItem<GlesMeshBuffer>>,
         shadowBatchScratch: GlesShadowBatchScratch<GlesMeshBuffer>? = null,
+        allowSpotShadows: Boolean = true,
         sunCascadeReduction: Int,
         gpuOverloaded: Boolean,
         deviceTier: DeviceTier,
@@ -252,6 +254,9 @@ internal class GlesProjectorShadowPass(
                 shadowDetail = shadowDetail,
                 batterySaverEnabled = batterySaverEnabled,
                 gpuOverloaded = gpuOverloaded,
+                allowSpotShadows = allowSpotShadows,
+                sunCascadeReduction = sunCascadeReduction,
+                deviceTier = deviceTier,
             ) || primaryProjector == null
         ) {
             destroyResources()
@@ -689,6 +694,9 @@ internal fun resolveGlesProjectorShadowPrograms(
     shadowDetail: Int,
     batterySaverEnabled: Boolean,
     gpuOverloaded: Boolean = false,
+    allowSpotShadows: Boolean = true,
+    sunCascadeReduction: Int = 0,
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
 ): GlesSunShadowPrograms {
     if (!shouldRenderGlesProjectorShadowMap(
             isEs3 = isEs3,
@@ -696,6 +704,9 @@ internal fun resolveGlesProjectorShadowPrograms(
             shadowDetail = shadowDetail,
             batterySaverEnabled = batterySaverEnabled,
             gpuOverloaded = gpuOverloaded,
+            allowSpotShadows = allowSpotShadows,
+            sunCascadeReduction = sunCascadeReduction,
+            deviceTier = deviceTier,
         )
     ) {
         return GlesSunShadowPrograms()
@@ -711,8 +722,9 @@ internal fun resolveGlesProjectorShadowPrograms(
 }
 
 /**
- * Pure-Kotlin gate deciding whether the ES 3.0 primary spotlight projector 512x512 depth shadow
- * pass should execute, mirroring [ProjectorShadowPass.shouldRenderShadowMap].
+ * Pure-Kotlin gate deciding whether the ES 3.0 spotlight projector depth shadow pass should
+ * execute, mirroring [ProjectorShadowPass.shouldRenderShadowMap] and enforcing the adaptive
+ * governor's [allowSpotShadows], [sunCascadeReduction], and [deviceTier] budgets.
  */
 internal fun shouldRenderGlesProjectorShadowMap(
     isEs3: Boolean,
@@ -720,7 +732,13 @@ internal fun shouldRenderGlesProjectorShadowMap(
     shadowDetail: Int,
     batterySaverEnabled: Boolean,
     gpuOverloaded: Boolean = false,
+    allowSpotShadows: Boolean = true,
+    sunCascadeReduction: Int = 0,
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
 ): Boolean = isEs3 &&
+    allowSpotShadows &&
+    deviceTier != DeviceTier.CONSTRAINED &&
+    sunCascadeReduction < 2 &&
     ProjectorShadowPass.shouldRenderShadowMap(
         hasBoundProjector = hasActiveProjector,
         effectiveSpotShadowDetail = shadowDetail,

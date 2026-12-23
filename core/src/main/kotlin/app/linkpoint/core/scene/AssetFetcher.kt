@@ -246,142 +246,23 @@ class MeshFetcher(
         return if (generation.get() == reqGen) decodedMesh else null
     }
 
-    /**
-     * Non-blocking render-thread peek (Aurora-Viewer streaming): returns an already-decoded LOD
-     * immediately, or kicks off an asynchronous `Dispatchers.Default` decode gated by the tier
-     * decode semaphore when raw bytes have already landed without ever stalling the UI/GL frame
-     * thread.
-     */
-    fun peekNonBlocking(
-        id: UUID,
-        preferredLod: String? = null,
-        highPriority: Boolean = false,
-    ): LlMesh.Decoded? {
-        val normalizedLod = normalizeLod(preferredLod)
-        val key = id to normalizedLod
-        val done = decoded[key]
-        if (done != null) {
-            if (done.isCancelled) {
-                val _ = decoded.remove(key, done)
-            } else {
-                val value = done.completedValueOrNull()
-                if (value != null) {
-                    synchronized(decodedLruLock) { val _ = decodedLru[key] }
-                }
-                return value
-            }
-        }
-        if (decodeFailures.contains(key)) return null
-        val reqGen = generation.get()
-        val bytes = downloads.peek(id) ?: return null
-        if (generation.get() != reqGen) return null
-        val activeDecodeGate = if (highPriority) priorityDecodeGate else decodeGate
-        lateinit var job: Deferred<Result<LlMesh.Decoded>>
-        job = scope.async(Dispatchers.Default, start = CoroutineStart.LAZY) {
-            if (generation.get() != reqGen) throw CancellationException("MeshFetcher reset for grid switch")
-            activeDecodeGate.withPermit {
-                if (generation.get() != reqGen) throw CancellationException("MeshFetcher reset for grid switch")
-                val decodeStartNs = System.nanoTime()
-                val result = runCatching {
-                    app.linkpoint.core.diagnostics.CoreTrace.section("Linkpoint.MeshDecode") {
-                        meshDecoder(bytes, normalizedLod, maxInflatedBytes)
-                    }
-                }.onFailure { err ->
-                    if (err is CancellationException) throw err
-                }
-                if (result.isSuccess) decodeTelemetry.recordDecodeNanos(System.nanoTime() - decodeStartNs)
-                if (generation.get() != reqGen) throw CancellationException("MeshFetcher reset for grid switch")
-                val mesh = result.getOrNull()
-                if (mesh != null) {
-                    if (!trackDecodedKey(key, mesh, reqGen)) {
-                        throw CancellationException("MeshFetcher reset for grid switch")
-                    }
-                    recordDecodedMesh(id, mesh, reqGen)
-                } else {
-                    result.exceptionOrNull()?.let { err ->
-                        recordDecodeFailure(key, err, reqGen)
-                    }
-                    val _ = decoded.remove(key, job)
-                }
-                result
-            }
-        }
-        val prior = decoded.putIfAbsent(key, job)
-        if (prior != null) {
-            job.cancel()
-            prior.start()
-            return prior.completedValueOrNull()
-        }
-        if (generation.get() != reqGen) {
-            val _ = decoded.remove(key, job)
-            job.cancel()
-            return null
-        }
-        job.invokeOnCompletion { cause ->
-            if (cause != null) {
-                val _ = decoded.remove(key, job)
-            }
-        }
-        job.start()
-        return null
-    }
+    private class DecodeJobRegistration(
+        val deferred: Deferred<Result<LlMesh.Decoded>>,
+        val reusedPrior: Boolean,
+    )
 
-    /**
-     * Start (or join) the download and background LOD decode.
-     * Set [highPriority] = true for self/nearby avatars and worn attachments so they stream ahead
-     * of distant scenery.
-     */
-    fun request(
+    private fun launchLazyDecodeJob(
         id: UUID,
-        preferredLod: String? = null,
-        highPriority: Boolean = false,
-        forceRetry: Boolean = false,
-    ): Deferred<Result<LlMesh.Decoded>>? {
-        val reqGen = generation.get()
-        val normalizedLod = normalizeLod(preferredLod)
-        val key = id to normalizedLod
-        decoded[key]?.let { existing ->
-            if (!existing.isCancelled && existing.completedValueOrNull() != null) {
-                existing.start()
-                decodeTelemetry.recordRamHit()
-                synchronized(decodedLruLock) { val _ = decodedLru[key] }
-                return existing
-            }
-        }
-        val download = downloads.request(id, highPriority = highPriority, forceRetry = forceRetry) ?: return null
-        decoded[key]?.let { existing ->
-            if (existing.isCancelled) {
-                val _ = decoded.remove(key, existing)
-            } else if (existing.completedFailureOrNull() != null && download.completedFailureOrNull() == null) {
-                val _ = decoded.remove(key, existing)
-            } else {
-                existing.start()
-                if (existing.completedValueOrNull() != null) {
-                    decodeTelemetry.recordRamHit()
-                    synchronized(decodedLruLock) { val _ = decodedLru[key] }
-                }
-                return existing
-            }
-        }
-        decodeFailures.get(key)?.let { err ->
-            if (!forceRetry) {
-                return CompletableDeferred(Result.failure(err))
-            }
-            decodeFailures.remove(key)
-        }
-        download.completedFailureOrNull()?.let { err ->
-            return CompletableDeferred(Result.failure(err))
-        }
-        if (generation.get() != reqGen) {
-            return CompletableDeferred<Result<LlMesh.Decoded>>().apply {
-                cancel(CancellationException("MeshFetcher reset for grid switch"))
-            }
-        }
+        normalizedLod: String,
+        key: Pair<UUID, String>,
+        reqGen: Long,
+        highPriority: Boolean,
+        loadBytes: suspend () -> Result<ByteArray>,
+    ): DecodeJobRegistration {
         val activeDecodeGate = if (highPriority) priorityDecodeGate else decodeGate
         lateinit var job: Deferred<Result<LlMesh.Decoded>>
         job = scope.async(Dispatchers.Default, start = CoroutineStart.LAZY) {
-            val dlResult = download.await()
-            val bytes = dlResult.getOrElse { err ->
+            val bytes = loadBytes().getOrElse { err ->
                 if (err is CancellationException) throw err
                 val _ = decoded.remove(key, job)
                 return@async Result.failure(err)
@@ -418,12 +299,12 @@ class MeshFetcher(
         if (prior != null) {
             job.cancel()
             prior.start()
-            return prior
+            return DecodeJobRegistration(deferred = prior, reusedPrior = true)
         }
         if (generation.get() != reqGen) {
             val _ = decoded.remove(key, job)
             job.cancel()
-            return job
+            return DecodeJobRegistration(deferred = job, reusedPrior = false)
         }
         job.invokeOnCompletion { cause ->
             if (cause != null) {
@@ -431,7 +312,125 @@ class MeshFetcher(
             }
         }
         job.start()
-        return job
+        return DecodeJobRegistration(deferred = job, reusedPrior = false)
+    }
+
+    /**
+     * Non-blocking render-thread peek (Aurora-Viewer streaming): returns an already-decoded LOD
+     * immediately, or kicks off an asynchronous `Dispatchers.Default` decode gated by the tier
+     * decode semaphore when raw bytes have already landed without ever stalling the UI/GL frame
+     * thread.
+     */
+    fun peekNonBlocking(
+        id: UUID,
+        preferredLod: String? = null,
+        highPriority: Boolean = false,
+    ): LlMesh.Decoded? {
+        val normalizedLod = normalizeLod(preferredLod)
+        val key = id to normalizedLod
+        val done = decoded[key]
+        if (done != null) {
+            if (done.isCancelled) {
+                val _ = decoded.remove(key, done)
+            } else {
+                val value = done.completedValueOrNull()
+                if (value != null) {
+                    synchronized(decodedLruLock) { val _ = decodedLru[key] }
+                }
+                return value
+            }
+        }
+        if (decodeFailures.contains(key)) return null
+        val reqGen = generation.get()
+        val bytes = downloads.peek(id) ?: return null
+        if (generation.get() != reqGen) return null
+        val registration = launchLazyDecodeJob(
+            id = id,
+            normalizedLod = normalizedLod,
+            key = key,
+            reqGen = reqGen,
+            highPriority = highPriority,
+            loadBytes = { Result.success(bytes) },
+        )
+        return if (registration.reusedPrior) registration.deferred.completedValueOrNull() else null
+    }
+
+    /**
+     * Start (or join) the download and background LOD decode.
+     * Set [highPriority] = true for self/nearby avatars and worn attachments so they stream ahead
+     * of distant scenery.
+     */
+    fun request(
+        id: UUID,
+        preferredLod: String? = null,
+        highPriority: Boolean = false,
+        forceRetry: Boolean = false,
+    ): Deferred<Result<LlMesh.Decoded>>? {
+        val reqGen = generation.get()
+        val normalizedLod = normalizeLod(preferredLod)
+        val key = id to normalizedLod
+        decoded[key]?.let { existing ->
+            if (existing.isCancelled) {
+                val _ = decoded.remove(key, existing)
+            } else if (existing.completedValueOrNull() != null) {
+                existing.start()
+                decodeTelemetry.recordRamHit()
+                synchronized(decodedLruLock) { val _ = decodedLru[key] }
+                return existing
+            } else if (existing.completedFailureOrNull() == null) {
+                existing.start()
+                decodeTelemetry.recordCoalescedJoin()
+                return existing
+            }
+        }
+        val downloadOutcome = downloads.requestWithOutcome(id, highPriority = highPriority, forceRetry = forceRetry) ?: return null
+        val download = downloadOutcome.deferred
+        decoded[key]?.let { existing ->
+            if (existing.isCancelled) {
+                val _ = decoded.remove(key, existing)
+            } else if (existing.completedFailureOrNull() != null && download.completedFailureOrNull() == null) {
+                val _ = decoded.remove(key, existing)
+            } else {
+                existing.start()
+                if (existing.completedValueOrNull() != null) {
+                    if (!downloadOutcome.recordedRamHit) {
+                        decodeTelemetry.recordRamHit()
+                    }
+                    synchronized(decodedLruLock) { val _ = decodedLru[key] }
+                } else if (existing.completedFailureOrNull() == null) {
+                    if (!downloadOutcome.recordedCoalescedJoin) {
+                        decodeTelemetry.recordCoalescedJoin()
+                    }
+                }
+                return existing
+            }
+        }
+        decodeFailures.get(key)?.let { err ->
+            if (!forceRetry) {
+                return CompletableDeferred(Result.failure(err))
+            }
+            decodeFailures.remove(key)
+        }
+        download.completedFailureOrNull()?.let { err ->
+            return CompletableDeferred(Result.failure(err))
+        }
+        if (generation.get() != reqGen) {
+            return CompletableDeferred<Result<LlMesh.Decoded>>().apply {
+                cancel(CancellationException("MeshFetcher reset for grid switch"))
+            }
+        }
+        val registration = launchLazyDecodeJob(
+            id = id,
+            normalizedLod = normalizedLod,
+            key = key,
+            reqGen = reqGen,
+            highPriority = highPriority,
+            loadBytes = { download.await() },
+        )
+        if (registration.reusedPrior && !downloadOutcome.recordedCoalescedJoin) {
+            decodeTelemetry.recordCoalescedJoin()
+        }
+        return registration.deferred
     }
 
     fun failure(id: UUID): Throwable? = decoded.entries.firstNotNullOfOrNull { if (it.key.first == id) it.value.completedFailureOrNull() else null }
