@@ -290,6 +290,7 @@
     <string name="mcp_bridge_relay_status_disconnected">Getrennt</string>
     <string name="mcp_bridge_relay_status_off">Aus</string>
     <string name="mcp_bridge_relay_status_reconnecting_retry">Verbinde erneut (%1$s)… · neuer Versuch in %2$ds</string>
+    <string name="mcp_bridge_relay_status_waiting_for_network">Offline · warte auf Netzwerk</string>
     <string name="mcp_bridge_relay_token_matches_bearer">Das Relay-Registrierungstoken muss vom lokalen MCP-Bearer-Token getrennt sein.</string>
     <string name="mcp_bridge_relay_token_too_short">Das Relay-Registrierungstoken muss mindestens 16 Zeichen lang sein.</string>
     <string name="mcp_bridge_relay_validation_blocked_metadata_host">Link-Local- oder Cloud-Metadaten-Host blockiert.</string>
@@ -1361,6 +1362,10 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="one">%1$d Prim (%2$d Archiveinträge) aus %3$s importiert.</item>
         <item quantity="other">%1$d Prims (%2$d Archiveinträge) aus %3$s importiert.</item>
     </plurals>
+    <string name="shell_dest_oar_limit_entries">Das Archiv überschreitet das Limit dieses Geräts von %1$s Einträgen.</string>
+    <string name="shell_dest_oar_limit_entry_size">Ein Archiveintrag überschreitet das Dateigrößenlimit dieses Geräts von %1$s.</string>
+    <string name="shell_dest_oar_limit_prims">Das Archiv überschreitet das Limit dieses Geräts von %1$s Prims.</string>
+    <string name="shell_dest_oar_limit_total_size">Das Archiv überschreitet das Limit dieses Geräts von %1$s für die entpackte Größe.</string>
     <string name="shell_dest_oar_open_failed">Ziel-OAR-Datei konnte nicht geöffnet werden</string>
     <string name="shell_dest_password_reset_failed">Passwort-Zurücksetzung fehlgeschlagen: %1$s</string>
     <string name="shell_dest_password_updated">Passwort für %1$s aktualisiert.</string>
@@ -1734,8 +1739,12 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     </plurals>
     <string name="shell_notification_web_link_clipboard_label">Weblink</string>
     <string name="shell_pipboy_telemetry_cell_cd">%1$s: %2$s</string>
+    <string name="shell_pipboy_telemetry_hide">Telemetrie ausblenden</string>
     <string name="shell_pipboy_telemetry_link_cd">%1$s: %2$s, Signalstärke %3$d von %4$d</string>
+    <string name="shell_pipboy_telemetry_show">Telemetrie einblenden</string>
     <string name="shell_pipboy_telemetry_unavailable">Nicht verfügbar</string>
+    <string name="shell_rail_scroll_down">Navigationsleiste nach unten scrollen</string>
+    <string name="shell_rail_scroll_up">Navigationsleiste nach oben scrollen</string>
     <string name="shell_reconnecting_action_unavailable">Bitte warten Sie, bis der Simulator angeschlossen ist.</string>
     <string name="shell_reconnecting_simulator_notice">Wiederanschließen an den Simulator: Die Simulator-Aktionen halten an, bis sie angeschlossen sind.</string>
     <string name="shell_redo_action">Wiederholen</string>
