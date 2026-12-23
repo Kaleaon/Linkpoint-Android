@@ -19,6 +19,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,8 +46,10 @@ import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.width
 import androidx.core.graphics.createBitmap
+import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
+import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -60,7 +63,10 @@ import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.components.ThemedHudIconButton
 import app.linkpoint.viewer.ui.components.resolveBevel3DColors
+import app.linkpoint.viewer.world.FakeWorldRenderEngine
+import app.linkpoint.viewer.world.RenderBackendStatus
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -454,6 +460,55 @@ class DesktopCameraHudComposeRobolectricTest {
         )
         assertEquals(LayoutPacks.POLISHED.displayFontFamily, polishedStyle.fontFamily)
         assertEquals(LayoutPacks.POLISHED.headerLetterSpacing.sp, polishedStyle.letterSpacing)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun worldScreenHudTestHost_gatesFloatingCamHudToggleByHasDesktopTaskbar() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val originalVisible = host.desktopCameraHudVisible.value
+        var hasDesktopTaskbar by mutableStateOf(false)
+
+        try {
+            host.setDesktopCameraHudVisible(false)
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.POLISHED) {
+                    val selection = remember { FakeWorldRenderEngine() to RenderBackendStatus() }
+                    Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                        WorldScreenHudTestHost(
+                            host = host,
+                            selection = selection,
+                            hasDesktopTaskbar = hasDesktopTaskbar,
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Wide-tablet viewport without DesktopTaskbar retains the floating CAM HUD toggle
+            val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").assertIsDisplayed()
+            composeRule.onNodeWithTag("desktop_camera_hud").assertDoesNotExist()
+
+            val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").performClick()
+            composeRule.waitForIdle()
+            assertTrue(host.desktopCameraHudVisible.value)
+            val _ = composeRule.onNodeWithTag("desktop_camera_hud").assertIsDisplayed()
+
+            // When DesktopTaskbar is active, the floating toggle is suppressed while the HUD stays visible
+            composeRule.runOnIdle { hasDesktopTaskbar = true }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("desktop_camera_hud").assertIsDisplayed()
+
+            // Closing DesktopCameraHud via its own close button updates ViewerHost state
+            val _ = composeRule.onNodeWithTag("desktop_camera_hud_close").performClick()
+            composeRule.waitForIdle()
+            assertFalse(host.desktopCameraHudVisible.value)
+            composeRule.onNodeWithTag("desktop_camera_hud").assertDoesNotExist()
+        } finally {
+            host.setDesktopCameraHudVisible(originalVisible)
+        }
     }
 
     @Test

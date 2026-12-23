@@ -892,4 +892,32 @@ class WindowPostureTest {
         assertFalse(classifyWindowLayout(600f, tallSplit.primaryHeightDp, tallHinge).isCompactHeight)
         assertFalse(classifyWindowLayout(600f, tallSplit.secondaryHeightDp, tallHinge).isCompactHeight)
     }
+
+    @Test
+    fun splitCockpitMode_isDockedSplitCockpit_excludesNoneAndDesktopFloaters() {
+        assertFalse(SplitCockpitMode.NONE.isDockedSplitCockpit)
+        assertFalse(SplitCockpitMode.DESKTOP_FLOATERS.isDockedSplitCockpit)
+        assertTrue(SplitCockpitMode.WIDE_HORIZONTAL.isDockedSplitCockpit)
+        assertTrue(SplitCockpitMode.PORTRAIT_STACKED.isDockedSplitCockpit)
+        assertTrue(SplitCockpitMode.TABLETOP.isDockedSplitCockpit)
+        assertTrue(SplitCockpitMode.BOOK.isDockedSplitCockpit)
+
+        val desktopMode = resolveSplitCockpitMode(
+            availWidthDp = 1440f,
+            posture = WindowPostureState.FLAT,
+            availHeightDp = 900f,
+            desktopFloatersEnabled = true,
+        )
+        assertEquals(SplitCockpitMode.DESKTOP_FLOATERS, desktopMode)
+        assertFalse(desktopMode.isDockedSplitCockpit)
+
+        val wideHorizontalMode = resolveSplitCockpitMode(
+            availWidthDp = 1280f,
+            posture = WindowPostureState.FLAT,
+            availHeightDp = 800f,
+            desktopFloatersEnabled = true,
+        )
+        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, wideHorizontalMode)
+        assertTrue(wideHorizontalMode.isDockedSplitCockpit)
+    }
 }
