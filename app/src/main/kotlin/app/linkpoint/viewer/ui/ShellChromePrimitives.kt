@@ -64,7 +64,6 @@ import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -1207,9 +1206,9 @@ internal fun resolveShellDestinationBadges(
  */
 @Composable
 internal fun rememberShellDestinationBadges(session: ViewerSession): Map<NavDestination, Int> {
-    val chatUnread by session.chatUnreadState.collectAsState()
-    val unreadNotices by session.unreadNoticeCount.collectAsState()
-    val pendingOffers by session.offers.collectAsState()
+    val chatUnread by session.chatUnreadState.collectAsStateWithLifecycle()
+    val unreadNotices by session.unreadNoticeCount.collectAsStateWithLifecycle()
+    val pendingOffers by session.offers.collectAsStateWithLifecycle()
     return remember(chatUnread.totalCount, unreadNotices, pendingOffers.size) {
         resolveShellDestinationBadges(
             chatUnread = chatUnread,
