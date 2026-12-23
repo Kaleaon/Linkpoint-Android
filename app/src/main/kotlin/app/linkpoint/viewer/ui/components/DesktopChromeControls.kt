@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui.components
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -20,7 +19,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -109,6 +107,7 @@ internal fun DesktopMenuBarTrigger(
     onFocused: (() -> Unit)? = null,
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     labelStyle: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.labelMedium,
+    sound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
 ) {
     Box(
         modifier = modifier
@@ -139,10 +138,11 @@ internal fun DesktopMenuBarTrigger(
                 role = Role.Button,
             )
             .linkpointFocusRingIndicator(interactionSource = interactionSource, shape = shape)
-            .clickable(
+            .audioClickable(
                 interactionSource = interactionSource,
                 indication = LocalIndication.current,
                 role = Role.Button,
+                sound = sound,
                 onClick = onClick,
             )
             .padding(contentPadding),
@@ -181,25 +181,29 @@ internal fun DesktopDropdownMenuItemRow(
     onFocused: () -> Unit,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    sound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
+    toggleSound: ((Boolean) -> UiInteractionSound?)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val shape = LocalLinkpointShapes.current.extraSmall
     val interactionSource = remember { MutableInteractionSource() }
     val interactiveModifier = if (checked != null) {
-        Modifier.toggleable(
+        Modifier.audioToggleable(
             value = checked,
-            enabled = enabled,
-            role = Role.Checkbox,
             interactionSource = interactionSource,
             indication = LocalIndication.current,
+            enabled = enabled,
+            role = Role.Checkbox,
+            sound = toggleSound,
             onValueChange = { onClick() },
         )
     } else {
-        Modifier.clickable(
-            enabled = enabled,
-            role = Role.Button,
+        Modifier.audioClickable(
             interactionSource = interactionSource,
             indication = LocalIndication.current,
+            enabled = enabled,
+            role = Role.Button,
+            sound = sound,
             onClick = onClick,
         )
     }
@@ -279,6 +283,7 @@ internal fun DesktopStatusActionButton(
     modifier: Modifier = Modifier,
     shape: Shape = LocalLinkpointShapes.current.extraSmall,
     contentPadding: PaddingValues = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
+    sound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -287,10 +292,11 @@ internal fun DesktopStatusActionButton(
             .defaultMinSize(minWidth = DESKTOP_MIN_TARGET_SIZE, minHeight = DESKTOP_MIN_TARGET_SIZE)
             .clip(shape)
             .linkpointFocusRingIndicator(interactionSource = interactionSource, shape = shape)
-            .clickable(
+            .audioClickable(
                 interactionSource = interactionSource,
                 indication = LocalIndication.current,
                 role = Role.Button,
+                sound = sound,
                 onClick = onClick,
             )
             .padding(contentPadding),
@@ -320,6 +326,7 @@ internal fun DesktopInlineChatInput(
     shape: Shape = LocalLinkpointShapes.current.extraSmall,
     frameModifier: Modifier? = null,
     submitFrameModifier: Modifier = Modifier,
+    submitSound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
 ) {
     val cs = MaterialTheme.colorScheme
     val inputInteractionSource = remember { MutableInteractionSource() }
@@ -394,10 +401,11 @@ internal fun DesktopInlineChatInput(
                     contentDescription = sayButtonDescription
                 }
                 .linkpointFocusRingIndicator(interactionSource = sayInteractionSource, shape = shape)
-                .clickable(
+                .audioClickable(
                     interactionSource = sayInteractionSource,
                     indication = LocalIndication.current,
                     role = Role.Button,
+                    sound = submitSound,
                     onClick = onSubmit,
                 )
                 .padding(horizontal = 10.dp)
@@ -432,6 +440,7 @@ internal fun DesktopTaskbarWindowPill(
     height: Dp = 26.dp,
     shape: Shape = LocalLinkpointShapes.current.extraSmall,
     frameModifier: Modifier? = null,
+    sound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
 ) {
     val cs = MaterialTheme.colorScheme
     val interactionSource = remember { MutableInteractionSource() }
@@ -469,10 +478,11 @@ internal fun DesktopTaskbarWindowPill(
                 stateDescription = windowStateLabel
             }
             .linkpointFocusRingIndicator(interactionSource = interactionSource, shape = shape)
-            .clickable(
+            .audioClickable(
                 interactionSource = interactionSource,
                 indication = LocalIndication.current,
                 role = Role.Button,
+                sound = sound,
                 onClick = onClick,
             )
             .padding(horizontal = 8.dp),
@@ -514,7 +524,7 @@ internal fun DesktopTaskbarWindowPill(
 /**
  * Shared accessible taskbar toggle/dock button used by `CAM HUD` and the 8 default dock buttons.
  *
- * Exposes [Role.Button], [androidx.compose.ui.state.ToggleableState] via [Modifier.toggleable],
+ * Exposes [Role.Button], [androidx.compose.ui.state.ToggleableState] via [Modifier.audioToggleable],
  * and full descriptive [accessibleLabel] via `contentDescription` (WCAG 2.2 SC 4.1.2). Pairs
  * active container colors with a thicker `2.dp` border and a leading checkmark indicator so state
  * is never communicated by color alone (WCAG 2.2 SC 1.4.1).
@@ -531,6 +541,7 @@ internal fun DesktopTaskbarToggleButton(
     contentPadding: PaddingValues = PaddingValues(horizontal = 7.dp),
     activeIndicatorTestTag: String? = null,
     frameModifier: Modifier? = null,
+    sound: ((Boolean) -> UiInteractionSound?)? = null,
     content: @Composable RowScope.(contentColor: Color) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -551,12 +562,13 @@ internal fun DesktopTaskbarToggleButton(
                 contentDescription = accessibleLabel
             }
             .linkpointFocusRingIndicator(interactionSource = interactionSource, shape = shape)
-            .toggleable(
+            .audioToggleable(
                 value = active,
-                enabled = enabled,
-                role = Role.Button,
                 interactionSource = interactionSource,
                 indication = LocalIndication.current,
+                enabled = enabled,
+                role = Role.Button,
+                sound = sound,
                 onValueChange = { onClick() },
             )
             .padding(contentPadding),
