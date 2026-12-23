@@ -1,25 +1,58 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.IndicationNodeFactory
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.FocusInteraction
+import androidx.compose.foundation.interaction.InteractionSource
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.node.DelegatableNode
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.isFocusable
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.login.Grid
+import app.linkpoint.viewer.DiscoveredLanGrid
+import app.linkpoint.viewer.LanGridDiscoveryClient
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LinkpointFocusIndication
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -265,6 +298,145 @@ class CustomGridManagementComposeTest {
             assertTrue("Expected in-flight probe coroutine to be cancelled on disposal", probeCancelled)
         } finally {
             composeRule.mainClock.autoAdvance = true
+        }
+    }
+
+    @Test
+    fun addCustomGridDialogSwitchesInheritLocalIndicationExposeRoleSwitchToggleAndDisableWhileProbing() {
+        var capturedThemeIndication: Any? = null
+        var focusEventsObserved = 0
+        val spyIndication = object : IndicationNodeFactory {
+            override fun create(interactionSource: InteractionSource): DelegatableNode = object : Modifier.Node() {
+                override fun onAttach() {
+                    val _ = coroutineScope.launch {
+                        interactionSource.interactions.collect { interaction ->
+                            if (interaction is FocusInteraction.Focus) {
+                                focusEventsObserved += 1
+                            }
+                        }
+                    }
+                }
+            }
+
+            override fun equals(other: Any?): Boolean = this === other
+
+            override fun hashCode(): Int = System.identityHashCode(this)
+        }
+
+        val noopDiscovery = object : LanGridDiscoveryClient {
+            override fun start(
+                onGridsChanged: (List<DiscoveredLanGrid>) -> Unit,
+                onScanningChanged: (Boolean) -> Unit,
+            ) = Unit
+
+            override fun stop() = Unit
+        }
+
+        val probeGate = CompletableDeferred<Unit>()
+        var submittedCleartext: Boolean? = null
+        var submittedInsecureTls: Boolean? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                capturedThemeIndication = LocalIndication.current
+                CompositionLocalProvider(LocalIndication provides spyIndication) {
+                    AddCustomGridDialog(
+                        initialUri = "http://opensim.example.test:8002/",
+                        onDismiss = {},
+                        onAddGrid = { _, _ -> },
+                        onAddGridWithTransport = { _, _, allowCleartext, allowInsecureTls ->
+                            submittedCleartext = allowCleartext
+                            submittedInsecureTls = allowInsecureTls
+                            probeGate.await()
+                        },
+                        discoveryClientFactory = { noopDiscovery },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertTrue(
+            "LinkpointTheme must install LinkpointFocusIndication in LocalIndication",
+            capturedThemeIndication is LinkpointFocusIndication,
+        )
+
+        val roleSwitchMatcher = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch)
+        val cleartextSwitch = composeRule.onNodeWithTag("custom_grid_allow_cleartext_switch")
+        val insecureTlsSwitch = composeRule.onNodeWithTag("custom_grid_allow_insecure_tls_switch")
+
+        for (switchNode in listOf(cleartextSwitch, insecureTlsSwitch)) {
+            val _ = switchNode
+                .assertIsDisplayed()
+                .assertIsEnabled()
+                .assertIsOff()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+                .assert(roleSwitchMatcher)
+                .assert(isFocusable())
+
+            val focusBefore = focusEventsObserved
+            val _ = switchNode.performSemanticsAction(SemanticsActions.RequestFocus)
+            composeRule.waitForIdle()
+            val _ = switchNode.assertIsFocused()
+            assertTrue(
+                "ThemedSwitchRow must observe FocusInteraction.Focus via LocalIndication",
+                focusEventsObserved > focusBefore,
+            )
+
+            val _ = switchNode.performClick()
+            composeRule.waitForIdle()
+            val _ = switchNode.assertIsOn()
+        }
+
+        composeRule.mainClock.autoAdvance = false
+        try {
+            val _ = composeRule.onNodeWithTag("custom_grid_confirm").performClick()
+            advanceManualFrames()
+
+            assertEquals(true, submittedCleartext)
+            assertEquals(true, submittedInsecureTls)
+            val _ = cleartextSwitch.assertIsNotEnabled()
+            val _ = insecureTlsSwitch.assertIsNotEnabled()
+        } finally {
+            probeGate.complete(Unit)
+            composeRule.mainClock.autoAdvance = true
+        }
+    }
+
+    @Test
+    fun customGridThemedSwitchRowsWrapCleanlyAtNarrowFlipPhoneWidth() {
+        var cleartext by mutableStateOf(false)
+        var insecureTls by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                Column(modifier = Modifier.width(240.dp)) {
+                    ThemedSwitchRow(
+                        title = stringResource(R.string.custom_grid_allow_cleartext_title),
+                        summary = stringResource(R.string.custom_grid_allow_cleartext_detail),
+                        checked = cleartext,
+                        onCheckedChange = { cleartext = it },
+                        modifier = Modifier.testTag("custom_grid_allow_cleartext_switch"),
+                    )
+                    ThemedSwitchRow(
+                        title = stringResource(R.string.custom_grid_allow_insecure_tls_title),
+                        summary = stringResource(R.string.custom_grid_allow_insecure_tls_detail),
+                        checked = insecureTls,
+                        onCheckedChange = { insecureTls = it },
+                        modifier = Modifier.testTag("custom_grid_allow_insecure_tls_switch"),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        for (tag in listOf("custom_grid_allow_cleartext_switch", "custom_grid_allow_insecure_tls_switch")) {
+            val node = composeRule.onNodeWithTag(tag)
+            val _ = node.assertIsDisplayed()
+            val bounds = node.getUnclippedBoundsInRoot()
+            assertTrue("$tag width (${bounds.width}) must fit within 240.dp narrow dialog", bounds.width <= 241.dp)
+            assertTrue("$tag height (${bounds.height}) must remain >= 48.dp when wrapping", bounds.height >= 48.dp)
         }
     }
 }
