@@ -3464,7 +3464,7 @@ class BackgroundNotificationManagerTest {
         )
         val initial = poster.postedConversations.values.single()
         assertEquals(BackgroundNotificationChannel.VIP_FRIEND_IM, initial.deliveryChannel)
-        assertEquals(BackgroundNotificationChannel.PRIVATE_IM, initial.baseChannel)
+        assertEquals(BackgroundNotificationChannel.VIP_FRIEND_IM, initial.baseChannel)
 
         val vipRequest = DirectReplyRequest(
             target = DirectReplyTarget.PrivateIm(peerId = vipId, sessionId = null, peerName = "Partner VIP"),
