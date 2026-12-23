@@ -1,8 +1,11 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.scene.AvatarRig
+import app.linkpoint.core.scene.StudioBackdropMode
 import app.linkpoint.core.scene.Vec3
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.abs
@@ -108,6 +111,109 @@ class ArCorePassthroughMathTest {
         )
         assertEquals(baseProj[5], adapted[5], 1e-6)
         assertEquals(baseProj[0] * (0.5625 / 1.7777778), adapted[0], 1e-5)
+    }
+
+    @Test
+    fun resolveAvatarFootPositionSubtractsSoleToPelvisOffset() {
+        val avatarCenter = Vec3(128.5f, 64.25f, 26.09f)
+        val footPos = ArCoreCoordinateBridge.resolveAvatarFootPosition(avatarCenter)
+        assertEquals(avatarCenter.x, footPos.x, 1e-5f)
+        assertEquals(avatarCenter.y, footPos.y, 1e-5f)
+        assertEquals(avatarCenter.z - AvatarRig.SOLE_TO_PELVIS, footPos.z, 1e-5f)
+        assertEquals(25.0f, footPos.z, 1e-4f)
+    }
+
+    @Test
+    fun adaptCameraQuadUvsForAspectMatchesProjectionAcrossOrientations() {
+        // Standard upright quad UVs: (-1,-1)->(0,1), (+1,-1)->(1,1), (-1,+1)->(0,0), (+1,+1)->(1,0)
+        val uprightUvs = floatArrayOf(0f, 1f, 1f, 1f, 0f, 0f, 1f, 0f)
+        val scratch = FloatArray(8)
+
+        // Recording 16:9 video from a wider 20:9 display crops horizontally to 16/20 = 0.8 around center U=0.5.
+        val cropped = ArCoreCoordinateBridge.adaptCameraQuadUvsForAspect(
+            displayUvs = uprightUvs,
+            displayAspect = 20.0 / 9.0,
+            targetAspect = 16.0 / 9.0,
+            out = scratch,
+        )
+        assertSame("Expected in-place write into caller scratch buffer", scratch, cropped)
+        assertEquals(0.1f, cropped[0], 1e-5f)
+        assertEquals(1.0f, cropped[1], 1e-5f)
+        assertEquals(0.9f, cropped[2], 1e-5f)
+        assertEquals(1.0f, cropped[3], 1e-5f)
+        assertEquals(0.1f, cropped[4], 1e-5f)
+        assertEquals(0.0f, cropped[5], 1e-5f)
+        assertEquals(0.9f, cropped[6], 1e-5f)
+        assertEquals(0.0f, cropped[7], 1e-5f)
+
+        // Rotated 90° portrait sensor UVs where display X runs along texture V:
+        // (-1,-1)->(1,1), (+1,-1)->(1,0), (-1,+1)->(0,1), (+1,+1)->(0,0)
+        val rotatedUvs = floatArrayOf(1f, 1f, 1f, 0f, 0f, 1f, 0f, 0f)
+        val portraitToLandscape = ArCoreCoordinateBridge.adaptCameraQuadUvsForAspect(
+            displayUvs = rotatedUvs,
+            displayAspect = 0.5, // 1:2 portrait
+            targetAspect = 1.0, // 1:1 square (scaleX = 2.0)
+            out = scratch,
+        )
+        // U (vertical axis on display) stays unchanged; V (horizontal axis) scales 2x about midpoint 0.5 -> [-0.5, 1.5].
+        assertEquals(1.0f, portraitToLandscape[0], 1e-5f)
+        assertEquals(1.5f, portraitToLandscape[1], 1e-5f)
+        assertEquals(1.0f, portraitToLandscape[2], 1e-5f)
+        assertEquals(-0.5f, portraitToLandscape[3], 1e-5f)
+        assertEquals(0.0f, portraitToLandscape[4], 1e-5f)
+        assertEquals(1.5f, portraitToLandscape[5], 1e-5f)
+        assertEquals(0.0f, portraitToLandscape[6], 1e-5f)
+        assertEquals(-0.5f, portraitToLandscape[7], 1e-5f)
+
+        // Matching aspects leave UVs untouched.
+        val unchanged = ArCoreCoordinateBridge.adaptCameraQuadUvsForAspect(
+            displayUvs = uprightUvs,
+            displayAspect = 16.0 / 9.0,
+            targetAspect = 16.0 / 9.0,
+            out = scratch,
+        )
+        for (i in 0 until 8) {
+            assertEquals(uprightUvs[i], unchanged[i], 1e-5f)
+        }
+    }
+
+    @Test
+    fun executeUpdateFrameStepClosesSessionAndTriggersCameraXFallbackOnRuntimeFailure() {
+        var closedCount = 0
+        var reportedError: String? = null
+
+        val result = ArCorePassthroughSession.executeUpdateFrameStep(
+            onFailureClose = { closedCount++ },
+        ) {
+            throw IllegalStateException("Camera disconnected mid-session")
+        }
+
+        assertEquals(1, closedCount)
+        assertTrue(result is ArCoreFrameUpdateResult.Failed)
+        val failed = result as ArCoreFrameUpdateResult.Failed
+        assertEquals("Camera disconnected mid-session", failed.message)
+        val onError: (String) -> Unit = { err -> reportedError = err }
+        onError(failed.message)
+        assertEquals("Camera disconnected mid-session", reportedError)
+
+        val policyState = CameraPassthroughPolicy.resolveState(
+            backdrop = StudioBackdropMode.CAMERA_PASSTHROUGH,
+            rendererSupportsPassthrough = true,
+            hasCameraHardware = true,
+            hasCameraPermission = true,
+            permissionDenied = false,
+            isWorldResumed = true,
+            isSevereThermal = false,
+            isInPip = false,
+            externalDisplayOnlyMode = false,
+            lens = CameraPassthroughLens.REAR,
+            arCoreAvailability = ArCoreAvailabilityStatus.SUPPORTED_INSTALLED,
+            arCoreSessionFailed = reportedError != null,
+        )
+        assertTrue(policyState.isCameraXActive)
+        assertFalse(policyState.isArCoreActive)
+        assertEquals(CameraPassthroughBackend.CAMERAX_2D, policyState.backend)
+        assertEquals(ArCoreFallbackReason.ARCORE_SESSION_FAILED, policyState.arCoreFallbackReason)
     }
 
     @Test

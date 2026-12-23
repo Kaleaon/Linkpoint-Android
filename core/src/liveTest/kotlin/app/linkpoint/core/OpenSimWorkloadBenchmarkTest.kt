@@ -7,6 +7,7 @@ import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.login.LoginFailure
 import app.linkpoint.core.login.LoginRequest
 import app.linkpoint.core.login.LoginResult
+import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.net.EndpointPolicy
@@ -30,7 +31,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -91,20 +95,21 @@ class OpenSimWorkloadBenchmarkTest {
         val sculptsDecoded: Int,
         val sculptsFailed: Int,
         val sculpt404Count: Int,
-        val sculptDecodeTotalMs: Long,
+        val sculptDecodeTotalMs: Long? = null,
         val materialsRequested: Int,
         val materialsDecoded: Int,
         val materialsFailed: Int,
         val material404Count: Int,
+        val materialDecodeTotalMs: Long? = null,
         val teleportCyclesCompleted: Int,
         val teleportCount: Int,
         val teleportTotalDurationMs: Long,
-        val teleportAvgDurationMs: Long,
+        val teleportAvgDurationMs: Long? = null,
         val teleportTextureFetches: Int,
         val teleportDistinctTexturesSeen: Int,
         val teleportCacheEvictions: Int,
         val bomWearablesBakedCount: Int = 0,
-        val bomBakeDurationMs: Long = 0L,
+        val bomBakeDurationMs: Long? = null,
         val totalAsset404Count: Int,
         val heapUsedBeforeMb: Double,
         val heapUsedAfterMb: Double,
@@ -123,13 +128,18 @@ class OpenSimWorkloadBenchmarkTest {
         val session: ViewerSession,
     )
 
+    @OptIn(ExperimentalSerializationApi::class)
     private val prettyJson = Json {
         prettyPrint = true
         encodeDefaults = true
+        explicitNulls = false
     }
+
+    @OptIn(ExperimentalSerializationApi::class)
     private val compactJson = Json {
         prettyPrint = false
         encodeDefaults = true
+        explicitNulls = false
     }
 
     private fun parseAccounts(): List<AccountCredential> {
@@ -206,23 +216,35 @@ class OpenSimWorkloadBenchmarkTest {
         minStableSeconds: Int = 4,
         maxWaitMs: Long = 60_000,
         pollIntervalMs: Long = 100L,
+        minAvatarCount: Int = 0,
+        sceneEntryMs: Long = System.currentTimeMillis(),
     ): Long {
         val t0 = System.currentTimeMillis()
         var lastChangeAtMs = t0
-        var last = session.scene.size
+        var lastSize = session.scene.size
+        var lastAvatarCount = if (minAvatarCount > 0) session.scene.snapshot().count { it.isAvatar } else 0
         val minStableMs = minStableSeconds * 1_000L
         while (System.currentTimeMillis() - t0 < maxWaitMs) {
             val now = System.currentTimeMillis()
-            val current = session.scene.size
-            if (current != last) {
-                last = current
+            val currentSize = session.scene.size
+            val currentAvatarCount = if (minAvatarCount > 0) session.scene.snapshot().count { it.isAvatar } else 0
+            if (currentSize != lastSize || currentAvatarCount != lastAvatarCount) {
+                lastSize = currentSize
+                lastAvatarCount = currentAvatarCount
                 lastChangeAtMs = now
-            } else if (current > 0 && now - lastChangeAtMs >= minStableMs) {
+            } else if (currentSize > 0 && currentAvatarCount >= minAvatarCount && now - lastChangeAtMs >= minStableMs) {
                 break
             }
             delay(pollIntervalMs)
         }
-        return (lastChangeAtMs - t0).coerceAtLeast(0L)
+        if (minAvatarCount > 0) {
+            val finalAvatarCount = session.scene.snapshot().count { it.isAvatar }
+            assertTrue(
+                "timed out waiting for all $minAvatarCount avatars visible in scene (got $finalAvatarCount)",
+                finalAvatarCount >= minAvatarCount,
+            )
+        }
+        return (lastChangeAtMs - sceneEntryMs).coerceAtLeast(0L)
     }
 
     private fun encodeGltfMaterialAsset(material: GltfMaterial): ByteArray = LlsdBinary.encode(
@@ -289,6 +311,7 @@ class OpenSimWorkloadBenchmarkTest {
 
         try {
             val loginStart = System.currentTimeMillis()
+            var primarySceneEntryMs = 0L
             for (account in accountsToConnect) {
                 val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
                 val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -298,6 +321,9 @@ class OpenSimWorkloadBenchmarkTest {
                 assertEquals(ConnectionState.CONNECTED, session.state.value)
                 val _ = eventually(what = "region handshake for ${account.name}") {
                     session.region.value?.takeIf { !it.name.isNullOrEmpty() }
+                }
+                if (primarySceneEntryMs == 0L) {
+                    primarySceneEntryMs = System.currentTimeMillis()
                 }
                 connected += ConnectedAccount(account, http, scope, session)
             }
@@ -316,16 +342,16 @@ class OpenSimWorkloadBenchmarkTest {
                 eventually(what = "capabilities") { s.capabilities.value.takeIf { "GetTexture" in it } }
             }
 
-            if (profile == "crowded-avatars") {
-                // Wait until the primary observer sees all connected avatars in the scene.
-                val _ =
-                    eventually(timeoutMs = 45_000, what = "all ${connected.size} avatars visible in scene") {
-                        val count = s.scene.snapshot().count { it.isAvatar }
-                        count.takeIf { it >= connected.size }
-                    }
-            }
-
-            val streamSettleMs = settleScene(s)
+            val streamSettleMs =
+                if (profile == "crowded-avatars") {
+                    settleScene(
+                        session = s,
+                        minAvatarCount = connected.size,
+                        sceneEntryMs = primarySceneEntryMs,
+                    )
+                } else {
+                    settleScene(s)
+                }
             recorder.recordOperation(
                 "object_streaming",
                 streamSettleMs,
@@ -506,6 +532,13 @@ class OpenSimWorkloadBenchmarkTest {
             var bomWearablesBakedCount = 0
             var bomBakeDurationMs = 0L
             if (profile == "crowded-avatars") {
+                for (account in connected) {
+                    val _ =
+                        withTimeout(30_000) {
+                            account.session.appearanceSyncState.first { !it.isActive }
+                        }
+                    account.session.clearAppearanceSyncStatus()
+                }
                 val bomStartMs = System.currentTimeMillis()
                 val sampleTexIds = texIds.ifEmpty { listOf(FaceAppearance.BLANK_ID) }
                 for ((idx, account) in connected.withIndex()) {
@@ -546,8 +579,14 @@ class OpenSimWorkloadBenchmarkTest {
                     }
                     assertTrue("Applied visualParams must be non-empty", appliedParams.isNotEmpty())
 
-                    // Trigger AppearanceBakeCoordinator rebake sync on the live OpenSim session.
+                    // Trigger AppearanceBakeCoordinator rebake sync and await async terminal completion.
                     account.session.rebakeAvatarTextures()
+                    val _ =
+                        withTimeout(30_000) {
+                            account.session.appearanceSyncState.first {
+                                it is AppearanceSyncState.Succeeded || it is AppearanceSyncState.Failed
+                            }
+                        }
 
                     // Resolve BoM sentinels against the avatar's appearance state / object textures.
                     val appearanceState = s.scene.avatarAppearance(selfId)
@@ -683,20 +722,21 @@ class OpenSimWorkloadBenchmarkTest {
                     sculptsDecoded = sculptDecoded,
                     sculptsFailed = sculptFailed,
                     sculpt404Count = sculpt404,
-                    sculptDecodeTotalMs = sculptDecodeMs,
+                    sculptDecodeTotalMs = if (sculptIds.isNotEmpty()) sculptDecodeMs else null,
                     materialsRequested = materialIds.size,
                     materialsDecoded = matDecoded,
                     materialsFailed = matFailed,
                     material404Count = mat404,
+                    materialDecodeTotalMs = if (materialIds.isNotEmpty()) matDecodeMs else null,
                     teleportCyclesCompleted = teleportCyclesCompleted,
                     teleportCount = teleportCount,
                     teleportTotalDurationMs = teleportTotalDurationMs,
-                    teleportAvgDurationMs = if (teleportCount > 0) teleportTotalDurationMs / teleportCount else 0L,
+                    teleportAvgDurationMs = if (teleportCount > 0) teleportTotalDurationMs / teleportCount else null,
                     teleportTextureFetches = teleportTextureFetches,
                     teleportDistinctTexturesSeen = teleportDistinctTextures.size,
                     teleportCacheEvictions = teleportCacheEvictions,
                     bomWearablesBakedCount = bomWearablesBakedCount,
-                    bomBakeDurationMs = bomBakeDurationMs,
+                    bomBakeDurationMs = if (bomWearablesBakedCount > 0) bomBakeDurationMs else null,
                     totalAsset404Count = total404,
                     heapUsedBeforeMb = round2(heapBefore),
                     heapUsedAfterMb = round2(heapAfter),
@@ -759,6 +799,7 @@ class OpenSimWorkloadBenchmarkTest {
                 "crowded-avatars" -> {
                     assertTrue("Expected > 4 active accounts connected, got ${report.accountsConnected}", report.accountsConnected > 4)
                     assertTrue("Expected >= 5 avatar objects measured in scene, got ${report.avatarObjectsCount}", report.avatarObjectsCount >= 5)
+                    assertTrue("Expected >= 8 Animesh objects in scene, got ${report.animeshObjectsCount}", report.animeshObjectsCount >= 8)
                     assertTrue("Expected rigged meshes decoded, got ${report.riggedMeshesDecoded}", report.riggedMeshesDecoded >= 1)
                     assertTrue(
                         "Expected BoM wearable baking exercised for all connected avatars (>= ${report.accountsConnected}), got ${report.bomWearablesBakedCount}",

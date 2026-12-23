@@ -444,6 +444,40 @@ class ExportSyncBranchesTest(unittest.TestCase):
             "core/src/test/",
         )
 
+    def test_directory_bucket_reports_viewer_data_and_media_audio_source_sets(self) -> None:
+        self.assertEqual(
+            export_sync_branches.directory_bucket(
+                "viewer-data/src/main/kotlin/app/linkpoint/data/ViewerData.kt"
+            ),
+            "viewer-data/src/main/",
+        )
+        self.assertEqual(
+            export_sync_branches.directory_bucket(
+                "viewer-data/src/test/kotlin/app/linkpoint/data/ViewerDataTest.kt"
+            ),
+            "viewer-data/src/test/",
+        )
+        self.assertEqual(
+            export_sync_branches.directory_bucket("viewer-data/build.gradle.kts"),
+            "viewer-data/",
+        )
+        self.assertEqual(
+            export_sync_branches.directory_bucket(
+                "media-audio/src/main/kotlin/app/linkpoint/media/MediaAudio.kt"
+            ),
+            "media-audio/src/main/",
+        )
+        self.assertEqual(
+            export_sync_branches.directory_bucket(
+                "media-audio/src/test/kotlin/app/linkpoint/media/MediaAudioTest.kt"
+            ),
+            "media-audio/src/test/",
+        )
+        self.assertEqual(
+            export_sync_branches.directory_bucket("media-audio/build.gradle.kts"),
+            "media-audio/",
+        )
+
     def _external_repo_git_redirect_env(self, slug: str, local_bare_repo: Path) -> dict[str, str]:
         """Map the pinned GitHub HTTPS URL for `slug` to a local bare repo via Git config."""
         return {

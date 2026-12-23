@@ -19,7 +19,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Build
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Gamepad
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material3.Icon
@@ -65,6 +64,7 @@ import app.linkpoint.viewer.locale.AppLanguages
 import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.security.BiometricGate
 import app.linkpoint.viewer.security.BiometricGatePolicy
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -416,6 +416,14 @@ internal val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
         defaultExpanded = false,
     ),
     SettingsPanelDescriptor(
+        key = SETTINGS_BUILD_LSL_PREPROCESSOR_PANEL_KEY,
+        titleRes = R.string.settings_lsl_preproc_panel_title,
+        keywordsRes = R.string.settings_search_keywords_lsl_preprocessor,
+        keywords = listOf("build", "lsl", "script", "preprocessor", "include", "switch", "lazy", "optimizer"),
+        category = SettingsPanelCategory.SYSTEM_DATA,
+        defaultExpanded = false,
+    ),
+    SettingsPanelDescriptor(
         key = SETTINGS_LOCAL_REGION_PANEL_KEY,
         titleRes = R.string.settings_local_region_panel_title,
         keywordsRes = R.string.settings_search_keywords_local_region,
@@ -567,6 +575,10 @@ internal fun settingsPanelSearchText(
         ).joinToString(" "),
         SETTINGS_LOVENSE_PANEL_KEY to lovenseSubtitle,
         SETTINGS_ADVANCED_PANEL_KEY to advancedSubtitle,
+        SETTINGS_BUILD_LSL_PREPROCESSOR_PANEL_KEY to listOf(
+            stringResource(R.string.settings_lsl_preproc_subtitle_enabled),
+            stringResource(R.string.settings_lsl_preproc_subtitle_disabled),
+        ).joinToString(" "),
         SETTINGS_LOCAL_REGION_PANEL_KEY to listOf(
             stringResource(R.string.settings_local_region_status_idle),
             stringResource(R.string.settings_local_region_status_starting),
@@ -1790,7 +1802,7 @@ internal fun SettingsScreen(
                                                                     .testTag("settings_rlva_trusted_owner_remove_$ownerId"),
                                                             ) {
                                                                 Icon(
-                                                                    imageVector = Icons.Filled.Delete,
+                                                                    imageVector = LinkpointIcons.Action.Trash,
                                                                     contentDescription =
                                                                     stringResource(
                                                                         R.string.settings_rlva_remove_trusted_owner_cd,
@@ -1830,6 +1842,17 @@ internal fun SettingsScreen(
 
                             SETTINGS_LOCAL_REGION_PANEL_KEY -> item(key = "settings_local_region_panel") {
                                 LocalRegionSettingsPanel(
+                                    accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.ADVANCED, activeGroup, cs, lp),
+                                    collapsible = descriptor.collapsible,
+                                    expanded = panelExpanded,
+                                    onToggleExpanded = togglePanel,
+                                    collapseToggleTestTag = headerTag,
+                                )
+                            }
+
+                            SETTINGS_BUILD_LSL_PREPROCESSOR_PANEL_KEY -> item(key = SETTINGS_BUILD_LSL_PREPROCESSOR_PANEL_KEY) {
+                                LslPreprocessorSettingsPanel(
+                                    host = host,
                                     accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.ADVANCED, activeGroup, cs, lp),
                                     collapsible = descriptor.collapsible,
                                     expanded = panelExpanded,
