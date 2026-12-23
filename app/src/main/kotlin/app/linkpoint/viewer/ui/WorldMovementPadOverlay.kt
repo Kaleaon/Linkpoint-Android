@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -106,6 +107,7 @@ internal fun BoxScope.WorldMovementPadOverlay(
     joystickHorizontalMode: JoystickHorizontalMode,
     isNarrowActionStack: Boolean,
     isTabletViewport: Boolean = false,
+    compactDpadToolbar: Boolean = false,
     joystickDiameter: Dp,
     dpadButtonSize: Dp,
     movementButtonSize: Dp,
@@ -329,6 +331,7 @@ internal fun BoxScope.WorldMovementPadOverlay(
                         )
                     }
                 }
+                val dockToolbarIntoDpadTopRow = compactDpadToolbar && movementControlStyle == MovementControlStyle.DPAD
                 if (isTabletViewport && isNarrowActionStack && movementControlStyle == MovementControlStyle.JOYSTICK) {
                     // Narrow tablet split-pane: 2-column compact toggle grid keeps toolbar <= 102dp wide inside pad column
                     Column(
@@ -353,7 +356,7 @@ internal fun BoxScope.WorldMovementPadOverlay(
                             }
                         }
                     }
-                } else {
+                } else if (!dockToolbarIntoDpadTopRow) {
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(movementSpacing),
                         verticalAlignment = Alignment.CenterVertically,
@@ -397,15 +400,38 @@ internal fun BoxScope.WorldMovementPadOverlay(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
-                        DirectionalPadButton(
-                            icon = LinkpointIcons.Nav.ChevronUp,
-                            label = stringResource(R.string.world_touch_joystick_action_forward),
-                            interactionSource = fwdInteraction,
-                            onStepClick = { onPulseForwardStep(1) },
-                            testTag = "world_move_forward",
-                            buttonSize = dpadButtonSize,
-                            enabled = inputEnabled,
-                        )
+                        if (dockToolbarIntoDpadTopRow) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                styleToggleButton()
+                                DirectionalPadButton(
+                                    icon = LinkpointIcons.Nav.ChevronUp,
+                                    label = stringResource(R.string.world_touch_joystick_action_forward),
+                                    interactionSource = fwdInteraction,
+                                    onStepClick = { onPulseForwardStep(1) },
+                                    testTag = "world_move_forward",
+                                    buttonSize = dpadButtonSize,
+                                    enabled = inputEnabled,
+                                )
+                                if (bottomSlots.autoHideWhenIdle) {
+                                    hideMovementPadButton()
+                                } else {
+                                    Spacer(Modifier.size(dpadButtonSize))
+                                }
+                            }
+                        } else {
+                            DirectionalPadButton(
+                                icon = LinkpointIcons.Nav.ChevronUp,
+                                label = stringResource(R.string.world_touch_joystick_action_forward),
+                                interactionSource = fwdInteraction,
+                                onStepClick = { onPulseForwardStep(1) },
+                                testTag = "world_move_forward",
+                                buttonSize = dpadButtonSize,
+                                enabled = inputEnabled,
+                            )
+                        }
                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),

@@ -18796,15 +18796,3 @@ internal fun resolveMeshCapability(caps: Map<String, String>): String? = app.lin
  * instead of invoking session requests that require an active connection.
  */
 internal fun isViewerUriRouterConnected(state: ConnectionState): Boolean = state == ConnectionState.CONNECTED
-
-/**
- * Resolves the texture/sculpt fetch capability URL from [caps], preferring `GetTexture` and
- * falling back to `ViewerAsset` (matching `ViewerSession.kt` and SL Viewer `lltexturefetch.cpp`).
- */
-internal fun resolveTextureCapability(caps: Map<String, String>): String? = app.linkpoint.core.net.Caps.resolveTextureCapability(caps)
-
-/**
- * Resolves the mesh fetch capability URL from [caps], preferring `GetMesh2`, then `GetMesh`, and
- * falling back to `ViewerAsset` (matching SL Viewer `llmeshrepository.cpp`).
- */
-internal fun resolveMeshCapability(caps: Map<String, String>): String? = app.linkpoint.core.net.Caps.resolveMeshCapability(caps)
