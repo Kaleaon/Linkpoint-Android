@@ -701,8 +701,8 @@ class WorldHudEscapeFocusReturnTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("hud_secondary_btn").assertIsFocused()
 
-        // Pressing Menu, SoftLeft, SoftRight, or Escape from the HUD restores viewport focus.
-        for (returnKey in listOf(Key.Menu, Key.SoftLeft, Key.SoftRight, Key.Escape)) {
+        // Pressing Menu, SoftLeft, SoftRight, Escape, ButtonB, or ButtonStart from the HUD restores viewport focus.
+        for (returnKey in listOf(Key.Menu, Key.SoftLeft, Key.SoftRight, Key.Escape, Key.ButtonB, Key.ButtonStart)) {
             val _ = composeRule.onNodeWithTag("hud_secondary_btn").performKeyInput { pressKey(returnKey) }
             composeRule.waitForIdle()
             assertFalse("Key $returnKey must return focus to viewport", composeHudFocused)

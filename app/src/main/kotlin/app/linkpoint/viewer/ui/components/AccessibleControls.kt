@@ -1515,7 +1515,7 @@ var SemanticsPropertyReceiver.dpadCaptureActive: Boolean by DpadCaptureActiveKey
 
 /**
  * Pure key-event predicate for entering D-pad capture mode on an unmodified center/activate key
- * (`Key.DirectionCenter`, `Key.Enter`, `Key.NumPadEnter`, or `Key.Spacebar`).
+ * (`Key.DirectionCenter`, `Key.Enter`, `Key.NumPadEnter`, `Key.Spacebar`, or `Key.ButtonA`).
  */
 internal fun isDpadCaptureEnterKey(
     key: Key,
@@ -1523,15 +1523,15 @@ internal fun isDpadCaptureEnterKey(
     isShiftPressed: Boolean = false,
 ): Boolean = !isShiftPressed &&
     type == KeyEventType.KeyDown &&
-    (key == Key.DirectionCenter || key == Key.Enter || key == Key.NumPadEnter || key == Key.Spacebar)
+    (key == Key.DirectionCenter || key == Key.Enter || key == Key.NumPadEnter || key == Key.Spacebar || key == Key.ButtonA)
 
 /**
- * Pure key-event predicate for exiting D-pad capture mode (`Key.Back` or `Key.Escape`).
+ * Pure key-event predicate for exiting D-pad capture mode (`Key.Back`, `Key.Escape`, or `Key.ButtonB`).
  */
 internal fun isDpadCaptureExitKey(
     key: Key,
     type: KeyEventType,
-): Boolean = type == KeyEventType.KeyDown && (key == Key.Back || key == Key.Escape)
+): Boolean = type == KeyEventType.KeyDown && (key == Key.Back || key == Key.Escape || key == Key.ButtonB)
 
 /**
  * Coordinator provided by modal overlay hosts so a captured 2D child control exits capture mode

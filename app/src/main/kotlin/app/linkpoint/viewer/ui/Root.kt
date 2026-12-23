@@ -105,6 +105,7 @@ import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
@@ -634,6 +635,9 @@ internal fun Main(
     var splitPaneTab by rememberSaveable { mutableStateOf(SplitCockpitPane.CHAT) }
     var splitCockpitEnabled by rememberSaveable { mutableStateOf(true) }
     var splitCockpitAvailable by remember { mutableStateOf(initialSplitEligible) }
+    var splitCockpitFocusNonce by remember { mutableIntStateOf(0) }
+    var viewportFocusReturnNonce by remember { mutableIntStateOf(0) }
+    val rootFocusManager = LocalFocusManager.current
     var persistentSidePaneMode by rememberSaveable { mutableStateOf(PersistentSidePaneMode.BOTH) }
     var explicitSidePaneModeDestination by rememberSaveable { mutableStateOf<NavDestination?>(null) }
     var sidePaneVisible by rememberSaveable { mutableStateOf(true) }
@@ -861,7 +865,9 @@ internal fun Main(
                         zenMode = false
                         splitCockpitEnabled = true
                         splitPaneTab = pane
+                        splitCockpitFocusNonce++
                     },
+                    viewportFocusReturnNonce = viewportFocusReturnNonce,
                     onFirstViewportFrameReady = onFirstViewportFrameReady,
                     desktopCameraHudVisible = desktopCameraHudVisible,
                     onToggleDesktopCameraHud = host::toggleDesktopCameraHudVisible,
@@ -1137,6 +1143,11 @@ internal fun Main(
                                     dockedWeight = dockedWeight,
                                     mountWorldViewport = mountWorldViewport,
                                     splitPaneTab = splitPaneTab,
+                                    focusRequestNonce = splitCockpitFocusNonce,
+                                    onReturnFocusToViewport = {
+                                        rootFocusManager.clearFocus(force = true)
+                                        viewportFocusReturnNonce++
+                                    },
                                     onSelectSplitPaneTab = { splitPaneTab = it },
                                     onCollapseSplitCockpit = { splitCockpitEnabled = false },
                                     onNavigateToDestination = { destination = it },
@@ -1799,6 +1810,8 @@ internal fun RootSplitCockpitContent(
     dockedWeight: Float,
     mountWorldViewport: Boolean,
     splitPaneTab: SplitCockpitPane,
+    focusRequestNonce: Int = 0,
+    onReturnFocusToViewport: (() -> Unit)? = null,
     onSelectSplitPaneTab: (SplitCockpitPane) -> Unit,
     onCollapseSplitCockpit: () -> Unit,
     onNavigateToDestination: (NavDestination) -> Unit,
@@ -1848,6 +1861,8 @@ internal fun RootSplitCockpitContent(
                 onSelect = onSelectSplitPaneTab,
                 onCollapse = onCollapseSplitCockpit,
                 onExpandFullScreen = expandFullScreen,
+                focusRequestNonce = focusRequestNonce,
+                onReturnFocusToViewport = onReturnFocusToViewport,
                 modifier = paneModifier,
             )
         },
