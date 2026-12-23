@@ -3738,6 +3738,16 @@ def find_benchmark_test_spans(source: str) -> list[tuple[int, int]]:
 errors: list[str] = []
 verified_modules: list[tuple[str, str]] = []
 skipped_modules: list[tuple[str, str]] = []
+convention_plugin_rel_path = "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryConventionPlugin.kt"
+convention_plugin_required_tokens = (
+    ("-XX:+UseG1GC", "G1GC flag (-XX:+UseG1GC)"),
+    ("-XX:MaxMetaspaceSize=1024m", "metaspace cap (-XX:MaxMetaspaceSize=1024m)"),
+    ("-XX:SoftRefLRUPolicyMSPerMB=50", "soft-reference cap (-XX:SoftRefLRUPolicyMSPerMB=50)"),
+    ("linkpoint.maxTestForks", "-Plinkpoint.maxTestForks support"),
+    ("linkpoint.${camelModuleName}TestMaxParallelForks", "per-module TestMaxParallelForks support"),
+    ("linkpoint.${camelModuleName}TestMaxHeapSize", "per-module TestMaxHeapSize support"),
+)
+convention_plugin_checked = False
 
 for module_name, rel_path, heap_prop, required_tokens in module_specs:
     gradle_file = repo_root / rel_path
@@ -3767,11 +3777,45 @@ for module_name, rel_path, heap_prop, required_tokens in module_specs:
                 f"check_repo_guardrails error: {rel_path}:{line_no}: availableProcessors() must be evaluated inside doFirst to keep the Gradle configuration cache portable."
             )
 
-    for token, label in required_tokens:
-        if f"\"{token}\"" not in stripped:
-            errors.append(
-                f"check_repo_guardrails error: {rel_path}: missing required {label}."
-            )
+    uses_android_library_convention = (
+        module_name in (":viewer-data", ":media-audio")
+        and re.search(r"\bid\s*\(\s*\"linkpoint\.android-library\"\s*\)", stripped) is not None
+    )
+    if uses_android_library_convention:
+        if not convention_plugin_checked:
+            convention_plugin_checked = True
+            plugin_file = repo_root / convention_plugin_rel_path
+            if not plugin_file.is_file():
+                errors.append(
+                    f"check_repo_guardrails error: {rel_path}: applies linkpoint.android-library but {convention_plugin_rel_path} is missing."
+                )
+            else:
+                plugin_stripped = strip_gradle_comments(plugin_file.read_text(encoding="utf-8"))
+                for hardcoded_2g in re.finditer(r"\bmaxHeapSize\s*=\s*\"2[gG]\"", plugin_stripped):
+                    pos = hardcoded_2g.start()
+                    line_no = plugin_stripped.count("\n", 0, pos) + 1
+                    errors.append(
+                        f"check_repo_guardrails error: {convention_plugin_rel_path}:{line_no}: must not hardcode maxHeapSize = \"2g\"; use per-module heap property with 1536m default."
+                    )
+                plugin_do_first_spans = find_do_first_spans(plugin_stripped)
+                for match in re.finditer(r"\bavailableProcessors\s*\(\s*\)", plugin_stripped):
+                    pos = match.start()
+                    if not any(start <= pos < end for start, end in plugin_do_first_spans):
+                        line_no = plugin_stripped.count("\n", 0, pos) + 1
+                        errors.append(
+                            f"check_repo_guardrails error: {convention_plugin_rel_path}:{line_no}: availableProcessors() must be evaluated inside doFirst to keep the Gradle configuration cache portable."
+                        )
+                for token, label in convention_plugin_required_tokens:
+                    if f"\"{token}\"" not in plugin_stripped:
+                        errors.append(
+                            f"check_repo_guardrails error: {convention_plugin_rel_path}: missing required {label}."
+                        )
+    else:
+        for token, label in required_tokens:
+            if f"\"{token}\"" not in stripped:
+                errors.append(
+                    f"check_repo_guardrails error: {rel_path}: missing required {label}."
+                )
 
     verified_modules.append((module_name, rel_path))
 
