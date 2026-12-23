@@ -174,6 +174,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.InputMode
@@ -287,6 +288,7 @@ import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.lens.VisualLensSessionTarget
 import app.linkpoint.viewer.media.HudSharedMediaWebViewProducer
 import app.linkpoint.viewer.resolveActiveDisplayRotation
+import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -330,6 +332,7 @@ import app.linkpoint.viewer.ui.components.rememberPredictiveBackPreviewState
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveHudFloatingButtonBorderColor
+import app.linkpoint.viewer.ui.components.sheetTopShapeFor
 import app.linkpoint.viewer.ui.lens.VisualLensHost
 import app.linkpoint.viewer.ui.poser.LiveFaceHudChip
 import app.linkpoint.viewer.ui.poser.LiveFacePuppeteerState
@@ -601,6 +604,80 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                         }
                     }
                 }
+            }
+
+            if (shouldShowWorldInlineSubViewOverlay(
+                    zenMode = zenMode,
+                    isInPip = isInPip,
+                    imeVisible = imeVisible,
+                    anyOverlayOpen = anyOverlayOpen,
+                    dockedViewportHostActive = dockedViewportHostActive,
+                    hasSelectedPick = pick != null,
+                    hasQuickTouchBanner = banner != null,
+                    hud2dEditLayoutMode = hud2dEditLayoutMode,
+                )
+            ) {
+                val baseInlineBottomPadding = resolveDockedBottomCenterBandBottomPadding(
+                    showMovementPad = hudVisibility.showMovementPad,
+                    showActionCluster = hudVisibility.showActionCluster,
+                    hudOverlayLayout = hudOverlayLayout,
+                    isNarrowActionStack = isNarrowActionStack,
+                    useDpad = movementControlStyle == MovementControlStyle.DPAD,
+                    autoHideWhenIdle = bottomSlots.autoHideWhenIdle,
+                    movementPadRevealed = movementPadRevealed,
+                    joystickDiameter = joystickDiameter,
+                    viewportWidthDp = maxWidth,
+                    viewportHeightDp = maxHeight,
+                    isCompactPhone = isCompactPhone,
+                    imeVisible = imeVisible,
+                    isSeated = isSeated,
+                    isGroundSitting = isGroundSitting,
+                    isFlying = isFlying,
+                    hasWornHud = displayedHud != null && rlvaCanShowHud,
+                    hudAdjustActive = hudEditLayoutMode,
+                    actionChipMinHeight = actionChipMinHeight,
+                    hudBottomClearance = bottomCenterClearance,
+                    measuredMovementPadWidth = if (movementPadWidthPx > 0) with(density) { movementPadWidthPx.toDp() } else Dp.Unspecified,
+                    measuredMovementPadHeight = with(density) { movementPadHeightPx.toDp() },
+                    measuredActionClusterWidth = if (actionClusterWidthPx > 0) with(density) { actionClusterWidthPx.toDp() } else Dp.Unspecified,
+                    measuredActionClusterHeight = with(density) { actionClusterHeightPx.toDp() },
+                    extraHudPadH = extraHudPadH,
+                    trailingDrawerClearance = trailingDrawerClearance,
+                )
+                val inlineBottomPadding = resolveWorldInlineSubViewBottomPadding(
+                    baseBottomCenterPadding = baseInlineBottomPadding,
+                    isSeated = isSeated,
+                )
+                WorldInlineSubViewOverlayHost(
+                    host = host,
+                    worldSubView = worldSubView,
+                    camMode = camMode,
+                    onSnapFront = {
+                        renderer.cameraRig.snapToPreset(
+                            app.linkpoint.core.scene.CameraSnapPreset.FRONT,
+                            host.session.bodyYawRadians,
+                        )
+                    },
+                    onSelectOrbit = {
+                        renderer.cameraRig.selectMode(
+                            app.linkpoint.core.scene.CameraMode.ORBIT,
+                            host.session.bodyYawRadians,
+                        )
+                    },
+                    onSelectMouselook = {
+                        renderer.cameraRig.selectMode(
+                            app.linkpoint.core.scene.CameraMode.MOUSELOOK,
+                            host.session.bodyYawRadians,
+                        )
+                    },
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(
+                            start = 12.dp + extraHudPadH,
+                            end = maxOf(12.dp + extraHudPadH, trailingDrawerClearance),
+                            bottom = inlineBottomPadding,
+                        ),
+                )
             }
 
             if (!zenMode) {
@@ -1173,6 +1250,16 @@ internal fun WorldScreenState.WorldDockedToolContent(
     }
 }
 
+internal fun worldDockedViewportHostShapeFor(
+    pack: LayoutPack,
+    panelShape: Shape,
+    dockedTrailingDrawerActive: Boolean,
+): Shape = if (dockedTrailingDrawerActive) {
+    panelShape
+} else {
+    sheetTopShapeFor(pack)
+}
+
 @Composable
 internal fun WorldDockedViewportHostFrame(
     dockedDetent: DockedViewportDetent,
@@ -1192,6 +1279,7 @@ internal fun WorldDockedViewportHostFrame(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val pack = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
     val density = LocalDensity.current
     val currentDetent by rememberUpdatedState(dockedDetent)
@@ -1215,6 +1303,11 @@ internal fun WorldDockedViewportHostFrame(
         showDragHandle = false,
         applyNavigationBarsPadding = true,
         applyImePadding = false,
+        shape = worldDockedViewportHostShapeFor(
+            pack = pack,
+            panelShape = look.panelShape,
+            dockedTrailingDrawerActive = dockedTrailingDrawerActive,
+        ),
         modifier = modifier
             .fillMaxWidth()
             .imePadding()

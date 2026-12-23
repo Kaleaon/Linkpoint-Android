@@ -10,8 +10,14 @@ import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.scene.AlphaResolver
+import app.linkpoint.core.scene.AvatarAppearanceResolver
+import app.linkpoint.core.scene.AvatarTextureSlots
+import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.LegacySurfaceMaterial
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrame
+import app.linkpoint.core.scene.ResolvedAlphaKind
+import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.viewer.world.gles.GlesTextureCache
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
@@ -403,5 +409,268 @@ class LuminanceBumpAsyncBindingTest {
                 uploaded = setOf(diffuseId),
             ),
         )
+    }
+
+    private fun faceAppearance(textureId: UUID = FaceAppearance.NULL_ID): FaceAppearance = FaceAppearance(
+        textureId = textureId,
+        color = floatArrayOf(1f, 1f, 1f, 1f),
+        repeatU = 1f,
+        repeatV = 1f,
+        glow = 0f,
+    )
+
+    @Test
+    fun filamentLegacyBumpCacheRejectsBomSentinelsAndInvisibleTexturesWithoutEnqueue() {
+        val getCalls = mutableListOf<Pair<UUID, TextureUsage>>()
+        val enqueueCalls = mutableListOf<Pair<UUID, TextureUsage>>()
+        val disallowedIds = AvatarTextureSlots.BOM_UUID_TO_SLOT.keys + listOf(
+            AvatarTextureSlots.IMG_INVISIBLE,
+            AvatarTextureSlots.IMG_TRANSPARENT,
+        )
+
+        for (bumpiness in listOf(LegacySurfaceMaterial.BUMP_BRIGHTNESS, LegacySurfaceMaterial.BUMP_DARKNESS)) {
+            for (disallowedId in disallowedIds) {
+                val result = FilamentLegacyBumpCache.resolveLuminanceBump<FakeGpuTex>(
+                    bumpiness = bumpiness,
+                    diffuseTextureId = disallowedId,
+                    getResident = { id, usage ->
+                        getCalls += (id to usage)
+                        null
+                    },
+                    enqueue = { id, usage ->
+                        enqueueCalls += (id to usage)
+                    },
+                )
+                assertNull("Disallowed UUID $disallowedId must not resolve a luminance bump texture", result)
+            }
+        }
+        assertTrue("Synthetic BoM/invisible UUIDs must never query gpuTextures.get", getCalls.isEmpty())
+        assertTrue("Synthetic BoM/invisible UUIDs must never enqueue luminance bump fetches", enqueueCalls.isEmpty())
+    }
+
+    @Test
+    fun resolvedBomBakedUuidEnqueuesAndUploadsLuminanceBumpNormally() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val j2k = rampJ2k(128, levels = 2)
+            val bakedUpperId = UUID.randomUUID()
+            val requestedUrls = mutableListOf<String>()
+            val http = object : Http {
+                override suspend fun get(
+                    url: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse {
+                    synchronized(requestedUrls) { requestedUrls += url }
+                    return HttpResponse(200, j2k)
+                }
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = HttpResponse(404, ByteArray(0))
+            }
+            val compressor = TextureBlockCompressor { rgbaTopDown, width, height, format, _ ->
+                if (format == TexturePixelFormat.RG8) {
+                    val rg8 = ByteArray(width * height * 2)
+                    for (i in 0 until width * height) {
+                        rg8[i * 2] = rgbaTopDown[i * 4]
+                        rg8[i * 2 + 1] = rgbaTopDown[i * 4 + 1]
+                    }
+                    listOf(rg8)
+                } else {
+                    null
+                }
+            }
+            val fetcher = TextureFetcher(
+                http = http,
+                scope = scope,
+                capability = { "https://sim.example/GetTexture" },
+                blockCompressor = compressor,
+            )
+            val backend = object : TextureCacheBackend<FakeGpuTex> {
+                override fun isPreviewMip(texture: FakeGpuTex): Boolean = false
+                override fun targetMaxDimension(texture: FakeGpuTex): Int = maxOf(texture.width, texture.height)
+                override fun supportsFormat(format: TexturePixelFormat): Boolean = true
+                override fun estimateBytes(data: TextureData): Long = 1024L
+                override fun upload(id: UUID, data: TextureData, entry: SharedTextureEntry?): FakeGpuTex = FakeGpuTex(
+                    usage = data.usage,
+                    format = data.pixelFormat,
+                    width = data.width,
+                    height = data.height,
+                    isTopDown = data.isTopDown,
+                )
+                override fun createMediaTexture(width: Int, height: Int, backgroundColorArgb: Int): FakeGpuTex = FakeGpuTex(TextureUsage.SRGB_COLOR, TexturePixelFormat.RGBA8, width, height, true)
+                override fun uploadMediaSubRect(texture: FakeGpuTex, frame: MediaFrame) {}
+                override fun destroyPromotedPreview(id: UUID, oldTexture: FakeGpuTex, replacement: FakeGpuTex) {}
+                override fun destroyReplacedMedia(id: UUID, oldTexture: FakeGpuTex, replacement: FakeGpuTex) {}
+                override fun destroyPrunedMedia(id: UUID, oldTexture: FakeGpuTex) {}
+                override fun destroyEvictedTexture(id: UUID, oldTexture: FakeGpuTex) {}
+                override fun destroyOnTeardown(texture: FakeGpuTex) {}
+            }
+            val coordinator = SharedTextureCacheCoordinator(
+                fetcher = fetcher,
+                sharedPool = SharedRenderResourcePool(),
+                backend = backend,
+                maxUploadsPerFrame = 8,
+            )
+
+            val avatarTextures = TextureEntry(
+                default = faceAppearance(),
+                faces = mapOf(AvatarTextureSlots.UPPER_BAKED to faceAppearance(bakedUpperId)),
+            )
+            val resolvedBase = AvatarAppearanceResolver.resolveFaceTexture(
+                id = AvatarTextureSlots.BOM_UPPER,
+                hasOwnerAvatar = true,
+                avatarObjectTextures = avatarTextures,
+            )
+            assertTrue(resolvedBase.isBom)
+            assertFalse(resolvedBase.isInvisible)
+            assertEquals(bakedUpperId, resolvedBase.textureId)
+
+            val effectiveBase = resolveInstanceBaseTexture(
+                resolvedBase = resolvedBase,
+                effectiveRawTexId = AvatarTextureSlots.BOM_UPPER,
+            )
+            assertEquals(bakedUpperId, effectiveBase.textureId)
+
+            coordinator.beginFrameBudget()
+            val initial = FilamentLegacyBumpCache.resolveLuminanceBump(
+                bumpiness = LegacySurfaceMaterial.BUMP_BRIGHTNESS,
+                diffuseTextureId = effectiveBase.textureId,
+                getResident = { id, usage ->
+                    coordinator.peekResident(id, TextureColorSpace.LINEAR, usage)
+                },
+                enqueue = { id, usage ->
+                    coordinator.enqueuePriorityLocal(
+                        id = id,
+                        priorityTier = PriorityTextureLoadQueue.TIER_WORLD_NEAR,
+                        distanceSq = 4f,
+                        targetMaxDimension = LegacySurfaceMaterial.DEFAULT_LUMINANCE_MAX_DIM,
+                        highPriority = false,
+                        colorSpace = TextureColorSpace.LINEAR,
+                        allowCompactRgb565 = false,
+                        usage = usage,
+                    )
+                },
+            )
+            assertNull(initial)
+            val _ = coordinator.drainPriorityQueueAndCollectUploaded()
+            scope.awaitIdle(timeoutMs = 10_000L, what = "resolved BoM luminance bump decode")
+
+            coordinator.beginFrameBudget()
+            val uploaded = coordinator.drainPriorityQueueAndCollectUploaded()
+            assertTrue("Resolved BoM baked UUID must upload luminance bump texture", bakedUpperId in uploaded)
+            assertTrue(
+                "HTTP fetch must target resolved baked UUID, never BoM sentinel",
+                requestedUrls.all { bakedUpperId.toString() in it && AvatarTextureSlots.BOM_UPPER.toString() !in it },
+            )
+
+            val resident = FilamentLegacyBumpCache.resolveLuminanceBump(
+                bumpiness = LegacySurfaceMaterial.BUMP_BRIGHTNESS,
+                diffuseTextureId = effectiveBase.textureId,
+                getResident = { id, usage ->
+                    coordinator.peekResident(id, TextureColorSpace.LINEAR, usage)
+                },
+                enqueue = { _, _ ->
+                    throw AssertionError("Resident luminance bump must not re-enqueue")
+                },
+            )
+            assertNotNull("Resident luminance bump must be returned for resolved BoM baked UUID", resident)
+            assertEquals(TexturePixelFormat.RG8, resident!!.format)
+            assertEquals(TextureUsage.LUMINANCE_BUMP_BRIGHTNESS, resident.usage)
+
+            coordinator.destroy()
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun bomSlotResolvingToInvisibleEvaluatesAsHiddenOnInitialMaterialSetup() {
+        val invisibleAvatarTextures = TextureEntry(
+            default = faceAppearance(),
+            faces = mapOf(AvatarTextureSlots.HEAD_BAKED to faceAppearance(AvatarTextureSlots.IMG_INVISIBLE)),
+        )
+        val resolvedHidden = AvatarAppearanceResolver.resolveFaceTexture(
+            id = AvatarTextureSlots.BOM_HEAD,
+            hasOwnerAvatar = true,
+            avatarObjectTextures = invisibleAvatarTextures,
+        )
+        assertTrue(resolvedHidden.isBom)
+        assertTrue(resolvedHidden.isInvisible)
+        assertNull(resolvedHidden.textureId)
+
+        val effectiveHidden = resolveInstanceBaseTexture(
+            resolvedBase = resolvedHidden,
+            effectiveRawTexId = AvatarTextureSlots.BOM_HEAD,
+        )
+        assertTrue(effectiveHidden.isInvisible)
+        assertNull(effectiveHidden.textureId)
+
+        val resolvedAlpha = AlphaResolver.resolve(
+            hud = false,
+            isInvisibleTexture = effectiveHidden.isInvisible,
+            faceAlpha = 1f,
+            isBom = effectiveHidden.isBom,
+            textureHasAlpha = false,
+            textureFullyTransparent = false,
+            pbrAlphaMode = null,
+            pbrAlphaCutoff = 0.5f,
+            legacyAlphaMode = null,
+            legacyAlphaCutoff = 0f,
+        )
+        assertEquals(ResolvedAlphaKind.HIDDEN, resolvedAlpha.kind)
+        assertEquals(
+            WorldRenderOptimization.FilamentFaceShader.HIDDEN,
+            WorldRenderOptimization.selectFilamentFaceShader(
+                resolvedAlpha = resolvedAlpha,
+                fullbright = false,
+                glow = 0f,
+                hud = false,
+                allowLitBlend = true,
+                allowLit = true,
+            ),
+        )
+
+        // When owning avatar has not yet received appearance textures, BoM sentinel resolves to
+        // textureId = null, isBom = true, isInvisible = false: skip luminance bump fetch without hiding.
+        val pendingAppearance = AvatarAppearanceResolver.resolveFaceTexture(
+            id = AvatarTextureSlots.BOM_HEAD,
+            hasOwnerAvatar = true,
+            state = null,
+            avatarObjectTextures = null,
+        )
+        assertTrue(pendingAppearance.isBom)
+        assertFalse(pendingAppearance.isInvisible)
+        assertNull(pendingAppearance.textureId)
+        val pendingAlpha = AlphaResolver.resolve(
+            hud = false,
+            isInvisibleTexture = pendingAppearance.isInvisible,
+            faceAlpha = 1f,
+            isBom = pendingAppearance.isBom,
+            textureHasAlpha = false,
+            textureFullyTransparent = false,
+            pbrAlphaMode = null,
+            pbrAlphaCutoff = 0.5f,
+            legacyAlphaMode = null,
+            legacyAlphaCutoff = 0f,
+        )
+        assertFalse("Pending BoM appearance must not hide the face", pendingAlpha.isHidden)
+
+        // Fallback when caller omits resolvedBase (including HUD/unowned faces): unowned BoM sentinel
+        // must never leak as a fetchable textureId or hide unrelated HUD faces.
+        val unownedFallback = resolveInstanceBaseTexture(
+            resolvedBase = null,
+            effectiveRawTexId = AvatarTextureSlots.BOM_HEAD,
+        )
+        assertNull(unownedFallback.textureId)
+        assertFalse(unownedFallback.isBom)
+        assertFalse(unownedFallback.isInvisible)
     }
 }
