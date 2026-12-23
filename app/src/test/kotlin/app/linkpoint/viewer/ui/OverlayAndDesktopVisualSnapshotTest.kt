@@ -27,6 +27,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -87,6 +88,10 @@ object OverlayAndDesktopVisualSnapshotSpec {
     const val SNAPSHOT_WORLD_OVERLAY_SHEET_HOST_DOCKED = "overlay_world_overlay_sheet_host_docked.png"
     const val SNAPSHOT_WORLD_OVERLAY_SHEET_HOST_TRAILING = "overlay_world_overlay_sheet_host_trailing.png"
 
+    const val SNAPSHOT_DESKTOP_MAC_AQUA_LIGHT = "overlay_desktop_workspace_mac_aqua_light.png"
+    const val SNAPSHOT_THEMED_DIALOG_MAC_AQUA_LIGHT = "overlay_themed_dialog_mac_aqua_light.png"
+    const val SNAPSHOT_SHEET_BOTTOM_MAC_AQUA_LIGHT = "overlay_themed_sheet_bottom_sheet_mac_aqua_light.png"
+
     val REQUIRED_SNAPSHOTS: List<String> = listOf(
         SNAPSHOT_DESKTOP_DARK,
         SNAPSHOT_DESKTOP_LIGHT,
@@ -104,6 +109,9 @@ object OverlayAndDesktopVisualSnapshotSpec {
         SNAPSHOT_QUICK_PREFS_DRAWER,
         SNAPSHOT_WORLD_OVERLAY_SHEET_HOST_DOCKED,
         SNAPSHOT_WORLD_OVERLAY_SHEET_HOST_TRAILING,
+        SNAPSHOT_DESKTOP_MAC_AQUA_LIGHT,
+        SNAPSHOT_THEMED_DIALOG_MAC_AQUA_LIGHT,
+        SNAPSHOT_SHEET_BOTTOM_MAC_AQUA_LIGHT,
     )
 }
 
@@ -139,6 +147,7 @@ class OverlayAndDesktopVisualSnapshotTest {
 
     private val darkPalette: PaletteDef by lazy { Palettes.ALL.first() }
     private val lightPalette: PaletteDef by lazy { CatalogVisualSnapshotSpec.LIGHT_CATALOG_PALETTE }
+    private val aquaPinstripePalette: PaletteDef by lazy { Palettes.byKey("aqua_pinstripe") }
 
     @Before
     fun pinUtcTimeZone() {
@@ -199,9 +208,10 @@ class OverlayAndDesktopVisualSnapshotTest {
     private fun DesktopChromeSnapshotHost(
         palette: PaletteDef,
         app: TestLinkpointApp,
+        layout: LayoutPack = LayoutPacks.DEFAULT,
     ) {
         CompositionLocalProvider(LocalReduceMotionPreference provides true) {
-            LinkpointTheme(palette = palette, layout = LayoutPacks.DEFAULT) {
+            LinkpointTheme(palette = palette, layout = layout) {
                 val snack = remember { SnackbarHostState() }
                 val state = ShellChromeState(
                     title = "Ahern",
@@ -264,10 +274,12 @@ class OverlayAndDesktopVisualSnapshotTest {
         title: String,
         subtitle: String,
         archetype: AdaptiveSheetArchetype,
+        palette: PaletteDef = darkPalette,
+        layout: LayoutPack = LayoutPacks.DEFAULT,
         onSpecObserved: (AdaptiveSheetPresentation, Boolean) -> Unit,
     ) {
         CompositionLocalProvider(LocalReduceMotionPreference provides true) {
-            LinkpointTheme(palette = darkPalette, layout = LayoutPacks.DEFAULT) {
+            LinkpointTheme(palette = palette, layout = layout) {
                 val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
                 Surface(
                     modifier = Modifier.fillMaxSize(),
@@ -769,6 +781,82 @@ class OverlayAndDesktopVisualSnapshotTest {
             }
         }
         captureRoot(OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_WORLD_OVERLAY_SHEET_HOST_TRAILING)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun desktopWorkspaceShellMacAquaLightSnapshot() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            DesktopChromeSnapshotHost(
+                palette = aquaPinstripePalette,
+                app = app,
+                layout = LayoutPacks.MAC_AQUA,
+            )
+        }
+        captureRoot(OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_DESKTOP_MAC_AQUA_LIGHT)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun themedDialogMacAquaLightSnapshot() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                LinkpointTheme(palette = aquaPinstripePalette, layout = LayoutPacks.MAC_AQUA) {
+                    ThemedDialog(
+                        title = "Parcel Permissions",
+                        subtitle = "Ahern Welcome Plaza",
+                        onDismissRequest = {},
+                        playTransitionSound = false,
+                        dismissButton = {
+                            ThemedButton(onClick = {}, variant = ThemedButtonVariant.OUTLINED) {
+                                Text("Cancel")
+                            }
+                        },
+                        confirmButton = {
+                            ThemedButton(onClick = {}, variant = ThemedButtonVariant.PRIMARY) {
+                                Text("Apply")
+                            }
+                        },
+                    ) {
+                        Text(
+                            text = "Allow group members to rez objects and run scripts on this parcel.",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                }
+            }
+        }
+        captureDialogOrRoot(OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_THEMED_DIALOG_MAC_AQUA_LIGHT)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun themedBottomSheetMacAquaLightSnapshot() {
+        var observedPresentation: AdaptiveSheetPresentation? = null
+        var observedTwoColumn = false
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            AdaptiveSheetSnapshotHost(
+                title = "World HUD Drawer",
+                subtitle = "Mac Aqua Bottom Sheet",
+                archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
+                palette = aquaPinstripePalette,
+                layout = LayoutPacks.MAC_AQUA,
+                onSpecObserved = { presentation, twoColumn ->
+                    observedPresentation = presentation
+                    observedTwoColumn = twoColumn
+                },
+            )
+        }
+        captureDialogOrRoot(
+            fileName = OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_SHEET_BOTTOM_MAC_AQUA_LIGHT,
+            settleTimeMs = 1000L,
+        )
+        assertEquals(AdaptiveSheetPresentation.BOTTOM_SHEET, observedPresentation)
+        assertTrue(!observedTwoColumn)
     }
 
     private companion object {

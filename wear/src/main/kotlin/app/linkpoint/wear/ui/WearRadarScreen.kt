@@ -15,11 +15,11 @@ import androidx.wear.compose.foundation.lazy.AutoCenteringParams
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.wear.compose.foundation.lazy.ScalingLazyListState
 import androidx.wear.compose.foundation.lazy.items
-import androidx.wear.compose.material.Chip
-import androidx.wear.compose.material.ChipDefaults
-import androidx.wear.compose.material.CompactChip
-import androidx.wear.compose.material.ListHeader
-import androidx.wear.compose.material.Text
+import androidx.wear.compose.material3.Button
+import androidx.wear.compose.material3.ButtonDefaults
+import androidx.wear.compose.material3.CompactButton
+import androidx.wear.compose.material3.ListHeader
+import androidx.wear.compose.material3.Text
 import app.linkpoint.core.wear.WearRadarSnapshot
 import app.linkpoint.wear.R
 import kotlin.math.roundToInt
@@ -70,10 +70,10 @@ internal fun WearRadarScreen(
                     stringResource(R.string.wear_radar_distance_m, meters.roundToInt())
                 } ?: stringResource(R.string.wear_region_unknown)
 
-                Chip(
+                Button(
                     onClick = {},
                     enabled = false,
-                    colors = ChipDefaults.secondaryChipColors(),
+                    colors = ButtonDefaults.filledTonalButtonColors(),
                     label = {
                         Text(
                             text = avatar.displayName,
@@ -98,9 +98,9 @@ internal fun WearRadarScreen(
         }
 
         item {
-            CompactChip(
+            CompactButton(
                 onClick = onBack,
-                colors = ChipDefaults.secondaryChipColors(),
+                colors = ButtonDefaults.filledTonalButtonColors(),
                 label = {
                     Text(
                         text = stringResource(R.string.wear_action_back),

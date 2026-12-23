@@ -520,6 +520,7 @@
     <string name="my_land_parcels_heading">Owned Parcels</string>
     <string name="my_land_parcels_loading">Loading your owned parcels…</string>
     <string name="my_land_parcels_search_placeholder">Search parcels by name or region…</string>
+    <string name="my_land_parcels_timeout_error">Timed out waiting for land holdings data from the simulator.</string>
     <string name="my_land_refresh_cd">Refresh My Land</string>
     <string name="my_land_sqm_format">%1$s m²</string>
     <string name="my_land_teleport_failed">Could not teleport to parcel</string>
@@ -2654,6 +2655,23 @@
         <item quantity="one">%1$d issue</item>
         <item quantity="other">%1$d issues</item>
     </plurals>
+    <string name="world_lsl_script_editor_lint_mismatched_closing_delimiter">Mismatched closing \'%1$s\' (expected \'%2$s\' for \'%3$s\' at line %4$d)</string>
+    <string name="world_lsl_script_editor_lint_missing_semicolon">Missing \';\' at end of statement</string>
+    <string name="world_lsl_script_editor_lint_severity_error">ERROR</string>
+    <string name="world_lsl_script_editor_lint_severity_warning">WARNING</string>
+    <string name="world_lsl_script_editor_lint_slua_repeat_closed_with_end">\'repeat\' block at line %1$d must be closed with \'until\', not \'end\'</string>
+    <string name="world_lsl_script_editor_lint_slua_unclosed_block">Unclosed \'%1$s\' block (missing \'%2$s\')</string>
+    <string name="world_lsl_script_editor_lint_slua_unexpected_end">Unexpected \'end\' without a matching block opener</string>
+    <string name="world_lsl_script_editor_lint_slua_unexpected_until">Unexpected \'until\' without matching \'repeat\'</string>
+    <string name="world_lsl_script_editor_lint_unclosed_delimiter">Unclosed \'%1$s\' (missing \'%2$s\')</string>
+    <string name="world_lsl_script_editor_lint_unexpected_closing_delimiter">Unexpected closing \'%1$s\' without matching \'%2$s\'</string>
+    <string name="world_lsl_script_editor_lint_unknown_lsl_function">Unknown LSL function \'%1$s\'</string>
+    <string name="world_lsl_script_editor_lint_unknown_slua_function">Unknown SLua function \'%1$s\'</string>
+    <string name="world_lsl_script_editor_lint_unterminated_lsl_comment">Unterminated block comment \'/*\'</string>
+    <string name="world_lsl_script_editor_lint_unterminated_multiline_string">Unterminated multi-line string literal</string>
+    <string name="world_lsl_script_editor_lint_unterminated_slua_comment">Unterminated SLua block comment</string>
+    <string name="world_lsl_script_editor_lint_unterminated_string">Unterminated string literal</string>
+    <string name="world_lsl_script_editor_lint_wrong_arg_count">\'%1$s\' expects %2$d argument(s), got %3$d: %4$s</string>
     <string name="world_lsl_script_editor_load_error_body">%1$s. Your live script on the server is unchanged.</string>
     <string name="world_lsl_script_editor_load_error_fallback">Simulator asset download failed</string>
     <string name="world_lsl_script_editor_load_error_title">Could not load script source</string>
@@ -3204,8 +3222,10 @@
     <string name="world_perf_overlay_thermal">Thermal: %1$s · %2$s (hr %3$s) · GM %4$s · GPU OL %5$s</string>
     <string name="world_phototools_aperture_label">Aperture (f-stop)</string>
     <string name="world_phototools_arcore_exit_cd">Exit Camera Passthrough</string>
+    <string name="world_phototools_arcore_fallback_constrained_tier">Using 2D passthrough for device performance.</string>
     <string name="world_phototools_arcore_fallback_front_camera">Using 2D passthrough on front camera.</string>
     <string name="world_phototools_arcore_fallback_install_required">Install Google Play Services for AR for 6DoF tracking; using 2D passthrough.</string>
+    <string name="world_phototools_arcore_fallback_performance_budget">Using 2D passthrough while frame budget is conserved.</string>
     <string name="world_phototools_arcore_fallback_session_failed">ARCore tracking unavailable; using 2D passthrough.</string>
     <string name="world_phototools_arcore_fallback_unsupported">ARCore is not supported on this device; using 2D passthrough.</string>
     <string name="world_phototools_arcore_hint">Tap a surface to anchor, drag to rotate, pinch to scale.</string>
