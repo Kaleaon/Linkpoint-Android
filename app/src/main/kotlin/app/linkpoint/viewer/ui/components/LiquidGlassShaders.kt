@@ -3577,7 +3577,12 @@ internal fun Modifier.themedSurfaceTreatment(
     cornerRadii: SurfaceCornerRadii? = null,
     doubleBevel: Boolean = bevelThickness >= 2.dp,
 ): Modifier {
-    val highlightColor = if (isLight) colorScheme.surfaceContainerLowest else colorScheme.onSurface
+    val isLightBackdrop = if (resolvedContainer == Color.Unspecified) {
+        isLight
+    } else {
+        ColorContrast.relativeLuminance(resolvedContainer.copy(alpha = 1f)) >= 0.35
+    }
+    val highlightColor = if (isLightBackdrop) colorScheme.surfaceContainerLowest else colorScheme.onSurface
     return when {
         resolvedContainer == Color.Transparent -> this
 
@@ -3645,12 +3650,12 @@ internal fun Modifier.themedSurfaceTreatment(
         )
 
         surfaceTreatment == SurfaceTreatment.FROSTED && useShaderBackdrop && glassEnabled -> {
-            val frostedHighlight = ColorContrast.defaultLiquidGlassHighlight(colorScheme.onSurface, isLight)
+            val frostedHighlight = ColorContrast.defaultLiquidGlassHighlight(colorScheme.onSurface, isLightBackdrop)
             val frostedTint = ColorContrast.resolveLiquidGlassTint(
                 baseTint = resolvedContainer,
                 alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
                 highlight = frostedHighlight,
-                isLight = isLight,
+                isLight = isLightBackdrop,
                 refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
             )
             liquidGlassSurface(
@@ -3658,7 +3663,7 @@ internal fun Modifier.themedSurfaceTreatment(
                 accent = colorScheme.primary,
                 highlight = frostedHighlight,
                 cornerRadius = cornerRadius,
-                isLight = isLight,
+                isLight = isLightBackdrop,
                 refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
                 glassEnabled = true,
                 borderColor = frostedRimBorderColor,
