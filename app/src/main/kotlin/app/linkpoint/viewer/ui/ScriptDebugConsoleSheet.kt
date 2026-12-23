@@ -24,13 +24,10 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.ClearAll
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -60,6 +57,7 @@ import app.linkpoint.core.model.ScriptDebugObjectGroup
 import app.linkpoint.core.model.ScriptDebugState
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.metadataFontSize
@@ -320,7 +318,7 @@ fun ScriptDebugConsoleSheet(
                             .testTag("script_debug_action_mute"),
                     ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.VolumeOff,
+                            imageVector = LinkpointIcons.Media.VolumeMuted,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
@@ -339,7 +337,7 @@ fun ScriptDebugConsoleSheet(
                             .testTag("script_debug_action_copy"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.ContentCopy,
+                            imageVector = LinkpointIcons.Action.Copy,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
@@ -395,7 +393,7 @@ fun ScriptDebugConsoleSheet(
                         .testTag("script_debug_action_copy"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.ContentCopy,
+                        imageVector = LinkpointIcons.Action.Copy,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
@@ -522,7 +520,7 @@ fun ScriptDebugConsoleSheet(
                                 .testTag("script_debug_copy_entry_${entry.id}"),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.ContentCopy,
+                                imageVector = LinkpointIcons.Action.Copy,
                                 contentDescription = stringResource(R.string.world_script_debug_copy_line_cd),
                                 tint = cs.onSurfaceVariant,
                                 modifier = Modifier.size(18.dp),
@@ -736,7 +734,7 @@ fun ProjectedScriptErrorOverlay(
                         .border(1.5.dp, lp.warn.copy(alpha = 0.85f), look.badgeShape),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Warning,
+                        imageVector = LinkpointIcons.Status.Warning,
                         contentDescription = null,
                         tint = lp.warn,
                         modifier = Modifier.size(20.dp),

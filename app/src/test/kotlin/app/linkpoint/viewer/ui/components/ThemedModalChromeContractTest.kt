@@ -709,7 +709,7 @@ class ThemedModalChromeContractTest {
         "SystemDialogSheetHost.kt" to RawChromeBudget(rawSurface = 0, hardcodedBorderStroke = 5),
         "WorldActionSheet.kt" to RawChromeBudget(rawSurface = 0, hardcodedBorderStroke = 2),
         "WorldMinimapOverlay.kt" to RawChromeBudget(rawSurface = 0, hardcodedBorderStroke = 1),
-        "WorldRadialPieMenu.kt" to RawChromeBudget(rawSurface = 0, hardcodedBorderStroke = 2),
+        "WorldRadialPieMenu.kt" to RawChromeBudget(rawSurface = 0, hardcodedBorderStroke = 1),
         "WornHudPanel.kt" to RawChromeBudget(rawSurface = 0, hardcodedBorderStroke = 1),
         "components/TeleportHistoryDropdown.kt" to RawChromeBudget(rawSurface = 0, hardcodedBorderStroke = 2),
         "crystal/TeleportModalSheet.kt" to RawChromeBudget(rawSurface = 0, hardcodedBorderStroke = 1),

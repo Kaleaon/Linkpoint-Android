@@ -754,25 +754,42 @@ object LayoutPacks {
         return (if (resolved != null) byKeyMap[resolved] else null) ?: DEFAULT
     }
 
-    fun shapesFor(pack: LayoutPack): Shapes = if (pack.look.card == CardStyle.CHAMFER) {
-        val small = pack.cornerSmall.coerceAtLeast(4.dp)
-        val medium = pack.cornerMedium.coerceAtLeast(6.dp)
-        val large = pack.cornerLarge.coerceAtLeast(8.dp)
-        Shapes(
-            extraSmall = CutCornerShape(small),
-            small = CutCornerShape(small),
-            medium = CutCornerShape(medium),
-            large = CutCornerShape(large),
-            extraLarge = CutCornerShape(large),
-        )
-    } else {
-        Shapes(
-            extraSmall = RoundedCornerShape(pack.cornerSmall),
-            small = RoundedCornerShape(pack.cornerSmall),
-            medium = RoundedCornerShape(pack.cornerMedium),
-            large = RoundedCornerShape(pack.cornerLarge),
-            extraLarge = RoundedCornerShape(pack.cornerLarge),
-        )
+    internal val M3_EXPRESSIVE_CORNER_EXTRA_SMALL: Dp = 4.dp
+    internal val M3_EXPRESSIVE_CORNER_EXTRA_LARGE: Dp = 28.dp
+
+    fun shapesFor(pack: LayoutPack): Shapes = when {
+        pack.look.card == CardStyle.CHAMFER -> {
+            val small = pack.cornerSmall.coerceAtLeast(4.dp)
+            val medium = pack.cornerMedium.coerceAtLeast(6.dp)
+            val large = pack.cornerLarge.coerceAtLeast(8.dp)
+            Shapes(
+                extraSmall = CutCornerShape(small),
+                small = CutCornerShape(small),
+                medium = CutCornerShape(medium),
+                large = CutCornerShape(large),
+                extraLarge = CutCornerShape(large),
+            )
+        }
+
+        pack.key == M3_EXPRESSIVE.key -> {
+            Shapes(
+                extraSmall = RoundedCornerShape(M3_EXPRESSIVE_CORNER_EXTRA_SMALL),
+                small = RoundedCornerShape(pack.cornerSmall),
+                medium = RoundedCornerShape(pack.cornerMedium),
+                large = RoundedCornerShape(pack.cornerLarge),
+                extraLarge = RoundedCornerShape(M3_EXPRESSIVE_CORNER_EXTRA_LARGE),
+            )
+        }
+
+        else -> {
+            Shapes(
+                extraSmall = RoundedCornerShape(pack.cornerSmall),
+                small = RoundedCornerShape(pack.cornerSmall),
+                medium = RoundedCornerShape(pack.cornerMedium),
+                large = RoundedCornerShape(pack.cornerLarge),
+                extraLarge = RoundedCornerShape(pack.cornerLarge),
+            )
+        }
     }
 
     /** Upper bound on `labelSmall` letter-spacing (sp) so compact badges and buttons never clip on 360dp viewports. */
@@ -950,8 +967,8 @@ object LayoutPacks {
                     fontFamily = df,
                     fontWeight = FontWeight.SemiBold,
                     letterSpacing = tracking,
-                    fontSize = 22.sp,
-                    lineHeight = 32.sp,
+                    fontSize = if (isEditorial) 26.sp else 22.sp,
+                    lineHeight = if (isEditorial) 36.sp else 32.sp,
                 ),
                 titleMedium = base.titleMedium.copy(
                     fontFamily = df,
@@ -967,7 +984,11 @@ object LayoutPacks {
                     fontSize = 18.sp,
                     lineHeight = 26.sp,
                 ),
-                bodyLarge = base.bodyLarge.copy(fontFamily = bf, fontSize = 18.sp, lineHeight = 29.sp),
+                bodyLarge = base.bodyLarge.copy(
+                    fontFamily = bf,
+                    fontSize = if (isEditorial) 20.sp else 18.sp,
+                    lineHeight = if (isEditorial) 32.sp else 29.sp,
+                ),
                 bodyMedium = base.bodyMedium.copy(fontFamily = bf, fontSize = 18.sp, lineHeight = 29.sp),
                 bodySmall = base.bodySmall.copy(fontFamily = bf, fontSize = 16.sp, lineHeight = 26.sp),
                 labelLarge = base.labelLarge.copy(
@@ -982,7 +1003,7 @@ object LayoutPacks {
                     fontWeight = FontWeight.Medium,
                     letterSpacing = if (hasExplicitTracking) tracking else base.labelMedium.letterSpacing,
                     fontSize = 15.sp,
-                    lineHeight = 22.sp,
+                    lineHeight = if (isEditorial) 24.sp else 22.sp,
                 ),
                 labelSmall = base.labelSmall.copy(
                     fontFamily = bf,

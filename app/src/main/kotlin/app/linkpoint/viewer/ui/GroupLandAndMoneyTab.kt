@@ -35,6 +35,7 @@ import app.linkpoint.core.model.GroupAccountingSubView
 import app.linkpoint.core.model.GroupContributionResult
 import app.linkpoint.core.model.GroupParcelInfo
 import app.linkpoint.core.model.GroupParcelsState
+import app.linkpoint.core.model.LandRequestError
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -351,6 +352,7 @@ private fun GroupParcelsCard(
             )
         }
 
+        val parcelsError = parcelsState.error
         when {
             parcelsState.loading && !parcelsState.hasReceivedReply -> {
                 LinkpointStateBlock(
@@ -361,9 +363,9 @@ private fun GroupParcelsCard(
                 )
             }
 
-            parcelsState.error != null && parcelsState.parcels.isEmpty() -> {
+            parcelsError != null && parcelsState.parcels.isEmpty() -> {
                 LinkpointStateBlock(
-                    message = parcelsState.error!!,
+                    message = resolveGroupLandErrorMessage(parcelsError),
                     kind = StateBlockKind.ERROR,
                     actionLabel = stringResource(R.string.group_land_refresh_button),
                     onAction = onRefreshParcels,
@@ -587,7 +589,7 @@ private fun GroupAccountingPlanningView(
     }
     if (summaryError != null && summary == null) {
         LinkpointStateBlock(
-            message = summaryError,
+            message = resolveGroupLandErrorMessage(summaryError),
             kind = StateBlockKind.ERROR,
             actionLabel = stringResource(R.string.group_land_refresh_button),
             onAction = onRefresh,
@@ -675,7 +677,7 @@ private fun GroupAccountingDetailsView(
 
         detailsError != null && details == null -> {
             LinkpointStateBlock(
-                message = detailsError,
+                message = resolveGroupLandErrorMessage(detailsError),
                 kind = StateBlockKind.ERROR,
                 actionLabel = stringResource(R.string.group_land_refresh_button),
                 onAction = onRefresh,
@@ -734,7 +736,7 @@ private fun GroupAccountingSalesView(
 
         transactionsError != null && transactions == null -> {
             LinkpointStateBlock(
-                message = transactionsError,
+                message = resolveGroupLandErrorMessage(transactionsError),
                 kind = StateBlockKind.ERROR,
                 actionLabel = stringResource(R.string.group_land_refresh_button),
                 onAction = onRefresh,
@@ -844,4 +846,10 @@ private fun formatAreaOrDash(squareMeters: Int?): String = if (squareMeters == n
     "—"
 } else {
     stringResource(R.string.group_land_area_sqm, LocaleFormatters.formatInteger(squareMeters))
+}
+
+@Composable
+private fun resolveGroupLandErrorMessage(error: LandRequestError): String = when (error) {
+    LandRequestError.TimedOut -> stringResource(R.string.group_land_request_timeout_error)
+    is LandRequestError.Custom -> error.message
 }

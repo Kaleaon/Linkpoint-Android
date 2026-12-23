@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.lens.NormalizedCropRect
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.RegisterSoftKeys
 import app.linkpoint.viewer.ui.SoftKeyAction
 import app.linkpoint.viewer.ui.components.ThemedHudChip
@@ -378,7 +379,7 @@ fun VisualLensCropOverlay(
         // Top instructional header.
         val density = look.densityTokens
         ThemedSurface(
-            containerColor = cs.surfaceContainerHigh.copy(alpha = 0.92f),
+            containerColor = cs.hudOverlaySurface(),
             useDefaultBorder = false,
             modifier = Modifier
                 .align(Alignment.TopCenter)
@@ -407,7 +408,7 @@ fun VisualLensCropOverlay(
 
         // Bottom single-pointer adjustment and action bar.
         ThemedSurface(
-            containerColor = cs.surfaceContainerHigh.copy(alpha = 0.94f),
+            containerColor = cs.hudOverlaySurface(),
             useDefaultBorder = false,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
