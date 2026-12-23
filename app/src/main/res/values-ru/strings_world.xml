@@ -2835,6 +2835,23 @@
     <string name="world_lsl_script_editor_discard_keep">Продолжить редактирование</string>
     <string name="world_lsl_script_editor_discard_title">Отменить несохранённые изменения?</string>
     <string name="world_lsl_script_editor_download_failed">Ошибка загрузки: %1$s</string>
+    <string name="world_lsl_script_editor_file_load">Загрузить из файла…</string>
+    <string name="world_lsl_script_editor_file_load_binary">Файл содержит двоичные данные и не может быть загружен как скрипт.</string>
+    <string name="world_lsl_script_editor_file_load_failed">Не удалось загрузить файл: %1$s</string>
+    <string name="world_lsl_script_editor_file_load_invalid_utf8">Файл не является корректным текстом UTF-8 и не может быть загружен как скрипт.</string>
+    <string name="world_lsl_script_editor_file_load_open_failed">Не удалось открыть выбранный файл.</string>
+    <string name="world_lsl_script_editor_file_load_too_large">Файл слишком велик для загрузки (максимум %1$d КиБ).</string>
+    <string name="world_lsl_script_editor_file_loaded">Загружен %1$s</string>
+    <string name="world_lsl_script_editor_file_menu">Действия с файлом</string>
+    <string name="world_lsl_script_editor_file_overwrite_body">Изменения в \"%1$s\" еще не сохранены. Загрузка файла заменит текущее содержимое редактора (отмена останется доступной).</string>
+    <string name="world_lsl_script_editor_file_overwrite_cancel">Отмена</string>
+    <string name="world_lsl_script_editor_file_overwrite_confirm">Заменить</string>
+    <string name="world_lsl_script_editor_file_overwrite_title">Заменить несохраненный скрипт?</string>
+    <string name="world_lsl_script_editor_file_save">Сохранить в файл…</string>
+    <string name="world_lsl_script_editor_file_save_failed">Не удалось сохранить файл: %1$s</string>
+    <string name="world_lsl_script_editor_file_save_open_failed">Не удалось открыть целевой файл для записи.</string>
+    <string name="world_lsl_script_editor_file_save_preprocessed">Сохранить предобработанный LSL…</string>
+    <string name="world_lsl_script_editor_file_saved">Сохранен %1$s</string>
     <string name="world_lsl_script_editor_find_next">Следующее совпадение</string>
     <string name="world_lsl_script_editor_find_placeholder">Найти…</string>
     <string name="world_lsl_script_editor_find_prev">Предыдущее совпадение</string>
@@ -3399,6 +3416,9 @@
         <item quantity="other">Ошибка импорта после %1$d примов: %2$s</item>
     </plurals>
     <string name="world_oxp_import_interrupted_summary">Разрыв связи после %1$d примов, %2$d загрузок и %3$d элементов.</string>
+    <string name="world_oxp_import_legacy_coords_banner">Обнаружен устаревший архив Linkpoint: дочерние примы, похоже, используют локальные координаты родителя. Включите восстановление, чтобы пересчитать их относительно корневого прима.</string>
+    <string name="world_oxp_import_legacy_coords_summary">Пересчитывает позиции и повороты дочерних примов относительно корневого прима перед резом.</string>
+    <string name="world_oxp_import_legacy_coords_toggle">Восстановить устаревшие локальные координаты</string>
     <string name="world_oxp_import_load_error">Не удалось загрузить архив .oxp: %1$s</string>
     <string name="world_oxp_import_parcel_label">Участок: %1$s</string>
     <string name="world_oxp_import_permission_allowed">Создание объектов: Разрешено</string>

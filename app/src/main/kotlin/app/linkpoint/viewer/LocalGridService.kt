@@ -350,6 +350,7 @@ open class LocalGridService : Service() {
                     return@launch
                 }
                 if (isActive && !isDestroyed && startupGeneration.get() == generation) {
+                    val _ = restoreSavedProjectNow()
                     if (shareable) {
                         registerNsdAdvertisement(
                             serviceName = LocalGridServer.REGION_NAME,
@@ -534,6 +535,23 @@ open class LocalGridService : Service() {
         periodicAutosaveFuture = null
         val _ = runCatching { idleWatchdogExecutor?.shutdown() }
         idleWatchdogExecutor = null
+    }
+
+    /**
+     * Restores the latest persisted local-region `.pfs` project into the newly installed
+     * [LocalGridServer] before periodic autosaves begin so restarts never overwrite saved scenes.
+     */
+    internal open fun restoreSavedProjectNow(): StudioProjectRecoveryResult? {
+        if (server == null) return null
+        val rootDir = resolveStudioFilesDir() ?: return null
+        return runCatching {
+            LocalGridRuntime.recoverProject(
+                filesDir = rootDir,
+                tierDefaults = resolveDeviceTierDefaults(),
+            )
+        }.onFailure { err ->
+            val _ = runCatching { Log.w(TAG, "LocalGrid project restore failed: ${err.message}") }
+        }.getOrNull()
     }
 
     /**

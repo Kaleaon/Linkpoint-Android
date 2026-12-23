@@ -2734,6 +2734,23 @@
     <string name="world_lsl_script_editor_discard_keep">Continue editando.</string>
     <string name="world_lsl_script_editor_discard_title">Descartar mudanças não salvas?</string>
     <string name="world_lsl_script_editor_download_failed">O download falhou: %1$s</string>
+    <string name="world_lsl_script_editor_file_load">Carregar de arquivo…</string>
+    <string name="world_lsl_script_editor_file_load_binary">O arquivo parece conter dados binários e não pode ser carregado como script.</string>
+    <string name="world_lsl_script_editor_file_load_failed">Falha ao carregar o arquivo: %1$s</string>
+    <string name="world_lsl_script_editor_file_load_invalid_utf8">O arquivo não é um texto UTF-8 válido e não pode ser carregado como script.</string>
+    <string name="world_lsl_script_editor_file_load_open_failed">Não foi possível abrir o arquivo selecionado.</string>
+    <string name="world_lsl_script_editor_file_load_too_large">O arquivo é grande demais para carregar (máximo de %1$d KiB).</string>
+    <string name="world_lsl_script_editor_file_loaded">%1$s carregado</string>
+    <string name="world_lsl_script_editor_file_menu">Ações de arquivo</string>
+    <string name="world_lsl_script_editor_file_overwrite_body">Suas edições em \"%1$s\" ainda não foram salvas. Carregar um arquivo substituirá o conteúdo atual do editor (você ainda poderá desfazer).</string>
+    <string name="world_lsl_script_editor_file_overwrite_cancel">Cancelar</string>
+    <string name="world_lsl_script_editor_file_overwrite_confirm">Substituir</string>
+    <string name="world_lsl_script_editor_file_overwrite_title">Substituir script não salvo?</string>
+    <string name="world_lsl_script_editor_file_save">Salvar em arquivo…</string>
+    <string name="world_lsl_script_editor_file_save_failed">Falha ao salvar o arquivo: %1$s</string>
+    <string name="world_lsl_script_editor_file_save_open_failed">Não foi possível abrir o arquivo de destino para gravação.</string>
+    <string name="world_lsl_script_editor_file_save_preprocessed">Salvar LSL pré-processado…</string>
+    <string name="world_lsl_script_editor_file_saved">%1$s salvo</string>
     <string name="world_lsl_script_editor_find_next">Próxima ocorrência</string>
     <string name="world_lsl_script_editor_find_placeholder">Localizar…</string>
     <string name="world_lsl_script_editor_find_prev">Ocorrência anterior</string>
@@ -3279,6 +3296,9 @@
         <item quantity="other">Falha na importação após %1$d prims: %2$s</item>
     </plurals>
     <string name="world_oxp_import_interrupted_summary">Desconectado após %1$d prims, %2$d envios e %3$d itens.</string>
+    <string name="world_oxp_import_legacy_coords_banner">Arquivo legado do Linkpoint detectado: os prims filhos parecem usar coordenadas locais ao pai. Ative a recuperação para compor as transformações em relação ao prim raiz.</string>
+    <string name="world_oxp_import_legacy_coords_summary">Compõe posições e rotações dos prims filhos em relação ao prim raiz antes de rezzar.</string>
+    <string name="world_oxp_import_legacy_coords_toggle">Recuperar coordenadas locais legadas</string>
     <string name="world_oxp_import_load_error">Não foi possível carregar o arquivo .oxp: %1$s</string>
     <string name="world_oxp_import_parcel_label">Terreno: %1$s</string>
     <string name="world_oxp_import_permission_allowed">Criação de objetos: Permitida</string>

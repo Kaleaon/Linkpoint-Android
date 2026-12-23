@@ -2661,6 +2661,23 @@
     <string name="world_lsl_script_editor_discard_keep">Keep editing</string>
     <string name="world_lsl_script_editor_discard_title">Discard unsaved changes?</string>
     <string name="world_lsl_script_editor_download_failed">Download failed: %1$s</string>
+    <string name="world_lsl_script_editor_file_load">Load from file…</string>
+    <string name="world_lsl_script_editor_file_load_binary">File appears to contain binary data and cannot be loaded as a script.</string>
+    <string name="world_lsl_script_editor_file_load_failed">Failed to load file: %1$s</string>
+    <string name="world_lsl_script_editor_file_load_invalid_utf8">File is not valid UTF-8 text and cannot be loaded as a script.</string>
+    <string name="world_lsl_script_editor_file_load_open_failed">Could not open the selected file.</string>
+    <string name="world_lsl_script_editor_file_load_too_large">File is too large to load (maximum %1$d KiB).</string>
+    <string name="world_lsl_script_editor_file_loaded">Loaded %1$s</string>
+    <string name="world_lsl_script_editor_file_menu">File actions</string>
+    <string name="world_lsl_script_editor_file_overwrite_body">Your edits to \"%1$s\" have not been saved yet. Loading a file will replace the current editor buffer (you can still undo).</string>
+    <string name="world_lsl_script_editor_file_overwrite_cancel">Cancel</string>
+    <string name="world_lsl_script_editor_file_overwrite_confirm">Replace</string>
+    <string name="world_lsl_script_editor_file_overwrite_title">Replace unsaved script?</string>
+    <string name="world_lsl_script_editor_file_save">Save to file…</string>
+    <string name="world_lsl_script_editor_file_save_failed">Failed to save file: %1$s</string>
+    <string name="world_lsl_script_editor_file_save_open_failed">Could not open the destination file for writing.</string>
+    <string name="world_lsl_script_editor_file_save_preprocessed">Save preprocessed LSL…</string>
+    <string name="world_lsl_script_editor_file_saved">Saved %1$s</string>
     <string name="world_lsl_script_editor_find_next">Next match</string>
     <string name="world_lsl_script_editor_find_placeholder">Find…</string>
     <string name="world_lsl_script_editor_find_prev">Previous match</string>
@@ -3190,6 +3207,9 @@
         <item quantity="other">Import failed after %1$d prims: %2$s</item>
     </plurals>
     <string name="world_oxp_import_interrupted_summary" tools:ignore="PluralsCandidate">Disconnected after %1$d prims, %2$d uploads, and %3$d items.</string>
+    <string name="world_oxp_import_legacy_coords_banner">Legacy Linkpoint archive detected: child prims appear to use parent-local coordinates. Enable recovery to compose child transforms against the root prim.</string>
+    <string name="world_oxp_import_legacy_coords_summary">Composes child prim positions and rotations relative to the root prim before rezzing.</string>
+    <string name="world_oxp_import_legacy_coords_toggle">Recover legacy parent-local coordinates</string>
     <string name="world_oxp_import_load_error">Could not load .oxp archive: %1$s</string>
     <string name="world_oxp_import_parcel_label">Parcel: %1$s</string>
     <string name="world_oxp_import_permission_allowed">Object creation: Allowed</string>
