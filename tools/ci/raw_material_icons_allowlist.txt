@@ -136,7 +136,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/PbrPackUploadCoordinator.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/PeopleScreens.kt 67
 app/src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsDrawer.kt 38
 app/src/main/kotlin/app/linkpoint/viewer/ui/PipBoyInventoryTerminal.kt 30
-app/src/main/kotlin/app/linkpoint/viewer/ui/PlacesDrawer.kt 48
+app/src/main/kotlin/app/linkpoint/viewer/ui/PlacesDrawer.kt 46
 app/src/main/kotlin/app/linkpoint/viewer/ui/PlacesDrawerTileGrid.kt 4
 app/src/main/kotlin/app/linkpoint/viewer/ui/PlanetScreen.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/PoserDrawer.kt 5
