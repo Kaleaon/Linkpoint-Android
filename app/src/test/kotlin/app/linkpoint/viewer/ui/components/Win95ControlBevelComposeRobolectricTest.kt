@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -369,5 +370,44 @@ class Win95ControlBevelComposeRobolectricTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("world_chat_input_well").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("world_chat_input").assertIsDisplayed()
+    }
+
+    @Test
+    fun inlineTranscriptSearchAppliesSunkenInputWellOnlyInWin95Classic() {
+        var activePackKey by mutableStateOf("win95")
+        var query by mutableStateOf("")
+        val worldInput = WorldInputController()
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("win95_classic"),
+                layout = LayoutPacks.byKey(activePackKey),
+            ) {
+                InlineTranscriptSearchBar(
+                    visible = true,
+                    query = query,
+                    onQueryChange = { query = it },
+                    activeMatchIndex = 0,
+                    totalMatches = 0,
+                    onPrevious = {},
+                    onNext = {},
+                    onClose = {},
+                    worldInput = worldInput,
+                    testTagPrefix = "local_chat",
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("local_chat_search_input_well").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("local_chat_search_input").assertIsDisplayed()
+
+        for (nonWin95Key in listOf("liquid_glass", "frutiger_aero", "stargate", "winamp")) {
+            activePackKey = nonWin95Key
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("local_chat_search_input_well").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("local_chat_search_input").assertIsDisplayed()
+        }
     }
 }
