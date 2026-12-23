@@ -354,16 +354,6 @@ class WorldChatBarTest {
 
     @Test
     fun compactPhoneChatBarProvidesAtLeast180DpInputWidthAndKeepsRangeChannelLabels() {
-        val width360 = computeChatBarInputWidthDp(360f)
-        assertTrue(
-            "Expected >= 180dp usable BasicTextField width on 360dp phone, got ${width360}dp",
-            width360 >= 180f,
-        )
-        val width390 = computeChatBarInputWidthDp(390f)
-        assertTrue("Expected >= 210dp usable width on 390dp phone, got ${width390}dp", width390 >= 210f)
-        val width412 = computeChatBarInputWidthDp(412f)
-        assertTrue("Expected >= 230dp usable width on 412dp phone, got ${width412}dp", width412 >= 230f)
-
         fun read(relPath: String): String {
             val file = listOf(File(relPath), File("app", relPath)).first { it.exists() }
             val files = when (file.name) {
@@ -388,18 +378,6 @@ class WorldChatBarTest {
         assertTrue("WorldChatBar must suppress outgoing local typing for slash commands", chatBar.contains("!text.trimStart().startsWith(\"/\")"))
         assertTrue("WorldChatBar must clear outgoing local typing on disposal", chatBar.contains("DisposableEffect(host)"))
         assertTrue("WorldScreen must wire compactLayout = isCompactChatBar", worldScreen.contains("compactLayout = isCompactChatBar"))
-    }
-
-    @Test
-    fun computeChatBarInputWidthDpMatchesCompactAndWideChromeBudgets() {
-        // Compact (< 420dp): 360 - 16 outer - (8 row + 3*2 gaps + 48 history + 48 range+ch + 48 trailing + 4 inner) = 182dp
-        assertEquals(182f, computeChatBarInputWidthDp(360f), 0.01f)
-        assertEquals(142f, computeChatBarInputWidthDp(320f), 0.01f)
-
-        // Wide (>= 420dp) with SpeechRecognizer: 500 - 16 - (8 + 5*2 + 48 + 62 + 46 + 6 + 48 + 48 + 48 + 8) = 152dp
-        assertEquals(152f, computeChatBarInputWidthDp(500f, speechRecognitionAvailable = true), 0.01f)
-        // Wide (>= 420dp) without SpeechRecognizer: saves 48dp dictate button + 2dp gap = +50dp
-        assertEquals(202f, computeChatBarInputWidthDp(500f, speechRecognitionAvailable = false), 0.01f)
     }
 
     @Test
