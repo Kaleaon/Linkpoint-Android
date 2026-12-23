@@ -863,6 +863,7 @@ class GlesWorldRenderer(
     private val currentVSyncDecision: VSyncDecision get() = framePacing.currentVSyncDecision
     private val currentBudget: AdaptiveFrameGovernor.BudgetSnapshot get() = framePacing.currentBudget
     private val appliedThermalTier: ThermalHeadroomTier get() = framePacing.appliedThermalTier
+    private val isThermalThrottling: Boolean get() = appliedThermalTier != ThermalHeadroomTier.NORMAL
     private val effectiveBatterySaver: Boolean get() = framePacing.effectiveBatterySaver
     private val surfaceFrameRateApplier = SharedSurfaceFrameRateApplier()
     private val presentationPacing = GlesPresentationPacingPolicy()
@@ -2286,7 +2287,14 @@ class GlesWorldRenderer(
         lastFrameDtSeconds = dt
 
         val syncFilter = resolveEffectiveGlesRenderFilter(renderDebugFilter, cinematicLook.isolateSelfOnly, selfAv?.localId)
-        val allowPostSync = softwareRendererCaps.allowOffscreenPostProcessing && isGlesOptionalPostAllowed(effectiveBatterySaver, deviceTier, currentBudget.allowOptionalPostFx, framePacing.isGpuOverloaded)
+        val allowPostSync = softwareRendererCaps.allowOffscreenPostProcessing &&
+            isGlesOptionalPostAllowed(
+                batterySaverEnabled = effectiveBatterySaver,
+                deviceTier = deviceTier,
+                allowOptionalPostFx = currentBudget.allowOptionalPostFx,
+                gpuOverloaded = framePacing.isGpuOverloaded,
+                thermalThrottling = isThermalThrottling,
+            )
         val drawDistSync = effectiveDrawDistanceMeters()
         val safeAspectSync = aspect.coerceAtLeast(0.1f)
         val reflEligible = GlesWaterPlanarReflectionPass.shouldRenderPlanarReflection(useEs3Pipeline, postBloomPass?.isFboBroken == true || waterReflectionPass?.isBroken == true, allowPostSync, pictureInPictureMode, stereoPreviewEnabled, activeCubemapPose != null, syncFilter.showWater, syncFilter.isolatedLocalId, camPos[2], waterHeight)
@@ -4766,7 +4774,7 @@ class GlesWorldRenderer(
                     nowNanos = frameTimeNanos,
                     forceImmediate = forceScaleUpdate,
                 )
-            val thermalThrottling = appliedThermalTier != ThermalHeadroomTier.NORMAL
+            val thermalThrottling = isThermalThrottling
             val postProcessingSupported =
                 isEs3 && !fboBroken && softwareRendererCaps.allowOffscreenPostProcessing && !pictureInPictureMode
             val allowOptionalPost = softwareRendererCaps.allowOffscreenPostProcessing &&
@@ -5082,6 +5090,7 @@ class GlesWorldRenderer(
                     deviceTier = deviceTier,
                     allowOptionalPostFx = currentBudget.allowOptionalPostFx,
                     gpuOverloaded = framePacing.isGpuOverloaded,
+                    thermalThrottling = isThermalThrottling,
                 )
 
         // 0. Optional half-resolution ES 3.0 planar water reflection pass (before main opaque rendering)
@@ -5621,6 +5630,7 @@ class GlesWorldRenderer(
                         deviceTier = deviceTier,
                         allowOptionalPostFx = currentBudget.allowOptionalPostFx,
                         gpuOverloaded = framePacing.isGpuOverloaded,
+                        thermalThrottling = isThermalThrottling,
                     ) &&
                     !pictureInPictureMode,
                 counters = frameCounters,
@@ -5817,6 +5827,7 @@ class GlesWorldRenderer(
                 deviceTier = deviceTier,
                 allowOptionalPostFx = currentBudget.allowOptionalPostFx,
                 gpuOverloaded = framePacing.isGpuOverloaded,
+                thermalThrottling = isThermalThrottling,
             )
         ) {
             env.drawWeatherPrecip(
@@ -5844,6 +5855,7 @@ class GlesWorldRenderer(
                 deviceTier = deviceTier,
                 allowOptionalPostFx = currentBudget.allowOptionalPostFx,
                 gpuOverloaded = framePacing.isGpuOverloaded,
+                thermalThrottling = isThermalThrottling,
             )
         ) {
             val drewGodRays = post?.drawGodRays(
