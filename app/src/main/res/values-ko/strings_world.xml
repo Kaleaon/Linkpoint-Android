@@ -13,7 +13,9 @@
     <string name="automation_custom_chip">사용자 지정</string>
     <string name="automation_custom_cooldown_label">사용자 지정 재사용 대기 (%1$d–%2$d초)</string>
     <string name="automation_custom_debounce_label">사용자 지정 지연 (%1$d–%2$d초)</string>
-    <string name="automation_custom_range_error">%1$d~%2$d초 사이의 정수를 입력하세요.</string>
+    <plurals name="automation_custom_range_error">
+        <item quantity="other">%1$d~%2$d초 사이의 정수를 입력하세요.</item>
+    </plurals>
     <string name="automation_custom_routine_default_name">사용자 지정 루틴</string>
     <string name="automation_custom_routines_heading">사용자 지정 루틴</string>
     <string name="automation_custom_seconds_chip">사용자 지정: %1$d초</string>

@@ -2154,8 +2154,9 @@ private fun AutomationRuleEditorSheet(
                     },
                     isError = customDebounceInvalid,
                     errorMessage = if (customDebounceInvalid) {
-                        stringResource(
-                            R.string.automation_custom_range_error,
+                        pluralStringResource(
+                            R.plurals.automation_custom_range_error,
+                            MAX_DEBOUNCE_SEC,
                             MIN_DEBOUNCE_SEC,
                             MAX_DEBOUNCE_SEC,
                         )
@@ -2231,8 +2232,9 @@ private fun AutomationRuleEditorSheet(
                     },
                     isError = customCooldownInvalid,
                     errorMessage = if (customCooldownInvalid) {
-                        stringResource(
-                            R.string.automation_custom_range_error,
+                        pluralStringResource(
+                            R.plurals.automation_custom_range_error,
+                            MAX_COOLDOWN_SEC,
                             MIN_COOLDOWN_SEC,
                             MAX_COOLDOWN_SEC,
                         )
