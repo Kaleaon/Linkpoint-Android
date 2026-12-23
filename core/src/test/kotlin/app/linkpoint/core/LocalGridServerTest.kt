@@ -24,6 +24,9 @@ import app.linkpoint.core.sim.LocalGridOarCodec
 import app.linkpoint.core.sim.LocalGridServer
 import app.linkpoint.core.sim.LocalScenePrim
 import app.linkpoint.core.sim.LocalSimPhysics
+import app.linkpoint.core.sim.PfsManifest
+import app.linkpoint.core.sim.PrimforgeProject
+import app.linkpoint.core.sim.PrimforgeProjectCodec
 import app.linkpoint.core.terrain.TerrainDecoder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -3880,6 +3883,385 @@ class LocalGridServerTest {
         } finally {
             val _ = runCatching { session.logout() }
             scope.cancel()
+            server.close()
+            val _ = dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun viewerSessionCanSitOnCustomUuidPrimImportedFromPfs(): Unit = runBlocking {
+        val dir = Files.createTempDirectory("linkpoint-local-sit-pfs").toFile()
+        val server = LocalGridServer(dir.resolve("residents.properties"), "127.0.0.1", httpPort = 0, udpPort = 0).start()
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        try {
+            val customPrimId = UUID.fromString("aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee")
+            val customPrim = LocalScenePrim(
+                localId = 42L,
+                name = "PrimForge Bench",
+                x = 128f,
+                y = 132f,
+                z = LocalGridServer.TERRAIN_HEIGHT + 0.5f,
+                sx = 2f,
+                sy = 1f,
+                sz = 1f,
+                fullId = customPrimId,
+            )
+            val pfsBytes = ByteArrayOutputStream()
+            val _ = PrimforgeProjectCodec.write(
+                project = PrimforgeProject(
+                    manifest = PfsManifest(projectName = "Sit Test"),
+                    regionName = LocalGridServer.REGION_NAME,
+                    prims = listOf(customPrim),
+                ),
+                output = pfsBytes,
+            )
+            val _ = server.importPfs(ByteArrayInputStream(pfsBytes.toByteArray()))
+
+            val grid = Grid("local", "Local Region", server.endpoint.loginUrl)
+            val login = LoginClient.login(http, LoginRequest(grid, "Ada Resident", "local", deviceId = "sit-pfs"))
+            val agentId = UUID.fromString(login.agentId)
+            session.connect(login)
+            assertEquals(ConnectionState.CONNECTED, session.state.value)
+
+            val _ = session.scene.awaitSceneValue(what = "own avatar and custom-UUID prim in scene") { scene ->
+                if (scene.findByFullId(agentId) != null && scene.findByFullId(customPrimId) != null) true else null
+            }
+
+            assertTrue(session.sitOn(customPrimId))
+            session.awaitSitAndScene(timeoutMs = 3_000L, what = "seated on custom-UUID prim") {
+                val me = session.scene.findByFullId(agentId)
+                val anims = session.scene.avatarAppearance(agentId)?.animations.orEmpty()
+                session.isSeated.value &&
+                    !session.isGroundSitting.value &&
+                    me?.parentId == 42L &&
+                    anims == listOf(AvatarAnimations.PRIM_SIT_ID)
+            }
+        } finally {
+            val _ = runCatching { session.logout() }
+            scope.cancel()
+            server.close()
+            val _ = dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun replaceSceneObjectsUnseatsRemovedOrReplacedPrimKeepsGroundSitAndKillsRemovedPrims(): Unit = runBlocking {
+        val dir = Files.createTempDirectory("linkpoint-local-replace-unseat").toFile()
+        val server = LocalGridServer(dir.resolve("residents.properties"), "127.0.0.1", httpPort = 0, udpPort = 0).start()
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        val sitter = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        val visitor = ViewerSession(
+            http,
+            scope,
+            endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+            sitTransitionGraceMs = 150L,
+        )
+        try {
+            val primAId = UUID.fromString("11111111-2222-4333-8444-555555555555")
+            val primBId = UUID.fromString("22222222-3333-4444-8555-666666666666")
+            val primCId = UUID.fromString("33333333-4444-4555-8666-777777777777")
+            val primA = LocalScenePrim(
+                localId = 50L,
+                name = "Seat A",
+                x = 128f,
+                y = 132f,
+                z = LocalGridServer.TERRAIN_HEIGHT + 0.5f,
+                sx = 1.5f,
+                sy = 1.5f,
+                sz = 1f,
+                fullId = primAId,
+            )
+            server.replaceSceneObjects(listOf(primA))
+
+            val grid = Grid("local", "Local Region", server.endpoint.loginUrl)
+            val sitterLogin = LoginClient.login(http, LoginRequest(grid, "Ada Sitter", "local", deviceId = "rep-sitter"))
+            val visitorLogin = LoginClient.login(http, LoginRequest(grid, "Bob Visitor", "local", deviceId = "rep-visitor"))
+            val sitterId = UUID.fromString(sitterLogin.agentId)
+            val visitorId = UUID.fromString(visitorLogin.agentId)
+            sitter.connect(sitterLogin)
+            visitor.connect(visitorLogin)
+
+            val _ = sitter.scene.awaitSceneValue(what = "sitter sees self and primA") { scene ->
+                if (scene.findByFullId(sitterId) != null && scene.findByFullId(primAId) != null) true else null
+            }
+            val _ = visitor.scene.awaitSceneValue(what = "visitor sees sitter and primA") { scene ->
+                if (scene.findByFullId(visitorId) != null && scene.findByFullId(sitterId) != null && scene.findByFullId(primAId) != null) {
+                    true
+                } else {
+                    null
+                }
+            }
+
+            assertTrue(sitter.sitOn(primAId))
+            sitter.awaitSitAndScene(timeoutMs = 3_000L, what = "sitter seated on primA") {
+                sitter.isSeated.value && sitter.scene.findByFullId(sitterId)?.parentId == 50L
+            }
+            assertTrue(visitor.sitOnGround())
+            visitor.awaitSitAndScene(timeoutMs = 3_000L, what = "visitor ground seated") {
+                visitor.isGroundSitting.value &&
+                    AvatarAnimations.isGroundSitting(visitor.scene.avatarAppearance(visitorId)?.animations.orEmpty())
+            }
+
+            // 1. Replace scene removing primA (localId 50) and adding primB (localId 60).
+            val primB = LocalScenePrim(
+                localId = 60L,
+                name = "Seat B",
+                x = 130f,
+                y = 132f,
+                z = LocalGridServer.TERRAIN_HEIGHT + 0.5f,
+                sx = 1.5f,
+                sy = 1.5f,
+                sz = 1f,
+                fullId = primBId,
+            )
+            server.replaceSceneObjects(listOf(primB))
+
+            sitter.awaitSitAndScene(timeoutMs = 3_000L, what = "sitter unseated and primA killed") {
+                val me = sitter.scene.findByFullId(sitterId)
+                val anims = sitter.scene.avatarAppearance(sitterId)?.animations.orEmpty()
+                !sitter.isSeated.value &&
+                    me?.parentId == 0L &&
+                    anims == listOf(AvatarAnimations.STAND_ID) &&
+                    sitter.scene.findByFullId(primAId) == null &&
+                    sitter.scene.findByFullId(primBId) != null
+            }
+            visitor.awaitSitAndScene(timeoutMs = 3_000L, what = "visitor sees sitter unseated and primA killed") {
+                val other = visitor.scene.findByFullId(sitterId)
+                val otherAnims = visitor.scene.avatarAppearance(sitterId)?.animations.orEmpty()
+                other?.parentId == 0L &&
+                    otherAnims == listOf(AvatarAnimations.STAND_ID) &&
+                    visitor.scene.findByFullId(primAId) == null &&
+                    visitor.scene.findByFullId(primBId) != null
+            }
+            assertTrue("Ground-seated visitor must remain seated", visitor.isSeated.value)
+            assertTrue("Ground-seated visitor must remain ground-sitting", visitor.isGroundSitting.value)
+
+            // 2. Sit on primB (localId 60, fullId primBId), then replace with same localId 60 but different fullId primCId.
+            assertTrue(sitter.sitOn(primBId))
+            sitter.awaitSitAndScene(timeoutMs = 3_000L, what = "sitter seated on primB") {
+                sitter.isSeated.value && sitter.scene.findByFullId(sitterId)?.parentId == 60L
+            }
+            val primC = primB.copy(name = "Seat C", fullId = primCId)
+            server.replaceSceneObjects(listOf(primC))
+
+            sitter.awaitSitAndScene(timeoutMs = 3_000L, what = "sitter unseated when localId 60 changes fullId") {
+                val me = sitter.scene.findByFullId(sitterId)
+                val anims = sitter.scene.avatarAppearance(sitterId)?.animations.orEmpty()
+                !sitter.isSeated.value &&
+                    me?.parentId == 0L &&
+                    anims == listOf(AvatarAnimations.STAND_ID) &&
+                    sitter.scene.findByFullId(primCId) != null
+            }
+            assertTrue("Ground-seated visitor must still remain seated", visitor.isSeated.value)
+            assertTrue("Ground-seated visitor must still remain ground-sitting", visitor.isGroundSitting.value)
+        } finally {
+            val _ = runCatching { sitter.logout() }
+            val _ = runCatching { visitor.logout() }
+            scope.cancel()
+            server.close()
+            val _ = dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun replaceSceneObjectsClearsStalePendingSitTarget(): Unit = runBlocking {
+        val dir = Files.createTempDirectory("linkpoint-local-stale-sit").toFile()
+        val server = LocalGridServer(dir.resolve("residents.properties"), "127.0.0.1", httpPort = 0, udpPort = 0).start()
+        try {
+            val oldPrimId = UUID.fromString("44444444-5555-4666-8777-888888888888")
+            val newPrimId = UUID.fromString("55555555-6666-4777-8888-999999999999")
+            val oldPrim = LocalScenePrim(
+                localId = 70L,
+                name = "Old Seat",
+                x = 128f,
+                y = 132f,
+                z = LocalGridServer.TERRAIN_HEIGHT + 0.5f,
+                sx = 1.5f,
+                sy = 1.5f,
+                sz = 1f,
+                fullId = oldPrimId,
+            )
+            server.replaceSceneObjects(listOf(oldPrim))
+
+            val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val login = LoginClient.login(
+                http,
+                LoginRequest(Grid("local", "Local Region", server.endpoint.loginUrl), "Ada Resident", "local", deviceId = "stale-sit"),
+            )
+            val aid = UUID.fromString(login.agentId)
+            val sid = UUID.fromString(login.sessionId)
+            val addr = InetAddress.getByName(server.endpoint.host)
+            val port = server.endpoint.udpPort
+
+            DatagramSocket().use { socket ->
+                socket.soTimeout = 100
+                var seq = 1
+                fun sendMsg(msg: Outgoing) {
+                    val bytes = PacketCodec.encode(seq++, if (msg.reliable) PacketFlags.RELIABLE else 0, msg.id, msg.body)
+                    socket.send(DatagramPacket(bytes, bytes.size, addr, port))
+                }
+                sendMsg(Messages.useCircuitCode(login.circuitCode, sid, aid))
+                sendMsg(Messages.completeAgentMovement(aid, sid, login.circuitCode))
+
+                val buf = ByteArray(4096)
+                // Wait for initial region handshake so the peer is registered.
+                var sawHandshake = false
+                val initDeadline = System.currentTimeMillis() + 2_000
+                while (System.currentTimeMillis() < initDeadline && !sawHandshake) {
+                    val dp = DatagramPacket(buf, buf.size)
+                    try {
+                        socket.receive(dp)
+                        val p = PacketCodec.decode(buf, dp.length)
+                        if (p.messageId == Msg.RegionHandshake) sawHandshake = true
+                    } catch (_: java.net.SocketTimeoutException) { }
+                }
+                assertTrue("Expected RegionHandshake", sawHandshake)
+
+                // Send AgentRequestSit for oldPrimId and confirm server accepts it.
+                sendMsg(Messages.agentRequestSit(aid, sid, oldPrimId))
+                var sitResponseTarget: UUID? = null
+                val respDeadline = System.currentTimeMillis() + 2_000
+                while (System.currentTimeMillis() < respDeadline && sitResponseTarget == null) {
+                    val dp = DatagramPacket(buf, buf.size)
+                    try {
+                        socket.receive(dp)
+                        val p = PacketCodec.decode(buf, dp.length)
+                        if (p.messageId == Msg.AvatarSitResponse) {
+                            sitResponseTarget = (Messages.parse(p.messageId, p.body) as? Incoming.AvatarSitResponse)?.targetId
+                        }
+                    } catch (_: java.net.SocketTimeoutException) { }
+                }
+                assertEquals(oldPrimId, sitResponseTarget)
+
+                // Replace the scene before AgentSit arrives; oldPrimId is removed.
+                server.replaceSceneObjects(listOf(oldPrim.copy(name = "New Seat", fullId = newPrimId)))
+
+                // Now send AgentSit — stale pendingSitTargetId must have been cleared, so avatar must NOT sit.
+                sendMsg(Messages.agentSit(aid, sid))
+                var unexpectedlySeated = false
+                val checkDeadline = System.currentTimeMillis() + 400
+                while (System.currentTimeMillis() < checkDeadline && !unexpectedlySeated) {
+                    val dp = DatagramPacket(buf, buf.size)
+                    try {
+                        socket.receive(dp)
+                        val p = PacketCodec.decode(buf, dp.length)
+                        if (p.messageId == Msg.ObjectUpdate) {
+                            val seated = ObjectDecoder.decode(p.messageId, p.body)
+                                .filterIsInstance<ObjectChange.Full>()
+                                .any { it.obj.fullId == aid && it.obj.parentId != 0L }
+                            if (seated) unexpectedlySeated = true
+                        } else if (p.messageId == Msg.AvatarAnimation) {
+                            val anim = Messages.parse(p.messageId, p.body) as? Incoming.AvatarAnimation
+                            if (anim != null && anim.avatarId == aid && AvatarAnimations.PRIM_SIT_ID in anim.animations) {
+                                unexpectedlySeated = true
+                            }
+                        }
+                    } catch (_: java.net.SocketTimeoutException) { }
+                }
+                assertFalse("Avatar must not sit using stale pendingSitTargetId after replaceSceneObjects", unexpectedlySeated)
+            }
+        } finally {
+            server.close()
+            val _ = dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun replaceSceneObjectsChunksKillObjectPacketsAt255Entries(): Unit = runBlocking {
+        val dir = Files.createTempDirectory("linkpoint-local-kill-chunk").toFile()
+        val server = LocalGridServer(dir.resolve("residents.properties"), "127.0.0.1", httpPort = 0, udpPort = 0).start()
+        try {
+            val initialPrims = (1001L..1260L).map { id ->
+                LocalScenePrim(
+                    localId = id,
+                    name = "Prim $id",
+                    x = 128f,
+                    y = 128f,
+                    z = LocalGridServer.TERRAIN_HEIGHT + 1f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    fullId = UUID(0x9999L, id),
+                )
+            }
+            server.replaceSceneObjects(initialPrims)
+
+            val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val login = LoginClient.login(
+                http,
+                LoginRequest(Grid("local", "Local Region", server.endpoint.loginUrl), "Ada Resident", "local", deviceId = "kill-chunk"),
+            )
+            val aid = UUID.fromString(login.agentId)
+            val sid = UUID.fromString(login.sessionId)
+            val addr = InetAddress.getByName(server.endpoint.host)
+            val port = server.endpoint.udpPort
+
+            DatagramSocket().use { socket ->
+                socket.soTimeout = 150
+                var seq = 1
+                fun sendMsg(msg: Outgoing) {
+                    val bytes = PacketCodec.encode(seq++, if (msg.reliable) PacketFlags.RELIABLE else 0, msg.id, msg.body)
+                    socket.send(DatagramPacket(bytes, bytes.size, addr, port))
+                }
+                sendMsg(Messages.useCircuitCode(login.circuitCode, sid, aid))
+                sendMsg(Messages.completeAgentMovement(aid, sid, login.circuitCode))
+
+                val buf = ByteArray(8192)
+                var sawHandshake = false
+                val initDeadline = System.currentTimeMillis() + 2_000
+                while (System.currentTimeMillis() < initDeadline && !sawHandshake) {
+                    val dp = DatagramPacket(buf, buf.size)
+                    try {
+                        socket.receive(dp)
+                        val p = PacketCodec.decode(buf, dp.length)
+                        if (p.messageId == Msg.RegionHandshake) sawHandshake = true
+                    } catch (_: java.net.SocketTimeoutException) { }
+                }
+                assertTrue("Expected RegionHandshake", sawHandshake)
+
+                // Replace all 260 prims with 1 new prim so 260 local IDs must be killed in 2 chunks (255 + 5).
+                server.replaceSceneObjects(
+                    listOf(
+                        LocalScenePrim(
+                            localId = 9999L,
+                            name = "Replacement",
+                            x = 128f,
+                            y = 128f,
+                            z = LocalGridServer.TERRAIN_HEIGHT + 1f,
+                            sx = 1f,
+                            sy = 1f,
+                            sz = 1f,
+                            fullId = UUID(0xAAAA, 9999L),
+                        ),
+                    ),
+                )
+
+                val killedIds = LinkedHashSet<Long>()
+                val chunkSizes = ArrayList<Int>()
+                var allReliable = true
+                val deadline = System.currentTimeMillis() + 3_000
+                while (System.currentTimeMillis() < deadline && killedIds.size < initialPrims.size) {
+                    val dp = DatagramPacket(buf, buf.size)
+                    try {
+                        socket.receive(dp)
+                        val p = PacketCodec.decode(buf, dp.length)
+                        if (p.messageId == Msg.KillObject) {
+                            if ((p.flags and PacketFlags.RELIABLE) == 0) allReliable = false
+                            val killed = ObjectDecoder.decode(p.messageId, p.body).filterIsInstance<ObjectChange.Killed>()
+                            chunkSizes += killed.size
+                            killed.forEach { killedIds += it.localId }
+                        }
+                    } catch (_: java.net.SocketTimeoutException) { }
+                }
+
+                assertTrue("All KillObject packets must be reliable", allReliable)
+                assertEquals(listOf(255, 5), chunkSizes)
+                assertEquals((1001L..1260L).toSet(), killedIds)
+            }
+        } finally {
             server.close()
             val _ = dir.deleteRecursively()
         }

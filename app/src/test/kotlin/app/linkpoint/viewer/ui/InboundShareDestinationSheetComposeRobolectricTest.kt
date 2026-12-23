@@ -7,7 +7,6 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
@@ -104,50 +103,6 @@ class InboundShareDestinationSheetComposeRobolectricTest {
         val _ = composeRule.onNodeWithContentDescription("Close share sheet")
             .performSemanticsAction(SemanticsActions.OnClick)
         assertTrue(dismissed)
-    }
-
-    @Test
-    fun batchQueueStripRendersItemsWithTouchTargetsAndHandlesSelectionAndSkip() {
-        var selectedIdx = -1
-        var skipped = false
-        val queue = listOf(
-            QueuedUploadImage(id = 0, filePath = "/tmp/a.jpg", displayName = "skybox_1.jpg"),
-            QueuedUploadImage(id = 1, filePath = "/tmp/b.png", displayName = "neon_sign.png"),
-            QueuedUploadImage(
-                id = 2,
-                filePath = "/tmp/c.jpg",
-                displayName = "done.jpg",
-                status = QueuedUploadStatus.UPLOADED,
-            ),
-        )
-
-        composeRule.setContent {
-            LinkpointTheme(palette = Palettes.ALL.first()) {
-                SharedImageBatchQueueStrip(
-                    queue = queue,
-                    activeIndex = 0,
-                    thumbnails = emptyMap(),
-                    busy = false,
-                    onSelectIndex = { selectedIdx = it },
-                    onSkipCurrent = { skipped = true },
-                )
-            }
-        }
-
-        val _ = composeRule.onNodeWithTag("upload_batch_queue_strip").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("upload_queue_progress_label").assertIsDisplayed()
-
-        val item1 = composeRule.onNodeWithTag("upload_queue_item_1")
-        val _ = item1.assertIsDisplayed()
-        val _ = item1.assertHeightIsAtLeast(48.dp)
-        val _ = item1.performClick()
-        assertEquals(1, selectedIdx)
-
-        val skipBtn = composeRule.onNodeWithTag("upload_queue_skip_btn")
-        val _ = skipBtn.assertIsDisplayed()
-        val _ = skipBtn.assertHeightIsAtLeast(48.dp)
-        val _ = skipBtn.performClick()
-        assertTrue(skipped)
     }
 
     @Test

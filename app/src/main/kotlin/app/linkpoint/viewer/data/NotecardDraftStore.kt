@@ -536,7 +536,7 @@ class NotecardDraftStore(
         internal fun accountDirName(accountKey: String): String {
             val digest = MessageDigest.getInstance("SHA-256")
                 .digest(accountKey.toByteArray(Charsets.UTF_8))
-            return digest.joinToString(separator = "") { byte -> "%02x".format(byte) }.take(32)
+            return digest.toHexString(0, 16)
         }
     }
 }

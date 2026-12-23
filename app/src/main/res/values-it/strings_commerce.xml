@@ -202,7 +202,11 @@
     <string name="commerce_inv_texture_zoom_state">Livello di zoom %1$s</string>
     <string name="commerce_inventory_properties_discard_body">Le modifiche alle proprietà di \"%1$s\" non sono ancora state salvate. Chiudendo ora verranno scartate.</string>
     <string name="commerce_inventory_properties_discard_title">Scartare le modifiche non salvate?</string>
-    <string name="commerce_inventory_shopping_too_bytes_utf_8">%1$d / %2$d byte</string>
+    <plurals name="commerce_inventory_shopping_too_bytes_utf_8">
+        <item quantity="one">%1$d / %2$d byte</item>
+        <item quantity="many">%1$d / %2$d byte</item>
+        <item quantity="other">%1$d / %2$d byte</item>
+    </plurals>
     <string name="commerce_inventory_shopping_too_close">Chiudi</string>
     <string name="commerce_inventory_shopping_too_notecard_body_utf_8">Testo della nota</string>
     <string name="commerce_inventory_shopping_too_notecard_title">Titolo nota</string>
@@ -466,7 +470,11 @@
     <string name="transactions_guardrails_button">Limiti di spesa</string>
     <string name="transactions_guardrails_daily_cap_label">Tetto giornaliero (L$, 0 = disattivato)</string>
     <string name="transactions_guardrails_duplicate_window_label">Finestra pagamento duplicato (secondi, 0 = disattivato)</string>
-    <string name="transactions_guardrails_duplicate_window_range_error">Inserisci da 0 a %1$d secondi.</string>
+    <plurals name="transactions_guardrails_duplicate_window_range_error">
+        <item quantity="one">Inserisci da 0 a %1$d secondo.</item>
+        <item quantity="many">Inserisci da 0 a %1$d secondi.</item>
+        <item quantity="other">Inserisci da 0 a %1$d secondi.</item>
+    </plurals>
     <string name="transactions_guardrails_limit_range_error">Inserisci da 0 a L$ %1$d.</string>
     <string name="transactions_guardrails_mode_hard">Blocco rigido</string>
     <string name="transactions_guardrails_mode_label">Applicazione limite</string>
