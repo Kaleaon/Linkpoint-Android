@@ -10,7 +10,6 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -907,13 +906,10 @@ fun ParcelAdminScreen(host: ViewerHost) {
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("parcel_draft_switch_banner"),
-                        contentPadding = PaddingValues(0.dp),
                     ) {
                         Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             Text(
                                 text = stringResource(
@@ -968,13 +964,10 @@ fun ParcelAdminScreen(host: ViewerHost) {
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("parcel_draft_conflict_banner"),
-                        contentPadding = PaddingValues(0.dp),
                     ) {
                         Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             Text(
                                 text = stringResource(R.string.settings_parcel_admin_conflict_notice),
@@ -1033,7 +1026,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
 
                 Column(
                     modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     when (activeTab) {
                         ParcelAdminTab.GENERAL -> {
@@ -1260,7 +1253,7 @@ private fun ParcelAdminScreenState.GeneralTabContent(
             Modifier
                 .fillMaxWidth()
                 .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1307,11 +1300,11 @@ private fun ParcelAdminScreenState.GeneralTabContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("parcel_prim_breakdown_grid"),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     ParcelPrimBreakdownTile(
                         label = stringResource(R.string.parcel_prim_breakdown_owner),
@@ -1330,7 +1323,7 @@ private fun ParcelAdminScreenState.GeneralTabContent(
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     ParcelPrimBreakdownTile(
                         label = stringResource(R.string.parcel_prim_breakdown_others),
@@ -1490,7 +1483,7 @@ private fun ParcelAdminScreenState.MediaTabContent(
             Modifier
                 .fillMaxWidth()
                 .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1536,7 +1529,7 @@ private fun ParcelAdminScreenState.MediaTabContent(
                 Row(
                     modifier = Modifier.weight(1f),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     ThemedSurface(
                         role = ThemedSurfaceRole.TILE,
@@ -1603,7 +1596,7 @@ private fun ParcelAdminScreenState.MediaTabContent(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.VolumeUp,
@@ -1762,7 +1755,7 @@ private fun ParcelAdminScreenState.PermissionsTabContent(
             Modifier
                 .fillMaxWidth()
                 .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedSectionTitle(stringResource(R.string.settings_parcel_admin_landing_title))
             ThemedFlowActionRow(
@@ -1819,7 +1812,7 @@ private fun ParcelAdminScreenState.PermissionsTabContent(
                 color = cs.onSurfaceVariant,
                 modifier = Modifier.testTag("parcel_landing_coords"),
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                 ThemedButton(
                     onClick = {
                         val pos = host.session.agentPosition.value
@@ -2060,7 +2053,7 @@ private fun ParcelAdminScreenState.AccessTabContent(
             Modifier
                 .fillMaxWidth()
                 .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedSectionTitle(stringResource(R.string.settings_parcel_admin_access_pass_title))
             ThemedSwitchRow(
@@ -2309,7 +2302,7 @@ private fun ParcelAdminScreenState.AccessTabContent(
                 .testTag("parcel_resident_uuid_input"),
         )
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
         ThemedButton(
             onClick = {
                 val fallbackQueryUuid = parseFallbackUuid(residentQuery)
@@ -2432,7 +2425,7 @@ private fun ParcelAdminScreenState.AccessTabContent(
         Row(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Text(entryLabel, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
             Text(
@@ -2471,7 +2464,7 @@ private fun ParcelAdminScreenState.TerraformTabContent(
         modifier = Modifier
             .fillMaxWidth()
             .selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         ThemedChip(
             selected = landToolMode == ParcelLandToolMode.PARCEL_BOUNDS,
@@ -2528,7 +2521,7 @@ private fun ParcelAdminScreenState.TerraformTabContent(
         )
         Row(
             modifier = Modifier.selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             listOf(0 to "Small", 1 to "Medium", 2 to "Large").forEach { (sz, lbl) ->
                 ThemedChip(
@@ -2744,7 +2737,7 @@ private fun ParcelObjectsSection(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -2805,7 +2798,7 @@ private fun ParcelObjectsSection(
     ThemedSectionTitle(stringResource(R.string.settings_parcel_admin_objects_section_title))
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ThemedTextField(
@@ -2905,7 +2898,7 @@ private fun ParcelObjectsSection(
     }
 
     ThemedHorizontalDivider()
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
         ThemedButton(
             onClick = onRequestReturnOthers,
             enabled = canManage,
@@ -3280,7 +3273,7 @@ internal fun ParcelBoundsSelectorSection(
     }
 
     Column(
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("parcel_bounds_selector_section"),
@@ -3322,7 +3315,7 @@ internal fun ParcelBoundsSelectorSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ThemedButton(
@@ -3802,7 +3795,7 @@ internal fun ParcelBoundsSelectorSection(
         // Compact legend row
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ParcelLegendDot(color = cs.primary, label = stringResource(R.string.settings_parcel_bounds_legend_self))
@@ -3823,7 +3816,7 @@ internal fun ParcelBoundsSelectorSection(
         ) {
             Column(
                 modifier = Modifier.padding(10.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 val sel = selectedBounds
                 Text(
@@ -3920,7 +3913,7 @@ private fun ParcelBoundaryActionButtons(
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         ThemedButton(
             onClick = onSubdivide,
@@ -3969,7 +3962,7 @@ private fun ParcelLegendDot(
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         Box(
             modifier = Modifier
@@ -4026,7 +4019,7 @@ private fun ParcelAccessResidentSuggestions(
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Column(
                 modifier = Modifier
@@ -4165,7 +4158,7 @@ private fun ParcelTextureSelectorRow(
 
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         Text(
             text = label,
@@ -4179,7 +4172,7 @@ private fun ParcelTextureSelectorRow(
         ) {
             Row(
                 modifier = Modifier.weight(1f),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ProfileTexturePreview(
@@ -4210,7 +4203,7 @@ private fun ParcelTextureSelectorRow(
                 }
             }
             Spacer(Modifier.width(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                 ThemedButton(
                     onClick = onChoose,
                     enabled = canManage,
@@ -4272,7 +4265,7 @@ private fun ParcelMediaConfigCard(
             Modifier
                 .fillMaxWidth()
                 .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedSectionTitle(stringResource(R.string.settings_parcel_admin_media_config_title))
             if (!hasParcelPropertiesUpdateCap) {
@@ -4400,7 +4393,7 @@ private fun ParcelMediaConfigCard(
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
             ) {
                 ThemedTextField(
                     value = draft.mediaWidthText,
@@ -4458,7 +4451,7 @@ private fun ParcelSearchListingCard(
             Modifier
                 .fillMaxWidth()
                 .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedSectionTitle(stringResource(R.string.settings_parcel_admin_search_listing_title))
             ThemedSwitchRow(
@@ -4585,7 +4578,7 @@ private fun ParcelGroupAccessCard(
             Modifier
                 .fillMaxWidth()
                 .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedSwitchRow(
                 title = stringResource(R.string.settings_parcel_admin_allow_group_access),
@@ -4662,7 +4655,7 @@ private fun ParcelAccountVerificationGatesCard(
             Modifier
                 .fillMaxWidth()
                 .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedSectionTitle(stringResource(R.string.settings_parcel_admin_access_gates_title))
             ThemedSwitchRow(
@@ -4774,7 +4767,7 @@ private fun ParcelPrimBreakdownTile(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp), // guardrail-allow-literal-spacing: tight micro-gap between compact inline elements
         ) {
             Text(
                 text = label,
