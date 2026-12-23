@@ -1646,6 +1646,8 @@ fun ThemedHudSurface(
     containerColorOverride: Color? = null,
     contentColorOverride: Color? = null,
     borderOverride: BorderStroke? = null,
+    shapeOverride: Shape? = null,
+    shadowElevationOverride: Dp? = null,
     showTopStrip: Boolean = false,
     content: @Composable () -> Unit,
 ) {
@@ -1732,13 +1734,13 @@ fun ThemedHudSurface(
     ThemedSurface(
         modifier = surfaceModifier,
         role = ThemedSurfaceRole.PANEL,
-        shape = style.shape,
+        shape = shapeOverride ?: style.shape,
         containerColor = effectiveContainerColor,
         contentColor = contentColor,
         border = borderPolicy.surfaceBorder,
         useDefaultBorder = false,
         tonalElevation = elevation.tonal,
-        shadowElevation = elevation.shadow,
+        shadowElevation = shadowElevationOverride ?: elevation.shadow,
         applySurfaceTreatment = false,
         allowSurfaceTreatment = false,
     ) {
