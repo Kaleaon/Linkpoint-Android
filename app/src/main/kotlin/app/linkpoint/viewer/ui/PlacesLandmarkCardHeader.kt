@@ -8,9 +8,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
-import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -184,7 +181,7 @@ internal fun PlacesLandmarkCardHeader(
                             text = { Text(stringResource(R.string.hop_itinerary_add_to_tour)) },
                             leadingIcon = {
                                 Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.PlaylistAdd,
+                                    imageVector = LinkpointIcons.Action.Add,
                                     contentDescription = null,
                                     modifier = Modifier.size(18.dp),
                                 )
@@ -200,7 +197,7 @@ internal fun PlacesLandmarkCardHeader(
                         text = { Text(stringResource(R.string.world_places_action_share_qr)) },
                         leadingIcon = {
                             Icon(
-                                imageVector = Icons.Filled.QrCode2,
+                                imageVector = LinkpointIcons.Action.Share,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )
