@@ -290,7 +290,7 @@ internal fun DesktopMenuButtonsRow(
                             val isActive = navState.activeItemIndex == itemIdx
                             DesktopDropdownMenuItemRow(
                                 id = item.id,
-                                label = item.label,
+                                label = if (item.labelRes != 0) stringResource(item.labelRes) else item.label,
                                 shortcutLabel = item.shortcutLabel,
                                 checked = item.checked,
                                 isActive = isActive,
