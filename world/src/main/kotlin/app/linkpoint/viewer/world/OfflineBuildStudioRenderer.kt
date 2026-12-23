@@ -42,7 +42,6 @@ import app.linkpoint.viewer.world.shared.GizmoHandleId
 import app.linkpoint.viewer.world.shared.ProjectedGizmoState
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import app.linkpoint.viewer.world.shared.SharedWorldPickingSupport
-import app.linkpoint.viewer.world.shared.TextureColorSpace
 import app.linkpoint.viewer.world.shared.ViewportGizmoCallbacks
 import app.linkpoint.viewer.world.shared.ViewportGizmoConfig
 import app.linkpoint.viewer.world.shared.ViewportGizmoController
@@ -61,6 +60,7 @@ import com.google.android.filament.ToneMapper
 import com.google.android.filament.View
 import com.google.android.filament.Viewport
 import com.google.android.filament.filamat.MaterialBuilder
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -69,8 +69,8 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.nio.ByteBuffer
 import java.util.UUID
+import java.util.concurrent.Executor
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -96,6 +96,7 @@ fun evaluateBuildStudioPreFlight(
     filamentApiPreference: FilamentGraphicsApi = FilamentGraphicsApi.AUTO,
     filamentInitError: Throwable? = FilamentRuntimeState.initError,
     vulkanRuntimeFallbackActive: Boolean = false,
+    vulkanRuntimeFallbackLatch: VulkanAutoFallbackLatch? = null,
 ): BuildStudioPreFlightDecision {
     val status = RenderBackendProbe.evaluatePreFlight(
         requested = requestedBackend,
@@ -105,6 +106,7 @@ fun evaluateBuildStudioPreFlight(
         vulkanCapability = vulkanCapability,
         filamentInitError = filamentInitError,
         vulkanRuntimeFallbackActive = vulkanRuntimeFallbackActive,
+        vulkanRuntimeFallbackLatch = vulkanRuntimeFallbackLatch,
     )
     return BuildStudioPreFlightDecision(
         activeBackend = status.activeBackend,
@@ -121,6 +123,7 @@ fun evaluateBuildStudioPreFlight(
 ): BuildStudioPreFlightDecision {
     val (glesMajor, glesMinor) = RenderBackendProbe.detectDeviceGlEsVersion(context)
     val vulkanCapability = RenderBackendProbe.detectDeviceVulkanCapability(context, allowEglProbe = false)
+    val activeLatch = RenderBackendProbe.resolveVulkanAutoFallbackLatch(context)
     return evaluateBuildStudioPreFlight(
         vulkanCapability = vulkanCapability,
         glesMajor = glesMajor,
@@ -128,7 +131,8 @@ fun evaluateBuildStudioPreFlight(
         requestedBackend = requestedBackend,
         filamentApiPreference = filamentApiPreference,
         filamentInitError = filamentInitError,
-        vulkanRuntimeFallbackActive = RenderBackendProbe.isVulkanAutoFallbackActive(context),
+        vulkanRuntimeFallbackActive = activeLatch != null,
+        vulkanRuntimeFallbackLatch = activeLatch,
     )
 }
 
@@ -594,6 +598,10 @@ class OfflineBuildStudioSession(
     @Volatile
     private var externalGizmoCallbacks: ViewportGizmoCallbacks = ViewportGizmoCallbacks()
 
+    @Volatile
+    var selectedLocalIds: Set<Long> = emptySet()
+        private set
+
     init {
         installGizmoCallbacks()
     }
@@ -623,6 +631,7 @@ class OfflineBuildStudioSession(
     }
 
     fun configureGizmo(config: ViewportGizmoConfig) {
+        selectedLocalIds = config.selectedLocalIds.toSet()
         gizmoController.configure(config)
     }
 
@@ -815,6 +824,7 @@ class OfflineBuildStudioRenderer(
     private val assetCacheManager: AssetCacheManager? = null,
     private val gridKey: String = GridCacheKey.DEFAULT,
     requestedFilamentApi: FilamentBackendApi = FilamentBackendApi.OPENGL_ES,
+    filamentApiPreference: FilamentGraphicsApi = FilamentGraphicsApi.AUTO,
     private val gridCacheKeyResolver: (String) -> String = GridCacheKey::sanitize,
     val session: OfflineBuildStudioSession = OfflineBuildStudioSession(),
 ) : SurfaceHolder.Callback,
@@ -879,12 +889,17 @@ class OfflineBuildStudioRenderer(
             )
         },
         onVulkanInitFailed = { t ->
-            RenderBackendProbe.recordVulkanAutoFallback(context)
+            RenderBackendProbe.recordVulkanInitFailureAutoFallback(
+                context = context,
+                filamentApiPreference = filamentApiPreference,
+                error = t,
+            )
             Log.w(TAG, "Filament Vulkan init failed in OfflineBuildStudioRenderer; falling back to OpenGL ES", t)
         },
     )
     private val engine: Engine = engineInitResult.engine
     val activeFilamentApi: FilamentBackendApi = engineInitResult.activeApi
+    val vulkanFallbackReason: RenderFallbackReason? = engineInitResult.fallbackReason
 
     private val postProcessingSupported: Boolean =
         activeFilamentApi != FilamentBackendApi.OPENGL_ES ||
@@ -927,10 +942,12 @@ class OfflineBuildStudioRenderer(
     private val supportsSrgbTextureUpload: Boolean = runCatching {
         Texture.isTextureFormatSupported(engine, Texture.InternalFormat.SRGB8_A8)
     }.getOrDefault(false)
+    private val stagingBufferPool = DressingRoomStagingBufferPool()
     private val uploadedTextures = DressingRoomTextureCache<Texture>(supportsSrgbTextureUpload)
-    private val textureMetadata = LinkedHashMap<UUID, TextureData>()
-    private val attemptedTextureIds = LinkedHashSet<UUID>()
+    private val textureBudgetController = BuildStudioTextureBudgetController(uploadedTextures)
+    private val trimCoordinator = BuildStudioTrimCoordinator(textureBudgetController)
     private var textureLoadJob: Job? = null
+    private var textureLoadGeneration: Long = 0L
 
     private val gridEntities = ArrayList<Int>()
     private val gridFaces = ArrayList<GpuFace>()
@@ -1055,7 +1072,12 @@ class OfflineBuildStudioRenderer(
     }
 
     override fun configureGizmo(config: ViewportGizmoConfig) {
+        val previousSelected = session.selectedLocalIds
         session.configureGizmo(config)
+        val nextSelected = session.selectedLocalIds
+        if (nextSelected != previousSelected && nextSelected.any { it !in primEntitiesByLocalId }) {
+            sceneGeometryDirty = true
+        }
         framePacer.markDirty(started = started, destroyed = destroyed)
     }
 
@@ -1130,6 +1152,7 @@ class OfflineBuildStudioRenderer(
     private fun drainPendingDeviceTier() {
         val nextTier = pendingDeviceTier.consume() ?: return
         if (nextTier == deviceTier) return
+        val previousTier = deviceTier
         deviceTier = nextTier
         materials?.updateDeviceTier(nextTier)
         vsyncController.resetLoadState()
@@ -1137,6 +1160,32 @@ class OfflineBuildStudioRenderer(
         profileDirty = true
         syncRenderProfile()
         syncVSyncAndDisplayInfo()
+        val evictedTextures = textureBudgetController.enforceTierCap(
+            deviceTier = nextTier,
+            flushAndWait = {
+                val _ = engine.flushAndWait(SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS)
+            },
+            onBeforeDestroyTexture = { tex ->
+                materials?.onBeforeDestroyTexture(tex, null)
+            },
+            destroyTexture = { tex ->
+                engine.destroyTexture(tex)
+            },
+        )
+        if (evictedTextures > 0) {
+            val _ = materials?.reclaimUnusedRetired(emptySet())
+        }
+        val upgraded = maxOfflineGpuTexturesForTier(nextTier) > maxOfflineGpuTexturesForTier(previousTier) ||
+            DressingRoomTextureBudget.forDeviceTier(nextTier).maxDecodedBytes >
+            DressingRoomTextureBudget.forDeviceTier(previousTier).maxDecodedBytes
+        if (upgraded) {
+            textureBudgetController.clearUnresidentAttempts()
+        }
+        sceneGeometryDirty = true
+        framePacer.markDirty(started = started, destroyed = destroyed)
+        if (upgraded && swapChainCoordinator.windowSwapChain != null && !framePacer.isPaused) {
+            scheduleCachedTextureLoads()
+        }
     }
 
     private fun drainPendingTrim(fromStoppedHandler: Boolean = false) {
@@ -1146,14 +1195,47 @@ class OfflineBuildStudioRenderer(
             destroy()
             return
         }
-        val _ = engine.flushAndWait(SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS)
-        clearPrimScene()
-        materials?.trimCaches(aggressive = false)
-        val _ = materials?.reclaimUnusedRetired(emptySet())
-        sceneGeometryDirty = true
-        if (!fromStoppedHandler || (started && !framePacer.isPaused)) {
-            framePacer.markDirty(started = started, destroyed = destroyed)
-        }
+        val _ = trimCoordinator.executeNormalTrim(
+            cancelTextureLoad = {
+                textureLoadGeneration++
+                textureLoadJob?.cancel()
+                textureLoadJob = null
+            },
+            clearPrimScene = ::clearPrimScene,
+            flushAndWait = {
+                val _ = engine.flushAndWait(SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS)
+            },
+            onBeforeDestroyTexture = { tex ->
+                materials?.onBeforeDestroyTexture(tex, null)
+            },
+            destroyTexture = { tex ->
+                engine.destroyTexture(tex)
+            },
+            trimMaterials = {
+                materials?.trimCaches(aggressive = false)
+            },
+            reclaimRetiredMaterials = {
+                val _ = materials?.reclaimUnusedRetired(emptySet())
+            },
+            clearStagingPool = {
+                stagingBufferPool.clear()
+            },
+            clearSessionCaches = {
+                session.clearCaches()
+            },
+            releaseScratchBuffers = {
+                Geometry.releaseScratchBuffers()
+            },
+            markSceneGeometryDirty = {
+                sceneGeometryDirty = true
+            },
+            requestActiveFrameIfVisible = {
+                val hasVisibleSurface = started && !framePacer.isPaused && swapChainCoordinator.windowSwapChain != null
+                if ((!fromStoppedHandler && hasVisibleSurface) || framePacer.isPaused) {
+                    framePacer.markDirty(started = started, destroyed = destroyed)
+                }
+            },
+        )
     }
 
     private fun applyRenderProfileToView(profile: BuildStudioRenderProfile) {
@@ -1263,6 +1345,13 @@ class OfflineBuildStudioRenderer(
         val sc = swapChainCoordinator.windowSwapChain
         val r = renderer
         val v = view
+        if (sc != null && r != null && v != null && started && !framePacer.isPaused) {
+            val _ = trimCoordinator.reloadEvictedTexturesIfNeeded(
+                hasValidSwapChain = true,
+                isLoadRunning = textureLoadJob?.isActive == true,
+                startTextureLoad = ::scheduleCachedTextureLoads,
+            )
+        }
         val _ = framePacer.onDoFrame(
             frameTimeNanos = frameTimeNanos,
             started = started,
@@ -1443,9 +1532,13 @@ class OfflineBuildStudioRenderer(
         clearPrimScene()
 
         val lighting = currentLighting()
-        val objects = session.scene.snapshot()
+        val objects = selectBuildStudioPrimsForUpload(
+            scene = session.scene,
+            selectedLocalIds = session.selectedLocalIds,
+            cameraTarget = cameraState.target,
+            deviceTier = deviceTier,
+        )
         for (obj in objects) {
-            if (obj.isAvatar || obj.pcode != PCode.PRIM) continue
             val (worldPos, worldRot) = session.scene.worldTransform(obj) ?: (obj.position to obj.rotation)
             val transform = composeTrsMatrix(worldPos, worldRot, obj.scale.x, obj.scale.y, obj.scale.z)
             val primMesh = PrimVolume.build(obj.params)
@@ -1455,7 +1548,7 @@ class OfflineBuildStudioRenderer(
             primMesh.faces.forEachIndexed { faceIdx, meshFace ->
                 val faceApp = obj.textures?.face(faceIdx) ?: DEFAULT_FACE_APPEARANCE
                 val texId = faceApp.textureId.takeIf { it != FaceAppearance.NULL_ID }
-                val meta = texId?.let { textureMetadata[it] }
+                val meta = texId?.let { textureBudgetController.metadataFor(it) }
                 val decision = resolveBuildStudioFaceDecision(
                     faceApp = faceApp,
                     textureHasAlpha = meta?.hasAlpha == true,
@@ -1465,8 +1558,8 @@ class OfflineBuildStudioRenderer(
                 if (decision.isHidden) return@forEachIndexed
 
                 val gpuFace = Geometry.upload(engine, meshFace)
-                val baseTex = texId?.let { uploadedTextures.colorTexture(it) }
-                val baseNeedsSrgbDecode = baseTex != null && uploadedTextures.colorRequiresShaderSrgbDecode
+                val baseTex = texId?.let { textureBudgetController.colorTexture(it) }
+                val baseNeedsSrgbDecode = baseTex != null && textureBudgetController.colorRequiresShaderSrgbDecode
                 val mi = buildMaterialInstance(
                     mats = mats,
                     faceApp = faceApp,
@@ -1609,40 +1702,55 @@ class OfflineBuildStudioRenderer(
     private fun scheduleCachedTextureLoads() {
         val cache = assetCacheManager ?: return
         if (destroyed) return
-        val missingIds = LinkedHashSet<UUID>()
-        for (obj in session.scene.snapshot()) {
-            if (obj.isAvatar || obj.pcode != PCode.PRIM) continue
-            val textures = obj.textures ?: continue
-            val defaultId = textures.default.textureId
-            if (defaultId != FaceAppearance.NULL_ID && defaultId !in attemptedTextureIds) {
-                val _ = missingIds.add(defaultId)
-            }
-            for (faceIdx in textures.explicitFaces) {
-                val id = textures.face(faceIdx).textureId
-                if (id != FaceAppearance.NULL_ID && id !in attemptedTextureIds) {
-                    val _ = missingIds.add(id)
-                }
-            }
+        val activeTextureIds = collectActiveBuildStudioTextureIds(session.scene.snapshot())
+        val evictedUnreferenced = textureBudgetController.evictUnreferenced(
+            activeTextureIds = activeTextureIds,
+            flushAndWait = {
+                val _ = engine.flushAndWait(SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS)
+            },
+            onBeforeDestroyTexture = { tex ->
+                materials?.onBeforeDestroyTexture(tex, null)
+            },
+            destroyTexture = { tex ->
+                engine.destroyTexture(tex)
+            },
+        )
+        if (evictedUnreferenced > 0) {
+            val _ = materials?.reclaimUnusedRetired(emptySet())
         }
-        if (missingIds.isEmpty()) return
-        val _ = attemptedTextureIds.addAll(missingIds)
 
-        val budget = DressingRoomTextureBudget.forDeviceTier(deviceTier)
+        val currentTier = deviceTier
+        val missingIds = textureBudgetController.selectMissingIdsToLoad(
+            activeTextureIds = activeTextureIds,
+            deviceTier = currentTier,
+        )
+        if (missingIds.isEmpty()) return
+
+        val remainingSlots = textureBudgetController.remainingTextureSlots(currentTier)
+        val remainingBytes = textureBudgetController.remainingDecodedBytes(currentTier)
+        if (remainingSlots <= 0 || remainingBytes <= 0L) return
+
+        val budget = DressingRoomTextureBudget.forDeviceTier(currentTier)
         val effectiveGrid = OfflineDressingRoomAssetLoader.resolveGridCacheKey(
             snapshotGridKey = "",
             fallbackGridKey = gridKey,
             gridCacheKeyResolver = gridCacheKeyResolver,
         )
+        val loadGeneration = ++textureLoadGeneration
         textureLoadJob?.cancel()
         textureLoadJob = loadScope.launch {
             val decodedMap = LinkedHashMap<UUID, TextureData>()
+            val missedIds = ArrayList<UUID>()
             val targetMax = budget.maxTextureDim.coerceAtLeast(64)
             var decodedBytes = 0L
             for (id in missingIds) {
-                if (decodedBytes >= budget.maxDecodedBytes) break
+                if (decodedMap.size >= remainingSlots || decodedBytes >= remainingBytes) break
                 val bytes = cache.readCachedBytesForGrid(effectiveGrid, CacheBucket.TEXTURES, "tex_$id")
-                    ?: continue
-                val decoded = runCatching {
+                if (bytes == null) {
+                    val _ = missedIds.add(id)
+                    continue
+                }
+                val decoded = try {
                     val discardLevels = J2kHeader.discardLevelsFor(bytes, targetMax)
                     val img = J2kDecoder.decode(
                         bytes = bytes,
@@ -1659,18 +1767,32 @@ class OfflineBuildStudioRenderer(
                         isFullyTransparent = topDown.isFullyTransparent,
                         isTopDown = true,
                     )
-                }.getOrNull() ?: continue
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    null
+                }
+                if (decoded == null) {
+                    val _ = missedIds.add(id)
+                    continue
+                }
                 val texBytes = decoded.levels.sumOf { it.size.toLong() }
-                if (decodedBytes + texBytes > budget.maxDecodedBytes) break
+                if (decodedBytes + texBytes > remainingBytes) break
                 decodedMap[id] = decoded
                 decodedBytes += texBytes
             }
-            if (decodedMap.isEmpty()) return@launch
+            if (decodedMap.isEmpty() && missedIds.isEmpty()) return@launch
             withContext(Dispatchers.Main) {
-                if (destroyed) return@withContext
-                val keys = decodedMap.keys.map { DressingRoomTextureKey(it, TextureColorSpace.SRGB) }
-                uploadedTextures.uploadMissing(keys = keys, decoded = decodedMap) { texData, internalFormat ->
-                    val rgba = texData.levels.firstOrNull() ?: return@uploadMissing null
+                if (destroyed || loadGeneration != textureLoadGeneration) return@withContext
+                for (id in missedIds) {
+                    textureBudgetController.markAttempted(id)
+                }
+                if (decodedMap.isEmpty()) return@withContext
+                val uploadedCount = textureBudgetController.commitDecodedTextures(
+                    decoded = decodedMap,
+                    deviceTier = deviceTier,
+                ) { texData, internalFormat ->
+                    val rgba = texData.levels.firstOrNull() ?: return@commitDecodedTextures null
                     runCatching {
                         val tex = Texture.Builder()
                             .width(texData.width)
@@ -1679,31 +1801,36 @@ class OfflineBuildStudioRenderer(
                             .sampler(Texture.Sampler.SAMPLER_2D)
                             .format(internalFormat)
                             .build(engine)
+                        val buf = stagingBufferPool.acquire(rgba.size)
+                        var handedToFilament = false
                         try {
-                            val buf = ByteBuffer.allocateDirect(rgba.size).apply {
-                                put(rgba)
-                                flip()
-                            }
-                            tex.uploadImage(engine, 0, buf, Texture.Format.RGBA, Texture.Type.UBYTE)
+                            val _ = buf.put(rgba)
+                            val _ = buf.flip()
+                            tex.uploadImage(
+                                engine = engine,
+                                level = 0,
+                                buffer = buf,
+                                format = Texture.Format.RGBA,
+                                type = Texture.Type.UBYTE,
+                                callbackExecutor = DIRECT_CALLBACK_EXECUTOR,
+                                callback = Runnable { stagingBufferPool.release(buf) },
+                            )
+                            handedToFilament = true
                             tex
                         } catch (e: Throwable) {
+                            if (!handedToFilament) {
+                                stagingBufferPool.release(buf)
+                            }
                             engine.destroyTexture(tex)
                             throw e
                         }
                     }.getOrNull()
                 }
-                for ((id, texData) in decodedMap) {
-                    textureMetadata[id] = TextureData(
-                        width = texData.width,
-                        height = texData.height,
-                        hasAlpha = texData.hasAlpha,
-                        levels = emptyList(),
-                        isFullyTransparent = texData.isFullyTransparent,
-                        isTopDown = texData.isTopDown,
-                    )
+                if (uploadedCount > 0) {
+                    trimCoordinator.onTexturesUploaded()
+                    sceneGeometryDirty = true
+                    framePacer.markDirty(started = started, destroyed = destroyed)
                 }
-                sceneGeometryDirty = true
-                framePacer.markDirty(started = started, destroyed = destroyed)
             }
         }
     }
@@ -1714,9 +1841,11 @@ class OfflineBuildStudioRenderer(
         started = false
         trimDispatcher.cancel()
         displayPowerMonitor.stop()
+        textureLoadGeneration++
         textureLoadJob?.cancel()
         textureLoadJob = null
         loadScope.cancel()
+        stagingBufferPool.close()
         framePacer.cancelAll()
         mainHandler.removeCallbacks(pendingSwapChainDrainRunnable)
         session.clearCaches()
@@ -1737,17 +1866,16 @@ class OfflineBuildStudioRenderer(
             destroySceneResources = {
                 clearPrimScene()
                 clearFloorGrid()
-                textureMetadata.clear()
-                attemptedTextureIds.clear()
                 lightingRig.destroy(engine, scene)
                 view?.colorGrading = null
                 colorGrading?.let { engine.destroyColorGrading(it) }
                 colorGrading = null
                 materials?.destroy()
                 materials = null
-                uploadedTextures.destroyAll { tex ->
-                    engine.destroyTexture(tex)
-                }
+                val _ = textureBudgetController.evictAll(
+                    onBeforeDestroyTexture = {},
+                    destroyTexture = { tex -> engine.destroyTexture(tex) },
+                )
             },
             abandonResourcesCpuOnly = {
                 abandonBuildStudioResourcesCpuOnly()
@@ -1788,14 +1916,13 @@ class OfflineBuildStudioRenderer(
     }
 
     private fun abandonBuildStudioResourcesCpuOnly() {
+        stagingBufferPool.close()
         primEntities.clear()
         primEntitiesByLocalId.clear()
         primFaces.clear()
         gridEntities.clear()
         gridFaces.clear()
-        uploadedTextures.clear()
-        textureMetadata.clear()
-        attemptedTextureIds.clear()
+        textureBudgetController.clearCpuOnly()
         lightingRig.abandonCpuOnly()
         colorGrading = null
         materials = null
@@ -1812,6 +1939,7 @@ class OfflineBuildStudioRenderer(
 
     companion object {
         private const val TAG = "OfflineBuildStudio"
+        private val DIRECT_CALLBACK_EXECUTOR = Executor { runnable -> runnable.run() }
         const val NEAR_PLANE_METERS: Float = 0.05f
         const val FAR_PLANE_METERS: Float = 200f
         private val GRID_MINOR_COLOR = floatArrayOf(0.32f, 0.36f, 0.44f, 0.65f)

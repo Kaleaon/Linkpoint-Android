@@ -34,14 +34,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
@@ -52,6 +48,7 @@ import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.DisconnectNotice
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.chat.ChatIntelligenceController
 import app.linkpoint.viewer.theme.ContainerTone
@@ -64,8 +61,7 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
-import app.linkpoint.viewer.ui.components.UiInteractionSound
-import app.linkpoint.viewer.ui.components.audioSelectable
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import java.util.UUID
@@ -75,6 +71,12 @@ internal enum class PostDisconnectChatTab {
     IM,
     GROUPS,
 }
+
+private val POST_DISCONNECT_CHAT_TABS = listOf(
+    SubViewEntry(id = "local", labelRes = R.string.login_disconnect_chat_tab_local),
+    SubViewEntry(id = "im", labelRes = R.string.login_disconnect_chat_tab_im),
+    SubViewEntry(id = "groups", labelRes = R.string.login_disconnect_chat_tab_groups),
+)
 
 internal data class RetainedChannelThread(
     val key: String,
@@ -283,42 +285,31 @@ internal fun PostDisconnectChatSheet(
                 }
             }
 
-            Surface(
-                shape = MaterialTheme.shapes.medium,
-                color = cs.surfaceContainerLow,
-                border = BorderStroke(1.dp, cs.outlineVariant),
+            ThemedSegmentedSubViewBar(
+                entries = POST_DISCONNECT_CHAT_TABS,
+                selectedId = when (activeTab) {
+                    PostDisconnectChatTab.LOCAL -> "local"
+                    PostDisconnectChatTab.IM -> "im"
+                    PostDisconnectChatTab.GROUPS -> "groups"
+                },
+                onSelect = { tabId ->
+                    activeTab = when (tabId) {
+                        "im" -> PostDisconnectChatTab.IM
+                        "groups" -> PostDisconnectChatTab.GROUPS
+                        else -> PostDisconnectChatTab.LOCAL
+                    }
+                },
+                compact = true,
+                testTagProvider = { entry ->
+                    when (entry.id) {
+                        "local" -> "post_disconnect_chat_tab_local"
+                        "im" -> "post_disconnect_chat_tab_im"
+                        "groups" -> "post_disconnect_chat_tab_groups"
+                        else -> "post_disconnect_chat_tab_${entry.id}"
+                    }
+                },
                 modifier = Modifier.fillMaxWidth(),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(4.dp)
-                        .selectableGroup(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    PostDisconnectTabButton(
-                        label = stringResource(R.string.login_disconnect_chat_tab_local),
-                        selected = activeTab == PostDisconnectChatTab.LOCAL,
-                        onClick = { activeTab = PostDisconnectChatTab.LOCAL },
-                        testTag = "post_disconnect_chat_tab_local",
-                        modifier = Modifier.weight(1f),
-                    )
-                    PostDisconnectTabButton(
-                        label = stringResource(R.string.login_disconnect_chat_tab_im),
-                        selected = activeTab == PostDisconnectChatTab.IM,
-                        onClick = { activeTab = PostDisconnectChatTab.IM },
-                        testTag = "post_disconnect_chat_tab_im",
-                        modifier = Modifier.weight(1f),
-                    )
-                    PostDisconnectTabButton(
-                        label = stringResource(R.string.login_disconnect_chat_tab_groups),
-                        selected = activeTab == PostDisconnectChatTab.GROUPS,
-                        onClick = { activeTab = PostDisconnectChatTab.GROUPS },
-                        testTag = "post_disconnect_chat_tab_groups",
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
+            )
 
             when (activeTab) {
                 PostDisconnectChatTab.LOCAL -> Unit
@@ -544,50 +535,6 @@ internal fun PostDisconnectChatSheet(
                 Spacer(Modifier.width(8.dp))
                 Text(reconnectLabel)
             }
-        }
-    }
-}
-
-@Composable
-private fun PostDisconnectTabButton(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    testTag: String,
-    modifier: Modifier = Modifier,
-) {
-    val cs = MaterialTheme.colorScheme
-    val bgColor = if (selected) cs.subtleContainerTint(ContainerTone.PRIMARY) else Color.Transparent
-    val border = if (selected) BorderStroke(1.dp, cs.primary.copy(alpha = 0.45f)) else null
-    val contentColor = if (selected) cs.primary else cs.onSurfaceVariant
-
-    Surface(
-        shape = MaterialTheme.shapes.small,
-        color = bgColor,
-        contentColor = contentColor,
-        border = border,
-        modifier = modifier
-            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-            .clip(MaterialTheme.shapes.small)
-            .audioSelectable(
-                selected = selected,
-                role = Role.Tab,
-                sound = UiInteractionSound.TAB_SWITCH,
-                onClick = onClick,
-            )
-            .testTag(testTag),
-    ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
         }
     }
 }

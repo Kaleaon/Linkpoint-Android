@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -13,11 +14,14 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -165,5 +169,139 @@ class OfflineBuildStudioComposeRobolectricTest {
         val redoneFirst = state.scene.get(primsBeforeAlign[0].localId)!!.position
         assertEquals(alignedSecond.x, redoneFirst.x, 1e-4f)
         val _ = redoButton.assertIsNotEnabled()
+    }
+
+    @Test
+    fun deletingPrimsShowsUndoSnackbarAndTappingSnackbarUndoRestoresPrimsAndSelection() {
+        val state = OfflineBuildStudioState()
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                OfflineBuildStudioScreen(state = state)
+            }
+        }
+
+        val createButton = composeRule.onNodeWithTag("offline_build_create_prim_button")
+        val _ = createButton.performClick()
+        val _ = createButton.performClick()
+        val initialIds = state.primsSnapshot().map { it.localId }
+        assertEquals(2, initialIds.size)
+
+        val selectAllButton = composeRule.onNodeWithTag("offline_build_select_all_button")
+        val _ = selectAllButton.performScrollTo()
+        val _ = selectAllButton.performClick()
+        assertEquals(initialIds, state.selectedLocalIds)
+
+        val deleteButton = composeRule.onNodeWithTag("offline_build_delete_prim_button")
+        val _ = deleteButton.performScrollTo()
+        val _ = deleteButton.assertHeightIsAtLeast(48.dp)
+        val _ = deleteButton.performClick()
+        composeRule.waitForIdle()
+
+        assertTrue(state.primsSnapshot().isEmpty())
+        val _ = composeRule.onNodeWithTag("offline_build_empty_scene").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("offline_build_undo_button").assertIsEnabled()
+
+        val snackbarUndo = composeRule.onNodeWithTag("undo_snackbar_action")
+        val _ = snackbarUndo.assertIsDisplayed()
+        val _ = snackbarUndo.performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(initialIds, state.primsSnapshot().map { it.localId })
+        assertEquals(initialIds, state.selectedLocalIds)
+        val _ = composeRule.onNodeWithTag("offline_build_status_banner").assertIsDisplayed()
+    }
+
+    @Test
+    fun headerUndoAndRedoExposeActionScopedContentDescriptionsAndRestoreDeletedPrims() {
+        val state = OfflineBuildStudioState()
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                OfflineBuildStudioScreen(state = state)
+            }
+        }
+
+        val undoButton = composeRule.onNodeWithTag("offline_build_undo_button")
+        val redoButton = composeRule.onNodeWithTag("offline_build_redo_button")
+        val _ = undoButton.assertIsNotEnabled()
+        val _ = undoButton.assertContentDescriptionEquals(app.getString(R.string.shell_undo_action))
+        val _ = redoButton.assertIsNotEnabled()
+        val _ = redoButton.assertContentDescriptionEquals(app.getString(R.string.shell_redo_action))
+
+        val _ = composeRule.onNodeWithTag("offline_build_create_prim_button").performClick()
+        val createdId = state.primsSnapshot().single().localId
+        val createKind = app.getString(R.string.offline_build_edit_kind_create)
+        val deleteKind = app.getString(R.string.offline_build_edit_kind_delete)
+
+        val _ = undoButton.assertIsEnabled()
+        val _ = undoButton.assertContentDescriptionEquals(app.getString(R.string.world_build_undo_kind_cd, createKind))
+
+        val deleteButton = composeRule.onNodeWithTag("offline_build_delete_prim_button")
+        val _ = deleteButton.performScrollTo()
+        val _ = deleteButton.performClick()
+        composeRule.waitForIdle()
+
+        assertNull(state.scene.get(createdId))
+        val _ = undoButton.assertContentDescriptionEquals(app.getString(R.string.world_build_undo_kind_cd, deleteKind))
+
+        // Header Undo restores the deleted prim and updates Redo content description
+        val _ = undoButton.performScrollTo()
+        val _ = undoButton.performClick()
+        composeRule.waitForIdle()
+
+        assertNotNull(state.scene.get(createdId))
+        val _ = undoButton.assertContentDescriptionEquals(app.getString(R.string.world_build_undo_kind_cd, createKind))
+        val _ = redoButton.assertIsEnabled()
+        val _ = redoButton.assertContentDescriptionEquals(app.getString(R.string.world_build_redo_kind_cd, deleteKind))
+        val _ = composeRule.onNodeWithTag("offline_build_status_banner").assertIsDisplayed()
+    }
+
+    @Test
+    fun interleavedAlignAndDeleteUndoViaHeaderRestoresDeletedPrimAndRevertsAlign() {
+        val state = OfflineBuildStudioState()
+        val p1 = state.createPrim(position = Vec3(10f, 20f, 25f), scale = Vec3(2f, 2f, 2f))
+        val p2 = state.createPrim(position = Vec3(18f, 20f, 25f), scale = Vec3(2f, 2f, 2f))
+        val p3 = state.createPrim(position = Vec3(30f, 20f, 25f), scale = Vec3(2f, 2f, 2f))
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                OfflineBuildStudioScreen(state = state)
+            }
+        }
+
+        val selectAllButton = composeRule.onNodeWithTag("offline_build_select_all_button")
+        val _ = selectAllButton.performScrollTo()
+        val _ = selectAllButton.performClick()
+
+        val alignTab = composeRule.onNodeWithTag("offline_build_tab_align")
+        val _ = alignTab.performScrollTo()
+        val _ = alignTab.performClick()
+        val maxEdgeButton = composeRule.onNodeWithTag("build_align_edge_max")
+        val _ = maxEdgeButton.performScrollTo()
+        val _ = maxEdgeButton.performClick()
+        assertEquals(30f, state.scene.get(p1.localId)!!.position.x, 1e-4f)
+        assertEquals(30f, state.scene.get(p2.localId)!!.position.x, 1e-4f)
+
+        composeRule.runOnUiThread {
+            state.selectPrim(p2.localId)
+        }
+        val deleteButton = composeRule.onNodeWithTag("offline_build_delete_prim_button")
+        val _ = deleteButton.performScrollTo()
+        val _ = deleteButton.performClick()
+        composeRule.waitForIdle()
+        assertNull(state.scene.get(p2.localId))
+
+        // First Undo restores p2; second Undo reverts alignment for all 3 prims
+        val undoButton = composeRule.onNodeWithTag("offline_build_undo_button")
+        val _ = undoButton.performScrollTo()
+        val _ = undoButton.performClick()
+        composeRule.waitForIdle()
+        assertNotNull(state.scene.get(p2.localId))
+        assertEquals(30f, state.scene.get(p2.localId)!!.position.x, 1e-4f)
+
+        val _ = undoButton.performClick()
+        composeRule.waitForIdle()
+        assertEquals(10f, state.scene.get(p1.localId)!!.position.x, 1e-4f)
+        assertEquals(18f, state.scene.get(p2.localId)!!.position.x, 1e-4f)
+        assertEquals(30f, state.scene.get(p3.localId)!!.position.x, 1e-4f)
     }
 }

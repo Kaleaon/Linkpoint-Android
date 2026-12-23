@@ -946,4 +946,62 @@ class AutoPilotStepTest {
             }
         }
     }
+
+    @Test
+    fun zeroVectorSetMovementDoesNotClobberActiveAutoPilotWhileDirectionalInputCancels() = runBlocking {
+        FakeSim().use { sim ->
+            val (s, sc) = connectSession(sim)
+            try {
+                // Start 3D AutoPilot to an elevated target so stepAutoPilot engages flight, forward, and upward thrust.
+                s.setAgentPositionForTest(Vec3(100f, 100f, 25f))
+                assertTrue(s.startAutoPilotTo(140f, 100f, z = 40f, label = "Sky Platform"))
+                assertTrue(s.autoPilot.value is AutoPilotState.WalkingTo)
+                assertTrue("Elevated AutoPilot must engage flight", s.isFlying.value)
+                assertTrue(s.locomotion.value.isFlying)
+                assertEquals(1, s.locomotion.value.forward)
+                assertEquals(1, s.locomotion.value.up)
+                val autoPilotYaw = s.bodyYawRadians
+
+                // Non-AutoPilot zero-vector calls (simulating flight/run/mouselook toggle from the input loop)
+                // must be ignored so AutoPilot locomotion, flight, and heading remain intact.
+                s.setMovement(
+                    forward = 0,
+                    strafe = 0,
+                    up = 0,
+                    yaw = -2.1f,
+                    fly = false,
+                    fast = true,
+                    turn = 0,
+                    mouselook = true,
+                    fromAutoPilot = false,
+                    primaryFire = false,
+                )
+                assertTrue("Zero-vector setMovement must not cancel AutoPilot", s.autoPilot.value is AutoPilotState.WalkingTo)
+                assertTrue("Zero-vector setMovement must preserve AutoPilot flight", s.isFlying.value)
+                assertTrue(s.locomotion.value.isFlying)
+                assertEquals("Zero-vector setMovement must preserve forward thrust", 1, s.locomotion.value.forward)
+                assertEquals("Zero-vector setMovement must preserve upward thrust", 1, s.locomotion.value.up)
+                assertEquals("Zero-vector setMovement must preserve AutoPilot bodyYaw", autoPilotYaw, s.bodyYawRadians, 1e-4f)
+
+                // Explicit directional input must still cancel AutoPilot immediately and apply manual movement.
+                s.setMovement(
+                    forward = -1,
+                    strafe = 0,
+                    up = 0,
+                    yaw = 1.25f,
+                    fly = true,
+                    fromAutoPilot = false,
+                )
+                assertEquals(AutoPilotState.Idle, s.autoPilot.value)
+                assertEquals(-1, s.locomotion.value.forward)
+                assertEquals(0, s.locomotion.value.up)
+                assertEquals(1.25f, s.bodyYawRadians, 1e-4f)
+            } finally {
+                if (s.state.value != ConnectionState.DISCONNECTED) {
+                    s.logout()
+                }
+                sc.cancel()
+            }
+        }
+    }
 }

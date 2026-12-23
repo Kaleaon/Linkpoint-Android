@@ -284,7 +284,7 @@ class ChatDraftStoreTest {
     @Test
     fun viewerHostAndChatScreenWirePerThreadDraftsAndLifecycleGuards() {
         val viewerHostSource = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt").readText()
-        val chatScreenSource = listOf("src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt", "src/main/kotlin/app/linkpoint/viewer/ui/GroupsChat.kt")
+        val chatScreenSource = listOf("src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt", "src/main/kotlin/app/linkpoint/viewer/ui/ConferenceConversation.kt", "src/main/kotlin/app/linkpoint/viewer/ui/GroupsChat.kt")
             .joinToString("\n") { resolveAppFile(it).readText() }
 
         assertTrue(viewerHostSource.contains("val chatDrafts = ChatDraftStore()"))

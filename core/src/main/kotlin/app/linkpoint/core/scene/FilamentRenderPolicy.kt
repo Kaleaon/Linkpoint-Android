@@ -1333,8 +1333,8 @@ object FilamentRenderPolicy {
 
     // --- Render Priority & Dome Depth Shell Hierarchy (Filament priority 0..7) ---
 
-    /** Opaque sky dome draws first in opaque pass (depthWrite off, depthCulling on). */
-    const val PRIORITY_SKY: Int = 0
+    /** Opaque sky dome draws last in opaque pass after [PRIORITY_OPAQUE_WORLD] for early-Z rejection (depthWrite off, depthCulling on). */
+    const val PRIORITY_SKY: Int = 7
 
     /** Additive stars & sky aurora curtains draw first in transparent pass, behind clouds. */
     const val PRIORITY_STARS_AND_AURORA: Int = 1

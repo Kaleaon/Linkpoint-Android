@@ -3,6 +3,7 @@ package app.linkpoint.core.inventory
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.createTestViewerSession
 import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.net.Caps
 import app.linkpoint.core.net.EndpointBlockedException
@@ -601,5 +602,215 @@ class DirectDeliveryClientTest {
         }
         session.refreshMarketplaceListings(force = true)
         assertEquals(DirectDeliveryError.LoadFailed, session.marketplaceListings.value.error)
+    }
+
+    @Test
+    fun `syncMarketplaceListingStock force-fetches unfetched folder chain and pushes exact verified item count`() = runTest {
+        val fakeHttp = FakeHttp()
+        val session = createTestViewerSession(http = fakeHttp, scope = backgroundScope)
+        val rootId = UUID.randomUUID()
+        val mktRootId = UUID.randomUUID()
+        val listingFolderId = UUID.randomUUID()
+        val versionFolderId = UUID.randomUUID()
+        val stockFolderId = UUID.randomUUID()
+
+        // Initially only root and top-level Marketplace Listings folder are loaded; listing/version/stock are unfetched.
+        session._inventory.value = InventoryState(
+            rootId = rootId,
+            folders = linkedMapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                mktRootId to InventoryFolder(mktRootId, rootId, "Marketplace Listings", ViewerSession.FT_MARKETPLACE_LISTINGS, 1),
+                listingFolderId to InventoryFolder(listingFolderId, mktRootId, "Limited Sword", -1, 1, descendents = -1),
+            ),
+            items = emptyMap(),
+            loaded = setOf(rootId, mktRootId),
+        )
+        session._gridCapabilityProfile.value = GridCapabilityProfile(
+            platform = GridPlatform.SECOND_LIFE,
+            capabilities = mapOf(Caps.CAP_DIRECT_DELIVERY to "https://sim.agni.lindenlab.com/cap/dd"),
+        )
+        session._marketplaceListings.value = MarketplaceListingsState(
+            merchantStatus = MarketplaceMerchantStatus.MERCHANT,
+            listings = listOf(
+                MarketplaceListing(
+                    listingId = 555,
+                    listingUuid = listingFolderId,
+                    versionFolderUuid = null,
+                    isListed = true,
+                    countOnHand = 99, // Stale server count must never be echoed back
+                    title = "Limited Sword",
+                ),
+            ),
+        )
+
+        val fetchedFolders = mutableListOf<Pair<UUID, Boolean>>()
+        val stockItems = (1..5).map { idx ->
+            InventoryItem(
+                id = UUID.randomUUID(),
+                parentId = stockFolderId,
+                name = "Sword #$idx",
+                assetType = 6,
+                invType = 6,
+                description = "",
+                assetId = null,
+            )
+        }
+        session.directDeliveryFolderFetcherOverride = { folderId, force ->
+            fetchedFolders += folderId to force
+            val cur = session._inventory.value
+            when (folderId) {
+                listingFolderId -> session._inventory.value = cur.copy(
+                    folders = cur.folders + (
+                        versionFolderId to InventoryFolder(
+                            versionFolderId,
+                            listingFolderId,
+                            "v1.0",
+                            ViewerSession.FT_MARKETPLACE_VERSION,
+                            1,
+                            descendents = -1,
+                        )
+                        ),
+                    loaded = cur.loaded + listingFolderId,
+                )
+
+                versionFolderId -> session._inventory.value = cur.copy(
+                    folders = cur.folders + (
+                        stockFolderId to InventoryFolder(
+                            stockFolderId,
+                            versionFolderId,
+                            "Stock",
+                            ViewerSession.FT_MARKETPLACE_STOCK,
+                            1,
+                            descendents = 42, // Stale/mismatched descendents must be ignored
+                        )
+                        ),
+                    loaded = cur.loaded + versionFolderId,
+                )
+
+                stockFolderId -> session._inventory.value = cur.copy(
+                    items = cur.items + (stockFolderId to stockItems),
+                    loaded = cur.loaded + stockFolderId,
+                )
+            }
+        }
+
+        val transport = RecordingDirectDeliveryTransport { method, url, body, _ ->
+            assertEquals("PUT", method)
+            assertTrue(url.endsWith("/listing/555"))
+            assertTrue(body.orEmpty().contains("\"count_on_hand\":5"))
+            assertTrue(body.orEmpty().contains(versionFolderId.toString()))
+            // Server omits count_on_hand in response -> delegate preserves verified count 5
+            DirectDeliveryHttpResponse(200, """{"listing":{"id":555,"is_listed":true}}""")
+        }
+        session.directDeliveryTransportOverride = transport
+
+        val updated = session.syncMarketplaceListingStock(
+            listingId = 555,
+            listingFolderId = listingFolderId,
+        )
+
+        assertEquals(
+            listOf(listingFolderId to true, versionFolderId to true, stockFolderId to true),
+            fetchedFolders,
+        )
+        assertEquals(1, transport.calls.size)
+        assertEquals(5, updated.countOnHand)
+        assertEquals(5, session.marketplaceListings.value.listings.first { it.listingId == 555 }.countOnHand)
+    }
+
+    @Test
+    fun `syncMarketplaceListingStock fails closed without HTTP call when Stock folder is missing or fetch fails or grid unsupported`() = runTest {
+        val fakeHttp = FakeHttp()
+        val session = createTestViewerSession(http = fakeHttp, scope = backgroundScope)
+        val rootId = UUID.randomUUID()
+        val mktRootId = UUID.randomUUID()
+        val unlimitedListingId = UUID.randomUUID()
+        val unlimitedVersionId = UUID.randomUUID()
+
+        val transport = RecordingDirectDeliveryTransport { _, _, _, _ ->
+            DirectDeliveryHttpResponse(200, "{}")
+        }
+        session.directDeliveryTransportOverride = transport
+
+        // 1. OpenSim / LocalGrid guards prevent any folder fetches or HTTP calls.
+        var fetchCalls = 0
+        session.directDeliveryFolderFetcherOverride = { _, _ -> fetchCalls++ }
+        for (platform in listOf(GridPlatform.OPENSIM, GridPlatform.LOCAL)) {
+            session._gridCapabilityProfile.value = GridCapabilityProfile(
+                platform = platform,
+                capabilities = mapOf(Caps.CAP_DIRECT_DELIVERY to "https://example.invalid/cap/dd"),
+            )
+            try {
+                val _ = session.syncMarketplaceListingStock(listingId = 701, listingFolderId = unlimitedListingId)
+                fail("Expected DirectDeliveryUnavailableException on $platform")
+            } catch (e: DirectDeliveryUnavailableException) {
+                assertEquals(DirectDeliveryError.UnsupportedGrid(platform), e.error)
+            }
+        }
+        assertEquals(0, fetchCalls)
+        assertTrue(transport.calls.isEmpty())
+
+        // 2. Unlimited listing with no FT_MARKETPLACE_STOCK folder -> MissingStockFolder, 0 HTTP calls.
+        session._gridCapabilityProfile.value = GridCapabilityProfile(
+            platform = GridPlatform.SECOND_LIFE,
+            capabilities = mapOf(Caps.CAP_DIRECT_DELIVERY to "https://sim.agni.lindenlab.com/cap/dd"),
+        )
+        session._inventory.value = InventoryState(
+            rootId = rootId,
+            folders = linkedMapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                mktRootId to InventoryFolder(mktRootId, rootId, "Marketplace Listings", ViewerSession.FT_MARKETPLACE_LISTINGS, 1),
+                unlimitedListingId to InventoryFolder(unlimitedListingId, mktRootId, "Copyable Jacket", -1, 1),
+                unlimitedVersionId to InventoryFolder(unlimitedVersionId, unlimitedListingId, "v1.0", ViewerSession.FT_MARKETPLACE_VERSION, 1),
+            ),
+            loaded = setOf(rootId, mktRootId),
+        )
+        session.directDeliveryFolderFetcherOverride = { folderId, _ ->
+            session._inventory.value = session._inventory.value.copy(
+                loaded = session._inventory.value.loaded + folderId,
+            )
+        }
+        try {
+            val _ = session.syncMarketplaceListingStock(
+                listingId = 702,
+                listingFolderId = unlimitedListingId,
+                versionFolderId = unlimitedVersionId,
+            )
+            fail("Expected DirectDeliveryHttpException with MissingStockFolder")
+        } catch (e: DirectDeliveryHttpException) {
+            assertEquals(DirectDeliveryError.MissingStockFolder, e.error)
+        }
+        assertTrue(transport.calls.isEmpty())
+
+        // 3. Folder fetch throws -> StockFolderFetchFailed, 0 HTTP calls.
+        session.directDeliveryFolderFetcherOverride = { _, _ ->
+            throw java.io.IOException("FetchInventoryDescendents2 timed out")
+        }
+        try {
+            val _ = session.syncMarketplaceListingStock(
+                listingId = 703,
+                listingFolderId = unlimitedListingId,
+                versionFolderId = unlimitedVersionId,
+            )
+            fail("Expected DirectDeliveryHttpException with StockFolderFetchFailed")
+        } catch (e: DirectDeliveryHttpException) {
+            assertEquals(DirectDeliveryError.StockFolderFetchFailed, e.error)
+        }
+        assertTrue(transport.calls.isEmpty())
+
+        // 4. Folder fetch returns without marking folder loaded -> StockFolderFetchFailed, 0 HTTP calls.
+        session._inventory.value = session._inventory.value.copy(loaded = setOf(rootId, mktRootId))
+        session.directDeliveryFolderFetcherOverride = { _, _ -> }
+        try {
+            val _ = session.syncMarketplaceListingStock(
+                listingId = 704,
+                listingFolderId = unlimitedListingId,
+                versionFolderId = unlimitedVersionId,
+            )
+            fail("Expected DirectDeliveryHttpException with StockFolderFetchFailed when folder not marked loaded")
+        } catch (e: DirectDeliveryHttpException) {
+            assertEquals(DirectDeliveryError.StockFolderFetchFailed, e.error)
+        }
+        assertTrue(transport.calls.isEmpty())
     }
 }
