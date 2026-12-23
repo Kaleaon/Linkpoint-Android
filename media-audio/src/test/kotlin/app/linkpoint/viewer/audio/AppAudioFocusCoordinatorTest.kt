@@ -498,9 +498,9 @@ class AppAudioFocusCoordinatorTest {
     @Test
     fun streamPlayerDisablesAutomaticExoFocusAndKeepsBecomingNoisyEnabled() {
         val rootDir = listOf(File("."), File("..")).first {
-            File(it, "app/src/main/kotlin/app/linkpoint/viewer/audio/StreamPlayer.kt").exists()
+            File(it, "media-audio/src/main/kotlin/app/linkpoint/viewer/audio/StreamPlayer.kt").exists()
         }
-        val src = File(rootDir, "app/src/main/kotlin/app/linkpoint/viewer/audio/StreamPlayer.kt").readText()
+        val src = File(rootDir, "media-audio/src/main/kotlin/app/linkpoint/viewer/audio/StreamPlayer.kt").readText()
         assertTrue(src.contains(".setAudioAttributes(audioAttrs, false)"))
         assertTrue(src.contains(".setHandleAudioBecomingNoisy(true)"))
         assertTrue(src.contains("PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY"))

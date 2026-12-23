@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.data
 
+import android.app.Application
 import android.content.ContentProvider
 import android.content.ContentValues
 import android.content.Context
@@ -11,7 +12,6 @@ import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
 import androidx.core.net.toUri
 import androidx.test.core.app.ApplicationProvider
-import app.linkpoint.viewer.TestLinkpointApp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -73,7 +73,7 @@ class SettingsBackupSafRestoreTest {
         val provider = Robolectric.buildContentProvider(FakeBackupSafProvider::class.java)
             .create(info)
             .get()
-        val appContext = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val appContext = ApplicationProvider.getApplicationContext<Application>()
         return appContext to provider
     }
 

@@ -4,7 +4,7 @@ import android.speech.SpeechRecognizer
 import app.linkpoint.core.chat.TranslationResult
 import app.linkpoint.core.voice.VoiceParticipant
 import app.linkpoint.core.voice.VoiceSessionState
-import app.linkpoint.viewer.chat.ChatTranslationController
+import app.linkpoint.viewer.chat.AdHocTranslationOutcome
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -381,7 +381,7 @@ class VoiceLiveCaptionControllerTest {
     fun finalizedCaptionTranslatesAsynchronouslyAndPatchesSegmentWithoutDroppingPartial() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val recognizer = FakeRecognizerClient()
-        val gate = CompletableDeferred<ChatTranslationController.AdHocTranslationOutcome>()
+        val gate = CompletableDeferred<AdHocTranslationOutcome>()
 
         val controller = VoiceLiveCaptionController(
             isSupportedProvider = { true },
@@ -411,7 +411,7 @@ class VoiceLiveCaptionControllerTest {
 
         // Translation completes and patches segment by ID without dropping the live partial.
         gate.complete(
-            ChatTranslationController.AdHocTranslationOutcome(
+            AdHocTranslationOutcome(
                 result = TranslationResult.Translated(
                     translatedText = "Hello",
                     sourceLanguage = "ja",
@@ -455,7 +455,7 @@ class VoiceLiveCaptionControllerTest {
             translateAdHoc = { _, allowMetered ->
                 recordedAllowMetered += allowMetered
                 if (!allowMetered || lowStorageMode) {
-                    ChatTranslationController.AdHocTranslationOutcome(
+                    AdHocTranslationOutcome(
                         result = TranslationResult.ModelDownloadRequired(
                             sourceLanguage = "ja",
                             targetLanguage = "en",
@@ -466,7 +466,7 @@ class VoiceLiveCaptionControllerTest {
                         isLowStorage = lowStorageMode,
                     )
                 } else {
-                    ChatTranslationController.AdHocTranslationOutcome(
+                    AdHocTranslationOutcome(
                         result = TranslationResult.Translated(
                             translatedText = "Welcome",
                             sourceLanguage = "ja",
@@ -531,7 +531,7 @@ class VoiceLiveCaptionControllerTest {
     fun inFlightTranslationsCancelledOnClearDisconnectReleaseAndDisable() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val recognizer = FakeRecognizerClient()
-        var activeGate = CompletableDeferred<ChatTranslationController.AdHocTranslationOutcome>()
+        var activeGate = CompletableDeferred<AdHocTranslationOutcome>()
         var cancelledCount = 0
 
         val controller = VoiceLiveCaptionController(

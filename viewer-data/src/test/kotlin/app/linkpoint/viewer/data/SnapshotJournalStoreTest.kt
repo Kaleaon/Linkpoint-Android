@@ -1,11 +1,11 @@
 package app.linkpoint.viewer.data
 
+import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
 import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
-import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.world.SavedMediaStoreSnapshot
 import app.linkpoint.viewer.world.SnapshotFormat
 import app.linkpoint.viewer.world.SnapshotMetadata
@@ -273,7 +273,7 @@ class SnapshotJournalStoreTest {
 
     @Test
     fun missingExternalMediaStoreUriDoesNotCrash() {
-        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val app = ApplicationProvider.getApplicationContext<Application>()
         assertFalse(SnapshotJournalStore.isContentUriResolvable(app, "content://media/external/images/media/999999999"))
         assertFalse(SnapshotJournalStore.isContentUriResolvable(app, ""))
     }

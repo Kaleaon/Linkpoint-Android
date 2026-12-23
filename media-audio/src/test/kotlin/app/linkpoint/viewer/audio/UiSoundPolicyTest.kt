@@ -219,7 +219,7 @@ class UiSoundPolicyTest {
         // Default UiSoundPolicy uses monotonic System.nanoTime() rather than wall-clock currentTimeMillis().
         val policySrc = listOf(
             java.io.File("src/main/kotlin/app/linkpoint/viewer/audio/UiSoundPolicy.kt"),
-            java.io.File("app/src/main/kotlin/app/linkpoint/viewer/audio/UiSoundPolicy.kt"),
+            java.io.File("media-audio/src/main/kotlin/app/linkpoint/viewer/audio/UiSoundPolicy.kt"),
         ).first { it.exists() }.readText()
         assertTrue(policySrc.contains("System.nanoTime()"))
         assertFalse(policySrc.contains("System.currentTimeMillis()"))

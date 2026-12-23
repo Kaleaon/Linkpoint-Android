@@ -39,7 +39,7 @@ class AndroidSoundBackendLockOrderTest {
 
     private fun readBackendSource(): String = resolveFile(
         "src/main/kotlin/app/linkpoint/viewer/audio/AndroidSoundBackend.kt",
-        "app/src/main/kotlin/app/linkpoint/viewer/audio/AndroidSoundBackend.kt",
+        "media-audio/src/main/kotlin/app/linkpoint/viewer/audio/AndroidSoundBackend.kt",
     ).readText()
 
     @Test

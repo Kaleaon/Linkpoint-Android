@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.data
 
+import android.app.Application
 import android.content.ContentProvider
 import android.content.ContentValues
 import android.content.Context
@@ -11,7 +12,6 @@ import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
 import androidx.core.net.toUri
 import androidx.test.core.app.ApplicationProvider
-import app.linkpoint.viewer.TestLinkpointApp
 import kotlinx.coroutines.CancellationException
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -79,7 +79,7 @@ class SafDocumentReaderTest {
         val provider = Robolectric.buildContentProvider(FakeSafReadProvider::class.java)
             .create(info)
             .get()
-        val appContext = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val appContext = ApplicationProvider.getApplicationContext<Application>()
         return appContext to provider
     }
 
@@ -348,7 +348,7 @@ class SafDocumentReaderTest {
 
     @Test
     fun readDocumentReadsLocalFileUriWithOverrideDisplayName() {
-        val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val context = ApplicationProvider.getApplicationContext<Application>()
         val stagedFile = File.createTempFile("linkpoint_saf_staged_", ".png")
         try {
             val payload = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47)

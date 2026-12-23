@@ -1,8 +1,8 @@
 package app.linkpoint.viewer.data
 
+import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.login.AccountKey
-import app.linkpoint.viewer.TestLinkpointApp
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -16,7 +16,7 @@ import java.util.UUID
 @RunWith(RobolectricTestRunner::class)
 class RentLeaseStoreTest {
 
-    private lateinit var app: TestLinkpointApp
+    private lateinit var app: Application
     private lateinit var store: RentLeaseStore
 
     @Before

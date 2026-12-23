@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.data
 
+import android.app.Application
 import android.content.ContentProvider
 import android.content.ContentValues
 import android.content.Context
@@ -9,7 +10,6 @@ import android.net.Uri
 import android.os.ParcelFileDescriptor
 import androidx.core.net.toUri
 import androidx.test.core.app.ApplicationProvider
-import app.linkpoint.viewer.TestLinkpointApp
 import kotlinx.coroutines.CancellationException
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -73,7 +73,7 @@ class SafDocumentWriterTest {
         val provider = Robolectric.buildContentProvider(FakeSafDocumentProvider::class.java)
             .create(info)
             .get()
-        val appContext = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val appContext = ApplicationProvider.getApplicationContext<Application>()
         return appContext to provider
     }
 

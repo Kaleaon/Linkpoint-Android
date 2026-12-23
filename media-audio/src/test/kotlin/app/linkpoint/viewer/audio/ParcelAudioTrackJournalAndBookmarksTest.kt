@@ -414,6 +414,10 @@ class ParcelAudioTrackJournalAndBookmarksTest {
         )
         assertTrue(StreamLibraryStore(storeFile).save(seeded))
 
+        // Pre-warm Android's shared_prefs directory (created by LinkpointApp in :app) before
+        // enabling StrictMode so we strictly assert ParcelAudioPlayer does not perform sync disk I/O.
+        val _ = Prefs(ApplicationProvider.getApplicationContext<Context>())
+
         val previousPolicy = StrictMode.getThreadPolicy()
         val harness = try {
             StrictMode.setThreadPolicy(

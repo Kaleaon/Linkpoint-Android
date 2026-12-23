@@ -1,9 +1,7 @@
 package app.linkpoint.viewer.audio
 
-import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
-import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.audio.AcousticEnvironmentState
 import app.linkpoint.core.audio.BinauralHrtfMixer
 import app.linkpoint.core.audio.Listener
@@ -15,9 +13,7 @@ import app.linkpoint.core.audio.SpatialAudio
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.SceneStore
-import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
-import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -201,64 +197,6 @@ class EnvironmentAcousticsIntegrationTest {
             val _ = ioExecutor.awaitTermination(2, TimeUnit.SECONDS)
             scope.cancel()
             val _ = dir.deleteRecursively()
-        }
-    }
-
-    @Test
-    fun `SoundController resolveAcousticEnvironment returns DRY when muted or idle and scans scene when active channels play`() {
-        val app = ApplicationProvider.getApplicationContext<Application>()
-        val sp = app.getSharedPreferences("sound_ctrl_acoustics_${UUID.randomUUID()}", Context.MODE_PRIVATE)
-        val _ = sp.edit().clear().commit()
-        val prefs = Prefs(sp, DeviceTierDefaults.STANDARD)
-        val host = ViewerHost(app, prefs)
-        try {
-            val listener = Vec3(128f, 128f, 25f)
-            host.session.scene.putForTest(SimObject(localId = 1L, position = Vec3(128f, 128f, 29f), scale = Vec3(12f, 12f, 0.5f)))
-            host.session.scene.putForTest(SimObject(localId = 2L, position = Vec3(134f, 128f, 26f), scale = Vec3(0.5f, 12f, 6f)))
-            host.session.scene.putForTest(SimObject(localId = 3L, position = Vec3(122f, 128f, 26f), scale = Vec3(0.5f, 12f, 6f)))
-            host.session.scene.putForTest(SimObject(localId = 4L, position = Vec3(128f, 134f, 26f), scale = Vec3(12f, 0.5f, 6f)))
-            host.session.scene.putForTest(SimObject(localId = 5L, position = Vec3(128f, 122f, 26f), scale = Vec3(12f, 0.5f, 6f)))
-
-            // 1. Zero active channels -> immediately DRY without scanning scene.
-            val idleState = host.soundController.resolveAcousticEnvironment(
-                listenerPosition = listener,
-                waterHeight = 20f,
-                nowMs = 1_000L,
-                activeChannels = 0,
-            )
-            assertEquals(AcousticEnvironmentState.DRY, idleState)
-
-            // 2. Muted sound (masterMuted or soundOn = false) with active channels -> immediately DRY.
-            host.setAudio { it.copy(masterMuted = true) }
-            val mutedState = host.soundController.resolveAcousticEnvironment(
-                listenerPosition = listener,
-                waterHeight = 20f,
-                nowMs = 2_000L,
-                activeChannels = 2,
-            )
-            assertEquals(AcousticEnvironmentState.DRY, mutedState)
-
-            host.setAudio { it.copy(masterMuted = false, soundOn = false) }
-            val soundOffState = host.soundController.resolveAcousticEnvironment(
-                listenerPosition = listener,
-                waterHeight = 20f,
-                nowMs = 3_000L,
-                activeChannels = 2,
-            )
-            assertEquals(AcousticEnvironmentState.DRY, soundOffState)
-
-            // 3. Audible sound + active channels + acoustics enabled -> scans live scene via forEachObject.
-            host.setAudio { it.copy(masterMuted = false, soundOn = true, environmentAcousticsEnabled = true) }
-            val activeState = host.soundController.resolveAcousticEnvironment(
-                listenerPosition = listener,
-                waterHeight = 20f,
-                nowMs = 4_000L,
-                activeChannels = 1,
-            )
-            assertEquals(1f, activeState.indoorEnclosureFactor, 1e-4f)
-            assertTrue("Room size should reflect ~12m span", activeState.roomSizeMeters in 8f..16f)
-        } finally {
-            host.close()
         }
     }
 }

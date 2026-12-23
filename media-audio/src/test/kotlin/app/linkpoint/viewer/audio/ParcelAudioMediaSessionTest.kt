@@ -1,14 +1,11 @@
 package app.linkpoint.viewer.audio
 
-import android.content.pm.ServiceInfo
-import android.os.Build
 import androidx.annotation.OptIn
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaSession
 import app.linkpoint.core.model.ConnectionState
-import app.linkpoint.viewer.ViewerService
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -475,46 +472,5 @@ class ParcelAudioMediaSessionTest {
         assertFalse(controller.isSessionActive)
         assertFalse(controller.isStandbySessionActive)
         assertEquals(1, createdSessions[2].releaseCount)
-    }
-
-    @Test
-    fun `viewerService microphone FGS helper tracks active microphone type and timeout`() {
-        assertTrue(
-            ViewerService.hasMicrophoneForegroundServiceType(
-                sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE,
-                isRunning = true,
-                currentFgsType = ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING or
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE,
-                voiceActive = true,
-                microphoneTimedOut = false,
-            ),
-        )
-        assertFalse(
-            ViewerService.hasMicrophoneForegroundServiceType(
-                sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE,
-                isRunning = true,
-                currentFgsType = ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING,
-                voiceActive = true,
-                microphoneTimedOut = false,
-            ),
-        )
-        assertFalse(
-            ViewerService.hasMicrophoneForegroundServiceType(
-                sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE,
-                isRunning = true,
-                currentFgsType = ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE,
-                voiceActive = true,
-                microphoneTimedOut = true,
-            ),
-        )
-        assertFalse(
-            ViewerService.hasMicrophoneForegroundServiceType(
-                sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE,
-                isRunning = false,
-                currentFgsType = ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE,
-                voiceActive = true,
-                microphoneTimedOut = false,
-            ),
-        )
     }
 }

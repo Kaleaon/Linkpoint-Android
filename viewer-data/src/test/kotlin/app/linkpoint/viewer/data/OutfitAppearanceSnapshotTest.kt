@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.data
 
+import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.login.Grid
@@ -19,7 +20,6 @@ import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.TextureTransformOverride
 import app.linkpoint.core.scene.Vec3
-import app.linkpoint.viewer.TestLinkpointApp
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -45,7 +45,7 @@ class OutfitAppearanceSnapshotTest {
 
     @Before
     fun setUp() {
-        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val app = ApplicationProvider.getApplicationContext<Application>()
         prefs = Prefs(app)
         store = OutfitLookbookStore(tempFolder.newFolder("lookbook_snapshots"), prefs)
     }
