@@ -312,8 +312,11 @@ data class LcarsChromeTokens(
     val elbowInnerRadius: Dp = 16.dp,
     val compactElbowOuterRadius: Dp = 16.dp,
     val compactElbowInnerRadius: Dp = 10.dp,
+    val worldElbowOuterRadius: Dp = 20.dp,
+    val worldElbowInnerRadius: Dp = 12.dp,
     val sweepBarHeight: Dp = 16.dp,
     val compactSweepBarHeight: Dp = 14.dp,
+    val worldSweepBarHeight: Dp = 12.dp,
     val elbowOverhang: Dp = 20.dp,
     val wideHeaderMinHeight: Dp = 58.dp,
     val compactHeaderMinHeight: Dp = 44.dp,
@@ -335,8 +338,18 @@ data class LcarsChromeTokens(
     val panelSpineGap: Dp = 3.dp,
     val panelSpineElbowHeight: Dp = 28.dp,
     val panelSpineSweepBarHeight: Dp = 8.dp,
+    val headerHorizontalPadding: Dp = 4.dp,
+    val headerVerticalPadding: Dp = 2.dp,
+    val worldHeaderHorizontalPadding: Dp = 2.dp,
+    val worldBadgeHorizontalPadding: Dp = 8.dp,
+    val worldBadgeVerticalPadding: Dp = 6.dp,
+    val hudSurfaceBorderWidth: Dp = 1.5.dp,
     val hudChipInactiveAlpha: Float = 0.85f,
     val pillShape: Shape = RoundedCornerShape(999.dp),
+    val worldBadgeShape: Shape = RoundedCornerShape(
+        topStart = 22.dp,
+        bottomStart = 22.dp,
+    ),
     val lowerSpineCapShape: Shape = RoundedCornerShape(
         bottomStart = 16.dp,
         topEnd = 5.dp,
@@ -776,11 +789,60 @@ object LookResolver {
         CardStyle.SOFT -> if (layout.look.chips) RoundedCornerShape(999.dp) else RoundedCornerShape(layout.cornerSmall.coerceAtLeast(6.dp))
     }
 
-    /** Resolves immutable LCARS geometry, shape, and alpha tokens for [layout]. */
+    /**
+     * Resolves immutable LCARS geometry, spacing, shape, and alpha tokens for [layout],
+     * monotonically scaled by [densityTokensFor] (`COMPACT` < `STANDARD` < `COMFORTABLE`).
+     */
     fun lcarsTokensFor(layout: LayoutPack): LcarsChromeTokens {
+        val density = densityTokensFor(layout)
+        val scale = when (density.densityProfile) {
+            DensityProfile.COMPACT -> 0.90f
+            DensityProfile.STANDARD -> 1.00f
+            DensityProfile.COMFORTABLE -> 1.15f
+        }
         val medium = layout.cornerMedium.coerceAtLeast(0.dp)
         val lowerEnd = (medium / 3f).coerceAtLeast(0.dp)
         return LcarsChromeTokens(
+            elbowOuterRadius = 26.dp * scale,
+            elbowInnerRadius = 16.dp * scale,
+            compactElbowOuterRadius = 16.dp * scale,
+            compactElbowInnerRadius = 10.dp * scale,
+            worldElbowOuterRadius = 20.dp * scale,
+            worldElbowInnerRadius = 12.dp * scale,
+            sweepBarHeight = 16.dp * scale,
+            compactSweepBarHeight = 14.dp * scale,
+            worldSweepBarHeight = 12.dp * scale,
+            elbowOverhang = 20.dp * scale,
+            wideHeaderMinHeight = (58.dp * scale).coerceAtLeast(density.minTouchTarget),
+            compactHeaderMinHeight = 44.dp * scale,
+            wideSpineWidth = 14.dp * scale,
+            compactSpineWidth = 56.dp * scale,
+            sweepAccentBlockWidth = 44.dp * scale,
+            sweepEndCapWidth = 24.dp * scale,
+            sectionCapWidth = 18.dp * scale,
+            sectionCapHeight = 8.dp * scale,
+            settingsCapWidth = 22.dp * scale,
+            settingsCapHeight = 10.dp * scale,
+            dragHandlePrimaryWidth = 28.dp * scale,
+            dragHandleSecondaryWidth = 12.dp * scale,
+            dragHandleHeight = 5.dp * scale,
+            dragHandleGap = density.listSpacing * 0.5f,
+            loginHeaderHeight = 24.dp * scale,
+            loginSweepBarHeight = 10.dp * scale,
+            loginEndCapWidth = 30.dp * scale,
+            panelSpineGap = density.listSpacing * 0.4f,
+            panelSpineElbowHeight = 28.dp * scale,
+            panelSpineSweepBarHeight = 8.dp * scale,
+            headerHorizontalPadding = density.screenPadding * 0.5f,
+            headerVerticalPadding = density.screenPadding * 0.25f,
+            worldHeaderHorizontalPadding = density.screenPadding * 0.25f,
+            worldBadgeHorizontalPadding = density.cardPadding,
+            worldBadgeVerticalPadding = density.rowVerticalPadding,
+            hudSurfaceBorderWidth = (1.5.dp * scale).coerceAtLeast(1.dp),
+            worldBadgeShape = RoundedCornerShape(
+                topStart = medium,
+                bottomStart = medium,
+            ),
             lowerSpineCapShape = RoundedCornerShape(
                 bottomStart = medium,
                 topEnd = lowerEnd,
@@ -1905,9 +1967,10 @@ object LookResolver {
         }
         val surfaceTreatment = surfaceTreatmentFor(layout)
         val chromeProfile = chromeProfileFor(layout)
+        val isFrosted = surfaceTreatment == SurfaceTreatment.FROSTED
         val isGloss = surfaceTreatment == SurfaceTreatment.GLOSS
         val glossHighlight = ColorContrast.specularHighlightFor(colorScheme, extra)
-        val frostedCardEnvelope = if (look.card == CardStyle.FROSTED) {
+        val frostedCardEnvelope = if (isFrosted) {
             val frostedCardTint = ColorContrast.resolveLiquidGlassTint(
                 baseTint = cardContrastSurface,
                 alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
@@ -1925,7 +1988,7 @@ object LookResolver {
             emptyList()
         }
         val cardContentColor = when {
-            look.card == CardStyle.FROSTED -> ColorContrast.ensureMinContrastAgainstAll(
+            isFrosted -> ColorContrast.ensureMinContrastAgainstAll(
                 colorScheme.onSurface,
                 frostedCardEnvelope,
                 ColorContrast.WCAG_AA_TEXT,
@@ -1958,7 +2021,7 @@ object LookResolver {
             else -> colorScheme.outlineVariant
         }
         val safeBorderColor = when {
-            look.card == CardStyle.FROSTED -> ColorContrast.ensureMinContrastAgainstAll(
+            isFrosted -> ColorContrast.ensureMinContrastAgainstAll(
                 rawBorderColor,
                 frostedCardEnvelope,
                 ColorContrast.WCAG_AA_CHROME,

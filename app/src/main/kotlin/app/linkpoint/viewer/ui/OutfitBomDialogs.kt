@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
@@ -607,8 +608,28 @@ fun BomWearablesStatusCard(
                         Icon(Icons.Filled.Layers, contentDescription = null, modifier = Modifier.size(18.dp), tint = cs.primary)
                         Text(stringResource(R.string.settings_outfit_bom_dialogs_wearables_bakes_on_mesh), style = MaterialTheme.typography.titleSmall)
                     }
+                    val wearablesSummary = pluralStringResource(
+                        R.plurals.settings_outfit_bom_dialogs_wearables_count,
+                        wearableEntries.size,
+                        wearableEntries.size,
+                    )
+                    val bomLayersSummary = pluralStringResource(
+                        R.plurals.settings_outfit_bom_dialogs_bom_layers_count,
+                        bomCount,
+                        bomCount,
+                    )
+                    val classicSlotsSummary = pluralStringResource(
+                        R.plurals.settings_outfit_bom_dialogs_classic_slots_bom_active,
+                        hiddenClassicSlots.size,
+                        hiddenClassicSlots.size,
+                    )
                     Text(
-                        stringResource(R.string.settings_outfit_bom_dialogs_wearables_bom_layers_classic_slot, wearableEntries.size, bomCount, hiddenClassicSlots.size),
+                        stringResource(
+                            R.string.settings_outfit_bom_dialogs_wearables_bom_layers_classic_slot,
+                            wearablesSummary,
+                            bomLayersSummary,
+                            classicSlotsSummary,
+                        ),
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.onSurfaceVariant,
                     )

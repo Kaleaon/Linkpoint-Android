@@ -104,7 +104,7 @@ internal fun WorldFrozenBanner(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 2.dp, bottom = 2.dp),
         ) {
             Icon(
@@ -155,11 +155,12 @@ internal fun WorldCaptureStatusBanner(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val bannerColors = cs.opaqueContainerColors(ContainerTone.SECONDARY)
     ThemedSurface(
         role = ThemedSurfaceRole.BADGE,
         shape = MaterialTheme.shapes.small,
-        containerColor = cs.secondaryContainer.copy(alpha = 0.92f), // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
-        contentColor = cs.onSecondaryContainer,
+        containerColor = bannerColors.container,
+        contentColor = bannerColors.content,
         modifier = modifier
             .semantics { liveRegion = LiveRegionMode.Polite }
             .testTag("world_capture_status"),
@@ -189,7 +190,7 @@ internal fun WorldCaptureStatusBanner(
                     Icon(
                         imageVector = Icons.Filled.Close,
                         contentDescription = stringResource(R.string.capture_status_dismiss_cd),
-                        tint = cs.onSecondaryContainer,
+                        tint = bannerColors.content,
                     )
                 }
             }
@@ -215,7 +216,7 @@ internal fun WorldQuickTouchBanner(
         Row(
             modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Text(
                 text = message,
