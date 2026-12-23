@@ -516,6 +516,7 @@ internal fun NotificationsSettingsPanel(
     val incomingVoiceCallChannelRevision by host.incomingVoiceCallChannelRevision.collectAsStateWithLifecycle()
     val incomingVoiceCallRingtoneUri by host.incomingVoiceCallRingtoneUri.collectAsStateWithLifecycle()
     val notifyPrivateIm by host.notifyPrivateIm.collectAsStateWithLifecycle()
+    val notifyVipFriendIm by host.notifyVipFriendIm.collectAsStateWithLifecycle()
     val notifyGroupChat by host.notifyGroupChat.collectAsStateWithLifecycle()
     val notifyInventoryOffers by host.notifyInventoryOffers.collectAsStateWithLifecycle()
     val notifyWorldAlerts by host.notifyWorldAlerts.collectAsStateWithLifecycle()
@@ -567,6 +568,7 @@ internal fun NotificationsSettingsPanel(
     val activeLabels = BackgroundNotificationChannel.entries.mapNotNull { channel ->
         val enabled = when (channel) {
             BackgroundNotificationChannel.PRIVATE_IM -> notifyPrivateIm
+            BackgroundNotificationChannel.VIP_FRIEND_IM -> notifyVipFriendIm
             BackgroundNotificationChannel.GROUP_CHAT -> notifyGroupChat
             BackgroundNotificationChannel.LOCAL_CHAT -> notifyLocalChat
             BackgroundNotificationChannel.INVENTORY_OFFERS -> notifyInventoryOffers
@@ -579,6 +581,7 @@ internal fun NotificationsSettingsPanel(
         if (!enabled) return@mapNotNull null
         when (channel) {
             BackgroundNotificationChannel.PRIVATE_IM -> stringResource(R.string.sound_notif_channel_private_im_title)
+            BackgroundNotificationChannel.VIP_FRIEND_IM -> stringResource(R.string.notif_channel_vip_friend_im_name)
             BackgroundNotificationChannel.GROUP_CHAT -> stringResource(R.string.sound_notif_channel_group_chat_title)
             BackgroundNotificationChannel.LOCAL_CHAT -> stringResource(R.string.sound_notif_channel_local_chat_title)
             BackgroundNotificationChannel.INVENTORY_OFFERS -> stringResource(R.string.sound_notif_channel_inventory_offers_title)

@@ -505,6 +505,7 @@ class PlanetRenderer(
     private val vsyncController = AdaptiveVSyncController()
     private val surfaceFrameRateApplier = SharedSurfaceFrameRateApplier()
     private val performanceHintController = RenderPerformanceHintController.create(context)
+    internal val skipFrameStats = FilamentSkipFrameStatsTracker()
     private var indirectLight: IndirectLight? = null
 
     @Volatile
@@ -682,6 +683,17 @@ class PlanetRenderer(
         if (destroyed) return
         val tier = pendingTrim.consumeTier() ?: return
         materials?.trimCaches(tier.isAggressive)
+        val activeRenderer = renderer
+        val _ = reclaimFilamentMemoryOnTrimIfNeeded(
+            destroyed = destroyed,
+            hasRenderer = activeRenderer != null,
+            aggressive = tier.isAggressive,
+            fromStoppedHandler = fromStoppedHandler,
+            onSkipFrame = { vsync, hint ->
+                skipFrameStats.record(hint)
+                activeRenderer?.skipFrame(vsync, hint)
+            },
+        )
         if (fromStoppedHandler || !started) {
             val _ = engine.flushAndWait(SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS)
         }
@@ -1053,7 +1065,11 @@ class PlanetRenderer(
                 hasRenderer = true,
                 shouldRender = shouldRender,
                 frameTimeNanos = frameTimeNs,
-                onSkipFrame = { renderer.skipFrame(it) },
+                skipReason = FilamentSkipFrameReason.RATE_CAP_OR_DUPLICATE_VSYNC,
+                onSkipFrame = { vsync, hint ->
+                    skipFrameStats.record(hint)
+                    renderer.skipFrame(vsync, hint)
+                },
             )
         ) {
             return

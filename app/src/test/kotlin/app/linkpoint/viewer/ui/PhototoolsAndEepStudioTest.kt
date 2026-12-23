@@ -26,6 +26,7 @@ class PhototoolsAndEepStudioTest {
                 File(file.parentFile, "WorldScriptDebugAndGyro.kt"),
                 File(file.parentFile, "WorldTheaterAndSnapshotOverlays.kt"),
                 File(file.parentFile, "WorldScreenActiveContent.kt"),
+                File(file.parentFile, "WorldRendererPickEffects.kt"),
             )
 
             "GlesWorldRenderer.kt" -> listOf(
