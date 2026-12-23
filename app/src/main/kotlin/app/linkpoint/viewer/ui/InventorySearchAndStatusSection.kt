@@ -2,8 +2,6 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -24,6 +22,7 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -296,43 +295,21 @@ internal fun InventorySearchAndStatusSection(
         }
         val activeGridCacheKey by host.activeGridCacheKey.collectAsStateWithLifecycle()
         val activeAgentId = host.session.selfId
-        val scopedClipboard = inventoryClipboard.filter {
-            InventoryClipboardPolicy.matchesSessionScope(
-                it,
-                activeGridCacheKey = activeGridCacheKey,
-                activeAgentId = activeAgentId,
-            )
+        val isWornBrowseView = filterState.tab == InventoryTab.WORN && filterQuery.isBlank()
+        val clipboardTargetFolderId = tabContext.actionFolderId?.takeIf {
+            isWornBrowseView || (!visible.isGlobalSearch && !visible.isRecentView)
         }
-        if (scopedClipboard.isNotEmpty()) {
-            val clipboardTargetFolderId = tabContext.actionFolderId?.takeIf {
-                !visible.isGlobalSearch && !visible.isRecentView
-            }
-            val clipboardTargetFolder = clipboardTargetFolderId?.let { inv.folders[it] }
-            val canReceivePaste = clipboardTargetFolderId != null &&
-                clipboardTargetFolder != null &&
-                InventoryClipboardPolicy.canReceivePaste(inv, clipboardTargetFolderId)
-            val canPaste = canReceivePaste &&
-                InventoryClipboardPolicy.canPasteAny(
-                    inv,
-                    clipboardTargetFolderId,
-                    scopedClipboard,
-                    activeGridCacheKey = activeGridCacheKey,
-                    activeAgentId = activeAgentId,
-                )
-            val canPasteAsLink = canReceivePaste &&
-                InventoryClipboardPolicy.canPasteAsLinkAny(
-                    inv,
-                    clipboardTargetFolderId,
-                    scopedClipboard,
-                    activeGridCacheKey = activeGridCacheKey,
-                    activeAgentId = activeAgentId,
-                )
+        val clipboardProjection = InventoryClipboardPolicy.project(
+            state = inv,
+            clipboard = inventoryClipboard,
+            targetFolderId = clipboardTargetFolderId,
+            activeGridCacheKey = activeGridCacheKey,
+            activeAgentId = activeAgentId,
+        )
+        if (clipboardProjection.isVisible) {
+            val clipboardTargetFolder = clipboardProjection.targetFolder
             InventoryClipboardBar(
-                clipboard = scopedClipboard,
-                targetFolderName = clipboardTargetFolder?.name,
-                canReceivePaste = canReceivePaste,
-                canPaste = canPaste,
-                canPasteAsLink = canPasteAsLink,
+                projection = clipboardProjection,
                 pasteEnabled = isConnected && !mutationBusy,
                 clearEnabled = !mutationBusy,
                 onPaste = {
@@ -486,7 +463,7 @@ internal fun InventoryTrashStatusBanner(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.DeleteOutline,
+                    imageVector = LinkpointIcons.Action.Trash,
                     contentDescription = null,
                     tint = cs.error,
                     modifier = Modifier.size(20.dp),
@@ -512,7 +489,7 @@ internal fun InventoryTrashStatusBanner(
                     .testTag("inventory_empty_trash"),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.DeleteOutline,
+                    imageVector = LinkpointIcons.Action.Trash,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )

@@ -56,10 +56,8 @@ class UiSemanticTokenGuardrailTest {
      * live inside explicit per-`NavChrome` shell or skin definitions.
      */
     private val packBranchedShapeExemptFiles = setOf(
-        "SettingsThemeStyle.kt",
         "components/SkinNativeControls.kt",
         "components/ThemedBottomSheet.kt",
-        "components/ThemedToolChrome.kt",
     )
 
     /**
@@ -208,6 +206,14 @@ class UiSemanticTokenGuardrailTest {
                 "ThemedHudChip",
                 "ThemedToolPanel",
                 "ThemedDockedSheetSurface",
+                "ThemedTextField",
+                "ThemedAlertDialog",
+                "ThemedDropdownMenu",
+                "ThemedDialog",
+                "ThemedHoldActionButton",
+                "ThemedSelectionActionBar",
+                "ThemedLinearTrack",
+                "ThemedStackedTrack",
                 "Surface",
                 "Box",
                 "Row",
@@ -376,6 +382,7 @@ class UiSemanticTokenGuardrailTest {
      * migrated; ceilings only ratchet downward.
      */
     private val legacyLiteralSpacedByAllowlist = mapOf(
+        "ActiveOutfitHeroCard.kt" to 3,
         "AdaptiveSplitCockpit.kt" to 2,
         "AddCustomGridDialog.kt" to 4,
         "AppearanceEditorSupport.kt" to 1,
@@ -486,7 +493,6 @@ class UiSemanticTokenGuardrailTest {
         "OutfitFolderActionBar.kt" to 3,
         "OutfitLookbookSheet.kt" to 7,
         "OutfitTagsUi.kt" to 9,
-        "OutfitsAppearanceScreen.kt" to 4,
         "ParcelBanDurationDialog.kt" to 10,
         "PbrPackUploadCoordinator.kt" to 1,
         "PhototoolsDrawer.kt" to 29,
@@ -540,6 +546,7 @@ class UiSemanticTokenGuardrailTest {
         "WorldRadialPieMenu.kt" to 1,
         "WorldToolsMenuSheet.kt" to 12,
         "WorldTouchCockpit.kt" to 9,
+        "WornAttachmentRowCard.kt" to 1,
         "WornHudPanel.kt" to 14,
         "components/AccessibleControls.kt" to 12,
         "components/KeywordAlertBadge.kt" to 1,
@@ -977,6 +984,8 @@ class UiSemanticTokenGuardrailTest {
         val args = StringBuilder()
         var parenDepth = 0
         var started = false
+        var skipLambdaBraceDepth = 0
+        var lastNonWhitespaceChar: Char? = null
         var lineIdx = startLine
         var col = startCol
         loop@ while (lineIdx < lines.size && lineIdx < startLine + maxLines) {
@@ -989,6 +998,15 @@ class UiSemanticTokenGuardrailTest {
             }
             while (col < cur.length) {
                 val ch = cur[col]
+                if (skipLambdaBraceDepth > 0) {
+                    if (ch == '{') {
+                        skipLambdaBraceDepth++
+                    } else if (ch == '}') {
+                        skipLambdaBraceDepth--
+                    }
+                    col++
+                    continue
+                }
                 when (ch) {
                     '(' -> {
                         parenDepth++
@@ -1002,15 +1020,22 @@ class UiSemanticTokenGuardrailTest {
                         if (started) args.append(ch)
                     }
 
+                    '{' if started && parenDepth == 1 && lastNonWhitespaceChar == '=' -> {
+                        skipLambdaBraceDepth = 1
+                    }
+
                     else -> {
                         if (started && parenDepth >= 1) {
                             args.append(ch)
                         }
                     }
                 }
+                if (started && !ch.isWhitespace()) {
+                    lastNonWhitespaceChar = ch
+                }
                 col++
             }
-            if (started && parenDepth >= 1) {
+            if (started && parenDepth >= 1 && skipLambdaBraceDepth == 0) {
                 args.append(' ')
             }
             lineIdx++
@@ -3246,18 +3271,32 @@ class UiSemanticTokenGuardrailTest {
             "ThemedHudChip(shape = CircleShape) {}",
             "ThemedToolPanel(shape = CircleShape) {}",
             "ThemedDockedSheetSurface(shape = CircleShape) {}",
+            "ThemedTextField(value = \"\", onValueChange = {}, shape = CircleShape)",
+            "ThemedAlertDialog(onDismissRequest = {}, confirmButton = {}, shape = CircleShape)",
+            "ThemedDropdownMenu(expanded = true, onDismissRequest = {}, shape = CircleShape) {}",
+            "ThemedDialog(onDismissRequest = {}, shape = CircleShape) {}",
+            "ThemedHoldActionButton(onPressStart = {}, onPressEnd = {}, shape = CircleShape) {}",
+            "ThemedSelectionActionBar(shape = CircleShape) {}",
+            "ThemedLinearTrack(progress = 0.5f, shape = CircleShape)",
+            "ThemedStackedTrack(segments = emptyList(), shape = CircleShape)",
             "ThemedIconButton(onClick = {}, activeContainer = isOpen) {}",
+            "ThemedAlertDialog(onDismissRequest = {}, title = { Box(modifier = Modifier.clip(CircleShape)) }, confirmButton = {})",
             "// ThemedIconButton(onClick = {}, modifier = Modifier.clip(CircleShape)) {}",
         )
         val violations = findAdHocCircleShapeViolations(
             relPath = "SampleScreen.kt",
             lines = sampleLines,
             allowFileAllowlist = false,
+            includeCircularBox = false,
         )
         assertEquals(
-            "Expected exactly 9 ad-hoc CircleShape violations across all newly guarded themed controls, got: $violations",
-            9,
+            "Expected exactly 17 ad-hoc CircleShape violations across all guarded themed controls without blaming slot lambdas, got: $violations",
+            17,
             violations.size,
+        )
+        assertTrue(
+            "Expected ThemedTextField CircleShape violation, got: $violations",
+            violations.any { it.contains("(ThemedTextField CircleShape)") },
         )
     }
 
@@ -3457,15 +3496,24 @@ class UiSemanticTokenGuardrailTest {
 
     private val rawColorBlackRegex = Regex("""\bColor\.Black\b""")
     private val lcarsContextHeaderRegex = Regex(
-        """\b(?:LcarsSplitFrameShell|LCARS_SPLIT_FRAME|LCARS_PILL|LCARS_ELBOW|LCARS_DUAL_CAPSULE|CardStyle\.CAP)\b""",
+        """\b(?:LcarsSplitFrameShell|LcarsElbowHeader|LCARS_SPLIT_FRAME|LCARS_PILL|LCARS_ELBOW|LCARS_DUAL_CAPSULE|LCARS_CAP|CardStyle\.CAP)\b""",
+    )
+    private val lcarsShapeContextHeaderRegex = Regex(
+        """\b(?:LcarsSplitFrameShell|LcarsElbowHeader|LCARS_SPLIT_FRAME|LCARS_PILL|LCARS_ELBOW|LCARS_DUAL_CAPSULE|LCARS_CAP)\b""",
     )
     private val literalPill999Regex = Regex("""\bRoundedCornerShape\s*\(\s*999(?:\.0)?\.dp\s*\)""")
+    private val inlineLcarsShapeRegex = Regex("""\bRoundedCornerShape\s*\(""")
     private val inlineLcarsElbowCanvasRegex = Regex("""\b(?:elbowPath|Path\s*\(\s*\))\b|\barcTo\s*\(""")
+    private val hardcodedLcarsGeometryDpRegex = Regex(
+        """\b(?:spineWidth|barHeight|outerRadius|innerRadius|elbowOverhang|accentBlockWidth|endCapWidth)\s*=\s*[^,\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b""" +
+            """|\b(?:LCARS_ELBOW|LCARS_CAP|LCARS_DUAL_CAPSULE|LCARS_SPLIT_FRAME)\s*->\s*[^,\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b""",
+    )
 
     private fun findLcarsBranchViolations(
         relPath: String,
         lines: List<String>,
         forbiddenRegex: Regex,
+        contextHeaderRegex: Regex = lcarsContextHeaderRegex,
     ): List<String> {
         val violations = mutableListOf<String>()
         var inLcarsBranch = false
@@ -3480,7 +3528,7 @@ class UiSemanticTokenGuardrailTest {
             }
             val code = inlineCommentStripRegex.replace(line, "")
 
-            if (!inLcarsBranch && lcarsContextHeaderRegex.find(code) != null) {
+            if (!inLcarsBranch && contextHeaderRegex.find(code) != null) {
                 inLcarsBranch = true
                 branchBraceDepth = 0
                 branchSawBrace = false
@@ -3572,21 +3620,89 @@ class UiSemanticTokenGuardrailTest {
     }
 
     @Test
+    fun noHardcodedLcarsGeometryDpLiteralsOutsidePrimitives() {
+        val uiDir = resolveUiDir()
+        val violations = mutableListOf<String>()
+
+        for ((relPath, file) in listUiKotlinFiles(uiDir)) {
+            if (relPath == "components/LcarsPrimitives.kt") continue
+            violations += findLcarsBranchViolations(relPath, readSourceLines(file), hardcodedLcarsGeometryDpRegex)
+        }
+
+        assertTrue(
+            "Found hardcoded LCARS geometry dp literal(s) outside components/LcarsPrimitives.kt " +
+                "(derive from LocalLinkpointLook.current.lcars tokens instead):\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun noInlineLcarsRoundedCornerShapeOutsidePrimitives() {
+        val uiDir = resolveUiDir()
+        val violations = mutableListOf<String>()
+
+        for ((relPath, file) in listUiKotlinFiles(uiDir)) {
+            if (relPath == "components/LcarsPrimitives.kt") continue
+            violations += findLcarsBranchViolations(
+                relPath = relPath,
+                lines = readSourceLines(file),
+                forbiddenRegex = inlineLcarsShapeRegex,
+                contextHeaderRegex = lcarsShapeContextHeaderRegex,
+            )
+        }
+
+        assertTrue(
+            "Found inline RoundedCornerShape(...) in LCARS branch(es) outside components/LcarsPrimitives.kt " +
+                "(use LcarsPrimitives / LcarsChromeTokens shape tokens instead):\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
     fun lcarsGuardrailHelpersRejectHardcodedElbowsAndPillsAndAllowPrimitives() {
         val sampleLines = listOf(
             "NavChrome.LCARS_SPLIT_FRAME -> {",
             "    Box(Modifier.clip(RoundedCornerShape(999.dp)))",
+            "    Box(Modifier.clip(RoundedCornerShape(topStart = layout.cornerMedium, bottomStart = layout.cornerMedium)))",
+            "    LcarsElbowHeader(",
+            "        barHeight = if (isWorldMode) 12.dp else lcars.sweepBarHeight,",
+            "        outerRadius = if (isWorldMode) 20.dp else lcars.elbowOuterRadius,",
+            "        innerRadius = if (isWorldMode) 12.dp else lcars.elbowInnerRadius,",
+            "    )",
             "    val elbowPath = Path().apply { arcTo(rect, 180f, 90f, false) }",
+            "}",
+            "val spineWidthDp = when (spine) {",
+            "    PanelSpineStyle.LCARS_ELBOW -> 14.dp",
+            "    else -> 0.dp",
             "}",
             "SwitchControlStyle.LCARS_PILL -> {",
             "    val shape = resolved.controlTrackShape",
             "    LcarsPillCap(color = cs.primary, width = lcars.sectionCapWidth, height = lcars.sectionCapHeight)",
+            "    LcarsElbowHeader(",
+            "        spineWidth = spineWidth,",
+            "        barHeight = lcars.worldSweepBarHeight,",
+            "        outerRadius = lcars.worldElbowOuterRadius,",
+            "        innerRadius = lcars.worldElbowInnerRadius,",
+            "        elbowOverhang = 0.dp,",
+            "        accentBlockWidth = 0.dp,",
+            "    )",
             "}",
         )
         val pillViolations = findLcarsBranchViolations("SampleLcars.kt", sampleLines, literalPill999Regex)
+        val shapeViolations = findLcarsBranchViolations(
+            "SampleLcars.kt",
+            sampleLines,
+            inlineLcarsShapeRegex,
+            contextHeaderRegex = lcarsShapeContextHeaderRegex,
+        )
         val elbowViolations = findLcarsBranchViolations("SampleLcars.kt", sampleLines, inlineLcarsElbowCanvasRegex)
+        val dpViolations = findLcarsBranchViolations("SampleLcars.kt", sampleLines, hardcodedLcarsGeometryDpRegex)
         assertEquals(1, pillViolations.size)
+        assertEquals(2, shapeViolations.size)
         assertEquals(1, elbowViolations.size)
+        assertEquals(4, dpViolations.size)
     }
 
     private val namedExcessiveFontWeightRegex = Regex("""\bFontWeight\.(?:Black|ExtraBold|W800|W900)\b""")

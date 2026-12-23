@@ -26,7 +26,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -37,8 +36,6 @@ import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.OpenWith
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Place
-import androidx.compose.material.icons.filled.QrCode2
-import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Search
@@ -104,7 +101,6 @@ import app.linkpoint.core.net.MapItemType
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.core.tools.MapTiles
-import app.linkpoint.core.tools.PairingPayload
 import app.linkpoint.core.tools.PairingPayloadCodec
 import app.linkpoint.core.tools.RegionRatingKind
 import app.linkpoint.core.tools.ResolvedLandmark
@@ -120,13 +116,14 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.MAP_LABEL_SCRIM_ALPHA
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.theme.mapCartographicPalette
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.RegionHealthBadge
 import app.linkpoint.viewer.ui.components.SkeletonCardList
-import app.linkpoint.viewer.ui.components.SkeletonDetail
 import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -153,7 +150,6 @@ import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import app.linkpoint.viewer.ui.qr.QrPairingSheet
 import app.linkpoint.viewer.ui.qr.QrSummaryRow
-import app.linkpoint.viewer.ui.qr.rememberQrScannerLauncher
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -2684,6 +2680,13 @@ internal fun WorldMapDirectionalPanBar(
 private val MAP_DESTINATION_BAR_SINGLE_ROW_MIN_WIDTH = 420.dp
 private const val MAP_DESTINATION_BAR_STACK_FONT_SCALE = 1.3f
 
+internal fun shouldStackMapDestinationBar(
+    maxWidth: Dp,
+    fontScale: Float,
+    largeTypeEnabled: Boolean = false,
+): Boolean = maxWidth < MAP_DESTINATION_BAR_SINGLE_ROW_MIN_WIDTH ||
+    effectiveFontScale(fontScale, largeTypeEnabled) >= MAP_DESTINATION_BAR_STACK_FONT_SCALE
+
 @Composable
 internal fun MapDestinationBar(
     destination: String,
@@ -2698,7 +2701,7 @@ internal fun MapDestinationBar(
     modifier: Modifier = Modifier,
     inputModifier: Modifier = Modifier,
 ) {
-    val fontScale = LocalDensity.current.fontScale
+    val fontScale = currentEffectiveFontScale()
     val destinationField: @Composable (Modifier) -> Unit = { fieldModifier ->
         ThemedTextField(
             value = destination,
@@ -2761,9 +2764,10 @@ internal fun MapDestinationBar(
     }
 
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
-        val stackActions =
-            maxWidth < MAP_DESTINATION_BAR_SINGLE_ROW_MIN_WIDTH ||
-                fontScale >= MAP_DESTINATION_BAR_STACK_FONT_SCALE
+        val stackActions = shouldStackMapDestinationBar(
+            maxWidth = maxWidth,
+            fontScale = fontScale,
+        )
         if (stackActions) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
