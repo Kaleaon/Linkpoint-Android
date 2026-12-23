@@ -460,6 +460,8 @@
     <string name="hud_visibility_action_cluster_title">مجموعة الإجراءات</string>
     <string name="hud_visibility_bottom_chat_bar_summary">محرر الدردشة المحلية والسجل السريع</string>
     <string name="hud_visibility_bottom_chat_bar_title">شريط الدردشة السفلي</string>
+    <string name="hud_visibility_inline_cam_gfx_summary">شريط سريع لإعدادات الكاميرا المسبقة وقراءات الرسوميات</string>
+    <string name="hud_visibility_inline_cam_gfx_title">شريط الكاميرا والرسوميات المدمج</string>
     <string name="hud_visibility_minimap_summary">تراكب الخريطة المصغرة ثلاثية الأبعاد للمنطقة</string>
     <string name="hud_visibility_minimap_title">الخريطة المصغرة</string>
     <string name="hud_visibility_movement_pad_summary">عصا التحكم أو أزرار الاتجاه على الشاشة</string>
@@ -2389,6 +2391,7 @@
     <string name="world_cam_state_following">تتبع %1$s</string>
     <string name="world_cam_state_orbit">المدار الحر نشط</string>
     <string name="world_cam_state_pan">تحريك الكاميرا نشط</string>
+    <string name="world_cam_toggle_inline_strip_action">تبديل شريط الكاميرا والرسوميات المدمج</string>
     <string name="world_chat_channel_label">القناة %1$d</string>
     <string name="world_chat_error_calc_division_by_zero">القسمة على صفر</string>
     <string name="world_chat_error_calc_expected_number">كان من المتوقع رقم</string>

@@ -41,6 +41,7 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.ObjectPermissionsLogic
+import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.model.ParcelFlags
 import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.core.model.PrimPreset
@@ -1140,7 +1141,7 @@ class OxpBackupAndImportComposeRobolectricTest {
         override val rlvaAllowsRez = true
         override val scene = SceneStore()
         override val inventory = MutableStateFlow(InventoryState())
-        override val objectProperties = MutableStateFlow<Map<UUID, ObjectInspectInfo>>(emptyMap())
+        override val objectProperties = MutableStateFlow<Map<UUID, ObjectPropertiesInfo>>(emptyMap())
 
         var quoteCallCount = 0
         var uploadCallCount = 0
@@ -1188,9 +1189,9 @@ class OxpBackupAndImportComposeRobolectricTest {
         override suspend fun uploadNotecardAsset(name: String, notecardBytes: ByteArray, description: String, quote: AssetUploadQuote?) = makeResult()
         override suspend fun uploadScriptAsset(name: String, scriptBytes: ByteArray, description: String, quote: AssetUploadQuote?) = makeResult()
 
-        override fun rezPrim(preset: PrimPreset, addFlags: Long): Vec3 {
+        override fun rezPrim(preset: PrimPreset, addFlags: Long): Vec3? {
             val id = nextLocalId++
-            val spawnPos = Vec3(128f, 128f, 25f)
+            val target = agentPosition.value ?: Vec3(128f, 128f, 25f)
             scene.process(
                 Received(
                     Msg.ObjectUpdate,
@@ -1198,7 +1199,9 @@ class OxpBackupAndImportComposeRobolectricTest {
                         ObjectSpec(
                             localId = id,
                             fullId = UUID.randomUUID(),
-                            position = spawnPos,
+                            position = target,
+                            updateFlags = addFlags,
+                            params = PrimParams(pathCurve = preset.pathCurve, profileCurve = preset.profileCurve),
                         ),
                     ),
                 ),
@@ -1210,7 +1213,7 @@ class OxpBackupAndImportComposeRobolectricTest {
                     params = it.params.copy(pathCurve = preset.pathCurve, profileCurve = preset.profileCurve),
                 )
             }
-            return spawnPos
+            return target
         }
 
         override fun inspectObject(localId: Long) = Unit

@@ -455,6 +455,8 @@
     <string name="hud_visibility_action_cluster_title">动作控制区</string>
     <string name="hud_visibility_bottom_chat_bar_summary">本地聊天输入与快捷历史</string>
     <string name="hud_visibility_bottom_chat_bar_title">底部聊天栏</string>
+    <string name="hud_visibility_inline_cam_gfx_summary">快捷镜头预设与图形读数控制条</string>
+    <string name="hud_visibility_inline_cam_gfx_title">内嵌镜头与图形控制条</string>
     <string name="hud_visibility_minimap_summary">悬浮 3D 区域小地图叠加层</string>
     <string name="hud_visibility_minimap_title">小地图</string>
     <string name="hud_visibility_movement_pad_summary">屏幕摇杆或方向按钮</string>
@@ -1974,6 +1976,7 @@
     <string name="world_cam_state_following">正在跟随 %1$s</string>
     <string name="world_cam_state_orbit">自由环绕已启用</string>
     <string name="world_cam_state_pan">镜头平移已启用</string>
+    <string name="world_cam_toggle_inline_strip_action">切换内嵌镜头与图形控制条</string>
     <string name="world_chat_channel_label">频道 %1$d</string>
     <string name="world_chat_error_calc_division_by_zero">除以零</string>
     <string name="world_chat_error_calc_expected_number">应为数字</string>
