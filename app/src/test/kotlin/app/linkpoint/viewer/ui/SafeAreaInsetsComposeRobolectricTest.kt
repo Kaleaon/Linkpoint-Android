@@ -1984,4 +1984,197 @@ class SafeAreaInsetsComposeRobolectricTest {
             imeBounds.bottom >= 325.dp,
         )
     }
+
+    private fun makeDesktopSafeAreaState(
+        app: TestLinkpointApp,
+        isWide: Boolean = true,
+        isCompactHeight: Boolean = false,
+    ): ShellChromeState = ShellChromeState(
+        title = "Ahern",
+        subtitle = "128, 128, 25",
+        balance = "L$ 2,500",
+        isWide = isWide,
+        isCompactHeight = isCompactHeight,
+        snack = SnackbarHostState(),
+        host = app.host,
+        onOpenBalance = {},
+        onOpenMyProfile = {},
+        onOpenAppearance = {},
+        onLogout = {},
+        selectedDestination = NavDestination.WORLD,
+        onSelectDestination = {},
+        desktopChrome = DesktopChromeState(
+            enabled = true,
+            clockText = "14:25",
+            floaters = defaultDesktopFloaters(),
+        ),
+        splitMode = SplitCockpitMode.DESKTOP_FLOATERS,
+    )
+
+    @Test
+    fun desktopMenuBarClearsCaptionBarStatusBarAndSideCutoutsDirectlyAndInDesktopWorkspaceShell() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        lateinit var hostView: View
+        var useShell by mutableStateOf(false)
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                Box(Modifier.size(width = 400.dp, height = 600.dp)) {
+                    val state = makeDesktopSafeAreaState(app)
+                    if (useShell) {
+                        DesktopWorkspaceShell(state = state) {
+                            Text("Desktop Workspace")
+                        }
+                    } else {
+                        DesktopMenuBar(state = state)
+                    }
+                }
+            }
+        }
+
+        val density = hostView.resources.displayMetrics.density
+        for (renderInShell in listOf(false, true)) {
+            composeRule.runOnUiThread {
+                useShell = renderInShell
+            }
+            composeRule.waitForIdle()
+            composeRule.runOnUiThread {
+                dispatchInsets(
+                    view = hostView,
+                    statusTop = (20f * density).toInt(),
+                    captionTop = (44f * density).toInt(),
+                    cutoutLeft = (36f * density).toInt(),
+                    cutoutRight = (24f * density).toInt(),
+                )
+            }
+            composeRule.waitForIdle()
+
+            val modeLabel = if (renderInShell) "DesktopWorkspaceShell" else "DesktopMenuBar"
+            val barBounds = composeRule.onNodeWithTag("desktop_menu_bar").getUnclippedBoundsInRoot()
+            val fileHeaderBounds = composeRule.onNodeWithTag("desktop_menu_header_file").getUnclippedBoundsInRoot()
+            val statusBounds = composeRule.onNodeWithTag("desktop_menu_status_strip").getUnclippedBoundsInRoot()
+
+            assertEquals("$modeLabel outer bar must stay full-bleed at top=0", 0f, barBounds.top.value, 1f)
+            assertTrue(
+                "$modeLabel menu trigger top (${fileHeaderBounds.top}) must clear captionBar (44.dp)",
+                fileHeaderBounds.top >= 43.dp,
+            )
+            assertTrue(
+                "$modeLabel menu trigger left (${fileHeaderBounds.left}) must clear start cutout (36.dp)",
+                fileHeaderBounds.left >= 35.dp,
+            )
+            assertTrue(
+                "$modeLabel status strip right (${statusBounds.right}) must clear end cutout (24.dp from 400.dp)",
+                statusBounds.right <= 377.dp,
+            )
+        }
+    }
+
+    @Test
+    fun desktopTaskbarClearsNavBarCutoutsAndImeWithoutStackingDirectlyAndInDesktopShells() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        lateinit var hostView: View
+        var mode by mutableStateOf("direct")
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            val (palette, layout) = when (mode) {
+                "winamp" -> Palettes.byKey("winamp_classic") to LayoutPacks.WINAMP
+                "win95" -> Palettes.byKey("win95_classic") to LayoutPacks.WIN95
+                else -> Palettes.ALL.first() to LayoutPacks.DEFAULT
+            }
+            LinkpointTheme(palette = palette, layout = layout) {
+                Box(Modifier.size(width = 400.dp, height = 600.dp)) {
+                    val state = makeDesktopSafeAreaState(app)
+                    when (mode) {
+                        "direct" -> Box(Modifier.fillMaxSize()) {
+                            DesktopTaskbar(
+                                state = state,
+                                modifier = Modifier.align(Alignment.BottomCenter),
+                            )
+                        }
+
+                        "workspace" -> DesktopWorkspaceShell(state = state) {
+                            Text("Desktop Workspace")
+                        }
+
+                        "winamp" -> LinkpointNavChromeShell(
+                            navChrome = NavChrome.WINAMP_CLASSIC,
+                            state = state,
+                        ) {
+                            Text("Winamp Desktop")
+                        }
+
+                        "win95" -> LinkpointNavChromeShell(
+                            navChrome = NavChrome.WIN95_CLASSIC,
+                            state = state,
+                        ) {
+                            Text("Win95 Desktop")
+                        }
+                    }
+                }
+            }
+        }
+
+        val density = hostView.resources.displayMetrics.density
+        for (targetMode in listOf("direct", "workspace", "winamp", "win95")) {
+            composeRule.runOnUiThread {
+                mode = targetMode
+            }
+            composeRule.waitForIdle()
+
+            // 1. Navigation bar + side cutouts, IME closed
+            composeRule.runOnUiThread {
+                dispatchInsets(
+                    view = hostView,
+                    navBottom = (48f * density).toInt(),
+                    cutoutLeft = (32f * density).toInt(),
+                    cutoutRight = (24f * density).toInt(),
+                    imeBottom = 0,
+                )
+            }
+            composeRule.waitForIdle()
+
+            val taskbarNavBounds = composeRule.onNodeWithTag("desktop_taskbar").getUnclippedBoundsInRoot()
+            val chatNavBounds = composeRule.onNodeWithTag("desktop_taskbar_chat_input").getUnclippedBoundsInRoot()
+            val dockNavBounds = composeRule.onNodeWithTag("desktop_taskbar_dock_buttons").getUnclippedBoundsInRoot()
+
+            assertEquals("$targetMode outer taskbar must remain full-bleed at bottom=600", 600f, taskbarNavBounds.bottom.value, 1f)
+            assertTrue(
+                "$targetMode chat input bottom (${chatNavBounds.bottom}) must clear 48.dp navBar",
+                chatNavBounds.bottom <= 553.dp,
+            )
+            assertTrue(
+                "$targetMode chat input left (${chatNavBounds.left}) must clear 32.dp start cutout",
+                chatNavBounds.left >= 31.dp,
+            )
+            assertTrue(
+                "$targetMode dock buttons right (${dockNavBounds.right}) must clear 24.dp end cutout",
+                dockNavBounds.right <= 377.dp,
+            )
+
+            // 2. Navigation bar + IME open: controls lift above 220.dp IME without double-stacking 48.dp navBar
+            composeRule.runOnUiThread {
+                dispatchInsets(
+                    view = hostView,
+                    navBottom = (48f * density).toInt(),
+                    cutoutLeft = (32f * density).toInt(),
+                    cutoutRight = (24f * density).toInt(),
+                    imeBottom = (220f * density).toInt(),
+                )
+            }
+            composeRule.waitForIdle()
+
+            val chatImeBounds = composeRule.onNodeWithTag("desktop_taskbar_chat_input").getUnclippedBoundsInRoot()
+            assertTrue(
+                "$targetMode chat input bottom (${chatImeBounds.bottom}) must clear 220.dp IME",
+                chatImeBounds.bottom <= 381.dp,
+            )
+            assertTrue(
+                "$targetMode chat input bottom (${chatImeBounds.bottom}) must not double-stack navBar (48.dp) + IME (220.dp)",
+                chatImeBounds.bottom >= 355.dp,
+            )
+        }
+    }
 }

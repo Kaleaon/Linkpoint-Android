@@ -43,6 +43,7 @@ FIXTURE_FILES = (
     "app/build.gradle.kts",
     "app/src/main/AndroidManifest.xml",
     "app/src/main/baseline-prof.txt",
+    "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryConventionPlugin.kt",
     "docs/AUTO-PUBLISH.md",
     "docs/android-kotlin-README.md",
     "gradle.properties",
@@ -52,8 +53,10 @@ FIXTURE_FILES = (
     "gradlew",
     "macrobenchmark/build.gradle.kts",
     "macrobenchmark/src/main/AndroidManifest.xml",
+    "media-audio/build.gradle.kts",
     "tools/compile_materials.sh",
     "tools/opensim/install_libgdiplus.sh",
+    "viewer-data/build.gradle.kts",
     "wear/build.gradle.kts",
     "wear/src/main/AndroidManifest.xml",
     "world/build.gradle.kts",
@@ -2495,6 +2498,69 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                     result.stderr,
                 )
 
+    def test_fails_when_agents_md_full_ci_suite_omits_viewer_data_or_media_audio_task(self) -> None:
+        tasks = (
+            ":viewer-data:testDebugUnitTest",
+            ":media-audio:testDebugUnitTest",
+            ":viewer-data:lintDebug",
+            ":media-audio:lintDebug",
+            ":viewer-data:lintRelease",
+            ":media-audio:lintRelease",
+        )
+        for task in tasks:
+            with self.subTest(task=task):
+                fixture = self._create_repo_fixture()
+                agents_path = fixture / "AGENTS.md"
+                content = agents_path.read_text(encoding="utf-8")
+                suite_idx = content.index("- Full CI check suite")
+                cmd_start = content.index("`./gradlew ", suite_idx)
+                cmd_end = content.index("\n", cmd_start)
+                suite_line = content[cmd_start:cmd_end]
+                target = f" {task} "
+                self.assertIn(target, suite_line)
+                updated_line = suite_line.replace(target, " ", 1)
+                updated_content = content[:cmd_start] + updated_line + content[cmd_end:]
+                # Other incidental mentions of the task in AGENTS.md remain intact.
+                self.assertIn(task, updated_content)
+                agents_path.write_text(updated_content, encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(
+                    f"AGENTS.md: Full CI check suite command must include {task}",
+                    result.stderr,
+                )
+
+    def test_fails_when_agents_md_full_ci_suite_omits_viewer_contracts_task(self) -> None:
+        tasks = (
+            ":viewer-contracts:testDebugUnitTest",
+            ":viewer-contracts:lintDebug",
+            ":viewer-contracts:lintRelease",
+        )
+        for task in tasks:
+            with self.subTest(task=task):
+                fixture = self._create_repo_fixture()
+                agents_path = fixture / "AGENTS.md"
+                content = agents_path.read_text(encoding="utf-8")
+                suite_idx = content.index("- Full CI check suite")
+                cmd_start = content.index("`./gradlew ", suite_idx)
+                cmd_end = content.index("\n", cmd_start)
+                suite_line = content[cmd_start:cmd_end]
+                target = f" {task} "
+                self.assertIn(target, suite_line)
+                updated_line = suite_line.replace(target, " ", 1)
+                updated_content = content[:cmd_start] + updated_line + content[cmd_end:]
+                # Other incidental mentions of the task in AGENTS.md remain intact.
+                self.assertIn(task, updated_content)
+                agents_path.write_text(updated_content, encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(
+                    f"AGENTS.md: Full CI check suite command must include {task}",
+                    result.stderr,
+                )
+
     def test_fails_when_agents_md_omits_full_ci_suite_command_block(self) -> None:
         fixture = self._create_repo_fixture()
         agents_path = fixture / "AGENTS.md"
@@ -3137,6 +3203,183 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                     result = self._run_guardrails(fixture)
                     self.assertNotEqual(result.returncode, 0)
                     self.assertIn(expected_error, result.stderr)
+
+    def test_fails_when_pre_commit_or_agents_md_or_ci_omits_viewer_data_or_media_audio_tasks(
+        self,
+    ) -> None:
+        module_tasks = (
+            ":viewer-data:testDebugUnitTest",
+            ":media-audio:testDebugUnitTest",
+            ":viewer-data:lintDebug",
+            ":media-audio:lintDebug",
+            ":viewer-data:lintRelease",
+            ":media-audio:lintRelease",
+        )
+        for task in module_tasks:
+            cases = (
+                (
+                    ".githooks/pre-commit",
+                    (".githooks",),
+                    f'.githooks/pre-commit: missing required CI task "{task}"',
+                ),
+                (
+                    "AGENTS.md",
+                    (),
+                    f'AGENTS.md: missing required CI task "{task}"',
+                ),
+                (
+                    ".github/workflows/reusable-verify.yml",
+                    (".github",),
+                    f'reusable-verify.yml: expected active CI task "{task}" not found in workflow steps',
+                ),
+            )
+            for rel_path, writable_dirs, expected_error in cases:
+                with self.subTest(file=rel_path, task=task):
+                    fixture = self._create_repo_fixture(writable_dirs=writable_dirs)
+                    target_path = fixture / rel_path
+                    content = target_path.read_text(encoding="utf-8")
+                    self.assertIn(task, content)
+                    target_path.write_text(
+                        content.replace(task, "REMOVED_TASK"),
+                        encoding="utf-8",
+                    )
+
+                    result = self._run_guardrails(fixture)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(expected_error, result.stderr)
+
+    def test_fails_when_pre_commit_or_agents_md_or_ci_omits_viewer_contracts_tasks(
+        self,
+    ) -> None:
+        module_tasks = (
+            ":viewer-contracts:testDebugUnitTest",
+            ":viewer-contracts:lintDebug",
+            ":viewer-contracts:lintRelease",
+        )
+        for task in module_tasks:
+            cases = (
+                (
+                    ".githooks/pre-commit",
+                    (".githooks",),
+                    f'.githooks/pre-commit: missing required CI task "{task}"',
+                ),
+                (
+                    "AGENTS.md",
+                    (),
+                    f'AGENTS.md: missing required CI task "{task}"',
+                ),
+                (
+                    ".github/workflows/reusable-verify.yml",
+                    (".github",),
+                    f'reusable-verify.yml: expected active CI task "{task}" not found in workflow steps',
+                ),
+            )
+            for rel_path, writable_dirs, expected_error in cases:
+                with self.subTest(file=rel_path, task=task):
+                    fixture = self._create_repo_fixture(writable_dirs=writable_dirs)
+                    target_path = fixture / rel_path
+                    content = target_path.read_text(encoding="utf-8")
+                    self.assertIn(task, content)
+                    target_path.write_text(
+                        content.replace(task, "REMOVED_TASK"),
+                        encoding="utf-8",
+                    )
+
+                    result = self._run_guardrails(fixture)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(expected_error, result.stderr)
+
+    def test_fails_when_agents_md_omits_benchmark_task_or_results_dir(self) -> None:
+        cases = (
+            (
+                " :world:benchmarkTest ",
+                " ",
+                "AGENTS.md: JVM benchmark command must include :world:benchmarkTest",
+            ),
+            (
+                " --results-dir world/build/reports/benchmarks ",
+                " ",
+                "AGENTS.md: JVM benchmark command must include --results-dir world/build/reports/benchmarks",
+            ),
+        )
+        for target, replacement, expected_error in cases:
+            with self.subTest(target=target.strip()):
+                fixture = self._create_repo_fixture()
+                agents_path = fixture / "AGENTS.md"
+                content = agents_path.read_text(encoding="utf-8")
+                self.assertIn(target, content)
+                agents_path.write_text(
+                    content.replace(target, replacement, 1),
+                    encoding="utf-8",
+                )
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(expected_error, result.stderr)
+
+    def test_accepts_multiline_backslash_continuation_in_agents_md_benchmark_command(self) -> None:
+        fixture = self._create_repo_fixture()
+        agents_path = fixture / "AGENTS.md"
+        content = agents_path.read_text(encoding="utf-8")
+        target = " :world:benchmarkTest "
+        self.assertIn(target, content)
+        updated_content = content.replace(target, " \\\n    :world:benchmarkTest ", 1)
+        agents_path.write_text(updated_content, encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertEqual(
+            result.returncode,
+            0,
+            f"Expected backslash-continued benchmark command to pass:\n{result.stderr}",
+        )
+
+    def test_fails_when_agents_md_has_stale_or_missing_gradle_wrapper_version(self) -> None:
+        wrapper_props = (REPO_ROOT / "gradle/wrapper/gradle-wrapper.properties").read_text(
+            encoding="utf-8"
+        )
+        match = re.search(r"gradle-(\d+\.\d+(?:\.\d+)?)-(?:bin|all)\.zip", wrapper_props)
+        self.assertIsNotNone(match)
+        assert match is not None
+        pinned_version = match.group(1)
+        expected_label = f"Gradle {pinned_version}"
+        stale_label = "Gradle 9.9.3" if pinned_version != "9.9.3" else "Gradle 9.9.2"
+
+        with self.subTest(case="stale_version_replaces_pinned"):
+            fixture = self._create_repo_fixture()
+            agents_path = fixture / "AGENTS.md"
+            content = agents_path.read_text(encoding="utf-8")
+            self.assertIn(expected_label, content)
+            agents_path.write_text(
+                content.replace(expected_label, stale_label),
+                encoding="utf-8",
+            )
+
+            result = self._run_guardrails(fixture)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(
+                f'AGENTS.md: must document pinned Gradle wrapper version "{expected_label}"',
+                result.stderr,
+            )
+            self.assertIn(
+                f'AGENTS.md: references stale Gradle version(s) ["{stale_label}"] (expected "{expected_label}")',
+                result.stderr,
+            )
+
+        with self.subTest(case="missing_gradle_version"):
+            fixture = self._create_repo_fixture()
+            agents_path = fixture / "AGENTS.md"
+            content = agents_path.read_text(encoding="utf-8")
+            agents_path.write_text(
+                content.replace(expected_label, "Gradle"),
+                encoding="utf-8",
+            )
+
+            result = self._run_guardrails(fixture)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(
+                f'AGENTS.md: must document pinned Gradle wrapper version "{expected_label}"',
+                result.stderr,
+            )
 
     def test_fails_when_agents_md_omits_roborazzi_record_task(self) -> None:
         fixture = self._create_repo_fixture()
@@ -3888,6 +4131,81 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             result.stdout,
         )
 
+    def test_extracted_module_unit_test_memory_and_fork_guardrails(self) -> None:
+        modules = (
+            (":viewer-data", "viewer-data/build.gradle.kts"),
+            (":media-audio", "media-audio/build.gradle.kts"),
+        )
+        for module_name, rel_path in modules:
+            with self.subTest(module=module_name, case="rejects_hardcoded_2g_heap"):
+                fixture = self._create_repo_fixture()
+                gradle_path = fixture / rel_path
+                content = gradle_path.read_text(encoding="utf-8")
+                gradle_path.write_text(
+                    content + '\ntasks.withType<Test>().configureEach { maxHeapSize = "2g" }\n',
+                    encoding="utf-8",
+                )
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(f"{rel_path}:", result.stderr)
+                self.assertIn('must not hardcode maxHeapSize = "2g"', result.stderr)
+
+            with self.subTest(module=module_name, case="rejects_available_processors_outside_do_first"):
+                fixture = self._create_repo_fixture()
+                gradle_path = fixture / rel_path
+                content = gradle_path.read_text(encoding="utf-8")
+                gradle_path.write_text(
+                    content
+                    + "\ntasks.withType<Test>().configureEach { maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1) }\n",
+                    encoding="utf-8",
+                )
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(f"{rel_path}:", result.stderr)
+                self.assertIn("availableProcessors() must be evaluated inside doFirst", result.stderr)
+
+            with self.subTest(module=module_name, case="rejects_removing_convention_plugin_without_inline_flags"):
+                fixture = self._create_repo_fixture()
+                gradle_path = fixture / rel_path
+                content = gradle_path.read_text(encoding="utf-8")
+                self.assertIn('id("linkpoint.android-library")', content)
+                gradle_path.write_text(
+                    content.replace('id("linkpoint.android-library")', "", 1),
+                    encoding="utf-8",
+                )
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(f"{rel_path}:", result.stderr)
+                self.assertIn("G1GC flag (-XX:+UseG1GC)", result.stderr)
+
+        plugin_rel = "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryConventionPlugin.kt"
+        for target, replacement, expected_err in (
+            ('"-XX:+UseG1GC",', "", "G1GC flag (-XX:+UseG1GC)"),
+            ('"-XX:MaxMetaspaceSize=1024m",', "", "metaspace cap (-XX:MaxMetaspaceSize=1024m)"),
+            ('"-XX:SoftRefLRUPolicyMSPerMB=50",', "", "soft-reference cap (-XX:SoftRefLRUPolicyMSPerMB=50)"),
+            ('"linkpoint.maxTestForks"', '"linkpoint.otherProp"', "-Plinkpoint.maxTestForks support"),
+            (
+                '"linkpoint.${camelModuleName}TestMaxParallelForks"',
+                '"linkpoint.otherProp"',
+                "per-module TestMaxParallelForks support",
+            ),
+            (
+                '"linkpoint.${camelModuleName}TestMaxHeapSize"',
+                '"linkpoint.otherProp"',
+                "per-module TestMaxHeapSize support",
+            ),
+        ):
+            with self.subTest(plugin=plugin_rel, case=expected_err):
+                fixture = self._create_repo_fixture()
+                plugin_path = fixture / plugin_rel
+                content = plugin_path.read_text(encoding="utf-8")
+                self.assertIn(target, content)
+                plugin_path.write_text(content.replace(target, replacement), encoding="utf-8")
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(f"{plugin_rel}:", result.stderr)
+                self.assertIn(expected_err, result.stderr)
+
     def test_fails_when_world_main_kotlin_uses_forbidden_android10_version_code(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=("world/src/main/kotlin",))
         legacy_file = fixture / "world/src/main/kotlin/app/linkpoint/viewer/world/LegacyApi.kt"
@@ -4588,28 +4906,40 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 self.assertIn(expected_err, res.stderr)
 
     def test_fails_when_app_tests_omits_continue_flag(self) -> None:
-        fixture = self._create_repo_fixture(writable_dirs=(".github",))
-        workflow = fixture / ".github/workflows/reusable-verify.yml"
-        content = workflow.read_text(encoding="utf-8")
-        target = (
-            "          :app:checkDebugAarMetadata\n"
-            "          --dependency-verification=strict\n"
-            "          --continue\n"
-        )
-        self.assertIn(target, content)
-        workflow.write_text(
-            content.replace(
-                target,
-                "          :app:checkDebugAarMetadata\n"
-                "          --dependency-verification=strict\n",
-                1,
+        cases = (
+            (
+                "app-checks",
+                "            :app:checkDebugAarMetadata \\\n"
+                "            --dependency-verification=strict \\\n"
+                "            --continue \\\n",
+                "            :app:checkDebugAarMetadata \\\n"
+                "            --dependency-verification=strict \\\n",
+                "job app-checks, step app-checks): must pass --continue",
             ),
-            encoding="utf-8",
+            (
+                "app-unit-tests",
+                "            :app:testDebugUnitTest \\\n"
+                "            --dependency-verification=strict \\\n"
+                "            --continue \\\n",
+                "            :app:testDebugUnitTest \\\n"
+                "            --dependency-verification=strict \\\n",
+                "job app-unit-tests, step app-unit-tests): must pass --continue",
+            ),
         )
+        for job_id, target, replacement, expected_err in cases:
+            with self.subTest(job=job_id):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                workflow = fixture / ".github/workflows/reusable-verify.yml"
+                content = workflow.read_text(encoding="utf-8")
+                self.assertIn(target, content)
+                workflow.write_text(
+                    content.replace(target, replacement, 1),
+                    encoding="utf-8",
+                )
 
-        result = self._run_guardrails(fixture)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("step app-tests): must pass --continue", result.stderr)
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(expected_err, result.stderr)
 
     def test_fails_when_app_lint_debug_depends_on_app_test_and_lint(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
@@ -4764,6 +5094,35 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotEqual(res.returncode, 0)
         self.assertIn("exceeding limit 0", res.stderr + res.stdout)
 
+        # 4) Strict mode requires non-empty startup-prof.txt with zero wildcards.
+        prof_path.write_text("Lapp/linkpoint/viewer/ConcreteClass;\n", encoding="utf-8")
+        startup_path = fixture / "app/src/main/startup-prof.txt"
+        if startup_path.exists():
+            startup_path.unlink()
+        res = self._run_guardrails(fixture, env_overrides={"STRICT_BASELINE_PROFILE": "1"})
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("startup-prof.txt", res.stderr + res.stdout)
+
+        # 5) Present startup-prof.txt must not be empty or contain wildcards.
+        startup_path.write_text("# comment only\n", encoding="utf-8")
+        res = self._run_guardrails(fixture)
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("startup-prof.txt", res.stderr + res.stdout)
+
+        startup_path.write_text("HSPLapp/linkpoint/viewer/MainActivity;->**(**)**\n", encoding="utf-8")
+        res = self._run_guardrails(fixture)
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("exceeding limit 0", res.stderr + res.stdout)
+
+        # 6) Strict mode passes when both baseline-prof.txt and startup-prof.txt are concrete.
+        startup_path.write_text("Lapp/linkpoint/viewer/MainActivity;\n", encoding="utf-8")
+        res = self._run_guardrails(fixture, env_overrides={"STRICT_BASELINE_PROFILE": "1"})
+        self.assertEqual(
+            res.returncode,
+            0,
+            msg=f"Expected exit code 0 in strict mode.\nstdout:\n{res.stdout}\nstderr:\n{res.stderr}",
+        )
+
     def test_fails_when_pss_soak_or_thermal_baseline_drifts_from_refresh_workflow(self) -> None:
         cases = (
             ("tools/ci/pss_soak_baseline.json", '"hardThresholdPct": 50.0', '"hardThresholdPct": 99.0'),
@@ -4807,7 +5166,10 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 needle = f"scope: {current_scope}"
                 self.assertIn(needle, original)
                 target.write_text(
-                    original.replace(needle, "scope: app-instrumentation"),
+                    original.replace(
+                        needle,
+                        "scope: app-instrumentation\n          key-version: v3",
+                    ),
                     encoding="utf-8",
                 )
 
@@ -4832,7 +5194,10 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertIn(needle, reusable_original)
         self.assertIn(needle, bench_original)
         reusable.write_text(reusable_original.replace(needle, shared_scope), encoding="utf-8")
-        bench_refresh.write_text(bench_original.replace(needle, shared_scope), encoding="utf-8")
+        bench_refresh.write_text(
+            bench_original.replace(needle, f"{shared_scope}\n          key-version: v3"),
+            encoding="utf-8",
+        )
 
         allowed_result = self._run_guardrails(fixture)
         self.assertEqual(
@@ -4850,7 +5215,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         bp_needle = "scope: baseline-profile-refresh"
         self.assertIn(bp_needle, bp_original)
         baseline_profile.write_text(
-            bp_original.replace(bp_needle, shared_scope),
+            bp_original.replace(bp_needle, f"{shared_scope}\n          key-version: v3"),
             encoding="utf-8",
         )
 

@@ -222,6 +222,55 @@ class OxpArchiveCodecTest {
     }
 
     @Test
+    fun `round trips coordinate_space marker and preserves missing client on third-party archives`() {
+        val markedArchive = OxpArchive(
+            name = "Marked Region Build",
+            linkset = listOf(OxpPrim(linkNumber = 1, isRoot = true, name = "Root")),
+            coordinateSpace = OxpArchiveCodec.COORDINATE_SPACE_REGION,
+        )
+        val markedDecoded = OxpArchiveCodec.readBytes(OxpArchiveCodec.writeToBytes(markedArchive))
+        assertEquals(OxpArchiveCodec.COORDINATE_SPACE_REGION, markedDecoded.coordinateSpace)
+        assertTrue(markedDecoded.hasRegionCoordinateSpace)
+        assertEquals(OxpArchiveCodec.DEFAULT_CLIENT_NAME, markedDecoded.client)
+
+        val unmarkedArchive = OxpArchive(
+            name = "Unmarked Legacy Build",
+            linkset = listOf(OxpPrim(linkNumber = 1, isRoot = true, name = "Root")),
+        )
+        val unmarkedDecoded = OxpArchiveCodec.readBytes(OxpArchiveCodec.writeToBytes(unmarkedArchive))
+        assertEquals(null, unmarkedDecoded.coordinateSpace)
+        assertEquals(false, unmarkedDecoded.hasRegionCoordinateSpace)
+
+        // Third-party manifest omitting `client` must not be mislabeled as Linkpoint-Android.
+        val rawThirdParty = ByteArrayOutputStream().apply {
+            ZipOutputStream(this).use { zos ->
+                zos.putNextEntry(ZipEntry(OxpArchiveCodec.MANIFEST_ENTRY))
+                val xml = """
+                    <llsd>
+                      <map>
+                        <key>format_version</key><integer>2</integer>
+                        <key>name</key><string>Firestorm House</string>
+                        <key>linkset</key>
+                        <array>
+                          <map>
+                            <key>link_number</key><integer>1</integer>
+                            <key>is_root</key><boolean>true</boolean>
+                            <key>name</key><string>Root</string>
+                          </map>
+                        </array>
+                      </map>
+                    </llsd>
+                """.trimIndent()
+                zos.write(xml.toByteArray(Charsets.UTF_8))
+                zos.closeEntry()
+            }
+        }.toByteArray()
+        val thirdPartyDecoded = OxpArchiveCodec.readBytes(rawThirdParty)
+        assertEquals("", thirdPartyDecoded.client)
+        assertEquals(null, thirdPartyDecoded.coordinateSpace)
+    }
+
+    @Test
     fun `accepts valid archive with standard empty directory entries`() {
         val archive = OxpArchive(
             name = "WithDirs",

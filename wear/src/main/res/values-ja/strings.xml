@@ -1,10 +1,12 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
+    <string name="wear_action_accept">承認</string>
     <string name="wear_action_away">離席中</string>
     <string name="wear_action_back">戻る</string>
     <string name="wear_action_busy">取り込み中</string>
     <string name="wear_action_cancel">キャンセル</string>
     <string name="wear_action_confirm_tp">テレポート</string>
+    <string name="wear_action_decline">辞退</string>
     <string name="wear_action_mute">マイクをミュート</string>
     <string name="wear_action_online">オンライン</string>
     <string name="wear_action_shutter">シャッター</string>
@@ -61,6 +63,14 @@
     <plurals name="wear_nav_im_unread_summary">
         <item quantity="other">未読 %1$d件</item>
     </plurals>
+    <string name="wear_nav_offers">オファー</string>
+    <plurals name="wear_nav_offers_count_summary">
+        <item quantity="other">%1$d件保留中</item>
+    </plurals>
+    <string name="wear_nav_outfits">アウトフィット</string>
+    <plurals name="wear_nav_outfits_count_summary">
+        <item quantity="other">%1$d件保存済み</item>
+    </plurals>
     <string name="wear_nav_radar">レーダー</string>
     <plurals name="wear_nav_radar_count_summary">
         <item quantity="other">近く %1$d人</item>
@@ -69,6 +79,23 @@
     <plurals name="wear_nav_routines_count_summary">
         <item quantity="other">%1$d件利用可能</item>
     </plurals>
+    <string name="wear_offer_confirm_group_fee_body">L$%2$dで%1$sに参加しますか？</string>
+    <string name="wear_offer_confirm_group_fee_title">有料グループに参加しますか？</string>
+    <string name="wear_offer_confirm_lure_body">%1$sからのテレポート招待を承認しますか？</string>
+    <string name="wear_offer_confirm_lure_title">テレポートを承認しますか？</string>
+    <string name="wear_offer_kind_conference">会議チャット</string>
+    <string name="wear_offer_kind_friend">フレンド</string>
+    <string name="wear_offer_kind_group">グループ</string>
+    <string name="wear_offer_kind_inventory">インベントリ</string>
+    <string name="wear_offer_kind_lure">テレポート招待</string>
+    <string name="wear_offer_kind_tp_request">TPリクエスト</string>
+    <string name="wear_offers_empty">保留中のオファーはありません</string>
+    <string name="wear_offers_fee_linden">参加費: L$%1$d</string>
+    <string name="wear_offers_title">保留中のオファー</string>
+    <string name="wear_outfits_active_badge">着用中</string>
+    <string name="wear_outfits_empty">保存済みアウトフィットがありません</string>
+    <string name="wear_outfits_title">保存済みアウトフィット</string>
+    <string name="wear_outfits_wearing_hint">現在着用中のアウトフィット</string>
     <string name="wear_presence_away">離席中</string>
     <string name="wear_presence_busy">取り込み中</string>
     <string name="wear_presence_offline">オフライン</string>
@@ -87,6 +114,9 @@
     <string name="wear_teleport_confirm_title">ホームへテレポートしますか？</string>
     <string name="wear_tile_description">Second Life の状態を確認し、ボイスミュートや離席中を切り替えます。</string>
     <string name="wear_tile_label">Linkpoint プレゼンス</string>
+    <plurals name="wear_tile_offers_count">
+        <item quantity="other">オファー%1$d件</item>
+    </plurals>
     <string name="wear_unread_im_count">%1$d IM</string>
     <string name="wear_voice_live">マイク有効</string>
     <string name="wear_voice_muted">ミュート中</string>
