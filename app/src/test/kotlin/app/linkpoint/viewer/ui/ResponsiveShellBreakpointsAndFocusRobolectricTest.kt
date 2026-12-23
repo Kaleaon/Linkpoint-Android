@@ -1630,8 +1630,9 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
 
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    @Config(qualifiers = "w412dp-h915dp-port", fontScale = 1.5f)
+    @Config(qualifiers = "w412dp-h915dp-port")
     fun terminalCompactBar_atHighFontScale_fallsBackToScrollableModeWithFullLabels() {
+        RuntimeEnvironment.setFontScale(1.5f)
         val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val terminalLayout = LayoutPacks.ALL.first { it.navChrome == NavChrome.BOTTOM_TERMINAL }
 
@@ -1676,8 +1677,9 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
 
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    @Config(qualifiers = "w412dp-h915dp-port", fontScale = 1.25f)
+    @Config(qualifiers = "w412dp-h915dp-port")
     fun terminalCompactBar_at412dp125xFontScale_triggersOverflowScrollFallbackEvenBelowGlobalThreshold() {
+        RuntimeEnvironment.setFontScale(1.25f)
         assertFalse(
             "Global shouldScrollCompactNavBar must stay false at 412dp 1.25x so overflow measurement drives scroll fallback",
             shouldScrollCompactNavBar(windowWidthDp = 412.dp, fontScale = 1.25f),
