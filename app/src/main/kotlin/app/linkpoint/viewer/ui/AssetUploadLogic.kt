@@ -122,6 +122,24 @@ sealed interface UploadValidationIssue {
     data class Custom(val detail: String) : UploadValidationIssue
 }
 
+/** Typed format descriptor produced during local sound pre-flight inspection. */
+sealed interface SoundFormatDescriptor {
+    data object OggVorbis : SoundFormatDescriptor
+    data object RiffWaveToOggVorbis : SoundFormatDescriptor
+    data object RiffWave : SoundFormatDescriptor
+    data class Unknown(val fallbackLabel: String) : SoundFormatDescriptor
+}
+
+/** Typed format descriptor produced during local animation pre-flight inspection. */
+sealed interface AnimationFormatDescriptor {
+    data object BvhToSlBinary : AnimationFormatDescriptor
+    data object BiovisionHierarchy : AnimationFormatDescriptor
+    data class SlBinary(val version: Int, val subVersion: Int) : AnimationFormatDescriptor
+    data object AnimationBinary : AnimationFormatDescriptor
+    data object GenericAnimation : AnimationFormatDescriptor
+    data class Custom(val fallbackLabel: String) : AnimationFormatDescriptor
+}
+
 /** Typed failure reasons for upload fee quoting and upload submission. */
 sealed interface UploadQuoteFailureReason {
     data class QuoteFetchFailed(val detail: String? = null) : UploadQuoteFailureReason
@@ -283,6 +301,7 @@ sealed class AssetInspection {
         val loop: Boolean = false,
         val encodedAnimBytes: ByteArray? = null,
         val warningIssue: UploadValidationIssue? = warning?.let { UploadValidationIssue.Custom(it) },
+        val formatDescriptor: AnimationFormatDescriptor = AnimationFormatDescriptor.Custom(formatLabel),
     ) : AssetInspection()
 
     data class Sound(
@@ -297,6 +316,7 @@ sealed class AssetInspection {
         val wasTranscoded: Boolean = false,
         val isGridUploadable: Boolean = encodedVorbisBytes?.isNotEmpty() == true && warning == null,
         val warningIssue: UploadValidationIssue? = warning?.let { UploadValidationIssue.Custom(it) },
+        val formatDescriptor: SoundFormatDescriptor = SoundFormatDescriptor.Unknown(formatLabel),
     ) : AssetInspection()
 
     data class Material(
@@ -854,6 +874,7 @@ object AssetUploadLogic {
                     wasTranscoded = false,
                     isGridUploadable = warningIssue == null,
                     warningIssue = warningIssue,
+                    formatDescriptor = SoundFormatDescriptor.OggVorbis,
                 )
             } catch (e: IllegalArgumentException) {
                 AssetInspection.Sound(
@@ -868,6 +889,7 @@ object AssetUploadLogic {
                     wasTranscoded = false,
                     isGridUploadable = false,
                     warningIssue = UploadValidationIssue.SoundInvalidOgg(e.message),
+                    formatDescriptor = SoundFormatDescriptor.OggVorbis,
                 )
             }
         }
@@ -921,10 +943,16 @@ object AssetUploadLogic {
                 wasTranscoded = transcoded != null && !transcoded.wasAlreadyOgg,
                 isGridUploadable = transcoded?.oggVorbisBytes?.isNotEmpty() == true && warningIssue == null,
                 warningIssue = warningIssue,
+                formatDescriptor = if (transcoded != null) {
+                    SoundFormatDescriptor.RiffWaveToOggVorbis
+                } else {
+                    SoundFormatDescriptor.RiffWave
+                },
             )
         }
+        val fallbackExt = fileName.substringAfterLast('.', "AUDIO").uppercase(Locale.ROOT)
         return AssetInspection.Sound(
-            formatLabel = fileName.substringAfterLast('.', "AUDIO").uppercase(Locale.ROOT),
+            formatLabel = fallbackExt,
             channels = null,
             sampleRateHz = null,
             bitsPerSample = null,
@@ -935,6 +963,7 @@ object AssetUploadLogic {
             wasTranscoded = false,
             isGridUploadable = false,
             warningIssue = UploadValidationIssue.SoundUnrecognizedHeader,
+            formatDescriptor = SoundFormatDescriptor.Unknown(fallbackExt),
         )
     }
 
@@ -966,6 +995,7 @@ object AssetUploadLogic {
                     isBvhSource = true,
                     loop = bvhOptions.loop,
                     encodedAnimBytes = anim.animBytes,
+                    formatDescriptor = AnimationFormatDescriptor.BvhToSlBinary,
                 )
             }
             val rawErrMsg = encoded.exceptionOrNull()?.message
@@ -987,6 +1017,7 @@ object AssetUploadLogic {
                 loop = bvhOptions.loop,
                 encodedAnimBytes = null,
                 warningIssue = UploadValidationIssue.AnimationBvhEncodeFailed(rawErrMsg),
+                formatDescriptor = AnimationFormatDescriptor.BiovisionHierarchy,
             )
         }
 
@@ -1010,6 +1041,11 @@ object AssetUploadLogic {
                 loop = false,
                 encodedAnimBytes = if (plausible) bytes else null,
                 warningIssue = if (!plausible) UploadValidationIssue.AnimationInvalidBinaryHeader else null,
+                formatDescriptor = if (plausible) {
+                    AnimationFormatDescriptor.SlBinary(version, subVersion)
+                } else {
+                    AnimationFormatDescriptor.AnimationBinary
+                },
             )
         }
         return AssetInspection.Animation(
@@ -1024,6 +1060,7 @@ object AssetUploadLogic {
             loop = false,
             encodedAnimBytes = null,
             warningIssue = UploadValidationIssue.AnimationTooSmall,
+            formatDescriptor = AnimationFormatDescriptor.GenericAnimation,
         )
     }
 

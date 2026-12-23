@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import android.content.Context
 import androidx.annotation.StringRes
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -55,7 +54,6 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -117,6 +115,7 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -141,7 +140,7 @@ private fun WorldActionSharedMediaBanner(
         onClick = onOpen,
         color = cs.surfaceContainerHigh,
         shape = MaterialTheme.shapes.small,
-        border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.45f)),
+        border = LocalLinkpointLook.current.borderStroke(color = cs.primary.copy(alpha = 0.45f)),
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 48.dp)
@@ -208,7 +207,7 @@ internal fun WorldActionAccordionSection(
             onClick = onToggle,
             color = headerBg,
             shape = MaterialTheme.shapes.small,
-            border = BorderStroke(1.dp, headerBorder),
+            border = LocalLinkpointLook.current.borderStroke(color = headerBorder),
             modifier = modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 48.dp)
@@ -239,8 +238,8 @@ internal fun WorldActionAccordionSection(
                     modifier = Modifier.weight(1f),
                 )
                 if (count != null && count > 0) {
-                    Surface(
-                        color = if (isDanger) cs.errorContainer else cs.surfaceContainerHighest,
+                    ThemedSurface(
+                        containerColor = if (isDanger) cs.errorContainer else cs.surfaceContainerHighest,
                         shape = MaterialTheme.shapes.extraSmall,
                     ) {
                         Text(
@@ -1585,14 +1584,15 @@ fun WorldActionSheet(
                     onStatus = { msg, _ ->
                         statusMsg = msg
                     },
+                    deviceTierDefaults = host.prefs.deviceTierDefaults,
                 )
             }
 
             // Inline Delete confirmation drawer
             if (showDeleteConfirm && !hit.isAvatar && showWorldInventoryActions) {
                 ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-                Surface(
-                    color = cs.opaqueContainerColors(ContainerTone.ERROR).container,
+                ThemedSurface(
+                    containerColor = cs.opaqueContainerColors(ContainerTone.ERROR).container,
                     shape = MaterialTheme.shapes.small,
                     modifier = Modifier.fillMaxWidth().testTag("world_delete_confirm_drawer"),
                 ) {

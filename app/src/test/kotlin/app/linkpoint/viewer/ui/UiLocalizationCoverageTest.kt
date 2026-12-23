@@ -385,8 +385,15 @@ class UiLocalizationCoverageTest {
         return results
     }
 
-    private fun extractCallArgs(src: String, callName: String): List<String> {
-        val results = mutableListOf<String>()
+    private val simpleIdentifierRegex = Regex("""^[a-z_][A-Za-z0-9_]*$""")
+    private val funHeaderRegex = Regex("""\bfun\s+[A-Za-z0-9_<>.]+\s*\(""")
+    private val stringComparisonRegex = Regex("""(?:==|!=)\s*"(?:[^"\\]|\\.)*"""")
+    private val equalsCallLiteralRegex = Regex("""\.equals\s*\(\s*"(?:[^"\\]|\\.)*"""")
+    private val regexConstructorLiteralRegex = Regex("""\bRegex\s*\(\s*"(?:[^"\\]|\\.)*"\s*\)""")
+    private val whenStringConditionRegex = Regex("""(?m)^\s*"(?:[^"\\]|\\.)*"(?:\s*,\s*"(?:[^"\\]|\\.)*")*\s*(?=->)""")
+
+    private fun extractCallArgsWithOffsets(src: String, callName: String): List<Pair<Int, String>> {
+        val results = mutableListOf<Pair<Int, String>>()
         val callRegex = Regex("""(?<![A-Za-z0-9_])$callName\s*\(""")
         val funDeclRegex = Regex("""\bfun\s+$""")
         for (match in callRegex.findAll(src)) {
@@ -413,11 +420,53 @@ class UiLocalizationCoverageTest {
                 i++
             }
             if (depth == 0) {
-                results += src.substring(match.range.last + 1, i - 1)
+                results += match.range.first to src.substring(match.range.last + 1, i - 1)
             }
         }
         return results
     }
+
+    internal fun findNonExemptLocalVariableTextLiterals(src: String): List<String> {
+        val results = mutableListOf<String>()
+        for ((callOffset, argList) in extractCallArgsWithOffsets(src, "Text")) {
+            val textExpr = extractTextArgExpression(argList) ?: continue
+            if (!simpleIdentifierRegex.matches(textExpr)) continue
+
+            // Limit search to the enclosing function body before this Text(...) call.
+            val beforeCall = src.slice(0 until callOffset)
+            val scopeStart = generateSequence(funHeaderRegex.find(beforeCall)) { it.next() }
+                .lastOrNull()?.range?.first ?: 0
+            val preceding = src.slice(scopeStart until callOffset)
+
+            val escapedName = Regex.escape(textExpr)
+            val declRegex = Regex(
+                """\b(?:val|var)\s+(?:$escapedName(?:\s*:\s*[^=\n]+)?|\([^)]*\b$escapedName\b[^)]*\))\s*=(?!=)""",
+            )
+            val declMatch = generateSequence(declRegex.find(preceding)) { it.next() }
+                .lastOrNull() ?: continue
+            val rhs = extractAssignedExpression(preceding, declMatch.range.last + 1)
+            if (rhs.isEmpty()) continue
+
+            val cleanedRhs = whenStringConditionRegex.replace(
+                regexConstructorLiteralRegex.replace(
+                    equalsCallLiteralRegex.replace(
+                        stringComparisonRegex.replace(rhs, ""),
+                        "",
+                    ),
+                    "",
+                ),
+                "",
+            )
+            for (lit in extractStringLiterals(cleanedRhs)) {
+                if (isNonExemptEnglishLiteral(lit)) {
+                    results += "$textExpr = \"$lit\""
+                }
+            }
+        }
+        return results
+    }
+
+    private fun extractCallArgs(src: String, callName: String): List<String> = extractCallArgsWithOffsets(src, callName).map { it.second }
 
     private fun splitTopLevelArgs(argStr: String): List<String> {
         val args = mutableListOf<String>()
@@ -480,8 +529,17 @@ class UiLocalizationCoverageTest {
         var localizedCount = 0
         var hardcodedEnglishCount = 0
         var conditionalHardcodedCount = 0
+        var localVarHardcodedCount = 0
+        var uploadFlowLocalVarCount = 0
         val offenders = mutableListOf<String>()
         val conditionalOffenders = mutableListOf<String>()
+        val localVarOffenders = mutableListOf<String>()
+        val uploadFlowLocalVarOffenders = mutableListOf<String>()
+        val uploadFlowFiles = setOf(
+            "AssetUploadPreviewCards.kt",
+            "AssetUploadBulkQueue.kt",
+            "MeshUploadDialog.kt",
+        )
 
         for (file in ktFiles) {
             val src = file.readText()
@@ -498,20 +556,41 @@ class UiLocalizationCoverageTest {
                     conditionalOffenders += "${file.name}: \"$raw\""
                 }
             }
+            for (raw in findNonExemptLocalVariableTextLiterals(src)) {
+                localVarHardcodedCount++
+                if (localVarOffenders.size < 15) {
+                    localVarOffenders += "${file.name}: $raw"
+                }
+                if (file.name in uploadFlowFiles) {
+                    uploadFlowLocalVarCount++
+                    uploadFlowLocalVarOffenders += "${file.name}: $raw"
+                }
+            }
         }
 
         val total = localizedCount + hardcodedEnglishCount
         assertTrue("Expected localized string calls across viewer files", total > 0)
         val coverage = localizedCount.toDouble() / total.toDouble()
         val maxAllowed = 0
+        val maxLocalVarRatchet = 25
 
         assertTrue(
-            "Hardcoded English Text literals exceeded zero-literal guardrail of $maxAllowed " +
+            "Upload-flow files must have zero hardcoded local-variable Text literals " +
+                "(found $uploadFlowLocalVarCount): $uploadFlowLocalVarOffenders",
+            uploadFlowLocalVarCount == 0,
+        )
+
+        assertTrue(
+            "Hardcoded English Text literals exceeded guardrail of $maxAllowed " +
                 "(coverage=${"%.2f".format(coverage * 100.0)}%, $localizedCount / $total; " +
                 "$hardcodedEnglishCount hardcoded English Text literals; " +
-                "$conditionalHardcodedCount conditional/dynamic Text literals). " +
-                "Sample offenders: $offenders; conditional offenders: $conditionalOffenders",
-            hardcodedEnglishCount <= maxAllowed && conditionalHardcodedCount == 0,
+                "$conditionalHardcodedCount conditional/dynamic Text literals; " +
+                "$localVarHardcodedCount/$maxLocalVarRatchet local-variable Text literals). " +
+                "Sample offenders: $offenders; conditional offenders: $conditionalOffenders; " +
+                "local-variable offenders: $localVarOffenders",
+            hardcodedEnglishCount <= maxAllowed &&
+                conditionalHardcodedCount == 0 &&
+                localVarHardcodedCount <= maxLocalVarRatchet,
         )
     }
 
@@ -796,6 +875,7 @@ class UiLocalizationCoverageTest {
         WrapperSpec("AnalogStickCard", setOf("title", "subtitle"), setOf(0, 1)),
         WrapperSpec("PipelineStepPill", setOf("label"), setOf(0)),
         WrapperSpec("SettingsAccentBadge", setOf("text"), setOf(0)),
+        WrapperSpec("TelemetryStatRow", setOf("label", "value"), setOf(0, 1)),
         WrapperSpec("runConnectedSessionAction", setOf("disconnectedMessage"), emptySet()),
     )
 
@@ -1047,6 +1127,7 @@ class UiLocalizationCoverageTest {
             "SubViewEntry" to """SubViewEntry("land", "Land & L${'$'}")""",
             "ShapeSlider" to """ShapeSlider("Height", value = 50, onChange = {})""",
             "SettingsAccentBadge" to """SettingsAccentBadge(text = if (enabled) "3D HUD: ON" else "3D HUD: OFF", accent = Color.Green)""",
+            "TelemetryStatRow" to """TelemetryStatRow("Source Format", "RIFF WAVE (.wav)")""",
             "runConnectedSessionAction" to """runConnectedSessionAction(host, disconnectedMessage = "Not connected to grid.") {}""",
         )
 
@@ -1064,6 +1145,62 @@ class UiLocalizationCoverageTest {
         assertTrue(
             "Expected hardcoded SubViewEntry shortLabel to be flagged, got $subViewShortLabelHits",
             subViewShortLabelHits["SubViewEntry"].orEmpty().isNotEmpty(),
+        )
+
+        val telemetryNamedValueHits = findWrapperAndAccessibilityHardcodedLiterals(
+            """TelemetryStatRow(label = stringResource(R.string.commerce_upload_stat_format), value = "Encoding…")""",
+        )
+        assertTrue(
+            "Expected hardcoded TelemetryStatRow value to be flagged, got $telemetryNamedValueHits",
+            telemetryNamedValueHits["TelemetryStatRow"].orEmpty().isNotEmpty(),
+        )
+
+        val localWhenBindingSnippet = """
+            @Composable
+            fun SampleTray(uploading: Boolean) {
+                val confirmLabel = when {
+                    uploading -> "Uploading…"
+                    else -> "Confirm Free Upload"
+                }
+                Text(text = confirmLabel)
+            }
+        """.trimIndent()
+        val localWhenHits = findNonExemptLocalVariableTextLiterals(localWhenBindingSnippet)
+        assertTrue(
+            "Expected local val when-expression bound to Text(text = confirmLabel) to be flagged, got $localWhenHits",
+            localWhenHits.size == 2,
+        )
+
+        val destructuredBindingSnippet = """
+            @Composable
+            fun SampleBadge(stage: Int) {
+                val (label, tint) = when (stage) {
+                    0 -> "Idle" to Color.Gray
+                    else -> "Error" to Color.Red
+                }
+                Text(text = label, color = tint)
+            }
+        """.trimIndent()
+        val destructuredHits = findNonExemptLocalVariableTextLiterals(destructuredBindingSnippet)
+        assertTrue(
+            "Expected destructured local val (label, tint) bound to Text(text = label) to be flagged, got $destructuredHits",
+            destructuredHits.size == 2,
+        )
+
+        val localizedLocalBindingSnippet = """
+            @Composable
+            fun CleanTray(uploading: Boolean) {
+                val confirmLabel = if (uploading) {
+                    stringResource(R.string.upload_quote_badge_uploading)
+                } else {
+                    stringResource(R.string.commerce_upload_cta_confirm_free)
+                }
+                Text(text = confirmLabel)
+            }
+        """.trimIndent()
+        assertTrue(
+            "Expected localized local val binding to pass cleanly",
+            findNonExemptLocalVariableTextLiterals(localizedLocalBindingSnippet).isEmpty(),
         )
     }
 

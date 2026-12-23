@@ -360,4 +360,123 @@ class LandHoldingsTest {
         controller.recordError("Not connected")
         assertEquals(LandRequestError.Custom("Not connected"), controller.state.value.error)
     }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun timedOutRefreshAfterPriorLoadPreservesSavedParcelsAndSetsTimedOutError() = runTest {
+        val controller = LandHoldingsController(
+            requireConnected = {},
+            agentId = { agentId },
+            sessionId = { sessionId },
+            sendPacket = {},
+            requestMoneyBalance = {},
+            scope = this,
+            requestTimeoutMs = 50L,
+        )
+
+        // Initial load succeeds with 2 parcels
+        val tx1 = controller.requestMyLand()
+        assertTrue(
+            controller.onPlacesReply(
+                Incoming.PlacesReply(
+                    queryId = Messages.NULL_UUID,
+                    transactionId = tx1,
+                    parcels = listOf(
+                        GroupParcelInfo(
+                            ownerId = agentId,
+                            name = "Coral Cove Beach",
+                            actualArea = 1024,
+                            billableArea = 1024,
+                            simName = "Blake Sea",
+                            productSku = "056",
+                        ),
+                        GroupParcelInfo(
+                            ownerId = agentId,
+                            name = "Skyline Workshop",
+                            actualArea = 512,
+                            billableArea = 0,
+                            simName = "Caledon Oxbridge",
+                            productSku = "023",
+                        ),
+                    ),
+                    hasMore = false,
+                ),
+            ),
+        )
+        assertTrue(controller.state.value.hasReceivedReply)
+        assertTrue(controller.state.value.complete)
+        assertEquals(2, controller.state.value.parcels.size)
+        assertEquals(1536, controller.state.value.totalParcelArea)
+        assertEquals(1024, controller.state.value.totalBillableArea)
+
+        // Refresh times out without receiving any reply for tx2 -> must preserve prior parcels and set TimedOut
+        val _ = controller.requestMyLand()
+        assertTrue(controller.state.value.loading)
+        advanceTimeBy(100L)
+        runCurrent()
+
+        val timedOutState = controller.state.value
+        assertFalse(timedOutState.loading)
+        assertFalse(timedOutState.complete)
+        assertEquals(LandRequestError.TimedOut, timedOutState.error)
+        assertEquals(2, timedOutState.parcels.size)
+        assertEquals(listOf("Coral Cove Beach", "Skyline Workshop"), timedOutState.parcels.map { it.name })
+        assertEquals(1536, timedOutState.totalParcelArea)
+        assertEquals(1024, timedOutState.totalBillableArea)
+
+        // Partial multi-packet refresh that receives page 1 then times out commits page 1 cleanly
+        val tx3 = controller.requestMyLand()
+        assertTrue(
+            controller.onPlacesReply(
+                Incoming.PlacesReply(
+                    queryId = Messages.NULL_UUID,
+                    transactionId = tx3,
+                    parcels = listOf(
+                        GroupParcelInfo(
+                            ownerId = agentId,
+                            name = "Updated Parcel",
+                            actualArea = 2048,
+                            billableArea = 2048,
+                            simName = "Harbor",
+                            productSku = "056",
+                        ),
+                    ),
+                    hasMore = true,
+                ),
+            ),
+        )
+        advanceTimeBy(100L)
+        runCurrent()
+
+        val partialState = controller.state.value
+        assertFalse(partialState.loading)
+        assertTrue(partialState.complete)
+        assertNull(partialState.error)
+        assertEquals(listOf("Updated Parcel"), partialState.parcels.map { it.name })
+        assertEquals(2048, partialState.totalParcelArea)
+        assertEquals(2048, partialState.totalBillableArea)
+
+        // Legitimate empty PlacesReply for an active transaction completes without error and clears parcels
+        val tx4 = controller.requestMyLand()
+        assertTrue(
+            controller.onPlacesReply(
+                Incoming.PlacesReply(
+                    queryId = Messages.NULL_UUID,
+                    transactionId = tx4,
+                    parcels = emptyList(),
+                    hasMore = true,
+                ),
+            ),
+        )
+        advanceTimeBy(100L)
+        runCurrent()
+
+        val emptyState = controller.state.value
+        assertFalse(emptyState.loading)
+        assertTrue(emptyState.complete)
+        assertNull(emptyState.error)
+        assertTrue(emptyState.parcels.isEmpty())
+        assertEquals(0, emptyState.totalParcelArea)
+        assertEquals(0, emptyState.totalBillableArea)
+    }
 }

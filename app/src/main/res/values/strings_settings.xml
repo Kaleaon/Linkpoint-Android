@@ -280,6 +280,7 @@
     <string name="enum_palette_family_all">All</string>
     <string name="enum_palette_family_console_amber">Console &amp; Amber</string>
     <string name="enum_palette_family_daylight">Daylight</string>
+    <string name="enum_palette_family_dynamic">Dynamic</string>
     <string name="enum_palette_family_metal_jewel">Metal &amp; Jewel</string>
     <string name="enum_palette_family_terminal_neon">Terminal &amp; Neon</string>
     <string name="enum_parcel_admin_tab_access">Access &amp; Return</string>
@@ -659,6 +660,7 @@
     <string name="settings_cache_shared_bug_reports_label">Diagnostic Bug Reports</string>
     <string name="settings_cache_shared_build_studio_projects_label">Build Studio Projects</string>
     <string name="settings_cache_shared_chat_logs_label">Legacy Chat Transcripts</string>
+    <string name="settings_cache_shared_exports_label">Shared Exports</string>
     <string name="settings_cache_shared_filamat_cache_label">Compiled Shader Materials</string>
     <string name="settings_cache_shared_hop_itineraries_label">Hop Itineraries</string>
     <string name="settings_cache_shared_linden_ledger_label">L$ Transaction Ledger</string>
@@ -674,7 +676,9 @@
     <string name="settings_cache_shared_studio_local_textures_label">Build Studio Local Textures</string>
     <string name="settings_cache_shared_track_journal_label">Track Journal</string>
     <string name="settings_cache_shared_translation_models_label">Offline Translation Language Packs (ML Kit)</string>
+    <string name="settings_cache_shared_ui_sounds_label">UI Sound Cache</string>
     <string name="settings_cache_shared_unknown_contributor_label">Other App Storage</string>
+    <string name="settings_cache_shared_update_apks_label">App Update Packages</string>
     <string name="settings_cache_shared_webview_overhead_label">Shared WebView Overhead</string>
     <string name="settings_cache_size_gb">%1$d GB</string>
     <string name="settings_cache_size_mb">%1$d MB</string>
@@ -2311,6 +2315,7 @@
     <string name="settings_settings_theme_style_tagline_all">All curated colour packs across every preset group</string>
     <string name="settings_settings_theme_style_tagline_console_amber">LCARS, warm amber, crimson &amp; tactical command palettes</string>
     <string name="settings_settings_theme_style_tagline_daylight">High-legibility paper, aero, civic &amp; glacial light themes</string>
+    <string name="settings_settings_theme_style_tagline_dynamic">Adaptive Material You colours sampled from your device wallpaper</string>
     <string name="settings_settings_theme_style_tagline_metal_jewel">Deep jewel tones paired with gold, silver, bronze &amp; platinum</string>
     <string name="settings_settings_theme_style_tagline_terminal_neon">High-contrast telemetry, phosphor &amp; neon dark themes</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>
