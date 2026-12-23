@@ -1087,6 +1087,7 @@ class AccessibleControlsTest {
             listOf(
                 "src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/GroupsChat.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/GroupChatPanels.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/ChatMenusAndVoiceCall.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/ChatTranscript.kt",
@@ -1876,7 +1877,8 @@ class AccessibleControlsTest {
         val actionBarFile = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/OutfitFolderActionBar.kt")
         assertTrue(outfitsFile.exists())
         assertTrue(actionBarFile.exists())
-        val source = outfitsFile.readText()
+        val source = outfitsFile.readText() +
+            resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/SavedOutfitLookbookCard.kt").readText()
         val actionBarSource = actionBarFile.readText()
 
         assertTrue(

@@ -3,6 +3,9 @@ package app.linkpoint.viewer.ui
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -198,7 +201,49 @@ class InventoryCreateMenuAndScriptSheetUiTest {
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("inventory_create_menu").assertDoesNotExist()
-        composeRule.onNodeWithTag("inventory_empty_trash").assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_trash_status_banner").assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_trash_count_label")
+            .assertIsDisplayed()
+            .assertTextEquals("1 item in Trash")
+        composeRule.onNodeWithTag("inventory_empty_trash")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .assertIsEnabled()
+            .performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("inventory_empty_trash_dialog").assertIsDisplayed()
+        composeRule.onNodeWithText("Permanently delete 1 item in Trash? This cannot be undone.").assertIsDisplayed()
+    }
+
+    @Test
+    fun emptyTrashBannerDisablesDangerButtonAndShowsEmptyLabelWhenTrashIsEmpty() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val emptyTrashState = sampleState().let { base ->
+            base.copy(items = base.items - trashId)
+        }
+        setSessionInventory(host.session, emptyTrashState)
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                InventoryScreen(host = host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Trash").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("inventory_trash_status_banner").assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_trash_count_label")
+            .assertIsDisplayed()
+            .assertTextEquals("Trash is empty")
+        composeRule.onNodeWithTag("inventory_empty_trash")
+            .assertIsDisplayed()
+            .assertIsNotEnabled()
+        composeRule.onNodeWithTag("inventory_empty_trash_dialog").assertDoesNotExist()
     }
 
     @Test
