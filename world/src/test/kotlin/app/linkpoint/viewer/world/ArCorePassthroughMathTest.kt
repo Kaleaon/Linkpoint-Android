@@ -317,6 +317,198 @@ class ArCorePassthroughMathTest {
     }
 
     @Test
+    fun convertArCoreShToWorldZUpMatchesExactBand0Band1Band2BasisAndInvolution() {
+        // Distinct non-zero values for every SH basis across RGB channels so any permutation or sign bug is caught.
+        val src = FloatArray(27)
+        for (c in 0 until 3) {
+            val scale = 1f + 0.1f * c
+            src[0 * 3 + c] = 0.60f * scale // L0
+            src[1 * 3 + c] = 0.25f * scale // L1y
+            src[2 * 3 + c] = -0.35f * scale // L1z
+            src[3 * 3 + c] = 0.45f * scale // L1x
+            src[4 * 3 + c] = 0.18f * scale // L2xy
+            src[5 * 3 + c] = -0.22f * scale // L2yz
+            src[6 * 3 + c] = 0.40f * scale // L2z2 (Y_2^0)
+            src[7 * 3 + c] = -0.30f * scale // L2xz
+            src[8 * 3 + c] = 0.28f * scale // L2x2y2 (Y_2^2)
+        }
+
+        val out = ArCoreHdrLightSmoother.convertArCoreShToWorldZUp(src)
+        val halfSqrt3 = 0.8660254f
+
+        for (c in 0 until 3) {
+            val l0 = src[0 * 3 + c]
+            val l1y = src[1 * 3 + c]
+            val l1z = src[2 * 3 + c]
+            val l1x = src[3 * 3 + c]
+            val l2xy = src[4 * 3 + c]
+            val l2yz = src[5 * 3 + c]
+            val l2z2 = src[6 * 3 + c]
+            val l2xz = src[7 * 3 + c]
+            val l2x2y2 = src[8 * 3 + c]
+
+            // Band 0: rotation-invariant.
+            assertEquals("Band 0 channel $c", l0, out[0 * 3 + c], 1e-5f)
+            // Band 1: y_SL = -z_AR, z_SL = y_AR, x_SL = x_AR.
+            assertEquals("Band 1 Y channel $c", -l1z, out[1 * 3 + c], 1e-5f)
+            assertEquals("Band 1 Z channel $c", l1y, out[2 * 3 + c], 1e-5f)
+            assertEquals("Band 1 X channel $c", l1x, out[3 * 3 + c], 1e-5f)
+            // Band 2: exact +90 deg X rotation coefficients.
+            assertEquals("Band 2 xy channel $c", -l2xz, out[4 * 3 + c], 1e-5f)
+            assertEquals("Band 2 yz channel $c", -l2yz, out[5 * 3 + c], 1e-5f)
+            assertEquals("Band 2 Y_2^0 channel $c", -0.5f * l2z2 - halfSqrt3 * l2x2y2, out[6 * 3 + c], 1e-5f)
+            assertEquals("Band 2 xz channel $c", l2xy, out[7 * 3 + c], 1e-5f)
+            assertEquals("Band 2 Y_2^2 channel $c", -halfSqrt3 * l2z2 + 0.5f * l2x2y2, out[8 * 3 + c], 1e-5f)
+
+            // Energy (L2 norm) of band-2 must be preserved by orthogonal rotation.
+            val srcNormSq = l2xy * l2xy + l2yz * l2yz + l2z2 * l2z2 + l2xz * l2xz + l2x2y2 * l2x2y2
+            val outNormSq =
+                out[4 * 3 + c] * out[4 * 3 + c] +
+                    out[5 * 3 + c] * out[5 * 3 + c] +
+                    out[6 * 3 + c] * out[6 * 3 + c] +
+                    out[7 * 3 + c] * out[7 * 3 + c] +
+                    out[8 * 3 + c] * out[8 * 3 + c]
+            assertEquals("Band 2 energy conservation channel $c", srcNormSq, outNormSq, 1e-4f)
+        }
+
+        // The 2x2 (Y_2^0, Y_2^2) block must be an involution: applying it twice yields identity (M^2 = I).
+        val twice = ArCoreHdrLightSmoother.convertArCoreShToWorldZUp(out)
+        for (c in 0 until 3) {
+            assertEquals("Y_2^0 involution channel $c", src[6 * 3 + c], twice[6 * 3 + c], 1e-5f)
+            assertEquals("Y_2^2 involution channel $c", src[8 * 3 + c], twice[8 * 3 + c], 1e-5f)
+        }
+
+        // Directional evaluation invariance: sum_i c_AR[i] * Y_i(d_AR) == sum_i c_SL[i] * Y_i(d_SL)
+        // for arbitrary unit vectors d_AR -> d_SL = arVectorToWorldZUp(d_AR).
+        val testDirs = arrayOf(
+            floatArrayOf(1f, 0f, 0f),
+            floatArrayOf(0f, 1f, 0f),
+            floatArrayOf(0f, 0f, 1f),
+            floatArrayOf(0.37f, -0.61f, 0.70f),
+            floatArrayOf(-0.82f, 0.44f, -0.36f),
+        )
+        for (raw in testDirs) {
+            val len = sqrt((raw[0] * raw[0] + raw[1] * raw[1] + raw[2] * raw[2]).toDouble()).toFloat()
+            val x = raw[0] / len
+            val y = raw[1] / len
+            val z = raw[2] / len
+            val sl = ArCoreCoordinateBridge.arVectorToWorldZUp(x, y, z)
+            val basisAr = evalRealShBasis(x, y, z)
+            val basisSl = evalRealShBasis(sl.x, sl.y, sl.z)
+            for (c in 0 until 3) {
+                var valAr = 0f
+                var valSl = 0f
+                for (b in 0 until 9) {
+                    valAr += src[b * 3 + c] * basisAr[b]
+                    valSl += out[b * 3 + c] * basisSl[b]
+                }
+                assertEquals(
+                    "Directional SH irradiance mismatch at ($x, $y, $z) channel $c",
+                    valAr,
+                    valSl,
+                    1e-4f,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun arCoreLiveLightUpdatesThrottleIndirectLightRebuildsBelowTenPerSecond() {
+        val iblState = IndirectLightState<String>()
+        val outdoorSh = FloatArray(27) { i -> if (i < 3) 0.4f else 0f }
+        val ambient = floatArrayOf(0.5f, 0.5f, 0.5f)
+        val skyCubemap = "skyCube"
+
+        // Install initial outdoor IBL.
+        val initDecision = iblState.planEnvironmentUpdate(
+            sh = outdoorSh,
+            ambient = ambient,
+            reflections = skyCubemap,
+            probeScale = 1.0,
+            localProbeAmbiance = 1.0f,
+        )
+        assertTrue(initDecision is IndirectLightState.UpdateDecision.Rebuild)
+        val initRebuild = initDecision as IndirectLightState.UpdateDecision.Rebuild
+        iblState.onLightBuilt(initRebuild.shFingerprint, initRebuild.reflections, initRebuild.intensity)
+
+        // Simulate 1 full second (60 frames at 60 Hz) of continuously changing ARCore HDR light estimates.
+        val smoother = ArCoreHdrLightSmoother()
+        val dt60Hz = 1f / 60f
+        var rebuildCount = 0
+        for (frame in 0 until 60) {
+            val t = frame / 60f
+            val rawSh = FloatArray(27) { i ->
+                when (i) {
+                    0, 1, 2 -> 0.3f + 0.9f * t
+                    3, 4, 5 -> -0.2f + 0.5f * t
+                    18, 19, 20 -> 0.1f + 0.3f * t
+                    else -> 0.05f * t
+                }
+            }
+            val estimate = smoother.update(
+                mainLightDirAr = floatArrayOf(0.2f + 0.3f * t, 0.9f, -0.3f),
+                mainLightIntensityRgb = floatArrayOf(0.5f + t, 0.5f + t, 0.5f + t),
+                ambientShAr = rawSh,
+                dtSeconds = dt60Hz,
+            )
+            val decision = iblState.planThrottledShOverrideUpdate(
+                reflections = skyCubemap,
+                shOverride = estimate.shCoefficients,
+                dtSeconds = dt60Hz,
+            )
+            if (decision is IndirectLightState.UpdateDecision.Rebuild) {
+                rebuildCount++
+                iblState.onLightBuilt(decision.shFingerprint, decision.reflections, decision.intensity)
+            }
+        }
+        assertTrue("Expected at least 2 IBL rebuilds across 1s of changing AR lighting, got $rebuildCount", rebuildCount >= 2)
+        assertTrue("Expected <= 10 IBL rebuilds/sec during 60Hz ARCore updates, got $rebuildCount", rebuildCount <= 10)
+
+        // Steady-state room lighting (unchanged SH) must produce 0 rebuilds over another 60 frames.
+        val steadySh = iblState.effectiveSh()!!.copyOf()
+        var steadyRebuilds = 0
+        for (frame in 0 until 60) {
+            val decision = iblState.planThrottledShOverrideUpdate(
+                reflections = skyCubemap,
+                shOverride = steadySh,
+                dtSeconds = dt60Hz,
+            )
+            if (decision is IndirectLightState.UpdateDecision.Rebuild) {
+                steadyRebuilds++
+                iblState.onLightBuilt(decision.shFingerprint, decision.reflections, decision.intensity)
+            }
+        }
+        assertEquals("Steady-state SH must not trigger redundant IndirectLight rebuilds", 0, steadyRebuilds)
+
+        // Reflections cubemap change must bypass cadence throttling immediately so stale textures are never held.
+        val cubemapSwap = iblState.planThrottledShOverrideUpdate(
+            reflections = "localProbeCube",
+            shOverride = steadySh,
+            dtSeconds = dt60Hz,
+        )
+        assertTrue("Cubemap handle change must rebuild immediately", cubemapSwap is IndirectLightState.UpdateDecision.Rebuild)
+    }
+
+    private fun evalRealShBasis(x: Float, y: Float, z: Float): FloatArray {
+        val c0 = 0.2820948f
+        val c1 = 0.4886025f
+        val c2xy = 1.0925485f
+        val c2z2 = 0.31539157f
+        val c2x2y2 = 0.54627424f
+        return floatArrayOf(
+            c0,
+            c1 * y,
+            c1 * z,
+            c1 * x,
+            c2xy * x * y,
+            c2xy * y * z,
+            c2z2 * (3f * z * z - 1f),
+            c2xy * x * z,
+            c2x2y2 * (x * x - y * y),
+        )
+    }
+
+    @Test
     fun lightEstimationModeHelperDeduplicatesAndPreservesStateOnDriverError() {
         assertEquals(
             Config.LightEstimationMode.ENVIRONMENTAL_HDR,

@@ -2582,14 +2582,16 @@ private fun UploadStudioResponsivePanes(
                 Box(
                     modifier = Modifier
                         .weight(1.15f)
-                        .verticalScroll(rememberScrollState()),
+                        .verticalScroll(rememberScrollState())
+                        .shellOverlayBottomPadding(),
                 ) {
                     sourcePane()
                 }
                 Box(
                     modifier = Modifier
                         .weight(0.85f)
-                        .verticalScroll(rememberScrollState()),
+                        .verticalScroll(rememberScrollState())
+                        .shellOverlayBottomPadding(),
                 ) {
                     metadataPane()
                 }
@@ -2599,6 +2601,7 @@ private fun UploadStudioResponsivePanes(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
+                    .shellOverlayBottomPadding()
                     .testTag("upload_studio_single_column_layout"),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {

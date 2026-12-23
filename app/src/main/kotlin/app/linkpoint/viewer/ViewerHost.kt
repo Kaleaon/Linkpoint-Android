@@ -33,6 +33,7 @@ import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.audio.MediaDomainDecision
 import app.linkpoint.core.audio.MediaDomainEvaluation
 import app.linkpoint.core.audio.MediaDomainFilterStore
+import app.linkpoint.core.audio.MediaFilterRules
 import app.linkpoint.core.audio.MediaFilterSnapshot
 import app.linkpoint.core.audio.MediaFilterSource
 import app.linkpoint.core.audio.SoundFetcher
@@ -2200,6 +2201,11 @@ class ViewerHost(
     /** Monotonic signal incremented on `trimMemory` so active mesh integrity scanner panels release cached scan results. */
     internal val meshScanTrimSignal: StateFlow<Long> = _meshScanTrimSignal.asStateFlow()
 
+    private val _hudLoupeTrimSignal = MutableStateFlow(0L)
+
+    /** Monotonic signal incremented on [trimMemory] so active HUD loupe sessions release their snapshot bitmap. */
+    internal val hudLoupeTrimSignal: StateFlow<Long> = _hudLoupeTrimSignal.asStateFlow()
+
     data class MemoryTrimEvent(
         val sequence: Long = 0L,
         val tier: MemoryTrimTier = MemoryTrimTier.NORMAL,
@@ -2629,6 +2635,20 @@ class ViewerHost(
     }
 
     val griefPanicShieldState: StateFlow<GriefPanicShieldState> = griefPanicShieldController.state
+
+    /** Strictly in-memory Safe Arrival override controller (never persisted to Prefs). */
+    private val safeArrivalOverrideController = SafeArrivalOverrideController(
+        onStateChanged = { state ->
+            val effectiveDraw = state.effectiveDrawDistanceMeters(drawDistanceMeters.value)
+            session.updateDrawDistance(effectiveDraw)
+            currentActiveWorldRenderEngine()?.let { engine ->
+                engine.setSafeArrivalOverrideActive(state.active)
+                engine.drawDistanceMeters = effectiveDraw
+            }
+        },
+    )
+
+    val safeArrivalOverrideState: StateFlow<SafeArrivalOverrideState> = safeArrivalOverrideController.state
 
     /** Commute spoken readout coordinator with priority queueing, audio focus, and locale routing. */
     val spokenReadout = SpokenReadoutCoordinator(
@@ -3110,19 +3130,72 @@ class ViewerHost(
         normalizeGridScope = { raw -> prefs.resolveGridScope(raw) },
         launchTeleport = { stop ->
             val landmarkUuid = stop.landmarkAssetId?.let { runCatching { UUID.fromString(it) }.getOrNull() }
-            if (landmarkUuid != null && session.state.value == ConnectionState.CONNECTED) {
-                session.teleportToLandmark(landmarkUuid, stop.title)
-            } else {
-                teleportToLocation(
+            preTeleportReadinessCoordinator.requestTeleport(
+                PreTeleportRequest(
+                    displayTitle = stop.title.takeIf { it.isNotBlank() } ?: stop.regionName,
                     regionName = stop.regionName,
-                    x = stop.x.toFloat(),
-                    y = stop.y.toFloat(),
-                    z = stop.z.toFloat(),
-                )
-            }
+                    x = stop.x,
+                    y = stop.y,
+                    z = stop.z,
+                    origin = PreTeleportOrigin.HOP_ITINERARY,
+                    hopStopId = stop.id,
+                    executeTeleport = {
+                        if (landmarkUuid != null && session.state.value == ConnectionState.CONNECTED) {
+                            session.teleportToLandmark(landmarkUuid, stop.title)
+                        } else {
+                            session.teleport(
+                                stop.regionName,
+                                stop.x.toFloat(),
+                                stop.y.toFloat(),
+                                stop.z.toFloat(),
+                            )
+                        }
+                    },
+                ),
+            )
         },
         cancelActiveTeleport = { session.cancelTeleportSession() },
     )
+
+    /** Shared pre-teleport crowd readiness coordinator intercepting all teleport entry points. */
+    val preTeleportReadinessCoordinator: PreTeleportReadinessCoordinator = PreTeleportReadinessCoordinator(
+        scope = scope,
+        currentRegionProvider = { session.region.value },
+        deviceTierProvider = { deviceTier },
+        mapBlocksProvider = { session.mapBlocks.value },
+        mapBlocksFetchedAtMsProvider = { session.mapBlocksFetchedAtMs.value },
+        probeByGridCoords = { gridX, gridY, timeoutMs ->
+            if (session.state.value != ConnectionState.CONNECTED) {
+                null
+            } else {
+                session.requestMapBlocks(gridX, gridX, gridY, gridY)
+                withTimeoutOrNull(timeoutMs) {
+                    session.mapBlocks
+                        .drop(1)
+                        .mapNotNull { blocks -> blocks[gridX to gridY] }
+                        .first()
+                } ?: session.mapBlocks.value[gridX to gridY]
+            }
+        },
+        probeByRegionName = { regionName, timeoutMs ->
+            if (session.state.value != ConnectionState.CONNECTED) {
+                null
+            } else {
+                val results = session.searchRegionsByName(regionName, timeoutMs = timeoutMs)
+                results.firstOrNull { it.name.equals(regionName, ignoreCase = true) }
+                    ?: results.singleOrNull()
+            }
+        },
+        onArmSafeArrival = { regionName ->
+            setSafeArrivalOverrideActive(active = true, targetRegionName = regionName)
+        },
+        onDeferHopStop = { stopId ->
+            val _ = hopItineraryController.deferStopAndAdvance(stopId)
+        },
+    )
+
+    val preTeleportReadinessPrompt: StateFlow<PreTeleportReadinessPrompt?> =
+        preTeleportReadinessCoordinator.pendingPrompt
     val outfitLookbookStore = OutfitLookbookStore(
         rootDir = File(app.filesDir, "outfit_lookbook"),
         prefs = prefs,
@@ -6255,6 +6328,8 @@ class ViewerHost(
                         )
                         griefGuard.onSessionOrRegionReset()
                         griefPanicShieldController.reset()
+                        safeArrivalOverrideController.reset()
+                        preTeleportReadinessCoordinator.cancel()
                         syncForegroundService()
                         flushPendingInboundActionsOnConnect()
                         val _ = flushOutboundChatQueueOnConnect()
@@ -6272,6 +6347,8 @@ class ViewerHost(
                     }
                     if (st == ConnectionState.DISCONNECTED) {
                         clearConnectedOutboxUiState()
+                        safeArrivalOverrideController.reset()
+                        preTeleportReadinessCoordinator.cancel()
                         shortcutOutfitEquipCoordinator.cancelPending()
                         chatHydrationJob?.cancel()
                         chatHydrationJob = null
@@ -8655,6 +8732,7 @@ class ViewerHost(
             aoRuntime.value = AoRuntimeState()
         }
         assetBlacklistStore.clearAll()
+        mediaDomainFilterStore.clearAll()
         lindenLedger.reset()
         landWatchdog.reset()
         parcelAudio.clearAccountScope()
@@ -11103,11 +11181,19 @@ class ViewerHost(
         if (session.state.value != ConnectionState.CONNECTED) return
         if (rlvaEnabled.value && !session.rlva.canTeleportLocation()) return
         pendingTeleportPrompt.value = null
-        scope.launch {
-            val _ = runCatching {
-                session.teleport(dest.region, dest.x.toFloat(), dest.y.toFloat(), dest.z.toFloat())
-            }
-        }
+        preTeleportReadinessCoordinator.requestTeleport(
+            PreTeleportRequest(
+                displayTitle = dest.region,
+                regionName = dest.region,
+                x = dest.x,
+                y = dest.y,
+                z = dest.z,
+                origin = PreTeleportOrigin.EXTERNAL_CONFIRM,
+                executeTeleport = {
+                    session.teleport(dest.region, dest.x.toFloat(), dest.y.toFloat(), dest.z.toFloat())
+                },
+            ),
+        )
     }
 
     fun toggleMasterMute() {
@@ -11850,6 +11936,152 @@ class ViewerHost(
 
     /** Toggle the one-tap Grief Panic Shield and return the new active state. */
     fun toggleGriefPanicShield(): Boolean = griefPanicShieldController.toggle()
+
+    /** Arm or clear the strictly in-memory Safe Arrival render override without mutating Prefs. */
+    fun setSafeArrivalOverrideActive(active: Boolean, targetRegionName: String? = null) {
+        if (active) {
+            safeArrivalOverrideController.activate(targetRegionName)
+        } else {
+            safeArrivalOverrideController.deactivate()
+        }
+    }
+
+    /** Restore exact saved render settings after arriving in Safe Arrival mode. */
+    fun restoreNormalVisualsFromSafeArrival() {
+        safeArrivalOverrideController.deactivate()
+    }
+
+    /** Route a location/SLURL teleport through the shared pre-teleport crowd readiness coordinator. */
+    fun requestPreTeleportLocation(
+        regionName: String,
+        x: Float = 128f,
+        y: Float = 128f,
+        z: Float = 25f,
+        displayTitle: String = regionName,
+        origin: PreTeleportOrigin = PreTeleportOrigin.TELEPORT_SCREEN,
+    ) {
+        val target = regionName.trim()
+        if (target.isEmpty() || session.state.value != ConnectionState.CONNECTED) return
+        preTeleportReadinessCoordinator.requestTeleport(
+            PreTeleportRequest(
+                displayTitle = displayTitle.trim().takeIf { it.isNotEmpty() } ?: target,
+                regionName = target,
+                x = x.toInt(),
+                y = y.toInt(),
+                z = z.toInt(),
+                origin = origin,
+                executeTeleport = {
+                    session.teleport(target, x, y, z)
+                },
+            ),
+        )
+    }
+
+    /** Route a landmark teleport through the shared pre-teleport crowd readiness coordinator. */
+    fun requestPreTeleportLandmark(
+        assetId: UUID,
+        landmarkName: String,
+        regionName: String? = null,
+        x: Int? = null,
+        y: Int? = null,
+        z: Int? = null,
+        gridX: Int? = null,
+        gridY: Int? = null,
+        origin: PreTeleportOrigin = PreTeleportOrigin.TELEPORT_SCREEN,
+    ) {
+        if (session.state.value != ConnectionState.CONNECTED) return
+        val cachedResolved = session.resolvedLandmarks.value.values.firstOrNull { it.assetId == assetId }
+        val resolvedRegionName = regionName?.trim()?.takeIf { it.isNotEmpty() }
+            ?: cachedResolved?.regionName?.trim()?.takeIf { it.isNotEmpty() }
+        val resolvedGridX = gridX ?: cachedResolved?.gridX
+        val resolvedGridY = gridY ?: cachedResolved?.gridY
+        val resolvedX = x ?: cachedResolved?.localX?.toInt()
+        val resolvedY = y ?: cachedResolved?.localY?.toInt()
+        val resolvedZ = z ?: cachedResolved?.localZ?.toInt()
+        preTeleportReadinessCoordinator.requestTeleport(
+            PreTeleportRequest(
+                displayTitle = landmarkName.trim().takeIf { it.isNotEmpty() } ?: (resolvedRegionName ?: "Landmark"),
+                regionName = resolvedRegionName,
+                x = resolvedX,
+                y = resolvedY,
+                z = resolvedZ,
+                gridX = resolvedGridX,
+                gridY = resolvedGridY,
+                origin = origin,
+                resolveTargetMetadata = if (resolvedRegionName == null && (resolvedGridX == null || resolvedGridY == null)) {
+                    {
+                        val parsed = session.fetchLandmarkAsset(assetId)
+                        if (parsed != null) {
+                            val gx = parsed.gridX.takeIf { parsed.regionHandle != 0L }
+                            val gy = parsed.gridY.takeIf { parsed.regionHandle != 0L }
+                            PreTeleportResolvedTarget(
+                                regionName = if (gx != null && gy != null) {
+                                    session.mapBlocks.value[gx to gy]?.name?.takeIf { it.isNotBlank() }
+                                } else {
+                                    null
+                                },
+                                x = parsed.localX.toInt(),
+                                y = parsed.localY.toInt(),
+                                z = parsed.localZ.toInt(),
+                                gridX = gx,
+                                gridY = gy,
+                            )
+                        } else {
+                            null
+                        }
+                    }
+                } else {
+                    null
+                },
+                executeTeleport = {
+                    session.teleportToLandmark(assetId, landmarkName)
+                },
+            ),
+        )
+    }
+
+    /** Route a teleport-history entry through the shared pre-teleport crowd readiness coordinator. */
+    fun requestPreTeleportHistory(
+        entry: TeleportHistoryEntry,
+        origin: PreTeleportOrigin = PreTeleportOrigin.TELEPORT_SCREEN,
+    ) {
+        if (session.state.value != ConnectionState.CONNECTED) return
+        val gx = entry.gridX.takeIf { entry.regionHandle != 0L }
+        val gy = entry.gridY.takeIf { entry.regionHandle != 0L }
+        preTeleportReadinessCoordinator.requestTeleport(
+            PreTeleportRequest(
+                displayTitle = entry.regionName,
+                regionName = entry.regionName,
+                x = entry.x.toInt(),
+                y = entry.y.toInt(),
+                z = entry.z.toInt(),
+                gridX = gx,
+                gridY = gy,
+                origin = origin,
+                executeTeleport = {
+                    if (!session.teleportToHistoryEntry(entry)) {
+                        session.teleport(entry.regionName, entry.x, entry.y, entry.z)
+                    }
+                },
+            ),
+        )
+    }
+
+    fun confirmPreTeleportSafeArrival() {
+        preTeleportReadinessCoordinator.confirmSafeArrival()
+    }
+
+    fun confirmPreTeleportNormal() {
+        preTeleportReadinessCoordinator.confirmNormalTeleport()
+    }
+
+    fun skipAndRetryLaterPreTeleport() {
+        preTeleportReadinessCoordinator.skipAndRetryLater()
+    }
+
+    fun cancelPreTeleportReadiness() {
+        preTeleportReadinessCoordinator.cancel()
+    }
 
     /**
      * Restore a GriefGuard-quarantined UUID immediately and exempt it for the remainder of this
@@ -14919,6 +15151,7 @@ class ViewerHost(
         )
         _mapTileCacheTrimSignal.value += 1L
         _meshScanTrimSignal.value += 1L
+        _hudLoupeTrimSignal.value += 1L
         session.trimNavigationCaches(tier)
         val _ = session.trimInventoryMemory(aggressive = aggressive)
         val evictedLocalTextures = session.trimLocalTextures(aggressive = aggressive)
@@ -16784,6 +17017,10 @@ class ViewerHost(
                 entries = emptyList(),
                 clearTemporary = false,
                 selfAvatarId = session.selfId,
+            )
+            mediaDomainFilterStore.loadPermanent(
+                rules = MediaFilterRules.EMPTY,
+                clearSession = false,
             )
         }
     }

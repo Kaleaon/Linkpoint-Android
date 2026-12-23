@@ -3387,8 +3387,17 @@
     <string name="world_poser_publish_dialog_title">ポーズアニメーションを公開</string>
     <string name="world_poser_publish_ease_in_label">イーズイン (秒)</string>
     <string name="world_poser_publish_ease_out_label">イーズアウト (秒)</string>
+    <string name="world_poser_publish_emote_anger">怒り</string>
+    <string name="world_poser_publish_emote_frown">しかめ面</string>
+    <string name="world_poser_publish_emote_kiss">キス</string>
     <string name="world_poser_publish_emote_label">クラシック表情フォールバック（任意）</string>
+    <string name="world_poser_publish_emote_laugh">笑い</string>
     <string name="world_poser_publish_emote_none">なし</string>
+    <string name="world_poser_publish_emote_sad">悲しみ</string>
+    <string name="world_poser_publish_emote_smile">笑顔</string>
+    <string name="world_poser_publish_emote_surprise">驚き</string>
+    <string name="world_poser_publish_emote_tooth_smile">歯を見せた笑顔</string>
+    <string name="world_poser_publish_emote_wink">ウインク</string>
     <string name="world_poser_publish_error_compile">.anim ペイロードのコンパイルに失敗しました。</string>
     <string name="world_poser_publish_error_quote">グリッドからアップロード料金の見積もりを取得できませんでした。</string>
     <string name="world_poser_publish_error_upload">アニメーションのアップロードに失敗しました。</string>

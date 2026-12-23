@@ -95,46 +95,10 @@ internal fun rememberChatComposerAssistController(
     val allHistory by host.chatSentHistory.history.collectAsStateWithLifecycle()
     val historyLines = allHistory[threadKey].orEmpty()
 
-    val nearby by host.session.nearby.collectAsStateWithLifecycle()
-    val knownNames by host.session.knownNames.collectAsStateWithLifecycle()
-    val groupRosters by host.session.groupSessionRosters.collectAsStateWithLifecycle()
-    val groupMembers by host.session.groupMembers.collectAsStateWithLifecycle()
-    val conferenceSessions by host.session.conferenceSessions.collectAsStateWithLifecycle()
-    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
-    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
-    val canShowNames = remember(rlvaEnabled, rlvaRestrictions) {
-        !(rlvaEnabled && !host.session.rlva.canShowNames())
-    }
-    val selfId = host.session.selfId
-
     var recallIndex by remember(threadKey, historyLines) { mutableStateOf<Int?>(null) }
     var savedDraft by remember(threadKey, historyLines) { mutableStateOf<String?>(null) }
 
     val fieldValue = autoReplace.fieldValue
-
-    val rawCandidates = remember(
-        threadKey,
-        nearby,
-        knownNames,
-        groupRosters,
-        groupMembers,
-        conferenceSessions,
-        selfId,
-    ) {
-        buildMentionCandidates(
-            threadKey = threadKey,
-            selfId = selfId,
-            nearby = nearby,
-            knownNames = knownNames,
-            groupRosters = groupRosters,
-            groupMembers = groupMembers,
-            conferenceSessions = conferenceSessions,
-        )
-    }
-
-    val visibleCandidates = remember(rawCandidates, canShowNames) {
-        NearbyChatNamePolicy.mentionCandidates(rawCandidates, canShowNames = canShowNames)
-    }
 
     val activeMentionQuery = remember(fieldValue.text, fieldValue.selection) {
         ChatMentionMatcher.extractMentionQuery(
@@ -144,11 +108,13 @@ internal fun rememberChatComposerAssistController(
         )
     }
 
-    val mentionSuggestions = remember(activeMentionQuery, visibleCandidates) {
-        val query = activeMentionQuery ?: return@remember emptyList()
-        ChatMentionMatcher.matchCandidates(
-            query = query.query,
-            candidates = visibleCandidates,
+    val mentionSuggestions = if (activeMentionQuery == null) {
+        emptyList()
+    } else {
+        rememberActiveMentionSuggestions(
+            host = host,
+            threadKey = threadKey,
+            query = activeMentionQuery,
         )
     }
 
@@ -308,6 +274,74 @@ internal fun rememberChatComposerAssistController(
         onSelectMention = onSelectMention,
         recordSent = recordSent,
     )
+}
+
+@Composable
+private fun rememberActiveMentionSuggestions(
+    host: ViewerHost,
+    threadKey: ChatDraftKey,
+    query: MentionQuery,
+): List<MentionCandidate> {
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val canShowNames = if (rlvaEnabled) {
+        val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+        remember(rlvaRestrictions) { host.session.rlva.canShowNames() }
+    } else {
+        true
+    }
+    if (!canShowNames) {
+        return emptyList()
+    }
+
+    val selfId = host.session.selfId
+    val nearby by host.session.nearby.collectAsStateWithLifecycle()
+    val knownNames by host.session.knownNames.collectAsStateWithLifecycle()
+    val groupRosters = if (threadKey is ChatDraftKey.Group) {
+        host.session.groupSessionRosters.collectAsStateWithLifecycle().value
+    } else {
+        emptyMap()
+    }
+    val groupMembers = if (threadKey is ChatDraftKey.Group) {
+        host.session.groupMembers.collectAsStateWithLifecycle().value
+    } else {
+        emptyMap()
+    }
+    val conferenceSessions = if (threadKey is ChatDraftKey.Conference) {
+        host.session.conferenceSessions.collectAsStateWithLifecycle().value
+    } else {
+        emptyMap()
+    }
+
+    val visibleCandidates = remember(
+        threadKey,
+        selfId,
+        nearby,
+        knownNames,
+        groupRosters,
+        groupMembers,
+        conferenceSessions,
+        canShowNames,
+    ) {
+        NearbyChatNamePolicy.mentionCandidates(
+            buildMentionCandidates(
+                threadKey = threadKey,
+                selfId = selfId,
+                nearby = nearby,
+                knownNames = knownNames,
+                groupRosters = groupRosters,
+                groupMembers = groupMembers,
+                conferenceSessions = conferenceSessions,
+            ),
+            canShowNames = canShowNames,
+        )
+    }
+
+    return remember(query, visibleCandidates) {
+        ChatMentionMatcher.matchCandidates(
+            query = query.query,
+            candidates = visibleCandidates,
+        )
+    }
 }
 
 private fun buildMentionCandidates(

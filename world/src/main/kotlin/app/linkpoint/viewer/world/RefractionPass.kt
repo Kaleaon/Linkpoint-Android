@@ -174,20 +174,31 @@ internal object WaterRefractionPassScope {
         redrawRefraction: Boolean = true,
         redrawLocalProbe: Boolean = false,
         redrawPlanarMirror: Boolean = false,
+        redrawWaterPlanarReflection: Boolean = false,
         unbindRefraction: () -> Unit,
+        unbindWaterPlanarReflection: () -> Unit = {},
         renderRefractionPass: () -> Unit,
         renderLocalProbePass: () -> Unit,
         renderPlanarMirrorPass: () -> Unit,
+        renderWaterPlanarReflectionPass: () -> Unit = {},
         bindMonoRefraction: () -> Unit,
         renderMainView: () -> Unit,
     ) {
-        val anyOffscreenRedraw = (runRefraction && redrawRefraction) || redrawLocalProbe || redrawPlanarMirror
+        val anyOffscreenRedraw =
+            (runRefraction && redrawRefraction) ||
+                redrawLocalProbe ||
+                redrawPlanarMirror ||
+                redrawWaterPlanarReflection
         if (!runRefraction || anyOffscreenRedraw) {
             unbindRefraction()
+        }
+        if (redrawLocalProbe || redrawPlanarMirror || redrawWaterPlanarReflection) {
+            unbindWaterPlanarReflection()
         }
         renderRefractionPass()
         renderLocalProbePass()
         renderPlanarMirrorPass()
+        renderWaterPlanarReflectionPass()
         if (runRefraction) {
             bindMonoRefraction()
         }
