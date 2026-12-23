@@ -52,6 +52,7 @@ internal object WearCommandCoordinator {
         onRunQuickRoutine: (routineId: String) -> Boolean = { false },
         onStopQuickRoutine: () -> Boolean = { false },
         onCaptureSnapshot: (countdownSeconds: Int) -> Boolean = { false },
+        onTriggerHudMacro: (macroId: String) -> Boolean = { false },
         onForceWearSync: (Context, SessionPresenceSnapshot) -> Unit = { ctx, snap ->
             val _ = WearPresencePublisher.publish(ctx, snap, forceImmediate = true)
         },
@@ -159,6 +160,13 @@ internal object WearCommandCoordinator {
                 }.getOrDefault(false)
                 WearCommandResult(executed = succeeded, publishedSnapshot = current)
             }
+
+            is WearCommand.TriggerHudMacro -> {
+                val succeeded = runCatching {
+                    onTriggerHudMacro(command.macroId)
+                }.getOrDefault(false)
+                WearCommandResult(executed = succeeded, publishedSnapshot = current)
+            }
         }
     }
 
@@ -235,6 +243,10 @@ class LinkpointWearableListenerService : WearableListenerService() {
                 val activeHost = host ?: return@execute false
                 triggerRemoteSnapshotCapture(activeHost, countdownSeconds)
                 true
+            },
+            onTriggerHudMacro = { macroId ->
+                val activeHost = host ?: return@execute false
+                activeHost.triggerHudTapMacroById(macroId).succeeded
             },
         )
     }

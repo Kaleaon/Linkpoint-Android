@@ -18,12 +18,12 @@ class DesktopChromeModelTest {
     fun menuGroupsMatchSixCanonicalFmenuEntriesAndTwentyViewFloaters() {
         assertEquals(
             listOf(
-                R.string.shell_classic_menu_file,
-                R.string.shell_classic_menu_edit,
-                R.string.shell_classic_menu_view,
-                R.string.shell_classic_menu_world,
-                R.string.shell_classic_menu_build,
-                R.string.shell_classic_menu_help,
+                R.string.shell_desktop_menu_file,
+                R.string.shell_desktop_menu_edit,
+                R.string.shell_desktop_menu_view,
+                R.string.shell_desktop_menu_world,
+                R.string.shell_desktop_menu_build,
+                R.string.shell_desktop_menu_help,
             ),
             DesktopMenuId.entries.map { it.labelRes },
         )
@@ -86,12 +86,12 @@ class DesktopChromeModelTest {
             "values-zh-rCN",
         )
         val requiredKeys = listOf(
-            "shell_classic_menu_file",
-            "shell_classic_menu_edit",
-            "shell_classic_menu_view",
-            "shell_classic_menu_world",
-            "shell_classic_menu_build",
-            "shell_classic_menu_help",
+            "shell_desktop_menu_file",
+            "shell_desktop_menu_edit",
+            "shell_desktop_menu_view",
+            "shell_desktop_menu_world",
+            "shell_desktop_menu_build",
+            "shell_desktop_menu_help",
             "shell_desktop_dock_fly",
             "shell_desktop_dock_fly_cd",
             "shell_desktop_dock_sit",

@@ -30,6 +30,16 @@
         <item quantity="other">%1$d مؤقت</item>
     </plurals>
     <string name="blacklist_type_all">جميع الأنواع</string>
+    <string name="calendar_duration_custom_label">مخصص (دقيقة)</string>
+    <string name="calendar_duration_label">المدة</string>
+    <string name="calendar_duration_minutes_chip">%1$d د</string>
+    <string name="calendar_picker_confirm">موافق</string>
+    <string name="calendar_share_ics_short">مشاركة .ics</string>
+    <string name="calendar_start_date_label">تاريخ البدء</string>
+    <string name="calendar_start_time_label">وقت البدء</string>
+    <string name="calendar_tab_events">الفعاليات</string>
+    <string name="calendar_tab_land_watchdog">مراقب الأراضي</string>
+    <string name="calendar_tab_land_watchdog_short">المراقب</string>
     <string name="custom_grid_nearby_heading">الشبكات القريبة</string>
     <string name="custom_grid_nearby_item_cd">تحديد الشبكة القريبة %1$s على %2$s</string>
     <string name="custom_grid_nearby_scanning">جارٍ البحث في شبكة Wi-Fi…</string>
@@ -159,7 +169,8 @@
     <string name="event_action_reminder_set">تم ضبط التذكير</string>
     <string name="event_action_save_to_calendar">حفظ في التقويم</string>
     <string name="event_error_share_failed">تعذّرت مشاركة حدث التقويم على هذا الجهاز.</string>
-    <string name="event_planner_manual_form_title">إنشاء فعالية يدوية</string>
+    <string name="event_planner_new_event_action">فعالية جديدة</string>
+    <string name="event_planner_new_event_title">فعالية جديدة</string>
     <string name="event_planner_reminder_meta">%1$s · تنبيه قبل %2$d د</string>
     <string name="event_planner_upcoming_empty">لا توجد تذكيرات مجدولة بعد. احفظ تذكيرًا من بحث الشبكة أو إشعار مجموعة ليظهر هنا.</string>
     <string name="event_planner_upcoming_title">الفعاليات القادمة</string>
@@ -363,6 +374,37 @@
     <string name="notif_channel_event_reminders_name">تذكيرات الفعاليات</string>
     <string name="notif_channel_mcp_approvals_desc">تنبيهات عالية الأولوية للموافقة على طلبات أدوات وكيل MCP أو رفضها أو تمديدها أثناء عمل Linkpoint في الخلفية أو في وضع صورة داخل صورة</string>
     <string name="notif_channel_mcp_approvals_name">موافقات MCP</string>
+    <plurals name="offline_build_delete_snackbar_message">
+        <item quantity="zero">تم حذف %1$d بريم</item>
+        <item quantity="one">تم حذف بريم واحد (%1$d)</item>
+        <item quantity="two">تم حذف بريمين (%1$d)</item>
+        <item quantity="few">تم حذف %1$d بريمات</item>
+        <item quantity="many">تم حذف %1$d بريمًا</item>
+        <item quantity="other">تم حذف %1$d بريم</item>
+    </plurals>
+    <string name="offline_build_edit_kind_create">إنشاء بريم</string>
+    <string name="offline_build_edit_kind_delete">حذف بريم</string>
+    <string name="offline_build_edit_kind_nudge">إزاحة</string>
+    <string name="offline_build_edit_kind_position">الموضع</string>
+    <string name="offline_build_edit_kind_prim_params">معلمات الشكل</string>
+    <string name="offline_build_edit_kind_rotation">الدوران</string>
+    <string name="offline_build_edit_kind_scale">الحجم</string>
+    <plurals name="offline_build_history_redo_applied">
+        <item quantity="zero">تمت إعادة %1$s (%2$d بريم)</item>
+        <item quantity="one">تمت إعادة %1$s (%2$d بريم)</item>
+        <item quantity="two">تمت إعادة %1$s (%2$d بريمين)</item>
+        <item quantity="few">تمت إعادة %1$s (%2$d بريمات)</item>
+        <item quantity="many">تمت إعادة %1$s (%2$d بريمًا)</item>
+        <item quantity="other">تمت إعادة %1$s (%2$d بريم)</item>
+    </plurals>
+    <plurals name="offline_build_history_undo_applied">
+        <item quantity="zero">تم التراجع عن %1$s (%2$d بريم)</item>
+        <item quantity="one">تم التراجع عن %1$s (%2$d بريم)</item>
+        <item quantity="two">تم التراجع عن %1$s (%2$d بريمين)</item>
+        <item quantity="few">تم التراجع عن %1$s (%2$d بريمات)</item>
+        <item quantity="many">تم التراجع عن %1$s (%2$d بريمًا)</item>
+        <item quantity="other">تم التراجع عن %1$s (%2$d بريم)</item>
+    </plurals>
     <string name="offline_build_shape_box">مكعب</string>
     <string name="offline_build_shape_cylinder">أسطوانة</string>
     <string name="offline_build_shape_prism">منشور</string>
@@ -1210,8 +1252,6 @@
     <string name="shell_classic_app_linkpoint_winamp">LINKPOINT//WINAMP</string>
     <string name="shell_classic_app_playlist">قائمة التشغيل</string>
     <string name="shell_classic_menu_balance">الرصيد</string>
-    <string name="shell_classic_menu_build">بناء</string>
-    <string name="shell_classic_menu_edit">تحرير</string>
     <string name="shell_classic_menu_file">ملف</string>
     <string name="shell_classic_menu_help">مساعدة</string>
     <string name="shell_classic_menu_more_hub">مركز المزيد</string>
@@ -1253,6 +1293,7 @@
     <string name="shell_desktop_dock_voice">صوت</string>
     <string name="shell_desktop_dock_voice_cd">تبديل عناصر التحكم بالصوت</string>
     <string name="shell_desktop_floater_open">فتح</string>
+    <string name="shell_desktop_menu_build">بناء</string>
     <string name="shell_desktop_menu_build_area_search">بحث المنطقة</string>
     <string name="shell_desktop_menu_build_focus">تركيز / تحديد</string>
     <string name="shell_desktop_menu_build_move">تحريك</string>
@@ -1260,22 +1301,27 @@
     <string name="shell_desktop_menu_build_script_debug">وحدة تصحيح البرامج النصية</string>
     <string name="shell_desktop_menu_build_stretch">تمديد</string>
     <string name="shell_desktop_menu_build_tools">أدوات البناء</string>
+    <string name="shell_desktop_menu_edit">تحرير</string>
     <string name="shell_desktop_menu_edit_ao">تجاوز الحركة (AO)</string>
     <string name="shell_desktop_menu_edit_gestures">الإيماءات</string>
     <string name="shell_desktop_menu_edit_outfits">الأزياء والمظهر</string>
     <string name="shell_desktop_menu_edit_profile">ملفي الشخصي</string>
     <string name="shell_desktop_menu_edit_redo">إعادة</string>
     <string name="shell_desktop_menu_edit_undo">تراجع</string>
+    <string name="shell_desktop_menu_file">ملف</string>
     <string name="shell_desktop_menu_file_appearance">استوديو السمات…</string>
     <string name="shell_desktop_menu_file_logout">تسجيل الخروج</string>
     <string name="shell_desktop_menu_file_preferences">التفضيلات…</string>
     <string name="shell_desktop_menu_file_snapshot">التقاط صورة</string>
     <string name="shell_desktop_menu_file_upload">رفع أصل…</string>
+    <string name="shell_desktop_menu_help">مساعدة</string>
     <string name="shell_desktop_menu_help_about">حول Linkpoint</string>
     <string name="shell_desktop_menu_help_avatar_health">صحة الأفاتار</string>
     <string name="shell_desktop_menu_help_cache">ذاكرة التخزين المؤقت والتخزين</string>
     <string name="shell_desktop_menu_help_diagnostics">التشخيص والإحصاءات</string>
     <string name="shell_desktop_menu_help_shortcuts">اختصارات لوحة المفاتيح</string>
+    <string name="shell_desktop_menu_view">عرض</string>
+    <string name="shell_desktop_menu_world">العالم</string>
     <string name="shell_desktop_menu_world_environment">البيئة (EEP)</string>
     <string name="shell_desktop_menu_world_fly">طيران / إيقاف الطيران</string>
     <string name="shell_desktop_menu_world_map">خريطة العالم</string>
@@ -1636,11 +1682,9 @@
     <string name="shell_more_contact_deleted_undo">تم حذف جهة الاتصال \"%1$s\"</string>
     <string name="shell_more_controller_l_stick_move_r">المراقب المالي: حركـة مـن طراز L-Stick Camera ; Jump %1$s ; Fly %2$s</string>
     <string name="shell_more_copy">نسخ</string>
-    <string name="shell_more_create_and_share_ics">الخلق والتشارك</string>
     <string name="shell_more_developer_settings_3d_hud_log">إعدادات المطوّر (واجهة 3D HUD: %1$s · تصدير السجل: %2$s · الأداء: %3$s)</string>
     <string name="shell_more_filter_blocked_residents_objects">تصفية المقيمين والكائنات والأصوات المحظورة</string>
     <string name="shell_more_invite_code">الرمز: %1$s</string>
-    <string name="shell_more_length_in_minutes">في دقائق</string>
     <string name="shell_more_links">الروابط</string>
     <string name="shell_more_mute_all_channels_off">جميع قنوات الكتم متوقفة. هذا الإدخال غير مكتوم فعليًا حتى تعيد تفعيل قناة أو تزيل الحظر.</string>
     <string name="shell_more_mute_flag_particles">الجسيمات</string>
@@ -1651,10 +1695,8 @@
     <string name="shell_more_note">ملاحظة</string>
     <string name="shell_more_remove">إزالة الألغام</string>
     <string name="shell_more_return_to_tab">العودة إلى %1$s</string>
-    <string name="shell_more_start_local_e_g_2026" tools:ignore="TypographyDashes">البداية (المحل، على سبيل المثال 2026-11-05 19:30)</string>
     <string name="shell_more_the_share_address_appears_after">عنوان الأسهم يظهر بعد أن يبدأ الخادم الزائرون يدخلونه على شكل شبكه معتاده</string>
     <string name="shell_more_title">العنوان</string>
-    <string name="shell_more_turn_an_event_you_read">حوّل حدثاً قرأته في إشعار جماعي إلى ملف تقويمي لأي تطبيق تقويمي</string>
     <string name="shell_more_unblock">القفل</string>
     <string name="shell_more_username_id_or_address">اسم المستعمل أو العنوان</string>
     <string name="shell_more_visual_game_controller_key_mapping">وحدة التحكم المرئية وتعيين المفاتيح (افتراضيات SL)</string>

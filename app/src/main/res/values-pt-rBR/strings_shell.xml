@@ -24,6 +24,16 @@
         <item quantity="other">%1$d temporário</item>
     </plurals>
     <string name="blacklist_type_all">Todos os tipos.</string>
+    <string name="calendar_duration_custom_label">Personalizado (min)</string>
+    <string name="calendar_duration_label">Duração</string>
+    <string name="calendar_duration_minutes_chip">%1$d min</string>
+    <string name="calendar_picker_confirm">Confirmar</string>
+    <string name="calendar_share_ics_short">Compartilhar .ics</string>
+    <string name="calendar_start_date_label">Data de início</string>
+    <string name="calendar_start_time_label">Hora de início</string>
+    <string name="calendar_tab_events">Eventos</string>
+    <string name="calendar_tab_land_watchdog">Monitor de terras</string>
+    <string name="calendar_tab_land_watchdog_short">Monitor</string>
     <string name="custom_grid_nearby_heading">Grids próximos</string>
     <string name="custom_grid_nearby_item_cd">Selecionar grid próximo %1$s em %2$s</string>
     <string name="custom_grid_nearby_scanning">Procurando na sua rede Wi-Fi…</string>
@@ -144,7 +154,8 @@
     <string name="event_action_reminder_set">Lembrete ativo</string>
     <string name="event_action_save_to_calendar">Salvar na agenda</string>
     <string name="event_error_share_failed">Não foi possível compartilhar o evento do calendário neste dispositivo.</string>
-    <string name="event_planner_manual_form_title">Criar evento manual</string>
+    <string name="event_planner_new_event_action">Novo evento</string>
+    <string name="event_planner_new_event_title">Novo evento</string>
     <string name="event_planner_reminder_meta">%1$s · Alerta %2$d min antes</string>
     <string name="event_planner_upcoming_empty">Nenhum lembrete agendado ainda. Salve um lembrete na busca do grid ou em um aviso de grupo.</string>
     <string name="event_planner_upcoming_title">Próximos eventos</string>
@@ -339,6 +350,28 @@
     <string name="notif_channel_event_reminders_name">Lembretes de eventos</string>
     <string name="notif_channel_mcp_approvals_desc">Alertas prioritários para aprovar, recusar ou estender solicitações pendentes de ferramentas de agente MCP em segundo plano ou em Picture-in-Picture</string>
     <string name="notif_channel_mcp_approvals_name">Aprovações de MCP</string>
+    <plurals name="offline_build_delete_snackbar_message">
+        <item quantity="one">%1$d prim excluído</item>
+        <item quantity="many">%1$d prims excluídos</item>
+        <item quantity="other">%1$d prims excluídos</item>
+    </plurals>
+    <string name="offline_build_edit_kind_create">Criar prim</string>
+    <string name="offline_build_edit_kind_delete">Excluir prim</string>
+    <string name="offline_build_edit_kind_nudge">Ajuste fino</string>
+    <string name="offline_build_edit_kind_position">Posição</string>
+    <string name="offline_build_edit_kind_prim_params">Parâmetros da forma</string>
+    <string name="offline_build_edit_kind_rotation">Rotação</string>
+    <string name="offline_build_edit_kind_scale">Escala</string>
+    <plurals name="offline_build_history_redo_applied">
+        <item quantity="one">%1$s refeito (%2$d prim)</item>
+        <item quantity="many">%1$s refeito (%2$d prims)</item>
+        <item quantity="other">%1$s refeito (%2$d prims)</item>
+    </plurals>
+    <plurals name="offline_build_history_undo_applied">
+        <item quantity="one">%1$s desfeito (%2$d prim)</item>
+        <item quantity="many">%1$s desfeito (%2$d prims)</item>
+        <item quantity="other">%1$s desfeito (%2$d prims)</item>
+    </plurals>
     <string name="offline_build_shape_box">Caixa</string>
     <string name="offline_build_shape_cylinder">Cilindro</string>
     <string name="offline_build_shape_prism">Prisma</string>
@@ -1081,8 +1114,6 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_classic_app_linkpoint_winamp">LINKPOINT // WINAMP</string>
     <string name="shell_classic_app_playlist">LISTA DE REPRODUÇÃO</string>
     <string name="shell_classic_menu_balance">Saldo</string>
-    <string name="shell_classic_menu_build">Construir</string>
-    <string name="shell_classic_menu_edit">Editar</string>
     <string name="shell_classic_menu_file">Arquivo</string>
     <string name="shell_classic_menu_help">Ajuda</string>
     <string name="shell_classic_menu_more_hub">Central Mais</string>
@@ -1124,6 +1155,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_dock_voice">VOZ</string>
     <string name="shell_desktop_dock_voice_cd">Alternar controles de voz</string>
     <string name="shell_desktop_floater_open">Abrir</string>
+    <string name="shell_desktop_menu_build">Construir</string>
     <string name="shell_desktop_menu_build_area_search">Busca de área</string>
     <string name="shell_desktop_menu_build_focus">Focar / Selecionar</string>
     <string name="shell_desktop_menu_build_move">Mover</string>
@@ -1131,22 +1163,27 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_menu_build_script_debug">Console de depuração de scripts</string>
     <string name="shell_desktop_menu_build_stretch">Esticar</string>
     <string name="shell_desktop_menu_build_tools">Ferramentas de construção</string>
+    <string name="shell_desktop_menu_edit">Editar</string>
     <string name="shell_desktop_menu_edit_ao">Substituição de animação (AO)</string>
     <string name="shell_desktop_menu_edit_gestures">Gestos</string>
     <string name="shell_desktop_menu_edit_outfits">Roupas e aparência</string>
     <string name="shell_desktop_menu_edit_profile">Meu perfil</string>
     <string name="shell_desktop_menu_edit_redo">Refazer</string>
     <string name="shell_desktop_menu_edit_undo">Desfazer</string>
+    <string name="shell_desktop_menu_file">Arquivo</string>
     <string name="shell_desktop_menu_file_appearance">Estúdio de temas…</string>
     <string name="shell_desktop_menu_file_logout">Sair</string>
     <string name="shell_desktop_menu_file_preferences">Preferências…</string>
     <string name="shell_desktop_menu_file_snapshot">Tirar foto</string>
     <string name="shell_desktop_menu_file_upload">Enviar recurso…</string>
+    <string name="shell_desktop_menu_help">Ajuda</string>
     <string name="shell_desktop_menu_help_about">Sobre o Linkpoint</string>
     <string name="shell_desktop_menu_help_avatar_health">Saúde do avatar</string>
     <string name="shell_desktop_menu_help_cache">Cache e armazenamento</string>
     <string name="shell_desktop_menu_help_diagnostics">Diagnóstico e estatísticas</string>
     <string name="shell_desktop_menu_help_shortcuts">Atalhos de teclado</string>
+    <string name="shell_desktop_menu_view">Exibir</string>
+    <string name="shell_desktop_menu_world">Mundo</string>
     <string name="shell_desktop_menu_world_environment">Ambiente (EEP)</string>
     <string name="shell_desktop_menu_world_fly">Voar / Parar de voar</string>
     <string name="shell_desktop_menu_world_map">Mapa do mundo</string>
@@ -1486,11 +1523,9 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_more_contact_deleted_undo">Contato apagado \"%1$s\"</string>
     <string name="shell_more_controller_l_stick_move_r">Controle: L-Stick Mover · R-Stick Câmera · Pular %1$s · Voar %2$s</string>
     <string name="shell_more_copy">Entendido.</string>
-    <string name="shell_more_create_and_share_ics">Criar e compartilhar.</string>
     <string name="shell_more_developer_settings_3d_hud_log">Configurações do desenvolvedor (3D HUD: %1$s · Log Export: %2$s · Perf: %3$s)</string>
     <string name="shell_more_filter_blocked_residents_objects">Filtrar residentes, objetos e sons bloqueados</string>
     <string name="shell_more_invite_code">Código de convite: %1$s</string>
-    <string name="shell_more_length_in_minutes">Comprimento em minutos.</string>
     <string name="shell_more_links">Links</string>
     <string name="shell_more_mute_all_channels_off">Todos os canais silenciados estão desativados. Esta entrada fica efetivamente sem silenciamento até você reativar um canal ou desbloqueá-la.</string>
     <string name="shell_more_mute_flag_particles">Partículas</string>
@@ -1501,10 +1536,8 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_more_note">Nota.</string>
     <string name="shell_more_remove">Remova</string>
     <string name="shell_more_return_to_tab">Volte para %1$s.</string>
-    <string name="shell_more_start_local_e_g_2026" tools:ignore="TypographyDashes">Comece (local, por exemplo, 2026-11-05 19:30)</string>
     <string name="shell_more_the_share_address_appears_after">O endereço de compartilhamento aparece depois que o servidor começa.</string>
     <string name="shell_more_title">Título</string>
-    <string name="shell_more_turn_an_event_you_read">Transforme um evento que você lê em um aviso de grupo em um arquivo de calendário para qualquer aplicativo de calendário.</string>
     <string name="shell_more_unblock">Destranque.</string>
     <string name="shell_more_username_id_or_address">Nome de usuário, identidade ou endereço</string>
     <string name="shell_more_visual_game_controller_key_mapping">Controlador de jogo visual e mapeamento de chaves (defaults deSL)</string>

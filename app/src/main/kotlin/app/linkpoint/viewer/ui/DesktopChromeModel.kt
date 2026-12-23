@@ -15,12 +15,12 @@ internal enum class DesktopMenuId(
     @param:StringRes val labelRes: Int,
     val testTagKey: String,
 ) {
-    FILE(R.string.shell_classic_menu_file, "file"),
-    EDIT(R.string.shell_classic_menu_edit, "edit"),
-    VIEW(R.string.shell_classic_menu_view, "view"),
-    WORLD(R.string.shell_classic_menu_world, "world"),
-    BUILD(R.string.shell_classic_menu_build, "build"),
-    HELP(R.string.shell_classic_menu_help, "help"),
+    FILE(R.string.shell_desktop_menu_file, "file"),
+    EDIT(R.string.shell_desktop_menu_edit, "edit"),
+    VIEW(R.string.shell_desktop_menu_view, "view"),
+    WORLD(R.string.shell_desktop_menu_world, "world"),
+    BUILD(R.string.shell_desktop_menu_build, "build"),
+    HELP(R.string.shell_desktop_menu_help, "help"),
 }
 
 /**
