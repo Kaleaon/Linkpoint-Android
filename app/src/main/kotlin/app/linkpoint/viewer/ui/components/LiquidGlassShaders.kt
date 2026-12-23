@@ -3163,8 +3163,9 @@ fun XmbSilkWaveBackdrop(
             Triple(0.60f, cs.tertiary.copy(alpha = 0.10f), 0.78f),
         )
     }
-    val ribbonPaths = remember { List(3) { Path() } }
-    val crestPaths = remember { List(3) { Path() } }
+    val ribbonPaths = remember { List(XmbSilkWaveMath.RIBBON_COUNT) { Path() } }
+    val crestPaths = remember { List(XmbSilkWaveMath.RIBBON_COUNT) { Path() } }
+    val topYs = remember { FloatArray(XmbSilkWaveMath.SAMPLE_COUNT) }
     val density = LocalDensity.current
     val crestStroke = remember(density) {
         Stroke(width = with(density) { 1.25.dp.toPx() }, cap = StrokeCap.Round)
@@ -3184,37 +3185,46 @@ fun XmbSilkWaveBackdrop(
         // Rich atmospheric vertical backdrop sheen
         drawRect(brush = backdropBrush)
 
-        val steps = 36
+        val steps = XmbSilkWaveMath.STEPS
         ribbons.forEachIndexed { idx, (yCenterFrac, ribbonColor, freq) ->
+            XmbSilkWaveMath.sampleTopEdgeYs(
+                height = h,
+                yCenterFrac = yCenterFrac,
+                freq = freq,
+                phase = phase,
+                ribbonIndex = idx,
+                outTopY = topYs,
+            )
+
             val path = ribbonPaths[idx]
             path.rewind()
-            val bandHeight = h * (0.09f + idx * 0.02f)
-            val baseY = h * yCenterFrac
             for (i in 0..steps) {
-                val t = i.toFloat() / steps
-                val x = t * w
-                val wave = sin(t * PI * 2.0 * freq + phase + idx * 1.4).toFloat() * (h * 0.045f)
-                val y = baseY + wave
+                val x = (i.toFloat() / steps) * w
+                val y = topYs[i]
                 if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
             }
             for (i in steps downTo 0) {
                 val t = i.toFloat() / steps
                 val x = t * w
-                val wave = sin(t * PI * 2.0 * freq + phase * 0.85f + idx * 1.4 + 0.9f).toFloat() * (h * 0.045f)
-                val y = baseY + wave + bandHeight
+                val y = XmbSilkWaveMath.bottomEdgeY(
+                    t = t,
+                    height = h,
+                    yCenterFrac = yCenterFrac,
+                    freq = freq,
+                    phase = phase,
+                    ribbonIndex = idx,
+                )
                 path.lineTo(x, y)
             }
             path.close()
             drawPath(path = path, color = ribbonColor)
 
-            // Crisp luminous silk top crest hairline
+            // Crisp luminous silk top crest hairline (reuses cached topYs without recomputing sin)
             val crest = crestPaths[idx]
             crest.rewind()
             for (i in 0..steps) {
-                val t = i.toFloat() / steps
-                val x = t * w
-                val wave = sin(t * PI * 2.0 * freq + phase + idx * 1.4).toFloat() * (h * 0.045f)
-                val y = baseY + wave
+                val x = (i.toFloat() / steps) * w
+                val y = topYs[i]
                 if (i == 0) crest.moveTo(x, y) else crest.lineTo(x, y)
             }
             drawPath(
@@ -3858,5 +3868,64 @@ internal object WinampEqMath {
         }
         peaks[bandIndex] = nextPeak
         return nextPeak
+    }
+}
+
+internal object XmbSilkWaveMath {
+    const val RIBBON_COUNT: Int = 3
+    const val STEPS: Int = 36
+    const val SAMPLE_COUNT: Int = STEPS + 1
+    val RIBBON_Y_CENTER_FRACS: FloatArray = floatArrayOf(0.32f, 0.46f, 0.60f)
+    val RIBBON_FREQS: FloatArray = floatArrayOf(1.0f, 1.35f, 0.78f)
+
+    fun topEdgeY(
+        t: Float,
+        height: Float,
+        yCenterFrac: Float,
+        freq: Float,
+        phase: Float,
+        ribbonIndex: Int,
+    ): Float {
+        val baseY = height * yCenterFrac
+        val wave = sin(t * PI * 2.0 * freq + phase + ribbonIndex * 1.4).toFloat() * (height * 0.045f)
+        return baseY + wave
+    }
+
+    fun bottomEdgeY(
+        t: Float,
+        height: Float,
+        yCenterFrac: Float,
+        freq: Float,
+        phase: Float,
+        ribbonIndex: Int,
+    ): Float {
+        val baseY = height * yCenterFrac
+        val bandHeight = height * (0.09f + ribbonIndex * 0.02f)
+        val wave = sin(t * PI * 2.0 * freq + phase + ribbonIndex * 1.4 + 0.9f).toFloat() * (height * 0.045f)
+        return baseY + wave + bandHeight
+    }
+
+    fun sampleTopEdgeYs(
+        height: Float,
+        yCenterFrac: Float,
+        freq: Float,
+        phase: Float,
+        ribbonIndex: Int,
+        outTopY: FloatArray,
+    ) {
+        require(outTopY.size >= SAMPLE_COUNT) {
+            "Expected outTopY size >= $SAMPLE_COUNT, got ${outTopY.size}"
+        }
+        for (i in 0..STEPS) {
+            val t = i.toFloat() / STEPS
+            outTopY[i] = topEdgeY(
+                t = t,
+                height = height,
+                yCenterFrac = yCenterFrac,
+                freq = freq,
+                phase = phase,
+                ribbonIndex = ribbonIndex,
+            )
+        }
     }
 }

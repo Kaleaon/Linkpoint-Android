@@ -11,6 +11,7 @@ import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.DesktopShadowSpec
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
@@ -20,6 +21,7 @@ import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.resolveDesktopCameraHudShadowElevation
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -1201,6 +1203,143 @@ class ThemedModalChromeContractTest {
                 ColorContrast.ensureMinContrast(compactCs.outline, compactModal.opaqueSurfaceRef, ColorContrast.WCAG_AA_CHROME),
                 compactModal.dragHandleColor,
             )
+        }
+    }
+
+    @Test
+    fun terminalFlatWireframeOverlaysSuppressElevationWhilePreservingElevatedPacks() {
+        val typography = Typography()
+        val testPalettes = listOf(
+            Palettes.ALL.first(),
+            Palettes.requireByKey("amber"),
+            Palettes.requireByKey("cyberv"),
+            Palettes.requireByKey("paper"),
+        )
+
+        for (palette in testPalettes) {
+            val terminalPack = LayoutPacks.TERMINAL
+            val terminalCs = buildLinkpointColorScheme(palette, terminalPack)
+            val terminalExtra = buildLinkpointExtraColors(palette, terminalPack, terminalCs)
+            val terminalLook = LookResolver.resolve(
+                terminalPack,
+                terminalCs,
+                terminalExtra,
+                palette.effects,
+                palette.desktopAdaptation,
+            )
+            val terminalModal = modalChromeTokens(
+                pack = terminalPack,
+                accentColor = terminalCs.primary,
+                colorScheme = terminalCs,
+                typography = typography,
+                extra = terminalExtra,
+                resolvedLook = terminalLook,
+            )
+            assertTrue("TERMINAL must resolve flatOverlayChrome = true", terminalLook.flatOverlayChrome)
+            assertTrue("TERMINAL panelStyle must propagate flatOverlayChrome = true", terminalModal.panelStyle.flatOverlayChrome)
+            assertEquals(ShadowPolicy.NONE, terminalLook.overlayShadowPolicy)
+
+            // 1. ThemedDialog
+            val dialogElevation = chromeElevationFor(
+                shadowPolicy = terminalModal.panelStyle.shadowPolicy,
+                elevatedShadow = 12.dp,
+                bevelShadow = 3.dp,
+                isTransparentSurface = terminalModal.surfaceColor == Color.Transparent,
+                flatOverlayChrome = terminalModal.panelStyle.flatOverlayChrome,
+            )
+            assertEquals("TERMINAL ThemedDialog must be flat (0dp tonal & shadow)", ChromeElevation(0.dp, 0.dp), dialogElevation)
+            assertNotNull("TERMINAL ThemedDialog must keep 1dp border", terminalModal.border)
+
+            // 2. ThemedBottomSheet
+            val sheetElevation = chromeElevationFor(
+                shadowPolicy = terminalModal.panelStyle.shadowPolicy,
+                elevatedShadow = 10.dp,
+                bevelShadow = 2.dp,
+                isTransparentSurface = terminalModal.surfaceColor == Color.Transparent,
+                flatOverlayChrome = terminalModal.panelStyle.flatOverlayChrome,
+            )
+            assertEquals("TERMINAL ThemedBottomSheet must be flat (0dp tonal & shadow)", ChromeElevation(0.dp, 0.dp), sheetElevation)
+
+            // 3. ThemedDropdownMenu
+            val dropdownStyle = resolveThemedDropdownContainerStyle(terminalLook)
+            assertEquals("TERMINAL dropdown tonalElevation must be 0.dp", 0.dp, dropdownStyle.tonalElevation)
+            assertEquals("TERMINAL dropdown shadowElevation must be 0.dp", 0.dp, dropdownStyle.shadowElevation)
+            assertNotNull("TERMINAL dropdown must retain 1dp wireframe border", dropdownStyle.border)
+
+            // 4. LinkpointSnackbarHost
+            val snackbarStyle = resolveLinkpointSnackbarStyle(terminalLook, terminalCs)
+            assertEquals("TERMINAL snackbar elevation must be 0.dp", 0.dp, snackbarStyle.elevation)
+            assertNotNull("TERMINAL snackbar must retain 1dp wireframe border", snackbarStyle.border)
+
+            // 5. DesktopCameraHud (uses ThemedHudSurface + resolveDesktopCameraHudShadowElevation)
+            val hudElevation = chromeElevationFor(
+                shadowPolicy = terminalModal.panelStyle.shadowPolicy,
+                elevatedShadow = 8.dp,
+                bevelShadow = 2.dp,
+                flatOverlayChrome = terminalModal.panelStyle.flatOverlayChrome,
+            )
+            assertEquals("TERMINAL DesktopCameraHud / ThemedHudSurface must be flat", ChromeElevation(0.dp, 0.dp), hudElevation)
+            assertEquals(
+                "TERMINAL resolveDesktopCameraHudShadowElevation must be 0.dp",
+                0.dp,
+                resolveDesktopCameraHudShadowElevation(terminalPack.cameraHud, flatOverlayChrome = terminalLook.flatOverlayChrome),
+            )
+
+            // 6. Desktop Floaters (active and inactive)
+            for (isActive in listOf(true, false)) {
+                val floater = terminalLook.resolveFloaterChrome(isActive = isActive, isShaded = false)
+                assertEquals("TERMINAL floater active=$isActive elevation must be 0.dp", 0.dp, floater.elevation)
+                assertEquals("TERMINAL floater active=$isActive shadow must be NONE", DesktopShadowSpec.NONE, floater.shadow)
+                assertNotNull("TERMINAL floater active=$isActive must retain border", floater.border)
+                assertEquals("TERMINAL floater active=$isActive border width must be 1.dp", 1.dp, floater.borderWidth)
+            }
+
+            // Elevated packs (COMPACT, PIP_BOY, SKEUOMORPH, MAC_AQUA) must preserve non-zero overlay elevation
+            for (elevatedPack in listOf(LayoutPacks.COMPACT, LayoutPacks.PIP_BOY, LayoutPacks.SKEUOMORPH, LayoutPacks.MAC_AQUA)) {
+                val cs = buildLinkpointColorScheme(palette, elevatedPack)
+                val extra = buildLinkpointExtraColors(palette, elevatedPack, cs)
+                val look = LookResolver.resolve(elevatedPack, cs, extra, palette.effects, palette.desktopAdaptation)
+                val modal = modalChromeTokens(
+                    pack = elevatedPack,
+                    accentColor = cs.primary,
+                    colorScheme = cs,
+                    typography = typography,
+                    extra = extra,
+                    resolvedLook = look,
+                )
+                assertFalse("${elevatedPack.key} must not be classified as flatOverlayChrome", look.flatOverlayChrome)
+                assertEquals("${elevatedPack.key} overlayShadowPolicy must remain ELEVATED", ShadowPolicy.ELEVATED, look.overlayShadowPolicy)
+
+                val elevatedDialog = chromeElevationFor(
+                    shadowPolicy = modal.panelStyle.shadowPolicy,
+                    elevatedShadow = 12.dp,
+                    bevelShadow = 3.dp,
+                    isTransparentSurface = modal.surfaceColor == Color.Transparent,
+                    flatOverlayChrome = modal.panelStyle.flatOverlayChrome,
+                )
+                assertEquals("${elevatedPack.key} dialog must preserve 6.dp tonal elevation", 6.dp, elevatedDialog.tonal)
+                assertEquals("${elevatedPack.key} dialog must preserve 12.dp shadow elevation", 12.dp, elevatedDialog.shadow)
+
+                val elevatedSheet = chromeElevationFor(
+                    shadowPolicy = modal.panelStyle.shadowPolicy,
+                    elevatedShadow = 10.dp,
+                    bevelShadow = 2.dp,
+                    isTransparentSurface = modal.surfaceColor == Color.Transparent,
+                    flatOverlayChrome = modal.panelStyle.flatOverlayChrome,
+                )
+                assertEquals("${elevatedPack.key} sheet must preserve 6.dp tonal elevation", 6.dp, elevatedSheet.tonal)
+                assertEquals("${elevatedPack.key} sheet must preserve 10.dp shadow elevation", 10.dp, elevatedSheet.shadow)
+
+                val elevatedDropdown = resolveThemedDropdownContainerStyle(look)
+                assertTrue("${elevatedPack.key} dropdown must preserve non-zero shadow", elevatedDropdown.shadowElevation > 0.dp)
+
+                val elevatedSnackbar = resolveLinkpointSnackbarStyle(look, cs)
+                assertTrue("${elevatedPack.key} snackbar must preserve >= 6.dp elevation", elevatedSnackbar.elevation >= 6.dp)
+
+                val elevatedFloater = look.resolveFloaterChrome(isActive = true, isShaded = false)
+                assertEquals("${elevatedPack.key} active floater must preserve 12.dp elevation", 12.dp, elevatedFloater.elevation)
+                assertTrue("${elevatedPack.key} active floater must preserve enabled shadow", elevatedFloater.shadow.enabled)
+            }
         }
     }
 }
