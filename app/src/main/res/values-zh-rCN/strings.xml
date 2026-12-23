@@ -1025,6 +1025,7 @@
     <string name="core_login_update_required">此网格需要更新版本的客户端</string>
     <string name="core_login_xmlrpc_fault">登录服务器 XML-RPC 错误：%1$s</string>
     <string name="core_notice_ancestor_contains_protected_folder">文件夹 %1$s 包含受保护文件夹 %2$s，无法修改。</string>
+    <string name="core_notice_ancestor_contains_worn_item">文件夹 %1$s 包含正在穿戴的项目 %2$s，无法移至回收站。请先脱下或卸下。</string>
     <plurals name="core_notice_broken_outfit_links_skipped">
         <item quantity="other">已跳过服装中 %1$d 个损坏的链接。</item>
     </plurals>
@@ -1229,6 +1230,8 @@
     <string name="core_notice_user_folder_cannot_empty">无法清空受保护文件夹 %1$s。请先取消保护。</string>
     <string name="core_notice_user_folder_protected">无法修改受保护文件夹 %1$s。请先取消保护。</string>
     <string name="core_notice_wearables_syncing">穿戴物品仍在与服务器同步，请稍后重试。</string>
+    <string name="core_notice_worn_item_cannot_trash">%1$s 正在穿戴，无法移至回收站。请先脱下或卸下。</string>
+    <string name="core_notice_worn_item_cannot_trash_generic">正在穿戴的项目无法移至回收站。请先脱下或卸下。</string>
     <string name="core_recovery_attempts_progress">第 %1$d 次尝试（共 %2$d 次）</string>
     <string name="core_recovery_custom_error">达到重试上限 (%2$d) 后发生恢复错误 (%1$s)</string>
     <string name="core_recovery_hide_technical_details">隐藏技术详情</string>
@@ -2589,6 +2592,9 @@
         <item quantity="other">将 %1$d 个试用版项目移至回收站？当前装扮、资料库和受保护的系统文件夹将被跳过，不会永久删除任何内容。</item>
     </plurals>
     <string name="inventory_demo_trash_dialog_confirm">移至回收站</string>
+    <plurals name="inventory_demo_trash_dialog_skipped_worn">
+        <item quantity="other">将跳过 %1$d 个正在穿戴的项目或包含穿戴项目的文件夹。</item>
+    </plurals>
     <string name="inventory_demo_trash_dialog_title">将试用版移至回收站？</string>
     <string name="inventory_empty_filtered">没有匹配当前搜索或过滤器的项目 。</string>
     <string name="inventory_empty_inbox">尚未收到任何物品。</string>
@@ -4071,6 +4077,8 @@
     <string name="profile_picks_load_failed">无法从网格加载精选内容。</string>
     <string name="qr_action_close">关闭二维码面板</string>
     <string name="qr_action_scan">扫描二维码</string>
+    <string name="qr_action_scan_pass">扫描通行证</string>
+    <string name="qr_action_share_pass">分享通行证</string>
     <string name="qr_action_show">显示二维码</string>
     <string name="qr_action_write_nfc">写入 NFC 标签</string>
     <string name="qr_code_content_description">%1$s 的二维码</string>
@@ -4097,6 +4105,19 @@
     <string name="qr_nfc_waiting_body">请将可写入的 NFC 标签靠近设备背面。</string>
     <string name="qr_nfc_waiting_title">准备写入 NFC 标签</string>
     <string name="qr_nfc_write_success">已写入 NFC 标签。</string>
+    <string name="qr_pass_copy_link">复制链接</string>
+    <string name="qr_pass_mode_request_linden">请求 L$</string>
+    <string name="qr_pass_mode_resident">居民通行证</string>
+    <string name="qr_pass_summary_amount">金额</string>
+    <string name="qr_pass_summary_group">群组</string>
+    <string name="qr_pass_summary_link">邀请链接</string>
+    <string name="qr_pass_summary_memo">备注</string>
+    <string name="qr_pass_summary_resident">居民</string>
+    <string name="qr_pass_summary_slurl">个人资料 SLurl</string>
+    <string name="qr_pay_amount_custom">自定义</string>
+    <string name="qr_pay_custom_amount_label">自定义 L$ 金额</string>
+    <string name="qr_pay_guardrail_notice">扫描的付款将打开审核页面和生物识别确认。</string>
+    <string name="qr_pay_memo_placeholder">添加备注…</string>
     <string name="qr_places_share_current_cd">显示当前位置的二维码</string>
     <string name="qr_scan_confirm_apply">填充详情</string>
     <string name="qr_scan_confirm_local_region_body">请在填充前核对局域网登录 URL 和 8 位邀请码。请仅在受信任的 Wi-Fi 网络上连接。</string>
@@ -4105,8 +4126,10 @@
     <string name="qr_scan_error_non_lan">已拒绝本地区域二维码：仅允许私有 Wi-Fi/LAN 地址。</string>
     <string name="qr_scan_error_unrecognized">该二维码中未找到受支持的 Linkpoint SLurl 或配对代码。</string>
     <string name="qr_screen_capture_blocked">显示敏感信息时已阻止截屏</string>
+    <string name="qr_sheet_title_group_pass">分享群组通行证</string>
     <string name="qr_sheet_title_local_region">分享本地区域</string>
     <string name="qr_sheet_title_mcp">配对 MCP 客户端</string>
+    <string name="qr_sheet_title_resident_pass">分享居民通行证</string>
     <string name="qr_sheet_title_slurl">分享目的地</string>
     <string name="qr_summary_destination">目的地</string>
     <string name="qr_summary_endpoint">端点</string>
@@ -7015,7 +7038,10 @@
     <string name="shell_login_password_optional">密码( 可选)</string>
     <string name="shell_login_password_saved_disclosure">已保存的密码和 MFA 哈希值在 Android Keystore 中静态加密，仅发送至您选择的网格。</string>
     <string name="shell_login_qr_destination_set">已设置目的地：%1$s</string>
+    <string name="shell_login_qr_group_signin_hint">请登录以打开扫描的群组邀请。</string>
     <string name="shell_login_qr_mcp_hint">MCP 二维码需由您的外部 AI 客户端扫描。</string>
+    <string name="shell_login_qr_pass_signin_hint">请登录以打开扫描的居民通行证。</string>
+    <string name="shell_login_qr_pay_signin_hint">请登录以审核扫描的 L$ %1$d 付款请求。</string>
     <string name="shell_login_qr_routine_hint">请先登录以运行例程触发标签。</string>
     <string name="shell_login_read_the_terms_of_service">读取 %1$s 服务条款</string>
     <string name="shell_login_region_region_x_y_z">区域、区域/x/y/z,或 SLurl</string>
@@ -7623,6 +7649,9 @@
     <string name="social_chat_logs_chip">日志</string>
     <string name="social_chat_logs_loading">正在加载聊天记录…</string>
     <string name="social_chat_lure_from">从 %1$s</string>
+    <plurals name="social_chat_many_typing">
+        <item quantity="other">%1$s 和其他 %2$d 人正在输入…</item>
+    </plurals>
     <string name="social_chat_mention_chip_cd">提及 %1$s</string>
     <plurals name="social_chat_mention_chip_distance_cd">
         <item quantity="other">提及 %1$s，距离 %2$d 米</item>
@@ -7651,6 +7680,7 @@
     <string name="social_chat_send_im">发送私信</string>
     <string name="social_chat_show_original">显示原文</string>
     <string name="social_chat_show_translation">显示译文</string>
+    <string name="social_chat_someone_is_typing">有人正在输入…</string>
     <string name="social_chat_switch_range_action">切换到%1$s范围</string>
     <string name="social_chat_tap_to_open_conversation">点按打开对话</string>
     <string name="social_chat_teleport_offer">远程传送服务</string>
@@ -7666,6 +7696,7 @@
     <string name="social_chat_translation_error_translation_failed">翻译失败</string>
     <string name="social_chat_translation_pack_required">需要语言包</string>
     <string name="social_chat_translation_retry">重试</string>
+    <string name="social_chat_two_typing">%1$s 和 %2$s 正在输入…</string>
     <string name="social_chat_unblock_resident">解除封锁</string>
     <string name="social_conference_cancel">取消</string>
     <string name="social_conference_select">会议</string>
@@ -8837,6 +8868,7 @@
     <string name="system_dialog_unblock_owner">取消屏蔽所有者</string>
     <string name="system_dialog_unknown_fallback">未知</string>
     <string name="tab_chat">聊天</string>
+    <string name="tab_chat_compact">聊天</string>
     <string name="tab_friends">好友</string>
     <string name="tab_inventory">物品栏</string>
     <string name="tab_inventory_rail">物品</string>
@@ -8848,6 +8880,7 @@
     <string name="tab_outfits">装扮</string>
     <string name="tab_parcel">地块</string>
     <string name="tab_people">联系人</string>
+    <string name="tab_people_compact">联系人</string>
     <string name="tab_radar">雷达</string>
     <string name="tab_transactions">交易记录</string>
     <string name="tab_world">世界</string>

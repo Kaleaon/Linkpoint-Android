@@ -70,7 +70,7 @@ internal fun resolveWorldChatBarSurfaceConfig(
     val containerColor = when {
         isFrostedGlassBarActive || navChrome == NavChrome.MAC_AQUA -> Color.Transparent
 
-        navChrome == NavChrome.SKEUOMORPH -> look.panelSurface
+        navChrome == NavChrome.M3_EXPRESSIVE -> look.panelSurface.copy(alpha = 1f)
 
         (
             isFrostedGlassChrome ||
@@ -79,7 +79,7 @@ internal fun resolveWorldChatBarSurfaceConfig(
             ) && !glassEnabled ->
             look.panelSurface.copy(alpha = 1f)
 
-        else -> look.panelSurface.copy(alpha = 0.90f)
+        else -> look.panelSurface
     }
     val border = when {
         isFrostedGlassBarActive || (navChrome == NavChrome.BOTTOM_DOCK && glassEnabled) -> null
@@ -113,6 +113,12 @@ internal fun resolveWorldChatBarSurfaceConfig(
         liquidGlassBorderColor = liquidGlassBorderColor,
     )
 }
+
+/**
+ * Returns the contrast-verified opaque fill for the nested chat channel badge inside [WorldChatBar]
+ * so [ColorScheme.onSurfaceVariant] maintains >= 4.5:1 WCAG 2.1 AA contrast over worst-case scenes.
+ */
+internal fun resolveWorldChatChannelBadgeContainerColor(colorScheme: ColorScheme): Color = colorScheme.surfaceContainerHighest
 
 /** Omits duplicate frosted Surface borders for active [NavChrome.LIQUID_GLASS], [NavChrome.ORBITAL_HUD], and [NavChrome.BOTTOM_DOCK]. */
 internal fun worldChatBarSurfaceBorder(

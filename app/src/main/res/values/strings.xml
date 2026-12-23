@@ -1089,6 +1089,7 @@
     <string name="core_login_update_required">This grid requires a newer viewer version</string>
     <string name="core_login_xmlrpc_fault">Login server XML-RPC fault: %1$s</string>
     <string name="core_notice_ancestor_contains_protected_folder">Folder %1$s contains protected folder %2$s and cannot be modified.</string>
+    <string name="core_notice_ancestor_contains_worn_item">Folder %1$s contains worn item %2$s and cannot be moved to Trash. Take off or detach it first.</string>
     <plurals name="core_notice_broken_outfit_links_skipped">
         <item quantity="one">Skipped %1$d broken link in outfit.</item>
         <item quantity="other">Skipped %1$d broken links in outfit.</item>
@@ -1304,6 +1305,8 @@
     <string name="core_notice_user_folder_cannot_empty">Protected folder %1$s cannot be emptied. Unprotect it first.</string>
     <string name="core_notice_user_folder_protected">Protected folder %1$s cannot be modified. Unprotect it first.</string>
     <string name="core_notice_wearables_syncing">Wearables are still syncing from the server. Try again in a moment.</string>
+    <string name="core_notice_worn_item_cannot_trash">%1$s is currently worn and cannot be moved to Trash. Take off or detach it first.</string>
+    <string name="core_notice_worn_item_cannot_trash_generic">Worn items cannot be moved to Trash. Take off or detach the worn item first.</string>
     <string name="core_recovery_attempts_progress">Attempt %1$d of %2$d</string>
     <string name="core_recovery_custom_error">Recovery error (%1$s) after reaching the retry limit (%2$d)</string>
     <string name="core_recovery_hide_technical_details">Hide Technical Details</string>
@@ -2745,6 +2748,10 @@
         <item quantity="other">Move %1$d demo entries to Trash? Items in Current Outfit, Library, and protected system folders are skipped. Nothing is permanently deleted.</item>
     </plurals>
     <string name="inventory_demo_trash_dialog_confirm">Move to Trash</string>
+    <plurals name="inventory_demo_trash_dialog_skipped_worn">
+        <item quantity="one">%1$d worn item or folder containing a worn item will be skipped.</item>
+        <item quantity="other">%1$d worn items or folders containing worn items will be skipped.</item>
+    </plurals>
     <string name="inventory_demo_trash_dialog_title">Move demos to Trash?</string>
     <string name="inventory_empty_filtered">No items match the current search or filters.</string>
     <string name="inventory_empty_inbox">No received items yet.</string>
@@ -4287,6 +4294,8 @@
     <string name="profile_picks_load_failed">Could not load picks from the grid.</string>
     <string name="qr_action_close">Close QR sheet</string>
     <string name="qr_action_scan">Scan QR</string>
+    <string name="qr_action_scan_pass">Scan Pass</string>
+    <string name="qr_action_share_pass">Share Pass</string>
     <string name="qr_action_show">Show QR</string>
     <string name="qr_action_write_nfc">Write to NFC Tag</string>
     <string name="qr_code_content_description">QR code for %1$s</string>
@@ -4314,6 +4323,19 @@
     <string name="qr_nfc_waiting_body">Hold a writable NFC tag near the back of your device.</string>
     <string name="qr_nfc_waiting_title">Ready to Write NFC Tag</string>
     <string name="qr_nfc_write_success">Written to NFC tag.</string>
+    <string name="qr_pass_copy_link">Copy Link</string>
+    <string name="qr_pass_mode_request_linden">Request L$</string>
+    <string name="qr_pass_mode_resident">Resident Pass</string>
+    <string name="qr_pass_summary_amount">Amount</string>
+    <string name="qr_pass_summary_group">Group</string>
+    <string name="qr_pass_summary_link">Invite Link</string>
+    <string name="qr_pass_summary_memo">Memo</string>
+    <string name="qr_pass_summary_resident">Resident</string>
+    <string name="qr_pass_summary_slurl">Profile SLurl</string>
+    <string name="qr_pay_amount_custom">Custom</string>
+    <string name="qr_pay_custom_amount_label">Custom L$ amount</string>
+    <string name="qr_pay_guardrail_notice">Scanned payments open review and biometric confirmation.</string>
+    <string name="qr_pay_memo_placeholder">Add a memo…</string>
     <string name="qr_places_share_current_cd">Show QR code for current location</string>
     <string name="qr_scan_confirm_apply">Fill Details</string>
     <string name="qr_scan_confirm_local_region_body">Review the LAN login URL and 8-digit invite code before filling them in. Only connect on trusted Wi-Fi networks.</string>
@@ -4322,8 +4344,10 @@
     <string name="qr_scan_error_non_lan">Rejected Local Region QR code: only private Wi-Fi/LAN addresses are allowed.</string>
     <string name="qr_scan_error_unrecognized">No supported Linkpoint SLurl or pairing code found in that QR code.</string>
     <string name="qr_screen_capture_blocked">Screen capture blocked while secrets are shown</string>
+    <string name="qr_sheet_title_group_pass">Share Group Pass</string>
     <string name="qr_sheet_title_local_region">Share Local Region</string>
     <string name="qr_sheet_title_mcp">Pair MCP Client</string>
+    <string name="qr_sheet_title_resident_pass">Share Resident Pass</string>
     <string name="qr_sheet_title_slurl">Share Destination</string>
     <string name="qr_summary_destination">Destination</string>
     <string name="qr_summary_endpoint">Endpoint</string>
@@ -7332,7 +7356,10 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_password_optional">Password (optional)</string>
     <string name="shell_login_password_saved_disclosure">Saved passwords and MFA hashes are encrypted at rest in Android Keystore and sent only to your selected grid.</string>
     <string name="shell_login_qr_destination_set">Destination set: %1$s</string>
+    <string name="shell_login_qr_group_signin_hint">Sign in to open the scanned group invite.</string>
     <string name="shell_login_qr_mcp_hint">MCP QR codes are scanned by your external AI client.</string>
+    <string name="shell_login_qr_pass_signin_hint">Sign in to open the scanned resident pass.</string>
+    <string name="shell_login_qr_pay_signin_hint">Sign in to review the scanned L$ %1$d payment request.</string>
     <string name="shell_login_qr_routine_hint">Sign in first to run routine trigger tags.</string>
     <string name="shell_login_read_the_terms_of_service">Read the %1$s Terms of Service</string>
     <string name="shell_login_region_region_x_y_z">Region, Region/x/y/z, or SLurl</string>
@@ -7971,6 +7998,10 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="social_chat_logs_chip">Logs</string>
     <string name="social_chat_logs_loading">Loading chat logs…</string>
     <string name="social_chat_lure_from">From %1$s</string>
+    <plurals name="social_chat_many_typing">
+        <item quantity="one">%1$s and %2$d other are typing…</item>
+        <item quantity="other">%1$s and %2$d others are typing…</item>
+    </plurals>
     <string name="social_chat_mention_chip_cd">Mention %1$s</string>
     <plurals name="social_chat_mention_chip_distance_cd">
         <item quantity="one">Mention %1$s, %2$d meter away</item>
@@ -8000,6 +8031,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="social_chat_send_im">Send IM</string>
     <string name="social_chat_show_original">Show original</string>
     <string name="social_chat_show_translation">Show translation</string>
+    <string name="social_chat_someone_is_typing">Someone is typing…</string>
     <string name="social_chat_switch_range_action">Switch to %1$s range</string>
     <string name="social_chat_tap_to_open_conversation">Tap to open conversation</string>
     <string name="social_chat_teleport_offer">Teleport Offer</string>
@@ -8015,6 +8047,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="social_chat_translation_error_translation_failed">Translation failed</string>
     <string name="social_chat_translation_pack_required">Language pack required</string>
     <string name="social_chat_translation_retry">Retry</string>
+    <string name="social_chat_two_typing">%1$s and %2$s are typing…</string>
     <string name="social_chat_unblock_resident">Unblock Resident</string>
     <string name="social_conference_cancel">Cancel</string>
     <string name="social_conference_select">Conference</string>
@@ -9219,6 +9252,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="system_dialog_unblock_owner">Unblock owner</string>
     <string name="system_dialog_unknown_fallback">Unknown</string>
     <string name="tab_chat">Chat</string>
+    <string name="tab_chat_compact">Chat</string>
     <string name="tab_friends">Friends</string>
     <string name="tab_inventory">Inventory</string>
     <string name="tab_inventory_rail">Inv</string>
@@ -9230,6 +9264,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="tab_outfits">Outfits</string>
     <string name="tab_parcel">Parcel</string>
     <string name="tab_people">People</string>
+    <string name="tab_people_compact">People</string>
     <string name="tab_radar">Radar</string>
     <string name="tab_transactions">Transactions</string>
     <string name="tab_transactions_rail" translatable="false">L$</string>

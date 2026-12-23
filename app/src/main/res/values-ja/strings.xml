@@ -1025,6 +1025,7 @@
     <string name="core_login_update_required">このグリッドには新しいバージョンのビューアーが必要です</string>
     <string name="core_login_xmlrpc_fault">ログインサーバーの XML-RPC エラー: %1$s</string>
     <string name="core_notice_ancestor_contains_protected_folder">フォルダー「%1$s」には保護されたフォルダー「%2$s」が含まれているため変更できません。</string>
+    <string name="core_notice_ancestor_contains_worn_item">フォルダー「%1$s」には装着中のアイテム「%2$s」が含まれているためゴミ箱に移動できません。先に外してください。</string>
     <plurals name="core_notice_broken_outfit_links_skipped">
         <item quantity="other">アウトフィット内の破損したリンク %1$d 件をスキップしました。</item>
     </plurals>
@@ -1229,6 +1230,8 @@
     <string name="core_notice_user_folder_cannot_empty">保護されたフォルダー「%1$s」は空にできません。先に保護を解除してください。</string>
     <string name="core_notice_user_folder_protected">保護されたフォルダー「%1$s」は変更できません。先に保護を解除してください。</string>
     <string name="core_notice_wearables_syncing">着用アイテムをサーバーと同期中です。しばらくしてからもう一度お試しください。</string>
+    <string name="core_notice_worn_item_cannot_trash">「%1$s」は装着中のためゴミ箱に移動できません。先に外してください。</string>
+    <string name="core_notice_worn_item_cannot_trash_generic">装着中のアイテムはゴミ箱に移動できません。先に外してください。</string>
     <string name="core_recovery_attempts_progress">試行 %1$d / %2$d</string>
     <string name="core_recovery_custom_error">再試行上限 (%2$d) に達した後に回復エラー (%1$s) が発生しました</string>
     <string name="core_recovery_hide_technical_details">技術詳細を隠す</string>
@@ -2589,6 +2592,9 @@
         <item quantity="other">%1$d 件のデモ項目をゴミ箱に移動しますか？現在のアウトフィット、ライブラリ、保護されたシステムフォルダは除外されます。完全削除は行われません。</item>
     </plurals>
     <string name="inventory_demo_trash_dialog_confirm">ゴミ箱へ移動</string>
+    <plurals name="inventory_demo_trash_dialog_skipped_worn">
+        <item quantity="other">装着中のアイテムまたは装着中アイテムを含むフォルダー %1$d 件はスキップされます。</item>
+    </plurals>
     <string name="inventory_demo_trash_dialog_title">デモをゴミ箱へ移動しますか？</string>
     <string name="inventory_empty_filtered">アイテムは、現在の検索またはフィルタに一致しません。</string>
     <string name="inventory_empty_inbox">未入荷商品はありません。</string>
@@ -4071,6 +4077,8 @@
     <string name="profile_picks_load_failed">グリッドからピックを読み込めませんでした。</string>
     <string name="qr_action_close">QRシートを閉じる</string>
     <string name="qr_action_scan">QRをスキャン</string>
+    <string name="qr_action_scan_pass">パスをスキャン</string>
+    <string name="qr_action_share_pass">パスを共有</string>
     <string name="qr_action_show">QRを表示</string>
     <string name="qr_action_write_nfc">NFC タグに書き込む</string>
     <string name="qr_code_content_description">%1$sのQRコード</string>
@@ -4097,6 +4105,19 @@
     <string name="qr_nfc_waiting_body">書き込み可能な NFC タグを端末の背面に近づけてください。</string>
     <string name="qr_nfc_waiting_title">NFC タグの書き込み待機中</string>
     <string name="qr_nfc_write_success">NFC タグに書き込みました。</string>
+    <string name="qr_pass_copy_link">リンクをコピー</string>
+    <string name="qr_pass_mode_request_linden">L$を請求</string>
+    <string name="qr_pass_mode_resident">レジデントパス</string>
+    <string name="qr_pass_summary_amount">金額</string>
+    <string name="qr_pass_summary_group">グループ</string>
+    <string name="qr_pass_summary_link">招待リンク</string>
+    <string name="qr_pass_summary_memo">メモ</string>
+    <string name="qr_pass_summary_resident">レジデント</string>
+    <string name="qr_pass_summary_slurl">プロフィールSLurl</string>
+    <string name="qr_pay_amount_custom">カスタム</string>
+    <string name="qr_pay_custom_amount_label">カスタムL$金額</string>
+    <string name="qr_pay_guardrail_notice">スキャンした支払いは確認画面と生体認証を開きます。</string>
+    <string name="qr_pay_memo_placeholder">メモを追加…</string>
     <string name="qr_places_share_current_cd">現在地のQRコードを表示</string>
     <string name="qr_scan_confirm_apply">詳細を入力</string>
     <string name="qr_scan_confirm_local_region_body">入力前にLANログインURLと8桁の招待コードを確認してください。信頼できるWi-Fiネットワークでのみ接続してください。</string>
@@ -4105,8 +4126,10 @@
     <string name="qr_scan_error_non_lan">ローカルリージョンのQRコードが拒否されました：プライベートWi-Fi/LANアドレスのみ許可されます。</string>
     <string name="qr_scan_error_unrecognized">そのQRコードには対応するLinkpointのSLurlまたはペアリングコードが含まれていません。</string>
     <string name="qr_screen_capture_blocked">シークレット表示中は画面キャプチャがブロックされます</string>
+    <string name="qr_sheet_title_group_pass">グループパスを共有</string>
     <string name="qr_sheet_title_local_region">ローカルリージョンを共有</string>
     <string name="qr_sheet_title_mcp">MCPクライアントをペアリング</string>
+    <string name="qr_sheet_title_resident_pass">レジデントパスを共有</string>
     <string name="qr_sheet_title_slurl">目的地を共有</string>
     <string name="qr_summary_destination">目的地</string>
     <string name="qr_summary_endpoint">エンドポイント</string>
@@ -7015,7 +7038,10 @@
     <string name="shell_login_password_optional">パスワード(任意)</string>
     <string name="shell_login_password_saved_disclosure">保存されたパスワードとMFAハッシュはAndroid Keystoreで暗号化され、選択したグリッドにのみ送信されます。</string>
     <string name="shell_login_qr_destination_set">目的地を設定しました: %1$s</string>
+    <string name="shell_login_qr_group_signin_hint">サインインしてスキャンしたグループ招待を開いてください。</string>
     <string name="shell_login_qr_mcp_hint">MCP QRコードは外部AIクライアントでスキャンします。</string>
+    <string name="shell_login_qr_pass_signin_hint">サインインしてスキャンしたレジデントパスを開いてください。</string>
+    <string name="shell_login_qr_pay_signin_hint">サインインしてスキャンした L$ %1$d の支払いリクエストを確認してください。</string>
     <string name="shell_login_qr_routine_hint">ルーチントリガータグを実行するには先にサインインしてください。</string>
     <string name="shell_login_read_the_terms_of_service">%1$s サービスの利用規約を読む</string>
     <string name="shell_login_region_region_x_y_z">地域、地域/ x/y/z、またはSLurl</string>
@@ -7623,6 +7649,9 @@
     <string name="social_chat_logs_chip">ログ</string>
     <string name="social_chat_logs_loading">チャットログを読み込み中…</string>
     <string name="social_chat_lure_from">%1$sから</string>
+    <plurals name="social_chat_many_typing">
+        <item quantity="other">%1$s ほか %2$d 人が入力中…</item>
+    </plurals>
     <string name="social_chat_mention_chip_cd">%1$s をメンション</string>
     <plurals name="social_chat_mention_chip_distance_cd">
         <item quantity="other">%1$s をメンション（%2$dメートル先）</item>
@@ -7651,6 +7680,7 @@
     <string name="social_chat_send_im">IM を送信</string>
     <string name="social_chat_show_original">原文を表示</string>
     <string name="social_chat_show_translation">翻訳を表示</string>
+    <string name="social_chat_someone_is_typing">誰かが入力中…</string>
     <string name="social_chat_switch_range_action">%1$sの範囲に切り替え</string>
     <string name="social_chat_tap_to_open_conversation">タップして会話を開く</string>
     <string name="social_chat_teleport_offer">テレポートオファー</string>
@@ -7666,6 +7696,7 @@
     <string name="social_chat_translation_error_translation_failed">翻訳に失敗しました</string>
     <string name="social_chat_translation_pack_required">言語パックが必要です</string>
     <string name="social_chat_translation_retry">再試行</string>
+    <string name="social_chat_two_typing">%1$s と %2$s が入力中…</string>
     <string name="social_chat_unblock_resident">住民のブロック解除</string>
     <string name="social_conference_cancel">キャンセル</string>
     <string name="social_conference_select">カンファレンス</string>
@@ -8837,6 +8868,7 @@
     <string name="system_dialog_unblock_owner">所有者のブロックを解除</string>
     <string name="system_dialog_unknown_fallback">不明</string>
     <string name="tab_chat">チャット</string>
+    <string name="tab_chat_compact">チャット</string>
     <string name="tab_friends">フレンド</string>
     <string name="tab_inventory">インベントリ</string>
     <string name="tab_inventory_rail">所持品</string>
@@ -8848,6 +8880,7 @@
     <string name="tab_outfits">アウトフィット</string>
     <string name="tab_parcel">区画</string>
     <string name="tab_people">ピープル</string>
+    <string name="tab_people_compact">ピープル</string>
     <string name="tab_radar">レーダー</string>
     <string name="tab_transactions">取引履歴</string>
     <string name="tab_world">ワールド</string>

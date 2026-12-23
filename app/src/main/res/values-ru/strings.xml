@@ -1115,6 +1115,7 @@
     <string name="core_login_update_required">Для этого грида требуется более новая версия клиента</string>
     <string name="core_login_xmlrpc_fault">Ошибка XML-RPC сервера входа: %1$s</string>
     <string name="core_notice_ancestor_contains_protected_folder">Папка %1$s содержит защищённую папку %2$s и не может быть изменена.</string>
+    <string name="core_notice_ancestor_contains_worn_item">Папка %1$s содержит надетый предмет %2$s и не может быть перемещена в Корзину. Сначала снимите или открепите его.</string>
     <plurals name="core_notice_broken_outfit_links_skipped">
         <item quantity="one">Пропущена %1$d повреждённая ссылка в наряде.</item>
         <item quantity="few">Пропущены %1$d повреждённые ссылки в наряде.</item>
@@ -1349,6 +1350,8 @@
     <string name="core_notice_user_folder_cannot_empty">Защищённую папку %1$s нельзя очистить. Сначала снимите защиту.</string>
     <string name="core_notice_user_folder_protected">Защищённую папку %1$s нельзя изменить. Сначала снимите защиту.</string>
     <string name="core_notice_wearables_syncing">Одежда ещё синхронизируется с сервером. Повторите попытку через мгновение.</string>
+    <string name="core_notice_worn_item_cannot_trash">Предмет %1$s сейчас надет и не может быть перемещён в Корзину. Сначала снимите или открепите его.</string>
+    <string name="core_notice_worn_item_cannot_trash_generic">Надетые предметы нельзя переместить в Корзину. Сначала снимите или открепите их.</string>
     <string name="core_recovery_attempts_progress">Попытка %1$d из %2$d</string>
     <string name="core_recovery_custom_error">Ошибка восстановления (%1$s) после достижения лимита попыток (%2$d)</string>
     <string name="core_recovery_hide_technical_details">Скрыть технические подробности</string>
@@ -2784,6 +2787,12 @@
         <item quantity="other">Переместить %1$d демо-объектов в корзину? Текущий наряд, библиотека и системные папки пропускаются. Ничего не удаляется безвозвратно.</item>
     </plurals>
     <string name="inventory_demo_trash_dialog_confirm">Переместить в корзину</string>
+    <plurals name="inventory_demo_trash_dialog_skipped_worn">
+        <item quantity="one">%1$d надетый предмет или папка с надетым предметом будет пропущена.</item>
+        <item quantity="few">%1$d надетых предмета или папки с надетыми предметами будут пропущены.</item>
+        <item quantity="many">%1$d надетых предметов или папок с надетыми предметами будут пропущены.</item>
+        <item quantity="other">%1$d надетых предметов или папок с надетыми предметами будут пропущены.</item>
+    </plurals>
     <string name="inventory_demo_trash_dialog_title">Переместить демо в корзину?</string>
     <string name="inventory_empty_filtered">Нет предметов, соответствующих поиску или фильтрам.</string>
     <string name="inventory_empty_inbox">Полученных предметов пока нет.</string>
@@ -4425,6 +4434,8 @@
     <string name="profile_picks_load_failed">Не удалось загрузить избранные места из грида.</string>
     <string name="qr_action_close">Закрыть панель QR</string>
     <string name="qr_action_scan">Сканировать QR</string>
+    <string name="qr_action_scan_pass">Сканировать пропуск</string>
+    <string name="qr_action_share_pass">Поделиться пропуском</string>
     <string name="qr_action_show">Показать QR</string>
     <string name="qr_action_write_nfc">Записать на NFC-метку</string>
     <string name="qr_code_content_description">QR-код для %1$s</string>
@@ -4454,6 +4465,19 @@
     <string name="qr_nfc_waiting_body">Поднесите записываемую NFC-метку к задней панели устройства.</string>
     <string name="qr_nfc_waiting_title">Готово к записи NFC-метки</string>
     <string name="qr_nfc_write_success">Записано на NFC-метку.</string>
+    <string name="qr_pass_copy_link">Копировать ссылку</string>
+    <string name="qr_pass_mode_request_linden">Запросить L$</string>
+    <string name="qr_pass_mode_resident">Пропуск резидента</string>
+    <string name="qr_pass_summary_amount">Сумма</string>
+    <string name="qr_pass_summary_group">Группа</string>
+    <string name="qr_pass_summary_link">Ссылка приглашения</string>
+    <string name="qr_pass_summary_memo">Заметка</string>
+    <string name="qr_pass_summary_resident">Резидент</string>
+    <string name="qr_pass_summary_slurl">SLurl профиля</string>
+    <string name="qr_pay_amount_custom">Другая</string>
+    <string name="qr_pay_custom_amount_label">Своя сумма в L$</string>
+    <string name="qr_pay_guardrail_notice">Отсканированные платежи открывают проверку и биометрическое подтверждение.</string>
+    <string name="qr_pay_memo_placeholder">Добавить заметку…</string>
     <string name="qr_places_share_current_cd">Показать QR-код для текущего места</string>
     <string name="qr_scan_confirm_apply">Заполнить данные</string>
     <string name="qr_scan_confirm_local_region_body">Проверьте LAN URL входа и 8-значный код приглашения перед заполнением. Подключайтесь только в доверенных сетях Wi-Fi.</string>
@@ -4462,8 +4486,10 @@
     <string name="qr_scan_error_non_lan">QR-код локального региона отклонён: разрешены только частные адреса Wi-Fi/LAN.</string>
     <string name="qr_scan_error_unrecognized">В этом QR-коде не найден поддерживаемый SLurl Linkpoint или код привязки.</string>
     <string name="qr_screen_capture_blocked">Захват экрана заблокирован, пока показаны секреты</string>
+    <string name="qr_sheet_title_group_pass">Поделиться пропуском группы</string>
     <string name="qr_sheet_title_local_region">Поделиться локальным регионом</string>
     <string name="qr_sheet_title_mcp">Привязать клиент MCP</string>
+    <string name="qr_sheet_title_resident_pass">Поделиться пропуском резидента</string>
     <string name="qr_sheet_title_slurl">Поделиться местом</string>
     <string name="qr_summary_destination">Назначение</string>
     <string name="qr_summary_endpoint">Адрес</string>
@@ -7624,7 +7650,10 @@
     <string name="shell_login_password_optional">Пароль (необязательно)</string>
     <string name="shell_login_password_saved_disclosure">Сохранённые пароли и хэши MFA шифруются в Android Keystore и отправляются только на выбранный грид.</string>
     <string name="shell_login_qr_destination_set">Место назначения задано: %1$s</string>
+    <string name="shell_login_qr_group_signin_hint">Войдите, чтобы открыть отсканированное приглашение в группу.</string>
     <string name="shell_login_qr_mcp_hint">QR-коды MCP сканируются вашим внешним ИИ-клиентом.</string>
+    <string name="shell_login_qr_pass_signin_hint">Войдите, чтобы открыть отсканированный пропуск резидента.</string>
+    <string name="shell_login_qr_pay_signin_hint">Войдите, чтобы проверить отсканированный запрос оплаты на L$ %1$d.</string>
     <string name="shell_login_qr_routine_hint">Сначала войдите в аккаунт, чтобы запускать метки сценариев.</string>
     <string name="shell_login_read_the_terms_of_service">Прочитать Условия использования %1$s</string>
     <string name="shell_login_region_region_x_y_z">Регион, Регион/x/y/z или SLurl</string>
@@ -8298,6 +8327,12 @@
     <string name="social_chat_logs_chip">Журналы</string>
     <string name="social_chat_logs_loading">Загрузка журналов чата…</string>
     <string name="social_chat_lure_from">От %1$s</string>
+    <plurals name="social_chat_many_typing">
+        <item quantity="one">%1$s и ещё %2$d человек печатают…</item>
+        <item quantity="few">%1$s и ещё %2$d человека печатают…</item>
+        <item quantity="many">%1$s и ещё %2$d человек печатают…</item>
+        <item quantity="other">%1$s и ещё %2$d человек печатают…</item>
+    </plurals>
     <string name="social_chat_mention_chip_cd">Упомянуть %1$s</string>
     <plurals name="social_chat_mention_chip_distance_cd">
         <item quantity="one">Упомянуть %1$s, в %2$d метре от вас</item>
@@ -8329,6 +8364,7 @@
     <string name="social_chat_send_im">Отправить ЛС</string>
     <string name="social_chat_show_original">Показать оригинал</string>
     <string name="social_chat_show_translation">Показать перевод</string>
+    <string name="social_chat_someone_is_typing">Кто-то печатает…</string>
     <string name="social_chat_switch_range_action">Переключиться на дальность %1$s</string>
     <string name="social_chat_tap_to_open_conversation">Нажмите, чтобы открыть переписку</string>
     <string name="social_chat_teleport_offer">Предложение телепорта</string>
@@ -8344,6 +8380,7 @@
     <string name="social_chat_translation_error_translation_failed">Не удалось перевести</string>
     <string name="social_chat_translation_pack_required">Требуется языковой пакет</string>
     <string name="social_chat_translation_retry">Повторить</string>
+    <string name="social_chat_two_typing">%1$s и %2$s печатают…</string>
     <string name="social_chat_unblock_resident">Разблокировать жителя</string>
     <string name="social_conference_cancel">Отмена</string>
     <string name="social_conference_select">Конференция</string>
@@ -9611,6 +9648,7 @@
     <string name="system_dialog_unblock_owner">Разблокировать владельца</string>
     <string name="system_dialog_unknown_fallback">Неизвестно</string>
     <string name="tab_chat">Чат</string>
+    <string name="tab_chat_compact">Чат</string>
     <string name="tab_friends">Друзья</string>
     <string name="tab_inventory">Инвентарь</string>
     <string name="tab_inventory_rail">Инв.</string>
@@ -9622,6 +9660,7 @@
     <string name="tab_outfits">Наряды</string>
     <string name="tab_parcel">Участок</string>
     <string name="tab_people">Люди</string>
+    <string name="tab_people_compact">Люди</string>
     <string name="tab_radar">Радар</string>
     <string name="tab_transactions">Транзакции</string>
     <string name="tab_world">Мир</string>

@@ -1175,6 +1175,7 @@
     <string name="core_login_update_required">تتطلب هذه الشبكة إصداراً أحدث من العارض</string>
     <string name="core_login_xmlrpc_fault">خطأ XML-RPC في خادم تسجيل الدخول: %1$s</string>
     <string name="core_notice_ancestor_contains_protected_folder">يحتوي المجلد %1$s على المجلد المحمي %2$s ولا يمكن تعديله.</string>
+    <string name="core_notice_ancestor_contains_worn_item">يحتوي المجلد %1$s على العنصر المرتدى %2$s ولا يمكن نقله إلى سلة المهملات. انزعه أو افصله أولاً.</string>
     <plurals name="core_notice_broken_outfit_links_skipped">
         <item quantity="zero">تم تخطي %1$d روابط معطلة في الزي.</item>
         <item quantity="one">تم تخطي رابط معطل واحد (%1$d) في الزي.</item>
@@ -1429,6 +1430,8 @@
     <string name="core_notice_user_folder_cannot_empty">لا يمكن إفراغ المجلد المحمي %1$s. قم بإلغاء حمايته أولًا.</string>
     <string name="core_notice_user_folder_protected">لا يمكن تعديل المجلد المحمي %1$s. قم بإلغاء حمايته أولًا.</string>
     <string name="core_notice_wearables_syncing">لا تزال الملابس قيد المزامنة مع الخادم. حاول مرة أخرى بعد لحظة.</string>
+    <string name="core_notice_worn_item_cannot_trash">العنصر %1$s مرتدى حالياً ولا يمكن نقله إلى سلة المهملات. انزعه أو افصله أولاً.</string>
+    <string name="core_notice_worn_item_cannot_trash_generic">لا يمكن نقل العناصر المرتداة إلى سلة المهملات. انزع العنصر أو افصله أولاً.</string>
     <string name="core_recovery_attempts_progress">المحاولة %1$d من %2$d</string>
     <string name="core_recovery_custom_error">خطأ استرداد (%1$s) بعد الوصول إلى حد المحاولات (%2$d)</string>
     <string name="core_recovery_hide_technical_details">إخفاء التفاصيل التقنية</string>
@@ -2914,6 +2917,14 @@
         <item quantity="other">نقل %1$d عنصر تجريبي إلى سلة المهملات؟ يتم تخطي الزي الحالي والمكتبة والمجلدات المحمية. لا يتم حذف أي شيء نهائياً.</item>
     </plurals>
     <string name="inventory_demo_trash_dialog_confirm">نقل إلى سلة المهملات</string>
+    <plurals name="inventory_demo_trash_dialog_skipped_worn">
+        <item quantity="zero">سيتم تخطي %1$d عنصر مرتدى أو مجلد يحتوي على عنصر مرتدى.</item>
+        <item quantity="one">سيتم تخطي عنصر مرتدى واحد أو مجلد يحتوي على عنصر مرتدى (%1$d).</item>
+        <item quantity="two">سيتم تخطي عنصرين مرتديين أو مجلدين يحتويان على عناصر مرتداة (%1$d).</item>
+        <item quantity="few">سيتم تخطي %1$d عناصر مرتداة أو مجلدات تحتوي على عناصر مرتداة.</item>
+        <item quantity="many">سيتم تخطي %1$d عنصراً مرتدى أو مجلداً يحتوي على عناصر مرتداة.</item>
+        <item quantity="other">سيتم تخطي %1$d عنصر مرتدى أو مجلد يحتوي على عناصر مرتداة.</item>
+    </plurals>
     <string name="inventory_demo_trash_dialog_title">نقل العناصر التجريبية إلى سلة المهملات؟</string>
     <string name="inventory_empty_filtered">لا تطابق أي أصناف مع البحث الحالي أو التصفية.</string>
     <string name="inventory_empty_inbox">لم يرد أي شيء بعد.</string>
@@ -4661,6 +4672,8 @@
     <string name="profile_picks_load_failed">تعذر تحميل المختارات من الشبكة.</string>
     <string name="qr_action_close">إغلاق لوحة رمز QR</string>
     <string name="qr_action_scan">مسح رمز QR</string>
+    <string name="qr_action_scan_pass">مسح البطاقة</string>
+    <string name="qr_action_share_pass">مشاركة البطاقة</string>
     <string name="qr_action_show">إظهار رمز QR</string>
     <string name="qr_action_write_nfc">الكتابة إلى علامة NFC</string>
     <string name="qr_code_content_description">رمز QR لـ %1$s</string>
@@ -4692,6 +4705,19 @@
     <string name="qr_nfc_waiting_body">قرّب علامة NFC قابلة للكتابة من الجزء الخلفي لجهازك.</string>
     <string name="qr_nfc_waiting_title">جاهز للكتابة إلى علامة NFC</string>
     <string name="qr_nfc_write_success">تمت الكتابة إلى علامة NFC.</string>
+    <string name="qr_pass_copy_link">نسخ الرابط</string>
+    <string name="qr_pass_mode_request_linden">طلب ⁦L$⁩</string>
+    <string name="qr_pass_mode_resident">بطاقة المقيم</string>
+    <string name="qr_pass_summary_amount">المبلغ</string>
+    <string name="qr_pass_summary_group">المجموعة</string>
+    <string name="qr_pass_summary_link">رابط الدعوة</string>
+    <string name="qr_pass_summary_memo">ملاحظة</string>
+    <string name="qr_pass_summary_resident">المقيم</string>
+    <string name="qr_pass_summary_slurl">رابط SLurl للملف</string>
+    <string name="qr_pay_amount_custom">مخصص</string>
+    <string name="qr_pay_custom_amount_label">مبلغ ⁦L$⁩ مخصص</string>
+    <string name="qr_pay_guardrail_notice">تفتح المدفوعات الممسوحة شاشة المراجعة والتأكيد البيومتري.</string>
+    <string name="qr_pay_memo_placeholder">أضف ملاحظة…</string>
     <string name="qr_places_share_current_cd">إظهار رمز QR للموقع الحالي</string>
     <string name="qr_scan_confirm_apply">تعبئة التفاصيل</string>
     <string name="qr_scan_confirm_local_region_body">راجع رابط تسجيل الدخول عبر الشبكة المحلية ورمز الدعوة المكوّن من 8 أرقام قبل تعبئتهما. اتصل فقط عبر شبكات Wi-Fi موثوقة.</string>
@@ -4700,8 +4726,10 @@
     <string name="qr_scan_error_non_lan">تم رفض رمز QR للمنطقة المحلية: يُسمح فقط بعناوين Wi-Fi/LAN الخاصة.</string>
     <string name="qr_scan_error_unrecognized">لم يتم العثور على SLurl أو رمز إقران Linkpoint مدعوم في رمز QR هذا.</string>
     <string name="qr_screen_capture_blocked">التقاط الشاشة محظور أثناء عرض الأسرار</string>
+    <string name="qr_sheet_title_group_pass">مشاركة بطاقة المجموعة</string>
     <string name="qr_sheet_title_local_region">مشاركة المنطقة المحلية</string>
     <string name="qr_sheet_title_mcp">إقران عميل MCP</string>
+    <string name="qr_sheet_title_resident_pass">مشاركة بطاقة المقيم</string>
     <string name="qr_sheet_title_slurl">مشاركة الوجهة</string>
     <string name="qr_summary_destination">الوجهة</string>
     <string name="qr_summary_endpoint">نقطة النهاية</string>
@@ -8030,7 +8058,10 @@
     <string name="shell_login_password_optional">كلمة السر (اختيارية)</string>
     <string name="shell_login_password_saved_disclosure">يتم تشفير كلمات المرور المحفوظة وتجزئات المصادقة متعددة العوامل في Android Keystore ولا تُرسل إلا إلى الشبكة المحددة.</string>
     <string name="shell_login_qr_destination_set">تم تعيين الوجهة: %1$s</string>
+    <string name="shell_login_qr_group_signin_hint">سجّل الدخول لفتح دعوة المجموعة الممسوحة.</string>
     <string name="shell_login_qr_mcp_hint">يتم مسح رموز QR الخاصة بـ MCP بواسطة عميل الذكاء الاصطناعي الخارجي.</string>
+    <string name="shell_login_qr_pass_signin_hint">سجّل الدخول لفتح بطاقة المقيم الممسوحة.</string>
+    <string name="shell_login_qr_pay_signin_hint">سجّل الدخول لمراجعة طلب الدفع الممسوح بقيمة ⁦L$ %1$d⁩.</string>
     <string name="shell_login_qr_routine_hint">سجّل الدخول أولًا لتشغيل وسوم تشغيل الروتين.</string>
     <string name="shell_login_read_the_terms_of_service">قراءة شروط الخدمة %1$s</string>
     <string name="shell_login_region_region_x_y_z">المنطقة/الإقليم/الفئة/الفئة أو SLurl</string>
@@ -8748,6 +8779,14 @@
     <string name="social_chat_logs_chip">السجلات</string>
     <string name="social_chat_logs_loading">جارٍ تحميل سجلات الدردشة…</string>
     <string name="social_chat_lure_from">من %1$s</string>
+    <plurals name="social_chat_many_typing">
+        <item quantity="zero">%1$s و%2$d آخرين يكتبون…</item>
+        <item quantity="one">%1$s وشخص آخر (%2$d) يكتبان…</item>
+        <item quantity="two">%1$s وشخصان آخران (%2$d) يكتبون…</item>
+        <item quantity="few">%1$s و%2$d آخرون يكتبون…</item>
+        <item quantity="many">%1$s و%2$d آخرين يكتبون…</item>
+        <item quantity="other">%1$s و%2$d آخرين يكتبون…</item>
+    </plurals>
     <string name="social_chat_mention_chip_cd">الإشارة إلى %1$s</string>
     <plurals name="social_chat_mention_chip_distance_cd">
         <item quantity="zero">الإشارة إلى %1$s، على بُعد %2$d أمتار</item>
@@ -8781,6 +8820,7 @@
     <string name="social_chat_send_im">إرسال رسالة فورية</string>
     <string name="social_chat_show_original">عرض الأصل</string>
     <string name="social_chat_show_translation">عرض الترجمة</string>
+    <string name="social_chat_someone_is_typing">شخص ما يكتب…</string>
     <string name="social_chat_switch_range_action">التبديل إلى نطاق %1$s</string>
     <string name="social_chat_tap_to_open_conversation">اضغط لفتح المحادثة</string>
     <string name="social_chat_teleport_offer">عرض عن بعد</string>
@@ -8796,6 +8836,7 @@
     <string name="social_chat_translation_error_translation_failed">فشلت الترجمة</string>
     <string name="social_chat_translation_pack_required">حزمة اللغة مطلوبة</string>
     <string name="social_chat_translation_retry">إعادة المحاولة</string>
+    <string name="social_chat_two_typing">%1$s و%2$s يكتبان…</string>
     <string name="social_chat_unblock_resident">سكني غير مقفل</string>
     <string name="social_conference_cancel">إلغاء</string>
     <string name="social_conference_select">مؤتمر</string>
@@ -10127,6 +10168,7 @@
     <string name="system_dialog_unblock_owner">إلغاء حظر المالك</string>
     <string name="system_dialog_unknown_fallback">غير معروف</string>
     <string name="tab_chat">الدردشة</string>
+    <string name="tab_chat_compact">دردشة</string>
     <string name="tab_friends">الأصدقاء</string>
     <string name="tab_inventory">المخزون</string>
     <string name="tab_inventory_rail">المخزون</string>
@@ -10138,6 +10180,7 @@
     <string name="tab_outfits">الأزياء</string>
     <string name="tab_parcel">القطعة</string>
     <string name="tab_people">الأشخاص</string>
+    <string name="tab_people_compact">أشخاص</string>
     <string name="tab_radar">الرادار</string>
     <string name="tab_transactions">المعاملات</string>
     <string name="tab_world">العالم</string>

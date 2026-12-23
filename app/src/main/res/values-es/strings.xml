@@ -1085,6 +1085,7 @@
     <string name="core_login_update_required">Esta red requiere una versión más reciente del visor</string>
     <string name="core_login_xmlrpc_fault">Error XML-RPC del servidor de inicio de sesión: %1$s</string>
     <string name="core_notice_ancestor_contains_protected_folder">La carpeta %1$s contiene la carpeta protegida %2$s y no se puede modificar.</string>
+    <string name="core_notice_ancestor_contains_worn_item">La carpeta %1$s contiene el elemento puesto %2$s y no se puede mover a la Papelera. Quítatelo o desconéctalo primero.</string>
     <plurals name="core_notice_broken_outfit_links_skipped">
         <item quantity="one">Se omitió %1$d enlace roto en el atuendo.</item>
         <item quantity="many">Se omitieron %1$d enlaces rotos en el atuendo.</item>
@@ -1309,6 +1310,8 @@
     <string name="core_notice_user_folder_cannot_empty">La carpeta protegida %1$s no se puede vaciar. Desprotégela primero.</string>
     <string name="core_notice_user_folder_protected">La carpeta protegida %1$s no se puede modificar. Desprotégela primero.</string>
     <string name="core_notice_wearables_syncing">Las prendas aún se están sincronizando con el servidor. Inténtalo de nuevo en un momento.</string>
+    <string name="core_notice_worn_item_cannot_trash">%1$s está puesto actualmente y no se puede mover a la Papelera. Quítatelo o desconéctalo primero.</string>
+    <string name="core_notice_worn_item_cannot_trash_generic">Los elementos puestos no se pueden mover a la Papelera. Quítatelos o desconéctalos primero.</string>
     <string name="core_recovery_attempts_progress">Intento %1$d de %2$d</string>
     <string name="core_recovery_custom_error">Error de recuperación (%1$s) tras alcanzar el límite de reintentos (%2$d)</string>
     <string name="core_recovery_hide_technical_details">Ocultar detalles técnicos</string>
@@ -2719,6 +2722,11 @@
         <item quantity="other">¿Mover %1$d elementos demo a la papelera? Se omiten el atuendo actual, la biblioteca y las carpetas del sistema. Nada se elimina permanentemente.</item>
     </plurals>
     <string name="inventory_demo_trash_dialog_confirm">Mover a la papelera</string>
+    <plurals name="inventory_demo_trash_dialog_skipped_worn">
+        <item quantity="one">Se omitirá %1$d elemento puesto o carpeta que contiene un elemento puesto.</item>
+        <item quantity="many">Se omitirán %1$d elementos puestos o carpetas que contienen elementos puestos.</item>
+        <item quantity="other">Se omitirán %1$d elementos puestos o carpetas que contienen elementos puestos.</item>
+    </plurals>
     <string name="inventory_demo_trash_dialog_title">¿Mover demos a la papelera?</string>
     <string name="inventory_empty_filtered">No hay elementos que coincidan con la búsqueda actual o los filtros.</string>
     <string name="inventory_empty_inbox">Todavía no se han recibido artículos.</string>
@@ -4307,6 +4315,8 @@
     <string name="profile_picks_load_failed">No se pudieron cargar los destacados del grid.</string>
     <string name="qr_action_close">Cerrar hoja de QR</string>
     <string name="qr_action_scan">Escanear QR</string>
+    <string name="qr_action_scan_pass">Escanear pase</string>
+    <string name="qr_action_share_pass">Compartir pase</string>
     <string name="qr_action_show">Mostrar QR</string>
     <string name="qr_action_write_nfc">Escribir en etiqueta NFC</string>
     <string name="qr_code_content_description">Código QR para %1$s</string>
@@ -4335,6 +4345,19 @@
     <string name="qr_nfc_waiting_body">Acerca una etiqueta NFC grabable a la parte trasera de tu dispositivo.</string>
     <string name="qr_nfc_waiting_title">Listo para escribir etiqueta NFC</string>
     <string name="qr_nfc_write_success">Escrito en la etiqueta NFC.</string>
+    <string name="qr_pass_copy_link">Copiar enlace</string>
+    <string name="qr_pass_mode_request_linden">Solicitar L$</string>
+    <string name="qr_pass_mode_resident">Pase de residente</string>
+    <string name="qr_pass_summary_amount">Cantidad</string>
+    <string name="qr_pass_summary_group">Grupo</string>
+    <string name="qr_pass_summary_link">Enlace de invitación</string>
+    <string name="qr_pass_summary_memo">Nota</string>
+    <string name="qr_pass_summary_resident">Residente</string>
+    <string name="qr_pass_summary_slurl">SLurl del perfil</string>
+    <string name="qr_pay_amount_custom">Personalizado</string>
+    <string name="qr_pay_custom_amount_label">Cantidad personalizada en L$</string>
+    <string name="qr_pay_guardrail_notice">Los pagos escaneados abren la revisión y confirmación biométrica.</string>
+    <string name="qr_pay_memo_placeholder">Añadir una nota…</string>
     <string name="qr_places_share_current_cd">Mostrar código QR de la ubicación actual</string>
     <string name="qr_scan_confirm_apply">Rellenar detalles</string>
     <string name="qr_scan_confirm_local_region_body">Revisa la URL de inicio de sesión LAN y el código de invitación de 8 dígitos antes de rellenarlos. Conéctate solo en redes Wi-Fi de confianza.</string>
@@ -4343,8 +4366,10 @@
     <string name="qr_scan_error_non_lan">Código QR de región local rechazado: solo se permiten direcciones privadas de Wi-Fi/LAN.</string>
     <string name="qr_scan_error_unrecognized">No se encontró una SLurl ni un código de vinculación de Linkpoint compatible en ese código QR.</string>
     <string name="qr_screen_capture_blocked">Captura de pantalla bloqueada mientras se muestran secretos</string>
+    <string name="qr_sheet_title_group_pass">Compartir pase de grupo</string>
     <string name="qr_sheet_title_local_region">Compartir región local</string>
     <string name="qr_sheet_title_mcp">Vincular cliente MCP</string>
+    <string name="qr_sheet_title_resident_pass">Compartir pase de residente</string>
     <string name="qr_sheet_title_slurl">Compartir destino</string>
     <string name="qr_summary_destination">Destino</string>
     <string name="qr_summary_endpoint">Punto de conexión</string>
@@ -7421,7 +7446,10 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_password_optional">Contraseña (opcional)</string>
     <string name="shell_login_password_saved_disclosure">Las contraseñas guardadas y los hashes MFA se cifran en reposo en Android Keystore y solo se envían a la red seleccionada.</string>
     <string name="shell_login_qr_destination_set">Destino establecido: %1$s</string>
+    <string name="shell_login_qr_group_signin_hint">Inicia sesión para abrir la invitación de grupo escaneada.</string>
     <string name="shell_login_qr_mcp_hint">Los códigos QR de MCP los escanea tu cliente de IA externo.</string>
+    <string name="shell_login_qr_pass_signin_hint">Inicia sesión para abrir el pase de residente escaneado.</string>
+    <string name="shell_login_qr_pay_signin_hint">Inicia sesión para revisar la solicitud de pago escaneada de L$ %1$d.</string>
     <string name="shell_login_qr_routine_hint">Inicia sesión primero para ejecutar etiquetas de activación de rutinas.</string>
     <string name="shell_login_read_the_terms_of_service">Lea los Términos de servicio de %1$s</string>
     <string name="shell_login_region_region_x_y_z">Región/x/y/z, o SLurl</string>
@@ -8073,6 +8101,10 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="social_chat_logs_chip">Registros</string>
     <string name="social_chat_logs_loading">Cargando registros de chat…</string>
     <string name="social_chat_lure_from">De %1$s</string>
+    <plurals name="social_chat_many_typing">
+        <item quantity="one">%1$s y %2$d persona más están escribiendo…</item>
+        <item quantity="other">%1$s y %2$d personas más están escribiendo…</item>
+    </plurals>
     <string name="social_chat_mention_chip_cd">Mencionar a %1$s</string>
     <plurals name="social_chat_mention_chip_distance_cd">
         <item quantity="one">Mencionar a %1$s, a %2$d metro</item>
@@ -8103,6 +8135,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="social_chat_send_im">Enviar MI</string>
     <string name="social_chat_show_original">Mostrar original</string>
     <string name="social_chat_show_translation">Mostrar traducción</string>
+    <string name="social_chat_someone_is_typing">Alguien está escribiendo…</string>
     <string name="social_chat_switch_range_action">Cambiar al alcance %1$s</string>
     <string name="social_chat_tap_to_open_conversation">Toca para abrir la conversación</string>
     <string name="social_chat_teleport_offer">Oferta de teleporto</string>
@@ -8118,6 +8151,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="social_chat_translation_error_translation_failed">No se pudo traducir</string>
     <string name="social_chat_translation_pack_required">Se requiere paquete de idioma</string>
     <string name="social_chat_translation_retry">Reintentar</string>
+    <string name="social_chat_two_typing">%1$s y %2$s están escribiendo…</string>
     <string name="social_chat_unblock_resident">Desbloquear a residentes</string>
     <string name="social_conference_cancel">Cancelar</string>
     <string name="social_conference_select">Conferencia</string>
@@ -9353,6 +9387,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="system_dialog_unblock_owner">Desbloquear propietario</string>
     <string name="system_dialog_unknown_fallback">Desconocido</string>
     <string name="tab_chat">Chat</string>
+    <string name="tab_chat_compact">Chat</string>
     <string name="tab_friends">Amigos</string>
     <string name="tab_inventory">Inventario</string>
     <string name="tab_inventory_rail">Inv.</string>
@@ -9364,6 +9399,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="tab_outfits">Atuendos</string>
     <string name="tab_parcel">Parcela</string>
     <string name="tab_people">Personas</string>
+    <string name="tab_people_compact">Gente</string>
     <string name="tab_radar">Radar</string>
     <string name="tab_transactions">Transacciones</string>
     <string name="tab_world">Mundo</string>
