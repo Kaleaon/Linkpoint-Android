@@ -14,6 +14,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -97,6 +98,8 @@ import app.linkpoint.viewer.ui.components.resolveDesktopDropdownMenuItemShape
 import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarControlBorderWidth
 import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarControlShape
 import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarFocusIndicatorShape
+import app.linkpoint.viewer.world.FakeWorldRenderEngine
+import app.linkpoint.viewer.world.RenderBackendStatus
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -3704,6 +3707,143 @@ class DesktopChromeComposeRobolectricTest {
         val metroStyle = readTextStyle(metroFileHeader, "Metro File menu header")
         assertEquals(11.sp, metroStyle.fontSize)
         assertEquals(0.02.em, metroStyle.letterSpacing)
+    }
+
+    @Test
+    fun desktopTaskbarCamHudToggle_bindsToViewerHostAndSuppressesDuplicateFloatingToggle() {
+        val host = testHost()
+        val previousLayout = host.layoutState.value
+        val previousFloatersEnabled = host.desktopFloatersEnabled.value
+        val previousCamHudVisible = host.desktopCameraHudVisible.value
+        host.setDesktopFloatersEnabled(true)
+        host.setDesktopCameraHudVisible(false)
+        host.layoutPackController.updateState { current ->
+            current.copy(
+                panels = current.panels.mapValues { (id, panel) ->
+                    if (id == "world_3d") panel else panel.copy(open = false, minimised = false)
+                },
+            )
+        }
+        val _ = host.requestAppNavigation(tab = "WORLD")
+        try {
+            composeRule.setContent {
+                val selection = remember { FakeWorldRenderEngine() to RenderBackendStatus() }
+                CompositionLocalProvider(
+                    LocalDensity provides Density(density = 0.5f, fontScale = 1f),
+                    LocalWindowPosture provides WindowPostureState.FLAT,
+                ) {
+                    LinkpointTheme(
+                        palette = Palettes.ALL.first(),
+                        layout = LayoutPacks.DEFAULT,
+                    ) {
+                        Main(
+                            host = host,
+                            state = ConnectionState.CONNECTED,
+                            worldViewportOverride = { isWorldVisible, isZen, toggleZen, focusChat ->
+                                WorldScreenHudTestHost(
+                                    host = host,
+                                    selection = selection,
+                                    isActive = isWorldVisible,
+                                    zenMode = isZen,
+                                    onToggleZen = toggleZen,
+                                    onFocusChat = focusChat,
+                                    hasDesktopTaskbar = !isZen,
+                                )
+                            },
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Exactly one CAM HUD toggle exists in desktop mode (inside DesktopTaskbar).
+            val _ = composeRule.onAllNodesWithTag("desktop_taskbar_cam_hud_toggle").assertCountEquals(1)
+            composeRule.onNodeWithTag("desktop_camera_hud").assertDoesNotExist()
+            composeRule.onNodeWithTag("desktop_taskbar_cam_hud_active_indicator", useUnmergedTree = true).assertDoesNotExist()
+
+            // Clicking the taskbar CAM HUD toggle enables ViewerHost.desktopCameraHudVisible and shows DesktopCameraHud.
+            val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").performClick()
+            composeRule.waitForIdle()
+            assertTrue(host.desktopCameraHudVisible.value)
+            val _ = composeRule.onAllNodesWithTag("desktop_taskbar_cam_hud_toggle").assertCountEquals(1)
+            val _ = composeRule.onNodeWithTag("desktop_camera_hud").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_active_indicator", useUnmergedTree = true).assertExists()
+
+            // Closing DesktopCameraHud via its own close button clears ViewerHost state and taskbar active indicator.
+            val _ = composeRule.onNodeWithTag("desktop_camera_hud_close").performClick()
+            composeRule.waitForIdle()
+            assertFalse(host.desktopCameraHudVisible.value)
+            composeRule.onNodeWithTag("desktop_camera_hud").assertDoesNotExist()
+            composeRule.onNodeWithTag("desktop_taskbar_cam_hud_active_indicator", useUnmergedTree = true).assertDoesNotExist()
+        } finally {
+            host.setDesktopCameraHudVisible(previousCamHudVisible)
+            host.setDesktopFloatersEnabled(previousFloatersEnabled)
+            host.layoutPackController.updateState { previousLayout }
+        }
+    }
+
+    @Test
+    fun desktopTaskbarCamHudToggle_fromNonWorldDestinationNavigatesToWorldWhenEnabling() {
+        val host = testHost()
+        val previousLayout = host.layoutState.value
+        val previousFloatersEnabled = host.desktopFloatersEnabled.value
+        val previousCamHudVisible = host.desktopCameraHudVisible.value
+        host.setDesktopFloatersEnabled(true)
+        host.setDesktopCameraHudVisible(false)
+        host.layoutPackController.updateState { current ->
+            current.copy(
+                panels = current.panels.mapValues { (id, panel) ->
+                    if (id == "world_3d") panel else panel.copy(open = false, minimised = false)
+                },
+            )
+        }
+        val _ = host.requestAppNavigation(tab = "CHAT")
+        try {
+            composeRule.setContent {
+                CompositionLocalProvider(
+                    LocalDensity provides Density(density = 0.5f, fontScale = 1f),
+                    LocalWindowPosture provides WindowPostureState.FLAT,
+                ) {
+                    LinkpointTheme(
+                        palette = Palettes.ALL.first(),
+                        layout = LayoutPacks.DEFAULT,
+                    ) {
+                        Main(
+                            host = host,
+                            state = ConnectionState.CONNECTED,
+                            worldViewportOverride = { _, _, _, _ ->
+                                Box(Modifier.fillMaxSize().testTag("stub_world_viewport"))
+                            },
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+            assertEquals("CHAT", host.activeAppTab.value)
+            composeRule.onNodeWithTag("desktop_taskbar_cam_hud_active_indicator", useUnmergedTree = true).assertDoesNotExist()
+
+            // Enabling CAM HUD from CHAT toggles ViewerHost state and navigates to WORLD.
+            val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").performClick()
+            composeRule.waitForIdle()
+            assertTrue(host.desktopCameraHudVisible.value)
+            assertEquals("WORLD", host.activeAppTab.value)
+            val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_active_indicator", useUnmergedTree = true).assertExists()
+
+            // Disabling CAM HUD from CHAT does not force navigation back to WORLD.
+            val _ = host.requestAppNavigation(tab = "CHAT")
+            composeRule.waitForIdle()
+            assertEquals("CHAT", host.activeAppTab.value)
+
+            val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").performClick()
+            composeRule.waitForIdle()
+            assertFalse(host.desktopCameraHudVisible.value)
+            assertEquals("CHAT", host.activeAppTab.value)
+            composeRule.onNodeWithTag("desktop_taskbar_cam_hud_active_indicator", useUnmergedTree = true).assertDoesNotExist()
+        } finally {
+            host.setDesktopCameraHudVisible(previousCamHudVisible)
+            host.setDesktopFloatersEnabled(previousFloatersEnabled)
+            host.layoutPackController.updateState { previousLayout }
+        }
     }
 
     private fun readTextStyle(

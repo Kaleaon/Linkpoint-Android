@@ -812,6 +812,14 @@ internal fun Main(
     val releaseParkedWorldSignal by host.releaseParkedWorldSignal.collectAsStateWithLifecycle()
     var worldVisited by rememberSaveable { mutableStateOf(destination == NavDestination.WORLD) }
     val desktopCameraHudVisible by host.desktopCameraHudVisible.collectAsStateWithLifecycle()
+    val initialHasDesktopTaskbar =
+        !LocalKeypadMode.current.isKeypadActive &&
+            windowClass.useWideRail &&
+            resolveSplitCockpitMode(
+                windowClass = windowClass,
+                desktopFloatersEnabled = desktopFloatersEnabled,
+            ) == SplitCockpitMode.DESKTOP_FLOATERS
+    var hasDesktopTaskbar by remember { mutableStateOf(initialHasDesktopTaskbar) }
     var lastHandledReleaseSignal by remember { mutableLongStateOf(releaseParkedWorldSignal) }
     LaunchedEffect(destination) {
         val isWorld = destination == NavDestination.WORLD
@@ -882,6 +890,7 @@ internal fun Main(
                         desktopCameraHudVisible = desktopCameraHudVisible,
                         onToggleDesktopCameraHud = host::toggleDesktopCameraHudVisible,
                         onDismissDesktopCameraHud = { host.setDesktopCameraHudVisible(false) },
+                        hasDesktopTaskbar = !isZen && hasDesktopTaskbar,
                     )
                 }
             }
@@ -920,7 +929,6 @@ internal fun Main(
         }
     }
 
-    var desktopCamHudActive by rememberSaveable { mutableStateOf(false) }
     var activeShellWindowClass by remember { mutableStateOf(windowClass) }
     SideEffect {
         if (zenMode && destination == NavDestination.WORLD) {
@@ -1549,7 +1557,7 @@ internal fun Main(
                         enabled = desktopModeEnabled,
                         floaters = desktopFloaters,
                         dockButtons = desktopDockButtons,
-                        camHudActive = desktopCamHudActive,
+                        camHudActive = desktopCameraHudVisible,
                         canUndoBuild = buildUndoRedoNow.canUndo,
                         canRedoBuild = buildUndoRedoNow.canRedo,
                         clockText = desktopClockText,
@@ -1564,8 +1572,8 @@ internal fun Main(
                             }
                         },
                         onToggleCamHud = {
-                            desktopCamHudActive = !desktopCamHudActive
-                            if (desktopCamHudActive) {
+                            host.toggleDesktopCameraHudVisible()
+                            if (host.desktopCameraHudVisible.value) {
                                 val _ = host.requestAppNavigation(tab = "WORLD")
                             }
                         },
@@ -1581,6 +1589,8 @@ internal fun Main(
                     val isDesktopShellActive = isWide &&
                         shellSplitMode == SplitCockpitMode.DESKTOP_FLOATERS &&
                         desktopChrome.enabled
+                    val shellHasDesktopTaskbar = isDesktopShellActive && !keypadActive
+                    SideEffect { hasDesktopTaskbar = shellHasDesktopTaskbar }
                     val hostMoreHeaderInShell = effectiveNavChrome == NavChrome.BOTTOM_DOCK &&
                         !isDesktopShellActive &&
                         !zenMode
@@ -1609,15 +1619,6 @@ internal fun Main(
                             desktopChrome = desktopChrome,
                             splitMode = shellSplitMode,
                             viewportWidthDp = maxWidth,
-                            desktopCameraHudVisible = desktopCameraHudVisible,
-                            onToggleDesktopCameraHud = if (
-                                destination == NavDestination.WORLD &&
-                                isDesktopHudViewport(maxWidth, shellHeight)
-                            ) {
-                                host::toggleDesktopCameraHudVisible
-                            } else {
-                                null
-                            },
                             subscreenHeader = if (hostMoreHeaderInShell && destination == NavDestination.MORE) {
                                 moreSubscreenHeader
                             } else {

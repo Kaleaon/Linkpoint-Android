@@ -251,6 +251,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     viewportHeightDp = maxHeight,
                     scale = hudOverlayLayout.chatBarScale,
                     extraHorizontalInsetDp = extraHudPadH,
+                    hasDesktopTaskbar = hasDesktopTaskbar,
                 )
                 val chatBarMinHeight = computeScaledTouchTargetDp(scale = hudOverlayLayout.chatBarScale)
                 val effectiveOneHandedMode = resolveEffectiveOneHandedHudMode(
@@ -437,6 +438,12 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                         desktopCameraHudHeightPx = 0
                     }
                 }
+                LaunchedEffect(hasDesktopTaskbar) {
+                    if (hasDesktopTaskbar) {
+                        desktopCameraHudTaskbarWidthPx = 0
+                        desktopCameraHudTaskbarHeightPx = 0
+                    }
+                }
                 val isDesktopViewport = isDesktopHudViewport(
                     viewportWidthDp = maxWidth,
                     viewportHeightDp = maxHeight,
@@ -505,6 +512,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     measuredDesktopCameraHudHeight = with(density) { desktopCameraHudHeightPx.toDp() },
                     extraBottomInsetDp = extraHudPadBottom,
                     bottomEndClusterAtBottomEnd = bottomEndClusterAtBottomEnd,
+                    hasDesktopTaskbar = hasDesktopTaskbar,
                 )
                 val perfLagStartPad = 8.dp + extraHudPadH
                 val perfLagBelowTopEnd = !effectiveOneHandedMode.isActive && shouldOffsetPerfLagBelowTopEnd(
@@ -718,20 +726,22 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                             },
                         )
                     }
-                    DesktopCameraHudTaskbarToggle(
-                        visible = desktopCameraHudVisible,
-                        onToggle = { onToggleDesktopCameraHud() },
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(
-                                end = desktopCameraHudPlacement.taskbarEndPaddingDp,
-                                bottom = desktopCameraHudPlacement.taskbarBottomPaddingDp,
-                            ),
-                        onSizeMeasured = { widthPx, heightPx ->
-                            desktopCameraHudTaskbarWidthPx = widthPx
-                            desktopCameraHudTaskbarHeightPx = heightPx
-                        },
-                    )
+                    if (!hasDesktopTaskbar) {
+                        DesktopCameraHudTaskbarToggle(
+                            visible = desktopCameraHudVisible,
+                            onToggle = { onToggleDesktopCameraHud() },
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(
+                                    end = desktopCameraHudPlacement.taskbarEndPaddingDp,
+                                    bottom = desktopCameraHudPlacement.taskbarBottomPaddingDp,
+                                ),
+                            onSizeMeasured = { widthPx, heightPx ->
+                                desktopCameraHudTaskbarWidthPx = widthPx
+                                desktopCameraHudTaskbarHeightPx = heightPx
+                            },
+                        )
+                    }
                 }
             }
             WorldRadialAndCaptureOverlays(boxScope = this)
@@ -873,6 +883,7 @@ private fun WorldScreenState.resolveDesktopCameraHudPlacementAndObstacles(
         measuredDesktopCameraHudHeight = measuredDesktopCameraHudHeightDp,
         extraBottomInsetDp = extraHudPadBottom,
         bottomEndClusterAtBottomEnd = bottomEndClusterAtBottomEnd,
+        hasDesktopTaskbar = hasDesktopTaskbar,
     )
     val minimapBounds = if (
         !showArPassthroughHud &&
@@ -935,6 +946,7 @@ private fun WorldScreenState.resolveDesktopCameraHudPlacementAndObstacles(
         taskbarHeightDp = effectiveTaskbarHeightDp,
         minimapBounds = minimapBounds,
         topBannerBounds = topBannerBounds,
+        hasDesktopTaskbar = hasDesktopTaskbar,
     )
     val obstacles = computeDesktopCameraHudObstacleRects(
         viewportWidthDp = maxWidth,
@@ -945,6 +957,7 @@ private fun WorldScreenState.resolveDesktopCameraHudPlacementAndObstacles(
         panelHeightDp = effectiveDesktopCameraHudHeightDp,
         taskbarWidthDp = effectiveTaskbarWidthDp,
         taskbarHeightDp = effectiveTaskbarHeightDp,
+        hasDesktopTaskbar = hasDesktopTaskbar,
     )
     return placement to obstacles
 }

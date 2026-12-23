@@ -75,6 +75,7 @@ internal fun WorldScreenActiveContent(
     desktopCameraHudVisible: Boolean,
     onToggleDesktopCameraHud: (() -> Unit)?,
     onDismissDesktopCameraHud: (() -> Unit)?,
+    hasDesktopTaskbar: Boolean = false,
 ) {
     val renderer = selection.first
     val initialDeviceTier by host.deviceTierState.collectAsStateWithLifecycle()
@@ -176,6 +177,7 @@ internal fun WorldScreenActiveContent(
     state.onDismissDesktopCameraHud = onDismissDesktopCameraHud ?: {
         host.setDesktopCameraHudVisible(false)
     }
+    state.hasDesktopTaskbar = hasDesktopTaskbar
     state.audioSettings = audioSettings
     state.renderEngineBackend = renderEngineBackend
     state.filamentGraphicsApi = filamentGraphicsApi
