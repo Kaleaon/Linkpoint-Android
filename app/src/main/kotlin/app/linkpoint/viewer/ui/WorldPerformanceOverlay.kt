@@ -51,6 +51,7 @@ import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LocalLinkpointPackGeometry
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StargateChevronTelemetryAccent
@@ -201,13 +202,14 @@ internal fun WorldPerformanceMonitorOverlay(
         null
     }
     val monoFont = look.monoFontFamily
+    val minMetadataDp = LocalLinkpointPackGeometry.current.minMetadataDp
     val headerTextStyle = MaterialTheme.typography.labelMedium.copy(
         fontFamily = monoFont,
         fontWeight = FontWeight.Bold,
-    ).scaledForHudOverlay(clampedScale)
+    ).scaledForHudOverlay(clampedScale, minMetadataDp)
     val bodyTextStyle = MaterialTheme.typography.labelSmall.copy(
         fontFamily = monoFont,
-    ).scaledForHudOverlay(clampedScale)
+    ).scaledForHudOverlay(clampedScale, minMetadataDp)
     val horizontalPad = (10f * clampedScale).dp
     val verticalPad = (6f * clampedScale).dp
     val rowSpacing = (3f * clampedScale).dp
