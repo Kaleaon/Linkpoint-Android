@@ -495,6 +495,7 @@
     <string name="upload_bulk_edit_done">完了</string>
     <string name="upload_bulk_edit_name_label">アセット名</string>
     <string name="upload_bulk_empty_queue">アップロードキューにアセットがありません</string>
+    <string name="upload_bulk_error_spool_missing">一時保存されたアップロードデータが見つかりません。ファイルを再追加してください。</string>
     <plurals name="upload_bulk_fee_subtext">
         <item quantity="other">%1$d件 · 残高 %2$s</item>
     </plurals>
@@ -505,6 +506,7 @@
     <string name="upload_bulk_mesh_not_supported">3Dメッシュは個別にアップロードする必要があります</string>
     <string name="upload_bulk_next_owner_label">次の所有者</string>
     <string name="upload_bulk_preparing">準備中…</string>
+    <string name="upload_bulk_queue_limit_reached">キュー上限に達しました（最大 %1$d）</string>
     <string name="upload_bulk_queue_subtitle">一括アップロードキュー</string>
     <string name="upload_bulk_queue_summary">アップロードキュー · %1$d件対応、%2$d件スキップ</string>
     <string name="upload_bulk_queue_summary_compatible_only">アップロードキュー · %1$d件対応</string>
@@ -518,6 +520,8 @@
     </plurals>
     <string name="upload_bulk_skip_item">スキップ</string>
     <string name="upload_bulk_skipped_prefix">スキップ · %1$s</string>
+    <string name="upload_bulk_spool_budget_exceeded">バッチキャッシュ上限を超えました（最大 %1$s）</string>
+    <string name="upload_bulk_spool_low_storage">ファイルを準備するための空き容量が不足しています</string>
     <string name="upload_bulk_status_failed">失敗 · %1$s</string>
     <string name="upload_bulk_status_uploaded">アップロード済み</string>
     <string name="upload_bulk_status_uploading">アップロード中…</string>

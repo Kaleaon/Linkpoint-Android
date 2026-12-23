@@ -2,6 +2,10 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -664,5 +668,170 @@ class SavedOutfitContentsListRobolectricTest {
 
         // Non-trashed shape link does not show an In Trash badge.
         composeRule.onNodeWithTag("trashed_outfit_item_trash_badge_${shapeLink.id}").assertDoesNotExist()
+    }
+
+    @Test
+    fun failedUnloadedFolderShowsInlineErrorAndRetryButtonWith48dpTarget() {
+        val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val failedMsg = context.getString(R.string.outfits_load_contents_failed)
+        val retryLabel = context.getString(R.string.action_retry)
+        val unloadedInv = sampleInventory().copy(
+            items = sampleInventory().items - outfitFolderId,
+            loaded = sampleInventory().loaded - outfitFolderId,
+        )
+        var retryClicks = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.width(150.dp)) {
+                    SavedOutfitContentsList(
+                        folderId = outfitFolderId,
+                        inv = unloadedInv,
+                        wornWearables = emptyMap(),
+                        wornAttachmentIds = emptySet(),
+                        isLoadingContents = false,
+                        isFailedContents = true,
+                        onRetryLoadContents = { retryClicks++ },
+                        isConnected = true,
+                        isOutfitSwapBusy = false,
+                        onWearItem = { _, _ -> },
+                        onTakeOffOrDetachItem = {},
+                        onRemoveItemFromOutfit = {},
+                        testTagPrefix = "failed",
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("failed_contents_loading_$outfitFolderId").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("failed_contents_error_$outfitFolderId").assertIsDisplayed()
+        val _ = composeRule.onNode(androidx.compose.ui.test.hasText(failedMsg)).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("failed_contents_retry_$outfitFolderId")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        val _ = composeRule.onNode(androidx.compose.ui.test.hasText(retryLabel)).assertIsDisplayed()
+        assertEquals(1, retryClicks)
+    }
+
+    @Test
+    fun failedUnloadedFolderDisablesRetryWhenDisconnected() {
+        val unloadedInv = sampleInventory().copy(
+            items = sampleInventory().items - outfitFolderId,
+            loaded = sampleInventory().loaded - outfitFolderId,
+        )
+        var retryClicks = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                SavedOutfitContentsList(
+                    folderId = outfitFolderId,
+                    inv = unloadedInv,
+                    wornWearables = emptyMap(),
+                    wornAttachmentIds = emptySet(),
+                    isLoadingContents = false,
+                    isFailedContents = true,
+                    onRetryLoadContents = { retryClicks++ },
+                    isConnected = false,
+                    isOutfitSwapBusy = false,
+                    onWearItem = { _, _ -> },
+                    onTakeOffOrDetachItem = {},
+                    onRemoveItemFromOutfit = {},
+                    testTagPrefix = "failed_offline",
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("failed_offline_contents_error_$outfitFolderId").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("failed_offline_contents_retry_$outfitFolderId")
+            .assertIsDisplayed()
+            .assertIsNotEnabled()
+        assertEquals(0, retryClicks)
+    }
+
+    @Test
+    fun loadingContentsTakesPrecedenceOverFailedStateOnRetry() {
+        val unloadedInv = sampleInventory().copy(
+            items = sampleInventory().items - outfitFolderId,
+            loaded = sampleInventory().loaded - outfitFolderId,
+        )
+        var isLoading by mutableStateOf(false)
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                app.linkpoint.viewer.ui.components.LocalReduceMotionPreference provides true,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    SavedOutfitContentsList(
+                        folderId = outfitFolderId,
+                        inv = unloadedInv,
+                        wornWearables = emptyMap(),
+                        wornAttachmentIds = emptySet(),
+                        isLoadingContents = isLoading,
+                        isFailedContents = true,
+                        onRetryLoadContents = { isLoading = true },
+                        isConnected = true,
+                        isOutfitSwapBusy = false,
+                        onWearItem = { _, _ -> },
+                        onTakeOffOrDetachItem = {},
+                        onRemoveItemFromOutfit = {},
+                        testTagPrefix = "retry_switch",
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("retry_switch_contents_error_$outfitFolderId").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("retry_switch_contents_retry_$outfitFolderId").performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("retry_switch_contents_loading_$outfitFolderId").assertIsDisplayed()
+        composeRule.onNodeWithTag("retry_switch_contents_error_$outfitFolderId").assertDoesNotExist()
+    }
+
+    @Test
+    fun savedOutfitLookbookCardForwardsFailedContentsAndRetryCallback() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val unloadedInv = sampleInventory().copy(
+            items = sampleInventory().items - outfitFolderId,
+            loaded = sampleInventory().loaded - outfitFolderId,
+        )
+        val folder = unloadedInv.folders.getValue(outfitFolderId)
+        var retryClicks = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                SavedOutfitLookbookCard(
+                    host = app.host,
+                    inv = unloadedInv,
+                    folder = folder,
+                    isActiveOutfit = false,
+                    isPinned = false,
+                    isExpanded = true,
+                    isLoadingContents = false,
+                    isFailedContents = true,
+                    onRetryLoadContents = { retryClicks++ },
+                    thumbnailRevision = 0L,
+                    onToggleExpand = {},
+                    onTogglePin = {},
+                    onRefreshThumbnail = {},
+                    onWear = {},
+                    onAdd = {},
+                    onRemove = {},
+                    onRename = {},
+                    onDelete = {},
+                    isConnected = true,
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("outfit_contents_loading_$outfitFolderId").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("outfit_contents_error_$outfitFolderId").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("outfit_contents_retry_$outfitFolderId")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .performClick()
+        assertEquals(1, retryClicks)
     }
 }
