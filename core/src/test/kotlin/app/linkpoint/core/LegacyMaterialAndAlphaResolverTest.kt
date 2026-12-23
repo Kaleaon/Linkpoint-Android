@@ -1148,4 +1148,94 @@ class LegacyMaterialAndAlphaResolverTest {
         assertEquals(0, clampedSpec.envIntensity)
         assertTrue(clamped.roughness >= LegacyMaterial.MIN_DIELECTRIC_ROUGHNESS)
     }
+
+    @Test
+    fun `LegacyMaterialFetcher evict removes cached, negative-cached, and pending entries and bumps completionVersion`() = kotlinx.coroutines.test.runTest {
+        val idCached = UUID.fromString("70000000-0000-0000-0000-000000000001")
+        val idNegative = UUID.fromString("70000000-0000-0000-0000-000000000002")
+        val idInFlight = UUID.fromString("70000000-0000-0000-0000-000000000003")
+
+        val normTex = UUID.fromString("71000000-0000-0000-0000-000000000001")
+        val inFlightStarted = CompletableDeferred<Unit>()
+        val releaseInFlight = CompletableDeferred<Unit>()
+        var failNegative = true
+        var httpCalls = 0
+
+        val http = FakeHttp { _, reqBody ->
+            httpCalls++
+            val root = Llsd.parseXml(reqBody) as Map<*, *>
+            val zipped = root["Zipped"] as ByteArray
+            val reqIds = (LlsdBinary.parse(LegacyMaterialCodec.zlibDecompress(zipped)).value as List<*>)
+                .mapNotNull { LegacyMaterialCodec.bytesToUuid(it as ByteArray) }
+            if (reqIds.contains(idInFlight) && !inFlightStarted.isCompleted) {
+                val _ = inFlightStarted.complete(Unit)
+                releaseInFlight.await()
+                return@FakeHttp HttpResponse(503, ByteArray(0))
+            }
+            if (reqIds.contains(idNegative) && failNegative) {
+                return@FakeHttp HttpResponse(503, ByteArray(0))
+            }
+            val entries = reqIds.map { id ->
+                id to mapOf(
+                    "DiffuseAlphaMode" to 2,
+                    "AlphaMaskCutoff" to 96,
+                    "NormMap" to normTex,
+                )
+            }
+            HttpResponse(200, buildZippedRenderMaterialsXml(entries))
+        }
+
+        val fetcher = LegacyMaterialFetcher(
+            http = http,
+            scope = this,
+            capability = { "https://sim.example/cap/render_materials" },
+            batchDelayMs = 10L,
+        )
+
+        // 1. Populate positive cache for idCached and negative cache for idNegative.
+        fetcher.request(idCached)
+        testScheduler.advanceUntilIdle()
+        assertNotNull(fetcher.peek(idCached))
+
+        fetcher.request(idNegative)
+        testScheduler.advanceUntilIdle()
+        assertNull(fetcher.peek(idNegative))
+        assertEquals(2, fetcher.cachedCount) // idCached + negative-cached idNegative
+        val callsBeforeRetry = httpCalls
+
+        // Without eviction, idNegative is negative-cached so requesting again is a no-op.
+        fetcher.request(idNegative)
+        testScheduler.advanceUntilIdle()
+        assertEquals(callsBeforeRetry, httpCalls)
+
+        // 2. Evict idCached and idNegative -> clears both and advances completionVersion.
+        val verBefore = fetcher.completionVersion
+        assertEquals(2, fetcher.evict(listOf(idCached, idNegative, FaceAppearance.NULL_ID, FaceAppearance.BLANK_ID)))
+        assertEquals(verBefore + 1L, fetcher.completionVersion)
+        assertNull(fetcher.peek(idCached))
+        assertEquals(0, fetcher.cachedCount)
+
+        // 3. Re-requesting idNegative now hits RenderMaterials and succeeds.
+        failNegative = false
+        fetcher.request(idNegative)
+        testScheduler.advanceUntilIdle()
+        assertEquals(callsBeforeRetry + 1, httpCalls)
+        assertEquals(normTex, fetcher.peek(idNegative)?.normMap)
+
+        // 4. Evicting an in-flight ID clears pending state and ignores the stale failed response.
+        fetcher.request(idInFlight)
+        testScheduler.advanceUntilIdle()
+        assertTrue(inFlightStarted.isCompleted)
+        assertTrue(fetcher.isPending(idInFlight))
+
+        val verBeforeInFlightEvict = fetcher.completionVersion
+        assertTrue(fetcher.evict(idInFlight))
+        assertFalse(fetcher.isPending(idInFlight))
+        assertEquals(verBeforeInFlightEvict + 1L, fetcher.completionVersion)
+
+        val _ = releaseInFlight.complete(Unit)
+        testScheduler.advanceUntilIdle()
+        assertNull(fetcher.peek(idInFlight))
+        assertEquals("Stale evicted in-flight batch must not negative-cache idInFlight", 1, fetcher.cachedCount)
+    }
 }
