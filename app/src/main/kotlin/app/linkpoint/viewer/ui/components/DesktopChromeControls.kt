@@ -9,6 +9,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -54,7 +55,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -63,8 +63,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointShapes
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
+import app.linkpoint.viewer.theme.metadataFontSize
+import app.linkpoint.viewer.theme.metadataLineHeight
 
 /**
  * WCAG 2.2 SC 2.5.8 minimum pointer target size (24dp x 24dp) for compact desktop chrome controls
@@ -153,6 +156,7 @@ internal fun DesktopMenuBarTrigger(
             color = contentColor,
             maxLines = 1,
             softWrap = false,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -224,7 +228,7 @@ internal fun DesktopDropdownMenuItemRow(
             .linkpointFocusRingIndicator(interactionSource = interactionSource, shape = shape)
             .padding(horizontal = 10.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         if (checked != null) {
             Box(
@@ -255,12 +259,14 @@ internal fun DesktopDropdownMenuItemRow(
             Text(
                 text = shortcutLabel,
                 style = MaterialTheme.typography.labelSmall.copy(
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 10.sp,
+                    fontFamily = LocalLinkpointLook.current.monoFontFamily,
+                    fontSize = metadataFontSize(10.sp),
+                    lineHeight = metadataLineHeight(10.sp, 14.sp),
                 ),
                 color = cs.onSurfaceVariant,
                 maxLines = 1,
                 softWrap = false,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -327,7 +333,8 @@ internal fun DesktopInlineChatInput(
     Row(
         modifier = modifier
             .widthIn(min = minWidth, max = maxWidth)
-            .height(height)
+            .heightIn(min = height)
+            .height(IntrinsicSize.Min)
             .clip(shape)
             .background(cs.surface)
             .then(frameModifier ?: Modifier.border(1.dp, cs.outlineVariant, shape))
@@ -339,7 +346,7 @@ internal fun DesktopInlineChatInput(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxHeight()
-                .padding(horizontal = 8.dp),
+                .padding(horizontal = 8.dp, vertical = 4.dp),
             contentAlignment = Alignment.CenterStart,
         ) {
             if (value.isEmpty()) {
@@ -397,7 +404,7 @@ internal fun DesktopInlineChatInput(
                     role = Role.Button,
                     onClick = onSubmit,
                 )
-                .padding(horizontal = 10.dp)
+                .padding(horizontal = 10.dp, vertical = 4.dp)
                 .testTag("desktop_taskbar_chat_say"),
             contentAlignment = Alignment.Center,
         ) {
@@ -408,6 +415,7 @@ internal fun DesktopInlineChatInput(
                 color = cs.onPrimary,
                 maxLines = 1,
                 softWrap = false,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -457,7 +465,7 @@ internal fun DesktopTaskbarWindowPill(
     Row(
         modifier = modifier
             .defaultMinSize(minWidth = DESKTOP_MIN_TARGET_SIZE, minHeight = DESKTOP_MIN_TARGET_SIZE)
-            .height(height)
+            .heightIn(min = height)
             .clip(shape)
             .background(pillContainerColor)
             .then(frameModifier ?: Modifier.border(pillBorderWidth, pillBorderColor, shape))
@@ -472,9 +480,9 @@ internal fun DesktopTaskbarWindowPill(
                 role = Role.Button,
                 onClick = onClick,
             )
-            .padding(horizontal = 8.dp),
+            .padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         when {
             isFocused -> {
@@ -525,7 +533,7 @@ internal fun DesktopTaskbarToggleButton(
     modifier: Modifier = Modifier,
     height: Dp = 26.dp,
     shape: Shape = LocalLinkpointShapes.current.extraSmall,
-    contentPadding: PaddingValues = PaddingValues(horizontal = 7.dp),
+    contentPadding: PaddingValues = PaddingValues(horizontal = 7.dp, vertical = 4.dp),
     activeIndicatorTestTag: String? = null,
     frameModifier: Modifier? = null,
     content: @Composable RowScope.(contentColor: Color) -> Unit,
@@ -540,7 +548,7 @@ internal fun DesktopTaskbarToggleButton(
     Row(
         modifier = modifier
             .defaultMinSize(minWidth = DESKTOP_MIN_TARGET_SIZE, minHeight = DESKTOP_MIN_TARGET_SIZE)
-            .height(height)
+            .heightIn(min = height)
             .clip(shape)
             .background(containerColor)
             .then(frameModifier ?: Modifier.border(borderWidth, borderColor, shape))
@@ -558,7 +566,7 @@ internal fun DesktopTaskbarToggleButton(
             )
             .padding(contentPadding),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         if (active) {
             Icon(

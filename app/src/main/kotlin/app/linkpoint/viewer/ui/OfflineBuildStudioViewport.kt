@@ -137,6 +137,7 @@ internal fun OfflineBuildStudioViewport(
         assetCacheManager,
         gridKey,
         preFlight,
+        filamentApiPreference,
         forceFallback,
         trimmedToFallback,
         rendererFactory,
@@ -155,6 +156,7 @@ internal fun OfflineBuildStudioViewport(
                         assetCacheManager = assetCacheManager,
                         gridKey = gridKey,
                         requestedFilamentApi = preFlight.activeFilamentApi,
+                        filamentApiPreference = filamentApiPreference,
                         session = session,
                     )
                 }

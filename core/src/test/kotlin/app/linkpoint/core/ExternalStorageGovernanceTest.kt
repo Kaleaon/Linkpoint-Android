@@ -1,6 +1,7 @@
 package app.linkpoint.core
 
 import app.linkpoint.core.cache.AssetCacheManager
+import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.cache.DiskSpacePolicy
 import app.linkpoint.core.cache.ExternalStorageClearLifecycle
 import app.linkpoint.core.cache.ExternalStorageContributor
@@ -613,5 +614,408 @@ class ExternalStorageGovernanceTest {
         assertEquals(ov.allGridsBytesUsed + ov.sharedExternalBytesUsed, ov.enforcedGlobalBytesUsed)
         assertEquals(manager.allGridsTotalBytesUsed(), ov.enforcedGlobalBytesUsed)
         assertEquals(expectedAllGridsReclaimable + 32L * mib, ov.clearAllReclaimableBytes)
+    }
+
+    @Test
+    fun routineHighWaterAndManualMaintenanceSweepsNeverReclaimPreservedContributors() {
+        val agniKey = GridCacheKey.fromGrid(Grid.AGNI)
+        val osgridKey = GridCacheKey.fromGrid(Grid.OSGRID)
+        val mib = AssetCacheManager.BYTES_PER_MIB
+        val webViewBytes = AtomicLong(2L * mib)
+        val mlKitBytes = AtomicLong(2L * mib)
+        val externalBucketBytes = AtomicLong(2L * mib)
+        val chatLogBytes = AtomicLong(40L * mib)
+        val draftBytes = AtomicLong(40L * mib)
+        val preservedReclaimCalls = AtomicInteger(0)
+        val reclaimOrder = mutableListOf<String>()
+
+        val manager = AssetCacheManager(
+            initialRootDir = File(tempRoot, "routine-sweeps-preserve-user-data"),
+            initialTotalLimitBytes = 20L * mib,
+            initialPolicy = DiskSpacePolicy(
+                minFreeDiskBytes = 0L,
+                highWaterRatio = 0.90f,
+                lowWaterRatio = 0.75f,
+                autoPurgeEnabled = true,
+                maxAssetAgeMs = 0L,
+            ),
+            externalBytesProvider = { bucket ->
+                if (bucket == CacheBucket.DOWNLOADS) externalBucketBytes.get() else 0L
+            },
+            externalReclaimer = { bucket, bytesToFree ->
+                if (bucket == CacheBucket.DOWNLOADS && externalBucketBytes.get() > 0L) {
+                    reclaimOrder += "tier2b_downloads"
+                    val freed = minOf(externalBucketBytes.get(), bytesToFree)
+                    externalBucketBytes.addAndGet(-freed)
+                    PurgeResult(filesRemoved = if (freed > 0L) 1 else 0, bytesFreed = freed)
+                } else {
+                    PurgeResult()
+                }
+            },
+            freeSpaceProvider = { 4L * AssetCacheManager.BYTES_PER_GIB },
+            initialGridKey = agniKey,
+            externalStorageContributors = listOf(
+                ExternalStorageContributor(
+                    id = AssetCacheManager.CONTRIBUTOR_WEBVIEW_PROFILES,
+                    purgePriority = 0,
+                    bytesUsedProvider = { webViewBytes.get() },
+                    reclaimer = { bytesToFree ->
+                        reclaimOrder += "tier2a_webview"
+                        val freed = minOf(webViewBytes.get(), bytesToFree)
+                        webViewBytes.addAndGet(-freed)
+                        PurgeResult(filesRemoved = if (freed > 0L) 1 else 0, bytesFreed = freed)
+                    },
+                    clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_GRID_CLEAR,
+                ),
+                ExternalStorageContributor(
+                    id = AssetCacheManager.CONTRIBUTOR_TRANSLATION_MODELS,
+                    purgePriority = 1,
+                    bytesUsedProvider = { mlKitBytes.get() },
+                    reclaimer = { bytesToFree ->
+                        reclaimOrder += "tier2a_mlkit"
+                        val freed = minOf(mlKitBytes.get(), bytesToFree)
+                        mlKitBytes.addAndGet(-freed)
+                        PurgeResult(filesRemoved = if (freed > 0L) 1 else 0, bytesFreed = freed)
+                    },
+                    clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_ALL_GRIDS_CLEAR,
+                ),
+                ExternalStorageContributor(
+                    id = AssetCacheManager.CONTRIBUTOR_CHAT_LOGS,
+                    purgePriority = 2,
+                    bytesUsedProvider = { chatLogBytes.get() },
+                    reclaimer = { bytesToFree ->
+                        preservedReclaimCalls.incrementAndGet()
+                        val freed = minOf(chatLogBytes.get(), bytesToFree)
+                        chatLogBytes.addAndGet(-freed)
+                        PurgeResult(filesRemoved = if (freed > 0L) 1 else 0, bytesFreed = freed)
+                    },
+                    clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+                ),
+                ExternalStorageContributor(
+                    id = AssetCacheManager.CONTRIBUTOR_NOTECARD_DRAFTS,
+                    purgePriority = 3,
+                    bytesUsedProvider = { draftBytes.get() },
+                    reclaimer = { bytesToFree ->
+                        preservedReclaimCalls.incrementAndGet()
+                        val freed = minOf(draftBytes.get(), bytesToFree)
+                        draftBytes.addAndGet(-freed)
+                        PurgeResult(filesRemoved = if (freed > 0L) 1 else 0, bytesFreed = freed)
+                    },
+                    clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+                ),
+            ),
+        )
+
+        // Populate Tier 1 (inactive grid) and Tier 3 (active-grid managed bucket).
+        val inactiveSoundsDir = File(manager.gridDirectory(osgridKey), CacheBucket.SOUNDS.dirName).apply { mkdirs() }
+        val inactiveFile = File(inactiveSoundsDir, "inactive-sound.dat").apply { writeBytes(ByteArray(16_384) { 1 }) }
+        manager.textures.putImmediate("active-tex", ByteArray(32_768) { 2 })
+
+        // Preserved bytes (80 MiB) alone exceed totalLimitBytes (20 MiB); high-water sweep must drain Tiers 1-3 and stop cleanly.
+        val highWaterSummary = manager.autoPurgeIfNeeded(nowMs = 1_000_000L, forceSweep = false)
+        assertEquals(PurgeReason.CACHE_HIGH_WATER, highWaterSummary.reason)
+        assertEquals(listOf("tier2a_webview", "tier2a_mlkit", "tier2b_downloads"), reclaimOrder)
+        assertTrue("Tier 1 inactive grid file should be reclaimed", !inactiveFile.exists())
+        assertEquals(0L, webViewBytes.get())
+        assertEquals(0L, mlKitBytes.get())
+        assertEquals(0L, externalBucketBytes.get())
+        assertEquals(0L, manager.textures.bytesUsed())
+        assertEquals("High-water sweep must never invoke preserved reclaimers", 0, preservedReclaimCalls.get())
+        assertEquals(40L * mib, chatLogBytes.get())
+        assertEquals(40L * mib, draftBytes.get())
+
+        // Subsequent forceSweep (MANUAL_MAINTENANCE) with only preserved bytes remaining must stop cleanly without touching Tier 4.
+        val manualSummary = manager.autoPurgeIfNeeded(nowMs = 2_000_000L, forceSweep = true)
+        assertEquals(PurgeReason.NONE, manualSummary.reason)
+        assertEquals(0, manualSummary.filesRemoved)
+        assertEquals(0L, manualSummary.bytesFreed)
+        assertEquals("Manual maintenance sweep must never invoke preserved reclaimers", 0, preservedReclaimCalls.get())
+        assertEquals(40L * mib, chatLogBytes.get())
+        assertEquals(40L * mib, draftBytes.get())
+
+        // Re-seed active-grid texture under low-water < total <= high-water, and verify MANUAL_MAINTENANCE also skips preserved stores.
+        manager.setTotalLimitBytes(100L * mib)
+        manager.textures.putImmediate("active-tex-2", ByteArray(32_768) { 3 })
+        val manualActiveSummary = manager.autoPurgeIfNeeded(nowMs = 3_000_000L, forceSweep = true)
+        assertEquals(PurgeReason.MANUAL_MAINTENANCE, manualActiveSummary.reason)
+        assertEquals(0L, manager.textures.bytesUsed())
+        assertEquals("Manual maintenance sweep must never invoke preserved reclaimers", 0, preservedReclaimCalls.get())
+        assertEquals(40L * mib, chatLogBytes.get())
+        assertEquals(40L * mib, draftBytes.get())
+    }
+
+    @Test
+    fun enforceGlobalBudgetNeverReclaimsPreservedContributors() {
+        val agniKey = GridCacheKey.fromGrid(Grid.AGNI)
+        val mib = AssetCacheManager.BYTES_PER_MIB
+        val expendableBytes = AtomicLong(4L * mib)
+        val preservedBytes = AtomicLong(50L * mib)
+        val preservedReclaimCalls = AtomicInteger(0)
+
+        val manager = AssetCacheManager(
+            initialRootDir = File(tempRoot, "enforce-budget-preserves-user-data"),
+            initialTotalLimitBytes = 100L * mib,
+            freeSpaceProvider = { 4L * AssetCacheManager.BYTES_PER_GIB },
+            initialGridKey = agniKey,
+            externalStorageContributors = listOf(
+                ExternalStorageContributor(
+                    id = AssetCacheManager.CONTRIBUTOR_SNAPSHOT_JOURNAL_THUMBNAILS,
+                    purgePriority = 1,
+                    bytesUsedProvider = { expendableBytes.get() },
+                    reclaimer = { bytesToFree ->
+                        val freed = minOf(expendableBytes.get(), bytesToFree)
+                        expendableBytes.addAndGet(-freed)
+                        PurgeResult(filesRemoved = if (freed > 0L) 1 else 0, bytesFreed = freed)
+                    },
+                    clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_GRID_CLEAR,
+                ),
+                ExternalStorageContributor(
+                    id = AssetCacheManager.CONTRIBUTOR_LINDEN_LEDGER,
+                    purgePriority = 0,
+                    bytesUsedProvider = { preservedBytes.get() },
+                    reclaimer = { bytesToFree ->
+                        preservedReclaimCalls.incrementAndGet()
+                        val freed = minOf(preservedBytes.get(), bytesToFree)
+                        preservedBytes.addAndGet(-freed)
+                        PurgeResult(filesRemoved = if (freed > 0L) 1 else 0, bytesFreed = freed)
+                    },
+                    clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+                ),
+            ),
+        )
+        manager.textures.putImmediate("budget-tex", ByteArray(16_384) { 7 })
+
+        // Lower budget below preserved bytes alone and enforce global budget.
+        manager.setTotalLimitBytes(10L * mib)
+        manager.enforceGlobalBudget()
+
+        assertEquals(0L, expendableBytes.get())
+        assertEquals(0L, manager.textures.bytesUsed())
+        assertEquals("enforceGlobalBudget must never invoke preserved reclaimers", 0, preservedReclaimCalls.get())
+        assertEquals(50L * mib, preservedBytes.get())
+
+        // Toggling a bucket disabled/enabled triggers enforceGlobalBudget() paths too; preserved stays untouched.
+        manager.setBucketEnabled(CacheBucket.SOUNDS, false)
+        manager.enforceGlobalBudget()
+        assertEquals(0, preservedReclaimCalls.get())
+        assertEquals(50L * mib, preservedBytes.get())
+    }
+
+    @Test
+    fun lowDiskEmergencyExhaustsTiersOneThroughThreeBeforeReclaimingTierFourPreservedInPriorityOrder() {
+        val agniKey = GridCacheKey.fromGrid(Grid.AGNI)
+        val osgridKey = GridCacheKey.fromGrid(Grid.OSGRID)
+        val mib = AssetCacheManager.BYTES_PER_MIB
+        val webViewBytes = AtomicLong(4L * mib)
+        val mlKitBytes = AtomicLong(4L * mib)
+        val externalBucketBytes = AtomicLong(4L * mib)
+        val filamatBytes = AtomicLong(5L * mib)
+        val appSearchBytes = AtomicLong(5L * mib)
+        val chatLogBytes = AtomicLong(10L * mib)
+        val simulatedFreeDisk = AtomicLong(50L * mib)
+        val reclaimOrder = mutableListOf<String>()
+
+        val manager = AssetCacheManager(
+            initialRootDir = File(tempRoot, "low-disk-four-tier-order"),
+            initialTotalLimitBytes = 512L * mib,
+            initialPolicy = DiskSpacePolicy(
+                minFreeDiskBytes = 100L * mib,
+                autoPurgeEnabled = true,
+                maxAssetAgeMs = 0L,
+            ),
+            externalBytesProvider = { bucket ->
+                if (bucket == CacheBucket.DOWNLOADS) externalBucketBytes.get() else 0L
+            },
+            externalReclaimer = { bucket, bytesToFree ->
+                if (bucket == CacheBucket.DOWNLOADS && externalBucketBytes.get() > 0L) {
+                    reclaimOrder += "tier2b_downloads"
+                    val freed = minOf(externalBucketBytes.get(), bytesToFree)
+                    externalBucketBytes.addAndGet(-freed)
+                    simulatedFreeDisk.addAndGet(freed)
+                    PurgeResult(filesRemoved = if (freed > 0L) 1 else 0, bytesFreed = freed)
+                } else {
+                    PurgeResult()
+                }
+            },
+            freeSpaceProvider = { simulatedFreeDisk.get() },
+            initialGridKey = agniKey,
+            externalStorageContributors = listOf(
+                // Deliberately register preserved contributors with lower/interleaved priorities to prove Tier 4 isolation.
+                ExternalStorageContributor(
+                    id = AssetCacheManager.CONTRIBUTOR_CHAT_LOGS,
+                    purgePriority = 7,
+                    bytesUsedProvider = { chatLogBytes.get() },
+                    reclaimer = { bytesToFree ->
+                        reclaimOrder += "tier4_chat_logs"
+                        val freed = minOf(chatLogBytes.get(), bytesToFree)
+                        chatLogBytes.addAndGet(-freed)
+                        simulatedFreeDisk.addAndGet(freed)
+                        PurgeResult(filesRemoved = if (freed > 0L) 1 else 0, bytesFreed = freed)
+                    },
+                    clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+                ),
+                ExternalStorageContributor(
+                    id = AssetCacheManager.CONTRIBUTOR_FILAMAT_CACHE,
+                    purgePriority = 2,
+                    bytesUsedProvider = { filamatBytes.get() },
+                    reclaimer = { bytesToFree ->
+                        reclaimOrder += "tier4_filamat"
+                        val freed = minOf(filamatBytes.get(), bytesToFree)
+                        filamatBytes.addAndGet(-freed)
+                        simulatedFreeDisk.addAndGet(freed)
+                        PurgeResult(filesRemoved = if (freed > 0L) 1 else 0, bytesFreed = freed)
+                    },
+                    clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+                ),
+                ExternalStorageContributor(
+                    id = AssetCacheManager.CONTRIBUTOR_APPSEARCH_INDEX,
+                    purgePriority = 5,
+                    bytesUsedProvider = { appSearchBytes.get() },
+                    reclaimer = { bytesToFree ->
+                        reclaimOrder += "tier4_appsearch"
+                        val freed = minOf(appSearchBytes.get(), bytesToFree)
+                        appSearchBytes.addAndGet(-freed)
+                        simulatedFreeDisk.addAndGet(freed)
+                        PurgeResult(filesRemoved = if (freed > 0L) 1 else 0, bytesFreed = freed)
+                    },
+                    clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+                ),
+                ExternalStorageContributor(
+                    id = AssetCacheManager.CONTRIBUTOR_TRANSLATION_MODELS,
+                    purgePriority = 3,
+                    bytesUsedProvider = { mlKitBytes.get() },
+                    reclaimer = { bytesToFree ->
+                        reclaimOrder += "tier2a_mlkit"
+                        val freed = minOf(mlKitBytes.get(), bytesToFree)
+                        mlKitBytes.addAndGet(-freed)
+                        simulatedFreeDisk.addAndGet(freed)
+                        PurgeResult(filesRemoved = if (freed > 0L) 1 else 0, bytesFreed = freed)
+                    },
+                    clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_ALL_GRIDS_CLEAR,
+                ),
+                ExternalStorageContributor(
+                    id = AssetCacheManager.CONTRIBUTOR_WEBVIEW_PROFILES,
+                    purgePriority = 0,
+                    bytesUsedProvider = { webViewBytes.get() },
+                    reclaimer = { bytesToFree ->
+                        reclaimOrder += "tier2a_webview"
+                        val freed = minOf(webViewBytes.get(), bytesToFree)
+                        webViewBytes.addAndGet(-freed)
+                        simulatedFreeDisk.addAndGet(freed)
+                        PurgeResult(filesRemoved = if (freed > 0L) 1 else 0, bytesFreed = freed)
+                    },
+                    clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_GRID_CLEAR,
+                ),
+            ),
+        )
+
+        // Seed Tier 1 (inactive grid) and Tier 3 (active-grid managed bucket).
+        val inactiveSoundsDir = File(manager.gridDirectory(osgridKey), CacheBucket.SOUNDS.dirName).apply { mkdirs() }
+        val inactiveFile = File(inactiveSoundsDir, "inactive-sound.dat").apply { writeBytes(ByteArray(32_768) { 1 }) }
+        manager.textures.putImmediate("active-tex", ByteArray(65_536) { 2 })
+
+        val summary = manager.autoPurgeIfNeeded(nowMs = 4_000_000L)
+        assertEquals(PurgeReason.LOW_DISK_SPACE, summary.reason)
+        assertTrue("Tier 1 inactive grid must be exhausted", !inactiveFile.exists())
+        assertEquals("Tier 3 active-grid textures must be exhausted", 0L, manager.textures.bytesUsed())
+        assertEquals(
+            listOf(
+                "tier2a_webview",
+                "tier2a_mlkit",
+                "tier2b_downloads",
+                "tier4_filamat",
+                "tier4_appsearch",
+                "tier4_chat_logs",
+            ),
+            reclaimOrder,
+        )
+        assertEquals(0L, filamatBytes.get())
+        assertEquals(0L, appSearchBytes.get())
+        assertEquals(0L, chatLogBytes.get())
+
+        // Verify Tier 1 and Tier 3 are already drained before Tier 4 starts.
+        var activeTexturesBytesWhenTier4Started = -1L
+        var inactiveExistsWhenTier4Started = true
+        val tier3BeforeTier4Order = mutableListOf<String>()
+        lateinit var probeManager: AssetCacheManager
+        val probeInactiveDir = File(File(tempRoot, "low-disk-tier3-before-tier4"), "grids/$osgridKey/${CacheBucket.SOUNDS.dirName}")
+        val probeInactiveFile = File(probeInactiveDir, "old.dat")
+        probeManager = AssetCacheManager(
+            initialRootDir = File(tempRoot, "low-disk-tier3-before-tier4"),
+            initialTotalLimitBytes = 512L * mib,
+            initialPolicy = DiskSpacePolicy(
+                minFreeDiskBytes = 100L * mib,
+                autoPurgeEnabled = true,
+                maxAssetAgeMs = 0L,
+            ),
+            freeSpaceProvider = { 50L * mib },
+            initialGridKey = agniKey,
+            externalStorageContributors = listOf(
+                ExternalStorageContributor(
+                    id = AssetCacheManager.CONTRIBUTOR_NOTECARD_DRAFTS,
+                    purgePriority = 0,
+                    bytesUsedProvider = { 10L * mib },
+                    reclaimer = {
+                        inactiveExistsWhenTier4Started = probeInactiveFile.exists()
+                        activeTexturesBytesWhenTier4Started = probeManager.textures.bytesUsed()
+                        tier3BeforeTier4Order += "tier4_drafts"
+                        PurgeResult(filesRemoved = 1, bytesFreed = 10L * mib)
+                    },
+                    clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+                ),
+            ),
+        )
+        val _ = probeInactiveDir.mkdirs()
+        probeInactiveFile.writeBytes(ByteArray(8192) { 5 })
+        probeManager.textures.putImmediate("probe-tex", ByteArray(16_384) { 6 })
+
+        val probeSummary = probeManager.autoPurgeIfNeeded(nowMs = 5_000_000L)
+        assertEquals(PurgeReason.LOW_DISK_SPACE, probeSummary.reason)
+        assertEquals(listOf("tier4_drafts"), tier3BeforeTier4Order)
+        assertEquals("Tier 1 must already be deleted before Tier 4 runs", false, inactiveExistsWhenTier4Started)
+        assertEquals("Tier 3 active-grid bucket must already be empty before Tier 4 runs", 0L, activeTexturesBytesWhenTier4Started)
+
+        // When Tiers 1-3 satisfy the low-disk shortfall, Tier 4 preserved contributors must NOT be invoked.
+        val tier4SkippedCalls = AtomicInteger(0)
+        val sufficientExpendable = AtomicLong(100L * mib)
+        val sufficientFreeDisk = AtomicLong(90L * mib)
+        val sufficientManager = AssetCacheManager(
+            initialRootDir = File(tempRoot, "low-disk-tier4-skipped"),
+            initialTotalLimitBytes = 512L * mib,
+            initialPolicy = DiskSpacePolicy(
+                minFreeDiskBytes = 100L * mib,
+                autoPurgeEnabled = true,
+                maxAssetAgeMs = 0L,
+            ),
+            freeSpaceProvider = { sufficientFreeDisk.get() },
+            initialGridKey = agniKey,
+            externalStorageContributors = listOf(
+                ExternalStorageContributor(
+                    id = AssetCacheManager.CONTRIBUTOR_WEBVIEW_PROFILES,
+                    purgePriority = 1,
+                    bytesUsedProvider = { sufficientExpendable.get() },
+                    reclaimer = { bytesToFree ->
+                        val freed = minOf(sufficientExpendable.get(), bytesToFree)
+                        sufficientExpendable.addAndGet(-freed)
+                        sufficientFreeDisk.addAndGet(freed)
+                        PurgeResult(filesRemoved = if (freed > 0L) 1 else 0, bytesFreed = freed)
+                    },
+                    clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_GRID_CLEAR,
+                ),
+                ExternalStorageContributor(
+                    id = AssetCacheManager.CONTRIBUTOR_CHAT_LOGS,
+                    purgePriority = 0,
+                    bytesUsedProvider = { 50L * mib },
+                    reclaimer = {
+                        tier4SkippedCalls.incrementAndGet()
+                        PurgeResult(filesRemoved = 1, bytesFreed = 50L * mib)
+                    },
+                    clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+                ),
+            ),
+        )
+        val sufficientSummary = sufficientManager.autoPurgeIfNeeded(nowMs = 6_000_000L)
+        assertEquals(PurgeReason.LOW_DISK_SPACE, sufficientSummary.reason)
+        assertEquals("Tier 4 must not run when Tier 2a satisfies low-disk bytesNeeded", 0, tier4SkippedCalls.get())
     }
 }

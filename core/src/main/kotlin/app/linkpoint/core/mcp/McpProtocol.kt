@@ -546,6 +546,17 @@ object McpCatalog {
                 "enabled" to prop("boolean"),
             ),
         ),
+        McpToolDefinition(
+            name = "trigger_hud_macro",
+            title = "Trigger HUD Tap Macro",
+            description = "Replay a saved worn 3D HUD tap macro by macroId or macroName while enforcing active RLVa HUD visibility and touch restrictions.",
+            category = McpToolCategory.SOCIAL,
+            defaultPermission = McpToolPermission.ASK,
+            inputSchema = objectSchema(
+                "macroId" to prop("string"),
+                "macroName" to prop("string"),
+            ),
+        ),
 
         McpToolDefinition(
             name = "voice_media_control",
