@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -92,6 +91,7 @@ import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
+import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.world.AnimatedWebpEncoder
@@ -580,7 +580,7 @@ fun SnapshotPreviewSheet(
                 .testTag("snapshot_preview_sheet")
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             // Header: title + Retake + Close
             SnapshotPreviewHeader(
@@ -1307,7 +1307,7 @@ private fun SnapshotPreviewDestinationRow(
             .fillMaxWidth()
             .selectableGroup()
             .testTag("snapshot_preview_destination_row"),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         SnapshotDestination.entries.forEach { dest ->
@@ -1374,7 +1374,7 @@ private fun SnapshotPreviewDeviceSection(
 
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         ThemedButton(
             onClick = onSaveToDevice,
@@ -1440,7 +1440,7 @@ private fun SnapshotPreviewProfileFeedSection(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("snapshot_preview_profile_feed_section"),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         ThemedTextField(
             value = caption,
@@ -1566,7 +1566,7 @@ private fun SnapshotPreviewPostcardSection(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("snapshot_preview_postcard_section"),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         ThemedTextField(
             value = recipientEmail,
@@ -1744,7 +1744,7 @@ private fun SnapshotPreviewHeader(
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
     ) {
         Text(
             text = sheetTitle,
@@ -1886,7 +1886,7 @@ private fun SnapshotPreviewResolutionAndFormatSection(
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
     ) {
         ThemedFlowActionRow(
             modifier = Modifier.selectableGroup(),
@@ -2003,7 +2003,7 @@ private fun SnapshotPreviewCutoutSection(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("snapshot_preview_cutout_section"),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         ThemedSwitchRow(
             title = stringResource(R.string.snapshot_preview_cutout_label),
@@ -2172,14 +2172,14 @@ private fun SnapshotPreviewImageCard(
     }
     val splitCurtainActive =
         !retaking && displayBmp != null && !displayBmp.isRecycled && validBeforeBmp != null && splitCurtainEnabled
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing)) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(16f / 9f)
                 .clip(MaterialTheme.shapes.medium)
                 .background(cs.surfaceContainerLowest)
-                .border(1.dp, cs.outlineVariant.copy(alpha = 0.5f), MaterialTheme.shapes.medium),
+                .themedBorder(color = cs.outlineVariant.copy(alpha = 0.5f), shape = MaterialTheme.shapes.medium),
             contentAlignment = Alignment.Center,
         ) {
             if (showTransparencyCheckerboard) {
@@ -2251,7 +2251,7 @@ private fun SnapshotPreviewImageCard(
                     .padding(8.dp)
                     .clip(segShape)
                     .background(cs.surfaceContainerLowest.copy(alpha = 0.88f))
-                    .border(1.dp, cs.outlineVariant.copy(alpha = 0.5f), segShape)
+                    .themedBorder(color = cs.outlineVariant.copy(alpha = 0.5f), shape = segShape)
                     .padding(2.dp)
                     .selectableGroup(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -2315,7 +2315,7 @@ private fun SnapshotPreviewMotionBadge(
         modifier = modifier
             .clip(shape)
             .background(cs.opaqueContainerColors(ContainerTone.PRIMARY).container)
-            .border(1.dp, cs.outlineVariant.copy(alpha = 0.5f), shape)
+            .themedBorder(color = cs.outlineVariant.copy(alpha = 0.5f), shape = shape)
             .padding(horizontal = 8.dp, vertical = 4.dp)
             .testTag("snapshot_preview_motion_badge"),
         contentAlignment = Alignment.Center,

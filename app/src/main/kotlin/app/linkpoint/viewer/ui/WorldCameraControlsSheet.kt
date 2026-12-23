@@ -46,6 +46,7 @@ import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
+import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.world.WorldRenderEngine
 import kotlin.math.abs
@@ -66,9 +67,23 @@ internal fun WorldCameraControlsSheetContent(
     zoomOutInteraction: MutableInteractionSource,
     zoomInInteraction: MutableInteractionSource,
     localHoverHeight: Float,
+    inlineCamGfxOverlayVisible: Boolean = false,
+    onInlineCamGfxOverlayVisibleChange: ((Boolean) -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val performHaptic = rememberHapticPerformer()
+    if (onInlineCamGfxOverlayVisibleChange != null) {
+        ThemedSwitchRow(
+            title = stringResource(R.string.hud_visibility_inline_cam_gfx_title),
+            summary = stringResource(R.string.hud_visibility_inline_cam_gfx_summary),
+            checked = inlineCamGfxOverlayVisible,
+            onCheckedChange = { enabled ->
+                performHaptic(HapticEffect.CHIP_TAP)
+                onInlineCamGfxOverlayVisibleChange(enabled)
+            },
+            modifier = Modifier.testTag("world_cam_inline_strip_toggle"),
+        )
+    }
     // Camera Mode selector
     Text(
         text = stringResource(R.string.world_cam_section_mode),

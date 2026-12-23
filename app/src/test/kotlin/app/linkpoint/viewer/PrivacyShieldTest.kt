@@ -234,7 +234,7 @@ class PrivacyShieldTest {
             scriptPermissions = MutableStateFlow(emptyList()),
             paymentNotices = paymentFlow,
             groupNotices = MutableStateFlow(emptyList()),
-            playSound = { effect, _, _, _, _ -> playedEffects += effect },
+            playSound = { effect, _, _, _, _, _ -> playedEffects += effect },
             isPrivacyShieldActive = { privacyActive },
         )
         router.start()
