@@ -76,6 +76,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -91,6 +92,7 @@ import app.linkpoint.viewer.data.OfflineOutfitEntry
 import app.linkpoint.viewer.data.OutfitTag
 import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.DEFAULT_RESPONSIVE_SCREEN_MAX_WIDTH
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -119,6 +121,28 @@ import java.io.FileOutputStream
 import java.util.Locale
 
 internal enum class OfflineHubTab { CHAT_LOGS, LANDMARKS, OUTFITS, INVENTORY, JOURNAL, OUTBOX, BUILD_STUDIO }
+
+internal enum class OfflineHubWidthMode(
+    val maxWidth: Dp,
+    val respectLookMeasure: Boolean,
+) {
+    READING(maxWidth = DEFAULT_RESPONSIVE_SCREEN_MAX_WIDTH, respectLookMeasure = true),
+    WIDE_GRID(maxWidth = Dp.Unspecified, respectLookMeasure = false),
+    FULL_WORKSPACE(maxWidth = Dp.Unspecified, respectLookMeasure = false),
+}
+
+internal fun OfflineHubTab.widthMode(): OfflineHubWidthMode = when (this) {
+    OfflineHubTab.BUILD_STUDIO -> OfflineHubWidthMode.FULL_WORKSPACE
+
+    OfflineHubTab.OUTFITS -> OfflineHubWidthMode.WIDE_GRID
+
+    OfflineHubTab.CHAT_LOGS,
+    OfflineHubTab.LANDMARKS,
+    OfflineHubTab.INVENTORY,
+    OfflineHubTab.JOURNAL,
+    OfflineHubTab.OUTBOX,
+    -> OfflineHubWidthMode.READING
+}
 
 private data class OfflineChatStatus(
     val message: String,
@@ -196,8 +220,11 @@ internal fun OfflineCompanionHubScreen(
     }
 
     val density = LocalLinkpointLook.current.densityTokens
+    val widthMode = selectedTab.widthMode()
     ResponsiveScreenContainer(
         modifier = modifier.fillMaxSize(),
+        maxWidth = widthMode.maxWidth,
+        respectLookMeasure = widthMode.respectLookMeasure,
         contentModifier = Modifier.testTag("offline_hub_screen"),
     ) {
         Column(
@@ -312,6 +339,8 @@ internal fun OfflineCompanionHubScreen(
                     val buildStudioGridKey = selectedAccount?.gridCacheKey
                         ?: host.prefs.canonicalGridCacheKey(currentGridKey, customGrids)
                     OfflineBuildStudioScreen(
+                        controller = host.offlineBuildStudio,
+                        textureStore = host.studioLocalAssetStore,
                         host = host,
                         gridKey = buildStudioGridKey,
                     )

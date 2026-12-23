@@ -64,7 +64,8 @@ DEFAULT_MIN_COMMITS_BEHIND = 250
 DEFAULT_MAX_POST_MERGE_RECOVERIES = 25
 DEFAULT_STALE_PRLESS_MAX_AGE_DAYS = 7
 DEFAULT_CONFLICT_POST_MERGE_MAX_AGE_DAYS = 14
-DEFAULT_CLEAN_POST_MERGE_GRACE_DAYS = 14
+DEFAULT_CLEAN_POST_MERGE_GRACE_DAYS = 2
+DEFAULT_CLEAN_POST_MERGE_SEVERE_DRIFT_COMMITS = 1000
 DEFAULT_CLEAN_POST_MERGE_MAX_AGE_DAYS = 14
 DEFAULT_CLOSED_SHA_MISMATCH_MAX_AGE_DAYS = 14
 GITHUB_API_URL = "https://api.github.com"
@@ -605,6 +606,8 @@ def classify_reconciliation_branch(
     max_age_days: int | None = None,
     recovery_comment: RecoveryCommentInfo | None = None,
     clean_grace_days: int = DEFAULT_CLEAN_POST_MERGE_GRACE_DAYS,
+    clean_severe_drift_commits: int = DEFAULT_CLEAN_POST_MERGE_SEVERE_DRIFT_COMMITS,
+    archive_ref_prefix: str = "",
     closed_sha_mismatch_max_age_days: int | None = None,
 ) -> BranchDecision:
     """Shared classifier for reconciliation across merged, closed-PR, post-merge, and stale branches."""
@@ -711,13 +714,19 @@ def classify_reconciliation_branch(
             )
             behind_expired = commits_behind is not None and commits_behind >= min_commits_behind
             age_expired = age_days is not None and age_days >= clean_max_age
-            if grace_elapsed and (behind_expired or age_expired):
+            severe_drift_expired = (
+                bool(archive_ref_prefix.strip())
+                and clean_severe_drift_commits >= 0
+                and commits_behind is not None
+                and commits_behind >= clean_severe_drift_commits
+            )
+            if (grace_elapsed and (behind_expired or age_expired)) or severe_drift_expired:
                 if stale_mode:
                     return BranchDecision(
                         action="skip_handled_by_pr_reconciliation",
                         reason=(
                             f"clean post-merge branch '{branch}' after PR #{merged_pr.number} "
-                            "exceeded grace window and expiry thresholds (handled by merged/closed PR reconciliation)"
+                            "exceeded grace window or severe-drift expiry thresholds (handled by merged/closed PR reconciliation)"
                         ),
                         branch=branch,
                         sha=current_sha,
@@ -726,19 +735,25 @@ def classify_reconciliation_branch(
                         commits_behind=commits_behind,
                         age_days=age_days,
                     )
-                expiry_bits = [
-                    f"recovery comment {recovery_comment.age_days:.1f}d old (>= {clean_grace_days}d grace)"
-                ]
-                if behind_expired:
-                    expiry_bits.append(f"{commits_behind} commits behind '{base_branch}' (>= {min_commits_behind})")
-                if age_expired and age_days is not None:
-                    expiry_bits.append(f"{age_days:.1f} days old (>= {clean_max_age}d)")
+                expiry_bits = []
+                if grace_elapsed and recovery_comment.age_days is not None:
+                    expiry_bits.append(
+                        f"recovery comment {recovery_comment.age_days:.1f}d old (>= {clean_grace_days}d grace)"
+                    )
+                    if behind_expired:
+                        expiry_bits.append(f"{commits_behind} commits behind '{base_branch}' (>= {min_commits_behind})")
+                    if age_expired and age_days is not None:
+                        expiry_bits.append(f"{age_days:.1f} days old (>= {clean_max_age}d)")
+                if severe_drift_expired and commits_behind is not None:
+                    expiry_bits.append(
+                        f"{commits_behind} commits behind '{base_branch}' (>= {clean_severe_drift_commits} severe-drift cap)"
+                    )
                 expiry_detail = " and ".join(expiry_bits)
                 return BranchDecision(
                     action="delete_post_merge_clean_expired",
                     reason=(
                         f"clean post-merge branch '{branch}' after merged PR #{merged_pr.number} "
-                        f"exceeded grace window and expiry ({expiry_detail}); eligible after recovery comment confirmation"
+                        f"exceeded expiry ({expiry_detail}); eligible after recovery comment confirmation"
                     ),
                     branch=branch,
                     sha=current_sha,
@@ -1987,6 +2002,8 @@ def collect_reconciliation_candidates(
     min_commits_behind: int = DEFAULT_MIN_COMMITS_BEHIND,
     max_age_days: int | None = None,
     clean_grace_days: int = DEFAULT_CLEAN_POST_MERGE_GRACE_DAYS,
+    clean_severe_drift_commits: int = DEFAULT_CLEAN_POST_MERGE_SEVERE_DRIFT_COMMITS,
+    archive_ref_prefix: str = "",
     closed_sha_mismatch_max_age_days: int | None = None,
     now: float | None = None,
     closed_prs_by_branch: Mapping[str, Sequence[PullRequestInfo]] | None = None,
@@ -2076,6 +2093,8 @@ def collect_reconciliation_candidates(
                     max_age_days=max_age_days,
                     recovery_comment=recovery_comment,
                     clean_grace_days=clean_grace_days,
+                    clean_severe_drift_commits=clean_severe_drift_commits,
+                    archive_ref_prefix=archive_ref_prefix,
                     closed_sha_mismatch_max_age_days=closed_sha_mismatch_max_age_days,
                 )
                 if decision.action in (
@@ -2147,6 +2166,8 @@ def collect_reconciliation_candidates(
             age_days=age_days,
             max_age_days=max_age_days,
             clean_grace_days=clean_grace_days,
+            clean_severe_drift_commits=clean_severe_drift_commits,
+            archive_ref_prefix=archive_ref_prefix,
             closed_sha_mismatch_max_age_days=closed_sha_mismatch_max_age_days,
         )
         if decision.action in ("delete_stale_prless", "delete_orphan_follow_up_stale"):
@@ -2951,6 +2972,16 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument(
+        "--clean-severe-drift-commits",
+        type=int,
+        default=DEFAULT_CLEAN_POST_MERGE_SEVERE_DRIFT_COMMITS,
+        help=(
+            "Commits behind <remote>/<base> at which a clean post-merge branch with an existing "
+            "recovery comment expires immediately when --archive-ref-prefix is configured "
+            f"(default: {DEFAULT_CLEAN_POST_MERGE_SEVERE_DRIFT_COMMITS})."
+        ),
+    )
+    parser.add_argument(
         "--closed-sha-mismatch-max-age-days",
         type=int,
         default=None,
@@ -3165,6 +3196,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             file=sys.stderr,
         )
         return 2
+    if args.clean_severe_drift_commits < 0:
+        print(
+            "prune_merged_branches error: --clean-severe-drift-commits must be a non-negative integer.",
+            file=sys.stderr,
+        )
+        return 2
     if args.closed_sha_mismatch_max_age_days is not None and args.closed_sha_mismatch_max_age_days < 0:
         print(
             "prune_merged_branches error: --closed-sha-mismatch-max-age-days must be a non-negative integer.",
@@ -3221,6 +3258,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                 token=token,
             )
 
+        has_dedicated_pr_create_token = _has_dedicated_pr_create_token(token, pr_create_token)
+        effective_archive_ref_prefix = archive_ref_prefix if not has_dedicated_pr_create_token else ""
+
         report = collect_reconciliation_candidates(
             remote=args.remote,
             base_branch=args.base,
@@ -3231,6 +3271,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             min_commits_behind=args.min_commits_behind,
             max_age_days=args.max_age_days,
             clean_grace_days=args.clean_grace_days,
+            clean_severe_drift_commits=args.clean_severe_drift_commits,
+            archive_ref_prefix=effective_archive_ref_prefix,
             closed_sha_mismatch_max_age_days=args.closed_sha_mismatch_max_age_days,
             closed_prs_by_branch=closed_prs_by_branch,
             closed_pr_fetcher=closed_pr_fetcher,
@@ -3415,9 +3457,15 @@ def main(argv: Sequence[str] | None = None) -> int:
                     file=sys.stderr,
                 )
                 continue
+            severe_drift_ok = (
+                bool(effective_archive_ref_prefix)
+                and cand.commits_behind is not None
+                and cand.commits_behind >= args.clean_severe_drift_commits
+            )
             grace_ok = comment_info.exists and (
                 comment_info.recovery_pr_recorded
                 or (comment_info.age_days is not None and comment_info.age_days >= args.clean_grace_days)
+                or severe_drift_ok
             )
             if not grace_ok:
                 failed += 1
@@ -3434,11 +3482,18 @@ def main(argv: Sequence[str] | None = None) -> int:
                     f"PR #{cand.pr_number} before deleting expired clean post-merge branch "
                     f"{args.remote}/{cand.branch} (sha={cand.sha})."
                 )
-            else:
+            elif comment_info.age_days is not None and comment_info.age_days >= args.clean_grace_days:
                 print(
                     f"[prune_merged_branches] confirmed recovery comment on PR #{cand.pr_number} "
                     f"(age={comment_info.age_days:.1f}d >= {args.clean_grace_days}d) before deleting expired "
                     f"clean post-merge branch {args.remote}/{cand.branch} (sha={cand.sha})."
+                )
+            else:
+                age_desc = f"{comment_info.age_days:.1f}d" if comment_info.age_days is not None else "unknown"
+                print(
+                    f"[prune_merged_branches] confirmed recovery comment on PR #{cand.pr_number} "
+                    f"(age={age_desc}, behind={cand.commits_behind} >= {args.clean_severe_drift_commits} severe-drift cap) "
+                    f"before deleting expired clean post-merge branch {args.remote}/{cand.branch} (sha={cand.sha})."
                 )
             if archive_ref_prefix and not has_dedicated_pr_create_token:
                 try:

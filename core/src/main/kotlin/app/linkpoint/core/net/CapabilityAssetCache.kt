@@ -366,7 +366,7 @@ internal class CapabilityAssetCache<T>(
         val dc = diskCache?.takeIf { it.enabled } ?: return
         // DiskByteCache.removeKeys is a bounded file delete; run it off the
         // caller's thread via the cache scope so render/decode paths never stall.
-        val _ = scope.launch(ioDispatcher) {
+        scope.launch(ioDispatcher) {
             val _ = runCatching { dc.removeKeys(listOf("${cacheKeyPrefix}_$id")) }
         }
     }

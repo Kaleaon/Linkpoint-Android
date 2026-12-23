@@ -2641,7 +2641,7 @@ class TextureFetcher(
         synchronized(rawMemLock) { val _ = rawMemLru.remove(id) }
         val cache = diskCache?.takeIf { it.enabled } ?: return
         val keys = listOfNotNull(cacheKey, compCacheKey)
-        val _ = scope.launch(Dispatchers.IO) {
+        scope.launch(Dispatchers.IO) {
             val _ = runCatching { cache.removeKeys(keys) }
         }
     }

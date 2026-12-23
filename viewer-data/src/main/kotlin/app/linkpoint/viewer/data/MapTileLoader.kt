@@ -77,10 +77,13 @@ class MapTileLoader(
         }
     }
 
-    /** Clear both the in-memory LRU cache and the underlying disk cache, if configured. */
+    /** Clear both the underlying disk cache (if configured) and the in-memory LRU cache. */
     fun clearAll() {
-        clearMemoryCache()
-        diskCacheProvider()?.clear()
+        try {
+            diskCacheProvider()?.clear()
+        } finally {
+            clearMemoryCache()
+        }
     }
 
     /**
