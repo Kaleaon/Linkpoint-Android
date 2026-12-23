@@ -373,4 +373,107 @@ class HardwarePttKeyRouterTest {
         assertFalse(releasedWhenIdle)
         assertEquals(listOf(true, false, true, false), setCalls)
     }
+
+    @Test
+    fun headsetHookHoldAndToggleWorkHeadlessAndHandleBluetoothActionUpOnly() {
+        val router = HardwarePttKeyRouter()
+        var pttActive = false
+        val setCalls = mutableListOf<Boolean>()
+        var toggleCalls = 0
+
+        // Hold mode with HEADSET_HOOK
+        val holdContext = HardwarePttRoutingContext(
+            binding = HardwarePttBinding.HEADSET_HOOK,
+            spatialVoiceConnected = true,
+            pttEnabled = true,
+            pttToggleMode = false,
+            suppressForUi = false,
+        )
+        val down = router.onKeyEvent(
+            keyCode = HardwarePttBinding.KEYCODE_HEADSETHOOK,
+            action = HardwareKeyAction.DOWN,
+            repeatCount = 0,
+            context = holdContext,
+            isPttActive = { pttActive },
+            onSetUserPttState = { active ->
+                setCalls += active
+                pttActive = active
+            },
+            onToggleUserPttState = { toggleCalls++ },
+        )
+        assertTrue(down.consumed)
+        assertTrue(pttActive)
+        assertTrue(router.isHoldingKey)
+
+        // Switching binding mid-hold still releases cleanly on matching UP
+        val unboundContext = holdContext.copy(binding = HardwarePttBinding.OFF)
+        val upAfterUnbind = router.onKeyEvent(
+            keyCode = HardwarePttBinding.KEYCODE_HEADSETHOOK,
+            action = HardwareKeyAction.UP,
+            repeatCount = 0,
+            context = unboundContext,
+            isPttActive = { pttActive },
+            onSetUserPttState = { active ->
+                setCalls += active
+                pttActive = active
+            },
+            onToggleUserPttState = { toggleCalls++ },
+        )
+        assertTrue(upAfterUnbind.consumed)
+        assertFalse(pttActive)
+        assertFalse(router.isHoldingKey)
+        assertEquals(listOf(true, false), setCalls)
+
+        // Toggle mode with Bluetooth ACTION_UP-only events (no preceding DOWN)
+        val toggleContext = holdContext.copy(pttToggleMode = true)
+        val btUpOpen = router.onKeyEvent(
+            keyCode = HardwarePttBinding.KEYCODE_HEADSETHOOK,
+            action = HardwareKeyAction.UP,
+            repeatCount = 0,
+            context = toggleContext,
+            isPttActive = { pttActive },
+            onSetUserPttState = { pttActive = it },
+            onToggleUserPttState = {
+                toggleCalls++
+                pttActive = !pttActive
+            },
+        )
+        assertTrue(btUpOpen.consumed)
+        assertEquals(HardwarePttHapticCue.MIC_OPEN, btUpOpen.hapticCue)
+        assertTrue(pttActive)
+        assertEquals(1, toggleCalls)
+
+        val btUpClose = router.onKeyEvent(
+            keyCode = HardwarePttBinding.KEYCODE_HEADSETHOOK,
+            action = HardwareKeyAction.UP,
+            repeatCount = 0,
+            context = toggleContext,
+            isPttActive = { pttActive },
+            onSetUserPttState = { pttActive = it },
+            onToggleUserPttState = {
+                toggleCalls++
+                pttActive = !pttActive
+            },
+        )
+        assertTrue(btUpClose.consumed)
+        assertEquals(HardwarePttHapticCue.MIC_CLOSE, btUpClose.hapticCue)
+        assertFalse(pttActive)
+        assertEquals(2, toggleCalls)
+
+        // Non-headset media keys (e.g. KEYCODE_MEDIA_PLAY_PAUSE = 85) pass through untouched
+        val playPauseResult = router.onKeyEvent(
+            keyCode = 85,
+            action = HardwareKeyAction.DOWN,
+            repeatCount = 0,
+            context = toggleContext,
+            isPttActive = { pttActive },
+            onSetUserPttState = { pttActive = it },
+            onToggleUserPttState = {
+                toggleCalls++
+                pttActive = !pttActive
+            },
+        )
+        assertFalse(playPauseResult.consumed)
+        assertEquals(2, toggleCalls)
+    }
 }
