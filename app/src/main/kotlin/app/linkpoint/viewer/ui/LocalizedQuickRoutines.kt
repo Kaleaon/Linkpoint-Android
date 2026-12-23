@@ -28,6 +28,7 @@ object LocalizedQuickRoutines {
         BuiltInRoutines.STEALTH_AWAY.id -> R.string.quick_routine_stealth_away_name
         BuiltInRoutines.SAFETY_CHECK.id -> R.string.quick_routine_safety_check_name
         BuiltInRoutines.PRIVACY_SHIELD.id -> R.string.quick_routine_privacy_shield_name
+        BuiltInRoutines.COMMUTE_MODE.id -> R.string.quick_routine_commute_mode_name
         else -> null
     }
 
@@ -39,6 +40,7 @@ object LocalizedQuickRoutines {
         BuiltInRoutines.STEALTH_AWAY.id -> R.string.quick_routine_stealth_away_summary
         BuiltInRoutines.SAFETY_CHECK.id -> R.string.quick_routine_safety_check_summary
         BuiltInRoutines.PRIVACY_SHIELD.id -> R.string.quick_routine_privacy_shield_summary
+        BuiltInRoutines.COMMUTE_MODE.id -> R.string.quick_routine_commute_mode_summary
         else -> null
     }
 
@@ -86,6 +88,13 @@ object LocalizedQuickRoutines {
 
         BuiltInRoutines.PRIVACY_SHIELD.id -> when (stepIndex) {
             0 -> R.string.quick_routine_privacy_shield_step_0
+            else -> null
+        }
+
+        BuiltInRoutines.COMMUTE_MODE.id -> when (stepIndex) {
+            0 -> R.string.quick_routine_commute_mode_step_0
+            1 -> R.string.quick_routine_commute_mode_step_1
+            2 -> R.string.quick_routine_commute_mode_step_2
             else -> null
         }
 

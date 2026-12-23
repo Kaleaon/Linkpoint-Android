@@ -2,6 +2,7 @@ package app.linkpoint.viewer.mediaaudio
 
 import android.content.Intent
 import app.linkpoint.viewer.AndroidBackgroundNotificationPoster
+import app.linkpoint.viewer.CarModeMonitor
 import app.linkpoint.viewer.LinkpointApp
 import app.linkpoint.viewer.LocalizedContextProvider
 import app.linkpoint.viewer.MainActivity
@@ -18,6 +19,8 @@ import app.linkpoint.viewer.ui.applySharedMediaWebViewMute
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
 import app.linkpoint.viewer.ui.configureSharedMediaWebView
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 
 /**
  * Installs `:app`'s resource, Activity, service, haptic, and shared-media bindings into
@@ -26,6 +29,13 @@ import app.linkpoint.viewer.ui.configureSharedMediaWebView
 object AppMediaAudioHostBridge {
     private val resourceProvider = object : MediaAudioResourceProvider {
         override fun stringResId(key: MediaAudioStringKey): Int = when (key) {
+            MediaAudioStringKey.AUTO_MEDIA_COMMUTE_BRIEFING -> R.string.auto_media_commute_briefing
+            MediaAudioStringKey.AUTO_MEDIA_COMMUTE_BRIEFING_EMPTY -> R.string.auto_media_commute_briefing_empty
+            MediaAudioStringKey.AUTO_MEDIA_COMMUTE_BRIEFING_PRIVACY_OFF -> R.string.auto_media_commute_briefing_privacy_off
+            MediaAudioStringKey.AUTO_MEDIA_COMMUTE_BRIEFING_PRIVACY_ON -> R.string.auto_media_commute_briefing_privacy_on
+            MediaAudioStringKey.AUTO_MEDIA_COMMUTE_BRIEFING_READING_REDACTED -> R.string.auto_media_commute_briefing_reading_redacted
+            MediaAudioStringKey.AUTO_MEDIA_COMMUTE_BRIEFING_READY_MANY -> R.string.auto_media_commute_briefing_ready_many
+            MediaAudioStringKey.AUTO_MEDIA_COMMUTE_BRIEFING_READY_ONE -> R.string.auto_media_commute_briefing_ready_one
             MediaAudioStringKey.AUTO_MEDIA_CURRENT_PARCEL -> R.string.auto_media_current_parcel
             MediaAudioStringKey.AUTO_MEDIA_CUSTOM_STREAM -> R.string.auto_media_custom_stream
             MediaAudioStringKey.AUTO_MEDIA_CUSTOM_STREAM_EMPTY -> R.string.auto_media_custom_stream_empty
@@ -208,6 +218,43 @@ object AppMediaAudioHostBridge {
             acceptLanguageHeaders = WebViewLocaleGuard::acceptLanguageHeaders,
             dispatchBackgroundHeadsetPttMediaButton = { ctx, intent ->
                 (ctx.applicationContext as? LinkpointApp)?.hostOrNull?.dispatchBackgroundHeadsetPttMediaButton(intent) == true
+            },
+            getCommuteBriefingController = { ctx ->
+                (ctx.applicationContext as? LinkpointApp)?.hostOrNull?.let { host ->
+                    val briefing = host.commuteBriefingController
+                    object : CommuteBriefingHostController {
+                        override val currentState: CommuteBriefingBridgeState
+                            get() = briefing.state.value.let { state ->
+                                CommuteBriefingBridgeState(
+                                    isActive = state.isActive,
+                                    isPlaying = state.isPlaying,
+                                    activeSubtitle = state.activeSubtitle,
+                                )
+                            }
+
+                        override val stateFlow: Flow<CommuteBriefingBridgeState> = briefing.state.map { state ->
+                            CommuteBriefingBridgeState(
+                                isActive = state.isActive,
+                                isPlaying = state.isPlaying,
+                                activeSubtitle = state.activeSubtitle,
+                            )
+                        }
+
+                        override fun availableDigestCount(): Int = briefing.availableDigestCount()
+
+                        override fun isPrivacyShieldActive(): Boolean = host.privacyShieldState.value.isActive
+
+                        override fun startOrResume(): Boolean = briefing.startOrResume()
+
+                        override fun pause() = briefing.pause()
+
+                        override fun stop() = briefing.stop()
+                    }
+                }
+            },
+            isAndroidAutoBrowserPackage = CarModeMonitor::isAndroidAutoBrowserPackage,
+            setCarModeMediaBrowserSessionActive = { ctx, active ->
+                (ctx.applicationContext as? LinkpointApp)?.hostOrNull?.carModeMonitor?.setMediaBrowserSessionActive(active)
             },
         )
     }

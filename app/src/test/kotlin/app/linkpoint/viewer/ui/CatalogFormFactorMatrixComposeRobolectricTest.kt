@@ -199,6 +199,23 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w320dp-h533dp")
+    fun flipPhone320dpShellChromeKeypadAll23CanonicalScreensRenderWithoutOverflow() {
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "flip_phone_sc3218_320dp_shell_chrome_keypad",
+                viewportWidthDp = 320f,
+                viewportHeightDp = 533f,
+                postureKind = DevicePostureKind.FLAT,
+                fontScale = 1.0f,
+                useSplitHost = false,
+                useShellChrome = true,
+                keypadActive = true,
+            ),
+        )
+    }
+
+    @Test
     @Config(qualifiers = "w360dp-h800dp")
     fun compactPhone360dpAll23CanonicalScreensRenderWithoutOverflow() {
         runMatrixAcrossAll23CanonicalScreens(
@@ -1411,6 +1428,7 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
     private companion object {
         val KNOWN_MATRIX_CONFIG_NAMES = setOf(
             "flip_phone_sc3218_320dp",
+            "flip_phone_sc3218_320dp_shell_chrome_keypad",
             "compact_phone_360dp",
             "standard_phone_412dp",
             "landscape_phone_640dp",

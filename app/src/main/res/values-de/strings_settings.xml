@@ -392,6 +392,11 @@
     <string name="quick_routine_club_arrival_step_1">Club-Grafik</string>
     <string name="quick_routine_club_arrival_step_2">Cyber-Neon-Look</string>
     <string name="quick_routine_club_arrival_summary">Online-Status, ausgewogene Club-Grafik und Neon-Look</string>
+    <string name="quick_routine_commute_mode_name">Pendelmodus</string>
+    <string name="quick_routine_commute_mode_step_0">Status Abwesend</string>
+    <string name="quick_routine_commute_mode_step_1">Niedrige Grafik</string>
+    <string name="quick_routine_commute_mode_step_2">Sprachausgabe aktivieren</string>
+    <string name="quick_routine_commute_mode_summary">Status Abwesend, niedrige Grafik und Sprachausgabe für die Fahrt</string>
     <string name="quick_routine_photo_studio_name">Fotostudio</string>
     <string name="quick_routine_photo_studio_step_0">Frontkamera</string>
     <string name="quick_routine_photo_studio_step_1">Porträt-Look</string>

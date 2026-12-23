@@ -387,6 +387,11 @@
     <string name="quick_routine_club_arrival_step_1">공연장 그래픽</string>
     <string name="quick_routine_club_arrival_step_2">사이버 네온 룩</string>
     <string name="quick_routine_club_arrival_summary">온라인 상태, 균형 잡힌 공연장 그래픽 및 네온 룩</string>
+    <string name="quick_routine_commute_mode_name">통근 모드</string>
+    <string name="quick_routine_commute_mode_step_0">자리 비움 상태</string>
+    <string name="quick_routine_commute_mode_step_1">낮은 그래픽</string>
+    <string name="quick_routine_commute_mode_step_2">음성 읽기 활성화</string>
+    <string name="quick_routine_commute_mode_summary">운전 중 자리 비움 상태, 낮은 그래픽 프리셋 및 음성 읽기를 사용합니다</string>
     <string name="quick_routine_photo_studio_name">포토 스튜디오</string>
     <string name="quick_routine_photo_studio_step_0">전면 카메라</string>
     <string name="quick_routine_photo_studio_step_1">인물 룩</string>
