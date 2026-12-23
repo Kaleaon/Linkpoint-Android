@@ -347,6 +347,9 @@ class Prefs(
     var mediaVolume: Float
         get() = sp.getFloat("media_volume", 0.75f).coerceIn(0f, 1f)
         set(v) = sp.edit { putFloat("media_volume", v.coerceIn(0f, 1f)) }
+    var mediaFilterEnabled: Boolean
+        get() = sp.getBoolean("media_filter_enabled", false)
+        set(v) = sp.edit { putBoolean("media_filter_enabled", v) }
     var uiSoundsOn: Boolean
         get() = sp.getBoolean("ui_sounds_on", true)
         set(v) = sp.edit { putBoolean("ui_sounds_on", v) }
@@ -3237,6 +3240,44 @@ class Prefs(
         val legacyKey = legacyAccountKey?.takeIf { it.isNotBlank() }?.let { "asset_blacklist_v1_${ChatLogStore.sanitizeKey(it)}" }
         sp.edit {
             putString(canonicalKey, app.linkpoint.core.scene.AssetBlacklistCodec.encode(entries))
+            if (legacyKey != null && legacyKey != canonicalKey && sp.contains(legacyKey)) {
+                remove(legacyKey)
+            }
+        }
+    }
+
+    /** Per-account/grid persistent media domain filter allowlist and blocklist. */
+    fun loadMediaFilterRules(
+        accountKey: String,
+        legacyAccountKey: String? = null,
+    ): app.linkpoint.core.audio.MediaFilterRules {
+        val canonicalKey = "media_filter_v1_${ChatLogStore.sanitizeKey(accountKey)}"
+        if (sp.contains(canonicalKey)) {
+            return app.linkpoint.core.audio.MediaFilterRulesCodec.decode(sp.getString(canonicalKey, null))
+        }
+        if (!legacyAccountKey.isNullOrBlank()) {
+            val legacyKey = "media_filter_v1_${ChatLogStore.sanitizeKey(legacyAccountKey)}"
+            if (legacyKey != canonicalKey && sp.contains(legacyKey)) {
+                val raw = sp.getString(legacyKey, null)
+                sp.edit {
+                    if (raw != null) putString(canonicalKey, raw)
+                    remove(legacyKey)
+                }
+                return app.linkpoint.core.audio.MediaFilterRulesCodec.decode(raw)
+            }
+        }
+        return app.linkpoint.core.audio.MediaFilterRules.EMPTY
+    }
+
+    fun saveMediaFilterRules(
+        accountKey: String,
+        rules: app.linkpoint.core.audio.MediaFilterRules,
+        legacyAccountKey: String? = null,
+    ) {
+        val canonicalKey = "media_filter_v1_${ChatLogStore.sanitizeKey(accountKey)}"
+        val legacyKey = legacyAccountKey?.takeIf { it.isNotBlank() }?.let { "media_filter_v1_${ChatLogStore.sanitizeKey(it)}" }
+        sp.edit {
+            putString(canonicalKey, app.linkpoint.core.audio.MediaFilterRulesCodec.encode(rules))
             if (legacyKey != null && legacyKey != canonicalKey && sp.contains(legacyKey)) {
                 remove(legacyKey)
             }

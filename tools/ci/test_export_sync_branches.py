@@ -1883,9 +1883,9 @@ class ExportSyncBranchesTest(unittest.TestCase):
             manifest["included_exact_files"],
             sorted(export_sync_branches.TESTS_ONLY_EXACT_FILES),
         )
-        self.assertEqual(len(export_sync_branches.TESTS_ONLY_EXACT_FILES), 10)
+        self.assertEqual(len(export_sync_branches.TESTS_ONLY_EXACT_FILES), 11)
 
-        # Verify against the real repository: all tracked tools/ci/test_*.py suites and all 10
+        # Verify against the real repository: all tracked tools/ci/test_*.py suites and all 11
         # exact baseline/allowlist files export into tests-only, while non-test CI scripts do not.
         repo_out = Path(self.enterContext(tempfile.TemporaryDirectory())) / "repo-ci-tests"
         repo_result = export_sync_branches.export_sync_trees(
