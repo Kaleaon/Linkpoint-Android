@@ -1311,12 +1311,17 @@
     <string name="world_build_redo_kind_cd">Redo %1$s</string>
     <string name="world_build_refresh_contents_cd">Refresh contents</string>
     <string name="world_build_remove_item_cd">Remove item</string>
+    <string name="world_build_rez_studio_plan_advisory_li_label">Advisory est. Land Impact: ~%1$d LI</string>
+    <string name="world_build_rez_studio_plan_advisory_li_note">Advisory estimate only; simulator GetObjectCost is authoritative when connected.</string>
+    <string name="world_build_rez_studio_plan_advisory_weights_label">Advisory weights — Download: %1$s · Physics: %2$s · Server: %3$s</string>
     <string name="world_build_rez_studio_plan_blocker_capacity" tools:ignore="PluralsCandidate">Not enough prim capacity: plan needs %1$d, parcel has %2$d remaining.</string>
     <string name="world_build_rez_studio_plan_blocker_create_denied">This parcel does not allow you to create objects here.</string>
     <string name="world_build_rez_studio_plan_blocker_disconnected">Reconnect to a region before rezzing a studio plan.</string>
     <string name="world_build_rez_studio_plan_blocker_empty">This studio plan contains no prims to rez.</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">Waiting for active parcel details from the simulator.</string>
     <string name="world_build_rez_studio_plan_blocker_rlva">Rezzing objects is currently restricted by RLVa.</string>
+    <string name="world_build_rez_studio_plan_budget_label">Target budget: %1$d LI (remaining: %2$d LI)</string>
+    <string name="world_build_rez_studio_plan_budget_over_warning">Advisory estimate (~%1$d LI) exceeds target budget (%2$d LI) by %3$d LI.</string>
     <string name="world_build_rez_studio_plan_cancel_button">Cancel</string>
     <plurals name="world_build_rez_studio_plan_cancelled_summary">
         <item quantity="one">Rezzing canceled. %1$d prim was already rezzed in-world. Delete any partial prims in-world before retrying.</item>
@@ -1338,6 +1343,7 @@
         <item quantity="one">Rezzed %1$d prim.</item>
         <item quantity="other">Rezzed %1$d prims.</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_connected_li_warning">Advisory estimate (~%1$d LI) exceeds remaining parcel capacity (%2$d). Verify authoritative GetObjectCost after rezzing.</string>
     <string name="world_build_rez_studio_plan_empty_hint">Select a saved PrimForge Studio (.pfs) file to inspect parcel eligibility and upload fees before rezzing.</string>
     <string name="world_build_rez_studio_plan_error_open_file">Unable to open the selected file.</string>
     <string name="world_build_rez_studio_plan_error_too_large">Studio plan file exceeds the %1$d MB limit.</string>

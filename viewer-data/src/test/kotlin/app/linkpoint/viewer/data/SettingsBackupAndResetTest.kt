@@ -410,7 +410,7 @@ class SettingsBackupAndResetTest {
 
         // Global reset: all 6 categories
         val globalRollback = prefs.resetSettingsCategories(SettingsCategory.entries.toSet())
-        assertEquals("ink", prefs.paletteKey)
+        assertEquals(Prefs.DEFAULT_PALETTE_KEY, prefs.paletteKey)
         assertEquals(defaultDrawDistance, prefs.drawDistanceMeters, 0.001f)
         assertEquals(1.0f, prefs.masterVolume, 0.001f)
         assertEquals(HudOverlayLayoutSettings.DEFAULT, prefs.hudOverlayLayoutSettings)

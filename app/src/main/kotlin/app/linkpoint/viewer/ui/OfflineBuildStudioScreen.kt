@@ -63,6 +63,7 @@ import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.model.TaskInventoryLoadState
 import app.linkpoint.core.scene.BuildCoordinateFrame
+import app.linkpoint.core.scene.ParcelBudgetPreset
 import app.linkpoint.core.scene.PrimToColladaExporter
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TransformAxis
@@ -270,6 +271,9 @@ internal fun OfflineBuildStudioScreen(
     var activeTab by rememberSaveable { mutableStateOf(BuildStudioTab.OBJECT) }
     var createPreset by rememberSaveable { mutableStateOf(OfflinePrimShapePreset.BOX) }
     var showGridOptionsDialog by rememberSaveable { mutableStateOf(false) }
+    var showWeightBreakdown by rememberSaveable { mutableStateOf(false) }
+    var showBudgetControls by rememberSaveable { mutableStateOf(false) }
+    var customBudgetInput by rememberSaveable { mutableStateOf("") }
     var showColladaExportDialog by rememberSaveable { mutableStateOf(false) }
     var isExportingCollada by remember { mutableStateOf(false) }
     var pendingExportPrims by remember { mutableStateOf<List<SimObject>>(emptyList()) }
@@ -290,6 +294,8 @@ internal fun OfflineBuildStudioScreen(
     }
 
     val prims = state.primsSnapshot()
+    val advisoryEstimate = state.advisoryLandImpactEstimate()
+    val budgetEvaluation = state.parcelBudgetEvaluation()
     val selectedPrim = state.primarySelectedPrim()
     val promotedRoots = state.promotedSelectedRoots()
     val anchorRootId = resolveAlignAnchorRootId(promotedRoots, state.primarySelectedId)
@@ -612,6 +618,244 @@ internal fun OfflineBuildStudioScreen(
                         color = cs.primary,
                         modifier = Modifier.testTag("offline_build_prim_count"),
                     )
+
+                    // Advisory Land Impact readout and budget/breakdown toggles
+                    val advisorySummaryText = if (budgetEvaluation != null) {
+                        stringResource(
+                            R.string.offline_build_advisory_li_summary_with_budget,
+                            advisoryEstimate.landImpact,
+                            budgetEvaluation.targetBudget,
+                        )
+                    } else {
+                        stringResource(
+                            R.string.offline_build_advisory_li_summary,
+                            advisoryEstimate.landImpact,
+                        )
+                    }
+                    Text(
+                        text = advisorySummaryText,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Medium,
+                        color = if (budgetEvaluation?.isOverBudget == true) cs.error else cs.onSurface,
+                        modifier = Modifier.testTag("offline_build_advisory_li_summary"),
+                    )
+
+                    if (budgetEvaluation != null && !budgetEvaluation.isOverBudget) {
+                        Text(
+                            text = stringResource(
+                                R.string.offline_build_budget_remaining,
+                                budgetEvaluation.remainingBudget,
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                            modifier = Modifier.testTag("offline_build_budget_remaining"),
+                        )
+                    }
+
+                    ThemedFlowActionRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalSpacing = 6.dp,
+                    ) {
+                        ThemedChip(
+                            selected = showWeightBreakdown,
+                            onClick = { showWeightBreakdown = !showWeightBreakdown },
+                            label = {
+                                Text(
+                                    stringResource(
+                                        if (showWeightBreakdown) {
+                                            R.string.offline_build_li_breakdown_hide
+                                        } else {
+                                            R.string.offline_build_li_breakdown_show
+                                        },
+                                    ),
+                                )
+                            },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("offline_build_li_breakdown_toggle"),
+                        )
+                        ThemedChip(
+                            selected = showBudgetControls || state.targetParcelBudget != null,
+                            onClick = {
+                                showBudgetControls = !showBudgetControls
+                                if (showBudgetControls) {
+                                    customBudgetInput = state.targetParcelBudget?.toString().orEmpty()
+                                }
+                            },
+                            label = {
+                                Text(
+                                    if (state.targetParcelBudget != null) {
+                                        stringResource(
+                                            R.string.offline_build_budget_button_active,
+                                            state.targetParcelBudget!!,
+                                        )
+                                    } else {
+                                        stringResource(R.string.offline_build_budget_button)
+                                    },
+                                )
+                            },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("offline_build_budget_toggle"),
+                        )
+                    }
+
+                    if (budgetEvaluation?.isOverBudget == true) {
+                        ThemedInlineStatusBanner(
+                            message = stringResource(
+                                R.string.offline_build_budget_over_warning,
+                                budgetEvaluation.estimatedLandImpact,
+                                budgetEvaluation.targetBudget,
+                                budgetEvaluation.overBudgetBy,
+                            ),
+                            tone = StatusBadgeTone.WARNING,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("offline_build_budget_warning"),
+                        )
+                    }
+
+                    if (showWeightBreakdown) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("offline_build_li_breakdown"),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            ThemedFlowActionRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalSpacing = 12.dp,
+                            ) {
+                                Text(
+                                    text = stringResource(
+                                        R.string.offline_build_li_download,
+                                        LocaleFormatters.formatDecimal(advisoryEstimate.downloadWeight, decimals = 1),
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.onSurface,
+                                    modifier = Modifier.testTag("offline_build_li_download"),
+                                )
+                                Text(
+                                    text = stringResource(
+                                        R.string.offline_build_li_physics,
+                                        LocaleFormatters.formatDecimal(advisoryEstimate.physicsWeight, decimals = 1),
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.onSurface,
+                                    modifier = Modifier.testTag("offline_build_li_physics"),
+                                )
+                                Text(
+                                    text = stringResource(
+                                        R.string.offline_build_li_server,
+                                        LocaleFormatters.formatDecimal(advisoryEstimate.serverWeight, decimals = 1),
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.onSurface,
+                                    modifier = Modifier.testTag("offline_build_li_server"),
+                                )
+                            }
+                            Text(
+                                text = stringResource(R.string.offline_build_advisory_li_note),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant,
+                                modifier = Modifier.testTag("offline_build_advisory_li_note"),
+                            )
+                        }
+                    }
+
+                    if (showBudgetControls) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("offline_build_budget_controls"),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.offline_build_budget_title),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = cs.onSurfaceVariant,
+                            )
+                            ThemedFlowActionRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalSpacing = 6.dp,
+                            ) {
+                                val quickPresets = listOf(
+                                    ParcelBudgetPreset.PARCEL_512,
+                                    ParcelBudgetPreset.PARCEL_1024,
+                                    ParcelBudgetPreset.PARCEL_2048,
+                                    ParcelBudgetPreset.PARCEL_4096,
+                                    ParcelBudgetPreset.PARCEL_FULL_REGION,
+                                )
+                                for (preset in quickPresets) {
+                                    ThemedChip(
+                                        selected = state.targetParcelBudget == preset.landImpactAllowance,
+                                        onClick = {
+                                            state.applyParcelBudgetPreset(preset)
+                                            customBudgetInput = preset.landImpactAllowance.toString()
+                                        },
+                                        label = {
+                                            Text(
+                                                stringResource(
+                                                    R.string.offline_build_budget_preset_label,
+                                                    LocaleFormatters.formatInteger(preset.areaSqm),
+                                                    preset.landImpactAllowance,
+                                                ),
+                                            )
+                                        },
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("offline_build_budget_preset_${preset.areaSqm}"),
+                                    )
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                ThemedTextField(
+                                    value = customBudgetInput,
+                                    onValueChange = { input ->
+                                        customBudgetInput = input.filter { it.isDigit() }
+                                    },
+                                    label = { Text(stringResource(R.string.offline_build_budget_custom_label)) },
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("offline_build_budget_custom_input"),
+                                )
+                                val parsedCustomBudget = customBudgetInput.toIntOrNull()?.takeIf { it > 0 }
+                                ThemedButton(
+                                    onClick = {
+                                        if (parsedCustomBudget != null) {
+                                            state.updateTargetParcelBudget(parsedCustomBudget)
+                                        }
+                                    },
+                                    enabled = parsedCustomBudget != null,
+                                    variant = ThemedButtonVariant.TONAL,
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("offline_build_budget_apply_button"),
+                                ) {
+                                    Text(stringResource(R.string.offline_build_budget_apply))
+                                }
+                                ThemedButton(
+                                    onClick = {
+                                        state.clearTargetParcelBudget()
+                                        customBudgetInput = ""
+                                    },
+                                    enabled = state.targetParcelBudget != null,
+                                    variant = ThemedButtonVariant.OUTLINED,
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("offline_build_budget_clear_button"),
+                                ) {
+                                    Text(stringResource(R.string.offline_build_budget_clear))
+                                }
+                            }
+                        }
+                    }
 
                     // Shape preset chips for prim creation
                     ThemedFlowActionRow(
