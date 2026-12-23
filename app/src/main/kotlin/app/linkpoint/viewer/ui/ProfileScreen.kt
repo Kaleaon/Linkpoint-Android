@@ -3,9 +3,7 @@ package app.linkpoint.viewer.ui
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -96,6 +94,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.loadAsyncListOrError
 import app.linkpoint.viewer.ui.components.loadAsyncOrError
+import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.qr.ResidentPassSheet
 import app.linkpoint.viewer.ui.qr.ResidentPassSheetMode
 import app.linkpoint.viewer.ui.qr.rememberQrScannerLauncher
@@ -769,7 +768,7 @@ private fun ProfileHeroHeader(
                         colors = bannerColors.gradientStops,
                     ),
                 )
-                .border(BorderStroke(1.dp, cs.outlineVariant), bannerShape)
+                .themedBorder(border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant), shape = bannerShape)
                 .testTag("profile_hero_banner"),
         )
 
@@ -783,7 +782,7 @@ private fun ProfileHeroHeader(
             Box(
                 modifier = Modifier
                     .size(76.dp)
-                    .border(BorderStroke(3.dp, cs.surface), portraitShape)
+                    .themedBorder(border = LocalLinkpointLook.current.borderStroke(color = cs.surface, width = 3.dp), shape = portraitShape)
                     .clip(portraitShape),
             ) {
                 ProfileTexturePreview(

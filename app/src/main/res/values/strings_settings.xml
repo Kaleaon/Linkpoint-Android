@@ -280,6 +280,7 @@
     <string name="enum_palette_family_all">All</string>
     <string name="enum_palette_family_console_amber">Console &amp; Amber</string>
     <string name="enum_palette_family_daylight">Daylight</string>
+    <string name="enum_palette_family_dynamic">Dynamic</string>
     <string name="enum_palette_family_metal_jewel">Metal &amp; Jewel</string>
     <string name="enum_palette_family_terminal_neon">Terminal &amp; Neon</string>
     <string name="enum_parcel_admin_tab_access">Access &amp; Return</string>
@@ -2314,6 +2315,7 @@
     <string name="settings_settings_theme_style_tagline_all">All curated colour packs across every preset group</string>
     <string name="settings_settings_theme_style_tagline_console_amber">LCARS, warm amber, crimson &amp; tactical command palettes</string>
     <string name="settings_settings_theme_style_tagline_daylight">High-legibility paper, aero, civic &amp; glacial light themes</string>
+    <string name="settings_settings_theme_style_tagline_dynamic">Adaptive Material You colours sampled from your device wallpaper</string>
     <string name="settings_settings_theme_style_tagline_metal_jewel">Deep jewel tones paired with gold, silver, bronze &amp; platinum</string>
     <string name="settings_settings_theme_style_tagline_terminal_neon">High-contrast telemetry, phosphor &amp; neon dark themes</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>

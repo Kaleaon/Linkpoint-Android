@@ -1,8 +1,6 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -68,6 +66,7 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.macAquaGel
+import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.logo.LinkpointLogo
 import app.linkpoint.viewer.update.UpdateSettingsRow
 
@@ -97,6 +96,7 @@ object SettingsThemeStyle {
         PaletteFamily.CONSOLE_AMBER -> R.string.settings_settings_theme_style_tagline_console_amber
         PaletteFamily.METAL_JEWEL -> R.string.settings_settings_theme_style_tagline_metal_jewel
         PaletteFamily.DAYLIGHT -> R.string.settings_settings_theme_style_tagline_daylight
+        PaletteFamily.DYNAMIC -> R.string.settings_settings_theme_style_tagline_dynamic
     }
 
     fun formatTitle(
@@ -132,6 +132,7 @@ object SettingsThemeStyle {
         PaletteFamily.CONSOLE_AMBER -> colorScheme.primary
         PaletteFamily.METAL_JEWEL -> colorScheme.tertiary
         PaletteFamily.DAYLIGHT -> colorScheme.secondary
+        PaletteFamily.DYNAMIC -> colorScheme.primary
     }
 
     /**
@@ -186,7 +187,7 @@ object SettingsThemeStyle {
             }
         }
 
-        PaletteFamily.DAYLIGHT, PaletteFamily.ALL -> {
+        PaletteFamily.DAYLIGHT, PaletteFamily.ALL, PaletteFamily.DYNAMIC -> {
             when (role) {
                 SettingsSectionRole.OVERVIEW -> colorScheme.primary
                 SettingsSectionRole.APPEARANCE -> colorScheme.secondary
@@ -214,7 +215,7 @@ fun SettingsAccentBadge(
     val shape = SettingsThemeStyle.badgeShape(layout)
     val bg = ColorContrast.blend(cs.surfaceContainerHigh, accent, 0.24f)
     val fg = ColorContrast.ensureMinContrast(accent, bg, ColorContrast.WCAG_AA_TEXT)
-    val border = if (layout.navChrome == NavChrome.TOP_PIVOT) null else BorderStroke(1.dp, accent.copy(alpha = 0.55f))
+    val border = if (layout.navChrome == NavChrome.TOP_PIVOT) null else LocalLinkpointLook.current.borderStroke(color = accent.copy(alpha = 0.55f))
 
     ThemedSurface(
         modifier = modifier,
@@ -268,12 +269,12 @@ fun SettingsHeroBanner(
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             LinkpointLogo(Modifier.size(64.dp))
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
             ) {
                 val context = LocalContext.current
                 val appVersion = remember(context) { AppVersion.read(context) }
@@ -293,8 +294,8 @@ fun SettingsHeroBanner(
                     color = cs.onSurface,
                 )
                 FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 ) {
                     SettingsAccentBadge(
                         text = stringResource(group.labelRes),
@@ -315,7 +316,7 @@ fun SettingsHeroBanner(
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
             val swatches =
                 listOf(cs.background, cs.surfaceContainerHigh, cs.primary, cs.secondary, cs.tertiary, lp.ok, lp.warn)
@@ -327,7 +328,7 @@ fun SettingsHeroBanner(
                         .height(8.dp)
                         .clip(SettingsThemeStyle.badgeShape(layout))
                         .background(sw)
-                        .border(0.5.dp, cs.outlineVariant, SettingsThemeStyle.badgeShape(layout)),
+                        .themedBorder(color = cs.outlineVariant, width = 0.5.dp, shape = SettingsThemeStyle.badgeShape(layout)),
                 )
             }
         }
@@ -368,7 +369,7 @@ fun PresetGroupHeaderStrip(
             .semantics(mergeDescendants = true) { heading() }
             .padding(top = 6.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         when (look.presetGroupHeaderIndicator) {
             PresetGroupHeaderIndicator.LCARS_PILL_CAP -> {
@@ -509,11 +510,11 @@ fun PresetGroupHeaderStrip(
         }
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(3.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             ) {
                 Text(
                     text = SettingsThemeStyle.formatTitle(stringResource(family.labelRes), layout),
@@ -538,7 +539,7 @@ fun PresetGroupHeaderStrip(
             )
             if (expanded != true && previewColors.isNotEmpty()) {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.padding(top = 2.dp),
                 ) {
@@ -549,7 +550,7 @@ fun PresetGroupHeaderStrip(
                                 .size(width = 16.dp, height = 8.dp)
                                 .clip(shape)
                                 .background(sw)
-                                .border(0.75.dp, cs.outlineVariant, shape),
+                                .themedBorder(color = cs.outlineVariant, width = 0.75.dp, shape = shape),
                         )
                     }
                 }

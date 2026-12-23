@@ -20,9 +20,11 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
+import app.linkpoint.viewer.theme.DensityProfile
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals
@@ -451,5 +453,137 @@ class LcarsPrimitivesComposeRobolectricTest {
             (unlabeledContentBounds.left - unlabeledHeaderBounds.left).value,
             1.0f,
         )
+    }
+
+    @Test
+    fun resolveLcarsPanelSpineModeSelectsCompactCapForCollapsedHeightsAndThreeBandWhenUnclamped() {
+        val base = LayoutPacks.LCARS
+        for (profile in DensityProfile.entries) {
+            val tokens = LookResolver.lcarsTokensFor(base.copy(densityProfile = profile))
+            val minThreeBand = lcarsPanelSpineMinThreeBandHeight(tokens)
+
+            assertTrue(
+                "$profile panelSpineInnerRadius must stay strictly below panelSpineSweepBarHeight",
+                tokens.panelSpineInnerRadius < tokens.panelSpineSweepBarHeight,
+            )
+            assertEquals(
+                "$profile 0.dp must use COMPACT_CAP",
+                LcarsPanelSpineMode.COMPACT_CAP,
+                resolveLcarsPanelSpineMode(0.dp, tokens),
+            )
+            assertEquals(
+                "$profile 48.dp collapsed panel must use COMPACT_CAP",
+                LcarsPanelSpineMode.COMPACT_CAP,
+                resolveLcarsPanelSpineMode(48.dp, tokens),
+            )
+            assertEquals(
+                "$profile height just below threshold ($minThreeBand) must use COMPACT_CAP",
+                LcarsPanelSpineMode.COMPACT_CAP,
+                resolveLcarsPanelSpineMode(minThreeBand - 0.5.dp, tokens),
+            )
+            assertEquals(
+                "$profile height at exact threshold ($minThreeBand) must use THREE_BAND",
+                LcarsPanelSpineMode.THREE_BAND,
+                resolveLcarsPanelSpineMode(minThreeBand, tokens),
+            )
+            assertEquals(
+                "$profile 120.dp expanded panel must use THREE_BAND",
+                LcarsPanelSpineMode.THREE_BAND,
+                resolveLcarsPanelSpineMode(120.dp, tokens),
+            )
+
+            // Verify 60.dp matches the exact unclamped bottom-elbow threshold per density.
+            val expectedAt60 = if (60.dp >= minThreeBand) {
+                LcarsPanelSpineMode.THREE_BAND
+            } else {
+                LcarsPanelSpineMode.COMPACT_CAP
+            }
+            assertEquals(
+                "$profile 60.dp mode must match threshold ($minThreeBand)",
+                expectedAt60,
+                resolveLcarsPanelSpineMode(60.dp, tokens),
+            )
+        }
+
+        val standardTokens = LookResolver.lcarsTokensFor(base.copy(densityProfile = DensityProfile.STANDARD))
+        val comfortableTokens = LookResolver.lcarsTokensFor(base.copy(densityProfile = DensityProfile.COMFORTABLE))
+        assertEquals(LcarsPanelSpineMode.COMPACT_CAP, resolveLcarsPanelSpineMode(60.dp, standardTokens))
+        assertEquals(LcarsPanelSpineMode.COMPACT_CAP, resolveLcarsPanelSpineMode(60.dp, comfortableTokens))
+    }
+
+    @Test
+    fun lcarsPanelSpineRendersSafelyAcrossHeightsAndNarrowContainersForAllDensities() {
+        val palette = Palettes.ALL.first()
+        val base = LayoutPacks.LCARS
+
+        composeRule.setContent {
+            Column {
+                for (profile in DensityProfile.entries) {
+                    val layout = base.copy(densityProfile = profile)
+                    LinkpointTheme(palette = palette, layout = layout) {
+                        val cs = MaterialTheme.colorScheme
+                        Column(modifier = Modifier.width(240.dp)) {
+                            Box(modifier = Modifier.height(0.dp)) {
+                                LcarsPanelSpine(
+                                    accentColor = cs.primary,
+                                    modifier = Modifier.testTag("spine_${profile.name}_0"),
+                                )
+                            }
+                            Box(modifier = Modifier.height(4.dp)) {
+                                LcarsPanelSpine(
+                                    accentColor = cs.primary,
+                                    modifier = Modifier.testTag("spine_${profile.name}_4"),
+                                )
+                            }
+                            Box(modifier = Modifier.height(48.dp)) {
+                                LcarsPanelSpine(
+                                    accentColor = cs.primary,
+                                    modifier = Modifier.testTag("spine_${profile.name}_48"),
+                                )
+                            }
+                            Box(modifier = Modifier.height(60.dp)) {
+                                LcarsPanelSpine(
+                                    accentColor = cs.primary,
+                                    modifier = Modifier.testTag("spine_${profile.name}_60"),
+                                )
+                            }
+                            Box(modifier = Modifier.height(120.dp)) {
+                                LcarsPanelSpine(
+                                    accentColor = cs.primary,
+                                    modifier = Modifier.testTag("spine_${profile.name}_120"),
+                                )
+                            }
+                            Box(modifier = Modifier.width(12.dp)) {
+                                PanelSpineContainer(
+                                    spine = PanelSpineStyle.LCARS_ELBOW,
+                                    accentColor = cs.primary,
+                                    modifier = Modifier.testTag("narrow_${profile.name}"),
+                                    fillHeight = false,
+                                ) { contentModifier ->
+                                    Box(modifier = contentModifier.height(48.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        for (profile in DensityProfile.entries) {
+            val expectedWidth = LookResolver.lcarsTokensFor(base.copy(densityProfile = profile)).panelSpineTotalWidth
+            val bounds48 = composeRule.onNodeWithTag("spine_${profile.name}_48").getBoundsInRoot()
+            val bounds60 = composeRule.onNodeWithTag("spine_${profile.name}_60").getBoundsInRoot()
+            val bounds120 = composeRule.onNodeWithTag("spine_${profile.name}_120").getBoundsInRoot()
+            val narrowBounds = composeRule.onNodeWithTag("narrow_${profile.name}").getBoundsInRoot()
+
+            assertEquals("$profile 48.dp spine width", expectedWidth.value, bounds48.width.value, 0.5f)
+            assertEquals("$profile 48.dp spine height", 48f, bounds48.height.value, 0.5f)
+            assertEquals("$profile 60.dp spine width", expectedWidth.value, bounds60.width.value, 0.5f)
+            assertEquals("$profile 60.dp spine height", 60f, bounds60.height.value, 0.5f)
+            assertEquals("$profile 120.dp spine width", expectedWidth.value, bounds120.width.value, 0.5f)
+            assertEquals("$profile 120.dp spine height", 120f, bounds120.height.value, 0.5f)
+            assertTrue("$profile narrow container width must clamp to <= 12.dp", narrowBounds.width <= 12.5.dp)
+            assertEquals("$profile narrow container height", 48f, narrowBounds.height.value, 0.5f)
+        }
     }
 }
