@@ -1,8 +1,8 @@
 <resources>
-    <string name="offline_array_title">Linear array</string>
-    <string name="offline_array_hint">Repeat whole linksets by a world offset per copy.</string>
-    <string name="offline_array_count">Extra copies (1–64)</string>
-    <string name="offline_array_step">%1$s step (m)</string>
     <string name="offline_array_add">Add parts (%1$d)</string>
+    <string name="offline_array_count">Extra copies (1–64)</string>
+    <string name="offline_array_hint">Repeat whole linksets by a world offset per copy.</string>
     <string name="offline_array_invalid">Check count, region bounds and step (minimum 1 mm). Limit 512 new parts and available project space.</string>
+    <string name="offline_array_step">%1$s step (m)</string>
+    <string name="offline_array_title">Linear array</string>
 </resources>
