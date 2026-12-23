@@ -346,22 +346,22 @@ data class DiagnosticPickHit(
 
 data class RenderPipelineTelemetry(
     val backendLabel: String,
-    val postProcessingEnabled: Boolean,
-    val toneMapping: String,
-    val bloomEnabled: Boolean,
-    val bloomStrength: Float,
-    val bloomLevels: Int,
-    val bloomHighlightClamp: Float,
-    val viewFogEnabled: Boolean,
-    val viewFogIblColor: Boolean,
-    val dynamicResolutionEnabled: Boolean,
-    val maxRenderScalePercent: Int,
-    val auroraSkyActive: Boolean,
-    val godRaysActive: Boolean,
-    val godRaysStrength: Float,
-    val refractionPassActive: Boolean,
-    val shaderVariantsWarmed: Int = 0,
-    val shaderVariantsScheduled: Int = 0,
+    val postProcessingEnabled: Boolean? = null,
+    val toneMapping: String? = null,
+    val bloomEnabled: Boolean? = null,
+    val bloomStrength: Float? = null,
+    val bloomLevels: Int? = null,
+    val bloomHighlightClamp: Float? = null,
+    val viewFogEnabled: Boolean? = null,
+    val viewFogIblColor: Boolean? = null,
+    val dynamicResolutionEnabled: Boolean? = null,
+    val maxRenderScalePercent: Int? = null,
+    val auroraSkyActive: Boolean? = null,
+    val godRaysActive: Boolean? = null,
+    val godRaysStrength: Float? = null,
+    val refractionPassActive: Boolean? = null,
+    val shaderVariantsWarmed: Int? = null,
+    val shaderVariantsScheduled: Int? = null,
     val skipFrameIdleCount: Long = 0L,
     val skipFrameSpuriousCount: Long = 0L,
     val skipFrameDisplayStuffedCount: Long = 0L,
@@ -489,12 +489,16 @@ data class TextureDecodeTelemetry(
  */
 object DiagnosticsTrace {
     @Volatile
+    var isEnabled: () -> Boolean = { true }
+
+    @Volatile
     var beginSection: (String) -> Unit = {}
 
     @Volatile
     var endSection: () -> Unit = {}
 
     inline fun <T> section(label: String, block: () -> T): T {
+        if (!isEnabled()) return block()
         val begin = beginSection
         val end = endSection
         begin(label)
@@ -591,6 +595,7 @@ data class AssetPipelineTelemetry(
     val totalRamHits: Long get() = textures.ramHits + meshes.ramHits + materials.ramHits + sculpts.ramHits
     val totalDiskHits: Long get() = textures.diskHits + meshes.diskHits + materials.diskHits + sculpts.diskHits
     val totalMisses: Long get() = textures.misses + meshes.misses + materials.misses + sculpts.misses
+    val totalCoalescedJoins: Long get() = textures.coalescedJoins + meshes.coalescedJoins + materials.coalescedJoins + sculpts.coalescedJoins
     val totalHttpErrors: Long get() = textures.httpErrors + meshes.httpErrors + materials.httpErrors + sculpts.httpErrors
     val totalActiveHttp: Int get() = textures.activeHttpRequests + meshes.activeHttpRequests + materials.activeHttpRequests + sculpts.activeHttpRequests
 
@@ -1187,18 +1192,18 @@ object SceneDiagnosticsFormatter {
                 JsonRenderPipelineTelemetry(
                     backendLabel = cleanStr(pt.backendLabel),
                     postProcessingEnabled = pt.postProcessingEnabled,
-                    toneMapping = cleanStr(pt.toneMapping),
+                    toneMapping = cleanNullableStr(pt.toneMapping),
                     bloomEnabled = pt.bloomEnabled,
-                    bloomStrength = cleanFloat(pt.bloomStrength),
+                    bloomStrength = cleanNullableFloat(pt.bloomStrength),
                     bloomLevels = pt.bloomLevels,
-                    bloomHighlightClamp = cleanFloat(pt.bloomHighlightClamp),
+                    bloomHighlightClamp = cleanNullableFloat(pt.bloomHighlightClamp),
                     viewFogEnabled = pt.viewFogEnabled,
                     viewFogIblColor = pt.viewFogIblColor,
                     dynamicResolutionEnabled = pt.dynamicResolutionEnabled,
                     maxRenderScalePercent = pt.maxRenderScalePercent,
                     auroraSkyActive = pt.auroraSkyActive,
                     godRaysActive = pt.godRaysActive,
-                    godRaysStrength = cleanFloat(pt.godRaysStrength),
+                    godRaysStrength = cleanNullableFloat(pt.godRaysStrength),
                     refractionPassActive = pt.refractionPassActive,
                     shaderVariantsWarmed = pt.shaderVariantsWarmed,
                     shaderVariantsScheduled = pt.shaderVariantsScheduled,
@@ -1486,12 +1491,28 @@ object SceneDiagnosticsFormatter {
             snapshot.pipelineTelemetry?.let { pt ->
                 appendLine()
                 appendLine("## Render Pipeline & Post-Processing Telemetry")
-                appendLine("- **Backend:** `${pt.backendLabel}` · **Post-Processing:** `${pt.postProcessingEnabled}` · **Tone Mapping:** `${pt.toneMapping}`")
-                appendLine("- **Bloom:** enabled=`${pt.bloomEnabled}`, strength=`${f3(pt.bloomStrength)}`, levels=`${pt.bloomLevels}`, highlightClamp=`${f2(pt.bloomHighlightClamp)}`")
-                appendLine("- **Filament View Fog:** enabled=`${pt.viewFogEnabled}`, iblColor=`${pt.viewFogIblColor}`")
-                appendLine("- **Dynamic Resolution:** enabled=`${pt.dynamicResolutionEnabled}`, maxScale=`${pt.maxRenderScalePercent}%`")
-                appendLine("- **Atmosphere & Offscreen Passes:** auroraSky=`${pt.auroraSkyActive}`, godRays=`${pt.godRaysActive}` (strength=`${f3(pt.godRaysStrength)}`), refractionPass=`${pt.refractionPassActive}`")
-                appendLine("- **Shader Variant Warmup:** warmed=`${pt.shaderVariantsWarmed}/${pt.shaderVariantsScheduled}`")
+                val postProc = pt.postProcessingEnabled?.toString() ?: "—"
+                val toneMap = pt.toneMapping ?: "—"
+                val bloomOn = pt.bloomEnabled?.toString() ?: "—"
+                val bloomStr = pt.bloomStrength?.let { f3(it) } ?: "—"
+                val bloomLvls = pt.bloomLevels?.toString() ?: "—"
+                val bloomClamp = pt.bloomHighlightClamp?.let { f2(it) } ?: "—"
+                val fogOn = pt.viewFogEnabled?.toString() ?: "—"
+                val fogIbl = pt.viewFogIblColor?.toString() ?: "—"
+                val dynRes = pt.dynamicResolutionEnabled?.toString() ?: "—"
+                val maxScale = pt.maxRenderScalePercent?.let { "$it%" } ?: "—"
+                val aurora = pt.auroraSkyActive?.toString() ?: "—"
+                val godRays = pt.godRaysActive?.toString() ?: "—"
+                val godRaysStr = pt.godRaysStrength?.let { f3(it) } ?: "—"
+                val refraction = pt.refractionPassActive?.toString() ?: "—"
+                val warmed = pt.shaderVariantsWarmed?.toString() ?: "—"
+                val scheduled = pt.shaderVariantsScheduled?.toString() ?: "—"
+                appendLine("- **Backend:** `${pt.backendLabel}` · **Post-Processing:** `$postProc` · **Tone Mapping:** `$toneMap`")
+                appendLine("- **Bloom:** enabled=`$bloomOn`, strength=`$bloomStr`, levels=`$bloomLvls`, highlightClamp=`$bloomClamp`")
+                appendLine("- **Filament View Fog:** enabled=`$fogOn`, iblColor=`$fogIbl`")
+                appendLine("- **Dynamic Resolution:** enabled=`$dynRes`, maxScale=`$maxScale`")
+                appendLine("- **Atmosphere & Offscreen Passes:** auroraSky=`$aurora`, godRays=`$godRays` (strength=`$godRaysStr`), refractionPass=`$refraction`")
+                appendLine("- **Shader Variant Warmup:** warmed=`$warmed/$scheduled`")
                 appendLine(
                     "- **Skip Frame Hints:** idle=`${pt.skipFrameIdleCount}`, spurious=`${pt.skipFrameSpuriousCount}`, " +
                         "displayStuffed=`${pt.skipFrameDisplayStuffedCount}`, reclaimMemory=`${pt.skipFrameReclaimMemoryCount}`",
@@ -1532,6 +1553,7 @@ object SceneDiagnosticsFormatter {
                 }
                 snapshot.uiFrameTelemetry?.let { ui ->
                     val uiGpuMean = ui.gpuDurationMeanMs?.let { "${f2(it)} ms" } ?: "—"
+                    val uiGpuP50 = ui.gpuDurationP50Ms?.let { "${f2(it)} ms" } ?: "—"
                     val uiGpuP95 = ui.gpuDurationP95Ms?.let { "${f2(it)} ms" } ?: "—"
                     val uiGpuSrc = ui.gpuDurationSource ?: "—"
                     appendLine(
@@ -1540,7 +1562,7 @@ object SceneDiagnosticsFormatter {
                             "p50=`${f2(cleanFloat(ui.p50FrameMs))} ms`, p95=`${f2(cleanFloat(ui.p95FrameMs))} ms`, p99=`${f2(cleanFloat(ui.p99FrameMs))} ms`, " +
                             "jank=`${ui.jankFrames}/${ui.sampleCount}` (`${f2(cleanFloat(ui.jankPercent))}%`), " +
                             "uiToSwap=`${f2(cleanFloat(ui.uiToSwapMs))} ms`, " +
-                            "gpuDuration=`mean $uiGpuMean / p95 $uiGpuP95` (samples=`${ui.gpuDurationSampleCount}`, source=`$uiGpuSrc`), " +
+                            "gpuDuration=`mean $uiGpuMean / p50 $uiGpuP50 / p95 $uiGpuP95` (samples=`${ui.gpuDurationSampleCount}`, source=`$uiGpuSrc`), " +
                             "source=`${ui.source}`",
                     )
                 }
@@ -1586,7 +1608,9 @@ object SceneDiagnosticsFormatter {
                     val diskPct = at.diskHitRate?.let { "${f2(it * 100f)}%" } ?: "—"
                     appendLine(
                         "- **Cache & HTTP:** ramHits=`${at.totalRamHits}` ($ramPct), diskHits=`${at.totalDiskHits}` ($diskPct), " +
-                            "misses=`${at.totalMisses}`, httpErrors=`${at.totalHttpErrors}` (windowErrRate=`${f2(at.windowHttpErrorRate * 100f)}%`), activeHttp=`${at.totalActiveHttp}`",
+                            "misses=`${at.totalMisses}`, coalescedJoins=`${at.totalCoalescedJoins}` " +
+                            "(tex=${at.textures.coalescedJoins}, mesh=${at.meshes.coalescedJoins}, mat=${at.materials.coalescedJoins}, sculpt=${at.sculpts.coalescedJoins}), " +
+                            "httpErrors=`${at.totalHttpErrors}` (windowErrRate=`${f2(at.windowHttpErrorRate * 100f)}%`), activeHttp=`${at.totalActiveHttp}`",
                     )
                     appendLine(
                         "- **Decode Latency:** tex=`avg ${f2(at.textures.decodeAvgMs)} ms / max ${f2(at.textures.decodeMaxMs)} ms` (n=${at.textures.decodeCount}), " +
@@ -1597,7 +1621,8 @@ object SceneDiagnosticsFormatter {
                     appendLine(
                         "- **HTTP Fetch Latency:** tex=`avg ${f2(at.textures.httpFetchAvgMs)} ms / max ${f2(at.textures.httpFetchMaxMs)} ms / last ${f2(at.textures.httpFetchLastMs)} ms` (n=${at.textures.httpFetchCount}), " +
                             "mesh=`avg ${f2(at.meshes.httpFetchAvgMs)} ms / max ${f2(at.meshes.httpFetchMaxMs)} ms / last ${f2(at.meshes.httpFetchLastMs)} ms` (n=${at.meshes.httpFetchCount}), " +
-                            "mat=`avg ${f2(at.materials.httpFetchAvgMs)} ms / max ${f2(at.materials.httpFetchMaxMs)} ms / last ${f2(at.materials.httpFetchLastMs)} ms` (n=${at.materials.httpFetchCount})",
+                            "mat=`avg ${f2(at.materials.httpFetchAvgMs)} ms / max ${f2(at.materials.httpFetchMaxMs)} ms / last ${f2(at.materials.httpFetchLastMs)} ms` (n=${at.materials.httpFetchCount}), " +
+                            "sculpt=`avg ${f2(at.sculpts.httpFetchAvgMs)} ms / max ${f2(at.sculpts.httpFetchMaxMs)} ms / last ${f2(at.sculpts.httpFetchLastMs)} ms` (n=${at.sculpts.httpFetchCount})",
                     )
                 }
                 if (snapshot.gpuTextureEvictions > 0L || snapshot.gpuTextureEvictedBytes > 0L) {
@@ -1895,22 +1920,22 @@ object SceneDiagnosticsFormatter {
     @Serializable
     private data class JsonRenderPipelineTelemetry(
         val backendLabel: String,
-        val postProcessingEnabled: Boolean,
-        val toneMapping: String,
-        val bloomEnabled: Boolean,
-        val bloomStrength: Float,
-        val bloomLevels: Int,
-        val bloomHighlightClamp: Float,
-        val viewFogEnabled: Boolean,
-        val viewFogIblColor: Boolean,
-        val dynamicResolutionEnabled: Boolean,
-        val maxRenderScalePercent: Int,
-        val auroraSkyActive: Boolean,
-        val godRaysActive: Boolean,
-        val godRaysStrength: Float,
-        val refractionPassActive: Boolean,
-        val shaderVariantsWarmed: Int,
-        val shaderVariantsScheduled: Int,
+        val postProcessingEnabled: Boolean?,
+        val toneMapping: String?,
+        val bloomEnabled: Boolean?,
+        val bloomStrength: Float?,
+        val bloomLevels: Int?,
+        val bloomHighlightClamp: Float?,
+        val viewFogEnabled: Boolean?,
+        val viewFogIblColor: Boolean?,
+        val dynamicResolutionEnabled: Boolean?,
+        val maxRenderScalePercent: Int?,
+        val auroraSkyActive: Boolean?,
+        val godRaysActive: Boolean?,
+        val godRaysStrength: Float?,
+        val refractionPassActive: Boolean?,
+        val shaderVariantsWarmed: Int?,
+        val shaderVariantsScheduled: Int?,
         val skipFrameIdleCount: Long = 0L,
         val skipFrameSpuriousCount: Long = 0L,
         val skipFrameDisplayStuffedCount: Long = 0L,
