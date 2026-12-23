@@ -52,7 +52,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.scene.BvhEncodeOptions
 import app.linkpoint.core.scene.ColladaToGltfOptions
@@ -974,7 +973,6 @@ internal fun ServerFeeQuoteTray(
                     text = stringResource(R.string.commerce_upload_server_fee_quote),
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.6.sp,
                     ),
                     color = cs.onSurfaceVariant,
                 )

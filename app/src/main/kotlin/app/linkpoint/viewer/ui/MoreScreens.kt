@@ -120,6 +120,8 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.artDecoSteppedFrame
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.bevel3DFrame
+import app.linkpoint.viewer.ui.components.cyberpunkTacticalColors
+import app.linkpoint.viewer.ui.components.cyberpunkTacticalFrame
 import app.linkpoint.viewer.ui.components.drawTopHairlineRule
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
@@ -1615,6 +1617,19 @@ private fun MoreProfileCard(
                 }
             }
 
+            PreviewCardChrome.CYBERPUNK_CHAMFER -> {
+                val tactical = cyberpunkTacticalColors(
+                    colorScheme = cs,
+                    accentColor = cs.primary,
+                    surfaceBackground = hubChrome.profileSurfaceColor,
+                )
+                Modifier.cyberpunkTacticalFrame(
+                    borderColor = tactical.border,
+                    tickColor = tactical.tick,
+                    cutSize = layout.cornerMedium.coerceAtLeast(6.dp),
+                )
+            }
+
             PreviewCardChrome.PSP_XMB_FROSTED -> {
                 if (look.surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled) {
                     Modifier.themedLiquidGlass(
@@ -1630,7 +1645,6 @@ private fun MoreProfileCard(
 
             PreviewCardChrome.MAC_AQUA_PINSTRIPE,
             PreviewCardChrome.BRUTALIST_FRAME,
-            PreviewCardChrome.CYBERPUNK_CHAMFER,
             PreviewCardChrome.LCARS_CAP,
             PreviewCardChrome.CRT_TERMINAL,
             PreviewCardChrome.METRO_FLAT,
@@ -1651,6 +1665,7 @@ private fun MoreProfileCard(
         when (look.previewCardChrome) {
             PreviewCardChrome.SKEUOMORPH_TACTILE,
             PreviewCardChrome.STARGATE_COMMAND,
+            PreviewCardChrome.CYBERPUNK_CHAMFER,
             -> look.cardElevation
 
             else -> 0.dp
@@ -1745,7 +1760,8 @@ private fun MoreProfileCard(
                     contentDescription = null,
                     tint =
                     if (navChrome == NavChrome.PIP_BOY ||
-                        navChrome == NavChrome.STARGATE_COMMAND
+                        navChrome == NavChrome.STARGATE_COMMAND ||
+                        navChrome == NavChrome.CYBERPUNK
                     ) {
                         cs.primary
                     } else {
