@@ -190,7 +190,7 @@
     <string name="core_login_xmlrpc_fault">Errore XML-RPC del server di accesso: %1$s</string>
     <string name="core_notice_ancestor_contains_protected_folder">La cartella %1$s contiene la cartella protetta %2$s e non può essere modificata.</string>
     <string name="core_notice_ancestor_contains_worn_item">La cartella %1$s contiene l\'elemento indossato %2$s e non può essere spostata nel Cestino. Toglilo o staccalo prima.</string>
-    <string name="core_notice_ancestor_contains_worn_item_delete">La cartella %1$s contiene l\'elemento indossato %2$s e non può essere eliminata definitivamente. Toglilo o staccalo prima.</string>
+    <string name="core_notice_ancestor_contains_worn_item_delete">La cartella %1$s contiene l\'elemento indossato %2$s e non può essere eliminata. Toglilo o staccalo prima.</string>
     <string name="core_notice_ancestor_contains_worn_item_empty">La cartella %1$s contiene l\'elemento indossato %2$s e non può essere svuotata. Toglilo o staccalo prima.</string>
     <plurals name="core_notice_broken_outfit_links_skipped">
         <item quantity="one">Ignorato %1$d collegamento danneggiato nell\'outfit.</item>
@@ -416,8 +416,8 @@
     <string name="core_notice_user_folder_cannot_empty">La cartella protetta %1$s non può essere svuotata. Rimuovi prima la protezione.</string>
     <string name="core_notice_user_folder_protected">La cartella protetta %1$s non può essere modificata. Rimuovi prima la protezione.</string>
     <string name="core_notice_wearables_syncing">Gli indumenti si stanno ancora sincronizzando con il server. Riprova tra un momento.</string>
-    <string name="core_notice_worn_item_cannot_delete">%1$s è attualmente indossato e non può essere eliminato definitivamente. Toglilo o staccalo prima.</string>
-    <string name="core_notice_worn_item_cannot_delete_generic">Gli elementi indossati non possono essere eliminati definitivamente. Toglili o staccali prima.</string>
+    <string name="core_notice_worn_item_cannot_delete">%1$s è attualmente indossato e non può essere eliminato. Toglilo o staccalo prima.</string>
+    <string name="core_notice_worn_item_cannot_delete_generic">Gli elementi indossati non possono essere eliminati. Toglili o staccali prima.</string>
     <string name="core_notice_worn_item_cannot_trash">%1$s è attualmente indossato e non può essere spostato nel Cestino. Toglilo o staccalo prima.</string>
     <string name="core_notice_worn_item_cannot_trash_generic">Gli elementi indossati non possono essere spostati nel Cestino. Toglili o staccali prima.</string>
     <string name="core_recovery_attempts_progress">Tentativo %1$d di %2$d</string>
@@ -855,6 +855,15 @@
     <string name="hop_itinerary_cross_grid_confirm">Teletrasporta comunque</string>
     <string name="hop_itinerary_cross_grid_title">Avviso tappa su altra grid</string>
     <string name="hop_itinerary_default_name">Il mio tour</string>
+    <string name="hop_itinerary_delete_confirm_active_warning">%1$s Questo tour è attualmente attivo e verrà interrotto.</string>
+    <plurals name="hop_itinerary_delete_confirm_message">
+        <item quantity="one">Eliminare «%1$s» e la sua %2$d tappa? Puoi annullare subito questa azione.</item>
+        <item quantity="many">Eliminare «%1$s» e le sue %2$d tappe? Puoi annullare subito questa azione.</item>
+        <item quantity="other">Eliminare «%1$s» e le sue %2$d tappe? Puoi annullare subito questa azione.</item>
+    </plurals>
+    <string name="hop_itinerary_delete_confirm_message_empty">Eliminare «%1$s»? Puoi annullare subito questa azione.</string>
+    <string name="hop_itinerary_delete_confirm_title">Eliminare il tour?</string>
+    <string name="hop_itinerary_deleted_undo_message">Tour «%1$s» eliminato</string>
     <string name="hop_itinerary_empty_hint">Crea un tour o importa un elenco SLURL o codice QR condiviso per accodare più teletrasporti.</string>
     <string name="hop_itinerary_hud_collapse_cd">Comprimi HUD del tour</string>
     <string name="hop_itinerary_hud_completed">Tour completato</string>
@@ -892,6 +901,7 @@
     <string name="hop_itinerary_start_tour">Avvia tour</string>
     <string name="hop_itinerary_stop_actions_cd">Azioni tappa per %1$s</string>
     <string name="hop_itinerary_stop_deferred_tag"> · Rinviata</string>
+    <string name="hop_itinerary_stop_removed_undo_message">Tappa «%1$s» rimossa</string>
     <string name="hop_itinerary_teleport_stop_cd">Teletrasporta a %1$s</string>
     <string name="hover_height_decrease_cd">Abbassa altezza sospensione di 0,01 metri</string>
     <string name="hover_height_increase_cd">Alza altezza sospensione di 0,01 metri</string>

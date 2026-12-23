@@ -2334,7 +2334,7 @@ object InventoryActionLogic {
                 val inTrash = state.isFolderInTrash(folder.id)
                 val inTrashSubtree = isTrashRoot || inTrash
                 val inCurrentOutfit = state.isCurrentOutfitFolder(folder.id)
-                val hasWornDescendant = state.hasWornDescendant(folder.id, activeWornItemIds)
+                val hasWornDescendant = activeWornItemIds.isNotEmpty() && state.hasWornDescendant(folder.id, activeWornItemIds)
                 var hasUnshareableDescendant = false
                 var hasNoCopyDescendant = false
                 var hasUnloadedDescendant = false
@@ -2374,8 +2374,8 @@ object InventoryActionLogic {
                     canRestoreFromTrash = !mutationBlocked && !inCurrentOutfit && inTrash,
                     canMoveToTrash = !mutationBlocked && !inCurrentOutfit && trashId != null && !inTrash && !isTrashRoot,
                     canDeletePermanentlyWithConfirm = !mutationBlocked && !inCurrentOutfit && !hasWornDescendant && (inTrash || trashId == null),
-                    canEmptyTrashWithConfirm = isTrashRoot,
-                    canEmptyLostAndFoundWithConfirm = isLostAndFoundRoot,
+                    canEmptyTrashWithConfirm = isTrashRoot && !hasWornDescendant,
+                    canEmptyLostAndFoundWithConfirm = isLostAndFoundRoot && !hasWornDescendant,
                     canShare = canShareFolder,
                     requiresNoCopyTransferConfirm = canShareFolder && hasNoCopyDescendant,
                     hasUnloadedShareSubtree = canShareFolder && hasUnloadedDescendant,
@@ -2746,7 +2746,6 @@ object InventoryActionLogic {
         var hasUnloadedShareSubtree = false
         var hasUnloadedPermissionsSubtree = false
         var hasProtected = false
-
         val activeWornItemIds = state.activeWornItemIds(
             wornWearables = wornWearables,
             wornAttachmentIds = wornAttachmentIds,

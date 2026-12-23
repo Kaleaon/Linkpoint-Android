@@ -472,13 +472,6 @@ enum class CurrentOutfitItemAction {
     DELETE,
 }
 
-/** Pure-JVM destructive action blocked on actively worn items or folders containing them. */
-enum class WornItemGuardAction {
-    MOVE_TO_TRASH,
-    DELETE_PERMANENTLY,
-    EMPTY_FOLDER,
-}
-
 /** Pure-JVM editable inventory item kind for notecard/script/gesture edit checks. */
 enum class EditableInventoryItemKind {
     NOTECARD,
@@ -527,6 +520,22 @@ enum class OutfitFolderAction {
     REMOVE,
     UPDATE,
 }
+
+/** Pure-JVM action blocked by an actively worn item or worn descendant guard. */
+enum class WornItemBlockedAction {
+    TRASH,
+    DELETE,
+    EMPTY,
+}
+
+/**
+ * Typed [IllegalArgumentException] thrown by inventory mutation guards after emitting a
+ * corresponding [SessionNoticeReason] error notice.
+ */
+class InventoryGuardException(
+    val noticeReason: SessionNoticeReason,
+    message: String,
+) : IllegalArgumentException(message)
 
 /** Pure-JVM failure kind for Current Outfit Folder server sync. */
 enum class CofSyncFailureKind {
@@ -621,7 +630,7 @@ sealed interface SessionNoticeReason {
     data class AncestorContainsWornItem(
         val folderName: String,
         val wornItemName: String,
-        val action: WornItemGuardAction = WornItemGuardAction.MOVE_TO_TRASH,
+        val action: WornItemBlockedAction = WornItemBlockedAction.TRASH,
     ) : SessionNoticeReason
     data class UserFolderCannotEmpty(val folderName: String) : SessionNoticeReason
     data object CurrentOutfitFoldersProtected : SessionNoticeReason
@@ -2410,6 +2419,7 @@ data class OutfitsInventorySnapshot(
     val cofLoaded: Boolean = false,
     val myOutfitsLoaded: Boolean = false,
     val loadedOutfitFolderIds: Set<UUID> = emptySet(),
+    val linkTargetRevision: Long = 0L,
 ) {
     val loadedFolderIds: Set<UUID>
         get() = buildSet {

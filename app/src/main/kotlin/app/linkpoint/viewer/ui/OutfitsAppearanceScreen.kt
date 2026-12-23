@@ -57,7 +57,9 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.OutfitsInventorySnapshot
+import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.model.WearableType
+import app.linkpoint.core.model.WornItemBlockedAction
 import app.linkpoint.core.model.WornWearable
 import app.linkpoint.core.scene.AvatarComplexityReport
 import app.linkpoint.core.scene.LLWearable
@@ -72,7 +74,6 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
-import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -384,12 +385,13 @@ private fun OutfitsAndWornTab(
             busyOutfitId = busyOutfitId,
             searchQuery = searchQuery,
             loading = loading,
+            actionScope = scope,
             expandedOutfitIds = expandedOutfitIds,
             loadingOutfitIds = loadingOutfitIds,
             failedOutfitIds = failedOutfitIds,
-            onExpandedOutfitIdsChange = { expandedOutfitIds = it },
-            onLoadingOutfitIdsChange = { loadingOutfitIds = it },
-            onFailedOutfitIdsChange = { failedOutfitIds = it },
+            onExpandedOutfitIdsChange = { transform -> expandedOutfitIds = transform(expandedOutfitIds) },
+            onLoadingOutfitIdsChange = { transform -> loadingOutfitIds = transform(loadingOutfitIds) },
+            onFailedOutfitIdsChange = { transform -> failedOutfitIds = transform(failedOutfitIds) },
             onEditTags = { editTagsTarget = it },
             onRename = { renameTarget = it },
             onDelete = { deleteTarget = it },
@@ -648,12 +650,13 @@ private fun OutfitsSavedSubView(
     busyOutfitId: UUID?,
     searchQuery: String,
     loading: Boolean,
+    actionScope: CoroutineScope,
     expandedOutfitIds: Set<UUID>,
     loadingOutfitIds: Set<UUID>,
     failedOutfitIds: Set<UUID>,
-    onExpandedOutfitIdsChange: (Set<UUID>) -> Unit,
-    onLoadingOutfitIdsChange: (Set<UUID>) -> Unit,
-    onFailedOutfitIdsChange: (Set<UUID>) -> Unit,
+    onExpandedOutfitIdsChange: ((Set<UUID>) -> Set<UUID>) -> Unit,
+    onLoadingOutfitIdsChange: ((Set<UUID>) -> Set<UUID>) -> Unit,
+    onFailedOutfitIdsChange: ((Set<UUID>) -> Set<UUID>) -> Unit,
     onEditTags: (app.linkpoint.core.model.InventoryFolder) -> Unit,
     onRename: (app.linkpoint.core.model.InventoryFolder) -> Unit,
     onDelete: (app.linkpoint.core.model.InventoryFolder) -> Unit,
@@ -665,7 +668,6 @@ private fun OutfitsSavedSubView(
     val thumbnailRevision by host.outfitThumbnailRevision.collectAsStateWithLifecycle()
     val outfitTagsByFolder by host.outfitTagsByFolder.collectAsStateWithLifecycle()
     val tryOnSession by host.tryOnSession.collectAsStateWithLifecycle()
-    val scope = rememberCoroutineScope()
     val cs = MaterialTheme.colorScheme
     val ctx = LocalContext.current
     val splitSelection = LocalNonWorldSplitSelection.current
@@ -687,6 +689,7 @@ private fun OutfitsSavedSubView(
         remember(
             outfitFolders,
             outfitsSnapshot.outfitFolderItems,
+            outfitsSnapshot.linkTargetRevision,
             searchQuery,
             pinnedIds,
             outfitTagsByFolder,
@@ -743,7 +746,7 @@ private fun OutfitsSavedSubView(
         if (!isOutfitMutationBusy && isConnected) {
             val invNow = host.session.inventory.value
             val resolvedName = invNow.resolveItem(contentItem).name.ifBlank { contentItem.name }
-            scope.launch {
+            actionScope.launch {
                 onStatus(
                     executeOutfitItemRemoveFromOutfitAction(
                         context = ctx,
@@ -773,20 +776,20 @@ private fun OutfitsSavedSubView(
                 isFailedContents = folder.id in failedOutfitIds,
                 onRetryLoadContents = {
                     if (isConnected && folder.id !in loadingOutfitIds) {
-                        onFailedOutfitIdsChange(failedOutfitIds - folder.id)
-                        onLoadingOutfitIdsChange(loadingOutfitIds + folder.id)
-                        scope.launch {
+                        onFailedOutfitIdsChange { it - folder.id }
+                        onLoadingOutfitIdsChange { it + folder.id }
+                        actionScope.launch {
                             try {
                                 val err =
                                     executeInventoryFolderFetch(loadContentsFailedMsg, context = ctx) {
                                         host.session.fetchInventoryFolders(listOf(folder.id))
                                     }
                                 if (err != null) {
-                                    onFailedOutfitIdsChange(failedOutfitIds + folder.id)
+                                    onFailedOutfitIdsChange { it + folder.id }
                                     onStatus(OutfitStatusMessage(err, isError = true))
                                 }
                             } finally {
-                                onLoadingOutfitIdsChange(loadingOutfitIds - folder.id)
+                                onLoadingOutfitIdsChange { it - folder.id }
                             }
                         }
                     }
@@ -803,25 +806,25 @@ private fun OutfitsSavedSubView(
                         splitSelection.selectOutfitFolder(folder.id)
                     }
                     if (folder.id in expandedOutfitIds) {
-                        onExpandedOutfitIdsChange(expandedOutfitIds - folder.id)
-                        onFailedOutfitIdsChange(failedOutfitIds - folder.id)
+                        onExpandedOutfitIdsChange { it - folder.id }
+                        onFailedOutfitIdsChange { it - folder.id }
                     } else {
-                        onExpandedOutfitIdsChange(expandedOutfitIds + folder.id)
-                        onFailedOutfitIdsChange(failedOutfitIds - folder.id)
+                        onExpandedOutfitIdsChange { it + folder.id }
+                        onFailedOutfitIdsChange { it - folder.id }
                         if (folder.id !in outfitsSnapshot.loadedOutfitFolderIds && folder.id !in loadingOutfitIds) {
-                            onLoadingOutfitIdsChange(loadingOutfitIds + folder.id)
-                            scope.launch {
+                            onLoadingOutfitIdsChange { it + folder.id }
+                            actionScope.launch {
                                 try {
                                     val err =
                                         executeInventoryFolderFetch(loadContentsFailedMsg, context = ctx) {
                                             host.session.fetchInventoryFolders(listOf(folder.id))
                                         }
                                     if (err != null) {
-                                        onFailedOutfitIdsChange(failedOutfitIds + folder.id)
+                                        onFailedOutfitIdsChange { it + folder.id }
                                         onStatus(OutfitStatusMessage(err, isError = true))
                                     }
                                 } finally {
-                                    onLoadingOutfitIdsChange(loadingOutfitIds - folder.id)
+                                    onLoadingOutfitIdsChange { it - folder.id }
                                 }
                             }
                         }
@@ -831,7 +834,7 @@ private fun OutfitsSavedSubView(
                 onRefreshThumbnail = { changeThumbnailTarget = folder },
                 onWear = {
                     if (!isConnected || isOutfitMutationBusy) return@OutfitsSavedLookbookCardItem
-                    scope.launch {
+                    actionScope.launch {
                         onStatus(
                             ctx.executeOutfitWearAction(folder.name, replace = true) {
                                 host.session.wearOutfitFolderResult(folder.id, replace = true)
@@ -841,7 +844,7 @@ private fun OutfitsSavedSubView(
                 },
                 onAdd = {
                     if (!isConnected || isOutfitMutationBusy) return@OutfitsSavedLookbookCardItem
-                    scope.launch {
+                    actionScope.launch {
                         onStatus(
                             ctx.executeOutfitWearAction(folder.name, replace = false) {
                                 host.session.wearOutfitFolderResult(folder.id, replace = false)
@@ -851,7 +854,7 @@ private fun OutfitsSavedSubView(
                 },
                 onRemove = {
                     if (!isConnected || isOutfitMutationBusy) return@OutfitsSavedLookbookCardItem
-                    scope.launch {
+                    actionScope.launch {
                         onStatus(
                             ctx.executeOutfitRemoveAction(
                                 folderName = folder.name,
@@ -1769,10 +1772,16 @@ private fun OutfitsAndWornFolderActionDialogs(
                 wornAttachmentIds = wornAttachmentIds,
             )
         }
-        val wornDescendant = remember(inv, pendingDelete.id, activeWornItemIds) {
-            inv.firstWornDescendantItem(pendingDelete.id, activeWornItemIds)
+        val wornBlockerReason = remember(inv, pendingDelete.id, pendingDelete.name, activeWornItemIds) {
+            inv.firstWornDescendantItem(pendingDelete.id, activeWornItemIds)?.let { worn ->
+                SessionNoticeReason.AncestorContainsWornItem(
+                    folderName = pendingDelete.name,
+                    wornItemName = worn.name,
+                    action = WornItemBlockedAction.DELETE,
+                )
+            }
         }
-        val canConfirmDelete = isConnected && !isOutfitMutationBusy && wornDescendant == null
+        val canConfirmDelete = isConnected && !isOutfitMutationBusy && wornBlockerReason == null
         ThemedDialog(
             title = stringResource(R.string.settings_outfits_appearance_delete, pendingDelete.name),
             onDismissRequest = onDismissDelete,
@@ -1780,8 +1789,27 @@ private fun OutfitsAndWornFolderActionDialogs(
                 ThemedButton(
                     enabled = canConfirmDelete,
                     onClick = {
-                        if (!canConfirmDelete) return@ThemedButton
+                        if (!isConnected || isOutfitMutationBusy) return@ThemedButton
                         val target = pendingDelete
+                        val liveInv = host.session.inventory.value
+                        val liveBlocker = liveInv.firstWornDescendantItem(
+                            folderId = target.id,
+                            activeWornItemIds = host.session.activeWornItemIds(liveInv),
+                        )
+                        if (liveBlocker != null) {
+                            onDismissDelete()
+                            onStatus(
+                                OutfitStatusMessage(
+                                    text = SessionNoticeReason.AncestorContainsWornItem(
+                                        folderName = target.name,
+                                        wornItemName = liveBlocker.name,
+                                        action = WornItemBlockedAction.DELETE,
+                                    ).toLocalizedMessage(ctx),
+                                    isError = true,
+                                ),
+                            )
+                            return@ThemedButton
+                        }
                         onDismissDelete()
                         scope.launch {
                             try {
@@ -1820,17 +1848,14 @@ private fun OutfitsAndWornFolderActionDialogs(
                 ) { Text(stringResource(R.string.settings_cache_settings_cancel)) }
             },
         ) {
-            Text(
-                if (wornDescendant != null) {
-                    stringResource(
-                        R.string.core_notice_ancestor_contains_worn_item_delete,
-                        LocaleFormatters.isolateBidi(pendingDelete.name),
-                        LocaleFormatters.isolateBidi(wornDescendant.name),
-                    )
-                } else {
-                    stringResource(R.string.settings_outfits_appearance_removes_this_outfit_folder_and)
-                },
-            )
+            if (wornBlockerReason != null) {
+                Text(
+                    text = wornBlockerReason.toLocalizedMessage(),
+                    color = MaterialTheme.colorScheme.error,
+                )
+            } else {
+                Text(stringResource(R.string.settings_outfits_appearance_removes_this_outfit_folder_and))
+            }
         }
     }
 }

@@ -31,6 +31,7 @@ import app.linkpoint.core.model.EditableInventoryItemIssue
 import app.linkpoint.core.model.GroupModerationFailureReason
 import app.linkpoint.core.model.InvalidObjectSaleReason
 import app.linkpoint.core.model.InventoryCreationKind
+import app.linkpoint.core.model.InventoryGuardException
 import app.linkpoint.core.model.InventoryMutationOp
 import app.linkpoint.core.model.LibraryItemAction
 import app.linkpoint.core.model.OutfitFolderAction
@@ -38,7 +39,7 @@ import app.linkpoint.core.model.SaveOutfitResult
 import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.model.TrashBlockedAction
 import app.linkpoint.core.model.WorldObjectAction
-import app.linkpoint.core.model.WornItemGuardAction
+import app.linkpoint.core.model.WornItemBlockedAction
 import app.linkpoint.core.net.AutoReconnectState
 import app.linkpoint.core.net.RecoveryErrorCode
 import app.linkpoint.core.net.TerrainRawXferException
@@ -619,15 +620,17 @@ private fun SessionNoticeReason.toSpec(locale: Locale = Locale.getDefault()): Lo
         }
     }
 
-    is SessionNoticeReason.AncestorContainsWornItem ->
+    is SessionNoticeReason.AncestorContainsWornItem -> {
+        val resId = when (action) {
+            WornItemBlockedAction.TRASH -> R.string.core_notice_ancestor_contains_worn_item
+            WornItemBlockedAction.DELETE -> R.string.core_notice_ancestor_contains_worn_item_delete
+            WornItemBlockedAction.EMPTY -> R.string.core_notice_ancestor_contains_worn_item_empty
+        }
         LocalizedStringSpec(
-            when (action) {
-                WornItemGuardAction.MOVE_TO_TRASH -> R.string.core_notice_ancestor_contains_worn_item
-                WornItemGuardAction.DELETE_PERMANENTLY -> R.string.core_notice_ancestor_contains_worn_item_delete
-                WornItemGuardAction.EMPTY_FOLDER -> R.string.core_notice_ancestor_contains_worn_item_empty
-            },
+            resId,
             listOf(folderName, wornItemName),
         )
+    }
 
     is SessionNoticeReason.UserFolderCannotEmpty ->
         LocalizedStringSpec(R.string.core_notice_user_folder_cannot_empty, listOf(folderName))
@@ -1063,6 +1066,56 @@ internal fun UploadValidationIssue.formatLocalized(context: Context): String = t
 @Composable
 internal fun UploadValidationIssue.formatLocalized(): String = toSpec().resolveComposable()
 
+private fun SoundFormatDescriptor.toSpec(locale: Locale = Locale.getDefault()): LocalizedStringSpec = when (this) {
+    SoundFormatDescriptor.OggVorbis ->
+        LocalizedStringSpec(R.string.commerce_upload_format_ogg_vorbis)
+
+    SoundFormatDescriptor.RiffWaveToOggVorbis ->
+        LocalizedStringSpec(
+            R.string.commerce_upload_format_wav_to_ogg,
+            listOf(LocaleFormatters.directionalArrow(locale)),
+        )
+
+    SoundFormatDescriptor.RiffWave ->
+        LocalizedStringSpec(R.string.commerce_upload_format_riff_wave)
+
+    is SoundFormatDescriptor.Unknown ->
+        LocalizedStringSpec(R.string.core_notice_generic_detail, listOf(fallbackLabel))
+}
+
+internal fun SoundFormatDescriptor.formatLocalized(context: Context): String = toSpec().resolve(context)
+
+@Composable
+internal fun SoundFormatDescriptor.formatLocalized(): String = toSpec().resolveComposable()
+
+private fun AnimationFormatDescriptor.toSpec(locale: Locale = Locale.getDefault()): LocalizedStringSpec = when (this) {
+    AnimationFormatDescriptor.BvhToSlBinary ->
+        LocalizedStringSpec(
+            R.string.commerce_upload_format_bvh_to_sl_binary,
+            listOf(LocaleFormatters.directionalArrow(locale)),
+        )
+
+    AnimationFormatDescriptor.BiovisionHierarchy ->
+        LocalizedStringSpec(R.string.commerce_upload_format_bvh)
+
+    is AnimationFormatDescriptor.SlBinary ->
+        LocalizedStringSpec(R.string.commerce_upload_format_sl_binary, listOf(version, subVersion))
+
+    AnimationFormatDescriptor.AnimationBinary ->
+        LocalizedStringSpec(R.string.commerce_upload_format_animation_binary)
+
+    AnimationFormatDescriptor.GenericAnimation ->
+        LocalizedStringSpec(R.string.upload_kind_animation_short)
+
+    is AnimationFormatDescriptor.Custom ->
+        LocalizedStringSpec(R.string.core_notice_generic_detail, listOf(fallbackLabel))
+}
+
+internal fun AnimationFormatDescriptor.formatLocalized(context: Context): String = toSpec().resolve(context)
+
+@Composable
+internal fun AnimationFormatDescriptor.formatLocalized(): String = toSpec().resolveComposable()
+
 private fun UploadQuoteFailureReason.toSpec(): LocalizedStringSpec = when (this) {
     is UploadQuoteFailureReason.QuoteFetchFailed -> {
         val clean = detail?.trim()?.takeIf { it.isNotEmpty() }
@@ -1270,6 +1323,23 @@ private fun Throwable.classifyUserFacingErrorResId(
     return fallbackResId
 }
 
+internal fun SessionNoticeReason.toLocalizedMessage(context: Context): String = toSpec().resolve(context)
+
+@Composable
+internal fun SessionNoticeReason.toLocalizedMessage(): String = toSpec().resolveComposable()
+
+private fun Throwable.findInventoryGuardReason(): SessionNoticeReason? {
+    val visited = HashSet<Throwable>()
+    var current: Throwable? = this
+    var depth = 0
+    while (current != null && depth < 6 && visited.add(current)) {
+        if (current is InventoryGuardException) return current.noticeReason
+        current = current.cause
+        depth++
+    }
+    return null
+}
+
 /**
  * Logs [this] exception internally with full diagnostic detail and maps it to a plain,
  * localized user-facing error message without leaking raw exception text, UUIDs, capability
@@ -1285,6 +1355,7 @@ internal fun Throwable.toUserFacingError(
     } catch (_: Throwable) {
         // Non-Android unit tests without android.util.Log stubbing.
     }
+    findInventoryGuardReason()?.let { return it.toLocalizedMessage(context) }
     return context.getString(classifyUserFacingErrorResId(fallbackResId))
 }
 
@@ -1298,6 +1369,7 @@ internal fun Throwable.toUserFacingError(
     } catch (_: Throwable) {
         // Non-Android unit tests without android.util.Log stubbing.
     }
+    findInventoryGuardReason()?.let { return it.toLocalizedMessage(context) }
     val classified = classifyUserFacingErrorResId(R.string.core_error_generic)
     return if (classified != R.string.core_error_generic) {
         context.getString(classified)
@@ -1309,7 +1381,10 @@ internal fun Throwable.toUserFacingError(
 @Composable
 internal fun Throwable.toUserFacingError(
     @StringRes fallbackResId: Int = R.string.core_error_generic,
-): String = stringResource(classifyUserFacingErrorResId(fallbackResId))
+): String {
+    findInventoryGuardReason()?.let { return it.toLocalizedMessage() }
+    return stringResource(classifyUserFacingErrorResId(fallbackResId))
+}
 
 internal fun CapabilityResourceResult.Error.toUserFacingError(
     context: Context,

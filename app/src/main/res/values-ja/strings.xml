@@ -182,7 +182,7 @@
     <string name="core_login_xmlrpc_fault">ログインサーバーの XML-RPC エラー: %1$s</string>
     <string name="core_notice_ancestor_contains_protected_folder">フォルダー「%1$s」には保護されたフォルダー「%2$s」が含まれているため変更できません。</string>
     <string name="core_notice_ancestor_contains_worn_item">フォルダー「%1$s」には装着中のアイテム「%2$s」が含まれているためゴミ箱に移動できません。先に外してください。</string>
-    <string name="core_notice_ancestor_contains_worn_item_delete">フォルダー「%1$s」には装着中のアイテム「%2$s」が含まれているため完全に削除できません。先に外してください。</string>
+    <string name="core_notice_ancestor_contains_worn_item_delete">フォルダー「%1$s」には装着中のアイテム「%2$s」が含まれているため削除できません。先に外してください。</string>
     <string name="core_notice_ancestor_contains_worn_item_empty">フォルダー「%1$s」には装着中のアイテム「%2$s」が含まれているため空にできません。先に外してください。</string>
     <plurals name="core_notice_broken_outfit_links_skipped">
         <item quantity="other">アウトフィット内の破損したリンク %1$d 件をスキップしました。</item>
@@ -388,8 +388,8 @@
     <string name="core_notice_user_folder_cannot_empty">保護されたフォルダー「%1$s」は空にできません。先に保護を解除してください。</string>
     <string name="core_notice_user_folder_protected">保護されたフォルダー「%1$s」は変更できません。先に保護を解除してください。</string>
     <string name="core_notice_wearables_syncing">着用アイテムをサーバーと同期中です。しばらくしてからもう一度お試しください。</string>
-    <string name="core_notice_worn_item_cannot_delete">「%1$s」は装着中のため完全に削除できません。先に外してください。</string>
-    <string name="core_notice_worn_item_cannot_delete_generic">装着中のアイテムは完全に削除できません。先に外してください。</string>
+    <string name="core_notice_worn_item_cannot_delete">「%1$s」は装着中のため削除できません。先に外してください。</string>
+    <string name="core_notice_worn_item_cannot_delete_generic">装着中のアイテムは削除できません。先に外してください。</string>
     <string name="core_notice_worn_item_cannot_trash">「%1$s」は装着中のためゴミ箱に移動できません。先に外してください。</string>
     <string name="core_notice_worn_item_cannot_trash_generic">装着中のアイテムはゴミ箱に移動できません。先に外してください。</string>
     <string name="core_recovery_attempts_progress">試行 %1$d / %2$d</string>
@@ -815,6 +815,13 @@
     <string name="hop_itinerary_cross_grid_confirm">このままテレポート</string>
     <string name="hop_itinerary_cross_grid_title">別グリッドの警告</string>
     <string name="hop_itinerary_default_name">マイホップツアー</string>
+    <string name="hop_itinerary_delete_confirm_active_warning">%1$s このツアーは現在実行中で、停止されます。</string>
+    <plurals name="hop_itinerary_delete_confirm_message">
+        <item quantity="other">「%1$s」と%2$d件のスポットを削除しますか？すぐに取り消せます。</item>
+    </plurals>
+    <string name="hop_itinerary_delete_confirm_message_empty">「%1$s」を削除しますか？すぐに取り消せます。</string>
+    <string name="hop_itinerary_delete_confirm_title">ホップツアーを削除しますか？</string>
+    <string name="hop_itinerary_deleted_undo_message">ツアー「%1$s」を削除しました</string>
     <string name="hop_itinerary_empty_hint">ホップツアーを作成するか、共有されたSLURL一覧やQRコードをインポートして連続テレポートを管理できます。</string>
     <string name="hop_itinerary_hud_collapse_cd">ホップツアーHUDを折りたたむ</string>
     <string name="hop_itinerary_hud_completed">ツアー完了</string>
@@ -852,6 +859,7 @@
     <string name="hop_itinerary_start_tour">ツアー開始</string>
     <string name="hop_itinerary_stop_actions_cd">%1$s のスポット操作</string>
     <string name="hop_itinerary_stop_deferred_tag"> · 保留</string>
+    <string name="hop_itinerary_stop_removed_undo_message">スポット「%1$s」を削除しました</string>
     <string name="hop_itinerary_teleport_stop_cd">%1$s へテレポート</string>
     <string name="hover_height_decrease_cd">0.01メートルのホバー高さを下げる</string>
     <string name="hover_height_increase_cd">上昇のホバーの高さ 0.01メートル</string>

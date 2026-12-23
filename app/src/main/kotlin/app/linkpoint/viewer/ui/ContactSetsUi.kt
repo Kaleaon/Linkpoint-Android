@@ -21,7 +21,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
@@ -159,7 +158,7 @@ internal fun ContactSetBadge(
             Box(
                 modifier = Modifier
                     .size(7.dp)
-                    .clip(LocalLinkpointLook.current.statusDotShape)
+                    .clip(LocalLinkpointLook.current.swatchShape)
                     .background(swatch),
             )
             Text(
@@ -235,7 +234,7 @@ internal fun ContactSetFilterBar(
                     Box(
                         modifier = Modifier
                             .size(9.dp)
-                            .clip(LocalLinkpointLook.current.statusDotShape)
+                            .clip(LocalLinkpointLook.current.swatchShape)
                             .background(swatch),
                     )
                     Text(
@@ -312,7 +311,7 @@ internal fun ContactSetBatchActionBar(
                     Box(
                         modifier = Modifier
                             .size(10.dp)
-                            .clip(LocalLinkpointLook.current.statusDotShape)
+                            .clip(LocalLinkpointLook.current.swatchShape)
                             .background(swatch),
                     )
                     Text(
@@ -830,7 +829,7 @@ internal fun ContactSetsManagerContent(
                                         Box(
                                             modifier = Modifier
                                                 .size(20.dp)
-                                                .clip(CircleShape)
+                                                .clip(LocalLinkpointLook.current.swatchShape)
                                                 .background(swatch),
                                         )
                                     },
@@ -974,6 +973,7 @@ internal fun ContactSetsManagerContent(
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
+                        val swatchShape = LocalLinkpointLook.current.swatchShape
                         ContactSets.PALETTE_COLORS.forEachIndexed { idx, argb ->
                             val isPicked = selectedColor == argb
                             val swatchCd = stringResource(R.string.social_contact_set_color_swatch_cd, idx + 1)
@@ -981,7 +981,7 @@ internal fun ContactSetsManagerContent(
                             Box(
                                 modifier = Modifier
                                     .size(48.dp)
-                                    .clip(CircleShape)
+                                    .clip(swatchShape)
                                     .audioClickable(
                                         role = Role.Button,
                                         sound = UiInteractionSound.SELECTION_TICK,
@@ -996,11 +996,15 @@ internal fun ContactSetsManagerContent(
                                 Box(
                                     modifier = Modifier
                                         .size(34.dp)
-                                        .clip(CircleShape)
+                                        .clip(swatchShape)
                                         .background(swatchColor)
                                         .then(
                                             if (isPicked) {
-                                                Modifier.themedBorder(color = cs.onSurface, width = 2.5.dp, shape = CircleShape)
+                                                Modifier.themedBorder(
+                                                    color = cs.onSurface,
+                                                    width = 2.5.dp,
+                                                    shape = swatchShape,
+                                                )
                                             } else {
                                                 Modifier
                                             },
@@ -1329,6 +1333,7 @@ internal fun AvatarMarkColorPickerStrip(
             horizontalSpacing = 2.dp,
             verticalSpacing = 2.dp,
         ) {
+            val swatchShape = LocalLinkpointLook.current.swatchShape
             for (preset in MiniMapMarkColor.entries) {
                 val isSelected = selectedColor == preset
                 val swatchLabel = stringResource(preset.labelRes())
@@ -1343,7 +1348,7 @@ internal fun AvatarMarkColorPickerStrip(
                 Box(
                     modifier = Modifier
                         .size(48.dp)
-                        .clip(CircleShape)
+                        .clip(swatchShape)
                         .audioClickable(
                             role = Role.Button,
                             sound = UiInteractionSound.SELECTION_TICK,
@@ -1358,9 +1363,13 @@ internal fun AvatarMarkColorPickerStrip(
                     Box(
                         modifier = Modifier
                             .size(30.dp)
-                            .clip(CircleShape)
+                            .clip(swatchShape)
                             .background(swatchColor)
-                            .themedBorder(color = if (isSelected) cs.onSurface else cs.outlineVariant.copy(alpha = 0.45f), width = if (isSelected) 2.dp else 1.dp, shape = CircleShape),
+                            .themedBorder(
+                                color = if (isSelected) cs.onSurface else cs.outlineVariant.copy(alpha = 0.45f),
+                                width = if (isSelected) 2.dp else 1.dp,
+                                shape = swatchShape,
+                            ),
                         contentAlignment = Alignment.Center,
                     ) {
                         if (isSelected) {

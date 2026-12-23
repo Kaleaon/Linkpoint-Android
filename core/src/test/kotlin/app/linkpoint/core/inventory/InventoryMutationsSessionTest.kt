@@ -23,7 +23,7 @@ import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.model.TeleportPhase
 import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.model.WearableType
-import app.linkpoint.core.model.WornItemGuardAction
+import app.linkpoint.core.model.WornItemBlockedAction
 import app.linkpoint.core.model.WornWearable
 import app.linkpoint.core.net.Caps
 import app.linkpoint.core.net.Http
@@ -7146,7 +7146,7 @@ class InventoryMutationsSessionTest {
                             (it as? ViewerNotice.Error)?.typedReason == SessionNoticeReason.AncestorContainsWornItem(
                                 folderName = "Worn Outfit Box",
                                 wornItemName = "Worn Coat",
-                                action = WornItemGuardAction.DELETE_PERMANENTLY,
+                                action = WornItemBlockedAction.DELETE,
                             )
                         },
                     )
@@ -7159,7 +7159,7 @@ class InventoryMutationsSessionTest {
                             (it as? ViewerNotice.Error)?.typedReason == SessionNoticeReason.AncestorContainsWornItem(
                                 folderName = "Worn Outfit Box",
                                 wornItemName = "Worn Coat",
-                                action = WornItemGuardAction.EMPTY_FOLDER,
+                                action = WornItemBlockedAction.EMPTY,
                             )
                         },
                     )
