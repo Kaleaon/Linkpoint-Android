@@ -12269,6 +12269,51 @@ class ViewerSession(
         }
     }
 
+    /**
+     * Returns the union of actively worn inventory item IDs across live [wornWearables],
+     * live [wornAttachmentIds], and resolved `AT_LINK` targets inside the Current Outfit folder.
+     */
+    fun activeWornItemIds(inv: InventoryState = _inventory.value): Set<UUID> = inv.activeWornItemIds(
+        wornWearables = wornWearables.value,
+        wornAttachmentIds = wornAttachmentIds.value,
+    )
+
+    private fun requireItemNotActivelyWornForTrash(itemId: UUID, item: InventoryItem?) {
+        val state = _inventory.value
+        if (itemId in activeWornItemIds(state)) {
+            val msg = if (item != null && item.name.isNotBlank()) {
+                "\"${item.name}\" is currently worn and cannot be moved to Trash. Take off or detach it first."
+            } else {
+                "Worn items cannot be moved to Trash. Take off or detach the worn item first."
+            }
+            val _ = _notices.tryEmit(
+                ViewerNotice.Error(
+                    text = msg,
+                    typedReason = SessionNoticeReason.WornItemCannotTrash(item?.name?.takeIf { it.isNotBlank() }),
+                ),
+            )
+            throw IllegalArgumentException(msg)
+        }
+    }
+
+    private fun requireFolderHasNoWornDescendantForTrash(folder: InventoryFolder) {
+        val state = _inventory.value
+        val wornDescendant = state.firstWornDescendantItem(folder.id, activeWornItemIds(state))
+        if (wornDescendant != null) {
+            val msg = "Folder \"${folder.name}\" contains worn item \"${wornDescendant.name}\" and cannot be moved to Trash. Take off or detach it first."
+            val _ = _notices.tryEmit(
+                ViewerNotice.Error(
+                    text = msg,
+                    typedReason = SessionNoticeReason.AncestorContainsWornItem(
+                        folderName = folder.name,
+                        wornItemName = wornDescendant.name,
+                    ),
+                ),
+            )
+            throw IllegalArgumentException(msg)
+        }
+    }
+
     fun trashFolderId(): UUID? = _inventory.value.trashFolderId()
 
     /** Resolve the `Favorites` system folder (`typeDefault == 23`), if present in inventory. */
@@ -12663,6 +12708,9 @@ class ViewerSession(
     ): Set<UUID> {
         requireConnected()
         val existing = requireMutableFolder(folderId)
+        if (allowTrash) {
+            requireFolderHasNoWornDescendantForTrash(existing)
+        }
         requireValidInventoryDestination(
             destinationFolderId = newParentId,
             movingFolderId = folderId,
@@ -13084,6 +13132,9 @@ class ViewerSession(
                     if (allowTrash) CurrentOutfitItemAction.MOVE_TO_TRASH else CurrentOutfitItemAction.MOVE,
                 ),
             )
+        }
+        if (allowTrash) {
+            requireItemNotActivelyWornForTrash(itemId, source)
         }
         requireValidInventoryDestination(
             destinationFolderId = newFolderId,
