@@ -2530,6 +2530,36 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                     result.stderr,
                 )
 
+    def test_fails_when_agents_md_full_ci_suite_omits_viewer_contracts_task(self) -> None:
+        tasks = (
+            ":viewer-contracts:testDebugUnitTest",
+            ":viewer-contracts:lintDebug",
+            ":viewer-contracts:lintRelease",
+        )
+        for task in tasks:
+            with self.subTest(task=task):
+                fixture = self._create_repo_fixture()
+                agents_path = fixture / "AGENTS.md"
+                content = agents_path.read_text(encoding="utf-8")
+                suite_idx = content.index("- Full CI check suite")
+                cmd_start = content.index("`./gradlew ", suite_idx)
+                cmd_end = content.index("\n", cmd_start)
+                suite_line = content[cmd_start:cmd_end]
+                target = f" {task} "
+                self.assertIn(target, suite_line)
+                updated_line = suite_line.replace(target, " ", 1)
+                updated_content = content[:cmd_start] + updated_line + content[cmd_end:]
+                # Other incidental mentions of the task in AGENTS.md remain intact.
+                self.assertIn(task, updated_content)
+                agents_path.write_text(updated_content, encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(
+                    f"AGENTS.md: Full CI check suite command must include {task}",
+                    result.stderr,
+                )
+
     def test_fails_when_agents_md_omits_full_ci_suite_command_block(self) -> None:
         fixture = self._create_repo_fixture()
         agents_path = fixture / "AGENTS.md"
@@ -3183,6 +3213,47 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             ":media-audio:lintDebug",
             ":viewer-data:lintRelease",
             ":media-audio:lintRelease",
+        )
+        for task in module_tasks:
+            cases = (
+                (
+                    ".githooks/pre-commit",
+                    (".githooks",),
+                    f'.githooks/pre-commit: missing required CI task "{task}"',
+                ),
+                (
+                    "AGENTS.md",
+                    (),
+                    f'AGENTS.md: missing required CI task "{task}"',
+                ),
+                (
+                    ".github/workflows/reusable-verify.yml",
+                    (".github",),
+                    f'reusable-verify.yml: expected active CI task "{task}" not found in workflow steps',
+                ),
+            )
+            for rel_path, writable_dirs, expected_error in cases:
+                with self.subTest(file=rel_path, task=task):
+                    fixture = self._create_repo_fixture(writable_dirs=writable_dirs)
+                    target_path = fixture / rel_path
+                    content = target_path.read_text(encoding="utf-8")
+                    self.assertIn(task, content)
+                    target_path.write_text(
+                        content.replace(task, "REMOVED_TASK"),
+                        encoding="utf-8",
+                    )
+
+                    result = self._run_guardrails(fixture)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(expected_error, result.stderr)
+
+    def test_fails_when_pre_commit_or_agents_md_or_ci_omits_viewer_contracts_tasks(
+        self,
+    ) -> None:
+        module_tasks = (
+            ":viewer-contracts:testDebugUnitTest",
+            ":viewer-contracts:lintDebug",
+            ":viewer-contracts:lintRelease",
         )
         for task in module_tasks:
             cases = (

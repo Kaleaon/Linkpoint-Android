@@ -2015,14 +2015,17 @@ required_ci_tasks = %w[
   :app:testNativeTexcomp
   :app:testNativeJ2k
   :app:testNativeVorbis
+  :viewer-contracts:testDebugUnitTest
   :world:testDebugUnitTest
   :viewer-data:testDebugUnitTest
   :media-audio:testDebugUnitTest
   :app:verifyRoborazziDebug
   :app:compileDebugAndroidTestKotlin
+  :viewer-contracts:lintDebug
   :world:lintDebug
   :viewer-data:lintDebug
   :media-audio:lintDebug
+  :viewer-contracts:lintRelease
   :world:lintRelease
   :viewer-data:lintRelease
   :media-audio:lintRelease
