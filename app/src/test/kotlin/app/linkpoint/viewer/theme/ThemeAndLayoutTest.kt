@@ -627,7 +627,11 @@ class ThemeAndLayoutTest {
                         accentColor,
                         ColorContrast.WCAG_AA_CHROME,
                     )
-                    val expectedCueThickness = if (layout.navChrome == NavChrome.TOP_PIVOT) 3.dp else 2.dp
+                    val expectedCueThickness = when (layout.navChrome) {
+                        NavChrome.TOP_PIVOT -> 3.dp
+                        NavChrome.BRUTALIST -> 1.dp
+                        else -> 2.dp
+                    }
                     assertEquals(
                         "$tag active ThemedHudChip cue thickness",
                         expectedCueThickness,

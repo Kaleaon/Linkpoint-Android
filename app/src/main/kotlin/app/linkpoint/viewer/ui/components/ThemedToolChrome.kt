@@ -984,6 +984,32 @@ fun Modifier.stargateTacticalFrame(
     }
 }
 
+/**
+ * Convenience overload of [stargateTacticalFrame] that resolves WCAG 2.2 AA tactical border and
+ * chevron colors against [containerColor] via [stargateTacticalColors].
+ */
+internal fun Modifier.stargateTacticalFrameForSurface(
+    accentColor: Color,
+    containerColor: Color,
+    colorScheme: ColorScheme,
+    chamferSize: Dp = 8.dp,
+    strokeWidth: Dp = 1.5.dp,
+    showChevronNotches: Boolean = true,
+): Modifier {
+    val tacticalColors = stargateTacticalColors(
+        colorScheme = colorScheme,
+        accentColor = accentColor,
+        surfaceBackground = containerColor,
+    )
+    return stargateTacticalFrame(
+        borderColor = tacticalColors.border,
+        chevronColor = tacticalColors.chevronActive,
+        chamferSize = chamferSize,
+        strokeWidth = strokeWidth,
+        showChevronNotches = showChevronNotches,
+    )
+}
+
 internal data class StargateChevronSegmentLayout(
     val logicalIndex: Int,
     val left: Float,
@@ -2269,9 +2295,14 @@ internal fun hudChipActiveBorderColor(
 
 /**
  * Returns the active visual cue thickness for a stateful [ThemedHudChip] under [navChrome]:
- * `3.dp` bottom bar for [NavChrome.TOP_PIVOT], `2.dp` active border for all framed packs.
+ * `3.dp` bottom bar for [NavChrome.TOP_PIVOT], `1.dp` border for [NavChrome.BRUTALIST], and
+ * `2.dp` active border for all other framed packs.
  */
-internal fun hudChipActiveCueThickness(navChrome: NavChrome): Dp = if (navChrome == NavChrome.TOP_PIVOT) 3.dp else 2.dp
+internal fun hudChipActiveCueThickness(navChrome: NavChrome): Dp = when (navChrome) {
+    NavChrome.TOP_PIVOT -> 3.dp
+    NavChrome.BRUTALIST -> 1.dp
+    else -> 2.dp
+}
 
 /**
  * Computes the WCAG 2.2 SC 1.4.11 (>= 3.0:1) border color for [ThemedHudChip] across all
@@ -2373,7 +2404,7 @@ internal fun hudChipBackgroundColor(
     val bg = when {
         isActive -> activeBaseBg
         resolvedLook.look.card == CardStyle.CAP -> colorScheme.background.copy(alpha = resolvedLook.lcars.hudChipInactiveAlpha)
-        else -> resolvedLook.chipInactiveContainer.copy(alpha = 0.88f)
+        else -> resolvedLook.chipInactiveContainer.copy(alpha = resolvedLook.hudChipInactiveAlpha)
     }
     return if (enabled || bg == Color.Transparent) bg else bg.copy(alpha = bg.alpha * 0.38f)
 }
@@ -2388,7 +2419,7 @@ internal fun hudChipBorder(
     if (navChrome == NavChrome.TOP_PIVOT) {
         resolvedLook.borderStroke(color = chipBorderColor, width = 1.dp)
     } else {
-        resolvedLook.borderStroke(color = activeCueColor, width = hudChipActiveCueThickness(navChrome))
+        resolvedLook.borderStroke(color = activeCueColor, width = resolvedLook.hudChipActiveBorderWidth)
     }
 } else {
     when {
@@ -2680,8 +2711,9 @@ fun ThemedHudChip(
             Text(
                 text = displayLabel,
                 style = MaterialTheme.typography.labelMedium.copy(
+                    fontFamily = resolvedLook.hudChipLabelFontFamily,
                     fontWeight = if (isActive || pack.navChrome == NavChrome.LCARS_SPLIT_FRAME) FontWeight.Bold else FontWeight.SemiBold,
-                    letterSpacing = if (pack.uppercaseHeaders) 0.9.sp else 0.sp,
+                    letterSpacing = resolvedLook.hudChipLabelLetterSpacing,
                 ),
                 color = effectiveFg,
                 maxLines = 1,
