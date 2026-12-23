@@ -301,7 +301,11 @@ def directory_bucket(rel_path: str) -> str:
     parts = norm.split("/")
     if len(parts) == 1:
         return "<root>"
-    if parts[0] in {"app", "core", "wear", "world"} and len(parts) >= 3 and parts[1] == "src":
+    if (
+        parts[0] in {"app", "core", "media-audio", "viewer-data", "wear", "world"}
+        and len(parts) >= 3
+        and parts[1] == "src"
+    ):
         return "/".join(parts[:3]) + "/"
     if len(parts) >= 2:
         return parts[0] + "/"

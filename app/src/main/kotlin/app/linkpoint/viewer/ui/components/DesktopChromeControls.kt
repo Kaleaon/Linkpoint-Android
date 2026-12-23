@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -31,6 +32,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -38,6 +41,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -56,13 +61,16 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.CornerProfile
+import app.linkpoint.viewer.theme.DesktopShadowSpec
+import app.linkpoint.viewer.theme.DesktopTextTransform
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.LocalLinkpointShapes
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.theme.metadataFontSize
@@ -73,6 +81,39 @@ import app.linkpoint.viewer.theme.metadataLineHeight
  * (top menu bar headers, telemetry triggers, and taskbar buttons).
  */
 internal val DESKTOP_MIN_TARGET_SIZE: Dp = 24.dp
+
+/**
+ * Applies a [DesktopShadowSpec] to desktop chrome surfaces (floaters, dropdowns, and camera HUD).
+ * Renders hard-offset shadows (`blurRadius <= 0.dp`) directly via [drawBehind] and soft shadows
+ * via [Modifier.shadow].
+ */
+internal fun Modifier.desktopShadow(
+    spec: DesktopShadowSpec,
+    shape: Shape,
+): Modifier {
+    if (!spec.enabled || spec.color.alpha <= 0f) return this
+    return if (spec.blurRadius <= 0.dp) {
+        this.drawBehind {
+            val outline = shape.createOutline(size, layoutDirection, this)
+            translate(left = spec.offsetX.toPx(), top = spec.offsetY.toPx()) {
+                drawOutline(outline = outline, color = spec.color)
+            }
+        }
+    } else {
+        val elevation = LookResolver.resolveDesktopShadowElevation(spec)
+        if (elevation <= 0.dp) {
+            this
+        } else {
+            this.shadow(
+                elevation = elevation,
+                shape = shape,
+                clip = false,
+                ambientColor = spec.color,
+                spotColor = spec.color,
+            )
+        }
+    }
+}
 
 /**
  * Shared accessible menu bar header trigger used by [app.linkpoint.viewer.ui.DesktopMenuButtonsRow]
@@ -92,7 +133,9 @@ internal fun DesktopMenuBarTrigger(
     emphasized: Boolean = expanded,
     minWidth: Dp = DESKTOP_MIN_TARGET_SIZE,
     minHeight: Dp = DESKTOP_MIN_TARGET_SIZE,
-    shape: Shape = LocalLinkpointShapes.current.extraSmall,
+    shape: Shape = LookResolver.resolveDesktopCornerShape(
+        LocalLinkpointLook.current.desktopAdaptation.windowChrome.controlRadius,
+    ),
     containerColor: Color = if (expanded) {
         MaterialTheme.colorScheme.primaryContainer
     } else {
@@ -108,9 +151,14 @@ internal fun DesktopMenuBarTrigger(
     focusRequester: FocusRequester? = null,
     onFocused: (() -> Unit)? = null,
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
-    labelStyle: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.labelMedium,
+    textTransform: DesktopTextTransform = LocalLinkpointLook.current.desktopAdaptation.menuBar.textTransform,
+    labelStyle: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.labelMedium.copy(
+        fontSize = LocalLinkpointLook.current.desktopAdaptation.menuBar.fontSize,
+        letterSpacing = LocalLinkpointLook.current.desktopAdaptation.menuBar.letterSpacingEm.em,
+    ),
     sound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
 ) {
+    val displayLabel = LookResolver.applyDesktopTextTransform(label, textTransform)
     Box(
         modifier = modifier
             .defaultMinSize(minWidth = minWidth, minHeight = minHeight)
@@ -151,7 +199,7 @@ internal fun DesktopMenuBarTrigger(
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            text = label,
+            text = displayLabel,
             style = labelStyle,
             fontWeight = if (emphasized) FontWeight.SemiBold else FontWeight.Medium,
             color = contentColor,
@@ -190,7 +238,9 @@ internal fun DesktopDropdownMenuItemRow(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val density = look.densityTokens
-    val shape = LocalLinkpointShapes.current.extraSmall
+    val shape = LookResolver.resolveDesktopCornerShape(
+        look.desktopAdaptation.menuBar.dropdownRadius,
+    )
     val interactionSource = remember { MutableInteractionSource() }
     val interactiveModifier = if (checked != null) {
         Modifier.audioToggleable(
@@ -287,7 +337,9 @@ internal fun DesktopDropdownMenuItemRow(
 internal fun DesktopStatusActionButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    shape: Shape = LocalLinkpointShapes.current.extraSmall,
+    shape: Shape = LookResolver.resolveDesktopCornerShape(
+        LocalLinkpointLook.current.desktopAdaptation.windowChrome.controlRadius,
+    ),
     contentPadding: PaddingValues = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
     sound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
     content: @Composable BoxScope.() -> Unit,
@@ -329,7 +381,9 @@ internal fun DesktopInlineChatInput(
     maxWidth: Dp,
     height: Dp,
     modifier: Modifier = Modifier,
-    shape: Shape = LocalLinkpointShapes.current.extraSmall,
+    shape: Shape = LookResolver.resolveDesktopCornerShape(
+        LocalLinkpointLook.current.desktopAdaptation.taskbar.quickChatBorderRadius,
+    ),
     frameModifier: Modifier? = null,
     submitFrameModifier: Modifier = Modifier,
     submitSound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
@@ -462,13 +516,14 @@ internal fun resolveDesktopTaskbarControlBorderWidth(
 
 /**
  * Resolves the leading focus indicator shape for [DesktopTaskbarWindowPill] from [look].
- * Sharp [CardStyle.BOX] layouts use [RectangleShape] to preserve their 0dp sharp grid;
+ * [CardStyle.CHAMFER] layouts use [CutCornerShape] (`2.dp`);
+ * sharp [CardStyle.BOX] layouts use [RectangleShape] to preserve their 0dp sharp grid;
  * other layouts use [CircleShape].
  */
-internal fun resolveDesktopTaskbarFocusIndicatorShape(look: ResolvedLook): Shape = if (look.look.card == CardStyle.BOX && look.cornerProfile == CornerProfile.SHARP) {
-    RectangleShape
-} else {
-    CircleShape
+internal fun resolveDesktopTaskbarFocusIndicatorShape(look: ResolvedLook): Shape = when {
+    look.look.card == CardStyle.CHAMFER -> CutCornerShape(2.dp)
+    look.look.card == CardStyle.BOX && look.cornerProfile == CornerProfile.SHARP -> RectangleShape
+    else -> CircleShape
 }
 
 /**
@@ -486,7 +541,9 @@ internal fun DesktopTaskbarWindowPill(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     height: Dp = 26.dp,
-    shape: Shape = LocalLinkpointShapes.current.extraSmall,
+    shape: Shape = LookResolver.resolveDesktopCornerShape(
+        LocalLinkpointLook.current.desktopAdaptation.taskbar.buttonRadius,
+    ),
     frameModifier: Modifier? = null,
     sound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
 ) {
@@ -598,7 +655,9 @@ internal fun DesktopTaskbarToggleButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     height: Dp = 26.dp,
-    shape: Shape = LocalLinkpointShapes.current.extraSmall,
+    shape: Shape = LookResolver.resolveDesktopCornerShape(
+        LocalLinkpointLook.current.desktopAdaptation.taskbar.buttonRadius,
+    ),
     contentPadding: PaddingValues = PaddingValues(horizontal = 7.dp, vertical = 4.dp),
     activeIndicatorTestTag: String? = null,
     frameModifier: Modifier? = null,
