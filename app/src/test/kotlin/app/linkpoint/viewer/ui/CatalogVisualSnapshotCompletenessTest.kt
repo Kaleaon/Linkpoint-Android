@@ -192,6 +192,99 @@ class CatalogVisualSnapshotCompletenessTest {
     }
 
     @Test
+    fun noOrphanedSpecManagedSnapshotPngsExistOnDisk() {
+        val snapshotsDir = resolveSnapshotsDirectory()
+        val expectedCatalog = buildSet {
+            val representativeSet = CatalogVisualSnapshotSpec.REPRESENTATIVE_ACCESSIBILITY_SCREEN_IDS.toSet()
+            for (entry in CatalogScreenRegistry.ENTRIES) {
+                for (bucket in CatalogVisualSnapshotSpec.ALL_FULL_CATALOG_BUCKETS) {
+                    add(CatalogVisualSnapshotSpec.snapshotFileName(screenId = entry.id, bucket = bucket))
+                }
+                if (entry.id in representativeSet) {
+                    for (bucket in CatalogVisualSnapshotSpec.ACCESSIBILITY_AND_DENSITY_BUCKETS) {
+                        add(CatalogVisualSnapshotSpec.snapshotFileName(screenId = entry.id, bucket = bucket))
+                    }
+                }
+            }
+        }
+        val expectedLayoutPack = buildSet {
+            for (pack in LayoutPacks.ALL) {
+                for (bucket in LayoutPackVisualSnapshotSpec.REQUIRED_BUCKETS) {
+                    add(LayoutPackVisualSnapshotSpec.snapshotFileName(packKey = pack.key, bucket = bucket))
+                }
+            }
+        }
+        val expectedOverlay = OverlayAndDesktopVisualSnapshotSpec.REQUIRED_SNAPSHOTS.toSet()
+
+        val orphans = findOrphanedSpecManagedPngs(
+            snapshotsDir = snapshotsDir,
+            expectedCatalogFiles = expectedCatalog,
+            expectedLayoutPackFiles = expectedLayoutPack,
+            expectedOverlayFiles = expectedOverlay,
+        )
+        assertTrue(
+            "Found orphaned spec-managed PNGs in ${snapshotsDir.path} (${orphans.size}):\n" +
+                orphans.joinToString("\n"),
+            orphans.isEmpty(),
+        )
+    }
+
+    @Test
+    fun noCrossSuiteByteIdenticalSnapshotPngsExist() {
+        val snapshotsDir = resolveSnapshotsDirectory()
+        val duplicates = findCrossSuiteDuplicatePngHashes(
+            snapshotsDir = snapshotsDir,
+            allowedCanonicalAnchors = ALLOWED_CROSS_SUITE_CANONICAL_ANCHORS,
+        )
+        assertTrue(
+            "Detected cross-suite byte-identical PNGs across ${snapshotsDir.path} (${duplicates.size}):\n" +
+                duplicates.joinToString("\n"),
+            duplicates.isEmpty(),
+        )
+    }
+
+    @Test
+    fun orphanValidatorDetectsUnexpectedSpecManagedPngs() {
+        val dir = tempFolder.newFolder("orphan_check")
+        val payload = PNG_SIGNATURE + byteArrayOf(1, 2, 3, 4)
+        File(dir, "catalog_chat_compact_phone_360dp.png").writeBytes(payload)
+        File(dir, "catalog_chat_density_comfortable.png").writeBytes(payload)
+        File(dir, "layout_pack_legacy_phone_360dp.png").writeBytes(payload)
+        File(dir, "overlay_retired_modal.png").writeBytes(payload)
+        File(dir, "app.linkpoint.viewer.ui.MetroVisualSnapshotTest.tile.png").writeBytes(payload)
+
+        val orphans = findOrphanedSpecManagedPngs(
+            snapshotsDir = dir,
+            expectedCatalogFiles = setOf("catalog_chat_compact_phone_360dp.png"),
+            expectedLayoutPackFiles = emptySet(),
+            expectedOverlayFiles = emptySet(),
+        )
+        assertEquals("Expected 3 spec-managed orphan PNGs", 3, orphans.size)
+        assertTrue(orphans.any { it.contains("catalog_chat_density_comfortable.png") })
+        assertTrue(orphans.any { it.contains("layout_pack_legacy_phone_360dp.png") })
+        assertTrue(orphans.any { it.contains("overlay_retired_modal.png") })
+    }
+
+    @Test
+    fun crossSuiteDuplicateHashValidatorDetectsIdenticalPngsAcrossSuites() {
+        val dir = tempFolder.newFolder("cross_suite_dup_check")
+        val duplicatePayload = PNG_SIGNATURE + byteArrayOf(9, 8, 7, 6)
+        val uniquePayload = PNG_SIGNATURE + byteArrayOf(1, 2, 3, 4)
+        File(dir, "catalog_chat_compact_phone_360dp.png").writeBytes(duplicatePayload)
+        File(dir, "app.linkpoint.viewer.ui.PhoneCatalogVisualSnapshotTest.compactPhone360dp_chat.png")
+            .writeBytes(duplicatePayload)
+        File(dir, "overlay_themed_dialog_dark.png").writeBytes(uniquePayload)
+
+        val duplicates = findCrossSuiteDuplicatePngHashes(
+            snapshotsDir = dir,
+            allowedCanonicalAnchors = emptySet(),
+        )
+        assertEquals("Expected one cross-suite duplicate hash collision", 1, duplicates.size)
+        assertTrue(duplicates.first().contains("catalog_chat_compact_phone_360dp.png"))
+        assertTrue(duplicates.first().contains("PhoneCatalogVisualSnapshotTest.compactPhone360dp_chat.png"))
+    }
+
+    @Test
     fun completenessValidatorDetectsMissingScreenAndFormFactorGoldens() {
         val snapshotsDir = resolveSnapshotsDirectory()
         val missing = findMissingOrInvalidGoldens(
@@ -308,6 +401,70 @@ class CatalogVisualSnapshotCompletenessTest {
             }
     }
 
+    private fun findOrphanedSpecManagedPngs(
+        snapshotsDir: File,
+        expectedCatalogFiles: Set<String>,
+        expectedLayoutPackFiles: Set<String>,
+        expectedOverlayFiles: Set<String>,
+    ): List<String> {
+        val pngFiles = snapshotsDir.listFiles { file -> file.isFile && file.name.endsWith(".png") }
+            ?.map { it.name }
+            ?.sorted()
+            ?: emptyList()
+        val orphans = mutableListOf<String>()
+        for (fileName in pngFiles) {
+            when {
+                fileName.startsWith("catalog_") && fileName !in expectedCatalogFiles -> {
+                    orphans += "catalog spec orphan: $fileName"
+                }
+
+                fileName.startsWith("layout_pack_") && fileName !in expectedLayoutPackFiles -> {
+                    orphans += "layout_pack spec orphan: $fileName"
+                }
+
+                fileName.startsWith("overlay_") && fileName !in expectedOverlayFiles -> {
+                    orphans += "overlay spec orphan: $fileName"
+                }
+            }
+        }
+        return orphans
+    }
+
+    private fun findCrossSuiteDuplicatePngHashes(
+        snapshotsDir: File,
+        allowedCanonicalAnchors: Set<Set<String>>,
+    ): List<String> {
+        val pngFiles = snapshotsDir.listFiles { file -> file.isFile && file.name.endsWith(".png") }
+            ?.sortedBy { it.name }
+            ?: emptyList()
+        val filesByHash = linkedMapOf<String, MutableList<File>>()
+        for (file in pngFiles) {
+            filesByHash.getOrPut(sha256Hex(file)) { mutableListOf() }.add(file)
+        }
+        val issues = mutableListOf<String>()
+        for ((hash, files) in filesByHash) {
+            if (files.size < 2) continue
+            val suites = files.mapTo(linkedSetOf()) { resolveSnapshotSuiteName(it.name) }
+            if (suites.size < 2) continue
+            val fileNames = files.mapTo(linkedSetOf()) { it.name }
+            if (fileNames in allowedCanonicalAnchors) continue
+            val details = files.joinToString(", ") { "${resolveSnapshotSuiteName(it.name)}:${it.name}" }
+            issues += "cross-suite duplicate sha256=${hash.take(12)}: $details"
+        }
+        return issues
+    }
+
+    private fun resolveSnapshotSuiteName(fileName: String): String = when {
+        fileName.startsWith("catalog_") -> "CatalogFormFactorVisualSnapshotTest"
+
+        fileName.startsWith("layout_pack_") -> "LayoutPackMatrixVisualSnapshotTest"
+
+        fileName.startsWith("overlay_") -> "OverlayAndDesktopVisualSnapshotTest"
+
+        else -> fileName.substringBeforeLast('.', missingDelimiterValue = fileName)
+            .substringBeforeLast('.', missingDelimiterValue = fileName)
+    }
+
     private fun sha256Hex(file: File): String {
         val digest = MessageDigest.getInstance("SHA-256")
         file.inputStream().use { input ->
@@ -328,6 +485,18 @@ class CatalogVisualSnapshotCompletenessTest {
     }
 
     private companion object {
+        /**
+         * Canonical cross-suite anchor where `LayoutPackMatrixVisualSnapshotTest`'s default
+         * `m3_expressive` pack on `settings` at `360dp` intentionally matches
+         * `CatalogFormFactorVisualSnapshotTest`'s default `settings` capture at `360dp`.
+         */
+        val ALLOWED_CROSS_SUITE_CANONICAL_ANCHORS: Set<Set<String>> = setOf(
+            setOf(
+                "catalog_settings_compact_phone_360dp.png",
+                "layout_pack_m3_expressive_phone_360dp.png",
+            ),
+        )
+
         val PNG_SIGNATURE = byteArrayOf(
             0x89.toByte(),
             0x50,

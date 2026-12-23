@@ -1391,7 +1391,7 @@ object TextureRebindLogic {
     ): Float? {
         if (useFlagParam == null) return null
         if (!hasReplacement) return 0f
-        if (useFlagParam == "uUseTexture" || useFlagParam == "uUseEmissiveMap") {
+        if (useFlagParam == "uUseTexture" || useFlagParam == "uUseEmissiveMap" || useFlagParam == "uUseSpecularMap") {
             return if (replacementRequiresShaderSrgbDecode) 2f else 1f
         }
         if (useFlagParam == "uUseNormalMap") {
@@ -2965,7 +2965,7 @@ class Materials(
                     key.baseColorA,
                 )
                 mi.setParameter("uGlow", app.glow)
-                mi.setParameter("uFullbright", if (hud || app.fullbright) 1f else 0f)
+                mi.setParameter("uFullbright", resolveUnlitFullbright(hud = hud, fullbright = app.fullbright, unlit = pbr?.unlit == true))
                 mi.setParameter(
                     "uUseTexture",
                     TextureRebindLogic.resolveLitColorUseFlag(
@@ -3544,6 +3544,15 @@ class Materials(
         mi.setParameter("uKhrSpecularRotation", ks.rotation)
         mi.setParameter("uSpecularMap", boundSpecularTexture ?: white, sampler)
         trackTextureBinding(boundSpecularTexture, mi, cacheKind, cacheKey, "uSpecularMap", "uUseSpecularMap")
+        mi.setParameter("uClearCoat", resolved.clearcoatFactor)
+        mi.setParameter("uClearCoatRoughness", resolved.clearcoatRoughnessFactor)
+        mi.setParameter(
+            "uSheenColor",
+            resolved.sheenColorFactor.getOrElse(0) { 0f },
+            resolved.sheenColorFactor.getOrElse(1) { 0f },
+            resolved.sheenColorFactor.getOrElse(2) { 0f },
+        )
+        mi.setParameter("uSheenRoughness", resolved.sheenRoughnessFactor)
         mi.setParameter("uUseProjector", 0f)
         mi.setParameter("uUseProjector1", 0f)
         applyProjectorShadowToInstance(mi, null, null)
@@ -4854,6 +4863,8 @@ class Materials(
             setFloat("uKhrEmissiveRotation", 0f)
             setFallbackSampler("uEmissiveMap")
         }
+
+        internal fun resolveUnlitFullbright(hud: Boolean, fullbright: Boolean, unlit: Boolean): Float = if (hud || fullbright || unlit) 1f else 0f
 
         internal data class LitBlendUnlitFallbackArgs<T>(
             val app: FaceAppearance,

@@ -1793,8 +1793,12 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     </plurals>
     <string name="shell_notification_web_link_clipboard_label">Lien Web</string>
     <string name="shell_pipboy_telemetry_cell_cd">%1$s : %2$s</string>
+    <string name="shell_pipboy_telemetry_hide">Masquer la télémétrie</string>
     <string name="shell_pipboy_telemetry_link_cd">%1$s : %2$s, intensité du signal %3$d sur %4$d</string>
+    <string name="shell_pipboy_telemetry_show">Afficher la télémétrie</string>
     <string name="shell_pipboy_telemetry_unavailable">Indisponible</string>
+    <string name="shell_rail_scroll_down">Faire défiler la barre de navigation vers le bas</string>
+    <string name="shell_rail_scroll_up">Faire défiler la barre de navigation vers le haut</string>
     <string name="shell_reconnecting_action_unavailable">Reconnecter au simulateur. Veuillez patienter jusqu\'à ce qu\'il soit connecté.</string>
     <string name="shell_reconnecting_simulator_notice">Reconnecter au simulateur. Les actions du simulateur s\'arrêtent jusqu\'à ce qu\'elles soient connectées.</string>
     <string name="shell_redo_action">Rétablir</string>

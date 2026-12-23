@@ -1675,8 +1675,12 @@
     </plurals>
     <string name="shell_notification_web_link_clipboard_label">网页链接</string>
     <string name="shell_pipboy_telemetry_cell_cd">%1$s：%2$s</string>
+    <string name="shell_pipboy_telemetry_hide">隐藏遥测</string>
     <string name="shell_pipboy_telemetry_link_cd">%1$s：%2$s，信号强度 %3$d / %4$d</string>
+    <string name="shell_pipboy_telemetry_show">显示遥测</string>
     <string name="shell_pipboy_telemetry_unavailable">不可用</string>
+    <string name="shell_rail_scroll_down">向下滚动导航栏</string>
+    <string name="shell_rail_scroll_up">向上滚动导航栏</string>
     <string name="shell_reconnecting_action_unavailable">正在重新连接到模拟器。 请等待到连接 。</string>
     <string name="shell_reconnecting_simulator_notice">重新连接到模拟器。 模拟器动作暂停直到连接 。</string>
     <string name="shell_redo_action">重做</string>

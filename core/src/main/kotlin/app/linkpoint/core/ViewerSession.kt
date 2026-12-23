@@ -8981,6 +8981,8 @@ class ViewerSession(
                         productName = it?.productName.orEmpty(),
                         hardMaxAgents = it?.hardMaxAgents ?: 0,
                         hardMaxObjects = it?.hardMaxObjects ?: 0,
+                        regionSizeX = it?.regionSizeX ?: loginRegionSizeMeters("region_size_x"),
+                        regionSizeY = it?.regionSizeY ?: loginRegionSizeMeters("region_size_y"),
                     )
                 }
                 maybeClearRegionRestartOnHandshake(
@@ -8998,7 +9000,13 @@ class ViewerSession(
 
             is Incoming.AgentMovementComplete -> {
                 _region.update {
-                    it?.copy(handle = m.regionHandle) ?: RegionInfo(null, null, m.regionHandle)
+                    it?.copy(handle = m.regionHandle) ?: RegionInfo(
+                        name = null,
+                        access = null,
+                        handle = m.regionHandle,
+                        regionSizeX = loginRegionSizeMeters("region_size_x"),
+                        regionSizeY = loginRegionSizeMeters("region_size_y"),
+                    )
                 }
                 if (m.position.size >= 3) {
                     _agentPosition.value = Vec3(m.position[0], m.position[1], m.position[2])
@@ -9686,6 +9694,8 @@ class ViewerSession(
                         productName = m.productName,
                         hardMaxAgents = m.hardMaxAgents,
                         hardMaxObjects = m.hardMaxObjects,
+                        regionSizeX = existing?.regionSizeX ?: loginRegionSizeMeters("region_size_x"),
+                        regionSizeY = existing?.regionSizeY ?: loginRegionSizeMeters("region_size_y"),
                     )
                 }
             }
@@ -22953,6 +22963,7 @@ class ViewerSession(
         newShapeName: String? = null,
     ): Boolean = runSessionAppearanceSave { markTerminalState ->
         if (_state.value != ConnectionState.CONNECTED || circuit == null) {
+            appearanceBakeCoordinator.cancelPendingBackgroundBake()
             markTerminalState()
             _appearanceSyncState.value = AppearanceSyncState.Failed(
                 failureReason = AppearanceSyncFailureReason.NotConnected,
@@ -22962,6 +22973,7 @@ class ViewerSession(
         }
 
         if (checkRlvaShapePermission() != null) {
+            appearanceBakeCoordinator.cancelPendingBackgroundBake()
             markTerminalState()
             _appearanceSyncState.value = AppearanceSyncState.Failed(
                 failureReason = AppearanceSyncFailureReason.RlvaShapeRestricted,
@@ -22993,6 +23005,7 @@ class ViewerSession(
                 resolveAuthoritativeWornItem(WearableType.SHAPE)
             }
             if (!saveAsNew && shapeItem == null) {
+                appearanceBakeCoordinator.cancelPendingBackgroundBake()
                 markTerminalState()
                 _appearanceSyncState.value = AppearanceSyncState.Failed(
                     failureReason = AppearanceSyncFailureReason.WornShapeMetadataUnavailable,
@@ -23002,6 +23015,7 @@ class ViewerSession(
                 return@runSessionAppearanceSave false
             }
             if (!saveAsNew && shapeItem != null && !shapeItem.canModify) {
+                appearanceBakeCoordinator.cancelPendingBackgroundBake()
                 markTerminalState()
                 _appearanceSyncState.value = AppearanceSyncState.Failed(
                     failureReason = AppearanceSyncFailureReason.WornShapeNoModify,
@@ -23020,6 +23034,7 @@ class ViewerSession(
                 null
             }
             if (!saveAsNew && existingAsset != null && !existingAsset.permissions.isModifiable) {
+                appearanceBakeCoordinator.cancelPendingBackgroundBake()
                 markTerminalState()
                 _appearanceSyncState.value = AppearanceSyncState.Failed(
                     failureReason = AppearanceSyncFailureReason.WornShapeNoModify,
@@ -23196,6 +23211,7 @@ class ViewerSession(
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
+            appearanceBakeCoordinator.cancelPendingBackgroundBake()
             markTerminalState()
             if (persisted) {
                 clearDirtyAppearanceSlot(WearableType.SHAPE)
@@ -30492,6 +30508,29 @@ class ViewerSession(
         val _ = studioLocalAssets?.removeTexture(localTextureId)
         restoreLocalTextureFaces(restores)
         if (hadBom) {
+            scene.notifyAppearanceRevision()
+        }
+    }
+
+    /**
+     * Reconcile session face and Bakes on Mesh bindings after automatic disk eviction permanently
+     * deletes persisted studio local textures from [studioLocalAssets].
+     *
+     * Restores affected prim faces back to their original server texture UUIDs locally and
+     * notifies appearance revision if any BoM bindings were cleared, without re-entering
+     * [StudioLocalAssetStore.removeTexture].
+     */
+    fun handleStudioLocalTexturesEvicted(evictedIds: Collection<UUID>) {
+        if (evictedIds.isEmpty()) return
+        var hadAnyBom = false
+        for (evictedId in evictedIds) {
+            if (localTextures.bomBindingsForTexture(evictedId).isNotEmpty()) {
+                hadAnyBom = true
+            }
+            val restores = localTextures.removeTexture(evictedId)
+            restoreLocalTextureFaces(restores)
+        }
+        if (hadAnyBom) {
             scene.notifyAppearanceRevision()
         }
     }
@@ -39017,6 +39056,16 @@ class ViewerSession(
     }
 
     private fun currentRootRegionHandle(): Long = _region.value?.handle ?: 0L
+
+    private fun loginRegionSizeMeters(key: String): Float {
+        val rawValue = login?.raw?.get(key)
+        val parsed = when (rawValue) {
+            is Number -> rawValue.toFloat()
+            is String -> rawValue.trim().toFloatOrNull()
+            else -> null
+        }
+        return parsed?.takeIf { it.isFinite() && it > 0f } ?: RegionInfo.DEFAULT_REGION_SIZE_METERS
+    }
 
     private fun buildChildAgentUpdate(
         identity: SessionIdentity,

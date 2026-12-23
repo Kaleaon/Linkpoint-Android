@@ -1675,8 +1675,12 @@
     </plurals>
     <string name="shell_notification_web_link_clipboard_label">ウェブリンク</string>
     <string name="shell_pipboy_telemetry_cell_cd">%1$s: %2$s</string>
+    <string name="shell_pipboy_telemetry_hide">テレメトリを非表示</string>
     <string name="shell_pipboy_telemetry_link_cd">%1$s: %2$s、信号強度 %3$d / %4$d</string>
+    <string name="shell_pipboy_telemetry_show">テレメトリを表示</string>
     <string name="shell_pipboy_telemetry_unavailable">利用不可</string>
+    <string name="shell_rail_scroll_down">ナビゲーションレールを下にスクロール</string>
+    <string name="shell_rail_scroll_up">ナビゲーションレールを上にスクロール</string>
     <string name="shell_reconnecting_action_unavailable">シミュレータへの接続を解除します。接続までお待ちください。</string>
     <string name="shell_reconnecting_simulator_notice">シミュレータへの再接続。 接続されるまで、シミュレータの動作が一時停止します。</string>
     <string name="shell_redo_action">やり直し</string>

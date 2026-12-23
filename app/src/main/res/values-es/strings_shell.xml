@@ -1793,8 +1793,12 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     </plurals>
     <string name="shell_notification_web_link_clipboard_label">Enlace web</string>
     <string name="shell_pipboy_telemetry_cell_cd">%1$s: %2$s</string>
+    <string name="shell_pipboy_telemetry_hide">Ocultar telemetría</string>
     <string name="shell_pipboy_telemetry_link_cd">%1$s: %2$s, intensidad de señal %3$d de %4$d</string>
+    <string name="shell_pipboy_telemetry_show">Mostrar telemetría</string>
     <string name="shell_pipboy_telemetry_unavailable">No disponible</string>
+    <string name="shell_rail_scroll_down">Desplazar la barra de navegación hacia abajo</string>
+    <string name="shell_rail_scroll_up">Desplazar la barra de navegación hacia arriba</string>
     <string name="shell_reconnecting_action_unavailable">Reconectarse al simulador. Por favor, espere hasta que esté conectado.</string>
     <string name="shell_reconnecting_simulator_notice">Reconectarse al simulador. Las acciones del simulador pausan hasta que se conectan.</string>
     <string name="shell_redo_action">Rehacer</string>
