@@ -171,6 +171,7 @@ internal fun ResponsiveAxisTripleRow(
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             modifier = fieldModifier
+                                .preserveBuildStudioFocus(focusKey = firstTag ?: firstLabel)
                                 .then(if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier)
                                 .then(if (firstTag != null) Modifier.testTag(firstTag) else Modifier),
                         )
@@ -196,6 +197,7 @@ internal fun ResponsiveAxisTripleRow(
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             modifier = fieldModifier
+                                .preserveBuildStudioFocus(focusKey = secondTag ?: secondLabel)
                                 .then(if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier)
                                 .then(if (secondTag != null) Modifier.testTag(secondTag) else Modifier),
                         )
@@ -221,6 +223,7 @@ internal fun ResponsiveAxisTripleRow(
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             modifier = fieldModifier
+                                .preserveBuildStudioFocus(focusKey = thirdTag ?: thirdLabel)
                                 .then(if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier)
                                 .then(if (thirdTag != null) Modifier.testTag(thirdTag) else Modifier),
                         )
@@ -253,6 +256,7 @@ internal fun ResponsiveAxisTripleRow(
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .preserveBuildStudioFocus(focusKey = firstTag ?: firstLabel)
                                 .then(if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier)
                                 .then(if (firstTag != null) Modifier.testTag(firstTag) else Modifier),
                         )
@@ -279,6 +283,7 @@ internal fun ResponsiveAxisTripleRow(
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .preserveBuildStudioFocus(focusKey = secondTag ?: secondLabel)
                                 .then(if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier)
                                 .then(if (secondTag != null) Modifier.testTag(secondTag) else Modifier),
                         )
@@ -305,6 +310,7 @@ internal fun ResponsiveAxisTripleRow(
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .preserveBuildStudioFocus(focusKey = thirdTag ?: thirdLabel)
                                 .then(if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier)
                                 .then(if (thirdTag != null) Modifier.testTag(thirdTag) else Modifier),
                         )

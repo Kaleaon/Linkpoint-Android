@@ -120,7 +120,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/NotecardReaderSheet.kt 17
 app/src/main/kotlin/app/linkpoint/viewer/ui/NotificationCenterUi.kt 28
 app/src/main/kotlin/app/linkpoint/viewer/ui/ObjectBuySheet.kt 13
 app/src/main/kotlin/app/linkpoint/viewer/ui/ObjectInspectorCards.kt 6
-app/src/main/kotlin/app/linkpoint/viewer/ui/OfflineBuildStudioScreen.kt 2
+app/src/main/kotlin/app/linkpoint/viewer/ui/OfflineBuildStudioScreen.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/OfflineCompanionHubScreen.kt 21
 app/src/main/kotlin/app/linkpoint/viewer/ui/OfflineDressingRoomSheet.kt 4
 app/src/main/kotlin/app/linkpoint/viewer/ui/OfflineGridCards.kt 13
