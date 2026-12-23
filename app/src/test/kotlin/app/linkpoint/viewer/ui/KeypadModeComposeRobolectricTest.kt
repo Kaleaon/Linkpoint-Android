@@ -1,6 +1,9 @@
 package app.linkpoint.viewer.ui
 
 import android.view.KeyEvent
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -9,6 +12,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
@@ -16,8 +20,16 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.data.JoystickHorizontalMode
+import app.linkpoint.viewer.data.MovementControlStyle
+import app.linkpoint.viewer.data.OneHandedHudMode
+import app.linkpoint.viewer.data.ThumbstickPlacement
+import app.linkpoint.viewer.input.InputConfig
+import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -298,5 +310,236 @@ class KeypadModeComposeRobolectricTest {
 
         assertTrue(app.host.keypadModeOverrideEnabled.value)
         app.host.setKeypadModeOverrideEnabled(false)
+    }
+
+    @Test
+    fun worldSoftKeysToggleHudAndMoveWithoutNavigatingToMoreAndYieldToModalDialogs() {
+        RuntimeEnvironment.setQualifiers("w320dp-h533dp")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val softKeyHost = SoftKeyHost()
+        val worldInput = WorldInputController(InputConfig.DEFAULT).apply {
+            worldActive = true
+            viewportFocused = true
+        }
+        var composeHudFocused by mutableStateOf(false)
+        var showDialog by mutableStateOf(false)
+        var globalMoreCount = 0
+        var worldChatExitCount = 0
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalKeypadMode provides KeypadModeState(
+                    hasNoTouchscreen = true,
+                    hasDpadNavigation = true,
+                    has12KeyKeyboard = true,
+                ),
+                LocalSoftKeyRegistry provides softKeyHost,
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("obsidian"),
+                    layout = LayoutPacks.DEFAULT,
+                ) {
+                    val snack = remember { SnackbarHostState() }
+                    val chromeState = ShellChromeState(
+                        title = "Linkpoint",
+                        subtitle = "World",
+                        balance = "L$0",
+                        isWide = false,
+                        snack = snack,
+                        host = app.host,
+                        onOpenBalance = {},
+                        onOpenMyProfile = {},
+                        onOpenAppearance = {},
+                        onLogout = {},
+                        selectedDestination = NavDestination.WORLD,
+                        onSelectDestination = {},
+                        layout = LayoutPacks.DEFAULT,
+                        look = LocalLinkpointLook.current,
+                    )
+                    // Outer Root-level soft keys (should be overridden by world soft keys while WORLD is active).
+                    RegisterSoftKeys(
+                        left = SoftKeyAction("Options") { globalMoreCount++ },
+                        center = SoftKeyAction("Select", enabled = false) {},
+                        right = SoftKeyAction("Back") {},
+                    )
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.BOTTOM_DOCK,
+                        state = chromeState,
+                    ) {
+                        RegisterSoftKeys(
+                            left = if (composeHudFocused) {
+                                SoftKeyAction("Move") {
+                                    composeHudFocused = false
+                                    worldInput.viewportFocused = true
+                                }
+                            } else {
+                                SoftKeyAction("HUD") {
+                                    composeHudFocused = true
+                                    worldInput.viewportFocused = false
+                                }
+                            },
+                            center = SoftKeyAction("Select", enabled = false) {},
+                            right = SoftKeyAction("Back") { worldChatExitCount++ },
+                            enabled = shouldEnableWorldSoftKeys(
+                                isActive = true,
+                                isInPip = false,
+                                theaterCockpitActive = false,
+                                anyOverlayOpen = false,
+                                textInputFocused = false,
+                                imeVisible = false,
+                            ),
+                        )
+                        Text("3D World")
+                    }
+                    if (showDialog) {
+                        ConfirmDestructiveDialog(
+                            title = "Teleport?",
+                            message = "Leave current region?",
+                            confirmLabel = "Teleport",
+                            dismissLabel = "Cancel",
+                            onConfirm = { showDialog = false },
+                            onDismiss = { showDialog = false },
+                        )
+                    }
+                }
+            }
+        }
+
+        // Move mode shows HUD on the left soft key.
+        val _ = composeRule.onNodeWithTag("soft_key_left").assertTextEquals("HUD")
+        val _ = composeRule.onNodeWithTag("soft_key_right").assertTextEquals("Back")
+
+        // Pressing Menu focuses HUD and flips the soft-key label to Move without opening MORE.
+        composeRule.runOnUiThread {
+            assertTrue(
+                dispatchSoftKeyIfEligible(
+                    event = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MENU),
+                    softKeyHost = softKeyHost,
+                    worldInput = worldInput,
+                    currentFocus = null,
+                ),
+            )
+        }
+        composeRule.waitForIdle()
+        assertTrue(composeHudFocused)
+        assertEquals(0, globalMoreCount)
+        val _ = composeRule.onNodeWithTag("soft_key_left").assertTextEquals("Move")
+
+        // Pressing Soft Left returns cleanly to Move mode and flips the soft-key label back to HUD.
+        composeRule.runOnUiThread {
+            assertTrue(
+                dispatchSoftKeyIfEligible(
+                    event = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT),
+                    softKeyHost = softKeyHost,
+                    worldInput = worldInput,
+                    currentFocus = null,
+                ),
+            )
+        }
+        composeRule.waitForIdle()
+        assertTrue(!composeHudFocused)
+        assertEquals(0, globalMoreCount)
+        val _ = composeRule.onNodeWithTag("soft_key_left").assertTextEquals("HUD")
+
+        // Opening a modal dialog overrides world soft keys on the LIFO stack and restores them on dismiss.
+        composeRule.runOnUiThread { showDialog = true }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("soft_key_left").assertTextEquals("Teleport")
+        val _ = composeRule.onNodeWithTag("soft_key_right").assertTextEquals("Cancel")
+
+        composeRule.runOnUiThread {
+            assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN))
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("soft_key_left").assertTextEquals("HUD")
+        val _ = composeRule.onNodeWithTag("soft_key_right").assertTextEquals("Back")
+
+        // Right soft key exits to chat.
+        composeRule.runOnUiThread {
+            assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN))
+        }
+        assertEquals(1, worldChatExitCount)
+    }
+
+    @Test
+    fun worldMovementPadOverlayHidesInKeypadModeUnless2dEditModeIsActive() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var keypadState by mutableStateOf(
+            KeypadModeState(
+                hasNoTouchscreen = true,
+                hasDpadNavigation = true,
+                has12KeyKeyboard = true,
+            ),
+        )
+        var hud2dEditLayoutMode by mutableStateOf(false)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalKeypadMode provides keypadState) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("obsidian"),
+                    layout = LayoutPacks.DEFAULT,
+                ) {
+                    val fwd = remember { MutableInteractionSource() }
+                    val left = remember { MutableInteractionSource() }
+                    val right = remember { MutableInteractionSource() }
+                    val back = remember { MutableInteractionSource() }
+                    Box(Modifier.fillMaxSize()) {
+                        WorldMovementPadOverlay(
+                            host = app.host,
+                            isConnected = true,
+                            bottomSlots = WorldHudSlotLayout.resolve(
+                                placement = ThumbstickPlacement.LEFT,
+                                oneHandedMode = OneHandedHudMode.OFF,
+                            ),
+                            extraHudPadH = 0.dp,
+                            trailingDrawerClearance = 0.dp,
+                            hudBottomClearance = 0.dp,
+                            hudEditLayoutMode = false,
+                            hud2dEditLayoutMode = hud2dEditLayoutMode,
+                            hardwareInputEnabled = true,
+                            chatMiniFeedExpanded = false,
+                            movementPadRevealed = true,
+                            onMovementPadRevealedChange = {},
+                            movementControlStyle = MovementControlStyle.DPAD,
+                            camMode = CameraMode.ORBIT,
+                            alwaysRun = false,
+                            rlvaCanAlwaysRun = true,
+                            hapticsEnabled = false,
+                            joystickHorizontalMode = JoystickHorizontalMode.TURN,
+                            isNarrowActionStack = true,
+                            joystickDiameter = 96.dp,
+                            dpadButtonSize = 48.dp,
+                            movementButtonSize = 48.dp,
+                            movementSpacing = 6.dp,
+                            onTouchJoystickStateChange = {},
+                            onPulseForwardStep = {},
+                            onPulseTurnStep = {},
+                            onPulseStrafeStep = {},
+                            fwdInteraction = fwd,
+                            leftInteraction = left,
+                            rightInteraction = right,
+                            backInteraction = back,
+                            onSizeChanged = { _, _ -> },
+                        )
+                    }
+                }
+            }
+        }
+
+        // Hidden in keypad mode when not editing 2D HUD layout.
+        composeRule.onNodeWithTag("world_dpad").assertDoesNotExist()
+
+        // Shown in 2D HUD edit layout mode even when keypad mode is active.
+        composeRule.runOnUiThread { hud2dEditLayoutMode = true }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_dpad").assertIsDisplayed()
+
+        // Shown normally on touch devices when keypad mode is inactive.
+        composeRule.runOnUiThread {
+            hud2dEditLayoutMode = false
+            keypadState = KeypadModeState.INACTIVE
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_dpad").assertIsDisplayed()
     }
 }

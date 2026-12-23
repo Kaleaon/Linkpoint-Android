@@ -3976,6 +3976,8 @@
     <string name="world_snapshot_360_saved">تم حفظ صورة بانوراما 360°: %1$s</string>
     <string name="world_snapshot_360_stitch_failed">فشل دمج بانوراما 360°</string>
     <string name="world_snapshot_360_stitching">جارٍ دمج بانوراما 360°…</string>
+    <string name="world_soft_key_hud">الواجهة</string>
+    <string name="world_soft_key_move">تحرك</string>
     <string name="world_sound_3d_ambient_summary">تلاشي حسب المسافة وتوزيع ستيريو متوازن؛ يشغّل المحرك الهجين المؤثرات القصيرة وحلقات البيئة (10–30 ث).</string>
     <string name="world_sound_3d_volume_label">مستوى صوت الأجسام 3D والبيئة</string>
     <string name="world_sound_bookmark_delete_cd">حذف %1$s</string>

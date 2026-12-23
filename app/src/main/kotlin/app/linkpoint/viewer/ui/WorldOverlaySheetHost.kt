@@ -92,7 +92,18 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
     with(boxScope) {
         with(metrics) {
             // Slot 4 (Bottom Thumb-Zone): Configurable Movement Pad + opposing compact Cam/Fly cluster
-            val movementPadVisible = !zenMode && !imeVisible && hudVisibility.showMovementPad
+            val keypadActive = LocalKeypadMode.current.isKeypadActive
+            val showMovementPadForMode = shouldShowWorldMovementPadOverlay(
+                showMovementPadSetting = hudVisibility.showMovementPad,
+                keypadActive = keypadActive,
+                hud2dEditLayoutMode = hud2dEditLayoutMode,
+            )
+            val reserveMovementPadCluster = shouldReserveMovementPadCluster(
+                showMovementPadSetting = hudVisibility.showMovementPad,
+                keypadActive = keypadActive,
+                hud2dEditLayoutMode = hud2dEditLayoutMode,
+            )
+            val movementPadVisible = !zenMode && !imeVisible && showMovementPadForMode
             val actionClusterVisible = !zenMode && !imeVisible && hudVisibility.showActionCluster
             if (!movementPadVisible || !actionClusterVisible) {
                 LaunchedEffect(movementPadVisible, actionClusterVisible) {
@@ -195,7 +206,7 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                                 )
                             }
                         }
-                        if (hudVisibility.showMovementPad) {
+                        if (showMovementPadForMode) {
                             DisposableEffect(Unit) {
                                 onDispose {
                                     movementPadWidthPx = 0
@@ -211,6 +222,7 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                                     trailingDrawerClearance = trailingDrawerClearance,
                                     hudBottomClearance = hudBottomClearance,
                                     hudEditLayoutMode = hudEditLayoutMode,
+                                    hud2dEditLayoutMode = hud2dEditLayoutMode,
                                     useExternalPlacement = true,
                                     inputEnabled = !anyOverlayOpen,
                                     hardwareInputEnabled = inputConfig.keyboardEnabled || inputConfig.gamepadEnabled,
@@ -246,7 +258,7 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                         }
                     }
                 } else {
-                    if (hudVisibility.showMovementPad || hud2dEditLayoutMode) {
+                    if (reserveMovementPadCluster) {
                         DisposableEffect(Unit) {
                             onDispose {
                                 movementPadWidthPx = 0
@@ -280,7 +292,7 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                             onResetClusterPosition = host::clearHud2dClusterPosition,
                             onDragGuideChange = { active2dDragGuide = it },
                         ) {
-                            if (hudVisibility.showMovementPad) {
+                            if (showMovementPadForMode) {
                                 Box {
                                     WorldMovementPadOverlay(
                                         host = host,
@@ -290,6 +302,7 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                                         trailingDrawerClearance = trailingDrawerClearance,
                                         hudBottomClearance = hudBottomClearance,
                                         hudEditLayoutMode = hudEditLayoutMode,
+                                        hud2dEditLayoutMode = hud2dEditLayoutMode,
                                         useExternalPlacement = true,
                                         inputEnabled = !anyOverlayOpen,
                                         hardwareInputEnabled = inputConfig.keyboardEnabled || inputConfig.gamepadEnabled,
@@ -444,7 +457,7 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                 )
             ) {
                 val baseInlineBottomPadding = resolveDockedBottomCenterBandBottomPadding(
-                    showMovementPad = hudVisibility.showMovementPad,
+                    showMovementPad = showMovementPadForMode,
                     showActionCluster = hudVisibility.showActionCluster,
                     hudOverlayLayout = hudOverlayLayout,
                     isNarrowActionStack = isNarrowActionStack,

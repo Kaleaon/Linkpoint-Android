@@ -3637,6 +3637,8 @@
     <string name="world_snapshot_360_saved">Panorama 360° salvo: %1$s</string>
     <string name="world_snapshot_360_stitch_failed">Falha ao unir o panorama 360°</string>
     <string name="world_snapshot_360_stitching">Unindo panorama 360°…</string>
+    <string name="world_soft_key_hud">HUD</string>
+    <string name="world_soft_key_move">Mover</string>
     <string name="world_sound_3d_ambient_summary">Atenuação por distância e panorâmica estéreo constante; o motor híbrido reproduz efeitos curtos e loops ambientais de 10–30 s.</string>
     <string name="world_sound_3d_volume_label">Volume de objetos 3D e som ambiente</string>
     <string name="world_sound_bookmark_delete_cd">Excluir %1$s</string>

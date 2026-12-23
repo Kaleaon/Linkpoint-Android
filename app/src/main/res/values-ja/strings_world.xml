@@ -3411,6 +3411,8 @@
     <string name="world_snapshot_360_saved">360°パノラマを保存しました: %1$s</string>
     <string name="world_snapshot_360_stitch_failed">360°パノラマの合成に失敗しました</string>
     <string name="world_snapshot_360_stitching">360°パノラマを合成中…</string>
+    <string name="world_soft_key_hud">HUD</string>
+    <string name="world_soft_key_move">移動</string>
     <string name="world_sound_3d_ambient_summary">距離減衰と定電力ステレオパン対応。ハイブリッドエンジンで短い効果音と10～30秒の環境ループを再生します。</string>
     <string name="world_sound_3d_volume_label">3Dオブジェクトと環境音の音量</string>
     <string name="world_sound_bookmark_delete_cd">%1$sを削除</string>

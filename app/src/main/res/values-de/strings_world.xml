@@ -3524,6 +3524,8 @@
     <string name="world_snapshot_360_saved">360°-Panorama gespeichert: %1$s</string>
     <string name="world_snapshot_360_stitch_failed">360°-Zusammenfügung fehlgeschlagen</string>
     <string name="world_snapshot_360_stitching">360°-Panorama wird zusammengefügt…</string>
+    <string name="world_soft_key_hud">HUD</string>
+    <string name="world_soft_key_move">Bewegen</string>
     <string name="world_sound_3d_ambient_summary">Entfernungsabfall + konstantes Stereo-Panning; Hybrid-Engine spielt kurze Effekte und 10–30-s-Umgebungsschleifen.</string>
     <string name="world_sound_3d_volume_label">Lautstärke für 3D-Objekte und Umgebung</string>
     <string name="world_sound_bookmark_delete_cd">%1$s löschen</string>

@@ -2,7 +2,12 @@ package app.linkpoint.viewer.ui
 
 import android.content.res.Configuration
 import android.view.KeyEvent
+import app.linkpoint.viewer.input.InputConfig
+import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.NavChrome
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -293,5 +298,199 @@ class KeypadModeTest {
             "AndroidManifest.xml must declare <uses-feature android:name=\"android.hardware.touchscreen\" android:required=\"false\" />",
             foundOptionalTouchscreen,
         )
+    }
+
+    @Test
+    fun shouldEnableWorldAndPlanetSoftKeysRespectsActiveOverlayAndTextInputState() {
+        assertTrue(
+            shouldEnableWorldSoftKeys(
+                isActive = true,
+                isInPip = false,
+                theaterCockpitActive = false,
+                anyOverlayOpen = false,
+                textInputFocused = false,
+                imeVisible = false,
+            ),
+        )
+        assertFalse(
+            shouldEnableWorldSoftKeys(
+                isActive = false,
+                isInPip = false,
+                theaterCockpitActive = false,
+                anyOverlayOpen = false,
+                textInputFocused = false,
+                imeVisible = false,
+            ),
+        )
+        assertFalse(
+            shouldEnableWorldSoftKeys(
+                isActive = true,
+                isInPip = true,
+                theaterCockpitActive = false,
+                anyOverlayOpen = false,
+                textInputFocused = false,
+                imeVisible = false,
+            ),
+        )
+        assertFalse(
+            shouldEnableWorldSoftKeys(
+                isActive = true,
+                isInPip = false,
+                theaterCockpitActive = true,
+                anyOverlayOpen = false,
+                textInputFocused = false,
+                imeVisible = false,
+            ),
+        )
+        assertFalse(
+            shouldEnableWorldSoftKeys(
+                isActive = true,
+                isInPip = false,
+                theaterCockpitActive = false,
+                anyOverlayOpen = true,
+                textInputFocused = false,
+                imeVisible = false,
+            ),
+        )
+        assertFalse(
+            shouldEnableWorldSoftKeys(
+                isActive = true,
+                isInPip = false,
+                theaterCockpitActive = false,
+                anyOverlayOpen = false,
+                textInputFocused = true,
+                imeVisible = false,
+            ),
+        )
+        assertFalse(
+            shouldEnableWorldSoftKeys(
+                isActive = true,
+                isInPip = false,
+                theaterCockpitActive = false,
+                anyOverlayOpen = false,
+                textInputFocused = false,
+                imeVisible = true,
+            ),
+        )
+
+        assertTrue(shouldEnablePlanetSoftKeys(isInPip = false, showLeaveConfirm = false, textInputFocused = false))
+        assertFalse(shouldEnablePlanetSoftKeys(isInPip = true, showLeaveConfirm = false, textInputFocused = false))
+        assertFalse(shouldEnablePlanetSoftKeys(isInPip = false, showLeaveConfirm = true, textInputFocused = false))
+        assertFalse(shouldEnablePlanetSoftKeys(isInPip = false, showLeaveConfirm = false, textInputFocused = true))
+    }
+
+    @Test
+    fun keypadMovementPadVisibilityAndClusterReservationRules() {
+        // Touch-only phone/tablet keeps movement pad visible and reserves cluster space.
+        assertTrue(shouldShowWorldMovementPadOverlay(showMovementPadSetting = true, keypadActive = false))
+        assertTrue(shouldReserveMovementPadCluster(showMovementPadSetting = true, keypadActive = false))
+        assertFalse(shouldShowWorldMovementPadOverlay(showMovementPadSetting = false, keypadActive = false))
+        assertFalse(shouldReserveMovementPadCluster(showMovementPadSetting = false, keypadActive = false))
+
+        // Flip phone / keypad mode hides movement pad and stops reserving cluster space.
+        assertFalse(shouldShowWorldMovementPadOverlay(showMovementPadSetting = true, keypadActive = true))
+        assertFalse(shouldReserveMovementPadCluster(showMovementPadSetting = true, keypadActive = true))
+
+        // 2D HUD edit layout mode still permits editing the movement pad slot even in keypad mode.
+        assertTrue(
+            shouldShowWorldMovementPadOverlay(
+                showMovementPadSetting = true,
+                keypadActive = true,
+                hud2dEditLayoutMode = true,
+            ),
+        )
+        assertTrue(
+            shouldReserveMovementPadCluster(
+                showMovementPadSetting = true,
+                keypadActive = true,
+                hud2dEditLayoutMode = true,
+            ),
+        )
+        assertFalse(
+            shouldShowWorldMovementPadOverlay(
+                showMovementPadSetting = false,
+                keypadActive = true,
+                hud2dEditLayoutMode = true,
+            ),
+        )
+        assertTrue(
+            shouldReserveMovementPadCluster(
+                showMovementPadSetting = false,
+                keypadActive = true,
+                hud2dEditLayoutMode = true,
+            ),
+        )
+    }
+
+    @Test
+    fun softKeyDispatchBeforeWorldInputPerformsSingleWorldHudToggleWithoutDoubleHandling() {
+        val softKeyHost = SoftKeyHost()
+        val worldInput = WorldInputController(InputConfig.DEFAULT).apply {
+            worldActive = true
+            viewportFocused = true
+        }
+        var hudFocused = false
+        var globalMoreInvocations = 0
+        var escapeRequestCount = 0
+
+        softKeyHost.pushOrUpdate(
+            SoftKeyEntry(
+                id = "root",
+                left = SoftKeyAction("Options") { globalMoreInvocations++ },
+                right = SoftKeyAction("Back") {},
+            ),
+        )
+        fun syncWorldEntry() {
+            softKeyHost.pushOrUpdate(
+                SoftKeyEntry(
+                    id = "world",
+                    left = SoftKeyAction(if (hudFocused) "Move" else "HUD") {
+                        hudFocused = !hudFocused
+                        worldInput.viewportFocused = !hudFocused
+                        if (hudFocused) worldInput.clearHeld()
+                    },
+                    right = SoftKeyAction("Back") {},
+                ),
+            )
+        }
+        syncWorldEntry()
+
+        val scope = CoroutineScope(Dispatchers.Unconfined)
+        val escapeJob = scope.launch { worldInput.viewportFocusEscapeRequests.collect { escapeRequestCount++ } }
+        try {
+            // Simulate MainActivity dispatch order: soft-key gate + SoftKeyHost before worldInput.
+            fun dispatchActivityKey(keyCode: Int, action: Int = KeyEvent.ACTION_DOWN): Boolean {
+                val eligible = shouldInterceptSoftKeyEvent(
+                    keyCode = keyCode,
+                    textInputFocused = worldInput.textInputFocused,
+                    rebindCaptureActive = worldInput.captureListener != null,
+                    isTextEditorFocused = false,
+                )
+                if (eligible && softKeyHost.dispatchKeyEvent(keyCode = keyCode, action = action)) {
+                    return true
+                }
+                return worldInput.dispatchKeyDirect(keyCode = keyCode, down = action == KeyEvent.ACTION_DOWN)
+            }
+
+            // Menu in Move mode -> switches to HUD mode once, without emitting a duplicate escape request or opening MORE.
+            assertTrue(dispatchActivityKey(KeyEvent.KEYCODE_MENU))
+            syncWorldEntry()
+            assertTrue(hudFocused)
+            assertFalse(worldInput.viewportFocused)
+            assertEquals("Move", softKeyHost.activeEntry.value?.left?.label)
+            assertEquals(0, globalMoreInvocations)
+            assertEquals(0, escapeRequestCount)
+
+            // Soft Left in HUD mode -> returns cleanly to Move mode without opening MORE.
+            assertTrue(dispatchActivityKey(KeyEvent.KEYCODE_SOFT_LEFT))
+            syncWorldEntry()
+            assertFalse(hudFocused)
+            assertTrue(worldInput.viewportFocused)
+            assertEquals("HUD", softKeyHost.activeEntry.value?.left?.label)
+            assertEquals(0, globalMoreInvocations)
+            assertEquals(0, escapeRequestCount)
+        } finally {
+            escapeJob.cancel()
+        }
     }
 }

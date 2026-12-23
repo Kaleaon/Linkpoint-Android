@@ -3543,6 +3543,8 @@
     <string name="world_snapshot_360_saved">Saved 360° panorama: %1$s</string>
     <string name="world_snapshot_360_stitch_failed">360° stitch failed</string>
     <string name="world_snapshot_360_stitching">Stitching 360° panorama…</string>
+    <string name="world_soft_key_hud">HUD</string>
+    <string name="world_soft_key_move">Move</string>
     <string name="world_sound_3d_ambient_summary">Distance rolloff + constant-power stereo panning; hybrid engine plays both short effects and 10–30s ambient loops.</string>
     <string name="world_sound_3d_volume_label">3D object and ambient sound volume</string>
     <string name="world_sound_bookmark_delete_cd">Delete %1$s</string>
