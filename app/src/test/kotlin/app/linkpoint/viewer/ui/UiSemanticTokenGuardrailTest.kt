@@ -535,7 +535,7 @@ class UiSemanticTokenGuardrailTest {
         "PbrPackUploadCoordinator.kt" to 1,
         "PhototoolsDrawer.kt" to 25,
         "PipBoyInventoryTerminal.kt" to 11,
-        "PlacesDrawer.kt" to 21,
+        "PlacesDrawer.kt" to 20,
         "PlanetScreen.kt" to 11,
         "PoserDrawer.kt" to 5,
         "PostDisconnectChatSheet.kt" to 2,
