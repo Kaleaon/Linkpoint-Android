@@ -1482,14 +1482,23 @@ class OfflineDressingRoomRenderer(
     private fun drainPendingTrim(fromStoppedHandler: Boolean = false) {
         if (destroyed) return
         val tier = pendingTrim.consumeTier() ?: return
-        trimCoordinator.executeTrim(
+        val completed = trimCoordinator.executeTrim(
             tier = tier,
             nonEssentialPbrTextureIds = decodedAssets?.nonEssentialPbrTextureIds.orEmpty(),
             fromStoppedHandler = fromStoppedHandler,
             isFrameCallbackScheduled = frameScheduler.isFrameCallbackScheduled,
             clearDrawnScene = ::clearDrawnScene,
             flushAndWait = {
-                val _ = engine.flushAndWait(SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS)
+                flushFilamentEngineBounded(
+                    timeoutNanos = SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS,
+                    flushAndWait = { ns -> engine.flushAndWait(ns) },
+                    onTimeout = { waitedNanos ->
+                        Log.w(
+                            TAG,
+                            "Filament engine.flushAndWait($waitedNanos ns) timed out during dressing room memory trim ($tier); deferring GPU teardown",
+                        )
+                    },
+                )
             },
             onBeforeDestroyTexture = { tex ->
                 materials?.onBeforeDestroyTexture(tex, null)
@@ -1510,6 +1519,9 @@ class OfflineDressingRoomRenderer(
                 stagingBufferPool.clear()
             },
         )
+        if (!completed) {
+            pendingTrim.request(tier)
+        }
     }
 
     private fun syncViewQuality(

@@ -1871,18 +1871,23 @@ class OfflineDressingRoomRendererTest {
         val coordinator = DressingRoomTrimCoordinator(cache)
         val events = ArrayList<String>()
 
-        coordinator.executeTrim(
-            tier = MemoryTrimTier.NORMAL,
-            nonEssentialPbrTextureIds = setOf(pbrId),
-            fromStoppedHandler = true,
-            isFrameCallbackScheduled = false,
-            clearDrawnScene = { val _ = events.add("clearDrawnScene") },
-            flushAndWait = { val _ = events.add("flushAndWait") },
-            onBeforeDestroyTexture = { tex -> val _ = events.add("unbind:$tex") },
-            destroyTexture = { tex -> val _ = events.add("destroy:$tex") },
-            trimMaterials = { aggressive -> val _ = events.add("trimMaterials:$aggressive") },
-            reclaimRetiredMaterials = { val _ = events.add("reclaimRetired") },
-            markSceneDirty = { val _ = events.add("markSceneDirty") },
+        assertTrue(
+            coordinator.executeTrim(
+                tier = MemoryTrimTier.NORMAL,
+                nonEssentialPbrTextureIds = setOf(pbrId),
+                fromStoppedHandler = true,
+                isFrameCallbackScheduled = false,
+                clearDrawnScene = { val _ = events.add("clearDrawnScene") },
+                flushAndWait = {
+                    val _ = events.add("flushAndWait")
+                    true
+                },
+                onBeforeDestroyTexture = { tex -> val _ = events.add("unbind:$tex") },
+                destroyTexture = { tex -> val _ = events.add("destroy:$tex") },
+                trimMaterials = { aggressive -> val _ = events.add("trimMaterials:$aggressive") },
+                reclaimRetiredMaterials = { val _ = events.add("reclaimRetired") },
+                markSceneDirty = { val _ = events.add("markSceneDirty") },
+            ),
         )
 
         // Base texture stays resident; both sRGB and linear PBR handles are evicted.
@@ -1973,18 +1978,23 @@ class OfflineDressingRoomRendererTest {
         val coordinator = DressingRoomTrimCoordinator(cache)
         val events = ArrayList<String>()
 
-        coordinator.executeTrim(
-            tier = MemoryTrimTier.AGGRESSIVE,
-            nonEssentialPbrTextureIds = emptySet(),
-            fromStoppedHandler = false,
-            isFrameCallbackScheduled = true,
-            clearDrawnScene = { val _ = events.add("clearDrawnScene") },
-            flushAndWait = { val _ = events.add("flushAndWait") },
-            onBeforeDestroyTexture = { tex -> val _ = events.add("unbind:$tex") },
-            destroyTexture = { tex -> val _ = events.add("destroy:$tex") },
-            trimMaterials = { aggressive -> val _ = events.add("trimMaterials:$aggressive") },
-            reclaimRetiredMaterials = { val _ = events.add("reclaimRetired") },
-            markSceneDirty = { val _ = events.add("markSceneDirty") },
+        assertTrue(
+            coordinator.executeTrim(
+                tier = MemoryTrimTier.AGGRESSIVE,
+                nonEssentialPbrTextureIds = emptySet(),
+                fromStoppedHandler = false,
+                isFrameCallbackScheduled = true,
+                clearDrawnScene = { val _ = events.add("clearDrawnScene") },
+                flushAndWait = {
+                    val _ = events.add("flushAndWait")
+                    true
+                },
+                onBeforeDestroyTexture = { tex -> val _ = events.add("unbind:$tex") },
+                destroyTexture = { tex -> val _ = events.add("destroy:$tex") },
+                trimMaterials = { aggressive -> val _ = events.add("trimMaterials:$aggressive") },
+                reclaimRetiredMaterials = { val _ = events.add("reclaimRetired") },
+                markSceneDirty = { val _ = events.add("markSceneDirty") },
+            ),
         )
 
         assertEquals(0, cache.size)
@@ -2009,18 +2019,20 @@ class OfflineDressingRoomRendererTest {
         assertFalse(coordinator.texturesEvictedByTrim)
 
         // Aggressive trim on an already-empty cache does not mark textures evicted.
-        coordinator.executeTrim(
-            tier = MemoryTrimTier.AGGRESSIVE,
-            nonEssentialPbrTextureIds = emptySet(),
-            fromStoppedHandler = true,
-            isFrameCallbackScheduled = false,
-            clearDrawnScene = {},
-            flushAndWait = {},
-            onBeforeDestroyTexture = {},
-            destroyTexture = {},
-            trimMaterials = {},
-            reclaimRetiredMaterials = {},
-            markSceneDirty = {},
+        assertTrue(
+            coordinator.executeTrim(
+                tier = MemoryTrimTier.AGGRESSIVE,
+                nonEssentialPbrTextureIds = emptySet(),
+                fromStoppedHandler = true,
+                isFrameCallbackScheduled = false,
+                clearDrawnScene = {},
+                flushAndWait = { true },
+                onBeforeDestroyTexture = {},
+                destroyTexture = {},
+                trimMaterials = {},
+                reclaimRetiredMaterials = {},
+                markSceneDirty = {},
+            ),
         )
         assertFalse(coordinator.texturesEvictedByTrim)
     }
