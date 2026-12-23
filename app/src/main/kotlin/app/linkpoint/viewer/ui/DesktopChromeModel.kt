@@ -8,6 +8,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.layout.LpLayoutState
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 
 /**
  * Top-level desktop menu identifiers matching `FMENU` in `linkpoint-design`.
@@ -405,6 +406,7 @@ internal data class DesktopMenuKeyResult(
     val state: DesktopMenuNavigationState,
     val consumed: Boolean,
     val invokedAction: DesktopMenuAction? = null,
+    val sound: UiInteractionSound? = null,
 )
 
 /**
@@ -470,45 +472,64 @@ internal object DesktopMenuNavigationReducer {
         canUndo: Boolean,
         canRedo: Boolean,
     ): DesktopMenuKeyResult = when (key) {
-        Key.DirectionRight -> DesktopMenuKeyResult(
-            state = state.copy(
-                focusedMenuIndex = (state.focusedMenuIndex + 1).floorMod(menus.size),
-                restoreFocusToMenuIndex = null,
-            ),
-            consumed = true,
-        )
+        Key.DirectionRight -> {
+            val nextFocused = (state.focusedMenuIndex + 1).floorMod(menus.size)
+            DesktopMenuKeyResult(
+                state = state.copy(
+                    focusedMenuIndex = nextFocused,
+                    restoreFocusToMenuIndex = null,
+                ),
+                consumed = true,
+                sound = if (nextFocused != state.focusedMenuIndex) UiInteractionSound.SELECTION_TICK else null,
+            )
+        }
 
-        Key.DirectionLeft -> DesktopMenuKeyResult(
-            state = state.copy(
-                focusedMenuIndex = (state.focusedMenuIndex - 1).floorMod(menus.size),
-                restoreFocusToMenuIndex = null,
-            ),
-            consumed = true,
-        )
+        Key.DirectionLeft -> {
+            val nextFocused = (state.focusedMenuIndex - 1).floorMod(menus.size)
+            DesktopMenuKeyResult(
+                state = state.copy(
+                    focusedMenuIndex = nextFocused,
+                    restoreFocusToMenuIndex = null,
+                ),
+                consumed = true,
+                sound = if (nextFocused != state.focusedMenuIndex) UiInteractionSound.SELECTION_TICK else null,
+            )
+        }
 
-        Key.MoveHome -> DesktopMenuKeyResult(
-            state = state.copy(focusedMenuIndex = 0, restoreFocusToMenuIndex = null),
-            consumed = true,
-        )
+        Key.MoveHome -> {
+            val nextFocused = 0
+            DesktopMenuKeyResult(
+                state = state.copy(focusedMenuIndex = nextFocused, restoreFocusToMenuIndex = null),
+                consumed = true,
+                sound = if (nextFocused != state.focusedMenuIndex) UiInteractionSound.SELECTION_TICK else null,
+            )
+        }
 
-        Key.MoveEnd -> DesktopMenuKeyResult(
-            state = state.copy(focusedMenuIndex = menus.lastIndex, restoreFocusToMenuIndex = null),
-            consumed = true,
-        )
+        Key.MoveEnd -> {
+            val nextFocused = menus.lastIndex
+            DesktopMenuKeyResult(
+                state = state.copy(focusedMenuIndex = nextFocused, restoreFocusToMenuIndex = null),
+                consumed = true,
+                sound = if (nextFocused != state.focusedMenuIndex) UiInteractionSound.SELECTION_TICK else null,
+            )
+        }
 
         Key.DirectionDown, Key.Enter, Key.NumPadEnter, Key.Spacebar -> DesktopMenuKeyResult(
             state = openMenu(state.focusedMenuIndex, floaters, focusLast = false, canUndo = canUndo, canRedo = canRedo),
             consumed = true,
+            sound = UiInteractionSound.BUTTON_TAP,
         )
 
         Key.DirectionUp -> DesktopMenuKeyResult(
             state = openMenu(state.focusedMenuIndex, floaters, focusLast = true, canUndo = canUndo, canRedo = canRedo),
             consumed = true,
+            sound = UiInteractionSound.BUTTON_TAP,
         )
 
         Key.Escape -> DesktopMenuKeyResult(
             state = closeMenu(state, restoreFocus = true),
             consumed = true,
+            sound = null,
         )
 
         else -> DesktopMenuKeyResult(state = state, consumed = false)
@@ -524,35 +545,71 @@ internal object DesktopMenuNavigationReducer {
     ): DesktopMenuKeyResult {
         val items = buildDesktopMenuItems(openMenu, floaters, canUndo = canUndo, canRedo = canRedo)
         return when (key) {
-            Key.DirectionRight -> DesktopMenuKeyResult(
-                state = openMenu(state.focusedMenuIndex + 1, floaters, focusLast = false, canUndo = canUndo, canRedo = canRedo),
-                consumed = true,
-            )
+            Key.DirectionRight -> {
+                val nextState = openMenu(
+                    state.focusedMenuIndex + 1,
+                    floaters,
+                    focusLast = false,
+                    canUndo = canUndo,
+                    canRedo = canRedo,
+                )
+                DesktopMenuKeyResult(
+                    state = nextState,
+                    consumed = true,
+                    sound = if (nextState.openMenu != state.openMenu) UiInteractionSound.BUTTON_TAP else null,
+                )
+            }
 
-            Key.DirectionLeft -> DesktopMenuKeyResult(
-                state = openMenu(state.focusedMenuIndex - 1, floaters, focusLast = false, canUndo = canUndo, canRedo = canRedo),
-                consumed = true,
-            )
+            Key.DirectionLeft -> {
+                val nextState = openMenu(
+                    state.focusedMenuIndex - 1,
+                    floaters,
+                    focusLast = false,
+                    canUndo = canUndo,
+                    canRedo = canRedo,
+                )
+                DesktopMenuKeyResult(
+                    state = nextState,
+                    consumed = true,
+                    sound = if (nextState.openMenu != state.openMenu) UiInteractionSound.BUTTON_TAP else null,
+                )
+            }
 
-            Key.DirectionDown -> DesktopMenuKeyResult(
-                state = state.copy(activeItemIndex = nextInteractiveIndex(items, state.activeItemIndex, step = 1)),
-                consumed = true,
-            )
+            Key.DirectionDown -> {
+                val nextItem = nextInteractiveIndex(items, state.activeItemIndex, step = 1)
+                DesktopMenuKeyResult(
+                    state = state.copy(activeItemIndex = nextItem),
+                    consumed = true,
+                    sound = if (nextItem != state.activeItemIndex) UiInteractionSound.SELECTION_TICK else null,
+                )
+            }
 
-            Key.DirectionUp -> DesktopMenuKeyResult(
-                state = state.copy(activeItemIndex = nextInteractiveIndex(items, state.activeItemIndex, step = -1)),
-                consumed = true,
-            )
+            Key.DirectionUp -> {
+                val nextItem = nextInteractiveIndex(items, state.activeItemIndex, step = -1)
+                DesktopMenuKeyResult(
+                    state = state.copy(activeItemIndex = nextItem),
+                    consumed = true,
+                    sound = if (nextItem != state.activeItemIndex) UiInteractionSound.SELECTION_TICK else null,
+                )
+            }
 
-            Key.MoveHome -> DesktopMenuKeyResult(
-                state = state.copy(activeItemIndex = firstInteractiveIndex(items)),
-                consumed = true,
-            )
+            Key.MoveHome -> {
+                val nextItem = firstInteractiveIndex(items)
+                DesktopMenuKeyResult(
+                    state = state.copy(activeItemIndex = nextItem),
+                    consumed = true,
+                    sound = if (nextItem != state.activeItemIndex) UiInteractionSound.SELECTION_TICK else null,
+                )
+            }
 
-            Key.MoveEnd -> DesktopMenuKeyResult(
-                state = state.copy(activeItemIndex = lastInteractiveIndex(items)),
-                consumed = true,
-            )
+            Key.MoveEnd -> {
+                val nextItem = lastInteractiveIndex(items)
+                DesktopMenuKeyResult(
+                    state = state.copy(activeItemIndex = nextItem),
+                    consumed = true,
+                    sound = if (nextItem != state.activeItemIndex) UiInteractionSound.SELECTION_TICK else null,
+                )
+            }
 
             Key.Enter, Key.NumPadEnter, Key.Spacebar -> {
                 val item = items.getOrNull(state.activeItemIndex)?.takeIf { it.isInteractive }
@@ -570,6 +627,7 @@ internal object DesktopMenuNavigationReducer {
             Key.Escape -> DesktopMenuKeyResult(
                 state = closeMenu(state, restoreFocus = true),
                 consumed = true,
+                sound = UiInteractionSound.DRAWER_CLOSE,
             )
 
             else -> DesktopMenuKeyResult(state = state, consumed = false)
