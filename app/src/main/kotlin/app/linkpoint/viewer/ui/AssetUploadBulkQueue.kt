@@ -1504,6 +1504,10 @@ internal class BulkUploadController(
     private val maxSpoolBytes: Long = host.prefs.deviceTierDefaults.bulkUploadMaxSpoolBytes,
     private val minFreeSpaceBytes: Long = BulkUploadSpooler.DEFAULT_MIN_FREE_SPACE_BYTES,
     private val usableSpaceProvider: (File) -> Long = { dir -> InboundShareStager.allocatableSpaceBytes(ctx, dir) },
+    private val confirmUpload: suspend (AssetUploadQuote, ByteArray) -> AssetUploadResult = { quote, payload ->
+        host.session.confirmAssetUpload(quote = quote, payload = payload)
+    },
+    private val refreshBalance: () -> Unit = { host.session.refreshBalance() },
 ) {
     var queue by mutableStateOf<List<BulkUploadItem>>(emptyList())
     var thumbnails by mutableStateOf<Map<Int, Bitmap>>(emptyMap())
@@ -1782,7 +1786,7 @@ internal class BulkUploadController(
                             requestQuoteForBulkItem(host, ctx, item, assetDesc, targetFolderId, permMask)
                         },
                         confirmUpload = { quote, payload ->
-                            host.session.confirmAssetUpload(quote = quote, payload = payload)
+                            confirmUpload(quote, payload)
                         },
                         loadPayload = { item ->
                             withContext(Dispatchers.IO) {
@@ -1860,15 +1864,20 @@ internal class BulkUploadController(
                             summaryAfter.skippedCount,
                         ),
                     )
-                    if (summaryAfter.compatibleCount == 0 && summaryAfter.failedCount == 0) {
+                    val noPendingUploadWork = summaryAfter.compatibleCount == 0 &&
+                        summaryAfter.failedCount == 0 &&
+                        summaryAfter.preparingCount == 0
+                    if (noPendingUploadWork && queue.none { !it.stagedFilePath.isNullOrBlank() }) {
                         val dirToClean = batchDirPath
                         batchDirPath = null
                         if (!dirToClean.isNullOrBlank()) {
                             val _ = InboundShareStager.deleteBatchDirectory(dirToClean)
                         }
+                    }
+                    if (noPendingUploadWork && queue.none { !it.spooledPayloadPath.isNullOrBlank() }) {
                         deleteActiveSpoolDir()
                     }
-                    host.session.refreshBalance()
+                    refreshBalance()
                 } catch (ce: CancellationException) {
                     throw ce
                 } catch (err: Exception) {
