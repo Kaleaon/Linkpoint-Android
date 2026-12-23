@@ -60,6 +60,7 @@ import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
@@ -212,6 +213,7 @@ fun ThemedSegmentedSubViewBar(
     val look = LocalLinkpointLook.current
     val layout = LocalLinkpointLayout.current
     val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
     val glassEnabled = LocalGlassEffectsEnabled.current
 
     val segStyle = look.look.seg
