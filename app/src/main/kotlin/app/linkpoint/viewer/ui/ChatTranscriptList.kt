@@ -97,6 +97,7 @@ internal fun TranscriptList(
     activeSearchMatch: TranscriptSearchMatch? = null,
     searchPausedAutoScroll: Boolean = false,
 ) {
+    ChatDraftRecompositionHooks.onTranscriptListComposed?.invoke()
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
     val isPipBoy = LocalLinkpointLayout.current.navChrome == NavChrome.PIP_BOY
