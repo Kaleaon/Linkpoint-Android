@@ -847,8 +847,9 @@ object LookResolver {
     /**
      * Resolves [ResolvedDensityTokens] from [layout], preserving the Swiss Grid 8dp / 16dp / 24dp
      * modular rhythm when [LayoutPack.navChrome] is [NavChrome.SWISS_GRID], honoring
-     * [NavChrome.FRUTIGER_AERO] spacing overrides, and clamping positive [LayoutLook.gap] to
-     * `4.dp..6.dp` for [DensityProfile.COMPACT] packs (such as Brutalist `4.dp`).
+     * [NavChrome.FRUTIGER_AERO] and [NavChrome.BOTTOM_TERMINAL] spacing overrides, and clamping
+     * positive [LayoutLook.gap] to `4.dp..6.dp` for [DensityProfile.COMPACT] packs (such as
+     * Brutalist `4.dp`).
      */
     fun densityTokensFor(layout: LayoutPack): ResolvedDensityTokens {
         val base = densityTokensFor(layout.densityProfile)
@@ -865,6 +866,10 @@ object LookResolver {
                 listSpacing = layout.look.gap,
                 screenPadding = layout.spacingUnit,
                 cardPadding = layout.spacingUnit,
+            )
+
+            layout.navChrome == NavChrome.BOTTOM_TERMINAL -> base.copy(
+                listSpacing = layout.look.gap,
             )
 
             layout.densityProfile == DensityProfile.COMPACT && layout.look.gap > 0.dp ->
@@ -1198,9 +1203,10 @@ object LookResolver {
 
         NavChrome.BOTTOM_EDITORIAL -> RoundedCornerShape(2.dp)
 
+        NavChrome.BOTTOM_TERMINAL -> RoundedCornerShape(layout.cornerSmall)
+
         NavChrome.SKEUOMORPH,
         NavChrome.PIP_BOY,
-        NavChrome.BOTTOM_TERMINAL,
         NavChrome.TOP_PIVOT,
         NavChrome.WINAMP_CLASSIC,
         NavChrome.WIN95_CLASSIC,
@@ -1217,7 +1223,9 @@ object LookResolver {
 
     /** Resolves semantic slider track style for a [LayoutPack]. */
     fun sliderTrackStyleFor(layout: LayoutPack): SliderTrackStyle = when (layout.navChrome) {
-        NavChrome.PIP_BOY, NavChrome.BOTTOM_TERMINAL -> SliderTrackStyle.SEGMENTED_BLOCKS
+        NavChrome.PIP_BOY -> SliderTrackStyle.SEGMENTED_BLOCKS
+
+        NavChrome.BOTTOM_TERMINAL -> SliderTrackStyle.SEGMENTED_BLOCKS
 
         NavChrome.LCARS_SPLIT_FRAME -> SliderTrackStyle.SEGMENTED_PILLS
 
@@ -1288,7 +1296,15 @@ object LookResolver {
     fun controlProfileFor(layout: LayoutPack): SkinControlProfile {
         val trackStyle = sliderTrackStyleFor(layout)
         return when (layout.navChrome) {
-            NavChrome.PIP_BOY, NavChrome.BOTTOM_TERMINAL -> SkinControlProfile(
+            NavChrome.PIP_BOY -> SkinControlProfile(
+                switchStyle = SwitchControlStyle.TERMINAL_BRACKET,
+                checkboxStyle = CheckboxControlStyle.TERMINAL_BOX,
+                radioStyle = RadioControlStyle.TERMINAL_RING,
+                sliderThumbStyle = SliderThumbStyle.TERMINAL_BLOCK,
+                sliderTrackStyle = trackStyle,
+            )
+
+            NavChrome.BOTTOM_TERMINAL -> SkinControlProfile(
                 switchStyle = SwitchControlStyle.TERMINAL_BRACKET,
                 checkboxStyle = CheckboxControlStyle.TERMINAL_BOX,
                 radioStyle = RadioControlStyle.TERMINAL_RING,
