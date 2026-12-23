@@ -165,6 +165,7 @@ internal fun DesktopFloatersHost(
     toggleZen: () -> Unit,
     worldViewport: @Composable (Boolean, Boolean, () -> Unit, () -> Unit) -> Unit,
     modifier: Modifier = Modifier,
+    showMinimisedTray: Boolean = true,
     activeModalTitle: String? = null,
     onDismissModal: (() -> Unit)? = null,
     modalContent: (@Composable () -> Unit)? = null,
@@ -212,7 +213,7 @@ internal fun DesktopFloatersHost(
                 .filter { (_, panelState) -> !panelState.minimised }
                 .sortedBy { (_, panelState) -> panelState.stackIndex }
 
-            val topStackIndex = visibleFloaters.maxOfOrNull { (_, state) -> state.stackIndex } ?: 0
+            val topFocusedPanelId = visibleFloaters.lastOrNull()?.first?.id
 
             for ((panelDef, panelState) in visibleFloaters) {
                 val panelId = panelDef.id
@@ -229,7 +230,7 @@ internal fun DesktopFloatersHost(
                         viewport = liveViewport,
                         packKey = layoutState.packKey,
                     )
-                    val isTopFocused = panelState.stackIndex == topStackIndex
+                    val isTopFocused = panelId == topFocusedPanelId
                     FloaterWindowFrame(
                         panelId = panelId,
                         title = desktopFloaterTitle(panelDef),
@@ -257,7 +258,7 @@ internal fun DesktopFloatersHost(
             }
 
             val minimisedFloaters = openEntries.filter { (_, panelState) -> panelState.minimised }
-            if (minimisedFloaters.isNotEmpty()) {
+            if (showMinimisedTray && minimisedFloaters.isNotEmpty()) {
                 val listSpacing = LocalLinkpointLook.current.listSpacing
                 Row(
                     modifier = Modifier
@@ -372,46 +373,178 @@ private fun desktopFloaterTitle(panelDef: LpPanelDef): String = when (panelDef.i
     else -> stringResource(panelDef.titleRes)
 }
 
+/** Dedicated content target for each desktop floater panel ID in [DesktopFloaterPanelContent]. */
+internal enum class DesktopFloaterContentTarget {
+    CHAT,
+    FRIENDS,
+    GROUPS,
+    NOTICES,
+    RADAR,
+    MAP,
+    TELEPORT,
+    INVENTORY,
+    OUTFITS,
+    PROFILE,
+    OBJECTS,
+    PARCEL,
+    SEARCH,
+    TRANSACTIONS,
+    MUTE_LIST,
+    SETTINGS,
+    CACHE,
+    DIAGNOSTICS,
+    OFFLINE_GRID,
+    GRID_CONSOLE,
+    VOICE,
+    MORE_FALLBACK,
+}
+
+/** Resolves the dedicated composable target for [panelId] inside [DesktopFloatersHost]. */
+internal fun resolveDesktopFloaterContentTarget(panelId: String): DesktopFloaterContentTarget = when (panelId) {
+    "chat" -> DesktopFloaterContentTarget.CHAT
+    "friends" -> DesktopFloaterContentTarget.FRIENDS
+    "groups" -> DesktopFloaterContentTarget.GROUPS
+    "notices" -> DesktopFloaterContentTarget.NOTICES
+    "radar" -> DesktopFloaterContentTarget.RADAR
+    "map" -> DesktopFloaterContentTarget.MAP
+    "teleport" -> DesktopFloaterContentTarget.TELEPORT
+    "inventory" -> DesktopFloaterContentTarget.INVENTORY
+    "outfits" -> DesktopFloaterContentTarget.OUTFITS
+    "profile" -> DesktopFloaterContentTarget.PROFILE
+    "objects", "area_search" -> DesktopFloaterContentTarget.OBJECTS
+    "parcel" -> DesktopFloaterContentTarget.PARCEL
+    "search" -> DesktopFloaterContentTarget.SEARCH
+    "transactions" -> DesktopFloaterContentTarget.TRANSACTIONS
+    "mute_list", "blacklist" -> DesktopFloaterContentTarget.MUTE_LIST
+    "settings" -> DesktopFloaterContentTarget.SETTINGS
+    "cache" -> DesktopFloaterContentTarget.CACHE
+    "diagnostics" -> DesktopFloaterContentTarget.DIAGNOSTICS
+    "offline_grid" -> DesktopFloaterContentTarget.OFFLINE_GRID
+    "grid_console" -> DesktopFloaterContentTarget.GRID_CONSOLE
+    "voice" -> DesktopFloaterContentTarget.VOICE
+    else -> DesktopFloaterContentTarget.MORE_FALLBACK
+}
+
 @Composable
-private fun DesktopFloaterPanelContent(
+internal fun DesktopFloaterPanelContent(
     host: ViewerHost,
     panelId: String,
 ) {
     CompositionLocalProvider(LocalCockpitDragEnabled provides true) {
-        when (panelId) {
-            "chat" -> ChatScreen(host)
+        val target = resolveDesktopFloaterContentTarget(panelId)
+        DesktopFloaterTargetContent(host = host, target = target)
+    }
+}
 
-            "friends", "groups", "notices" -> PeopleHubScreen(host)
+@Composable
+private fun DesktopFloaterTargetContent(
+    host: ViewerHost,
+    target: DesktopFloaterContentTarget,
+) {
+    when (target) {
+        DesktopFloaterContentTarget.CHAT,
+        DesktopFloaterContentTarget.FRIENDS,
+        DesktopFloaterContentTarget.GROUPS,
+        DesktopFloaterContentTarget.NOTICES,
+        DesktopFloaterContentTarget.RADAR,
+        DesktopFloaterContentTarget.MAP,
+        DesktopFloaterContentTarget.TELEPORT,
+        DesktopFloaterContentTarget.PARCEL,
+        -> DesktopFloaterWorldAndSocialContent(host = host, target = target)
 
-            "radar" -> RadarScreen(host)
+        DesktopFloaterContentTarget.INVENTORY,
+        DesktopFloaterContentTarget.OUTFITS,
+        DesktopFloaterContentTarget.PROFILE,
+        DesktopFloaterContentTarget.OBJECTS,
+        DesktopFloaterContentTarget.SEARCH,
+        DesktopFloaterContentTarget.TRANSACTIONS,
+        DesktopFloaterContentTarget.MUTE_LIST,
+        -> DesktopFloaterAvatarAndEconomyContent(host = host, target = target)
 
-            "map" -> MapScreen(host)
+        DesktopFloaterContentTarget.SETTINGS,
+        DesktopFloaterContentTarget.CACHE,
+        DesktopFloaterContentTarget.DIAGNOSTICS,
+        DesktopFloaterContentTarget.OFFLINE_GRID,
+        DesktopFloaterContentTarget.GRID_CONSOLE,
+        DesktopFloaterContentTarget.VOICE,
+        DesktopFloaterContentTarget.MORE_FALLBACK,
+        -> DesktopFloaterSystemAndToolsContent(host = host, target = target)
+    }
+}
 
-            "inventory" -> InventoryScreen(host)
+@Composable
+private fun DesktopFloaterWorldAndSocialContent(
+    host: ViewerHost,
+    target: DesktopFloaterContentTarget,
+) {
+    when (target) {
+        DesktopFloaterContentTarget.CHAT -> ChatScreen(host)
 
-            "outfits" -> OutfitsAppearanceScreen(host)
+        DesktopFloaterContentTarget.FRIENDS -> PeopleHubScreen(host)
 
-            "objects", "area_search" -> Box(Modifier.fillMaxSize().padding(10.dp)) { AreaSearchPanel(host = host) }
+        DesktopFloaterContentTarget.GROUPS -> GroupsScreen(host)
 
-            "parcel" -> ParcelAdminScreen(host)
+        DesktopFloaterContentTarget.NOTICES -> NoticesScreen(host)
 
-            "search" -> GridSearchScreen(host)
+        DesktopFloaterContentTarget.RADAR -> RadarScreen(host)
 
-            "transactions" -> TransactionsScreen(host)
+        DesktopFloaterContentTarget.MAP -> MapScreen(host)
 
-            "mute_list", "blacklist" -> BlockedListScreen(host)
+        DesktopFloaterContentTarget.TELEPORT -> TeleportScreen(
+            host = host,
+            onOpenMaturitySettings = { host.floatLayoutPanel("settings") },
+        )
 
-            "voice" -> Box(Modifier.fillMaxSize().padding(10.dp)) { VoiceControlsSheet(host = host) }
+        DesktopFloaterContentTarget.PARCEL -> ParcelAdminScreen(host)
 
-            "settings" -> MoreScreen(host = host, returnDestination = null, onReturnToDestination = {})
+        else -> Unit
+    }
+}
 
-            else -> Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(PaddingValues(12.dp)),
-            ) {
-                MoreScreen(host = host, returnDestination = null, onReturnToDestination = {})
-            }
+@Composable
+private fun DesktopFloaterAvatarAndEconomyContent(
+    host: ViewerHost,
+    target: DesktopFloaterContentTarget,
+) {
+    when (target) {
+        DesktopFloaterContentTarget.INVENTORY -> InventoryScreen(host)
+        DesktopFloaterContentTarget.OUTFITS -> OutfitsAppearanceScreen(host)
+        DesktopFloaterContentTarget.PROFILE -> ProfileScreen(host)
+        DesktopFloaterContentTarget.OBJECTS -> Box(Modifier.fillMaxSize().padding(10.dp)) { AreaSearchPanel(host = host) }
+        DesktopFloaterContentTarget.SEARCH -> GridSearchScreen(host)
+        DesktopFloaterContentTarget.TRANSACTIONS -> TransactionsScreen(host)
+        DesktopFloaterContentTarget.MUTE_LIST -> BlockedListScreen(host)
+        else -> Unit
+    }
+}
+
+@Composable
+private fun DesktopFloaterSystemAndToolsContent(
+    host: ViewerHost,
+    target: DesktopFloaterContentTarget,
+) {
+    when (target) {
+        DesktopFloaterContentTarget.SETTINGS -> SettingsScreen(
+            host = host,
+            onOpenBugReports = { host.floatLayoutPanel("diagnostics") },
+        )
+
+        DesktopFloaterContentTarget.CACHE -> CacheScreen(host)
+
+        DesktopFloaterContentTarget.DIAGNOSTICS -> DiagnosticsScreen(host)
+
+        DesktopFloaterContentTarget.OFFLINE_GRID -> OfflineGridScreen(host = host)
+
+        DesktopFloaterContentTarget.GRID_CONSOLE -> GridConsoleScreen(host)
+
+        DesktopFloaterContentTarget.VOICE -> Box(Modifier.fillMaxSize().padding(10.dp)) { VoiceControlsSheet(host = host) }
+
+        else -> Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(PaddingValues(12.dp)),
+        ) {
+            MoreScreen(host = host, returnDestination = null, onReturnToDestination = {})
         }
     }
 }

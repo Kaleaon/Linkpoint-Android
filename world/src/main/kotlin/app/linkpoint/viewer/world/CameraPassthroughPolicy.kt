@@ -184,6 +184,8 @@ object CameraPassthroughPolicy {
         liveLightMatchRequested: Boolean = true,
         deviceTier: DeviceTier = DeviceTier.STANDARD,
         isSevereAdaptiveBudget: Boolean = false,
+        rendererSupportsArCore: Boolean = true,
+        stereoPreviewEnabled: Boolean = false,
     ): CameraPassthroughState {
         if (!backdrop.isTransparentPassthrough) {
             return CameraPassthroughState(
@@ -280,7 +282,9 @@ object CameraPassthroughPolicy {
             isSevereAdaptiveBudget = isSevereAdaptiveBudget,
         )
         val canUseArCore =
-            lens == CameraPassthroughLens.REAR &&
+            rendererSupportsArCore &&
+                !stereoPreviewEnabled &&
+                lens == CameraPassthroughLens.REAR &&
                 performanceAllowsArCore &&
                 arCoreAvailability == ArCoreAvailabilityStatus.SUPPORTED_INSTALLED &&
                 !arCoreSessionFailed
@@ -313,6 +317,10 @@ object CameraPassthroughPolicy {
             isSevereAdaptiveBudget -> ArCoreFallbackReason.ADAPTIVE_BUDGET_CONSERVE
 
             arCoreSessionFailed -> ArCoreFallbackReason.ARCORE_SESSION_FAILED
+
+            !rendererSupportsArCore -> ArCoreFallbackReason.ARCORE_UNSUPPORTED
+
+            stereoPreviewEnabled -> ArCoreFallbackReason.ARCORE_UNSUPPORTED
 
             arCoreAvailability == ArCoreAvailabilityStatus.SUPPORTED_NEEDS_INSTALL ->
                 ArCoreFallbackReason.ARCORE_INSTALL_REQUIRED
