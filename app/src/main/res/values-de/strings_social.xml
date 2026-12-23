@@ -1582,6 +1582,10 @@
     <string name="social_voice_captions_error_recognizer_busy">Lokale Spracherkennung ist ausgelastet.</string>
     <string name="social_voice_captions_error_unavailable">Live-Untertitel vorübergehend nicht verfügbar.</string>
     <string name="social_voice_captions_hide_cd">Live-Untertitel ausblenden</string>
+    <string name="social_voice_captions_layout_bar">Nur Leiste</string>
+    <string name="social_voice_captions_layout_both">Beides</string>
+    <string name="social_voice_captions_layout_cd">Untertitel-Layout: %1$s. Zum Wechseln doppeltippen.</string>
+    <string name="social_voice_captions_layout_spatial">Räumlich</string>
     <string name="social_voice_captions_listening">Warte auf eingehende Sprache…</string>
     <string name="social_voice_captions_model_download_confirm">Herunterladen</string>
     <string name="social_voice_captions_model_download_dismiss">Schließen</string>
@@ -1599,6 +1603,7 @@
     <string name="social_voice_captions_save_cd">Sprachtranskript speichern</string>
     <string name="social_voice_captions_save_failed">Transkript konnte nicht gespeichert werden</string>
     <string name="social_voice_captions_saved">Transkript gespeichert</string>
+    <string name="social_voice_captions_speaker_redacted">Sprecher</string>
     <string name="social_voice_captions_spoken_language_auto">App-Standard</string>
     <string name="social_voice_captions_spoken_language_chip">Gesprochen: %1$s</string>
     <string name="social_voice_captions_spoken_language_label">Gesprochene Sprache</string>

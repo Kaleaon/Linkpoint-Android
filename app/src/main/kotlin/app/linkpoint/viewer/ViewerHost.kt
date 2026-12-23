@@ -256,6 +256,7 @@ import app.linkpoint.viewer.audio.LocalUiSounds
 import app.linkpoint.viewer.audio.NotificationTonePreviewController
 import app.linkpoint.viewer.audio.ParcelAudioPlayer
 import app.linkpoint.viewer.audio.SoundController
+import app.linkpoint.viewer.audio.SoundRadarVoiceCaption
 import app.linkpoint.viewer.audio.SpokenReadoutCoordinator
 import app.linkpoint.viewer.audio.SpokenReadoutDialogStrings
 import app.linkpoint.viewer.audio.SystemAudioPolicyGate
@@ -2569,6 +2570,35 @@ class ViewerHost(
         isVoiceOrRingingActive = ::isVoiceOrRingingActive,
         weatherSettings = { weatherSettings.value },
         maxBinauralSources = prefs.deviceTierDefaults.maxBinauralAudioSources,
+        resolveVoiceSpeakerName = { id -> session.knownName(id) },
+        voiceRadarCaptionsProvider = {
+            val captionState = voiceLiveCaptions.state.value
+            if (!captionState.supported || !captionState.enabled || !captionState.layoutMode.showsEdgePills) {
+                emptyMap()
+            } else {
+                val nowMs = System.currentTimeMillis()
+                captionState.activeSpeakerCaptions(nowMs = nowMs).mapValues { (_, segment) ->
+                    SoundRadarVoiceCaption(
+                        text = segment.formattedCaptionText(
+                            translationEnabled = captionState.translationEnabled,
+                            displayMode = captionState.displayMode,
+                            compact = true,
+                        ),
+                        timestampMs = segment.timestampMs,
+                        isFinal = segment.isFinal,
+                        speakerName = segment.speakerName,
+                    )
+                }
+            }
+        },
+        allowVoiceRadarNamesProvider = {
+            val rlvaAllowsNames = !(rlvaEnabled.value && !session.rlva.canShowNames())
+            rlvaAllowsNames && !privacyShieldState.value.isActive
+        },
+        allowVoiceRadarCaptionsProvider = {
+            val rlvaCanReceiveChat = !rlvaEnabled.value || session.rlva.canReceiveChat()
+            rlvaCanReceiveChat && !privacyShieldState.value.isActive
+        },
     ).also { soundControllerRef = it }
 
     /** Non-blocking in-process 44.1 kHz stereo PCM tap provider for Phototools video recording. */
