@@ -56,7 +56,10 @@ import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 internal const val DESKTOP_CAMERA_ORBIT_YAW_STEP_RAD: Float = 0.22f
 internal const val DESKTOP_CAMERA_ORBIT_PITCH_STEP_RAD: Float = 0.14f
 internal val DESKTOP_CAMERA_HUD_WIDTH: Dp = 184.dp
+internal val DESKTOP_CAMERA_HUD_DEFAULT_HEIGHT: Dp = 172.dp
 internal val DESKTOP_TASKBAR_HEIGHT: Dp = 48.dp
+internal val DESKTOP_TASKBAR_TOGGLE_DEFAULT_WIDTH: Dp = 108.dp
+internal val DESKTOP_TASKBAR_TOGGLE_RESERVED_WIDTH: Dp = 120.dp
 
 /**
  * Six interactive actions exposed by the 3x2 [DesktopCameraHud] control grid,

@@ -1209,6 +1209,7 @@ private fun ColumnScope.LoginBrandHeader(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+                // Omitted levels is intentional here: offline login header renders a static theme preview.
                 WinampEqVisualizer(
                     modifier = Modifier
                         .fillMaxWidth()
