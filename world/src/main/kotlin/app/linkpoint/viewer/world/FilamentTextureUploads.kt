@@ -77,8 +77,10 @@ internal fun Texture.uploadImage(
     buffer: Buffer,
     format: Texture.Format,
     type: Texture.Type,
+    callbackExecutor: Executor? = null,
+    callback: Runnable? = null,
 ) {
-    setImage(engine, level, pixelBufferDescriptor(buffer, format, type))
+    setImage(engine, level, pixelBufferDescriptor(buffer, format, type, callbackExecutor, callback))
 }
 
 /** Upload a 2D sub-rectangle at ([xOffset], [yOffset]) into mip [level] of this [Texture]. */

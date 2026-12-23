@@ -21,7 +21,7 @@ on:
   workflow_dispatch:
     inputs:
       dry_run:
-        description: 'Export and verify file budget without pushing branches'
+        description: 'Export and verify required import-build files without pushing branches'
         type: boolean
         default: false
       verify_build:

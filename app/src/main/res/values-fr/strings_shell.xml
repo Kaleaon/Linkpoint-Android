@@ -320,8 +320,6 @@
     <string name="more_outfits_subtitle">Looks, attaches &amp; forme</string>
     <string name="more_parcel_label">Gestion des terres et des parcelles</string>
     <string name="more_parcel_subtitle">Informations, médias et outils d\'accès Parcelle</string>
-    <string name="more_places_label">Lieux</string>
-    <string name="more_places_subtitle">Favoris, repères, historique, SLurl et destinations</string>
     <string name="more_report_abuse_label">Signaler des abus</string>
     <string name="more_report_abuse_subtitle">Signaler des cas de harcèlement, de deuil et de violations des droits de l\'homme</string>
     <string name="more_section_social_and_grid">Social et grille</string>
@@ -896,11 +894,13 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
 • Échelle négative / déterminant Bind-Shape : %3$d</string>
     <string name="shell_bug_report_mesh_asset_detail">ID de ressource : %1$s
 Échelle : (%2$s, %3$s, %4$s)%5$s</string>
+    <string name="shell_bug_report_mesh_bind_shape_det">Dét. de forme de liaison : %1$s</string>
     <plurals name="shell_bug_report_mesh_face_detail">
         <item quantity="one">%1$sFace %2$d : %3$dv/%4$dt (degen=%5$d) · normInv=%6$s (écart=%7$d, int=%8$d) · UVinv=%9$s (%10$d tri) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
         <item quantity="many">%1$sFace %2$d : %3$dv/%4$dt (degen=%5$d) · normInv=%6$s (écart=%7$d, int=%8$d) · UVinv=%9$s (%10$d tris) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
         <item quantity="other">%1$sFace %2$d : %3$dv/%4$dt (degen=%5$d) · normInv=%6$s (écart=%7$d, int=%8$d) · UVinv=%9$s (%10$d tris) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
     </plurals>
+    <string name="shell_bug_report_mesh_negative_inv_bind_joints">Articulations de liaison inverse négatives : %1$s</string>
     <string name="shell_bug_report_mesh_scan_clipboard_label">Analyse d\'intégrité des maillages 3D Linkpoint</string>
     <string name="shell_bug_report_mesh_scan_copied">Rapport de diagnostic de maillage 3D copié dans le presse-papiers.</string>
     <string name="shell_bug_report_mesh_scan_github_opened">Issue GitHub préremplie ouverte avec l\'analyse des métadonnées de maillage 3D.</string>
@@ -916,6 +916,20 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
         <item quantity="other">%1$d analysés · %2$d signalés · Normales : %3$d · UV : %4$d · Échelle : %5$d</item>
     </plurals>
     <string name="shell_bug_report_mesh_scanner_title">Scanner de métadonnées 3D et d\'intégrité de maillage</string>
+    <string name="shell_bug_report_mesh_scanning">Analyse des ressources 3D…</string>
+    <string name="shell_bug_report_mesh_show_all">Tout afficher (%1$d)</string>
+    <plurals name="shell_bug_report_mesh_show_more">
+        <item quantity="one">Afficher %1$d ressource supplémentaire</item>
+        <item quantity="many">Afficher %1$d ressources supplémentaires</item>
+        <item quantity="other">Afficher %1$d ressources supplémentaires</item>
+    </plurals>
+    <plurals name="shell_bug_report_mesh_showing_count">
+        <item quantity="one">Affichage de %1$d sur %2$d ressource correspondante</item>
+        <item quantity="many">Affichage de %1$d sur %2$d ressources correspondantes</item>
+        <item quantity="other">Affichage de %1$d sur %2$d ressources correspondantes</item>
+    </plurals>
+    <string name="shell_bug_report_mesh_upload_error_unknown">Erreur inconnue</string>
+    <string name="shell_bug_report_mesh_upload_failed_fallback">Échec de l\'envoi du rapport de maillage 3D : %1$s</string>
     <string name="shell_bug_report_meshes_only">Maillages seuls</string>
     <string name="shell_bug_report_metadata">Métadonnées</string>
     <string name="shell_bug_report_mobile_shaders_subtitle">filamat-android %1$s · Cache %2$d Ko</string>

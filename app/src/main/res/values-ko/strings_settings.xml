@@ -845,6 +845,8 @@
     <string name="settings_controls_settings_binding_conflict">묶는 Conflict</string>
     <string name="settings_controls_settings_camera_look_sensitivity">카메라 시점 감도: %1$s</string>
     <string name="settings_controls_settings_clear_binding">할당 지우기</string>
+    <string name="settings_controls_settings_desktop_shortcut_conflict">%1$s은(는) 데스크톱 단축키 “%2$s”에 예약되어 있으며 3D 뷰포트에 포커스가 있을 때 이를 가로챕니다. 그래도 할당하시겠습니까?</string>
+    <string name="settings_controls_settings_desktop_shortcut_conflict_inline">데스크톱 단축키 충돌: %1$s (%2$s)</string>
     <string name="settings_controls_settings_game_controller_second_life_twin">게임 컨트롤러 (Second Life 트윈 스틱)</string>
     <string name="settings_controls_settings_hardware_keyboard_sl_standard">하드웨어 키보드 (SL 표준)</string>
     <string name="settings_controls_settings_invert_look_x_yaw">X축 시점 반전 (요)</string>

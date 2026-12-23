@@ -418,6 +418,7 @@ class ChatAndPeopleHubTest {
         val chatSrc = listOf(
             "src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/ChatTranscriptList.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/GroupChatPanels.kt",
         ).joinToString("\n") { resolveAppFile(it).readText() }
         val richSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ChatRichContent.kt").readText()
 

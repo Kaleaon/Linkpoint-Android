@@ -1087,10 +1087,16 @@ class AccessibleControlsTest {
             listOf(
                 "src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/GroupChatPanels.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/ChatMenusAndVoiceCall.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/ChatTranscript.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/ChatComposer.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/MapScreenDialogs.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/MapInspectorSearchAndSelectionSection.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/MapInspectorQuickActionsSection.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/MapInspectorTabsSection.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/MapScreenAccessibility.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/MapInspectorTeleportHeader.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/SoundScreen.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/NotificationAlertsPanel.kt",
@@ -1099,12 +1105,20 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/MeshAssetIntegrityScannerPanel.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/ParcelAdminScreen.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/AppearanceEditorSupport.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceActions.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsDrawer.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/EepEditorDialog.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/AppearancePicker.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSheet.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioControlRows.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioTargetAndPermissions.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioModels.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioContentsTab.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioPbrSection.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioTextureTab.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioObjectTab.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/CacheSettingsSection.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/EepEditorDialog.kt",
             )
@@ -1703,7 +1717,11 @@ class AccessibleControlsTest {
     fun modalEditorTextFieldsUseWorldTextInputFocusWithoutRawFocusMutations() {
         val migratedModals =
             mapOf(
-                "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSheet.kt" to 15,
+                "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioControlRows.kt" to 6,
+                "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioTargetAndPermissions.kt" to 2,
+                "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioPbrSection.kt" to 2,
+                "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioTextureTab.kt" to 3,
+                "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioObjectTab.kt" to 2,
                 "src/main/kotlin/app/linkpoint/viewer/ui/EepEditorDialog.kt" to 1,
                 "src/main/kotlin/app/linkpoint/viewer/ui/EstateToolsSection.kt" to 1,
                 // Find, replace, go-to-line, and the source editor itself.
@@ -1885,7 +1903,8 @@ class AccessibleControlsTest {
     fun buildStudioSheetUsesScrollableTabsResponsiveNumericLayoutAndWorldFocusGuards() {
         val buildStudioFile = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSheet.kt")
         assertTrue(buildStudioFile.exists())
-        val source = buildStudioFile.readText()
+        val source = buildStudioFile.readText() + "\n" +
+            resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioControlRows.kt").readText()
 
         assertTrue(
             "BuildStudioSheet should use a ScrollableTabRow variant or scrollable ThemedSegmentedSubViewBar",
@@ -1967,7 +1986,7 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/MapScreen.kt" to "map_destination_input",
                 "src/main/kotlin/app/linkpoint/viewer/ui/GridSearchScreen.kt" to "grid_search_input",
                 "src/main/kotlin/app/linkpoint/viewer/ui/PoserDrawer.kt" to "poser_save_name_input",
-                "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSheet.kt" to "build_studio_sheet",
+                "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioControlRows.kt" to "build_texture_mode_toggle",
             )
 
         for ((relPath, markerTag) in guardedScreens) {
@@ -2059,6 +2078,12 @@ class AccessibleControlsTest {
             listOf(
                 "src/main/kotlin/app/linkpoint/viewer/ui/EepEditorDialog.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSheet.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioControlRows.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioTargetAndPermissions.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioModels.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioPbrSection.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioTextureTab.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioObjectTab.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/CacheSettingsSection.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/ControlsSettingsScreen.kt",
             )

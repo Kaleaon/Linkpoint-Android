@@ -2,6 +2,7 @@ package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.MemoryTrimTier
+import app.linkpoint.core.diagnostics.MaterialCompileRecord
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureEviction
 import app.linkpoint.core.image.TextureFetcher
@@ -20,9 +21,12 @@ import app.linkpoint.viewer.world.gles.GLES_PROJECTOR_SHADOW_STRENGTH
 import app.linkpoint.viewer.world.gles.GlesDrawItem
 import app.linkpoint.viewer.world.gles.GlesEnvironmentPasses
 import app.linkpoint.viewer.world.gles.GlesLightSceneEntry
+import app.linkpoint.viewer.world.gles.GlesProgram
+import app.linkpoint.viewer.world.gles.GlesProjectorShadowSlotCache
 import app.linkpoint.viewer.world.gles.GlesProjectorTextureHandle
 import app.linkpoint.viewer.world.gles.GlesProjectorUniformBuffers
 import app.linkpoint.viewer.world.gles.GlesShaderCatalog
+import app.linkpoint.viewer.world.gles.GlesShaderLibrary
 import app.linkpoint.viewer.world.gles.GlesShaderProgramId
 import app.linkpoint.viewer.world.gles.GlesTexture
 import app.linkpoint.viewer.world.gles.GlesTextureCache
@@ -31,10 +35,14 @@ import app.linkpoint.viewer.world.gles.buildGlesProjectorShadowViewProj
 import app.linkpoint.viewer.world.gles.clearGlesActiveProjectors
 import app.linkpoint.viewer.world.gles.collectActiveGlesProjectorTextures
 import app.linkpoint.viewer.world.gles.collectGlesProjectorShadowCasters
+import app.linkpoint.viewer.world.gles.computeGlesShadowTargetBytes
+import app.linkpoint.viewer.world.gles.evaluateGlesProjectorShadowAtlasPcf
 import app.linkpoint.viewer.world.gles.evaluateGlesProjectorShadowVisibility
 import app.linkpoint.viewer.world.gles.hasGlesProjectorShadowParamsChanged
 import app.linkpoint.viewer.world.gles.projectGlesProjectorShadowPoint
 import app.linkpoint.viewer.world.gles.resolveGlesProjectorBudget
+import app.linkpoint.viewer.world.gles.resolveGlesProjectorShadowPrograms
+import app.linkpoint.viewer.world.gles.resolveGlesProjectorShadowSlotSize
 import app.linkpoint.viewer.world.gles.resolveGlesProjectorShadowTextureUnit
 import app.linkpoint.viewer.world.gles.resolveGlesSpotProjectors
 import app.linkpoint.viewer.world.gles.scrubGlesActiveProjectorsOnTextureDestroy
@@ -144,17 +152,34 @@ class GlesLightingAndProjectorTest {
     }
 
     @Test
-    fun es3ProjectorShadersSampleShadowMapWith2x2PcfForIndexZeroOnly() {
+    fun es3ProjectorShadersSampleTwoSlotShadowAtlasWithClamped2x2Pcf() {
         for (id in listOf(GlesShaderProgramId.PRIM_LIT, GlesShaderProgramId.RIGGED_MESH, GlesShaderProgramId.TERRAIN)) {
             val es3Fs = GlesShaderCatalog.shaderPair(id, useEs3 = true).fragmentSource
-            assertTrue("${id.name} ES3 must declare uProjShadowViewProj", es3Fs.contains("uniform highp mat4 uProjShadowViewProj;"))
+            assertTrue(
+                "${id.name} ES3 must declare uProjShadowViewProj[2]",
+                es3Fs.contains("uniform highp mat4 uProjShadowViewProj[${GlesShaderCatalog.MAX_SPOT_PROJECTORS}];"),
+            )
             assertTrue("${id.name} ES3 must declare uProjShadowParams", es3Fs.contains("uniform highp vec4 uProjShadowParams;"))
             assertTrue("${id.name} ES3 must declare uProjShadowMap", es3Fs.contains("uniform highp sampler2D uProjShadowMap;"))
-            assertTrue("${id.name} ES3 must define sampleProjectorShadowPcf", es3Fs.contains("float sampleProjectorShadowPcf(highp vec3 worldPos, float projNl)"))
-            assertTrue("${id.name} ES3 must sample uProjShadowMap in 2x2 PCF", es3Fs.contains("texture(uProjShadowMap, proj.xy + vec2(-0.5 * t, -0.5 * t)).r"))
             assertTrue(
-                "${id.name} ES3 must gate projector shadow check to projector index 0",
-                es3Fs.contains("float projVis = (i == 0) ? sampleProjectorShadowPcf(worldPos, projNl) : 1.0;"),
+                "${id.name} ES3 must define indexed sampleProjectorShadowPcf",
+                es3Fs.contains("float sampleProjectorShadowPcf(int idx, highp vec3 worldPos, float projNl)"),
+            )
+            assertTrue(
+                "${id.name} ES3 must select both uProjShadowViewProj[0] and uProjShadowViewProj[1]",
+                es3Fs.contains("highp mat4 shadowVp = (idx == 0) ? uProjShadowViewProj[0] : uProjShadowViewProj[1];"),
+            )
+            assertTrue(
+                "${id.name} ES3 must clamp 2x2 PCF taps within half-texel tile bounds",
+                es3Fs.contains("clamp(atlasUv + vec2(-offset.x, -offset.y), tileMin, tileMax)"),
+            )
+            assertTrue(
+                "${id.name} ES3 must sample projector shadow for every active slot index i",
+                es3Fs.contains("float projVis = sampleProjectorShadowPcf(i, worldPos, projNl);"),
+            )
+            assertFalse(
+                "${id.name} ES3 must not restrict projector shadow sampling to i == 0",
+                es3Fs.contains("float projVis = (i == 0) ? sampleProjectorShadowPcf("),
             )
             assertTrue(
                 "${id.name} ES3 PBR projector evaluator must occlude direct + ambient by projVis",
@@ -1013,6 +1038,9 @@ class GlesLightingAndProjectorTest {
             for ((name, value) in listOf(
                 "fbo" to 51,
                 "depthTex" to 52,
+                "allocatedSlotSize" to 512,
+                "depthBytesPerPixel" to 3,
+                "activeSlotCount" to 2,
             )) {
                 val field = pass.javaClass.getDeclaredField(name)
                 field.isAccessible = true
@@ -1023,6 +1051,9 @@ class GlesLightingAndProjectorTest {
         fun assertReleased() {
             assertEquals(0, env.projectorShadowMapTexId)
             assertEquals(0, env.projectorShadowMapSize)
+            assertEquals(0, env.projectorShadowAtlasWidth)
+            assertEquals(0, env.projectorShadowAtlasHeight)
+            assertEquals(0, env.projectorShadowActiveSlotCount)
             assertFalse(env.projectorShadowActiveThisFrame)
             val fboField = pass.javaClass.getDeclaredField("fbo")
             fboField.isAccessible = true
@@ -1100,5 +1131,253 @@ class GlesLightingAndProjectorTest {
             pool.shutdown()
             scope.cancel()
         }
+    }
+
+    @Test
+    fun glesProjectorShadowSlotSizeScalesByTierAndAtlasTargetBytesAreExact() {
+        assertEquals(
+            ProjectorShadowPass.MIN_SLOT_SIZE,
+            resolveGlesProjectorShadowSlotSize(
+                deviceTier = DeviceTier.CONSTRAINED,
+                shadowDetail = 3,
+                shadowResolutionScale = 1f,
+            ),
+        )
+        assertEquals(
+            512,
+            resolveGlesProjectorShadowSlotSize(
+                deviceTier = DeviceTier.STANDARD,
+                shadowDetail = 3,
+                shadowResolutionScale = 1f,
+            ),
+        )
+        assertEquals(
+            ProjectorShadowPass.MAX_SLOT_SIZE,
+            resolveGlesProjectorShadowSlotSize(
+                deviceTier = DeviceTier.HIGH_END,
+                shadowDetail = 3,
+                shadowResolutionScale = 1f,
+            ),
+        )
+        assertEquals(
+            512,
+            resolveGlesProjectorShadowSlotSize(
+                deviceTier = DeviceTier.HIGH_END,
+                shadowDetail = 2,
+                shadowResolutionScale = 1f,
+            ),
+        )
+        assertEquals(
+            ProjectorShadowPass.MIN_SLOT_SIZE,
+            resolveGlesProjectorShadowSlotSize(
+                deviceTier = DeviceTier.HIGH_END,
+                shadowDetail = 3,
+                gpuOverloaded = true,
+            ),
+        )
+        assertEquals(
+            ProjectorShadowPass.MIN_SLOT_SIZE,
+            resolveGlesProjectorShadowSlotSize(
+                deviceTier = DeviceTier.HIGH_END,
+                shadowDetail = 3,
+                batterySaverEnabled = true,
+            ),
+        )
+
+        // Rectangular 2 * slotSize x slotSize atlas memory reporting.
+        assertEquals(
+            512L * 256L * 3L,
+            computeGlesShadowTargetBytes(hasShadowDepthTexture = true, width = 512, height = 256, depthBytesPerPixel = 3),
+        )
+        assertEquals(
+            1024L * 512L * 3L,
+            computeGlesShadowTargetBytes(hasShadowDepthTexture = true, width = 1024, height = 512, depthBytesPerPixel = 3),
+        )
+        assertEquals(
+            2048L * 1024L * 2L,
+            computeGlesShadowTargetBytes(hasShadowDepthTexture = true, width = 2048, height = 1024, depthBytesPerPixel = 2),
+        )
+        assertEquals(
+            0L,
+            computeGlesShadowTargetBytes(hasShadowDepthTexture = false, width = 1024, height = 512, depthBytesPerPixel = 3),
+        )
+    }
+
+    @Test
+    fun glesProjectorShadowAtlasPcfClampsBothSlotsWithinHalfTexelTileBounds() {
+        val slotSize = 512
+        val bounds0 = ProjectorShadowPass.atlasTileUvBounds(slotIndex = 0, slotSize = slotSize)
+        val bounds1 = ProjectorShadowPass.atlasTileUvBounds(slotIndex = 1, slotSize = slotSize)
+
+        val proj0 = testSpotProjector(
+            origin = Vec3(0f, 0f, 2f),
+            axis = Vec3(0f, 1f, 0f),
+            right = Vec3(1f, 0f, 0f),
+            up = Vec3(0f, 0f, 1f),
+        )
+        val proj1 = testSpotProjector(
+            origin = Vec3(10f, 0f, 2f),
+            axis = Vec3(0f, 1f, 0f),
+            right = Vec3(1f, 0f, 0f),
+            up = Vec3(0f, 0f, 1f),
+        )
+        val vp0 = buildGlesProjectorShadowViewProj(proj0)
+        val vp1 = buildGlesProjectorShadowViewProj(proj1)
+
+        // Edge point near right boundary of slot 0 (localU close to 1.0) must never sample into slot 1 (u >= 0.5).
+        val wallDepth0 = projectGlesProjectorShadowPoint(vp0, Vec3(0f, 5f, 2f))[2]
+        val slot0EdgePt = Vec3(4.6f, 8f, 2f)
+        val slot0Taps = mutableListOf<Pair<Float, Float>>()
+        val vis0 = evaluateGlesProjectorShadowAtlasPcf(
+            viewProj = vp0,
+            worldPos = slot0EdgePt,
+            surfaceNormal = Vec3(0f, -1f, 0f),
+            projectorOrigin = proj0.origin,
+            slotIndex = 0,
+            slotSize = slotSize,
+            sampleDepthAtUv = { u, v ->
+                slot0Taps += u to v
+                if (u < 0.5f) wallDepth0 else 1f
+            },
+        )
+        assertEquals(4, slot0Taps.size)
+        for ((u, v) in slot0Taps) {
+            assertTrue("Slot 0 tap u=$u must stay >= minU=${bounds0.minU}", u >= bounds0.minU - 1e-6f)
+            assertTrue("Slot 0 tap u=$u must stay <= maxU=${bounds0.maxU} (< 0.5)", u <= bounds0.maxU + 1e-6f && u < 0.5f)
+            assertTrue("Slot 0 tap v=$v must stay within [minV, maxV]", v >= bounds0.minV - 1e-6f && v <= bounds0.maxV + 1e-6f)
+        }
+        assertEquals("Slot 0 receiver behind wall must be occluded", 0f, vis0, 0f)
+
+        // Edge point near left boundary of slot 1 (localU close to 0.0) must never sample into slot 0 (u <= 0.5).
+        val wallDepth1 = projectGlesProjectorShadowPoint(vp1, Vec3(10f, 5f, 2f))[2]
+        val slot1EdgePt = Vec3(5.4f, 8f, 2f)
+        val slot1Taps = mutableListOf<Pair<Float, Float>>()
+        val vis1 = evaluateGlesProjectorShadowAtlasPcf(
+            viewProj = vp1,
+            worldPos = slot1EdgePt,
+            surfaceNormal = Vec3(0f, -1f, 0f),
+            projectorOrigin = proj1.origin,
+            slotIndex = 1,
+            slotSize = slotSize,
+            sampleDepthAtUv = { u, v ->
+                slot1Taps += u to v
+                if (u > 0.5f) wallDepth1 else 1f
+            },
+        )
+        assertEquals(4, slot1Taps.size)
+        for ((u, v) in slot1Taps) {
+            assertTrue("Slot 1 tap u=$u must stay >= minU=${bounds1.minU} (> 0.5)", u >= bounds1.minU - 1e-6f && u > 0.5f)
+            assertTrue("Slot 1 tap u=$u must stay <= maxU=${bounds1.maxU}", u <= bounds1.maxU + 1e-6f)
+            assertTrue("Slot 1 tap v=$v must stay within [minV, maxV]", v >= bounds1.minV - 1e-6f && v <= bounds1.maxV + 1e-6f)
+        }
+        assertEquals("Slot 1 receiver behind wall must be occluded", 0f, vis1, 0f)
+    }
+
+    @Test
+    fun glesProjectorShadowDualSlotCacheInvalidatesOnSlotCountOrEitherSlotPoseChange() {
+        val cache = GlesProjectorShadowSlotCache()
+        val p0 = testSpotProjector(origin = Vec3(0f, 0f, 2f))
+        val p1 = testSpotProjector(origin = Vec3(4f, 0f, 2f))
+
+        assertTrue("Uninitialized cache must report changed", cache.hasChanged(2, p0, p1))
+        cache.record(2, p0, p1)
+        assertTrue(cache.isValid)
+        assertEquals(2, cache.slotCount)
+        assertFalse("Unchanged dual slots must hit cache", cache.hasChanged(2, p0, p1))
+
+        assertTrue("Changing slot 0 pose must invalidate cache", cache.hasChanged(2, p0.copy(origin = Vec3(0.2f, 0f, 2f)), p1))
+        assertTrue("Changing slot 1 pose must invalidate cache", cache.hasChanged(2, p0, p1.copy(origin = Vec3(4.2f, 0f, 2f))))
+        assertTrue("Changing slot 1 frustum must invalidate cache", cache.hasChanged(2, p0, p1.copy(far = p1.far + 1f)))
+        assertTrue("Reducing active slot count 2 -> 1 must invalidate cache", cache.hasChanged(1, p0, null))
+
+        cache.record(1, p0, null)
+        assertEquals(1, cache.slotCount)
+        assertFalse("Unchanged single slot must hit cache", cache.hasChanged(1, p0, null))
+        assertTrue("Growing active slot count 1 -> 2 must invalidate cache", cache.hasChanged(2, p0, p1))
+
+        cache.invalidate()
+        assertFalse(cache.isValid)
+        assertEquals(0, cache.slotCount)
+        assertTrue("Invalidated cache must report changed", cache.hasChanged(1, p0, null))
+    }
+
+    @Test
+    fun resolveGlesProjectorShadowProgramsReturnsInstancedDepthProgramsAndBuffersPackDualSlots() {
+        var nextHandle = 900
+        val lib = GlesShaderLibrary(
+            preferEs3 = true,
+            deviceTier = DeviceTier.STANDARD,
+            shadowDetail = 3,
+            compilerDelegate = { id ->
+                GlesProgram(id, nextHandle++, "gles30", GlesShaderCatalog.MAX_GPU_BONES_ES3) to
+                    MaterialCompileRecord(id.programName, "gles30", 256, 1L, null)
+            },
+            instancedCompilerDelegate = { id ->
+                GlesProgram(id, nextHandle++, "gles30", 0, usesFrameUbo = true, usesInstanceUbo = true) to
+                    MaterialCompileRecord("${id.programName}_instanced", "gles30", 256, 1L, null)
+            },
+        )
+        lib.beginFrame(maxCompilesPerFrame = 8)
+
+        val disabled = resolveGlesProjectorShadowPrograms(
+            lib = lib,
+            isEs3 = true,
+            hasActiveProjector = false,
+            shadowDetail = 3,
+            batterySaverEnabled = false,
+        )
+        assertNull(disabled.depth)
+        assertNull(disabled.depthInstanced)
+        assertNull(disabled.maskedDepthInstanced)
+
+        val enabled = resolveGlesProjectorShadowPrograms(
+            lib = lib,
+            isEs3 = true,
+            hasActiveProjector = true,
+            shadowDetail = 3,
+            batterySaverEnabled = false,
+        )
+        assertNotNull(enabled.depth)
+        assertNotNull(enabled.riggedDepth)
+        assertNotNull(enabled.maskedDepth)
+        assertNotNull(enabled.maskedRiggedDepth)
+        assertNotNull("resolveGlesProjectorShadowPrograms must resolve depthInstanced", enabled.depthInstanced)
+        assertNotNull("resolveGlesProjectorShadowPrograms must resolve maskedDepthInstanced", enabled.maskedDepthInstanced)
+        assertTrue(enabled.depthInstanced!!.usesInstanceUbo)
+        assertTrue(enabled.maskedDepthInstanced!!.usesInstanceUbo)
+
+        // Verify GlesProjectorUniformBuffers.packShadow packs both slot matrices and activeSlotCount.
+        val vp0 = buildGlesProjectorShadowViewProj(testSpotProjector(origin = Vec3(0f, 0f, 2f)))
+        val vp1 = buildGlesProjectorShadowViewProj(testSpotProjector(origin = Vec3(6f, 1f, 3f)))
+        val combined = FloatArray(32)
+        vp0.copyInto(combined, destinationOffset = 0)
+        vp1.copyInto(combined, destinationOffset = 16)
+
+        val buffers = GlesProjectorUniformBuffers()
+        buffers.packShadow(
+            enabled = true,
+            viewProj = combined,
+            shadowMapTexId = 42,
+            shadowMapSize = 1024,
+            activeSlotCount = 2,
+        )
+        assertTrue(buffers.isShadowEnabled)
+        assertEquals(2, buffers.shadowActiveSlotCount)
+        assertEquals(2f, buffers.shadowParams[0], 0f)
+        assertEquals(1f / 1024f, buffers.shadowParams[1], 1e-6f)
+        assertEquals(vp0[12], buffers.shadowViewProj[12], 1e-6f)
+        assertEquals(vp1[12], buffers.shadowViewProj[16 + 12], 1e-6f)
+
+        // Repacking with 1 slot must zero out slot 1 matrix entries.
+        buffers.packShadow(
+            enabled = true,
+            viewProj = combined,
+            shadowMapTexId = 42,
+            shadowMapSize = 512,
+            activeSlotCount = 1,
+        )
+        assertEquals(1, buffers.shadowActiveSlotCount)
+        assertEquals(1f, buffers.shadowParams[0], 0f)
+        assertEquals(0f, buffers.shadowViewProj[16 + 12], 0f)
     }
 }
