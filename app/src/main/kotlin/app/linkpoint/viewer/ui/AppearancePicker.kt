@@ -2095,18 +2095,17 @@ private fun AppearanceColourPackSection(
                     }
                 }
 
+                val groupLook = LocalLinkpointLook.current
                 ThemedSurface(
                     role = ThemedSurfaceRole.CARD,
                     containerColor = if (isExpanded) cs.surfaceContainer else cs.surfaceContainerLow,
                     contentColor = cs.onSurface,
-                    border = if (containsActive || isExpanded) {
-                        LocalLinkpointLook.current.borderStroke(
-                            color = groupAccent.copy(alpha = 0.72f),
-                            width = 1.5.dp,
-                        )
-                    } else {
-                        null
-                    },
+                    border = resolvePresetGroupCardBorder(
+                        look = groupLook,
+                        containsActive = containsActive,
+                        isExpanded = isExpanded,
+                        groupAccent = groupAccent,
+                    ),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(Modifier.fillMaxWidth()) {
@@ -2221,6 +2220,60 @@ internal fun layoutPackTileBorderWidth(
 
 internal fun paletteRowSelectedBorderWidth(activeLayout: LayoutPack): Dp = if (activeLayout.navChrome == NavChrome.BRUTALIST) activeLayout.borderWidth else 2.dp
 
+internal fun resolvePresetGroupCardBorder(
+    look: ResolvedLook,
+    containsActive: Boolean,
+    isExpanded: Boolean,
+    groupAccent: Color,
+): BorderStroke? = if (look.look.card == CardStyle.TONAL || (!containsActive && !isExpanded)) {
+    null
+} else {
+    look.borderStroke(
+        color = groupAccent.copy(alpha = 0.72f),
+        width = 1.5.dp,
+    )
+}
+
+internal fun resolveLayoutPackTileBorder(
+    activeLayout: LayoutPack,
+    look: ResolvedLook,
+    selected: Boolean,
+    colorScheme: ColorScheme,
+): BorderStroke? = if (look.look.card == CardStyle.TONAL) {
+    null
+} else {
+    val borderColor = if (selected) colorScheme.primary else colorScheme.outlineVariant
+    look.borderStroke(borderColor, width = layoutPackTileBorderWidth(activeLayout, selected))
+}
+
+internal fun resolveMaterialYouPaletteTileBorder(
+    look: ResolvedLook,
+    selected: Boolean,
+    colorScheme: ColorScheme,
+): BorderStroke? = if (look.look.card == CardStyle.TONAL) {
+    null
+} else {
+    val borderColor = if (selected) colorScheme.primary else colorScheme.outlineVariant
+    look.borderStroke(
+        color = borderColor,
+        width = if (selected) 2.dp else 1.dp,
+    )
+}
+
+internal fun resolvePaletteRowBorder(
+    activeLayout: LayoutPack,
+    look: ResolvedLook,
+    selected: Boolean,
+    groupAccent: Color,
+): BorderStroke? = if (!selected || look.look.card == CardStyle.TONAL) {
+    null
+} else {
+    look.borderStroke(
+        color = groupAccent,
+        width = paletteRowSelectedBorderWidth(activeLayout),
+    )
+}
+
 @Composable
 private fun LayoutPackTile(
     pack: LayoutPack,
@@ -2230,13 +2283,11 @@ private fun LayoutPackTile(
 ) {
     val activeLayout = LocalLinkpointLayout.current
     val cs = MaterialTheme.colorScheme
-    val borderColor = if (selected) cs.primary else cs.outlineVariant
     val containerColor = when {
         selected -> cs.subtleContainerTint(ContainerTone.PRIMARY)
         activeLayout.navChrome == NavChrome.LCARS_SPLIT_FRAME -> cs.surfaceContainerLow
         else -> cs.surfaceContainerLow
     }
-    val borderWidth = layoutPackTileBorderWidth(activeLayout, selected)
 
     val tileLook = LocalLinkpointLook.current
     ThemedSurface(
@@ -2253,7 +2304,12 @@ private fun LayoutPackTile(
             .testTag("layout_pack_${pack.key}"),
         containerColor = containerColor,
         contentColor = cs.onSurface,
-        border = LocalLinkpointLook.current.borderStroke(borderColor, width = borderWidth),
+        border = resolveLayoutPackTileBorder(
+            activeLayout = activeLayout,
+            look = tileLook,
+            selected = selected,
+            colorScheme = cs,
+        ),
     ) {
         Column(
             modifier = Modifier.padding(10.dp),
@@ -2905,9 +2961,9 @@ private fun MaterialYouPaletteTile(
     onClick: () -> Unit,
 ) {
     val activeLayout = LocalLinkpointLayout.current
+    val tileLook = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
     val systemDarkTheme = isSystemInDarkTheme()
-    val borderColor = if (selected) cs.primary else cs.outlineVariant
     val bgColor = if (selected) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow
 
     ThemedSurface(
@@ -2917,9 +2973,10 @@ private fun MaterialYouPaletteTile(
             .defaultMinSize(minHeight = 56.dp),
         containerColor = bgColor,
         contentColor = cs.onSurface,
-        border = LocalLinkpointLook.current.borderStroke(
-            color = borderColor,
-            width = if (selected) 2.dp else 1.dp,
+        border = resolveMaterialYouPaletteTileBorder(
+            look = tileLook,
+            selected = selected,
+            colorScheme = cs,
         ),
     ) {
         ThemedRadioRow(
@@ -2967,8 +3024,8 @@ private fun PaletteRow(
     onClick: () -> Unit,
 ) {
     val activeLayout = LocalLinkpointLayout.current
+    val tileLook = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
-    val borderColor = if (selected) groupAccent else cs.outlineVariant
     val bgColor = if (selected) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow
 
     ThemedSurface(
@@ -2978,14 +3035,12 @@ private fun PaletteRow(
             .defaultMinSize(minHeight = 56.dp),
         containerColor = bgColor,
         contentColor = cs.onSurface,
-        border = if (selected) {
-            LocalLinkpointLook.current.borderStroke(
-                borderColor,
-                width = paletteRowSelectedBorderWidth(activeLayout),
-            )
-        } else {
-            null
-        },
+        border = resolvePaletteRowBorder(
+            activeLayout = activeLayout,
+            look = tileLook,
+            selected = selected,
+            groupAccent = groupAccent,
+        ),
     ) {
         ThemedRadioRow(
             title = SettingsThemeStyle.formatTitle(palette.localizedName(), activeLayout),
