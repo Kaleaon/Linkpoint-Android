@@ -631,10 +631,14 @@
     <string name="render_fallback_vulkan_unsupported">Linkpoint が Vulkan 1.1+ を要求している間、この装置は Vulkan %1$d.%2$d を、報告します。 Filament は OpenGL ES に自動的に転換しました。</string>
     <string name="sketchpad_brush_size_label">サイズ: %1$d px</string>
     <string name="sketchpad_clear_cd">スケッチパッドのキャンバスをクリア</string>
+    <string name="sketchpad_clear_undo_action">元に戻す</string>
+    <string name="sketchpad_cleared_undo_banner">キャンバスを消去しました</string>
     <string name="sketchpad_color_swatch_cd">ブラシカラー %1$d を選択</string>
     <string name="sketchpad_opacity_label">不透明度: %1$d%%</string>
     <string name="sketchpad_promote_action">昇格</string>
     <string name="sketchpad_redo_cd">ストロークをやり直す</string>
+    <string name="sketchpad_reload_error">ライブテクスチャプレビューを更新できませんでした。描いた線は安全に保持されています — もう一度お試しください。</string>
+    <string name="sketchpad_reload_retry_action">再試行</string>
     <string name="sketchpad_reset_view_cd">ズームとパンをリセット</string>
     <string name="sketchpad_resolution_status">キャンバス: %1$d×%2$d px (上限 %3$d px) · L$0 ライブリロード</string>
     <string name="sketchpad_status_finger_fallback">タッチで描画 · 2本指でパン/ズーム · ライブリロード: %1$d</string>
@@ -3213,7 +3217,7 @@
     <string name="world_planet_leave_confirm_title">ワールドを退出しますか？</string>
     <string name="world_pose_stand_ao_paused">AO一時停止中</string>
     <string name="world_pose_stand_auto_stand">自動スタンド</string>
-    <string name="world_pose_stand_hud_ao_default_name">HUD AO</string>
+    <string name="world_pose_stand_hud_ao_default_name">HUD用AO</string>
     <string name="world_pose_stand_hud_ao_hint">スクリプト化されたHUD AO（%1$s）は一時停止するまでポーズスタンドを上書きする場合があります。</string>
     <string name="world_pose_stand_local_preview">ローカルプレビュー · %1$s</string>
     <string name="world_pose_stand_off">ポーズスタンド: オフ</string>

@@ -37,7 +37,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -268,8 +267,8 @@ private fun MuteFlagChipsRow(
 
 @Composable
 internal fun BlockedListScreen(host: ViewerHost) {
-    val entries by host.session.muteList.collectAsState()
-    val subViewSelections by host.subViews.activeSubViews.collectAsState()
+    val entries by host.session.muteList.collectAsStateWithLifecycle()
+    val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
     val blacklistSnapshot by host.assetBlacklist.collectAsStateWithLifecycle()
     val previewingSoundId by host.inventorySoundPreview.playingSoundId.collectAsStateWithLifecycle()
     ScopedSoundPreviewEffect(previewController = host.inventorySoundPreview)
@@ -947,10 +946,10 @@ private fun AddBlockDialog(
     onAddSound: (uuid: UUID, name: String) -> Unit,
 ) {
     val ctx = LocalContext.current
-    val nearbyAvatars by host.session.nearby.collectAsState()
-    val friends by host.session.friends.collectAsState()
-    val knownNames by host.session.knownNames.collectAsState()
-    val gridSearch by host.session.gridSearch.collectAsState()
+    val nearbyAvatars by host.session.nearby.collectAsStateWithLifecycle()
+    val friends by host.session.friends.collectAsStateWithLifecycle()
+    val knownNames by host.session.knownNames.collectAsStateWithLifecycle()
+    val gridSearch by host.session.gridSearch.collectAsStateWithLifecycle()
 
     var selectedMode by remember(initialMode) { mutableStateOf(initialMode) }
     var query by remember { mutableStateOf("") }

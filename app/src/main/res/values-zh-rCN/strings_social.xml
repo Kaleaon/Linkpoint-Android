@@ -425,6 +425,9 @@
     <string name="radar_action_freeze">冻结</string>
     <string name="radar_action_moderation">管理</string>
     <string name="radar_action_mute_owner">屏蔽所有者</string>
+    <string name="radar_always_render_toggle_enable">始终渲染</string>
+    <string name="radar_always_render_toggle_enable_cd">始终以完整细节渲染 %1$s</string>
+    <string name="radar_always_render_toggle_restore_cd">恢复 %1$s 的自动渲染</string>
     <string name="radar_arc_badge_jellydoll_label">ARC %1$s · JD</string>
     <string name="radar_arc_badge_label">ARC %1$s</string>
     <plurals name="radar_avatar_census">

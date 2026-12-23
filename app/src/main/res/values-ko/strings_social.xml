@@ -425,6 +425,9 @@
     <string name="radar_action_freeze">동결</string>
     <string name="radar_action_moderation">관리</string>
     <string name="radar_action_mute_owner">소유자 음소거</string>
+    <string name="radar_always_render_toggle_enable">항상 렌더링</string>
+    <string name="radar_always_render_toggle_enable_cd">%1$s을(를) 항상 전체 디테일로 렌더링</string>
+    <string name="radar_always_render_toggle_restore_cd">%1$s의 자동 렌더링 복원</string>
     <string name="radar_arc_badge_jellydoll_label">ARC %1$s · JD</string>
     <string name="radar_arc_badge_label">ARC %1$s</string>
     <plurals name="radar_avatar_census">
