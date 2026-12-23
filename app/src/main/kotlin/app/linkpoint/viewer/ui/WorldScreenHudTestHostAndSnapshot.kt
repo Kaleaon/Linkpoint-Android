@@ -122,6 +122,7 @@ internal suspend fun captureViewportSnapshotBitmap(
     requestHdr: Boolean,
     batterySaver: Boolean,
     passthroughCameraBackgroundProvider: (() -> Bitmap?)? = null,
+    thermalProtectionActive: Boolean = false,
 ): Bitmap? {
     val preferredColorSpace = if (renderer.isDisplayP3OutputActive) {
         ColorSpace.get(ColorSpace.Named.DISPLAY_P3)
@@ -140,7 +141,7 @@ internal suspend fun captureViewportSnapshotBitmap(
             preferredColorSpace = preferredColorSpace,
         )
     } ?: return null
-    if (requestHdr && renderer.isHdrSnapshotEligible(batterySaver)) {
+    if (requestHdr && renderer.isHdrSnapshotEligible(batterySaver, thermalProtectionActive)) {
         val hdrFrame = renderer.captureHdrLinearFrame()
         if (hdrFrame != null) {
             val _ = withContext(Dispatchers.Default) {

@@ -5,17 +5,11 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import app.linkpoint.viewer.AsyncBroadcastReceiverRunner
 import app.linkpoint.viewer.calendar.EventReminderScheduler
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeout
-import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.coroutines.coroutineContext
 
 /**
@@ -56,55 +50,22 @@ class EventReminderBootReceiver internal constructor(
         if (!shouldReschedule) return
 
         val appContext = context.applicationContext ?: context
-        val finishPendingResult = beginAsync(this)
-        try {
-            // LAZY so the job is registered in activeJobs (and its removal
-            // handler installed) before it can run: launching first left a
-            // window where awaitPendingWorkForTesting could observe an
-            // empty list while work was already in flight, and where a
-            // fast completion raced registration.
-            val job = receiverScope.launch(ioDispatcher, CoroutineStart.LAZY) {
-                try {
-                    withTimeout(timeoutMs) {
-                        workHandler(appContext)
-                    }
-                } catch (_: Throwable) {
-                    // Prevent uncaught exceptions or timeouts from crashing the process;
-                    // pendingResult.finish() still runs in finally below.
-                } finally {
-                    finishPendingResult?.invoke()
-                }
-            }
-            val _ = activeJobs.add(job)
-            val _ = job.invokeOnCompletion {
-                val _ = activeJobs.remove(job)
-            }
-            val _ = job.start()
-        } catch (_: Throwable) {
-            finishPendingResult?.invoke()
+        runner.launchBounded(
+            dispatcher = ioDispatcher,
+            timeoutMs = timeoutMs,
+            finishPendingResult = beginAsync(this),
+        ) {
+            workHandler(appContext)
         }
     }
 
     companion object {
-        internal const val DEFAULT_TIMEOUT_MS = 8_000L
+        internal const val DEFAULT_TIMEOUT_MS = AsyncBroadcastReceiverRunner.DEFAULT_TIMEOUT_MS
 
-        private val receiverScope = CoroutineScope(SupervisorJob())
-        private val activeJobs = CopyOnWriteArrayList<Job>()
+        private val runner = AsyncBroadcastReceiverRunner()
 
         internal suspend fun awaitPendingWorkForTesting() {
-            while (true) {
-                // Snapshot through the CopyOnWriteArrayList iterator, which
-                // traverses the array as of iterator creation. Kotlin's
-                // Collection.toList() instead sizes the list and then reads
-                // elementAt(0) for the single-element case, so a job
-                // completing (and removing itself) between the size check
-                // and the read throws ArrayIndexOutOfBoundsException.
-                val snapshot = buildList { for (job in activeJobs) add(job) }
-                if (snapshot.isEmpty()) return
-                for (job in snapshot) {
-                    job.join()
-                }
-            }
+            runner.awaitPendingWorkForTesting()
         }
 
         internal suspend fun handleBootWork(context: Context) {

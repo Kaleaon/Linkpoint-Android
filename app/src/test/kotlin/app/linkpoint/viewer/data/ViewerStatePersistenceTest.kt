@@ -249,4 +249,82 @@ class ViewerStatePersistenceTest {
         sp.edit().putString("layout_pack_overrides_v1", "{bad").apply()
         assertTrue(Prefs(sp).layoutPackOverrides.isEmpty())
     }
+
+    @Test
+    fun avatarOverrideRecordsRoundTripWithNamesLegacyV1DecodeAndLruCap() {
+        val sp = TestSharedPreferences()
+        val prefs = Prefs(sp)
+
+        // Default alwaysShowFriends is false, persists true, and is registered for backup/restore.
+        assertFalse(prefs.alwaysShowFriends)
+        prefs.alwaysShowFriends = true
+        assertTrue(Prefs(sp).alwaysShowFriends)
+        assertEquals(
+            SettingsCategory.GRAPHICS_PHOTOTOOLS,
+            PrefsKeyRegistry.resolve("always_show_friends")?.category,
+        )
+
+        // Legacy v:1 payload without name/updatedAt decodes cleanly.
+        val legacyId = UUID.fromString("11111111-1111-4111-8111-111111111111")
+        val legacyJson = """{"v":1,"entries":[{"id":"$legacyId","override":"ALWAYS_RENDER"}]}"""
+        val decodedLegacy = AvatarOverrideCodec.decodeRecords(legacyJson)
+        assertEquals(1, decodedLegacy.size)
+        val legacyRecord = decodedLegacy.getValue(legacyId)
+        assertEquals(AvatarRenderOverride.ALWAYS_RENDER, legacyRecord.override)
+        assertEquals(null, legacyRecord.displayName)
+        assertEquals(0L, legacyRecord.updatedAtMs)
+
+        // Round-trip encoding/decoding preserves optional displayName and updatedAtMs.
+        val mayaId = UUID.fromString("22222222-2222-4222-8222-222222222222")
+        val kaelenId = UUID.fromString("33333333-3333-4333-8333-333333333333")
+        var records = emptyMap<UUID, AvatarOverrideRecord>()
+        records = AvatarOverrideCodec.applyRecordLruUpdate(
+            current = records,
+            avatarId = mayaId,
+            override = AvatarRenderOverride.ALWAYS_RENDER,
+            displayName = "Maya Vance",
+            updatedAtMs = 1_700_000_000_000L,
+        )
+        records = AvatarOverrideCodec.applyRecordLruUpdate(
+            current = records,
+            avatarId = kaelenId,
+            override = AvatarRenderOverride.ALWAYS_JELLYDOLL,
+            displayName = "Kaelen Frost",
+            updatedAtMs = 1_700_000_100_000L,
+        )
+        // Updating override without passing a name preserves existing cached name.
+        records = AvatarOverrideCodec.applyRecordLruUpdate(
+            current = records,
+            avatarId = mayaId,
+            override = AvatarRenderOverride.ALWAYS_JELLYDOLL,
+            displayName = null,
+            updatedAtMs = 1_700_000_200_000L,
+        )
+        prefs.saveAvatarOverrideRecords(records)
+
+        val reloaded = Prefs(sp).loadAvatarOverrideRecords()
+        assertEquals(2, reloaded.size)
+        assertEquals("Maya Vance", reloaded.getValue(mayaId).displayName)
+        assertEquals(AvatarRenderOverride.ALWAYS_JELLYDOLL, reloaded.getValue(mayaId).override)
+        assertEquals(1_700_000_200_000L, reloaded.getValue(mayaId).updatedAtMs)
+        assertEquals("Kaelen Frost", reloaded.getValue(kaelenId).displayName)
+
+        // 500-entry LRU cap on record updates.
+        var lruRecords = emptyMap<UUID, AvatarOverrideRecord>()
+        val ids = List(505) { UUID(0L, it.toLong() + 100L) }
+        for (i in ids.indices) {
+            lruRecords = AvatarOverrideCodec.applyRecordLruUpdate(
+                current = lruRecords,
+                avatarId = ids[i],
+                override = AvatarRenderOverride.ALWAYS_RENDER,
+                displayName = "Resident $i",
+                updatedAtMs = 1_700_000_000_000L + i,
+            )
+        }
+        assertEquals(AvatarOverrideCodec.MAX_AVATAR_OVERRIDES, lruRecords.size)
+        assertFalse(lruRecords.containsKey(ids[0]))
+        assertFalse(lruRecords.containsKey(ids[4]))
+        assertTrue(lruRecords.containsKey(ids[5]))
+        assertTrue(lruRecords.containsKey(ids[504]))
+    }
 }
