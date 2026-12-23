@@ -213,6 +213,8 @@ class ParcelAudioPlayer(
     private val autoReconnectActive: StateFlow<Boolean> = MutableStateFlow(false),
     private val musicBeatProcessor: ParcelAudioBeatProcessor? = null,
     private val onMusicPlaybackInactive: () -> Unit = {},
+    private val headsetPttStandbyActive: StateFlow<Boolean> = MutableStateFlow(false),
+    private val onMediaButtonEvent: (android.content.Intent) -> Boolean = { false },
     private val mediaDomainFilter: MediaDomainFilterStore? = null,
 ) {
     private val appContext = context.applicationContext
@@ -251,6 +253,7 @@ class ParcelAudioPlayer(
         onPlayCommand = ::playFromMediaControls,
         onPauseCommand = ::pauseFromMediaControls,
         onStopCommand = ::stopFromMediaControls,
+        onMediaButtonEvent = onMediaButtonEvent,
     )
 
     /** Active Media3 [MediaSession] when parcel or custom radio audio is active, or `null`. */
@@ -338,6 +341,11 @@ class ParcelAudioPlayer(
     init {
         scope.launch(libraryIoDispatcher) {
             hydrateLibrary()
+        }
+        scope.launch(mainDispatcher) {
+            headsetPttStandbyActive.collect {
+                syncMediaSession()
+            }
         }
         val focusFlow: StateFlow<MediaFocusState> =
             audioFocusCoordinator?.mediaFocusState ?: MutableStateFlow(MediaFocusState.GAINED)
@@ -1310,13 +1318,27 @@ class ParcelAudioPlayer(
         localeContext: Context = appContext,
     ) {
         val cfg = settings.value
+        val standby = headsetPttStandbyActive.value
         val keepSession = ParcelAudioPlaybackControlLogic.shouldKeepSessionActive(
             musicConfigured = lastMusicConfigured,
             mediaConfigured = lastMediaConfigured,
             masterMuted = cfg.masterMuted,
         )
         if (!keepSession) {
-            mediaSessionController.release()
+            if (standby) {
+                mediaSessionController.sync(
+                    player = null,
+                    active = false,
+                    meta = StreamMeta(),
+                    parcelName = null,
+                    regionName = null,
+                    fallbackTitle = resolveFallbackTitle(localeContext),
+                    isPlaying = false,
+                    headsetPttStandby = true,
+                )
+            } else {
+                mediaSessionController.release()
+            }
             return
         }
         val st = _state.value
@@ -1342,6 +1364,7 @@ class ParcelAudioPlayer(
             fallbackTitle = fallbackTitle,
             isPlaying = isPlaying,
             hideLocation = locationHidden,
+            headsetPttStandby = standby,
         )
     }
 

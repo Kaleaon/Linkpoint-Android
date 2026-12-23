@@ -609,6 +609,7 @@ class SpokenReadoutCoordinator(
         val onStarted: (() -> Unit)? = null,
         val onCompleted: (() -> Unit)? = null,
         val onInterrupted: (() -> Unit)? = null,
+        val respectDoNotDisturb: Boolean = true,
     )
 
     private val lock = Any()
@@ -817,7 +818,7 @@ class SpokenReadoutCoordinator(
         }
         if (isDoNotDisturb() && item.respectDoNotDisturb) return false
         if (item.senderId != null && item.senderId in mutedIdsProvider()) return false
-        if (policyGate?.allowsSpokenReadout() == false) return false
+        if (policyGate?.allowsSpokenReadout(bypassDnd = !item.respectDoNotDisturb) == false) return false
         if (isVoiceOrRingingActive() || audioFocusCoordinator.isVoiceFocusActive || audioFocusCoordinator.isRingtoneFocusActive) {
             return false
         }
@@ -898,6 +899,7 @@ class SpokenReadoutCoordinator(
                     incomingBody = bodyText,
                     incomingPriority = item.priority,
                     incomingLocaleTag = localeTag,
+                    incomingRespectDoNotDisturb = item.respectDoNotDisturb,
                     nowMs = now,
                 )
             } else {
@@ -920,6 +922,7 @@ class SpokenReadoutCoordinator(
                     onStarted = item.onStarted,
                     onCompleted = item.onCompleted,
                     onInterrupted = item.onInterrupted,
+                    respectDoNotDisturb = item.respectDoNotDisturb,
                 )
                 if (!makeRoomForLocked(candidate.priority)) {
                     publishStateLocked()
@@ -1004,7 +1007,12 @@ class SpokenReadoutCoordinator(
      */
     fun onSystemAudioPolicyChanged() {
         if (released.get()) return
-        if (policyGate?.allowsSpokenReadout() != false) return
+        val gate = policyGate ?: return
+        val activeBypassDnd = synchronized(lock) {
+            val active = activeUtterance
+            active != null && !active.respectDoNotDisturb
+        }
+        if (gate.allowsSpokenReadout(bypassDnd = activeBypassDnd)) return
         val shouldStop: Boolean
         val shouldAbandonFocus: Boolean
         val interrupted: QueuedUtterance?
@@ -1023,6 +1031,9 @@ class SpokenReadoutCoordinator(
             audioFocusCoordinator.abandonSpokenReadoutFocus(focusOwner)
         }
         interrupted?.onInterrupted?.invoke()
+        if (gate.allowsSpokenReadout(bypassDnd = true)) {
+            drainNext()
+        }
     }
 
     /**
@@ -1217,7 +1228,7 @@ class SpokenReadoutCoordinator(
         val nextIsExplicitBriefing = synchronized(lock) { queue.firstOrNull()?.isExplicitBriefing == true }
         val blocked = (!nextIsExplicitBriefing && !settings.spokenReadoutEnabled) ||
             (!nextIsExplicitBriefing && settings.spokenReadoutHeadsetOnly && !isHeadsetConnected()) ||
-            policyGate?.allowsSpokenReadout() == false ||
+            policyGate?.allowsSpokenReadout(bypassDnd = true) == false ||
             isVoiceOrRingingActive() ||
             audioFocusCoordinator.isVoiceFocusActive ||
             audioFocusCoordinator.isRingtoneFocusActive
@@ -1248,7 +1259,17 @@ class SpokenReadoutCoordinator(
                 return
             }
             pruneStaleLowPriorityLocked(clockMs())
-            if (queue.isEmpty()) {
+            var eligible: QueuedUtterance? = null
+            while (queue.isNotEmpty()) {
+                val candidate = queue.removeAt(0)
+                val blockedBySlDnd = isDoNotDisturb() && candidate.respectDoNotDisturb
+                val blockedByOsDnd = policyGate?.allowsSpokenReadout(bypassDnd = !candidate.respectDoNotDisturb) == false
+                if (!blockedBySlDnd && !blockedByOsDnd) {
+                    eligible = candidate
+                    break
+                }
+            }
+            if (eligible == null) {
                 val shouldAbandon = focusHeld
                 focusHeld = false
                 publishStateLocked()
@@ -1271,7 +1292,7 @@ class SpokenReadoutCoordinator(
                 )
                 needFocus = false
             } else {
-                next = queue.removeAt(0)
+                next = eligible
                 activeUtterance = next
                 needFocus = !focusHeld
                 publishStateLocked()
@@ -1302,7 +1323,8 @@ class SpokenReadoutCoordinator(
                     activeUtterance?.id != next.id ||
                     sessionMuted ||
                     dictationListening ||
-                    policyGate?.allowsSpokenReadout() == false
+                    (isDoNotDisturb() && next.respectDoNotDisturb) ||
+                    policyGate?.allowsSpokenReadout(bypassDnd = !next.respectDoNotDisturb) == false
                 ) {
                     // Superseded while acquiring focus.
                     if (activeUtterance?.id == next.id) {
@@ -1413,6 +1435,7 @@ class SpokenReadoutCoordinator(
         incomingBody: String,
         incomingPriority: AlertPriority,
         incomingLocaleTag: String?,
+        incomingRespectDoNotDisturb: Boolean,
         nowMs: Long,
     ): Boolean {
         if (coalesceWindowMs <= 0L) return false
@@ -1440,6 +1463,7 @@ class SpokenReadoutCoordinator(
                     spokenText = mergedSpoken,
                     localeTag = incomingLocaleTag ?: existing.localeTag,
                     enqueuedAtMs = nowMs,
+                    respectDoNotDisturb = existing.respectDoNotDisturb && incomingRespectDoNotDisturb,
                 )
                 val _ = queue.removeAt(i)
                 insertByPriorityLocked(updated)

@@ -95,24 +95,44 @@ class NfcPairingTest {
 
         var hasLinkpointPairNdefFilter = false
         var hasLinkpointRoutineNdefFilter = false
+        var hasLinkpointPassNdefFilter = false
+        var hasLinkpointPayNdefFilter = false
+        var hasLinkpointPassViewFilter = false
+        var hasLinkpointPayViewFilter = false
         val filters = doc.getElementsByTagName("intent-filter")
         for (i in 0 until filters.length) {
             val filter = filters.item(i)
             var hasNdefAction = false
+            var hasViewAction = false
             var hasDefaultCategory = false
+            var hasBrowsableCategory = false
             var hasLinkpointPairData = false
             var hasLinkpointRoutineData = false
+            var hasLinkpointPassData = false
+            var hasLinkpointPayData = false
             val children = filter.childNodes
             for (j in 0 until children.length) {
                 val node = children.item(j)
                 val attrs = node.attributes ?: continue
                 when (node.nodeName) {
-                    "action" -> if (attrs.getNamedItem("android:name")?.nodeValue == NfcAdapter.ACTION_NDEF_DISCOVERED) {
-                        hasNdefAction = true
+                    "action" -> {
+                        val actionName = attrs.getNamedItem("android:name")?.nodeValue
+                        if (actionName == NfcAdapter.ACTION_NDEF_DISCOVERED) {
+                            hasNdefAction = true
+                        }
+                        if (actionName == Intent.ACTION_VIEW) {
+                            hasViewAction = true
+                        }
                     }
 
-                    "category" -> if (attrs.getNamedItem("android:name")?.nodeValue == Intent.CATEGORY_DEFAULT) {
-                        hasDefaultCategory = true
+                    "category" -> {
+                        val catName = attrs.getNamedItem("android:name")?.nodeValue
+                        if (catName == Intent.CATEGORY_DEFAULT) {
+                            hasDefaultCategory = true
+                        }
+                        if (catName == Intent.CATEGORY_BROWSABLE) {
+                            hasBrowsableCategory = true
+                        }
                     }
 
                     "data" -> {
@@ -125,6 +145,12 @@ class NfcPairingTest {
                         if (scheme == "linkpoint" && host == "routine" && pathPrefix == "/") {
                             hasLinkpointRoutineData = true
                         }
+                        if (scheme == "linkpoint" && host == "pass" && pathPrefix == "/") {
+                            hasLinkpointPassData = true
+                        }
+                        if (scheme == "linkpoint" && host == "pay" && pathPrefix == "/") {
+                            hasLinkpointPayData = true
+                        }
                     }
                 }
             }
@@ -134,6 +160,18 @@ class NfcPairingTest {
             if (hasNdefAction && hasDefaultCategory && hasLinkpointRoutineData) {
                 hasLinkpointRoutineNdefFilter = true
             }
+            if (hasNdefAction && hasDefaultCategory && hasLinkpointPassData) {
+                hasLinkpointPassNdefFilter = true
+            }
+            if (hasNdefAction && hasDefaultCategory && hasLinkpointPayData) {
+                hasLinkpointPayNdefFilter = true
+            }
+            if (hasViewAction && hasDefaultCategory && hasBrowsableCategory && hasLinkpointPassData) {
+                hasLinkpointPassViewFilter = true
+            }
+            if (hasViewAction && hasDefaultCategory && hasBrowsableCategory && hasLinkpointPayData) {
+                hasLinkpointPayViewFilter = true
+            }
         }
         assertTrue(
             "MainActivity must declare ACTION_NDEF_DISCOVERED intent filter for linkpoint://pair/",
@@ -142,6 +180,22 @@ class NfcPairingTest {
         assertTrue(
             "MainActivity must declare ACTION_NDEF_DISCOVERED intent filter for linkpoint://routine/",
             hasLinkpointRoutineNdefFilter,
+        )
+        assertTrue(
+            "MainActivity must declare ACTION_NDEF_DISCOVERED intent filter for linkpoint://pass/",
+            hasLinkpointPassNdefFilter,
+        )
+        assertTrue(
+            "MainActivity must declare ACTION_NDEF_DISCOVERED intent filter for linkpoint://pay/",
+            hasLinkpointPayNdefFilter,
+        )
+        assertTrue(
+            "MainActivity must declare ACTION_VIEW intent filter for linkpoint://pass/",
+            hasLinkpointPassViewFilter,
+        )
+        assertTrue(
+            "MainActivity must declare ACTION_VIEW intent filter for linkpoint://pay/",
+            hasLinkpointPayViewFilter,
         )
     }
 
@@ -177,9 +231,29 @@ class NfcPairingTest {
         }
         assertEquals(routineUri, NfcPairingHelper.extractUriFromNdefIntent(routineIntent))
 
-        // Invalid routine URI (query/traversal) and invalid payload must not produce an NDEF message.
+        // Resident pass, group invite, and payment request URIs round-trip cleanly through NDEF.
+        val residentId = java.util.UUID.fromString("11111111-2222-3333-4444-555555555555")
+        val groupId = java.util.UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")
+        val passPayloads = listOf(
+            PairingPayloadCodec.encodeResidentPass(residentId, "Luna Resident")!!,
+            PairingPayloadCodec.encodeGroupInvite(groupId, "Builders Collective")!!,
+            PairingPayloadCodec.encodePaymentRequest(residentId, 250, "Luna Resident", "Coffee tip")!!,
+        )
+        for (uri in passPayloads) {
+            assertTrue("Expected supported NDEF URI: $uri", NfcPairingHelper.isSupportedNdefUri(uri))
+            val msg = NfcPairingHelper.createUriNdefMessage(uri)
+            assertNotNull("Expected NDEF message for $uri", msg)
+            val intent = Intent(NfcAdapter.ACTION_NDEF_DISCOVERED).apply {
+                putExtra(NfcAdapter.EXTRA_NDEF_MESSAGES, arrayOf(msg!!))
+            }
+            assertEquals(uri, NfcPairingHelper.extractUriFromNdefIntent(intent))
+        }
+
+        // Invalid routine/payment URIs (query/traversal/secrets/zero amount) must not produce an NDEF message.
         assertNull(NfcPairingHelper.createUriNdefMessage("linkpoint://routine/photo_studio?token=1"))
         assertNull(NfcPairingHelper.createUriNdefMessage("linkpoint://routine/../bad"))
+        assertNull(NfcPairingHelper.createUriNdefMessage("linkpoint://pay/resident/$residentId?amount=0"))
+        assertNull(NfcPairingHelper.createUriNdefMessage("linkpoint://pay/resident/$residentId?amount=50&token=secret"))
         assertNull(NfcPairingHelper.createUriNdefMessage("javascript:alert(1)"))
     }
 
