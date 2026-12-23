@@ -217,6 +217,15 @@ internal fun DesktopMenuBarTrigger(
 }
 
 /**
+ * Resolves the clip and focus-ring shape for [DesktopDropdownMenuItemRow] from [look].
+ * Collapses sharp [CardStyle.BEVEL] looks (such as Win95 and Winamp Classic) to [RectangleShape].
+ */
+internal fun resolveDesktopDropdownMenuItemShape(look: ResolvedLook): Shape = LookResolver.resolveDesktopCornerShape(
+    radius = look.desktopAdaptation.menuBar.dropdownRadius,
+    forceSharp = LookResolver.isSharpBevel(look),
+)
+
+/**
  * Shared accessible dropdown menu item for desktop menus.
  *
  * Exposes [Role.Checkbox] and [androidx.compose.ui.state.ToggleableState] when [checked] is
@@ -238,15 +247,13 @@ internal fun DesktopDropdownMenuItemRow(
     onFocused: () -> Unit,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    shape: Shape = resolveDesktopDropdownMenuItemShape(LocalLinkpointLook.current),
     sound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
     toggleSound: ((Boolean) -> UiInteractionSound?)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val density = look.densityTokens
-    val shape = LookResolver.resolveDesktopCornerShape(
-        look.desktopAdaptation.menuBar.dropdownRadius,
-    )
     val interactionSource = remember { MutableInteractionSource() }
     val interactiveModifier = if (checked != null) {
         Modifier.audioToggleable(
@@ -530,11 +537,10 @@ internal fun resolveDesktopTaskbarControlBorderWidth(
 internal fun resolveDesktopTaskbarFocusIndicatorShape(look: ResolvedLook): Shape = when {
     look.look.card == CardStyle.CHAMFER -> CutCornerShape(2.dp)
 
-    look.cornerProfile == CornerProfile.SHARP &&
+    LookResolver.isSharpBevel(look) ||
         (
-            look.look.card == CardStyle.BOX ||
-                look.look.card == CardStyle.BEVEL ||
-                look.look.card == CardStyle.RULE
+            look.cornerProfile == CornerProfile.SHARP &&
+                (look.look.card == CardStyle.BOX || look.look.card == CardStyle.RULE)
             ) -> RectangleShape
 
     else -> CircleShape

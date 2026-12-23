@@ -10,6 +10,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -67,6 +68,43 @@ import kotlinx.coroutines.flow.map
 import java.util.Locale
 
 private val WINAMP_TITLEBAR_MIN_WINDOW_HEIGHT: Dp = 480.dp
+private val WINAMP_RAIL_PLAYLIST_HEADER_HEIGHT: Dp = 20.dp
+
+/**
+ * Fixed vertical chrome budget passed from [WinampClassicShell] to [ScrollableShellRail] so
+ * [computeFitRailMetrics] accounts for the `PLAYLIST` header label and, when compact landscape
+ * mode merges the top bar into the rail, the 48dp [ShellCompactRailHeaderSection], horizontal
+ * divider, and two extra `Column` gaps.
+ */
+@Immutable
+internal data class WinampRailChromeBudget(
+    val baseHeaderHeight: Dp,
+    val minHeaderHeight: Dp,
+    val extraFixedHeight: Dp,
+)
+
+internal fun resolveWinampRailChromeBudget(
+    baseGap: Dp,
+    mergeHeaderIntoRail: Boolean,
+    dividerThickness: Dp,
+): WinampRailChromeBudget {
+    val safeGap = baseGap.coerceAtLeast(0.dp)
+    val safeDivider = dividerThickness.coerceAtLeast(0.dp)
+    return if (mergeHeaderIntoRail) {
+        val mergedHeaderHeight = WINAMP_RAIL_PLAYLIST_HEADER_HEIGHT + SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT
+        WinampRailChromeBudget(
+            baseHeaderHeight = mergedHeaderHeight,
+            minHeaderHeight = mergedHeaderHeight,
+            extraFixedHeight = safeDivider + safeGap * 2,
+        )
+    } else {
+        WinampRailChromeBudget(
+            baseHeaderHeight = WINAMP_RAIL_PLAYLIST_HEADER_HEIGHT,
+            minHeaderHeight = WINAMP_RAIL_PLAYLIST_HEADER_HEIGHT,
+            extraFixedHeight = 0.dp,
+        )
+    }
+}
 
 /**
  * Shows the decorative grooved Winamp titlebar only on wide, non-world viewports with sufficient
@@ -124,6 +162,12 @@ internal fun WinampClassicShell(
         isDesktopMode = state.isDesktopMode,
     )
     val showStartRail = compactPolicy.useStartRail && !state.isDesktopMode
+    val railBaseGap = (panelGap * 0.5f).coerceIn(2.dp, 6.dp)
+    val railBudget = resolveWinampRailChromeBudget(
+        baseGap = railBaseGap,
+        mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
+        dividerThickness = chromeRuleWidth,
+    )
 
     Row(
         modifier = Modifier
@@ -144,9 +188,11 @@ internal fun WinampClassicShell(
                     horizontal = (spacingUnit * 0.4f).coerceIn(4.dp, 6.dp),
                     vertical = (spacingUnit * 0.6f).coerceIn(4.dp, 8.dp),
                 ),
-                baseGap = (panelGap * 0.5f).coerceIn(2.dp, 6.dp),
+                baseGap = railBaseGap,
                 baseItemHeight = 66.dp,
-                baseHeaderHeight = 42.dp,
+                baseHeaderHeight = railBudget.baseHeaderHeight,
+                minHeaderHeight = railBudget.minHeaderHeight,
+                extraFixedHeight = railBudget.extraFixedHeight,
                 overflowFadeColor = cs.surfaceContainerHigh,
             ) {
                 val isCompressed = fitMetrics.compressionPass > 0
@@ -285,11 +331,20 @@ internal fun WinampClassicShell(
                             } else {
                                 null
                             },
+                            trailingActions = {
+                                HeaderActionIcons(
+                                    state = state,
+                                    showBalance = !state.isDesktopMode,
+                                    showAppearance = !state.isDesktopMode,
+                                    compactDesktop = state.isDesktopMode,
+                                )
+                            },
+                            minHeight = if (state.isDesktopMode) 32.dp else state.packGeometry.toolbarHeightDp.dp,
                             modifier = Modifier
                                 .testTag("shell_winamp_led_strip")
                                 .padding(
                                     horizontal = 6.dp,
-                                    vertical = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else 2.dp,
+                                    vertical = if (compactPolicy.collapseHeaderToSingleLine || state.isDesktopMode) 0.dp else 2.dp,
                                 )
                                 .background(cs.background)
                                 .bevel3DFrame(sunken = true, doubleBevel = false)
