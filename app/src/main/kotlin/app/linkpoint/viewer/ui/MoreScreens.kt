@@ -549,11 +549,6 @@ fun MoreScreen(
                         host.openPlacesDrawer(PlacesTab.FAVORITES)
                     }
 
-                    MoreScreen.TELEPORT -> {
-                        backStack = emptyList()
-                        host.openPlacesDrawer(PlacesTab.LANDMARKS)
-                    }
-
                     MoreScreen.DESTINATIONS -> {
                         backStack = emptyList()
                         host.openPlacesDrawer(PlacesTab.DESTINATIONS)
@@ -619,8 +614,6 @@ fun MoreScreen(
                 MoreScreen.REPORT_ABUSE -> host.openAbuseReport()
 
                 MoreScreen.PLACES -> host.openPlacesDrawer(PlacesTab.FAVORITES)
-
-                MoreScreen.TELEPORT -> host.openPlacesDrawer(PlacesTab.LANDMARKS)
 
                 MoreScreen.DESTINATIONS -> host.openPlacesDrawer(PlacesTab.DESTINATIONS)
 
@@ -1132,12 +1125,10 @@ private fun MoreSubscreenContent(
             }
         }
 
-        MoreScreen.TELEPORT -> {
-            LaunchedEffect(Unit) {
-                host.openPlacesDrawer(PlacesTab.LANDMARKS)
-                navigateBack()
-            }
-        }
+        MoreScreen.TELEPORT -> TeleportScreen(
+            host = host,
+            onOpenMaturitySettings = { openRoute(MoreScreen.SETTINGS, true) },
+        )
 
         MoreScreen.DESTINATIONS -> {
             LaunchedEffect(Unit) {

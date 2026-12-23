@@ -572,6 +572,16 @@
     <string name="teleport_error_sitting">You cannot teleport while sitting. Stand up and try again.</string>
     <string name="teleport_error_too_many_requests">Too many teleport requests. Please wait a moment and try again.</string>
     <string name="teleport_failed_with_reason">Teleport failed: %1$s</string>
+    <string name="teleport_keypad_axis_x" translatable="false">X</string>
+    <string name="teleport_keypad_axis_y" translatable="false">Y</string>
+    <string name="teleport_keypad_axis_z" translatable="false">Z</string>
+    <string name="teleport_keypad_backspace_cd">Backspace</string>
+    <string name="teleport_keypad_bounds_error">Coordinate must be %1$d–%2$d</string>
+    <string name="teleport_keypad_clear" translatable="false">CLR</string>
+    <string name="teleport_keypad_clear_cd">Clear coordinate</string>
+    <string name="teleport_keypad_confirm">Apply</string>
+    <string name="teleport_keypad_presets_label">Quick presets</string>
+    <string name="teleport_keypad_title">Coordinate Keypad</string>
     <string name="teleport_maturity_account_current_only">Account rating: %1$s</string>
     <string name="teleport_maturity_account_summary">Account rating: %1$s · Eligible up to %2$s</string>
     <string name="teleport_maturity_raise_and_retry">Raise rating &amp; retry</string>
@@ -582,6 +592,23 @@
     <string name="teleport_milestone_prepare">Prepare</string>
     <string name="teleport_milestone_resolve">Resolve</string>
     <string name="teleport_progress_cd">Teleport progress</string>
+    <string name="teleport_recovery_attempt_badge">Attempt #%1$d</string>
+    <string name="teleport_recovery_dismiss_cd">Dismiss teleport recovery alert</string>
+    <string name="teleport_recovery_pane_title">Teleport recovery alert</string>
+    <string name="teleport_recovery_retry_transfer">Retry Transfer</string>
+    <string name="teleport_recovery_target_label">TARGET: %1$s</string>
+    <string name="teleport_recovery_timed_out_title">Teleport timed out</string>
+    <string name="teleport_screen_agents_in_region">%1$d in region</string>
+    <string name="teleport_screen_current_region_label">Current region: %1$s</string>
+    <string name="teleport_screen_filter_all">All</string>
+    <string name="teleport_screen_filter_favorites">Favorites</string>
+    <string name="teleport_screen_keypad_coords">Keypad Coords</string>
+    <string name="teleport_screen_location_masked">Location hidden</string>
+    <string name="teleport_screen_pin_landmark_cd">Pin %1$s to favorites</string>
+    <string name="teleport_screen_resolve_teleport">Resolve &amp; Teleport</string>
+    <string name="teleport_screen_set_home_here">Set Home Here</string>
+    <string name="teleport_screen_slurl_placeholder" translatable="false">secondlife://Region/128/128/26</string>
+    <string name="teleport_screen_unpin_landmark_cd">Unpin %1$s from favorites</string>
     <string name="teleport_transfer_failed">Unable to complete transfer</string>
     <string name="teleport_within_region">Teleporting within %1$s</string>
     <plurals name="unpack_accepted_unconfirmed_from">

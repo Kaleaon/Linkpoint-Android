@@ -527,7 +527,7 @@ class SystemDialogAndCsubTest {
         assertEquals(ScreenSubViewRegistry.SCREEN_OBJECTS, resolveSubViewKey(NavDestination.MORE, "AREA_SEARCH", null))
         assertEquals(ScreenSubViewRegistry.SCREEN_PARCEL, resolveSubViewKey(NavDestination.MORE, "PARCEL", null))
         assertEquals(ScreenSubViewRegistry.SCREEN_TRANSACTIONS, resolveSubViewKey(NavDestination.MORE, "TRANSACTIONS", null))
-        assertNull(resolveSubViewKey(NavDestination.MORE, "TELEPORT", null))
+        assertEquals(ScreenSubViewRegistry.SCREEN_TELEPORT, resolveSubViewKey(NavDestination.MORE, "TELEPORT", null))
         assertEquals(ScreenSubViewRegistry.SCREEN_MUTE_LIST, resolveSubViewKey(NavDestination.MORE, "BLOCKED", null))
         assertEquals(ScreenSubViewRegistry.SCREEN_SETTINGS, resolveSubViewKey(NavDestination.MORE, "SETTINGS", null))
         assertEquals(ScreenSubViewRegistry.SCREEN_DIAGNOSTICS, resolveSubViewKey(NavDestination.MORE, "DIAGNOSTICS", null))
@@ -935,6 +935,7 @@ class SystemDialogAndCsubTest {
             "SETTINGS",
             "CACHE",
             "NOTICES",
+            "TELEPORT",
             "PROFILE",
             "DIAGNOSTICS",
             "OFFLINE_GRID",
@@ -952,7 +953,7 @@ class SystemDialogAndCsubTest {
                 resolveSubViewKey(NavDestination.MORE, sub, null, null)?.let(::add)
             }
         }
-        assertEquals(19, mappedKeys.size)
+        assertEquals(20, mappedKeys.size)
         assertEquals(ScreenSubViewRegistry.LIVE_SHELL_SCREENS, mappedKeys)
 
         val consumerFilesByKey = mapOf(
@@ -962,6 +963,7 @@ class SystemDialogAndCsubTest {
             ScreenSubViewRegistry.SCREEN_PROFILE to "app/linkpoint/viewer/ui/ProfileScreen.kt",
             ScreenSubViewRegistry.SCREEN_GROUPS to "app/linkpoint/viewer/ui/GroupsScreen.kt",
             ScreenSubViewRegistry.SCREEN_NOTICES to "app/linkpoint/viewer/ui/NotificationCenterUi.kt",
+            ScreenSubViewRegistry.SCREEN_TELEPORT to "app/linkpoint/viewer/ui/TeleportScreen.kt",
             ScreenSubViewRegistry.SCREEN_MAP to "app/linkpoint/viewer/ui/MapScreen.kt",
             ScreenSubViewRegistry.SCREEN_INVENTORY to "app/linkpoint/viewer/ui/InventoryScreen.kt",
             ScreenSubViewRegistry.SCREEN_OUTFITS to "app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt",
@@ -1066,6 +1068,7 @@ class SystemDialogAndCsubTest {
             ScreenSubViewRegistry.SCREEN_PROFILE,
             ScreenSubViewRegistry.SCREEN_GROUPS,
             ScreenSubViewRegistry.SCREEN_NOTICES,
+            ScreenSubViewRegistry.SCREEN_TELEPORT,
             ScreenSubViewRegistry.SCREEN_MAP,
             ScreenSubViewRegistry.SCREEN_INVENTORY,
             ScreenSubViewRegistry.SCREEN_OUTFITS,
@@ -1094,7 +1097,6 @@ class SystemDialogAndCsubTest {
         val excludedKeys = listOf(
             ScreenSubViewRegistry.SCREEN_WORLD,
             ScreenSubViewRegistry.SCREEN_BUILD,
-            ScreenSubViewRegistry.SCREEN_TELEPORT,
         )
         for (excludedKey in excludedKeys) {
             assertFalse(

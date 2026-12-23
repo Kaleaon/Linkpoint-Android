@@ -208,15 +208,16 @@ class PlacesDrawerUnifiedTravelComposeTest {
         composeRule.waitForIdle()
         assertFalse(host.placesDrawerOpen.value)
 
-        // Tapping Teleport in World and Assets opens PlacesDrawer on Landmarks
+        // Tapping Teleport in World and Assets opens the dedicated TeleportScreen
         val _ = composeRule
             .onNodeWithTag("more_menu_list")
             .performScrollToNode(hasTestTag("more_item_teleport"))
         val _ = composeRule.onNodeWithTag("more_item_teleport").assertIsDisplayed().performClick()
         composeRule.waitForIdle()
-        assertTrue(host.placesDrawerOpen.value)
-        assertEquals(PlacesTab.LANDMARKS, host.placesDrawerTab.value)
-        val _ = composeRule.onNodeWithContentDescription("Close Places").performClick()
+        assertFalse(host.placesDrawerOpen.value)
+        assertEquals("TELEPORT", host.activeMoreSubscreen.value)
+        val _ = composeRule.onNodeWithTag("teleport_screen").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("more_back_button").assertIsDisplayed().performClick()
         composeRule.waitForIdle()
         assertFalse(host.placesDrawerOpen.value)
 
@@ -232,16 +233,16 @@ class PlacesDrawerUnifiedTravelComposeTest {
         composeRule.waitForIdle()
         assertFalse(host.placesDrawerOpen.value)
 
-        // Legacy programmatic navigation to TELEPORT opens PlacesDrawer on LANDMARKS with clean back stack
+        // Programmatic navigation to TELEPORT opens the dedicated TeleportScreen
         composeRule.runOnUiThread {
             host.pendingMoreNavigation.value = 101L to "TELEPORT"
         }
         composeRule.waitForIdle()
-        assertTrue(host.placesDrawerOpen.value)
-        assertEquals(PlacesTab.LANDMARKS, host.placesDrawerTab.value)
-        composeRule.onNodeWithTag("more_back_button").assertDoesNotExist()
+        assertFalse(host.placesDrawerOpen.value)
+        assertEquals("TELEPORT", host.activeMoreSubscreen.value)
+        val _ = composeRule.onNodeWithTag("teleport_screen").assertIsDisplayed()
 
-        val _ = composeRule.onNodeWithContentDescription("Close Places").performClick()
+        val _ = composeRule.onNodeWithTag("more_back_button").performClick()
         composeRule.waitForIdle()
 
         // Legacy programmatic navigation to DESTINATIONS opens PlacesDrawer on DESTINATIONS with clean back stack
