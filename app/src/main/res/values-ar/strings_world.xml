@@ -434,7 +434,10 @@
     <string name="phototools_split_compare">تقسيم</string>
     <string name="phototools_split_compare_cd">تبديل المقارنة المباشرة بتقسيم الشاشة</string>
     <string name="phototools_split_fallback_battery">تم إيقاف التقسيم المباشر في موفر البطارية؛ اضغط مع الاستمرار على مقارنة للمعاينة.</string>
+    <string name="phototools_split_fallback_constrained_device">التقسيم المباشر غير متاح على الأجهزة محدودة الموارد؛ اضغط مع الاستمرار على مقارنة للمعاينة.</string>
     <string name="phototools_split_fallback_gles">يتطلب التقسيم المباشر محرك Filament؛ اضغط مع الاستمرار على مقارنة للمعاينة.</string>
+    <string name="phototools_split_fallback_gpu_overload">تم إيقاف التقسيم المباشر بسبب حمل مرتفع على معالج الرسوميات؛ اضغط مع الاستمرار على مقارنة للمعاينة.</string>
+    <string name="phototools_split_fallback_post_processing">التقسيم المباشر غير متاح بدون المعالجة اللاحقة؛ اضغط مع الاستمرار على مقارنة للمعاينة.</string>
     <string name="phototools_split_fallback_stereo">التقسيم المباشر غير متاح في المعاينة المجسمة؛ اضغط مع الاستمرار على مقارنة للمعاينة.</string>
     <string name="phototools_split_fallback_thermal">تم إيقاف التقسيم المباشر أثناء التبريد؛ اضغط مع الاستمرار على مقارنة للمعاينة.</string>
     <string name="planet_action_backward_cd">التحرك للخلف</string>

@@ -434,7 +434,10 @@
     <string name="phototools_split_compare">Dividir</string>
     <string name="phototools_split_compare_cd">Alternar comparação ao vivo em tela dividida</string>
     <string name="phototools_split_fallback_battery">Divisão ao vivo pausada na Economia de bateria; mantenha Comparar pressionado para visualizar.</string>
+    <string name="phototools_split_fallback_constrained_device">Divisão ao vivo indisponível em dispositivos com recursos limitados; mantenha Comparar pressionado para visualizar.</string>
     <string name="phototools_split_fallback_gles">A divisão ao vivo requer Filament; mantenha Comparar pressionado para visualizar.</string>
+    <string name="phototools_split_fallback_gpu_overload">Divisão ao vivo pausada sob alta carga da GPU; mantenha Comparar pressionado para visualizar.</string>
+    <string name="phototools_split_fallback_post_processing">Divisão ao vivo indisponível sem pós-processamento; mantenha Comparar pressionado para visualizar.</string>
     <string name="phototools_split_fallback_stereo">Divisão ao vivo indisponível na prévia estéreo; mantenha Comparar pressionado para visualizar.</string>
     <string name="phototools_split_fallback_thermal">Divisão ao vivo pausada durante resfriamento; mantenha Comparar pressionado para visualizar.</string>
     <string name="planet_action_backward_cd">Recuar</string>

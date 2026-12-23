@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -15,6 +16,7 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -26,20 +28,30 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.CinematicLook
 import app.linkpoint.core.scene.CinematicLookComparisonState
 import app.linkpoint.core.scene.CinematicLookSettings
+import app.linkpoint.core.scene.LiveSplitWipeAvailability
+import app.linkpoint.core.scene.LiveSplitWipeFallbackReason
 import app.linkpoint.core.scene.PhotoLookFilter
 import app.linkpoint.core.scene.StudioBackdropMode
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.world.AndroidGameMode
+import app.linkpoint.viewer.world.DevicePowerDisplayMonitor
+import app.linkpoint.viewer.world.DevicePowerState
+import app.linkpoint.viewer.world.DisplayPowerTelemetry
+import app.linkpoint.viewer.world.FilamentBackendApi
 import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.ReplayMicroVideoClip
 import app.linkpoint.viewer.world.SnapshotFormat
 import app.linkpoint.viewer.world.SnapshotResolution
+import app.linkpoint.viewer.world.WorldStats
 import app.linkpoint.viewer.world.gles.resolveEffectiveGlesCinematicGrade
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -441,6 +453,206 @@ class LookCompareComposeTest {
             host.batterySaverEnabled.value = prevBattery
             if (!afterBmp.isRecycled) afterBmp.recycle()
             if (!beforeBmp.isRecycled) beforeBmp.recycle()
+        }
+    }
+
+    @Test
+    fun phototoolsDisablesLiveSplitForConstrainedTierGpuOverloadConserveAndPreThrottle() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val prevComp = host.cinematicLookComparison.value
+        val prevBattery = host.batterySaverEnabled.value
+        val prevStereo = host.stereoPreviewEnabled.value
+        val prevBackend = host.renderBackendStatus.value
+        val prevTier = host.deviceTierState.value
+        val prevStats = host.latestWorldStats.value
+
+        host.cinematicLookComparison.value = CinematicLookComparisonState(
+            splitWipeEnabled = true,
+            splitRatio = 0.37f,
+            referenceLook = CinematicLookSettings(lookFilter = PhotoLookFilter.NOIR),
+            referenceLabel = "Noir B&W",
+        )
+        host.batterySaverEnabled.value = false
+        host.stereoPreviewEnabled.value = false
+        host.applyRuntimeDeviceTierReclassification(DeviceTier.CONSTRAINED)
+        host.latestWorldStats.value = WorldStats()
+        host.renderBackendStatus.value = RenderBackendStatus(
+            activeBackend = RenderEngineBackend.FILAMENT,
+            activeFilamentApi = FilamentBackendApi.VULKAN,
+            detectedGlesMajor = 3,
+            detectedGlesMinor = 2,
+        )
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    PhototoolsDrawer(
+                        host = host,
+                        cameraRig = CameraRig(),
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("phototools_tab_look").performClick()
+            composeRule.waitForIdle()
+
+            // Constrained hardware tier disables Split and displays localized constrained-device note while Compare stays available.
+            val _ = composeRule.onNodeWithTag("phototools_split_compare")
+                .performScrollTo()
+                .assertIsNotEnabled()
+            val _ = composeRule.onNodeWithTag("phototools_split_fallback_note")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertTextEquals(app.getString(R.string.phototools_split_fallback_constrained_device))
+            val _ = composeRule.onNodeWithTag("phototools_compare_hold")
+                .performScrollTo()
+                .assertIsDisplayed()
+
+            // Standard tier with CONSERVE budget tier disables Split with GPU overload note.
+            host.applyRuntimeDeviceTierReclassification(DeviceTier.STANDARD)
+            host.latestWorldStats.value = WorldStats(budgetTier = "CONSERVE")
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("phototools_split_compare").assertIsNotEnabled()
+            val _ = composeRule.onNodeWithTag("phototools_split_fallback_note")
+                .assertIsDisplayed()
+                .assertTextEquals(app.getString(R.string.phototools_split_fallback_gpu_overload))
+
+            // GPU overload flag alone also disables Split with GPU overload note.
+            host.latestWorldStats.value = WorldStats(budgetTier = "BALANCED", gpuOverloaded = true)
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("phototools_split_compare").assertIsNotEnabled()
+            val _ = composeRule.onNodeWithTag("phototools_split_fallback_note")
+                .assertIsDisplayed()
+                .assertTextEquals(app.getString(R.string.phototools_split_fallback_gpu_overload))
+
+            // Thermal PRE_THROTTLE (headroom 0.80 in [0.75, 0.90)) disables Split with thermal note.
+            host.latestWorldStats.value = WorldStats(budgetTier = "FULL", gpuOverloaded = false)
+            host.displayPowerMonitor.setThermalOverrideForTesting(
+                DevicePowerDisplayMonitor.ThermalSensorOverride(
+                    thermalThrottling = false,
+                    thermalHeadroom = 0.80f,
+                ),
+            )
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("phototools_split_compare").assertIsNotEnabled()
+            val _ = composeRule.onNodeWithTag("phototools_split_fallback_note")
+                .assertIsDisplayed()
+                .assertTextEquals(app.getString(R.string.phototools_split_fallback_thermal))
+
+            // Split ratio and pinned reference look remain preserved across live split-wipe fallbacks.
+            assertEquals(0.37f, host.cinematicLookComparison.value.splitRatio, 1e-6f)
+            assertEquals("Noir B&W", host.cinematicLookComparison.value.referenceLabel)
+        } finally {
+            host.displayPowerMonitor.setThermalOverrideForTesting(null)
+            host.cinematicLookComparison.value = prevComp
+            host.batterySaverEnabled.value = prevBattery
+            host.stereoPreviewEnabled.value = prevStereo
+            host.renderBackendStatus.value = prevBackend
+            host.applyRuntimeDeviceTierReclassification(prevTier)
+            host.latestWorldStats.value = prevStats
+        }
+    }
+
+    @Test
+    fun phototoolsLookCompareBarShowsFallbackNotesForGameModeBatteryAndPostProcessingUnsupported() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val prevTier = host.deviceTierState.value
+        val prevStats = host.latestWorldStats.value
+        val prevStereo = host.stereoPreviewEnabled.value
+
+        host.applyRuntimeDeviceTierReclassification(DeviceTier.STANDARD)
+        host.latestWorldStats.value = WorldStats(budgetTier = "FULL", gpuOverloaded = false)
+        host.stereoPreviewEnabled.value = false
+
+        var telemetry by mutableStateOf(
+            DisplayPowerTelemetry(
+                powerState = DevicePowerState(gameMode = AndroidGameMode.BATTERY),
+            ),
+        )
+        var overrideAvailability by mutableStateOf<LiveSplitWipeAvailability?>(null)
+        val comparison = CinematicLookComparisonState(
+            splitWipeEnabled = true,
+            splitRatio = 0.62f,
+            referenceLook = CinematicLookSettings(lookFilter = PhotoLookFilter.GOLDEN_FILM),
+            referenceLabel = "Golden Film",
+        )
+        val backendStatus = RenderBackendStatus(
+            activeBackend = RenderEngineBackend.FILAMENT,
+            activeFilamentApi = FilamentBackendApi.VULKAN,
+            detectedGlesMajor = 3,
+            detectedGlesMinor = 2,
+        )
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    val resolved = rememberPhototoolsLiveSplitAvailability(
+                        host = host,
+                        batterySaverEnabled = false,
+                        displayTelemetry = telemetry,
+                        renderBackendStatus = backendStatus,
+                    )
+                    val activeAvailability = overrideAvailability ?: resolved
+                    Box {
+                        PhototoolsLookCompareBar(
+                            comparison = comparison,
+                            compareEnabled = true,
+                            liveSplitAvailability = activeAvailability,
+                            onBypassChange = {},
+                            onSplitWipeToggle = {},
+                            onTogglePinReference = {},
+                            onResetLook = {},
+                        )
+                        ViewportLookCompareOverlay(
+                            visible = activeAvailability.available && comparison.splitWipeEnabled,
+                            splitRatio = comparison.splitRatio,
+                            beforeLabel = comparison.referenceLabel,
+                            onSplitRatioChange = {},
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Android Game Mode Battery disables Split with Battery Saver note and hides viewport curtain.
+            val _ = composeRule.onNodeWithTag("phototools_split_compare").assertIsNotEnabled()
+            val _ = composeRule.onNodeWithTag("phototools_split_fallback_note")
+                .assertIsDisplayed()
+                .assertTextEquals(app.getString(R.string.phototools_split_fallback_battery))
+            composeRule.onNodeWithTag("viewport_look_compare_overlay").assertDoesNotExist()
+
+            // Returning to standard Game Mode re-enables Split and shows the viewport curtain.
+            telemetry = DisplayPowerTelemetry(
+                powerState = DevicePowerState(gameMode = AndroidGameMode.STANDARD),
+            )
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("phototools_split_compare").assertIsEnabled()
+            composeRule.onNodeWithTag("phototools_split_fallback_note").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("viewport_look_compare_overlay").assertIsDisplayed()
+
+            // POST_PROCESSING_UNSUPPORTED disables Split with post-processing note and hides viewport curtain.
+            overrideAvailability = LiveSplitWipeAvailability(
+                available = false,
+                fallbackReason = LiveSplitWipeFallbackReason.POST_PROCESSING_UNSUPPORTED,
+            )
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("phototools_split_compare").assertIsNotEnabled()
+            val _ = composeRule.onNodeWithTag("phototools_split_fallback_note")
+                .assertIsDisplayed()
+                .assertTextEquals(app.getString(R.string.phototools_split_fallback_post_processing))
+            composeRule.onNodeWithTag("viewport_look_compare_overlay").assertDoesNotExist()
+        } finally {
+            host.applyRuntimeDeviceTierReclassification(prevTier)
+            host.latestWorldStats.value = prevStats
+            host.stereoPreviewEnabled.value = prevStereo
         }
     }
 }

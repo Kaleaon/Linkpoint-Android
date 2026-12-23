@@ -434,7 +434,10 @@
     <string name="phototools_split_compare">Шторка</string>
     <string name="phototools_split_compare_cd">Переключить живое сравнение со шторкой</string>
     <string name="phototools_split_fallback_battery">Живая шторка приостановлена в режиме энергосбережения; удерживайте «Сравнить» для предпросмотра.</string>
+    <string name="phototools_split_fallback_constrained_device">Живая шторка недоступна на устройствах с ограниченными ресурсами; удерживайте «Сравнить» для предпросмотра.</string>
     <string name="phototools_split_fallback_gles">Для живой шторки требуется Filament; удерживайте «Сравнить» для предпросмотра.</string>
+    <string name="phototools_split_fallback_gpu_overload">Живая шторка приостановлена при высокой нагрузке на ГП; удерживайте «Сравнить» для предпросмотра.</string>
+    <string name="phototools_split_fallback_post_processing">Живая шторка недоступна без постобработки; удерживайте «Сравнить» для предпросмотра.</string>
     <string name="phototools_split_fallback_stereo">Живая шторка недоступна в стереорежиме; удерживайте «Сравнить» для предпросмотра.</string>
     <string name="phototools_split_fallback_thermal">Живая шторка приостановлена при охлаждении; удерживайте «Сравнить» для предпросмотра.</string>
     <string name="planet_action_backward_cd">Идти назад</string>

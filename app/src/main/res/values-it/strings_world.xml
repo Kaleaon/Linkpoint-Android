@@ -434,7 +434,10 @@
     <string name="phototools_split_compare">Dividi</string>
     <string name="phototools_split_compare_cd">Attiva o disattiva il confronto live a schermo diviso</string>
     <string name="phototools_split_fallback_battery">Divisione live in pausa con Risparmio energetico; tieni premuto Confronta per l\'anteprima.</string>
+    <string name="phototools_split_fallback_constrained_device">Divisione live non disponibile su dispositivi con risorse limitate; tieni premuto Confronta per l\'anteprima.</string>
     <string name="phototools_split_fallback_gles">La divisione live richiede Filament; tieni premuto Confronta per l\'anteprima.</string>
+    <string name="phototools_split_fallback_gpu_overload">Divisione live in pausa per carico elevato della GPU; tieni premuto Confronta per l\'anteprima.</string>
+    <string name="phototools_split_fallback_post_processing">Divisione live non disponibile senza post-elaborazione; tieni premuto Confronta per l\'anteprima.</string>
     <string name="phototools_split_fallback_stereo">Divisione live non disponibile in anteprima stereo; tieni premuto Confronta per l\'anteprima.</string>
     <string name="phototools_split_fallback_thermal">Divisione live in pausa durante il raffreddamento; tieni premuto Confronta per l\'anteprima.</string>
     <string name="planet_action_backward_cd">Indietro</string>

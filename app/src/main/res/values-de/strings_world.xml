@@ -434,7 +434,10 @@
     <string name="phototools_split_compare">Teilen</string>
     <string name="phototools_split_compare_cd">Live-Splitscreen-Vergleich umschalten</string>
     <string name="phototools_split_fallback_battery">Live-Split-Wipe im Energiesparmodus pausiert; zum Prüfen Vergleichen gedrückt halten.</string>
+    <string name="phototools_split_fallback_constrained_device">Live-Split-Wipe auf Geräten mit begrenzter Leistung nicht verfügbar; Vergleichen gedrückt halten.</string>
     <string name="phototools_split_fallback_gles">Live-Split-Wipe erfordert Filament; zum Prüfen Vergleichen gedrückt halten.</string>
+    <string name="phototools_split_fallback_gpu_overload">Live-Split-Wipe bei hoher GPU-Auslastung pausiert; zum Prüfen Vergleichen gedrückt halten.</string>
+    <string name="phototools_split_fallback_post_processing">Live-Split-Wipe ohne Nachbearbeitung nicht verfügbar; zum Prüfen Vergleichen gedrückt halten.</string>
     <string name="phototools_split_fallback_stereo">Live-Split-Wipe in der Stereo-Vorschau nicht verfügbar; Vergleichen gedrückt halten.</string>
     <string name="phototools_split_fallback_thermal">Live-Split-Wipe beim Abkühlen pausiert; zum Prüfen Vergleichen gedrückt halten.</string>
     <string name="planet_action_backward_cd">Rückwärts bewegen</string>
