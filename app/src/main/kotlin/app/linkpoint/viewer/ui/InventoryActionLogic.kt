@@ -946,24 +946,19 @@ object InventoryActionLogic {
         selectedAssetTypes.isEmpty()
 
     /**
-     * Returns direct child folders of [folderId] sorted by locale collation without triggering a
-     * full-tree `childrenByParent` index rebuild on [state].
+     * Returns direct child folders of [folderId] sorted by locale collation using [state]'s
+     * incremental parent-to-children index (O(K log K) for K direct children instead of O(F)).
      */
     fun directChildren(
         state: InventoryState,
         folderId: UUID,
         locale: Locale = Locale.getDefault(),
     ): List<InventoryFolder> {
-        val result = ArrayList<InventoryFolder>()
-        for (folder in state.folders.values) {
-            if (folder.parentId == folderId) {
-                result.add(folder)
-            }
+        val indexed = state.children(folderId)
+        if (indexed.size <= 1) return indexed
+        return ArrayList(indexed).apply {
+            sortWith(folderNameComparator(locale = locale))
         }
-        if (result.size > 1) {
-            result.sortWith(folderNameComparator(locale = locale))
-        }
-        return result
     }
 
     /** Sorts [items] using per-pass locale collation (`Collator.SECONDARY`). */
@@ -1021,10 +1016,7 @@ object InventoryActionLogic {
      * Counts known Library folders (the Library root and its descendants present in [InventoryState.folders])
      * whose contents have not yet been loaded. Returns `0` when the grid provides no Library tree.
      */
-    fun unloadedLibraryFolderCount(state: InventoryState): Int {
-        if (state.libraryRootId == null) return 0
-        return state.folders.keys.count { state.isLibraryFolder(it) && it !in state.loaded }
-    }
+    fun unloadedLibraryFolderCount(state: InventoryState): Int = state.unloadedLibraryFolderCount
 
     /**
      * Projects loaded inventory items matching [assetType], deduplicated by [InventoryItem.id]
@@ -1173,8 +1165,8 @@ object InventoryActionLogic {
         val canEmptyLostAndFound = !isLibraryContext && isDirectFolderView && isLostAndFoundRoot
         val canCreateInFolder = !isLibraryContext && isDirectFolderView && !isInTrashSubtree && !isInCurrentOutfitSubtree
         val canWearFolderOutfit = isDirectFolderView && !isInTrashSubtree && !isInCurrentOutfitSubtree
-        val firstUnloadedPersonalFolderId = state.folders.keys.firstOrNull { !state.isLibraryFolder(it) && it !in state.loaded }
-        val firstUnloadedLibraryFolderId = state.folders.keys.firstOrNull { state.isLibraryFolder(it) && it !in state.loaded }
+        val firstUnloadedPersonalFolderId = state.firstUnloadedPersonalFolderId()
+        val firstUnloadedLibraryFolderId = state.firstUnloadedLibraryFolderId()
         val manualRefreshFolderId: UUID? = when (tab) {
             InventoryTab.ALL,
             InventoryTab.INBOX,
