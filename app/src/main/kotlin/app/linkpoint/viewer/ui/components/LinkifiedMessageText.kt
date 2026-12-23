@@ -16,11 +16,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -42,6 +44,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.model.AvatarName
+import app.linkpoint.core.model.DisplayNameFormat
 import app.linkpoint.core.tools.DetectedInlineLink
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.core.tools.ViewerAgentVerb
@@ -53,7 +58,14 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.KeywordAlertStyleResolver
 import app.linkpoint.viewer.theme.ResolvedKeywordAlertStyle
 import app.linkpoint.viewer.theme.searchHighlightColors
+import kotlinx.coroutines.flow.StateFlow
 import java.util.UUID
+
+/** Session-scoped reactive resident name map flow provided by `Root` for inline SLURL name tokens. */
+val LocalAvatarNamesFlow = staticCompositionLocalOf<StateFlow<Map<UUID, AvatarName>>?> { null }
+
+/** Session-scoped callback provided by `Root` to request uncached resident names for inline SLURL tokens. */
+val LocalRequestAgentNames = staticCompositionLocalOf<((Collection<UUID>) -> Unit)?> { null }
 
 internal data class CachedLinkifiedMessage(
     val annotatedString: AnnotatedString,
@@ -82,6 +94,8 @@ fun LinkifiedMessageText(
     overflow: TextOverflow = TextOverflow.Clip,
     resolveAgentName: ((UUID) -> String?)? = null,
     resolveGroupName: ((UUID) -> String?)? = null,
+    avatarNames: Map<UUID, AvatarName>? = null,
+    onRequestAgentNames: ((Collection<UUID>) -> Unit)? = null,
     keywordMatcher: KeywordAlertMatcher? = null,
     keywordScope: KeywordAlertScope? = null,
     keywordHighlightColor: Color = MaterialTheme.colorScheme.secondary,
@@ -102,6 +116,18 @@ fun LinkifiedMessageText(
     val parcelInfoFallback = stringResource(R.string.uri_label_parcel_info)
     val profileSuffix = stringResource(R.string.uri_label_profile_suffix)
     val groupSuffix = stringResource(R.string.uri_label_group_suffix)
+    val payResidentFallback = stringResource(R.string.uri_label_pay_resident)
+    val offerTeleportFallback = stringResource(R.string.uri_label_offer_teleport)
+    val addFriendFallback = stringResource(R.string.uri_label_add_friend)
+    val removeFriendFallback = stringResource(R.string.uri_label_remove_friend)
+    val blockResidentFallback = stringResource(R.string.uri_label_block_resident)
+    val unblockResidentFallback = stringResource(R.string.uri_label_unblock_resident)
+    val objectInfoFallback = stringResource(R.string.uri_label_object_info)
+    val inventoryItemFallback = stringResource(R.string.uri_label_inventory_item)
+    val experienceProfileFallback = stringResource(R.string.uri_label_experience_profile)
+    val placeInfoFallback = stringResource(R.string.uri_label_place_info)
+    val classifiedInfoFallback = stringResource(R.string.uri_label_classified_info)
+    val eventInfoFallback = stringResource(R.string.uri_label_event_info)
     val copyMenuA11yLabel = stringResource(R.string.chat_link_open_copy_menu_a11y)
     val linkMenuTriggerCd = stringResource(R.string.chat_link_menu_trigger_cd)
     val keywordAlertStateA11y = stringResource(R.string.chat_keyword_alert_state_a11y)
@@ -137,11 +163,120 @@ fun LinkifiedMessageText(
         cs.searchHighlightColors()
     }
 
+    val detectedLinks =
+        remember(messageId, rawText) {
+            SlurlParser.extractInlineLinks(rawText)
+        }
+    val referencedAgentIds =
+        remember(detectedLinks) {
+            detectedLinks
+                .mapNotNull { link ->
+                    when (val action = link.action) {
+                        is ViewerUriAction.Agent -> action.agentId
+                        else -> null
+                    }
+                }.distinct()
+        }
+    val flowAvatarNames =
+        if (avatarNames == null && referencedAgentIds.isNotEmpty()) {
+            LocalAvatarNamesFlow.current?.collectAsStateWithLifecycle()?.value
+        } else {
+            null
+        }
+    val effectiveAvatarNames = avatarNames ?: flowAvatarNames.orEmpty()
+    val effectiveRequestAgentNames = onRequestAgentNames ?: LocalRequestAgentNames.current
+    val currentOnRequestAgentNames by rememberUpdatedState(effectiveRequestAgentNames)
+    val currentResolveAgentName by rememberUpdatedState(resolveAgentName)
+    LaunchedEffect(referencedAgentIds, effectiveAvatarNames.isNotEmpty()) {
+        val requester = currentOnRequestAgentNames ?: return@LaunchedEffect
+        if (referencedAgentIds.isEmpty()) return@LaunchedEffect
+        val missing =
+            referencedAgentIds.filter { id ->
+                effectiveAvatarNames[id] == null && currentResolveAgentName?.invoke(id).isNullOrBlank()
+            }
+        if (missing.isNotEmpty()) {
+            requester(missing)
+        }
+    }
+    val resolvedAvatarNamesForMessage =
+        remember(referencedAgentIds, effectiveAvatarNames) {
+            if (referencedAgentIds.isEmpty() || effectiveAvatarNames.isEmpty()) {
+                emptyMap()
+            } else {
+                buildMap {
+                    for (id in referencedAgentIds) {
+                        effectiveAvatarNames[id]?.let { put(id, it) }
+                    }
+                }
+            }
+        }
+    val resolvedLegacyNamesForMessage =
+        remember(referencedAgentIds, resolveAgentName, resolvedAvatarNamesForMessage) {
+            if (referencedAgentIds.isEmpty() || resolveAgentName == null) {
+                emptyMap()
+            } else {
+                buildMap {
+                    for (id in referencedAgentIds) {
+                        resolveAgentName(id)?.trim()?.takeIf { it.isNotEmpty() }?.let { put(id, it) }
+                    }
+                }
+            }
+        }
+
+    val linkLabels =
+        remember(
+            agentProfileFallback,
+            agentImFallback,
+            groupInfoFallback,
+            groupChatFallback,
+            parcelInfoFallback,
+            profileSuffix,
+            groupSuffix,
+            payResidentFallback,
+            offerTeleportFallback,
+            addFriendFallback,
+            removeFriendFallback,
+            blockResidentFallback,
+            unblockResidentFallback,
+            objectInfoFallback,
+            inventoryItemFallback,
+            experienceProfileFallback,
+            placeInfoFallback,
+            classifiedInfoFallback,
+            eventInfoFallback,
+        ) {
+            InlineLinkLabelResources(
+                agentProfileFallback = agentProfileFallback,
+                agentImFallback = agentImFallback,
+                groupInfoFallback = groupInfoFallback,
+                groupChatFallback = groupChatFallback,
+                parcelInfoFallback = parcelInfoFallback,
+                profileSuffix = profileSuffix,
+                groupSuffix = groupSuffix,
+                payResidentFallback = payResidentFallback,
+                offerTeleportFallback = offerTeleportFallback,
+                addFriendFallback = addFriendFallback,
+                removeFriendFallback = removeFriendFallback,
+                blockResidentFallback = blockResidentFallback,
+                unblockResidentFallback = unblockResidentFallback,
+                objectInfoFallback = objectInfoFallback,
+                inventoryItemFallback = inventoryItemFallback,
+                experienceProfileFallback = experienceProfileFallback,
+                placeInfoFallback = placeInfoFallback,
+                classifiedInfoFallback = classifiedInfoFallback,
+                eventInfoFallback = eventInfoFallback,
+            )
+        }
+
     val parsed =
         remember(
             messageId,
             rawText,
+            detectedLinks,
             linkColor,
+            resolvedAvatarNamesForMessage,
+            resolvedLegacyNamesForMessage,
+            linkLabels,
             keywordMatcher,
             keywordScope,
             effectiveKeywordStyle,
@@ -150,7 +285,7 @@ fun LinkifiedMessageText(
             activeSearchOccurrenceIndex,
             searchHighlight,
         ) {
-            val detected = SlurlParser.extractInlineLinks(rawText)
+            val detected = detectedLinks
             val keywordStyle = SpanStyle(
                 color = effectiveKeywordStyle.spanForeground,
                 fontWeight = FontWeight.Bold,
@@ -201,16 +336,12 @@ fun LinkifiedMessageText(
                             }
                             val displayText =
                                 formatInlineLinkLabel(
+                                    context = context,
                                     link = link,
-                                    resolveAgentName = resolveAgentName,
+                                    avatarNames = resolvedAvatarNamesForMessage,
+                                    legacyAgentNames = resolvedLegacyNamesForMessage,
                                     resolveGroupName = resolveGroupName,
-                                    agentProfileFallback = agentProfileFallback,
-                                    agentImFallback = agentImFallback,
-                                    groupInfoFallback = groupInfoFallback,
-                                    groupChatFallback = groupChatFallback,
-                                    parcelInfoFallback = parcelInfoFallback,
-                                    profileSuffix = profileSuffix,
-                                    groupSuffix = groupSuffix,
+                                    labels = linkLabels,
                                 )
                             val spanStart = length
                             append(displayText)
@@ -467,52 +598,158 @@ fun LinkifiedMessageText(
     }
 }
 
+private data class InlineLinkLabelResources(
+    val agentProfileFallback: String,
+    val agentImFallback: String,
+    val groupInfoFallback: String,
+    val groupChatFallback: String,
+    val parcelInfoFallback: String,
+    val profileSuffix: String,
+    val groupSuffix: String,
+    val payResidentFallback: String,
+    val offerTeleportFallback: String,
+    val addFriendFallback: String,
+    val removeFriendFallback: String,
+    val blockResidentFallback: String,
+    val unblockResidentFallback: String,
+    val objectInfoFallback: String,
+    val inventoryItemFallback: String,
+    val experienceProfileFallback: String,
+    val placeInfoFallback: String,
+    val classifiedInfoFallback: String,
+    val eventInfoFallback: String,
+)
+
 private fun formatInlineLinkLabel(
+    context: Context,
     link: DetectedInlineLink,
-    resolveAgentName: ((UUID) -> String?)?,
+    avatarNames: Map<UUID, AvatarName>,
+    legacyAgentNames: Map<UUID, String>,
     resolveGroupName: ((UUID) -> String?)?,
-    agentProfileFallback: String,
-    agentImFallback: String,
-    groupInfoFallback: String,
-    groupChatFallback: String,
-    parcelInfoFallback: String,
-    profileSuffix: String,
-    groupSuffix: String,
-): String = when (val action = link.action) {
-    is ViewerUriAction.Agent -> {
-        val cachedName = resolveAgentName?.invoke(action.agentId)?.trim()?.takeIf { it.isNotEmpty() }
-        if (cachedName != null) {
-            "$cachedName ($profileSuffix)"
-        } else {
+    labels: InlineLinkLabelResources,
+): String {
+    link.customLabel?.takeIf { it.isNotBlank() }?.let { return it }
+    return when (val action = link.action) {
+        is ViewerUriAction.Agent -> {
+            val avatar = avatarNames[action.agentId]
+            val legacyName = legacyAgentNames[action.agentId]
+            val preferredName =
+                avatar?.format(DisplayNameFormat.DISPLAY_NAME_ONLY)?.takeIf { it.isNotBlank() }
+                    ?: legacyName
             when (action.verb) {
-                ViewerAgentVerb.IM -> agentImFallback
-                ViewerAgentVerb.ABOUT, ViewerAgentVerb.INSPECT -> agentProfileFallback
+                ViewerAgentVerb.COMPLETE_NAME ->
+                    avatar?.format(DisplayNameFormat.DISPLAY_NAME_WITH_USERNAME)?.takeIf { it.isNotBlank() }
+                        ?: legacyName
+                        ?: labels.agentProfileFallback
+
+                ViewerAgentVerb.DISPLAY_NAME ->
+                    preferredName ?: labels.agentProfileFallback
+
+                ViewerAgentVerb.LEGACY_NAME ->
+                    avatar?.format(DisplayNameFormat.LEGACY_ONLY)?.takeIf { it.isNotBlank() }
+                        ?: legacyName
+                        ?: labels.agentProfileFallback
+
+                ViewerAgentVerb.USERNAME ->
+                    avatar?.canonicalUsername?.takeIf { it.isNotBlank() }
+                        ?: legacyName
+                        ?: labels.agentProfileFallback
+
+                ViewerAgentVerb.MENTION ->
+                    if (preferredName != null) "@$preferredName" else labels.agentProfileFallback
+
+                ViewerAgentVerb.PAY ->
+                    if (preferredName != null) {
+                        context.getString(R.string.uri_label_pay_resident_named, preferredName)
+                    } else {
+                        labels.payResidentFallback
+                    }
+
+                ViewerAgentVerb.OFFER_TELEPORT ->
+                    if (preferredName != null) {
+                        context.getString(R.string.uri_label_offer_teleport_named, preferredName)
+                    } else {
+                        labels.offerTeleportFallback
+                    }
+
+                ViewerAgentVerb.REQUEST_FRIEND ->
+                    if (preferredName != null) {
+                        context.getString(R.string.uri_label_add_friend_named, preferredName)
+                    } else {
+                        labels.addFriendFallback
+                    }
+
+                ViewerAgentVerb.REMOVE_FRIEND ->
+                    if (preferredName != null) {
+                        context.getString(R.string.uri_label_remove_friend_named, preferredName)
+                    } else {
+                        labels.removeFriendFallback
+                    }
+
+                ViewerAgentVerb.MUTE ->
+                    if (preferredName != null) {
+                        context.getString(R.string.uri_label_block_resident_named, preferredName)
+                    } else {
+                        labels.blockResidentFallback
+                    }
+
+                ViewerAgentVerb.UNMUTE ->
+                    if (preferredName != null) {
+                        context.getString(R.string.uri_label_unblock_resident_named, preferredName)
+                    } else {
+                        labels.unblockResidentFallback
+                    }
+
+                ViewerAgentVerb.IM ->
+                    if (preferredName != null) {
+                        "$preferredName (${labels.profileSuffix})"
+                    } else {
+                        labels.agentImFallback
+                    }
+
+                ViewerAgentVerb.ABOUT, ViewerAgentVerb.INSPECT ->
+                    if (preferredName != null) {
+                        "$preferredName (${labels.profileSuffix})"
+                    } else {
+                        labels.agentProfileFallback
+                    }
             }
         }
-    }
 
-    is ViewerUriAction.Group -> {
-        val cachedName = resolveGroupName?.invoke(action.groupId)?.trim()?.takeIf { it.isNotEmpty() }
-        if (cachedName != null) {
-            "$cachedName ($groupSuffix)"
-        } else {
-            when (action.verb) {
-                ViewerGroupVerb.CHAT -> groupChatFallback
-                ViewerGroupVerb.ABOUT, ViewerGroupVerb.INSPECT -> groupInfoFallback
+        is ViewerUriAction.Group -> {
+            val cachedName = resolveGroupName?.invoke(action.groupId)?.trim()?.takeIf { it.isNotEmpty() }
+            if (cachedName != null) {
+                "$cachedName (${labels.groupSuffix})"
+            } else {
+                when (action.verb) {
+                    ViewerGroupVerb.CHAT -> labels.groupChatFallback
+                    ViewerGroupVerb.ABOUT, ViewerGroupVerb.INSPECT -> labels.groupInfoFallback
+                }
             }
         }
-    }
 
-    is ViewerUriAction.Parcel -> {
-        parcelInfoFallback
-    }
+        is ViewerUriAction.Parcel -> labels.parcelInfoFallback
 
-    is ViewerUriAction.Teleport,
-    is ViewerUriAction.WorldMap,
-    is ViewerUriAction.Chat,
-    is ViewerUriAction.WebUrl,
-    -> {
-        link.rawUri
+        is ViewerUriAction.Place -> labels.placeInfoFallback
+
+        is ViewerUriAction.ObjectIm -> action.name.ifBlank { labels.objectInfoFallback }
+
+        is ViewerUriAction.Inventory -> labels.inventoryItemFallback
+
+        is ViewerUriAction.Experience -> labels.experienceProfileFallback
+
+        is ViewerUriAction.Region -> action.destination.region
+
+        is ViewerUriAction.Classified -> labels.classifiedInfoFallback
+
+        is ViewerUriAction.Event -> labels.eventInfoFallback
+
+        is ViewerUriAction.Teleport,
+        is ViewerUriAction.WorldMap,
+        is ViewerUriAction.Chat,
+        is ViewerUriAction.UnsupportedAppCommand,
+        is ViewerUriAction.WebUrl,
+        -> link.rawUri
     }
 }
 
