@@ -394,6 +394,36 @@ class OxpExportCoordinator(
                 if (existing == null || elig.allowed) {
                     seenAssets[matId] = audited
                 }
+                if (elig.allowed && session.state.value == ConnectionState.CONNECTED) {
+                    currentCoroutineContext().ensureActive()
+                    val matBytes = try {
+                        session.fetchRawAssetBytes(matId, OxpArchiveCodec.ASSET_TYPE_MATERIAL)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        null
+                    }
+                    val parsedMaterial = matBytes?.takeIf { it.isNotEmpty() }?.let(::parseGltfMaterialForExport)
+                    if (parsedMaterial != null) {
+                        for (embeddedTexId in collectMaterialEmbeddedTextureIds(parsedMaterial)) {
+                            if (embeddedTexId == Llsd.NIL_UUID || embeddedTexId in seenAssets) continue
+                            val texInvItem = inventoryByAssetId[embeddedTexId]
+                            val texElig = ObjectPermissionsLogic.evaluateReferencedAssetExportEligibility(
+                                primEligibility = entry.eligibility,
+                                matchingInventoryItem = texInvItem,
+                                agentId = agentId,
+                                gridPlatform = platform,
+                            )
+                            seenAssets[embeddedTexId] = OxpAssetAuditEntry(
+                                assetId = embeddedTexId,
+                                assetType = OxpArchiveCodec.ASSET_TYPE_TEXTURE,
+                                label = texInvItem?.name?.takeIf { it.isNotBlank() }
+                                    ?: "Material Texture ${embeddedTexId.toString().take(8)}",
+                                eligibility = texElig,
+                            )
+                        }
+                    }
+                }
             }
             for (legacyMatId in collectReferencedLegacyMaterials(prim)) {
                 val legacyMat = resolvedLegacyMaterials[legacyMatId]
@@ -632,9 +662,11 @@ class OxpExportCoordinator(
             // Build sanitized OxpPrim list containing ONLY permitted prims, permitted texture/material UUIDs, and permitted contents.
             val permittedAssetIds = audit.permittedAssets.map { it.assetId }.toHashSet()
             val permittedLegacyMaterialIds = audit.legacyMaterials.keys
+            val primsByLocalId = audit.primEntries.associate { it.prim.localId to it.prim }
             val oxpPrims = audit.permittedPrims.mapIndexed { idx, entry ->
                 val prim = entry.prim
                 val props = entry.properties
+                val (worldPosition, worldRotation) = resolveRegionTransform(prim, primsByLocalId)
                 val sanitizedTextures = prim.textures?.let { te ->
                     sanitizeTextureEntryForExport(te, permittedAssetIds, permittedLegacyMaterialIds)
                 }
@@ -657,8 +689,8 @@ class OxpExportCoordinator(
                     description = props?.description.orEmpty(),
                     pcode = prim.pcode,
                     clickAction = prim.clickAction,
-                    position = prim.position,
-                    rotation = prim.rotation,
+                    position = worldPosition,
+                    rotation = worldRotation,
                     scale = prim.scale,
                     params = prim.params,
                     flags = flags,
@@ -800,6 +832,49 @@ class OxpExportCoordinator(
         } catch (_: TimeoutCancellationException) {
             TaskInventoryFetchResult.TimedOut
         }
+    }
+
+    private fun resolveRegionTransform(
+        prim: SimObject,
+        primsByLocalId: Map<Long, SimObject>,
+    ): Pair<Vec3, Quat> {
+        session.scene.worldTransform(prim)?.let { (pos, rot) ->
+            return pos to rot.normalized()
+        }
+        var pos = prim.position
+        var rot = prim.rotation
+        var cur = prim
+        var depth = 0
+        while (cur.parentId != 0L && depth < 8) {
+            val parent = primsByLocalId[cur.parentId] ?: break
+            pos = parent.position + parent.rotation.rotate(pos)
+            rot = parent.rotation * rot
+            cur = parent
+            depth++
+        }
+        return pos to rot.normalized()
+    }
+
+    private fun parseGltfMaterialForExport(bytes: ByteArray): GltfMaterial? = try {
+        GltfMaterial.parseAsset(bytes)
+    } catch (_: Exception) {
+        try {
+            GltfMaterial.parseGltf(String(bytes, Charsets.UTF_8))
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun collectMaterialEmbeddedTextureIds(material: GltfMaterial): List<UUID> {
+        val out = LinkedHashSet<UUID>()
+        for (texId in material.textures.values) {
+            if (texId != Llsd.NIL_UUID) {
+                val _ = out.add(texId)
+            }
+        }
+        material.specularTextureId?.takeIf { it != Llsd.NIL_UUID }?.let { val _ = out.add(it) }
+        material.specularColorTextureId?.takeIf { it != Llsd.NIL_UUID }?.let { val _ = out.add(it) }
+        return out.toList()
     }
 
     private fun collectReferencedTextures(prim: SimObject): List<UUID> {

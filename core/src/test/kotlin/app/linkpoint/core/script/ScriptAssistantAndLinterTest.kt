@@ -213,6 +213,88 @@ class ScriptAssistantAndLinterTest {
     }
 
     @Test
+    fun linterEmitsTypedReasonsAcrossAllSixteenDiagnosticCallSitesWithEnglishFallbacks() {
+        // 1. Unterminated LSL block comment
+        val lslComment = ScriptOfflineLinter.lint("/* unclosed", ScriptLanguage.LSL).single()
+        assertEquals(ScriptLintReason.UnterminatedLslBlockComment, lslComment.reason)
+        assertEquals("UNTERMINATED_COMMENT", lslComment.code)
+        assertEquals("(1, 1) : ERROR : Unterminated block comment '/*'", lslComment.formattedLine)
+
+        // 2. Unterminated SLua block comment
+        val sluaComment = ScriptOfflineLinter.lint("--[[ unclosed", ScriptLanguage.SLUA).single()
+        assertEquals(ScriptLintReason.UnterminatedSluaBlockComment, sluaComment.reason)
+        assertEquals("Unterminated SLua block comment", sluaComment.message)
+
+        // 3. Unterminated SLua multi-line string
+        val multiStr = ScriptOfflineLinter.lint("local s = [[unclosed", ScriptLanguage.SLUA).single()
+        assertEquals(ScriptLintReason.UnterminatedMultiLineString, multiStr.reason)
+        assertEquals("UNTERMINATED_STRING", multiStr.code)
+
+        // 4. Unterminated quoted string
+        val quotedStr = ScriptOfflineLinter.lint("default { state_entry() { llSay(0, \"oops); } }", ScriptLanguage.LSL)
+            .first { it.code == "UNTERMINATED_STRING" }
+        assertEquals(ScriptLintReason.UnterminatedString, quotedStr.reason)
+
+        // 5. Unexpected closing delimiter
+        val unexpectedClose = ScriptOfflineLinter.lint(")", ScriptLanguage.LSL).single()
+        assertEquals(ScriptLintReason.UnexpectedClosingDelimiter(')', '('), unexpectedClose.reason)
+
+        // 6. Mismatched closing delimiter
+        val mismatched = ScriptOfflineLinter.lint("(\n]", ScriptLanguage.LSL)
+            .first { it.reason is ScriptLintReason.MismatchedClosingDelimiter }
+        assertEquals(
+            ScriptLintReason.MismatchedClosingDelimiter(closer = ']', expectedCloser = ')', opener = '(', openerLine = 1),
+            mismatched.reason,
+        )
+
+        // 7. Unclosed delimiter
+        val unclosedDelim = ScriptOfflineLinter.lint("{", ScriptLanguage.LSL).single()
+        assertEquals(ScriptLintReason.UnclosedDelimiter(opener = '{', expectedCloser = '}'), unclosedDelim.reason)
+
+        // 8 & 9. Unknown LSL function + wrong LSL arg count
+        val lslApi = ScriptOfflineLinter.lint(
+            "default { state_entry() { llSay(0); llBogusFunc(); } }",
+            ScriptLanguage.LSL,
+        )
+        assertTrue(lslApi.any { it.reason == ScriptLintReason.UnknownLslFunction("llBogusFunc") })
+        val lslWrongArgs = lslApi.first { it.code == "WRONG_ARG_COUNT" }.reason as ScriptLintReason.WrongArgCount
+        assertEquals("llSay", lslWrongArgs.functionName)
+        assertEquals(2, lslWrongArgs.expectedArgs)
+        assertEquals(1, lslWrongArgs.actualArgs)
+        assertTrue(lslWrongArgs.signature.contains("llSay"))
+
+        // 10 & 11. Unknown SLua function + wrong SLua arg count
+        val sluaApi = ScriptOfflineLinter.lint("ll.Say(0)\nll.BogusFunc()", ScriptLanguage.SLUA)
+        assertTrue(sluaApi.any { it.reason == ScriptLintReason.UnknownSluaFunction("ll.BogusFunc") })
+        val sluaWrongArgs = sluaApi.first { it.code == "WRONG_ARG_COUNT" }.reason as ScriptLintReason.WrongArgCount
+        assertEquals("ll.Say", sluaWrongArgs.functionName)
+        assertEquals(2, sluaWrongArgs.expectedArgs)
+        assertEquals(1, sluaWrongArgs.actualArgs)
+
+        // 12. Missing LSL semicolon
+        val missingSemi = ScriptOfflineLinter.lint("default {\n    state_entry() {\n        x = 1\n    }\n}", ScriptLanguage.LSL)
+            .first { it.code == "MISSING_SEMICOLON" }
+        assertEquals(ScriptLintReason.MissingSemicolon, missingSemi.reason)
+
+        // 13. SLua unexpected until
+        val unexpectedUntil = ScriptOfflineLinter.lint("until true", ScriptLanguage.SLUA).single()
+        assertEquals(ScriptLintReason.SluaUnexpectedUntil, unexpectedUntil.reason)
+
+        // 14. SLua unexpected end
+        val unexpectedEnd = ScriptOfflineLinter.lint("end", ScriptLanguage.SLUA).single()
+        assertEquals(ScriptLintReason.SluaUnexpectedEnd, unexpectedEnd.reason)
+
+        // 15. SLua repeat closed with end
+        val repeatWithEnd = ScriptOfflineLinter.lint("repeat\n    x = 1\nend", ScriptLanguage.SLUA)
+            .first { it.reason is ScriptLintReason.SluaRepeatClosedWithEnd }
+        assertEquals(ScriptLintReason.SluaRepeatClosedWithEnd(repeatLine = 1), repeatWithEnd.reason)
+
+        // 16. SLua unclosed block
+        val unclosedBlock = ScriptOfflineLinter.lint("if true then", ScriptLanguage.SLUA).single()
+        assertEquals(ScriptLintReason.SluaUnclosedBlock(opener = "if", expectedCloser = "end"), unclosedBlock.reason)
+    }
+
+    @Test
     fun dictationFormatterEscapesStringsAddsCommentsAndMatchesSnippets() {
         // Inside LSL string literal: escapes quotes and backslashes
         val insideStr = "llSay(0, \"Hello \");"
