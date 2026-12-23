@@ -1132,7 +1132,7 @@ class WorldChatBarTest {
             inputFocused = true,
             glassEnabled = true,
         )
-        assertEquals(liquidGlassLook.inputShape, liquidGlassConfig.shape)
+        assertEquals(liquidGlassLook.badgeShape, liquidGlassConfig.shape)
         assertEquals(Color.Transparent, liquidGlassConfig.containerColor)
         assertNull(liquidGlassConfig.border)
 
@@ -1236,5 +1236,46 @@ class WorldChatBarTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun liquidGlassAndOrbitalHudChatBarUnifyPillShapeTreatmentAndOpaqueFallback() {
+        val palette = Palettes.ALL.first()
+        val orbitalPack = LayoutPacks.ALL.first { it.navChrome == NavChrome.ORBITAL_HUD }
+        for (pack in listOf(LayoutPacks.LIQUID_GLASS, orbitalPack)) {
+            val colorScheme = buildLinkpointColorScheme(palette, pack)
+            val look = LookResolver.resolve(
+                pack,
+                colorScheme,
+                buildLinkpointExtraColors(palette, pack),
+            )
+
+            val enabledConfig = resolveWorldChatBarSurfaceConfig(
+                navChrome = pack.navChrome,
+                look = look,
+                inputFocused = false,
+                glassEnabled = true,
+            )
+            assertEquals(look.badgeShape, enabledConfig.shape)
+            assertEquals(Color.Transparent, enabledConfig.containerColor)
+            assertNull(enabledConfig.border)
+            assertFalse(worldChatBarApplySurfaceTreatment(pack.navChrome, glassEnabled = true))
+
+            val disabledConfig = resolveWorldChatBarSurfaceConfig(
+                navChrome = pack.navChrome,
+                look = look,
+                inputFocused = false,
+                glassEnabled = false,
+            )
+            assertEquals(look.badgeShape, disabledConfig.shape)
+            assertEquals(look.panelSurface.copy(alpha = 1f), disabledConfig.containerColor)
+            assertEquals(1f, disabledConfig.containerColor.alpha, 0.0001f)
+            assertNotNull(disabledConfig.border)
+            assertFalse(worldChatBarApplySurfaceTreatment(pack.navChrome, glassEnabled = false))
+        }
+
+        assertTrue(worldChatBarApplySurfaceTreatment(NavChrome.BOTTOM_DOCK, glassEnabled = true))
+        assertFalse(worldChatBarApplySurfaceTreatment(NavChrome.SKEUOMORPH, glassEnabled = true))
+        assertFalse(worldChatBarApplySurfaceTreatment(NavChrome.MAC_AQUA, glassEnabled = true))
     }
 }

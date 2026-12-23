@@ -2004,7 +2004,10 @@ fun WorldChatBar(
                 NavChrome.MAC_AQUA -> 0.dp
                 else -> null
             },
-            applySurfaceTreatment = pack.navChrome != NavChrome.SKEUOMORPH && pack.navChrome != NavChrome.MAC_AQUA,
+            applySurfaceTreatment = worldChatBarApplySurfaceTreatment(
+                navChrome = pack.navChrome,
+                glassEnabled = glassEnabled,
+            ),
             modifier = surfaceModifier,
         ) {
             Row(

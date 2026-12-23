@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.SurfaceTreatment
 
 /**
  * Pure visibility gate for the auto-fading nearby chat overlay strip.
@@ -52,15 +53,26 @@ internal fun resolveWorldChatBarSurfaceConfig(
             color = if (inputFocused) look.inputFocusedBorder else look.inputUnfocusedBorder,
         )
     }
-    val isFrostedGlassBarActive = (navChrome == NavChrome.LIQUID_GLASS || navChrome == NavChrome.ORBITAL_HUD) && glassEnabled
+    val isFrostedGlassChrome = navChrome == NavChrome.LIQUID_GLASS || navChrome == NavChrome.ORBITAL_HUD
+    val isFrostedGlassBarActive = isFrostedGlassChrome && glassEnabled
     val shape = when {
         worldChatBarUsesTopPivotChrome(navChrome) -> RectangleShape
         navChrome == NavChrome.FRUTIGER_AERO -> look.panelShape
+        isFrostedGlassChrome -> look.badgeShape
         else -> look.inputShape
     }
     val containerColor = when {
         isFrostedGlassBarActive || navChrome == NavChrome.MAC_AQUA -> Color.Transparent
+
         navChrome == NavChrome.SKEUOMORPH -> look.panelSurface
+
+        (
+            isFrostedGlassChrome ||
+                look.surfaceTreatment == SurfaceTreatment.FROSTED ||
+                look.surfaceTreatment == SurfaceTreatment.GLOSS
+            ) && !glassEnabled ->
+            look.panelSurface.copy(alpha = 1f)
+
         else -> look.panelSurface.copy(alpha = 0.90f)
     }
     val border = when {
@@ -82,6 +94,17 @@ internal fun resolveWorldChatBarSurfaceConfig(
         containerColor = containerColor,
         border = border,
     )
+}
+
+internal fun worldChatBarApplySurfaceTreatment(
+    navChrome: NavChrome,
+    glassEnabled: Boolean,
+): Boolean {
+    if (navChrome == NavChrome.SKEUOMORPH || navChrome == NavChrome.MAC_AQUA) return false
+    val isFrostedGlassChrome = navChrome == NavChrome.LIQUID_GLASS || navChrome == NavChrome.ORBITAL_HUD
+    if (isFrostedGlassChrome && glassEnabled) return false
+    if (isFrostedGlassChrome) return false
+    return true
 }
 
 /** Omits duplicate frosted Surface borders for [NavChrome.LIQUID_GLASS] and active [NavChrome.BOTTOM_DOCK]. */
