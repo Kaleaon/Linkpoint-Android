@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -193,20 +194,25 @@ internal fun HudPrecisionLoupeOverlay(
     }
     val loupeDesc = stringResource(R.string.world_hud_loupe_overlay_cd)
     val badgeLabel = stringResource(R.string.world_hud_loupe_zoom_badge)
+    val uncoveredSafeDrawingSides = resolveWorldHudSafeDrawingSides(
+        shellOverlayInsets = shellOverlayInsets,
+        layoutDirection = layoutDirection,
+    )
+    val filteredSafeAreaInsets = uncoveredSafeDrawingSides?.let { safeAreaInsets.only(it) }
     val safeInsetLeftPx = (
-        safeAreaInsets.getLeft(density, layoutDirection).toFloat() +
+        (filteredSafeAreaInsets?.getLeft(density, layoutDirection)?.toFloat() ?: 0f) +
             with(density) { shellOverlayInsets.calculateLeftPadding(layoutDirection).toPx() }
         ).coerceAtLeast(0f)
     val safeInsetTopPx = (
-        safeAreaInsets.getTop(density).toFloat() +
+        (filteredSafeAreaInsets?.getTop(density)?.toFloat() ?: 0f) +
             with(density) { shellOverlayInsets.calculateTopPadding().toPx() }
         ).coerceAtLeast(0f)
     val safeInsetRightPx = (
-        safeAreaInsets.getRight(density, layoutDirection).toFloat() +
+        (filteredSafeAreaInsets?.getRight(density, layoutDirection)?.toFloat() ?: 0f) +
             with(density) { shellOverlayInsets.calculateRightPadding(layoutDirection).toPx() }
         ).coerceAtLeast(0f)
     val safeInsetBottomPx = (
-        safeAreaInsets.getBottom(density).toFloat() +
+        (filteredSafeAreaInsets?.getBottom(density)?.toFloat() ?: 0f) +
             with(density) { shellOverlayInsets.calculateBottomPadding().toPx() }
         ).coerceAtLeast(0f)
 

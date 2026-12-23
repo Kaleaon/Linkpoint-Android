@@ -64,6 +64,7 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.RegisterBackdropBlurOverlay
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.SyncDialogWindowDimBehind
 import app.linkpoint.viewer.theme.SyncDialogWindowSystemBars
 import app.linkpoint.viewer.ui.LocalKeypadMode
 import app.linkpoint.viewer.ui.LocalSoftKeyRegistry
@@ -271,6 +272,7 @@ fun ThemedModalDialog(
     playTransitionSound: Boolean = true,
     canDismiss: Boolean = true,
     onDismissBlocked: (() -> Unit)? = null,
+    dimBehind: Boolean = true,
     softKeyLeft: SoftKeyAction? = null,
     softKeyCenter: SoftKeyAction? = null,
     softKeyRight: SoftKeyAction? = null,
@@ -306,7 +308,9 @@ fun ThemedModalDialog(
         null
     }
 
-    RegisterBackdropBlurOverlay()
+    if (dimBehind) {
+        RegisterBackdropBlurOverlay()
+    }
     Dialog(
         onDismissRequest = {
             if (!dpadCaptureCoordinator.tryExitActiveCapture()) {
@@ -323,6 +327,7 @@ fun ThemedModalDialog(
             )
         }
         SyncDialogWindowSystemBars()
+        SyncDialogWindowDimBehind(dimBehind = dimBehind)
         CompositionLocalProvider(LocalDpadCaptureCoordinator provides dpadCaptureCoordinator) {
             ProvideModalTransitionAudioScope(transitionAudio) {
                 val renderSoftKeyBar = showSoftKeyBar &&

@@ -3370,7 +3370,12 @@
     <string name="world_oxp_import_estimated_fee_label">Оценка стоимости загрузки:</string>
     <string name="world_oxp_import_estimated_fee_unquoted">Не оценено</string>
     <string name="world_oxp_import_estimated_fee_value">L$ %1$d</string>
-    <string name="world_oxp_import_failed_summary">Ошибка импорта после %1$d примов: %2$s</string>
+    <plurals name="world_oxp_import_failed_summary">
+        <item quantity="one">Ошибка импорта после %1$d прима: %2$s</item>
+        <item quantity="few">Ошибка импорта после %1$d примов: %2$s</item>
+        <item quantity="many">Ошибка импорта после %1$d примов: %2$s</item>
+        <item quantity="other">Ошибка импорта после %1$d примов: %2$s</item>
+    </plurals>
     <string name="world_oxp_import_interrupted_summary">Разрыв связи после %1$d примов, %2$d загрузок и %3$d элементов.</string>
     <string name="world_oxp_import_load_error">Не удалось загрузить архив .oxp: %1$s</string>
     <string name="world_oxp_import_parcel_label">Участок: %1$s</string>
@@ -3423,8 +3428,10 @@
     <string name="world_perf_overlay_thermal">Нагрев: %1$s · %2$s (запас %3$s) · GM %4$s · GPU OL %5$s</string>
     <string name="world_phototools_aperture_label">Диафрагма (f-stop)</string>
     <string name="world_phototools_arcore_exit_cd">Выйти из режима камеры</string>
+    <string name="world_phototools_arcore_fallback_constrained_tier">Используется 2D-режим для сохранения производительности устройства.</string>
     <string name="world_phototools_arcore_fallback_front_camera">Используется 2D-режим для фронтальной камеры.</string>
     <string name="world_phototools_arcore_fallback_install_required">Установите сервисы Google Play для AR для 6DoF; используется 2D-режим.</string>
+    <string name="world_phototools_arcore_fallback_performance_budget">Используется 2D-режим при экономии бюджета кадров.</string>
     <string name="world_phototools_arcore_fallback_session_failed">Отслеживание ARCore недоступно; используется 2D-режим.</string>
     <string name="world_phototools_arcore_fallback_unsupported">ARCore не поддерживается на этом устройстве; используется 2D-режим.</string>
     <string name="world_phototools_arcore_hint">Нажмите на поверхность для закрепления, проведите для поворота, сведите пальцы для масштаба.</string>
