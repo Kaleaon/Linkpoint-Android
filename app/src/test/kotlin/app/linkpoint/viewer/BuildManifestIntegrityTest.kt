@@ -60,8 +60,13 @@ class BuildManifestIntegrityTest {
     private fun gradleScripts(root: File): List<File> = listOf(
         "settings.gradle.kts",
         "build.gradle.kts",
+        "build-logic/build.gradle.kts",
         "app/build.gradle.kts",
         "core/build.gradle.kts",
+        "viewer-contracts/build.gradle.kts",
+        "world/build.gradle.kts",
+        "viewer-data/build.gradle.kts",
+        "media-audio/build.gradle.kts",
         "mockgrid/build.gradle.kts",
         "wear/build.gradle.kts",
         "macrobenchmark/build.gradle.kts",
@@ -318,7 +323,7 @@ class BuildManifestIntegrityTest {
                 val inSourceSet =
                     Regex("""^[\w-]+/src/(main|test|testFixtures|androidTest|benchmarkTest)/(kotlin|java)/""")
                         .containsMatchIn(rel) ||
-                        Regex("""^core/src/(liveTest|settingsTest)/(kotlin|java)/""")
+                        Regex("""^core/src/(liveTest|settingsTest|mcpSchema)/(kotlin|java)/""")
                             .containsMatchIn(rel)
                 if (!inSourceSet) {
                     stray += rel
@@ -418,7 +423,7 @@ class BuildManifestIntegrityTest {
         )
         assertTrue(
             "wear releaseVersionCode must derive 100_000_000 offset from LINKPOINT_VERSION_CODE / linkpointVersionCode",
-            "100_000_000" in wearBuild &&
+            ("100_000_000" in wearBuild || "StampReleaseManifestTask::deriveWearVersionCode" in wearBuild) &&
                 "environmentVariable(\"LINKPOINT_VERSION_CODE\")" in wearBuild &&
                 "gradleProperty(\"linkpointVersionCode\")" in wearBuild,
         )
@@ -1203,10 +1208,15 @@ class BuildManifestIntegrityTest {
         val root = repoRoot()
         for (rel in listOf("app/build.gradle.kts", "core/build.gradle.kts", "mockgrid/build.gradle.kts")) {
             val script = stripGradleComments(Files.readString(File(root, rel).toPath()))
+            val usesBuildLogic =
+                Regex("""resolveConfiguredMaxTestForks\(""").find(script) != null &&
+                    Regex("""configureAdaptiveMaxParallelForks\(""").find(script) != null
+            val usesInline =
+                Regex(""""linkpoint\.maxTestForks"""").find(script) != null &&
+                    Regex("""coerceIn\(1, defaultCap\)""").find(script) != null
             assertTrue(
                 "$rel must cap maxParallelForks via linkpoint.maxTestForks",
-                Regex(""""linkpoint\.maxTestForks"""").find(script) != null &&
-                    Regex("""coerceIn\(1, defaultCap\)""").find(script) != null,
+                usesBuildLogic || usesInline,
             )
         }
     }
@@ -1271,13 +1281,14 @@ class BuildManifestIntegrityTest {
     fun appUnitTestTimeoutDefaultsToFifteenMinutesAndSupportsGradlePropertyOverride() {
         val root = repoRoot()
         val appBuild = stripGradleComments(Files.readString(File(root, "app/build.gradle.kts").toPath()))
+        val usesBuildLogic =
+            Regex("""resolveConfiguredUnitTestTimeoutMinutes\(providers,\s*defaultMinutes\s*=\s*15L\)""").find(appBuild) != null
+        val usesInline =
+            Regex("""providers\.gradleProperty\("linkpoint\.unitTestTimeoutMinutes"\)""").find(appBuild) != null &&
+                Regex("""defaultMinutes:\s*Long\s*=\s*15L""").find(appBuild) != null
         assertTrue(
-            "app/build.gradle.kts must support -Plinkpoint.unitTestTimeoutMinutes override",
-            Regex("""providers\.gradleProperty\("linkpoint\.unitTestTimeoutMinutes"\)""").find(appBuild) != null,
-        )
-        assertTrue(
-            "app/build.gradle.kts must default unit test timeout to 15 minutes",
-            Regex("""defaultMinutes:\s*Long\s*=\s*15L""").find(appBuild) != null &&
+            "app/build.gradle.kts must default unit test timeout to 15 minutes and support -Plinkpoint.unitTestTimeoutMinutes override",
+            (usesBuildLogic || usesInline) &&
                 Regex("""test\.timeout\.set\(Duration\.ofMinutes\(appUnitTestTimeoutMinutes\)\)""").find(appBuild) != null,
         )
     }

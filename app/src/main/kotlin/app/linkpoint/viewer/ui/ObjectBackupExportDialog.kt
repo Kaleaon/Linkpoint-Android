@@ -38,6 +38,7 @@ import app.linkpoint.core.scene.OxpExportProgress
 import app.linkpoint.core.scene.OxpExportSession
 import app.linkpoint.core.scene.ViewerSessionOxpExportAdapter
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -187,10 +188,7 @@ internal fun ObjectBackupExportDialog(
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         runExportAndWrite { bytes ->
-            context.contentResolver.openOutputStream(uri)?.use { out ->
-                out.write(bytes)
-                true
-            } ?: false
+            SafDocumentWriter.writeBytes(context, uri, bytes).isSuccess
         }
     }
 

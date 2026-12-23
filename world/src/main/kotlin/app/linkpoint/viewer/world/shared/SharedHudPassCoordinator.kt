@@ -876,8 +876,9 @@ class SharedHudPassCoordinator(
                 return listOf(Sculpt.build(image, s.type))
             }
             val lod = selectMeshLodName(o)
+            val decoded = peekMesh(s.assetId, lod)
             requestMeshForLod(s.assetId, lod)
-            return peekMesh(s.assetId, lod)?.faces
+            return decoded?.faces
         }
         return PrimVolume.build(o.params).faces
     }

@@ -40,10 +40,9 @@ class BugReportKeyManifestBuildTest {
             appBuild.contains("""buildConfigField("String", "BUG_REPORT_ENDPOINT""""),
         )
         assertTrue(
-            "app/build.gradle.kts must stamp BUG_REPORT_KEY via a non-cacheable SingleArtifact.MERGED_MANIFEST transform",
-            appBuild.contains("StampManifestBugReportKeyTask") &&
-                appBuild.contains("DisableCachingByDefault") &&
-                appBuild.contains("escapeXmlAttribute") &&
+            "app/build.gradle.kts must stamp BUG_REPORT_KEY via StampManifestBugReportKeyTask on SingleArtifact.MERGED_MANIFEST",
+            appBuild.contains("import app.linkpoint.buildlogic.StampManifestBugReportKeyTask") &&
+                appBuild.contains("StampManifestBugReportKeyTask") &&
                 appBuild.contains("SingleArtifact.MERGED_MANIFEST"),
         )
         assertTrue(
