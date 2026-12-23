@@ -451,6 +451,17 @@ internal fun DesktopCameraHudTaskbarToggle(
     testTag: String = "desktop_taskbar_cam_hud_toggle",
     onSizeMeasured: ((widthPx: Int, heightPx: Int) -> Unit)? = null,
 ) {
+    val layout = LocalLinkpointLayout.current
+    val look = LocalLinkpointLook.current
+    val isBevel = look.surfaceTreatment == SurfaceTreatment.BEVEL || layout.shadowPolicy == ShadowPolicy.BEVEL
+    val buttonShape = if (isBevel) {
+        LookResolver.resolveDesktopCameraHudChrome(
+            desktopAdaptation = look.desktopAdaptation,
+            isBevel = true,
+        ).buttonShape
+    } else {
+        resolveDesktopCameraHudButtonShape(layout, look.desktopAdaptation.cameraHud)
+    }
     val toggleCd = stringResource(R.string.desktop_taskbar_cam_hud_cd)
     val label = stringResource(R.string.desktop_taskbar_cam_hud)
 
@@ -460,6 +471,7 @@ internal fun DesktopCameraHudTaskbarToggle(
         icon = LinkpointIcons.Media.Video,
         selected = visible,
         contentDescription = toggleCd,
+        shape = buttonShape,
         modifier = modifier
             .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
             .then(

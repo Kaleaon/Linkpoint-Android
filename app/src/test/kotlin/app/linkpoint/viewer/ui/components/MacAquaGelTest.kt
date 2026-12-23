@@ -484,4 +484,131 @@ class MacAquaGelTest {
             assertTrue(flatChip.specularStops.isEmpty())
         }
     }
+
+    @Test
+    fun resolveMacAquaButtonGelStyleCoversChipsTabsAndTonalIconButtonsAcrossAllPalettes() {
+        val aqua = LayoutPacks.MAC_AQUA
+        var sawLightContainer = false
+        var sawDarkContainer = false
+
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, aqua)
+            val lp = buildLinkpointExtraColors(palette, aqua)
+            val look = LookResolver.resolve(aqua, cs, lp)
+            val tabRowStyle = resolveThemedTabRowStyle(look)
+
+            val controls = listOf(
+                Triple("CHIP_ACTIVE", look.chipActiveContainer, look.chipActiveContent) to 999.dp,
+                Triple("TONAL_ICON_BUTTON", cs.secondaryContainer, cs.onSecondaryContainer) to 999.dp,
+                Triple("TAB_SELECTED", cs.primaryContainer, tabRowStyle.contentColor) to aqua.navIndicatorRadius.topStart,
+            )
+
+            for ((triple, expectedRadius) in controls) {
+                val (label, containerColor, preferredContent) = triple
+                val unpressed = resolveMacAquaButtonGelStyle(
+                    containerColor = containerColor,
+                    primary = cs.primary,
+                    scrim = cs.scrim,
+                    specularHighlight = lp.specularHighlight,
+                    pressed = false,
+                    cornerRadius = expectedRadius,
+                )
+                val pressed = resolveMacAquaButtonGelStyle(
+                    containerColor = containerColor,
+                    primary = cs.primary,
+                    scrim = cs.scrim,
+                    specularHighlight = lp.specularHighlight,
+                    pressed = true,
+                    cornerRadius = expectedRadius,
+                )
+
+                assertEquals(
+                    "$label (${palette.key}) unpressed cornerRadius must match $expectedRadius",
+                    expectedRadius,
+                    unpressed.cornerRadius,
+                )
+                assertEquals(
+                    "$label (${palette.key}) pressed cornerRadius must match $expectedRadius",
+                    expectedRadius,
+                    pressed.cornerRadius,
+                )
+
+                val containerLum = ColorContrast.relativeLuminance(containerColor)
+                if (containerLum >= 0.45) {
+                    sawLightContainer = true
+                    assertTrue(
+                        "Light $label (${palette.key}) must attenuate specular highlight alpha",
+                        unpressed.highlight.alpha < lp.specularHighlight.alpha,
+                    )
+                    assertNotEquals(
+                        "Light $label (${palette.key}) must ground gel base",
+                        containerColor,
+                        unpressed.base,
+                    )
+                    assertTrue(
+                        "Grounded light $label (${palette.key}) must lower luminance",
+                        ColorContrast.relativeLuminance(unpressed.base) < containerLum,
+                    )
+                } else {
+                    sawDarkContainer = true
+                    assertEquals(
+                        "Non-light $label (${palette.key}) preserves unpressed specular highlight",
+                        lp.specularHighlight.alpha,
+                        unpressed.highlight.alpha,
+                        alphaTolerance,
+                    )
+                    assertEquals(
+                        "Non-light $label (${palette.key}) preserves unpressed gel base",
+                        containerColor,
+                        unpressed.base,
+                    )
+                }
+
+                assertTrue(
+                    "Pressed $label (${palette.key}) must soften specular highlight alpha",
+                    pressed.highlight.alpha < unpressed.highlight.alpha,
+                )
+                if (ColorContrast.relativeLuminance(unpressed.base) > 0.001) {
+                    assertTrue(
+                        "Pressed $label (${palette.key}) must deepen gel base luminance",
+                        ColorContrast.relativeLuminance(pressed.base) < ColorContrast.relativeLuminance(unpressed.base),
+                    )
+                }
+
+                val unpressedFg = ColorContrast.bestOnColor(
+                    container = unpressed.base.copy(alpha = 1f),
+                    preferred = preferredContent,
+                    alternate = cs.onSurface,
+                    minRatio = ColorContrast.WCAG_AA_TEXT,
+                )
+                val pressedFg = ColorContrast.bestOnColor(
+                    container = pressed.base.copy(alpha = 1f),
+                    preferred = preferredContent,
+                    alternate = cs.onSurface,
+                    minRatio = ColorContrast.WCAG_AA_TEXT,
+                )
+                assertTrue(
+                    "Unpressed $label (${palette.key}) must meet WCAG 2.2 AA contrast",
+                    ColorContrast.contrastRatio(unpressedFg, unpressed.base) >= ColorContrast.WCAG_AA_TEXT,
+                )
+                assertTrue(
+                    "Pressed $label (${palette.key}) must meet WCAG 2.2 AA contrast",
+                    ColorContrast.contrastRatio(pressedFg, pressed.base) >= ColorContrast.WCAG_AA_TEXT,
+                )
+
+                val flatPalette = macAquaGelColorStops(
+                    base = unpressed.base,
+                    highlight = unpressed.highlight,
+                    glassEnabled = false,
+                )
+                assertEquals(unpressed.base, flatPalette.flatFillColor)
+                assertTrue(flatPalette.bodyStops.isEmpty())
+                assertTrue(flatPalette.specularStops.isEmpty())
+                assertTrue(flatPalette.bottomBounceStops.isEmpty())
+            }
+        }
+
+        assertTrue("Expected at least one light control container in Palettes.ALL", sawLightContainer)
+        assertTrue("Expected at least one dark control container in Palettes.ALL", sawDarkContainer)
+    }
 }
