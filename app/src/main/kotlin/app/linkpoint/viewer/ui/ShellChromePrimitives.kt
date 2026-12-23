@@ -207,13 +207,14 @@ private val LocalCompactNavBarScrollable = compositionLocalOf<Boolean?> { null }
  *   pass visibly beneath translucent glass capsules without clipping first/last items or composers.
  *
  * Inset consumption contract for floating shells:
- * - Shells that measure chrome inside safe-area padding (such as [OrbitalHudShell]) publish
- *   chrome-only insets and leave [WindowInsets] unconsumed.
- * - Shells that measure chrome outside safe-area padding (such as [LiquidGlassShell]) publish
- *   total measured chrome-plus-safe-area depth and must consume only the covered
- *   [safeAreaChromeInsets] edges (never `End`, [WindowInsets.ime], or edges with `0.dp` inset)
- *   on their destination content layer so downstream consumers combining `WindowInsets.safeDrawing`
- *   or [safeBottomBarPadding] with [LocalShellOverlayInsets] never double-count safe-area insets.
+ * - Shells that measure chrome inside safe-area padding publish chrome-only insets and leave
+ *   [WindowInsets] unconsumed.
+ * - Shells that measure chrome outside safe-area padding (such as [LiquidGlassShell] and
+ *   [OrbitalHudShell]) publish total measured chrome-plus-safe-area depth and must consume only
+ *   the covered [safeAreaChromeInsets] edges (never `End`, [WindowInsets.ime], or edges with
+ *   `0.dp` inset) on their destination content layer so downstream consumers combining
+ *   `WindowInsets.safeDrawing` or [safeBottomBarPadding] with [LocalShellOverlayInsets] never
+ *   double-count safe-area insets.
  */
 internal val LocalShellOverlayInsets = compositionLocalOf<PaddingValues> { PaddingValues(0.dp) }
 
@@ -2200,7 +2201,6 @@ internal fun DecoratedScrollableShellRail(
     baseItemHeight: Dp = SHELL_FIT_RAIL_DEFAULT_ITEM_HEIGHT,
     baseSubItemHeight: Dp = SHELL_FIT_RAIL_DEFAULT_SUB_ITEM_HEIGHT,
     baseHeaderHeight: Dp = 0.dp,
-    minHeaderHeight: Dp = SHELL_FIT_RAIL_MIN_HEADER_HEIGHT,
     primaryItemMinHeight: Dp = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
     primarySubItemMinHeight: Dp = 44.dp,
     secondaryItemMinHeight: Dp = primaryItemMinHeight,
@@ -2235,7 +2235,6 @@ internal fun DecoratedScrollableShellRail(
             baseItemHeight = baseItemHeight,
             baseSubItemHeight = baseSubItemHeight,
             baseHeaderHeight = baseHeaderHeight,
-            minHeaderHeight = minHeaderHeight,
             primaryItemMinHeight = primaryItemMinHeight,
             primarySubItemMinHeight = primarySubItemMinHeight,
             secondaryItemMinHeight = secondaryItemMinHeight,
