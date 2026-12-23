@@ -30,6 +30,15 @@ class LcarsChromeTokensTest {
             assertTrue("${layout.key} compactSweepBarHeight must be > 0", tokens.compactSweepBarHeight > 0.dp)
             assertTrue("${layout.key} wideSpineWidth must be > 0", tokens.wideSpineWidth > 0.dp)
             assertTrue("${layout.key} compactSpineWidth must be > 0", tokens.compactSpineWidth > 0.dp)
+            assertEquals(
+                "${layout.key} panelSpineTotalWidth must equal wideSpineWidth + panelSpineSweepBarHeight",
+                tokens.wideSpineWidth + tokens.panelSpineSweepBarHeight,
+                tokens.panelSpineTotalWidth,
+            )
+            assertTrue(
+                "${layout.key} panelSpineTotalWidth must exceed wideSpineWidth",
+                tokens.panelSpineTotalWidth > tokens.wideSpineWidth,
+            )
             assertTrue("${layout.key} sectionCapWidth must be > 0", tokens.sectionCapWidth > 0.dp)
             assertTrue("${layout.key} settingsCapWidth must be > 0", tokens.settingsCapWidth > 0.dp)
             assertTrue("${layout.key} dragHandlePrimaryWidth must be > 0", tokens.dragHandlePrimaryWidth > 0.dp)

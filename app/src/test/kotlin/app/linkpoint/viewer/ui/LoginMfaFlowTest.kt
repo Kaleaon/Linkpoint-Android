@@ -490,6 +490,48 @@ class LoginMfaFlowTest {
         assertEquals(null, LoginRecoveryUiLogic.helpUrl(unsafeGrid))
         assertFalse(LoginRecoveryUiLogic.shouldShowResetPassword(badCreds, unsafeGrid))
         assertFalse(LoginRecoveryUiLogic.shouldShowHelpInError(badCreds, unsafeGrid))
+
+        // Remote cleartext HTTP and userInfo URLs are rejected by recovery helpers.
+        val cleartextGrid = Grid(
+            key = "custom-cleartext-12345678",
+            label = "Cleartext",
+            loginUrl = "http://cleartext.example:8002/",
+            registerUrl = "http://cleartext.example/register",
+            passwordUrl = "http://cleartext.example/reset",
+            helpUrl = "http://cleartext.example/help",
+        )
+        assertNull(LoginRecoveryUiLogic.registerUrl(cleartextGrid))
+        assertNull(LoginRecoveryUiLogic.passwordUrl(cleartextGrid))
+        assertNull(LoginRecoveryUiLogic.helpUrl(cleartextGrid))
+        assertFalse(LoginRecoveryUiLogic.shouldShowResetPassword(badCreds, cleartextGrid))
+        assertFalse(LoginRecoveryUiLogic.shouldShowHelpInError(badCreds, cleartextGrid))
+
+        val userInfoGrid = Grid(
+            key = "custom-userinfo-12345678",
+            label = "UserInfo",
+            loginUrl = "https://userinfo.example:8002/",
+            registerUrl = "https://user:pass@userinfo.example/register",
+            passwordUrl = "http://user:pass@127.0.0.1:9000/reset",
+            helpUrl = "https://user@userinfo.example/help",
+        )
+        assertNull(LoginRecoveryUiLogic.registerUrl(userInfoGrid))
+        assertNull(LoginRecoveryUiLogic.passwordUrl(userInfoGrid))
+        assertNull(LoginRecoveryUiLogic.helpUrl(userInfoGrid))
+
+        // HTTPS and loopback URLs remain supported.
+        val loopbackGrid = Grid(
+            key = "custom-loopback-12345678",
+            label = "Loopback",
+            loginUrl = "http://127.0.0.1:9000/",
+            registerUrl = "http://127.0.0.1:9000/register",
+            passwordUrl = "http://localhost:9000/reset",
+            helpUrl = "https://help.example.org/support",
+        )
+        assertEquals("http://127.0.0.1:9000/register", LoginRecoveryUiLogic.registerUrl(loopbackGrid))
+        assertEquals("http://localhost:9000/reset", LoginRecoveryUiLogic.passwordUrl(loopbackGrid))
+        assertEquals("https://help.example.org/support", LoginRecoveryUiLogic.helpUrl(loopbackGrid))
+        assertTrue(LoginRecoveryUiLogic.shouldShowResetPassword(badCreds, loopbackGrid))
+        assertTrue(LoginRecoveryUiLogic.shouldShowHelpInError(badCreds, loopbackGrid))
     }
 
     @Test

@@ -828,6 +828,50 @@ class LiveDeviceTierPropagationTest {
         }
     }
 
+    @Test
+    fun `applyRuntimeDeviceTierReclassification disables unset environmentAcousticsEnabled and caps binaural sources`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val sp = app.getSharedPreferences("live_tier_acoustics_unset_${UUID.randomUUID()}", Context.MODE_PRIVATE)
+        val _ = sp.edit().clear().commit()
+        val prefs = Prefs(sp, DeviceTierDefaults.STANDARD)
+        val host = ViewerHost(app, prefs)
+        try {
+            assertTrue(host.audioSettings.value.environmentAcousticsEnabled)
+            assertEquals(DeviceTierDefaults.STANDARD_MAX_BINAURAL_AUDIO_SOURCES, host.soundController.maxBinauralSources)
+            assertFalse(sp.contains("environment_acoustics_enabled"))
+
+            host.applyRuntimeDeviceTierReclassification(DeviceTier.CONSTRAINED)
+
+            assertFalse(host.audioSettings.value.environmentAcousticsEnabled)
+            assertEquals(DeviceTierDefaults.CONSTRAINED_MAX_BINAURAL_AUDIO_SOURCES, host.soundController.maxBinauralSources)
+            assertFalse(sp.contains("environment_acoustics_enabled"))
+        } finally {
+            host.close()
+        }
+    }
+
+    @Test
+    fun `applyRuntimeDeviceTierReclassification preserves persisted environment_acoustics_enabled override while capping binaural sources`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val sp = app.getSharedPreferences("live_tier_acoustics_persisted_${UUID.randomUUID()}", Context.MODE_PRIVATE)
+        val _ = sp.edit().clear().commit()
+        val prefs = Prefs(sp, DeviceTierDefaults.STANDARD)
+        val host = ViewerHost(app, prefs)
+        try {
+            host.setAudio { it.copy(environmentAcousticsEnabled = true) }
+            assertTrue(prefs.hasPersistedKey("environment_acoustics_enabled"))
+            assertTrue(host.audioSettings.value.environmentAcousticsEnabled)
+
+            host.applyRuntimeDeviceTierReclassification(DeviceTier.CONSTRAINED)
+
+            assertTrue(host.audioSettings.value.environmentAcousticsEnabled)
+            assertTrue(prefs.environmentAcousticsEnabled)
+            assertEquals(DeviceTierDefaults.CONSTRAINED_MAX_BINAURAL_AUDIO_SOURCES, host.soundController.maxBinauralSources)
+        } finally {
+            host.close()
+        }
+    }
+
     private class TierTrackingRenderEngine(
         backend: RenderEngineBackend = RenderEngineBackend.FILAMENT,
     ) : FakeWorldRenderEngine(backend) {

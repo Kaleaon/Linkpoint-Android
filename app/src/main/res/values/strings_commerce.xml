@@ -507,6 +507,7 @@
     <string name="upload_bulk_edit_done">Done</string>
     <string name="upload_bulk_edit_name_label">Asset Name</string>
     <string name="upload_bulk_empty_queue">No assets in upload queue</string>
+    <string name="upload_bulk_error_spool_missing">Spooled upload payload is missing. Re-add the file to upload.</string>
     <plurals name="upload_bulk_fee_subtext">
         <item quantity="one">%1$d item · Balance %2$s</item>
         <item quantity="other">%1$d items · Balance %2$s</item>
@@ -519,6 +520,7 @@
     <string name="upload_bulk_mesh_not_supported">3D meshes must be uploaded individually</string>
     <string name="upload_bulk_next_owner_label">Next Owner</string>
     <string name="upload_bulk_preparing">Preparing…</string>
+    <string name="upload_bulk_queue_limit_reached">Queue limit reached (%1$d max)</string>
     <string name="upload_bulk_queue_subtitle">Bulk Upload Queue</string>
     <string name="upload_bulk_queue_summary" tools:ignore="PluralsCandidate">Upload Queue · %1$d compatible, %2$d skipped</string>
     <string name="upload_bulk_queue_summary_compatible_only" tools:ignore="PluralsCandidate">Upload Queue · %1$d compatible</string>
@@ -534,6 +536,8 @@
     </plurals>
     <string name="upload_bulk_skip_item">Skip</string>
     <string name="upload_bulk_skipped_prefix">Skipped · %1$s</string>
+    <string name="upload_bulk_spool_budget_exceeded">Batch cache budget exceeded (%1$s max)</string>
+    <string name="upload_bulk_spool_low_storage">Insufficient free storage to prepare file</string>
     <string name="upload_bulk_status_failed">Failed · %1$s</string>
     <string name="upload_bulk_status_uploaded">Uploaded</string>
     <string name="upload_bulk_status_uploading">Uploading…</string>

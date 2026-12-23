@@ -2488,6 +2488,14 @@ object MeshSkinner {
         val fallbackNormalMatrix: FloatArray = FloatArray(9)
         val boundsMinMax: FloatArray = FloatArray(6)
 
+        /** Number of normal-matrix passes computed into [normalMatrices] on this scratch instance. */
+        var normalMatrixPasses: Int = 0
+            internal set
+
+        /** Number of individual 3x3 normal matrices computed into [normalMatrices] on this scratch instance. */
+        var normalMatrixInversions: Int = 0
+            internal set
+
         fun ensureVertexCapacity(vertexCount: Int) {
             val needed = vertexCount * 3
             if (positions.size < needed) {
@@ -2584,9 +2592,36 @@ object MeshSkinner {
     }
 
     /**
+     * Precompute row-major 3x3 inverse-transpose normal matrices for `0 until jointCount` joints
+     * from [flatPalette] into [scratch.normalMatrices] once per pose so subsequent [skinFaceInto]
+     * calls on faces sharing the same palette can pass `normalMatricesPrepared = true` and skip
+     * redundant per-face 3x3 matrix inversions.
+     *
+     * Returns the number of joint normal matrices computed (`min(paletteJointCount, flatPalette.size / 16)`).
+     */
+    fun prepareNormalMatrices(
+        flatPalette: FloatArray,
+        scratch: CpuSkinScratch,
+        paletteJointCount: Int = flatPalette.size / 16,
+    ): Int {
+        val jointCount = minOf(paletteJointCount.coerceAtLeast(0), flatPalette.size / 16)
+        scratch.ensureJointCapacity(jointCount)
+        val nrmMats = scratch.normalMatrices
+        for (j in 0 until jointCount) {
+            computeNormalMatrix3x3(flatPalette, j * 16, nrmMats, j * 9)
+        }
+        scratch.normalMatrixPasses += 1
+        scratch.normalMatrixInversions += jointCount
+        return jointCount
+    }
+
+    /**
      * Deform one rigged [MeshFace] into avatar-root space using a flat column-major bone palette
      * ([flatPalette], `jointCount * 16` floats) and reusable [scratch] buffers without allocating
      * per-face vertex arrays after warmup.
+     *
+     * When [normalMatricesPrepared] is `true` and [scratch.normalMatrices] was precomputed for the
+     * active palette via [prepareNormalMatrices], per-face 3x3 normal matrix inversions are skipped.
      *
      * Returns the number of vertices written (`face.vertexCount`).
      */
@@ -2597,6 +2632,7 @@ object MeshSkinner {
         flatPalette: FloatArray,
         scratch: CpuSkinScratch,
         paletteJointCount: Int = flatPalette.size / 16,
+        normalMatricesPrepared: Boolean = false,
     ): Int {
         val n = face.vertexCount
         if (n <= 0) return 0
@@ -2610,6 +2646,7 @@ object MeshSkinner {
             outNormals = scratch.normals,
             scratch = scratch,
             paletteJointCount = paletteJointCount,
+            normalMatricesPrepared = normalMatricesPrepared,
         )
     }
 
@@ -2620,7 +2657,9 @@ object MeshSkinner {
      * [outNormals].
      *
      * When [scratch] is provided, its `normalMatrices`, `fallbackMatrix`, and
-     * `fallbackNormalMatrix` arrays are reused to avoid per-call allocations.
+     * `fallbackNormalMatrix` arrays are reused to avoid per-call allocations. Pass
+     * `normalMatricesPrepared = true` after calling [prepareNormalMatrices] once per pose to reuse
+     * [scratch.normalMatrices] across all faces of the same mesh.
      *
      * Returns the number of vertices written (`face.vertexCount`).
      */
@@ -2633,6 +2672,7 @@ object MeshSkinner {
         outNormals: FloatArray,
         scratch: CpuSkinScratch? = null,
         paletteJointCount: Int = flatPalette.size / 16,
+        normalMatricesPrepared: Boolean = false,
     ): Int {
         val n = face.vertexCount
         if (n <= 0) return 0
@@ -2642,14 +2682,19 @@ object MeshSkinner {
         val jointCount = minOf(paletteJointCount.coerceAtLeast(0), flatPalette.size / 16)
         val nrmMats =
             if (scratch != null) {
-                scratch.ensureJointCapacity(jointCount)
-                scratch.normalMatrices
+                if (normalMatricesPrepared && scratch.normalMatrices.size >= jointCount * 9) {
+                    scratch.normalMatrices
+                } else {
+                    val _ = prepareNormalMatrices(flatPalette, scratch, jointCount)
+                    scratch.normalMatrices
+                }
             } else {
-                FloatArray(jointCount * 9)
+                FloatArray(jointCount * 9).also { dst ->
+                    for (j in 0 until jointCount) {
+                        computeNormalMatrix3x3(flatPalette, j * 16, dst, j * 9)
+                    }
+                }
             }
-        for (j in 0 until jointCount) {
-            computeNormalMatrix3x3(flatPalette, j * 16, nrmMats, j * 9)
-        }
 
         val joints = face.skinJoints
         val weights = face.skinWeights

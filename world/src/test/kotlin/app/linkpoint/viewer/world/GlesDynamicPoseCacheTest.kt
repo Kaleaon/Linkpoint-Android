@@ -2182,4 +2182,168 @@ class GlesDynamicPoseCacheTest {
             assertTrue("${c.label}: Self avatar beyond cutoff must remain exempt and reskin", selfFarAv.localId in cpuReskinned)
         }
     }
+
+    @Test
+    fun nonGpuSkinnedSystemAvatarUsesPooledCompactedRawUploadAndUpdatesPosedBounds() {
+        val scene = SceneStore()
+        val av = makeAvatarObject(localId = 801L, pos = Vec3(128f, 128f, 25f))
+        scene.putForTest(av)
+
+        val tracker = SharedAvatarPoseCoordinator()
+        tracker.updatePoses(
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_000_000_000L,
+            ownAvatarId = null,
+            cameraPos = Vec3(128f, 120f, 25f),
+        )
+
+        val compacted = AvatarBodyMesh.COMPACTED_MESH
+        val bufs = compacted.faces.map { face ->
+            GlesMeshBuffer(
+                vbo = face.faceIndex + 1,
+                ibo = face.faceIndex + 101,
+                indexCount = face.indices.size,
+                indexType = 0x1403,
+                vertexCount = face.vertexCount,
+                faceIndex = face.faceIndex,
+                isRigged = false,
+                boundsCenter = Vec3.ZERO,
+                boundsHalfExtents = Vec3(0.5f, 0.5f, 0.5f),
+            )
+        }
+        val drawnAvatar = GlesDrawnObject(
+            localId = av.localId,
+            signature = 1,
+            faces = bufs,
+            apps = List(bufs.size) { null },
+            ownsFaces = true,
+            ownerAvatarLocalId = av.localId,
+            jointBounds = AvatarBodyMesh.COMPACTED_JOINT_BOUNDS,
+            isGpuSkinned = false,
+            geometryKind = "AvatarBody",
+            localHalfExtents = Vec3(0.1f, 0.1f, 0.1f),
+        ).apply {
+            appliedScale = Vec3(1f, 1f, 1f)
+            appliedPoseRevision = -1L
+        }
+        val drawn = mapOf(av.localId to drawnAvatar)
+        val animatedIds = setOf(av.localId)
+        val cpuScratch = MeshSkinner.CpuSkinScratch()
+        val boundsScratch = FloatArray(MeshSkinner.POSED_BOUNDS_SCRATCH_SIZE)
+
+        val uploadedPositions = HashMap<Int, FloatArray>()
+        val uploadedNormals = HashMap<Int, FloatArray>()
+        var rawUploadCalls = 0
+        var legacyUploadCalls = 0
+        val rawUploader = GlesWorldRenderer.GlesDynamicGeometryStepper.FlexiVertexUploader { buf, vertexCount, positions, normals, _, _ ->
+            rawUploadCalls++
+            uploadedPositions[buf.faceIndex] = positions.copyOf(vertexCount * 3)
+            uploadedNormals[buf.faceIndex] = normals.copyOf(vertexCount * 3)
+        }
+
+        val poses = listOf(
+            AvatarRig.computePose(avatarScaleZ = 1.80f, motion = AvatarMotionPose.WALK, phaseSeconds = 0.25f),
+            AvatarRig.computePose(avatarScaleZ = 2.15f, motion = AvatarMotionPose.RUN, phaseSeconds = 0.70f),
+            AvatarRig.computePose(avatarScaleZ = 1.55f, motion = AvatarMotionPose.SIT, phaseSeconds = 0.40f),
+        )
+
+        var warmedBoneScratch: FloatArray? = null
+        var warmedPosScratch: FloatArray? = null
+        var warmedNrmScratch: FloatArray? = null
+        var warmedNrmMatScratch: FloatArray? = null
+
+        for ((idx, pose) in poses.withIndex()) {
+            val st = tracker.stateFor(av.localId)!!
+            st.pose = pose
+            st.poseRevision += 1L
+            rawUploadCalls = 0
+            uploadedPositions.clear()
+            uploadedNormals.clear()
+            val passesBefore = cpuScratch.normalMatrixPasses
+            val inversionsBefore = cpuScratch.normalMatrixInversions
+
+            val invalidated = GlesWorldRenderer.GlesDynamicGeometryStepper.step(
+                drawn = drawn,
+                animatedDrawnIds = animatedIds,
+                flexDrawnIds = emptySet(),
+                scene = scene,
+                avatarTracker = tracker,
+                dt = 0.016f,
+                nowNanos = 1_100_000_000L + idx * 16_000_000L,
+                elapsedSeconds = idx * 0.016f,
+                updateObjectTransform = { _, _, _, _, _, _ -> },
+                updateRiggedPose = { _, _, _, _ -> error("Non-GPU system avatar must not call updateRiggedPose") },
+                updateStaticVertices = { _, _ -> legacyUploadCalls++ },
+                updateStaticVerticesRaw = rawUploader,
+                cpuSkinScratch = cpuScratch,
+                posedBoundsScratch = boundsScratch,
+            )
+
+            assertFalse("In-place CPU avatar skinning must not invalidate retained draw cache", invalidated)
+            assertEquals("Every system avatar face must upload via raw vertex path", compacted.faces.size, rawUploadCalls)
+            assertEquals("Legacy updateStaticVertices must not be called when scratch + raw uploader are provided", 0, legacyUploadCalls)
+            assertEquals("Normal matrices must be computed once per pose", passesBefore + 1, cpuScratch.normalMatrixPasses)
+            assertEquals(
+                "Normal matrix inversions must cover only compacted active joints",
+                inversionsBefore + compacted.boneCount,
+                cpuScratch.normalMatrixInversions,
+            )
+
+            // Verify bit-for-bit vertex position & normal parity with AvatarBodyMesh.skinFor.
+            val expectedFaces = AvatarBodyMesh.skinFor(pose)
+            for (face in expectedFaces) {
+                val gotPos = uploadedPositions.getValue(face.faceIndex)
+                val gotNrm = uploadedNormals.getValue(face.faceIndex)
+                assertEquals(face.positions.size, gotPos.size)
+                assertEquals(face.normals.size, gotNrm.size)
+                for (k in face.positions.indices) {
+                    assertEquals("Pose $idx face ${face.faceIndex} pos[$k]", face.positions[k].toBits(), gotPos[k].toBits())
+                    assertEquals("Pose $idx face ${face.faceIndex} nrm[$k]", face.normals[k].toBits(), gotNrm[k].toBits())
+                }
+            }
+
+            // Verify posed bounds were updated from AvatarBodyMesh.COMPACTED_JOINT_BOUNDS.
+            val expectedBounds = FloatArray(MeshSkinner.POSED_BOUNDS_SCRATCH_SIZE)
+            assertTrue(MeshSkinner.evaluatePosedBounds(AvatarBodyMesh.COMPACTED_JOINT_BOUNDS, drawnAvatar.boneScratch!!, expectedBounds))
+            val expHx = kotlin.math.abs(expectedBounds[0]) + kotlin.math.abs(expectedBounds[3])
+            val expHy = kotlin.math.abs(expectedBounds[1]) + kotlin.math.abs(expectedBounds[4])
+            val expHz = kotlin.math.abs(expectedBounds[2]) + kotlin.math.abs(expectedBounds[5])
+            assertEquals(expHx, drawnAvatar.localHalfExtents.x, 1e-4f)
+            assertEquals(expHy, drawnAvatar.localHalfExtents.y, 1e-4f)
+            assertEquals(expHz, drawnAvatar.localHalfExtents.z, 1e-4f)
+            assertEquals(expHz, drawnAvatar.worldHalfExtents.z, 1e-4f)
+
+            if (idx == 0) {
+                warmedBoneScratch = drawnAvatar.boneScratch
+                warmedPosScratch = cpuScratch.positions
+                warmedNrmScratch = cpuScratch.normals
+                warmedNrmMatScratch = cpuScratch.normalMatrices
+                assertEquals(compacted.boneCount * 16, warmedBoneScratch!!.size)
+            } else {
+                assertSame("Compacted palette array must be reused without reallocation", warmedBoneScratch, drawnAvatar.boneScratch)
+                assertSame("positions scratch must be reused without reallocation", warmedPosScratch, cpuScratch.positions)
+                assertSame("normals scratch must be reused without reallocation", warmedNrmScratch, cpuScratch.normals)
+                assertSame("normalMatrices scratch must be reused without reallocation", warmedNrmMatScratch, cpuScratch.normalMatrices)
+            }
+        }
+
+        // Backward compatibility: omitting cpuSkinScratch or updateStaticVerticesRaw falls back cleanly.
+        val st = tracker.stateFor(av.localId)!!
+        st.poseRevision += 1L
+        val _ = GlesWorldRenderer.GlesDynamicGeometryStepper.step(
+            drawn = drawn,
+            animatedDrawnIds = animatedIds,
+            flexDrawnIds = emptySet(),
+            scene = scene,
+            avatarTracker = tracker,
+            dt = 0.016f,
+            nowNanos = 1_200_000_000L,
+            elapsedSeconds = 0.1f,
+            updateObjectTransform = { _, _, _, _, _, _ -> },
+            updateRiggedPose = { _, _, _, _ -> false },
+            updateStaticVertices = { _, _ -> legacyUploadCalls++ },
+        )
+        assertEquals("Fallback path must upload all faces via updateStaticVertices", compacted.faces.size, legacyUploadCalls)
+    }
 }

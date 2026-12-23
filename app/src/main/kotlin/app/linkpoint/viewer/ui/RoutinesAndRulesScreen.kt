@@ -64,11 +64,19 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.mcp.AutomationCondition
+import app.linkpoint.core.mcp.AutomationConditionMatchMode
+import app.linkpoint.core.mcp.AutomationConditionType
+import app.linkpoint.core.mcp.AutomationContactSetMatch
+import app.linkpoint.core.mcp.AutomationCrowdThreshold
+import app.linkpoint.core.mcp.AutomationMaturityMatcher
 import app.linkpoint.core.mcp.AutomationRule
+import app.linkpoint.core.mcp.AutomationScheduleWindow
 import app.linkpoint.core.mcp.AutomationStepBuilders
 import app.linkpoint.core.mcp.AutomationStepKind
 import app.linkpoint.core.mcp.AutomationStorageCodec.intArg
 import app.linkpoint.core.mcp.AutomationStorageCodec.stringArg
+import app.linkpoint.core.mcp.AutomationTriggerCategory
 import app.linkpoint.core.mcp.AutomationTriggerType
 import app.linkpoint.core.mcp.QuickRoutine
 import app.linkpoint.core.mcp.QuickRoutineIcon
@@ -77,8 +85,10 @@ import app.linkpoint.core.mcp.QuickRoutineStep
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.TeleportHistoryEntry
+import app.linkpoint.core.tools.ContactSet
 import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.core.tools.PairingPayloadCodec
+import app.linkpoint.core.tools.RegionRatingKind
 import app.linkpoint.core.tools.ResolvedLandmark
 import app.linkpoint.viewer.AutomationBannerState
 import app.linkpoint.viewer.DefaultNfcAvailabilityChecker
@@ -91,6 +101,7 @@ import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.localizedShortLabel
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.subtleContainerTint
@@ -224,6 +235,7 @@ fun RoutinesAndRulesDialog(
     val allLandmarks by host.session.allLandmarks.collectAsState()
     val resolvedLandmarks by host.session.resolvedLandmarks.collectAsState()
     val recentTeleportLocations by host.recentTeleportLocations.collectAsState()
+    val contactSetState by host.contactSetState.collectAsStateWithLifecycle()
 
     val myOutfitsId = host.session.myOutfitsFolderId()
     LaunchedEffect(
@@ -282,6 +294,7 @@ fun RoutinesAndRulesDialog(
             availableAoSetNames = aoProfile.sets.map { it.name },
             availableOutfits = availableOutfits,
             availableLandmarks = availableLandmarks,
+            availableContactSets = contactSetState.sets,
             availableHudMacros = hudTapMacros,
             routineStatus = routineStatus,
             killSwitchEngaged = killSwitchEngaged,
@@ -335,6 +348,7 @@ fun RoutinesAndRulesContent(
     showTopBar: Boolean = true,
     availableOutfits: List<RoutineOutfitOption> = emptyList(),
     availableLandmarks: List<RoutineLandmarkOption> = emptyList(),
+    availableContactSets: List<ContactSet> = emptyList(),
     availableHudMacros: List<HudTapMacro> = emptyList(),
     nfcAvailabilityChecker: NfcAvailabilityChecker = DefaultNfcAvailabilityChecker,
     onResetKillSwitch: (() -> Unit)? = null,
@@ -555,6 +569,7 @@ fun RoutinesAndRulesContent(
                             AutomationRuleCard(
                                 rule = rule,
                                 routine = routine,
+                                availableContactSets = availableContactSets,
                                 enabled = !killSwitchEngaged,
                                 onToggle = { next -> onToggleRule(rule.id, next) },
                                 onEdit = {
@@ -802,6 +817,7 @@ fun RoutinesAndRulesContent(
         AutomationRuleEditorSheet(
             initialRule = editingRule,
             allRoutines = allRoutines,
+            availableContactSets = availableContactSets,
             onDismiss = {
                 showRuleEditor = false
                 editingRule = null
@@ -885,6 +901,7 @@ fun RoutinesAndRulesContent(
 private fun AutomationRuleCard(
     rule: AutomationRule,
     routine: QuickRoutine?,
+    availableContactSets: List<ContactSet>,
     enabled: Boolean,
     onToggle: (Boolean) -> Unit,
     onEdit: () -> Unit,
@@ -892,7 +909,7 @@ private fun AutomationRuleCard(
 ) {
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
-    val triggerText = formatTriggerDescription(rule)
+    val triggerText = formatTriggerDescription(rule, availableContactSets)
     val stepsSummary = routine?.let { LocalizedQuickRoutines.localizedStepsSummary(context, it) }
         ?: stringResource(R.string.automation_rule_missing_routine)
 
@@ -932,7 +949,7 @@ private fun AutomationRuleCard(
                 text = triggerText,
                 style = MaterialTheme.typography.bodyMedium,
                 color = cs.onSurfaceVariant,
-                maxLines = 2,
+                maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
@@ -1989,7 +2006,38 @@ private data class AutomationRuleEditorDefaults(
     val debounceMs: Long,
     val cooldownMs: Long,
     val enabled: Boolean,
+    val conditions: List<AutomationCondition>,
+    val conditionMatchMode: AutomationConditionMatchMode,
 )
+
+private val CROWD_HIGH_PRESETS = listOf(10, 20, 35)
+private val CROWD_LOW_PRESETS = listOf(3, 5, 10)
+private val GUARD_COMPOSER_TYPES = listOf(
+    AutomationConditionType.LOCAL_SCHEDULE,
+    AutomationConditionType.REGION_MATURITY,
+    AutomationConditionType.FRIEND_NEARBY,
+    AutomationConditionType.FRIEND_ONLINE,
+    AutomationConditionType.CROWD_AT_LEAST,
+    AutomationConditionType.CROWD_AT_MOST,
+    AutomationConditionType.BATTERY_SAVER_ACTIVE,
+    AutomationConditionType.NETWORK_WIFI,
+)
+
+private fun defaultMatchValueForTrigger(type: AutomationTriggerType): String = when (type) {
+    AutomationTriggerType.CROWD_COUNT_HIGH -> AutomationCrowdThreshold.DEFAULT_HIGH_THRESHOLD.toString()
+    AutomationTriggerType.CROWD_COUNT_LOW -> AutomationCrowdThreshold.DEFAULT_LOW_THRESHOLD.toString()
+    AutomationTriggerType.REGION_MATURITY_ENTER -> RegionRatingKind.MODERATE.name
+    AutomationTriggerType.SCHEDULE_WINDOW_START -> AutomationScheduleWindow.DEFAULT_ENCODED
+    else -> ""
+}
+
+private fun defaultMatchValueForCondition(type: AutomationConditionType): String = when (type) {
+    AutomationConditionType.LOCAL_SCHEDULE -> AutomationScheduleWindow.DEFAULT_ENCODED
+    AutomationConditionType.REGION_MATURITY -> "${RegionRatingKind.MODERATE.name},${RegionRatingKind.ADULT.name}"
+    AutomationConditionType.CROWD_AT_LEAST -> AutomationCrowdThreshold.DEFAULT_HIGH_THRESHOLD.toString()
+    AutomationConditionType.CROWD_AT_MOST -> AutomationCrowdThreshold.DEFAULT_LOW_THRESHOLD.toString()
+    else -> ""
+}
 
 private fun resolveAutomationRuleEditorDefaults(
     initialRule: AutomationRule?,
@@ -1999,7 +2047,7 @@ private fun resolveAutomationRuleEditorDefaults(
     return AutomationRuleEditorDefaults(
         name = initialRule?.name.orEmpty(),
         triggerType = triggerType,
-        matchValue = initialRule?.matchValue.orEmpty(),
+        matchValue = initialRule?.matchValue ?: defaultMatchValueForTrigger(triggerType),
         selectedRoutineId = initialRule?.routineId ?: allRoutines.firstOrNull()?.id.orEmpty(),
         debounceMs = (initialRule?.debounceMs ?: triggerType.defaultDebounceMs).coerceIn(
             AutomationTriggerType.MIN_DEBOUNCE_MS,
@@ -2010,6 +2058,8 @@ private fun resolveAutomationRuleEditorDefaults(
             AutomationTriggerType.MAX_COOLDOWN_MS,
         ),
         enabled = initialRule?.enabled ?: true,
+        conditions = initialRule?.conditions.orEmpty(),
+        conditionMatchMode = initialRule?.conditionMatchMode ?: AutomationConditionMatchMode.ALL,
     )
 }
 
@@ -2018,6 +2068,7 @@ private fun resolveAutomationRuleEditorDefaults(
 private fun AutomationRuleEditorSheet(
     initialRule: AutomationRule?,
     allRoutines: List<QuickRoutine>,
+    availableContactSets: List<ContactSet> = emptyList(),
     onDismiss: () -> Unit,
     onSave: (AutomationRule) -> Unit,
 ) {
@@ -2025,7 +2076,15 @@ private fun AutomationRuleEditorSheet(
     val defaults = resolveAutomationRuleEditorDefaults(initialRule, allRoutines)
     var name by remember(initialRule) { mutableStateOf(defaults.name) }
     var triggerType by remember(initialRule) { mutableStateOf(defaults.triggerType) }
+    var selectedCategory by remember(initialRule) { mutableStateOf(defaults.triggerType.category) }
     var matchValue by remember(initialRule) { mutableStateOf(defaults.matchValue) }
+    var conditions by remember(initialRule) { mutableStateOf(defaults.conditions) }
+    var conditionMatchMode by remember(initialRule) { mutableStateOf(defaults.conditionMatchMode) }
+    var showGuardComposer by remember(initialRule) { mutableStateOf(false) }
+    var draftGuardType by remember(initialRule) { mutableStateOf(AutomationConditionType.LOCAL_SCHEDULE) }
+    var draftGuardMatchValue by remember(initialRule) {
+        mutableStateOf(defaultMatchValueForCondition(AutomationConditionType.LOCAL_SCHEDULE))
+    }
     var selectedRoutineId by remember(initialRule, allRoutines) { mutableStateOf(defaults.selectedRoutineId) }
     var debounceMs by remember(initialRule) { mutableLongStateOf(defaults.debounceMs) }
     var cooldownMs by remember(initialRule) { mutableLongStateOf(defaults.cooldownMs) }
@@ -2051,6 +2110,9 @@ private fun AutomationRuleEditorSheet(
     val customCooldownInvalid = showCustomCooldownInput &&
         (customCooldownParsed == null || customCooldownParsed !in MIN_COOLDOWN_SEC..MAX_COOLDOWN_SEC)
 
+    val scheduleTriggerInvalid = triggerType == AutomationTriggerType.SCHEDULE_WINDOW_START &&
+        AutomationScheduleWindow.parse(matchValue) == null
+
     val selectedRoutine = allRoutines.firstOrNull { it.id == selectedRoutineId }
     val blockedByLoopGuard = selectedRoutine != null &&
         triggerType.blocksTeleportSteps &&
@@ -2060,7 +2122,8 @@ private fun AutomationRuleEditorSheet(
         selectedRoutine != null &&
         !blockedByLoopGuard &&
         !customDebounceInvalid &&
-        !customCooldownInvalid
+        !customCooldownInvalid &&
+        !scheduleTriggerInvalid
 
     val ruleSaveHint: String? = when {
         canSaveRule -> null
@@ -2068,7 +2131,21 @@ private fun AutomationRuleEditorSheet(
         name.isBlank() -> stringResource(R.string.automation_save_hint_rule_name)
         selectedRoutine == null -> stringResource(R.string.automation_save_hint_rule_routine)
         blockedByLoopGuard -> stringResource(R.string.automation_save_hint_rule_loop_guard)
+        scheduleTriggerInvalid -> stringResource(R.string.automation_schedule_invalid_hint)
         else -> stringResource(R.string.automation_save_hint_rule_custom_timing)
+    }
+
+    val locCatLabel = stringResource(R.string.automation_trigger_cat_location)
+    val socialCatLabel = stringResource(R.string.automation_trigger_cat_social)
+    val deviceCatLabel = stringResource(R.string.automation_trigger_cat_device)
+    val scheduleCatLabel = stringResource(R.string.automation_trigger_cat_schedule)
+    val categoryEntries = remember(locCatLabel, socialCatLabel, deviceCatLabel, scheduleCatLabel) {
+        listOf(
+            SubViewEntry(id = AutomationTriggerCategory.LOCATION.name, label = locCatLabel),
+            SubViewEntry(id = AutomationTriggerCategory.SOCIAL_CROWD.name, label = socialCatLabel),
+            SubViewEntry(id = AutomationTriggerCategory.DEVICE.name, label = deviceCatLabel),
+            SubViewEntry(id = AutomationTriggerCategory.SCHEDULE.name, label = scheduleCatLabel),
+        )
     }
 
     ThemedBottomSheet(
@@ -2101,17 +2178,45 @@ private fun AutomationRuleEditorSheet(
             )
 
             ThemedSectionTitle(stringResource(R.string.automation_trigger_section_title))
+            ThemedSegmentedSubViewBar(
+                entries = categoryEntries,
+                selectedId = selectedCategory.name,
+                onSelect = { id ->
+                    val nextCategory = AutomationTriggerCategory.entries.firstOrNull { it.name == id }
+                        ?: AutomationTriggerCategory.LOCATION
+                    selectedCategory = nextCategory
+                    if (triggerType.category != nextCategory) {
+                        val firstInCategory = AutomationTriggerType.entries.first { it.category == nextCategory }
+                        triggerType = firstInCategory
+                        matchValue = defaultMatchValueForTrigger(firstInCategory)
+                        debounceMs = firstInCategory.defaultDebounceMs
+                        showCustomDebounceInput = false
+                        customDebounceText = (firstInCategory.defaultDebounceMs / 1_000L).toString()
+                    }
+                },
+                compact = true,
+                scrollable = true,
+                rowTestTag = "rule_trigger_category_bar",
+                testTagProvider = { entry -> "rule_trigger_cat_${entry.id.lowercase()}" },
+            )
+
+            val categoryTriggers = remember(selectedCategory) {
+                AutomationTriggerType.entries.filter { it.category == selectedCategory }
+            }
             ThemedFlowActionRow(
                 horizontalSpacing = 6.dp,
             ) {
-                for (type in AutomationTriggerType.entries) {
+                for (type in categoryTriggers) {
                     ThemedChip(
                         selected = triggerType == type,
                         onClick = {
-                            triggerType = type
-                            debounceMs = type.defaultDebounceMs
-                            showCustomDebounceInput = false
-                            customDebounceText = (type.defaultDebounceMs / 1_000L).toString()
+                            if (triggerType != type) {
+                                triggerType = type
+                                matchValue = defaultMatchValueForTrigger(type)
+                                debounceMs = type.defaultDebounceMs
+                                showCustomDebounceInput = false
+                                customDebounceText = (type.defaultDebounceMs / 1_000L).toString()
+                            }
                         },
                         label = { Text(triggerTypeLabel(type)) },
                         modifier = Modifier
@@ -2121,29 +2226,191 @@ private fun AutomationRuleEditorSheet(
                 }
             }
 
-            if (triggerType.requiresLocationMatch ||
-                triggerType == AutomationTriggerType.BLUETOOTH_AUDIO_CONNECTED ||
-                triggerType == AutomationTriggerType.BLUETOOTH_AUDIO_DISCONNECTED
+            TriggerParameterEditor(
+                triggerType = triggerType,
+                matchValue = matchValue,
+                onMatchValueChange = { matchValue = it },
+                availableContactSets = availableContactSets,
+            )
+
+            // Guard conditions (Optional)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                ThemedTextField(
-                    value = matchValue,
-                    onValueChange = { matchValue = it.take(96) },
+                ThemedSectionTitle(
+                    title = stringResource(R.string.automation_guards_section_title),
+                    modifier = Modifier.weight(1f),
+                )
+                ThemedChip(
+                    selected = conditionMatchMode == AutomationConditionMatchMode.ANY,
+                    onClick = {
+                        conditionMatchMode = if (conditionMatchMode == AutomationConditionMatchMode.ALL) {
+                            AutomationConditionMatchMode.ANY
+                        } else {
+                            AutomationConditionMatchMode.ALL
+                        }
+                    },
                     label = {
                         Text(
                             stringResource(
-                                when (triggerType) {
-                                    AutomationTriggerType.REGION_ENTER -> R.string.automation_match_region_label
-                                    AutomationTriggerType.PARCEL_ENTER -> R.string.automation_match_parcel_label
-                                    else -> R.string.automation_match_bt_device_label
+                                if (conditionMatchMode == AutomationConditionMatchMode.ALL) {
+                                    R.string.automation_guards_match_all
+                                } else {
+                                    R.string.automation_guards_match_any
                                 },
                             ),
                         )
                     },
-                    singleLine = true,
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("rule_editor_match_input"),
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("rule_guard_match_mode_toggle"),
                 )
+            }
+
+            ThemedCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("rule_guards_card"),
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    conditions.forEachIndexed { idx, condition ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("rule_guard_row_$idx"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = formatGuardConditionDescription(condition, availableContactSets),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = cs.onSurface,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            ThemedIconButton(
+                                onClick = {
+                                    conditions = conditions.filterIndexed { i, _ -> i != idx }
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("rule_guard_remove_$idx"),
+                            ) {
+                                Icon(
+                                    imageVector = LinkpointIcons.Action.Close,
+                                    contentDescription = stringResource(R.string.automation_guards_remove_cd),
+                                )
+                            }
+                        }
+                    }
+
+                    if (showGuardComposer) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("rule_guard_composer"),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            ThemedFlowActionRow(horizontalSpacing = 6.dp) {
+                                for (condType in GUARD_COMPOSER_TYPES) {
+                                    ThemedChip(
+                                        selected = draftGuardType == condType,
+                                        onClick = {
+                                            draftGuardType = condType
+                                            draftGuardMatchValue = defaultMatchValueForCondition(condType)
+                                        },
+                                        label = { Text(conditionTypeLabel(condType)) },
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("rule_guard_type_${condType.name.lowercase()}"),
+                                    )
+                                }
+                            }
+
+                            GuardConditionParameterEditor(
+                                conditionType = draftGuardType,
+                                matchValue = draftGuardMatchValue,
+                                onMatchValueChange = { draftGuardMatchValue = it },
+                                availableContactSets = availableContactSets,
+                            )
+
+                            val draftGuardValid = draftGuardType != AutomationConditionType.LOCAL_SCHEDULE ||
+                                AutomationScheduleWindow.parse(draftGuardMatchValue) != null
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                ThemedButton(
+                                    onClick = { showGuardComposer = false },
+                                    variant = ThemedButtonVariant.OUTLINED,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("rule_guard_cancel_add"),
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.automation_cancel_button),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                ThemedButton(
+                                    onClick = {
+                                        val nextCondition = AutomationCondition(
+                                            type = draftGuardType,
+                                            matchValue = draftGuardMatchValue.trim(),
+                                        ).sanitized()
+                                        conditions = (conditions + nextCondition).take(AutomationRule.MAX_CONDITIONS)
+                                        showGuardComposer = false
+                                    },
+                                    enabled = draftGuardValid && conditions.size < AutomationRule.MAX_CONDITIONS,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("rule_guard_confirm_add"),
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.automation_guards_confirm_add),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+                    } else if (conditions.size < AutomationRule.MAX_CONDITIONS) {
+                        ThemedButton(
+                            onClick = {
+                                draftGuardType = AutomationConditionType.LOCAL_SCHEDULE
+                                draftGuardMatchValue = defaultMatchValueForCondition(AutomationConditionType.LOCAL_SCHEDULE)
+                                showGuardComposer = true
+                            },
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("rule_guard_add_button"),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.automation_guards_add_button),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Text(
+                            text = stringResource(R.string.automation_guards_helper_caption),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
             }
 
             ThemedSectionTitle(stringResource(R.string.automation_target_routine_section_title))
@@ -2355,7 +2622,11 @@ private fun AutomationRuleEditorSheet(
                         .weight(1f)
                         .defaultMinSize(minHeight = 48.dp),
                 ) {
-                    Text(stringResource(R.string.automation_cancel_button))
+                    Text(
+                        text = stringResource(R.string.automation_cancel_button),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
                 val defaultAutoRuleName = stringResource(R.string.settings_automation_default_rule_name)
                 ThemedButton(
@@ -2367,10 +2638,12 @@ private fun AutomationRuleEditorSheet(
                                 name = name.trim().ifBlank { selectedRoutine?.name ?: defaultAutoRuleName },
                                 routineId = selectedRoutineId,
                                 triggerType = triggerType,
-                                matchValue = if (triggerType.requiresLocationMatch) matchValue.trim() else "",
+                                matchValue = if (triggerType.usesMatchValue) matchValue.trim() else "",
                                 enabled = enabled,
                                 debounceMs = debounceMs,
                                 cooldownMs = cooldownMs,
+                                conditions = conditions,
+                                conditionMatchMode = conditionMatchMode,
                             ),
                         )
                     },
@@ -2380,7 +2653,11 @@ private fun AutomationRuleEditorSheet(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("rule_editor_save_button"),
                 ) {
-                    Text(stringResource(R.string.automation_save_button))
+                    Text(
+                        text = stringResource(R.string.automation_save_button),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
             if (ruleSaveHint != null) {
@@ -2399,59 +2676,752 @@ private fun AutomationRuleEditorSheet(
 }
 
 @Composable
-private fun formatTriggerDescription(rule: AutomationRule): String = when (rule.triggerType) {
-    AutomationTriggerType.REGION_ENTER -> {
-        if (rule.matchValue.isNotBlank()) {
-            stringResource(R.string.automation_trigger_desc_region, rule.matchValue)
-        } else {
-            stringResource(R.string.automation_trigger_desc_any_region)
+private fun TriggerParameterEditor(
+    triggerType: AutomationTriggerType,
+    matchValue: String,
+    onMatchValueChange: (String) -> Unit,
+    availableContactSets: List<ContactSet>,
+) {
+    when (triggerType) {
+        AutomationTriggerType.REGION_ENTER,
+        AutomationTriggerType.PARCEL_ENTER,
+        AutomationTriggerType.BLUETOOTH_AUDIO_CONNECTED,
+        AutomationTriggerType.BLUETOOTH_AUDIO_DISCONNECTED,
+        -> {
+            ThemedTextField(
+                value = matchValue,
+                onValueChange = { onMatchValueChange(it.take(96)) },
+                label = {
+                    Text(
+                        stringResource(
+                            when (triggerType) {
+                                AutomationTriggerType.REGION_ENTER -> R.string.automation_match_region_label
+                                AutomationTriggerType.PARCEL_ENTER -> R.string.automation_match_parcel_label
+                                else -> R.string.automation_match_bt_device_label
+                            },
+                        ),
+                    )
+                },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("rule_editor_match_input"),
+            )
+        }
+
+        AutomationTriggerType.CROWD_COUNT_HIGH -> {
+            ThemedCard(modifier = Modifier.fillMaxWidth()) {
+                CrowdThresholdEditor(
+                    label = stringResource(R.string.automation_crowd_at_least_label),
+                    value = AutomationCrowdThreshold.parseThreshold(
+                        matchValue,
+                        AutomationCrowdThreshold.DEFAULT_HIGH_THRESHOLD,
+                    ),
+                    presets = CROWD_HIGH_PRESETS,
+                    onValueChange = { onMatchValueChange(it.toString()) },
+                    tagPrefix = "rule_crowd",
+                )
+            }
+        }
+
+        AutomationTriggerType.CROWD_COUNT_LOW -> {
+            ThemedCard(modifier = Modifier.fillMaxWidth()) {
+                CrowdThresholdEditor(
+                    label = stringResource(R.string.automation_crowd_at_most_label),
+                    value = AutomationCrowdThreshold.parseThreshold(
+                        matchValue,
+                        AutomationCrowdThreshold.DEFAULT_LOW_THRESHOLD,
+                    ),
+                    presets = CROWD_LOW_PRESETS,
+                    onValueChange = { onMatchValueChange(it.toString()) },
+                    tagPrefix = "rule_crowd",
+                )
+            }
+        }
+
+        AutomationTriggerType.FRIEND_NEARBY,
+        AutomationTriggerType.FRIEND_ONLINE,
+        -> {
+            ThemedCard(modifier = Modifier.fillMaxWidth()) {
+                FriendOrContactSetEditor(
+                    matchValue = matchValue,
+                    onMatchValueChange = onMatchValueChange,
+                    availableContactSets = availableContactSets,
+                    tagPrefix = "rule",
+                )
+            }
+        }
+
+        AutomationTriggerType.REGION_MATURITY_ENTER -> {
+            ThemedCard(modifier = Modifier.fillMaxWidth()) {
+                MaturityTierPicker(
+                    matchValue = matchValue,
+                    onMatchValueChange = onMatchValueChange,
+                    tagPrefix = "rule_maturity",
+                )
+            }
+        }
+
+        AutomationTriggerType.SCHEDULE_WINDOW_START -> {
+            ThemedCard(modifier = Modifier.fillMaxWidth()) {
+                ScheduleWindowEditor(
+                    matchValue = matchValue,
+                    onMatchValueChange = onMatchValueChange,
+                    tagPrefix = "rule_schedule",
+                )
+            }
+        }
+
+        else -> Unit
+    }
+}
+
+@Composable
+private fun GuardConditionParameterEditor(
+    conditionType: AutomationConditionType,
+    matchValue: String,
+    onMatchValueChange: (String) -> Unit,
+    availableContactSets: List<ContactSet>,
+) {
+    when (conditionType) {
+        AutomationConditionType.LOCAL_SCHEDULE -> {
+            ScheduleWindowEditor(
+                matchValue = matchValue,
+                onMatchValueChange = onMatchValueChange,
+                tagPrefix = "guard_schedule",
+            )
+        }
+
+        AutomationConditionType.REGION_MATURITY -> {
+            MaturityTierPicker(
+                matchValue = matchValue,
+                onMatchValueChange = onMatchValueChange,
+                tagPrefix = "guard_maturity",
+            )
+        }
+
+        AutomationConditionType.FRIEND_NEARBY,
+        AutomationConditionType.FRIEND_ONLINE,
+        -> {
+            FriendOrContactSetEditor(
+                matchValue = matchValue,
+                onMatchValueChange = onMatchValueChange,
+                availableContactSets = availableContactSets,
+                tagPrefix = "guard",
+            )
+        }
+
+        AutomationConditionType.CROWD_AT_LEAST -> {
+            CrowdThresholdEditor(
+                label = stringResource(R.string.automation_crowd_at_least_label),
+                value = AutomationCrowdThreshold.parseThreshold(
+                    matchValue,
+                    AutomationCrowdThreshold.DEFAULT_HIGH_THRESHOLD,
+                ),
+                presets = CROWD_HIGH_PRESETS,
+                onValueChange = { onMatchValueChange(it.toString()) },
+                tagPrefix = "guard_crowd",
+            )
+        }
+
+        AutomationConditionType.CROWD_AT_MOST -> {
+            CrowdThresholdEditor(
+                label = stringResource(R.string.automation_crowd_at_most_label),
+                value = AutomationCrowdThreshold.parseThreshold(
+                    matchValue,
+                    AutomationCrowdThreshold.DEFAULT_LOW_THRESHOLD,
+                ),
+                presets = CROWD_LOW_PRESETS,
+                onValueChange = { onMatchValueChange(it.toString()) },
+                tagPrefix = "guard_crowd",
+            )
+        }
+
+        else -> Unit
+    }
+}
+
+@Composable
+private fun CrowdThresholdEditor(
+    label: String,
+    value: Int,
+    presets: List<Int>,
+    onValueChange: (Int) -> Unit,
+    tagPrefix: String,
+) {
+    val cs = MaterialTheme.colorScheme
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyMedium,
+                color = cs.onSurface,
+                modifier = Modifier.weight(1f),
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                ThemedIconButton(
+                    onClick = {
+                        onValueChange((value - 1).coerceAtLeast(AutomationCrowdThreshold.MIN_THRESHOLD))
+                    },
+                    enabled = value > AutomationCrowdThreshold.MIN_THRESHOLD,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("${tagPrefix}_minus"),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Action.Decrease,
+                        contentDescription = stringResource(R.string.automation_crowd_decrease_cd),
+                    )
+                }
+                Text(
+                    text = value.toString(),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = cs.onSurface,
+                    modifier = Modifier.testTag("${tagPrefix}_value"),
+                )
+                ThemedIconButton(
+                    onClick = {
+                        onValueChange((value + 1).coerceAtMost(AutomationCrowdThreshold.MAX_THRESHOLD))
+                    },
+                    enabled = value < AutomationCrowdThreshold.MAX_THRESHOLD,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("${tagPrefix}_plus"),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Action.Add,
+                        contentDescription = stringResource(R.string.automation_crowd_increase_cd),
+                    )
+                }
+            }
+        }
+        ThemedFlowActionRow(horizontalSpacing = 6.dp) {
+            for (preset in presets) {
+                ThemedChip(
+                    selected = value == preset,
+                    onClick = { onValueChange(preset) },
+                    label = { Text(preset.toString()) },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("${tagPrefix}_preset_$preset"),
+                )
+            }
         }
     }
+}
 
-    AutomationTriggerType.PARCEL_ENTER -> {
-        if (rule.matchValue.isNotBlank()) {
-            stringResource(R.string.automation_trigger_desc_parcel, rule.matchValue)
-        } else {
-            stringResource(R.string.automation_trigger_desc_any_parcel)
-        }
+@Composable
+private fun FriendOrContactSetEditor(
+    matchValue: String,
+    onMatchValueChange: (String) -> Unit,
+    availableContactSets: List<ContactSet>,
+    tagPrefix: String,
+) {
+    val cs = MaterialTheme.colorScheme
+    val selectedSetId = AutomationContactSetMatch.extractContactSetId(matchValue)
+    var mode by remember(matchValue) {
+        mutableIntStateOf(
+            when {
+                selectedSetId != null -> 1
+                matchValue.isNotBlank() -> 2
+                else -> 0
+            },
+        )
     }
 
-    AutomationTriggerType.BATTERY_SAVER -> stringResource(R.string.automation_trigger_desc_battery)
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        ThemedFlowActionRow(horizontalSpacing = 6.dp) {
+            ThemedChip(
+                selected = mode == 0,
+                onClick = {
+                    mode = 0
+                    onMatchValueChange("")
+                },
+                label = { Text(stringResource(R.string.automation_friend_scope_any)) },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("${tagPrefix}_friend_scope_any"),
+            )
+            ThemedChip(
+                selected = mode == 1,
+                onClick = {
+                    mode = 1
+                    val firstId = availableContactSets.firstOrNull()?.id
+                    if (firstId != null) {
+                        onMatchValueChange(AutomationContactSetMatch.forContactSet(firstId))
+                    }
+                },
+                label = { Text(stringResource(R.string.automation_friend_scope_contact_set)) },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("${tagPrefix}_friend_scope_contact_set"),
+            )
+            ThemedChip(
+                selected = mode == 2,
+                onClick = {
+                    mode = 2
+                    if (selectedSetId != null) {
+                        onMatchValueChange("")
+                    }
+                },
+                label = { Text(stringResource(R.string.automation_friend_scope_specific)) },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("${tagPrefix}_friend_scope_specific"),
+            )
+        }
 
-    AutomationTriggerType.THERMAL_THROTTLE -> stringResource(R.string.automation_trigger_desc_thermal)
+        if (mode == 1) {
+            if (availableContactSets.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.automation_contact_set_empty_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                )
+            } else {
+                ThemedFlowActionRow(horizontalSpacing = 6.dp) {
+                    for (set in availableContactSets) {
+                        ThemedChip(
+                            selected = selectedSetId.equals(set.id, ignoreCase = true),
+                            onClick = {
+                                onMatchValueChange(AutomationContactSetMatch.forContactSet(set.id))
+                            },
+                            label = { Text(set.name) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("${tagPrefix}_contact_set_pick_${set.id}"),
+                        )
+                    }
+                }
+            }
+        } else if (mode == 2) {
+            ThemedTextField(
+                value = if (selectedSetId != null) "" else matchValue,
+                onValueChange = { onMatchValueChange(it.take(96)) },
+                label = { Text(stringResource(R.string.automation_friend_name_or_id_label)) },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("${tagPrefix}_friend_target_input"),
+            )
+        }
+    }
+}
 
-    AutomationTriggerType.BATTERY_OR_THERMAL -> stringResource(R.string.automation_trigger_desc_battery_or_thermal)
+@Composable
+private fun MaturityTierPicker(
+    matchValue: String,
+    onMatchValueChange: (String) -> Unit,
+    tagPrefix: String,
+) {
+    val cs = MaterialTheme.colorScheme
+    val selectedTiers = AutomationMaturityMatcher.parseTiers(matchValue)
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.automation_maturity_tiers_label),
+            style = MaterialTheme.typography.bodyMedium,
+            color = cs.onSurface,
+        )
+        ThemedFlowActionRow(horizontalSpacing = 6.dp) {
+            for (tier in AutomationMaturityMatcher.SELECTABLE_TIERS) {
+                val isSelected = tier in selectedTiers
+                ThemedChip(
+                    selected = isSelected,
+                    onClick = {
+                        val next = if (isSelected) selectedTiers - tier else selectedTiers + tier
+                        onMatchValueChange(AutomationMaturityMatcher.formatTiers(next))
+                    },
+                    label = { Text(maturityTierLabel(tier)) },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("${tagPrefix}_${tier.name.lowercase()}"),
+                )
+            }
+        }
+    }
+}
 
-    AutomationTriggerType.APP_BACKGROUND -> stringResource(
-        R.string.automation_trigger_desc_background,
-        (rule.debounceMs / 1_000L).toInt(),
+@Composable
+private fun ScheduleWindowEditor(
+    matchValue: String,
+    onMatchValueChange: (String) -> Unit,
+    tagPrefix: String,
+) {
+    val cs = MaterialTheme.colorScheme
+    val parsed = AutomationScheduleWindow.parse(matchValue)
+    var startText by remember(matchValue) {
+        mutableStateOf(
+            parsed?.let { AutomationScheduleWindow.formatMinute(it.startMinuteOfDay) }
+                ?: matchValue.substringBefore('-').ifBlank { "20:00" },
+        )
+    }
+    var endText by remember(matchValue) {
+        mutableStateOf(
+            parsed?.let { AutomationScheduleWindow.formatMinute(it.endMinuteOfDay) }
+                ?: matchValue.substringAfter('-', "02:00").substringBefore('@').ifBlank { "02:00" },
+        )
+    }
+    var selectedDays by remember(matchValue) {
+        mutableStateOf(parsed?.daysOfWeek ?: emptySet())
+    }
+
+    fun emitEncoded(start: String, end: String, days: Set<Int>) {
+        val base = "${start.trim()}-${end.trim()}"
+        val encoded = if (days.isEmpty()) {
+            base
+        } else {
+            "$base@${days.sorted().joinToString(",")}"
+        }
+        onMatchValueChange(encoded)
+    }
+
+    val startInvalid = AutomationScheduleWindow.parseTimeToMinute(startText) == null
+    val endInvalid = AutomationScheduleWindow.parseTimeToMinute(endText) == null
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ThemedTextField(
+                value = startText,
+                onValueChange = { raw ->
+                    val cleaned = raw.filter { it.isDigit() || it == ':' }.take(5)
+                    startText = cleaned
+                    emitEncoded(cleaned, endText, selectedDays)
+                },
+                label = { Text(stringResource(R.string.automation_schedule_start_label)) },
+                isError = startInvalid,
+                errorMessage = if (startInvalid) stringResource(R.string.automation_schedule_invalid_hint) else null,
+                singleLine = true,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("${tagPrefix}_start_input"),
+            )
+            ThemedTextField(
+                value = endText,
+                onValueChange = { raw ->
+                    val cleaned = raw.filter { it.isDigit() || it == ':' }.take(5)
+                    endText = cleaned
+                    emitEncoded(startText, cleaned, selectedDays)
+                },
+                label = { Text(stringResource(R.string.automation_schedule_end_label)) },
+                isError = endInvalid,
+                errorMessage = if (endInvalid) stringResource(R.string.automation_schedule_invalid_hint) else null,
+                singleLine = true,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("${tagPrefix}_end_input"),
+            )
+        }
+        Text(
+            text = stringResource(R.string.automation_schedule_days_label),
+            style = MaterialTheme.typography.bodySmall,
+            color = cs.onSurfaceVariant,
+        )
+        ThemedFlowActionRow(horizontalSpacing = 6.dp) {
+            for (day in 1..7) {
+                val isSelected = day in selectedDays
+                ThemedChip(
+                    selected = isSelected,
+                    onClick = {
+                        val nextDays = if (isSelected) selectedDays - day else selectedDays + day
+                        selectedDays = nextDays
+                        emitEncoded(startText, endText, nextDays)
+                    },
+                    label = { Text(dayOfWeekShortLabel(day)) },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("${tagPrefix}_day_$day"),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun maturityTierLabel(tier: RegionRatingKind): String = when (tier) {
+    RegionRatingKind.GENERAL -> stringResource(R.string.automation_maturity_general)
+    RegionRatingKind.MODERATE -> stringResource(R.string.automation_maturity_moderate)
+    RegionRatingKind.ADULT -> stringResource(R.string.automation_maturity_adult)
+    else -> tier.label
+}
+
+@Composable
+private fun dayOfWeekShortLabel(isoDay: Int): String = when (isoDay) {
+    1 -> stringResource(R.string.automation_day_mon)
+    2 -> stringResource(R.string.automation_day_tue)
+    3 -> stringResource(R.string.automation_day_wed)
+    4 -> stringResource(R.string.automation_day_thu)
+    5 -> stringResource(R.string.automation_day_fri)
+    6 -> stringResource(R.string.automation_day_sat)
+    else -> stringResource(R.string.automation_day_sun)
+}
+
+@Composable
+private fun formatScheduleSummary(raw: String): String {
+    val window = AutomationScheduleWindow.parse(raw) ?: return raw
+    val range = "${AutomationScheduleWindow.formatMinute(window.startMinuteOfDay)}–${AutomationScheduleWindow.formatMinute(window.endMinuteOfDay)}"
+    if (window.daysOfWeek.isEmpty()) return range
+    val daysText = window.daysOfWeek.sorted().map { dayOfWeekShortLabel(it) }.joinToString(", ")
+    return "$range · $daysText"
+}
+
+@Composable
+private fun formatFriendTargetSummary(
+    matchValue: String,
+    availableContactSets: List<ContactSet>,
+): String {
+    val setId = AutomationContactSetMatch.extractContactSetId(matchValue)
+    if (setId != null) {
+        val resolvedName = availableContactSets.firstOrNull { it.id.equals(setId, ignoreCase = true) }?.name ?: setId
+        return stringResource(R.string.automation_contact_set_prefix_label, resolvedName)
+    }
+    return matchValue.trim().ifBlank { stringResource(R.string.automation_friend_scope_any) }
+}
+
+@Composable
+private fun conditionTypeLabel(type: AutomationConditionType): String = when (type) {
+    AutomationConditionType.LOCAL_SCHEDULE -> stringResource(R.string.automation_cond_type_schedule)
+    AutomationConditionType.REGION_MATURITY -> stringResource(R.string.automation_cond_type_maturity)
+    AutomationConditionType.FRIEND_NEARBY -> stringResource(R.string.automation_cond_type_friend_nearby)
+    AutomationConditionType.FRIEND_ONLINE -> stringResource(R.string.automation_cond_type_friend_online)
+    AutomationConditionType.CROWD_AT_LEAST -> stringResource(R.string.automation_cond_type_crowd_at_least)
+    AutomationConditionType.CROWD_AT_MOST -> stringResource(R.string.automation_cond_type_crowd_at_most)
+    AutomationConditionType.BATTERY_SAVER_ACTIVE -> stringResource(R.string.automation_cond_type_battery_saver)
+    AutomationConditionType.THERMAL_THROTTLE_ACTIVE -> stringResource(R.string.automation_trigger_thermal)
+    AutomationConditionType.NETWORK_WIFI -> stringResource(R.string.automation_cond_type_wifi)
+    AutomationConditionType.NETWORK_CELLULAR -> stringResource(R.string.automation_trigger_network_cellular)
+    AutomationConditionType.BLUETOOTH_AUDIO_CONNECTED -> stringResource(R.string.automation_trigger_bt_connected)
+    AutomationConditionType.REGION_NAME -> stringResource(R.string.automation_trigger_region)
+    AutomationConditionType.PARCEL_NAME -> stringResource(R.string.automation_trigger_parcel)
+}
+
+@Composable
+private fun formatGuardConditionDescription(
+    condition: AutomationCondition,
+    availableContactSets: List<ContactSet>,
+): String = when (condition.type) {
+    AutomationConditionType.LOCAL_SCHEDULE -> stringResource(
+        R.string.automation_guard_desc_schedule,
+        formatScheduleSummary(condition.matchValue),
     )
 
-    AutomationTriggerType.BLUETOOTH_AUDIO_CONNECTED -> {
-        if (rule.matchValue.isNotBlank()) {
-            stringResource(R.string.automation_trigger_desc_bt_connected_device, rule.matchValue)
+    AutomationConditionType.REGION_MATURITY -> {
+        val tiers = AutomationMaturityMatcher.parseTiers(condition.matchValue)
+        val label = if (tiers.isEmpty()) {
+            stringResource(R.string.automation_maturity_moderate)
         } else {
-            stringResource(R.string.automation_trigger_desc_bt_connected)
+            AutomationMaturityMatcher.SELECTABLE_TIERS
+                .filter { it in tiers }
+                .map { maturityTierLabel(it) }
+                .joinToString(", ")
         }
+        stringResource(R.string.automation_guard_desc_maturity, label)
     }
 
-    AutomationTriggerType.BLUETOOTH_AUDIO_DISCONNECTED -> {
-        if (rule.matchValue.isNotBlank()) {
-            stringResource(R.string.automation_trigger_desc_bt_disconnected_device, rule.matchValue)
-        } else {
-            stringResource(R.string.automation_trigger_desc_bt_disconnected)
+    AutomationConditionType.CROWD_AT_LEAST -> stringResource(
+        R.string.automation_guard_desc_crowd_at_least,
+        AutomationCrowdThreshold.parseThreshold(
+            condition.matchValue,
+            AutomationCrowdThreshold.DEFAULT_HIGH_THRESHOLD,
+        ),
+    )
+
+    AutomationConditionType.CROWD_AT_MOST -> stringResource(
+        R.string.automation_guard_desc_crowd_at_most,
+        AutomationCrowdThreshold.parseThreshold(
+            condition.matchValue,
+            AutomationCrowdThreshold.DEFAULT_LOW_THRESHOLD,
+        ),
+    )
+
+    AutomationConditionType.FRIEND_NEARBY -> stringResource(
+        R.string.automation_guard_desc_friend_nearby,
+        formatFriendTargetSummary(condition.matchValue, availableContactSets),
+    )
+
+    AutomationConditionType.FRIEND_ONLINE -> stringResource(
+        R.string.automation_guard_desc_friend_online,
+        formatFriendTargetSummary(condition.matchValue, availableContactSets),
+    )
+
+    AutomationConditionType.REGION_NAME -> stringResource(
+        R.string.automation_guard_desc_region,
+        condition.matchValue.ifBlank { "—" },
+    )
+
+    AutomationConditionType.PARCEL_NAME -> stringResource(
+        R.string.automation_guard_desc_parcel,
+        condition.matchValue.ifBlank { "—" },
+    )
+
+    AutomationConditionType.BATTERY_SAVER_ACTIVE -> stringResource(R.string.automation_guard_desc_battery_saver)
+
+    AutomationConditionType.THERMAL_THROTTLE_ACTIVE -> stringResource(R.string.automation_guard_desc_thermal)
+
+    AutomationConditionType.NETWORK_WIFI -> stringResource(R.string.automation_guard_desc_wifi)
+
+    AutomationConditionType.NETWORK_CELLULAR -> stringResource(R.string.automation_guard_desc_cellular)
+
+    AutomationConditionType.BLUETOOTH_AUDIO_CONNECTED -> stringResource(R.string.automation_guard_desc_bt)
+}
+
+@Composable
+private fun formatTriggerDescription(
+    rule: AutomationRule,
+    availableContactSets: List<ContactSet> = emptyList(),
+): String {
+    val primary = when (rule.triggerType) {
+        AutomationTriggerType.REGION_ENTER -> {
+            if (rule.matchValue.isNotBlank()) {
+                stringResource(R.string.automation_trigger_desc_region, rule.matchValue)
+            } else {
+                stringResource(R.string.automation_trigger_desc_any_region)
+            }
         }
+
+        AutomationTriggerType.PARCEL_ENTER -> {
+            if (rule.matchValue.isNotBlank()) {
+                stringResource(R.string.automation_trigger_desc_parcel, rule.matchValue)
+            } else {
+                stringResource(R.string.automation_trigger_desc_any_parcel)
+            }
+        }
+
+        AutomationTriggerType.REGION_MATURITY_ENTER -> {
+            val tiers = AutomationMaturityMatcher.parseTiers(rule.matchValue)
+            if (tiers.isEmpty()) {
+                stringResource(R.string.automation_trigger_desc_maturity_any)
+            } else {
+                val label = AutomationMaturityMatcher.SELECTABLE_TIERS
+                    .filter { it in tiers }
+                    .map { maturityTierLabel(it) }
+                    .joinToString(", ")
+                stringResource(R.string.automation_trigger_desc_maturity, label)
+            }
+        }
+
+        AutomationTriggerType.CROWD_COUNT_HIGH -> stringResource(
+            R.string.automation_trigger_desc_crowd_high,
+            AutomationCrowdThreshold.parseThreshold(
+                rule.matchValue,
+                AutomationCrowdThreshold.DEFAULT_HIGH_THRESHOLD,
+            ),
+        )
+
+        AutomationTriggerType.CROWD_COUNT_LOW -> stringResource(
+            R.string.automation_trigger_desc_crowd_low,
+            AutomationCrowdThreshold.parseThreshold(
+                rule.matchValue,
+                AutomationCrowdThreshold.DEFAULT_LOW_THRESHOLD,
+            ),
+        )
+
+        AutomationTriggerType.FRIEND_NEARBY -> {
+            if (rule.matchValue.isBlank()) {
+                stringResource(R.string.automation_trigger_desc_friend_nearby_any)
+            } else {
+                stringResource(
+                    R.string.automation_trigger_desc_friend_nearby_target,
+                    formatFriendTargetSummary(rule.matchValue, availableContactSets),
+                )
+            }
+        }
+
+        AutomationTriggerType.FRIEND_ONLINE -> {
+            if (rule.matchValue.isBlank()) {
+                stringResource(R.string.automation_trigger_desc_friend_online_any)
+            } else {
+                stringResource(
+                    R.string.automation_trigger_desc_friend_online_target,
+                    formatFriendTargetSummary(rule.matchValue, availableContactSets),
+                )
+            }
+        }
+
+        AutomationTriggerType.SCHEDULE_WINDOW_START -> stringResource(
+            R.string.automation_trigger_desc_schedule,
+            formatScheduleSummary(rule.matchValue),
+        )
+
+        AutomationTriggerType.BATTERY_SAVER -> stringResource(R.string.automation_trigger_desc_battery)
+
+        AutomationTriggerType.THERMAL_THROTTLE -> stringResource(R.string.automation_trigger_desc_thermal)
+
+        AutomationTriggerType.BATTERY_OR_THERMAL -> stringResource(R.string.automation_trigger_desc_battery_or_thermal)
+
+        AutomationTriggerType.APP_BACKGROUND -> stringResource(
+            R.string.automation_trigger_desc_background,
+            (rule.debounceMs / 1_000L).toInt(),
+        )
+
+        AutomationTriggerType.BLUETOOTH_AUDIO_CONNECTED -> {
+            if (rule.matchValue.isNotBlank()) {
+                stringResource(R.string.automation_trigger_desc_bt_connected_device, rule.matchValue)
+            } else {
+                stringResource(R.string.automation_trigger_desc_bt_connected)
+            }
+        }
+
+        AutomationTriggerType.BLUETOOTH_AUDIO_DISCONNECTED -> {
+            if (rule.matchValue.isNotBlank()) {
+                stringResource(R.string.automation_trigger_desc_bt_disconnected_device, rule.matchValue)
+            } else {
+                stringResource(R.string.automation_trigger_desc_bt_disconnected)
+            }
+        }
+
+        AutomationTriggerType.NETWORK_WIFI -> stringResource(R.string.automation_trigger_desc_network_wifi)
+
+        AutomationTriggerType.NETWORK_CELLULAR -> stringResource(R.string.automation_trigger_desc_network_cellular)
     }
 
-    AutomationTriggerType.NETWORK_WIFI -> stringResource(R.string.automation_trigger_desc_network_wifi)
-
-    AutomationTriggerType.NETWORK_CELLULAR -> stringResource(R.string.automation_trigger_desc_network_cellular)
+    if (rule.conditions.isEmpty()) return primary
+    val guardsSummary = rule.conditions
+        .map { formatGuardConditionDescription(it, availableContactSets) }
+        .joinToString("; ")
+    return stringResource(
+        if (rule.conditionMatchMode == AutomationConditionMatchMode.ALL) {
+            R.string.automation_trigger_desc_with_guards_all
+        } else {
+            R.string.automation_trigger_desc_with_guards_any
+        },
+        primary,
+        guardsSummary,
+    )
 }
 
 @Composable
 private fun triggerTypeLabel(type: AutomationTriggerType): String = when (type) {
     AutomationTriggerType.REGION_ENTER -> stringResource(R.string.automation_trigger_region)
     AutomationTriggerType.PARCEL_ENTER -> stringResource(R.string.automation_trigger_parcel)
+    AutomationTriggerType.REGION_MATURITY_ENTER -> stringResource(R.string.automation_trigger_region_maturity)
+    AutomationTriggerType.CROWD_COUNT_HIGH -> stringResource(R.string.automation_trigger_crowd_high)
+    AutomationTriggerType.CROWD_COUNT_LOW -> stringResource(R.string.automation_trigger_crowd_low)
+    AutomationTriggerType.FRIEND_NEARBY -> stringResource(R.string.automation_trigger_friend_nearby)
+    AutomationTriggerType.FRIEND_ONLINE -> stringResource(R.string.automation_trigger_friend_online)
+    AutomationTriggerType.SCHEDULE_WINDOW_START -> stringResource(R.string.automation_trigger_schedule)
     AutomationTriggerType.BATTERY_SAVER -> stringResource(R.string.automation_trigger_battery)
     AutomationTriggerType.THERMAL_THROTTLE -> stringResource(R.string.automation_trigger_thermal)
     AutomationTriggerType.BATTERY_OR_THERMAL -> stringResource(R.string.automation_trigger_battery_thermal)

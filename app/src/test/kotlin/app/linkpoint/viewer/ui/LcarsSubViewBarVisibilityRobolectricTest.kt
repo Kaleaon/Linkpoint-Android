@@ -346,7 +346,7 @@ class LcarsSubViewBarVisibilityRobolectricTest {
 
         composeRule.waitForIdle()
         if (isWide) {
-            val _ = composeRule.onNodeWithTag("lcars_subview_group_people").assertExists()
+            composeRule.onNodeWithTag("lcars_subview_group_people").assertDoesNotExist()
         } else {
             composeRule.onNodeWithTag("shell_lcars_rail").assertDoesNotExist()
         }
@@ -362,13 +362,20 @@ class LcarsSubViewBarVisibilityRobolectricTest {
                 bounds.height >= 48.dp,
             )
         }
+        val _ = composeRule.onNodeWithTag("people_subscreen_filter_strip_people").assertIsDisplayed()
+        for (entryId in listOf("all", "online", "offline")) {
+            val bounds = composeRule.onNodeWithTag("people_tab_$entryId").assertExists().getUnclippedBoundsInRoot()
+            assertTrue(
+                "Expected >= 48.dp touch target height for people_tab_$entryId, was ${bounds.height}",
+                bounds.height >= 48.dp,
+            )
+        }
     }
 
     @Test
     @Config(qualifiers = "w1024dp-h768dp-land")
     fun wideLcarsRailRendersLocalizedShortLabelsAndFullContentDescriptions() {
         RuntimeEnvironment.setQualifiers("+de")
-        val host = testHost()
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first(), layout = lcarsLayout()) {
@@ -377,7 +384,7 @@ class LcarsSubViewBarVisibilityRobolectricTest {
                         navChrome = NavChrome.LCARS_SPLIT_FRAME,
                         state = makeLcarsState(
                             isWide = true,
-                            selected = NavDestination.FRIENDS,
+                            selected = NavDestination.CHAT,
                             onSelect = {},
                         ),
                     ) {
@@ -388,15 +395,17 @@ class LcarsSubViewBarVisibilityRobolectricTest {
         }
 
         composeRule.waitForIdle()
-        val allFriendsTab = composeRule.onNodeWithTag("lcars_subview_people_all").assertExists()
-        val _ = allFriendsTab.assertTextContains("ALLE")
-        val _ = allFriendsTab.assertContentDescriptionEquals("Alle Freunde")
+        val localTab = composeRule.onNodeWithTag("lcars_subview_chat_local").assertExists()
+        val _ = localTab.assertTextContains("LOK")
+        val _ = localTab.assertContentDescriptionEquals("Lokal")
 
-        val onlineTab = composeRule.onNodeWithTag("lcars_subview_people_online").assertExists()
-        val _ = onlineTab.assertTextContains("EIN")
+        val imTab = composeRule.onNodeWithTag("lcars_subview_chat_im").assertExists()
+        val _ = imTab.assertTextContains("NACHRICHT")
+        val _ = imTab.assertContentDescriptionEquals("Nachrichten")
 
-        val offlineTab = composeRule.onNodeWithTag("lcars_subview_people_offline").assertExists()
-        val _ = offlineTab.assertTextContains("AUS")
+        val groupTab = composeRule.onNodeWithTag("lcars_subview_chat_group").assertExists()
+        val _ = groupTab.assertTextContains("GRUP")
+        val _ = groupTab.assertContentDescriptionEquals("Gruppen")
     }
 
     @Test
