@@ -7,6 +7,7 @@ import androidx.annotation.StringRes
 import app.linkpoint.core.tools.ActiveGesture
 import app.linkpoint.core.tools.GestureEngine
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ui.DesktopShortcutCatalog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -90,6 +91,14 @@ data class KeyChord(
 
     fun serialize(): String = "$keyCode:${if (shift) 1 else 0}:${if (ctrl) 1 else 0}:${if (alt) 1 else 0}"
 
+    fun toAndroidMetaState(): Int {
+        var meta = 0
+        if (ctrl) meta = meta or KeyEvent.META_CTRL_ON
+        if (shift) meta = meta or KeyEvent.META_SHIFT_ON
+        if (alt) meta = meta or KeyEvent.META_ALT_ON
+        return meta
+    }
+
     companion object {
         fun parse(raw: String): KeyChord? {
             val parts = raw.split(':')
@@ -129,6 +138,12 @@ data class KeyChord(
             KeyEvent.KEYCODE_EQUALS -> "="
 
             KeyEvent.KEYCODE_MINUS -> "-"
+
+            KeyEvent.KEYCODE_SLASH -> "/"
+
+            in KeyEvent.KEYCODE_A..KeyEvent.KEYCODE_Z -> ('A' + (code - KeyEvent.KEYCODE_A)).toString()
+
+            in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 -> ('0' + (code - KeyEvent.KEYCODE_0)).toString()
 
             KeyEvent.KEYCODE_BUTTON_A -> "A"
 
@@ -531,7 +546,7 @@ data class InputConfig(
     )
 
     fun serialize(): String = buildString {
-        appendLine("v=2")
+        appendLine("v=$CURRENT_CONFIG_VERSION")
         appendLine("deadzone=$stickDeadzone")
         appendLine("sensitivity=$lookSensitivity")
         appendLine("turnSpeed=$turnSpeedRadPerSec")
@@ -549,6 +564,18 @@ data class InputConfig(
     }
 
     companion object {
+        internal const val CURRENT_CONFIG_VERSION: Int = 3
+
+        private val LEGACY_V2_SIT_OR_STAND_KEYS: List<KeyChord> = listOf(
+            KeyChord(KeyEvent.KEYCODE_S, shift = true, ctrl = true),
+        )
+        private val LEGACY_V2_SIT_ON_GROUND_KEYS: List<KeyChord> = listOf(
+            KeyChord(KeyEvent.KEYCODE_S, shift = true, alt = true),
+        )
+        private val LEGACY_V2_OPEN_QUICK_MENU_KEYS: List<KeyChord> = listOf(
+            KeyChord(KeyEvent.KEYCODE_F, ctrl = true),
+        )
+
         /** Standard Second Life desktop viewer keyboard defaults. */
         val DEFAULT_SL_KEYS: Map<WorldAction, List<KeyChord>> = mapOf(
             WorldAction.MOVE_FORWARD to listOf(KeyChord(KeyEvent.KEYCODE_W), KeyChord(KeyEvent.KEYCODE_DPAD_UP)),
@@ -578,12 +605,12 @@ data class InputConfig(
             WorldAction.INTERACT_RETICLE to listOf(KeyChord(KeyEvent.KEYCODE_T)),
             WorldAction.PRIMARY_FIRE to listOf(KeyChord(KeyEvent.KEYCODE_SPACE)),
             WorldAction.RELEASE_CONTROLS to listOf(KeyChord(KeyEvent.KEYCODE_ESCAPE, shift = true)),
-            WorldAction.SIT_OR_STAND to listOf(KeyChord(KeyEvent.KEYCODE_S, shift = true, ctrl = true)),
-            WorldAction.SIT_ON_GROUND to listOf(KeyChord(KeyEvent.KEYCODE_S, shift = true, alt = true)),
+            WorldAction.SIT_OR_STAND to listOf(DesktopShortcutCatalog.SIT_OR_STAND_CHORD),
+            WorldAction.SIT_ON_GROUND to emptyList(),
             WorldAction.TOGGLE_VOICE_MUTE to listOf(KeyChord(KeyEvent.KEYCODE_V, alt = true)),
             WorldAction.FOCUS_CHAT to listOf(KeyChord(KeyEvent.KEYCODE_ENTER)),
             WorldAction.TOGGLE_ZEN_HUD to listOf(KeyChord(KeyEvent.KEYCODE_H, ctrl = true, alt = true)),
-            WorldAction.OPEN_QUICK_MENU to listOf(KeyChord(KeyEvent.KEYCODE_F, ctrl = true)),
+            WorldAction.OPEN_QUICK_MENU to emptyList(),
             WorldAction.TOGGLE_MASTER_MUTE to listOf(KeyChord(KeyEvent.KEYCODE_M, alt = true)),
         )
 
@@ -594,6 +621,7 @@ data class InputConfig(
 
         fun parse(raw: String?): InputConfig {
             if (raw.isNullOrBlank()) return DEFAULT
+            var version = 2
             var deadzone = DEFAULT.stickDeadzone
             var sensitivity = DEFAULT.lookSensitivity
             var turnSpeed = DEFAULT.turnSpeedRadPerSec
@@ -611,6 +639,8 @@ data class InputConfig(
                 val k = line.substring(0, eq).trim()
                 val v = line.substring(eq + 1).trim()
                 when {
+                    k == "v" -> version = v.toIntOrNull() ?: version
+
                     k == "deadzone" -> deadzone = v.toFloatOrNull()?.coerceIn(0.02f, 0.5f) ?: deadzone
 
                     k == "sensitivity" -> sensitivity = v.toFloatOrNull()?.coerceIn(0.2f, 3.0f) ?: sensitivity
@@ -636,6 +666,17 @@ data class InputConfig(
                         val act = runCatching { WorldAction.valueOf(k.removePrefix("g.")) }.getOrNull() ?: continue
                         pads[act] = v.toIntOrNull() ?: 0
                     }
+                }
+            }
+            if (version < CURRENT_CONFIG_VERSION) {
+                if (keys[WorldAction.SIT_ON_GROUND] == LEGACY_V2_SIT_ON_GROUND_KEYS) {
+                    keys[WorldAction.SIT_ON_GROUND] = DEFAULT_SL_KEYS[WorldAction.SIT_ON_GROUND].orEmpty()
+                }
+                if (keys[WorldAction.SIT_OR_STAND] == LEGACY_V2_SIT_OR_STAND_KEYS) {
+                    keys[WorldAction.SIT_OR_STAND] = DEFAULT_SL_KEYS[WorldAction.SIT_OR_STAND].orEmpty()
+                }
+                if (keys[WorldAction.OPEN_QUICK_MENU] == LEGACY_V2_OPEN_QUICK_MENU_KEYS) {
+                    keys[WorldAction.OPEN_QUICK_MENU] = DEFAULT_SL_KEYS[WorldAction.OPEN_QUICK_MENU].orEmpty()
                 }
             }
             return InputConfig(keys, pads, deadzone, sensitivity, turnSpeed, invertY, invertX, kb, pad, leftStick)

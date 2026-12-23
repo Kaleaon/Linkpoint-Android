@@ -3642,7 +3642,11 @@ internal fun LinkpointNavChromeShell(
     val keypadActive = LocalKeypadMode.current.isKeypadActive
     val effectiveNavChrome = resolveEffectiveNavChrome(requested = navChrome, keypadActive = keypadActive)
     val effectiveState = if (keypadActive && state.isWide) state.copy(isWide = false) else state
-    if (effectiveState.isDesktopMode && effectiveNavChrome != NavChrome.WIN95_CLASSIC) {
+    if (
+        effectiveState.isDesktopMode &&
+        effectiveNavChrome != NavChrome.WIN95_CLASSIC &&
+        effectiveNavChrome != NavChrome.WINAMP_CLASSIC
+    ) {
         DesktopWorkspaceShell(state = effectiveState, content = content)
         return
     }
@@ -5428,7 +5432,8 @@ private fun PressEditorialShell(
     Row(Modifier.fillMaxSize().background(cs.background)) {
         if (compactPolicy.useStartRail) {
             ScrollableShellRail(
-                baseWidth = resolvePackRailBaseWidth(packGeometry),
+                baseWidth = resolveTextOnlyPackRailBaseWidth(packGeometry),
+                maxWidth = SHELL_TEXT_RAIL_MAX_WIDTH,
                 modifier =
                 Modifier
                     .fillMaxHeight()
