@@ -36,10 +36,16 @@ internal data class DesktopShortcutEntry(
     val floaterId: String? = null,
     val sheetGroup: DesktopShortcutSheetGroup? = null,
     @param:StringRes val sheetLabelRes: Int = labelRes,
-    val dispatchInCompose: Boolean = chord != null && action != null,
-    val reservesChord: Boolean = chord != null,
     val pairedWorldAction: WorldAction? = null,
+    val dispatchInCompose: Boolean = chord != null && action != null && pairedWorldAction == null,
+    val reservesChord: Boolean = chord != null,
 ) {
+    init {
+        require(!(dispatchInCompose && pairedWorldAction != null)) {
+            "World-paired shortcuts must dispatch via WorldInputController, not Compose root key handling."
+        }
+    }
+
     val displayLabel: String?
         get() = explicitDisplayLabel ?: chord?.displayLabel()
 }
@@ -123,7 +129,6 @@ internal object DesktopShortcutCatalog {
             action = DesktopMenuAction.ToggleFly,
             labelRes = R.string.shell_desktop_menu_item_world_fly,
             chord = KeyChord(KeyEvent.KEYCODE_MOVE_HOME),
-            dispatchInCompose = false,
             pairedWorldAction = WorldAction.TOGGLE_FLY,
         ),
         DesktopShortcutEntry(
@@ -315,7 +320,7 @@ internal object DesktopShortcutCatalog {
         ALL.mapNotNull { entry ->
             val chord = entry.chord
             val action = entry.action
-            if (entry.dispatchInCompose && chord != null && action != null) {
+            if (entry.dispatchInCompose && entry.pairedWorldAction == null && chord != null && action != null) {
                 ComposeShortcutKey(
                     key = Key(chord.keyCode),
                     ctrl = chord.ctrl,
