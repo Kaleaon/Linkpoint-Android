@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
+import android.media.MediaCodecList
 import android.media.MediaFormat
 import android.media.MediaMuxer
 import android.net.Uri
@@ -57,6 +58,7 @@ import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.math.tan
 
 /** Aspect-ratio family for Phototools viewport video presets. */
 enum class VideoAspectRatio {
@@ -351,6 +353,9 @@ data class SavedVideoClip(
     val durationMs: Long,
     val resolution: VideoResolution,
     val shareCaption: String?,
+    val orientationHintDegrees: Int = 0,
+    val displayWidth: Int = resolution.width,
+    val displayHeight: Int = resolution.height,
 )
 
 /**
@@ -400,6 +405,9 @@ data class VideoRecordingSnapshot(
     val replayWindowSeconds: Int = VideoRecordingPolicy.DEFAULT_REPLAY_WINDOW_SECONDS,
     val replayBufferedMs: Long = 0L,
     val replayBufferedBytes: Long = 0L,
+    val orientationHintDegrees: Int = 0,
+    val encodedWidth: Int = resolution.width,
+    val encodedHeight: Int = resolution.height,
 ) {
     val isRecording: Boolean
         get() = state == VideoRecordingState.RECORDING
@@ -409,6 +417,15 @@ data class VideoRecordingSnapshot(
 
     val isBusy: Boolean
         get() = state == VideoRecordingState.STARTING || state == VideoRecordingState.STOPPING
+
+    val isRotatedEncoding: Boolean
+        get() = orientationHintDegrees == 90 || orientationHintDegrees == 270
+
+    val displayWidth: Int
+        get() = if (isRotatedEncoding) encodedHeight else encodedWidth
+
+    val displayHeight: Int
+        get() = if (isRotatedEncoding) encodedWidth else encodedHeight
 }
 
 /**
@@ -647,19 +664,24 @@ object ViewportVideoMediaStore {
         durationMs: Long,
         resolution: VideoResolution,
         sizeBytes: Long? = null,
+        orientationHintDegrees: Int = 0,
+        displayWidth: Int = resolution.width,
+        displayHeight: Int = resolution.height,
     ): ContentValues {
         val title = displayName.removeSuffix(".$FILE_EXTENSION")
         val description = buildVideoDescription(metadata)
         val slurl = metadata?.effectiveSlurl()
         val dateTakenMs = metadata?.capturedAt?.toEpochMilli() ?: System.currentTimeMillis()
+        val normalizedOrientation = normalizeOrientationHintDegrees(orientationHintDegrees)
         return ContentValues().apply {
             put(MediaStore.Video.Media.DISPLAY_NAME, displayName)
             put(MediaStore.Video.Media.TITLE, title)
             put(MediaStore.Video.Media.MIME_TYPE, MIME_VIDEO_MP4)
             put(MediaStore.Video.Media.RELATIVE_PATH, RELATIVE_MOVIES_DIR)
             put(MediaStore.Video.Media.IS_PENDING, 1)
-            put(MediaStore.Video.Media.WIDTH, resolution.width)
-            put(MediaStore.Video.Media.HEIGHT, resolution.height)
+            put(MediaStore.Video.Media.WIDTH, displayWidth)
+            put(MediaStore.Video.Media.HEIGHT, displayHeight)
+            put(MediaStore.Video.Media.ORIENTATION, normalizedOrientation)
             put(MediaStore.Video.Media.DATE_TAKEN, dateTakenMs)
             if (durationMs > 0L) {
                 put(MediaStore.Video.Media.DURATION, durationMs)
@@ -687,15 +709,22 @@ object ViewportVideoMediaStore {
         metadata: SnapshotMetadata?,
         durationMs: Long,
         resolution: VideoResolution,
+        orientationHintDegrees: Int = 0,
+        displayWidth: Int = resolution.width,
+        displayHeight: Int = resolution.height,
     ): Uri? {
         if (!sourceFile.isFile || sourceFile.length() <= 0L) return null
         val resolver = context.contentResolver
+        val normalizedOrientation = normalizeOrientationHintDegrees(orientationHintDegrees)
         val values = buildVideoContentValues(
             displayName = displayName,
             metadata = metadata,
             durationMs = durationMs,
             resolution = resolution,
             sizeBytes = sourceFile.length(),
+            orientationHintDegrees = normalizedOrientation,
+            displayWidth = displayWidth,
+            displayHeight = displayHeight,
         )
         val uri = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values) ?: return null
         try {
@@ -712,6 +741,9 @@ object ViewportVideoMediaStore {
             val finalizeValues = ContentValues().apply {
                 put(MediaStore.Video.Media.IS_PENDING, 0)
                 put(MediaStore.Video.Media.SIZE, sourceFile.length())
+                put(MediaStore.Video.Media.WIDTH, displayWidth)
+                put(MediaStore.Video.Media.HEIGHT, displayHeight)
+                put(MediaStore.Video.Media.ORIENTATION, normalizedOrientation)
                 if (durationMs > 0L) {
                     put(MediaStore.Video.Media.DURATION, durationMs)
                 }
@@ -850,6 +882,8 @@ interface VideoSurfaceHandle {
 }
 
 interface VideoMuxerHandle {
+    fun setOrientationHint(degrees: Int) = Unit
+
     fun addTrack(format: MediaFormat): Int
 
     fun start()
@@ -863,6 +897,443 @@ interface VideoMuxerHandle {
     fun stop()
 
     fun release()
+}
+
+/**
+ * Pure-JVM description of an AVC encoder's reported [MediaCodecInfo.VideoCapabilities].
+ */
+data class VideoEncoderCapabilityProfile(
+    val codecName: String,
+    val isHardwareAccelerated: Boolean,
+    val widthAlignment: Int = 2,
+    val heightAlignment: Int = 2,
+    val supportsSize: (width: Int, height: Int) -> Boolean,
+    val supportsSizeAndRate: (width: Int, height: Int, frameRate: Double) -> Boolean = { w, h, _ ->
+        supportsSize(w, h)
+    },
+)
+
+/**
+ * Concrete encoder configuration attempt ordered by [VideoEncoderCapabilityNegotiator].
+ */
+data class VideoEncoderCandidate(
+    val resolution: VideoResolution,
+    val encodedWidth: Int,
+    val encodedHeight: Int,
+    val orientationHintDegrees: Int = 0,
+    val targetFps: Int,
+    val bitrateBps: Int,
+    val codecName: String? = null,
+    val isHardwareAccelerated: Boolean = true,
+) {
+    val isRotated: Boolean
+        get() = orientationHintDegrees == 90 || orientationHintDegrees == 270
+
+    val displayWidth: Int
+        get() = if (isRotated) encodedHeight else encodedWidth
+
+    val displayHeight: Int
+        get() = if (isRotated) encodedWidth else encodedHeight
+}
+
+internal fun normalizeOrientationHintDegrees(degrees: Int): Int = when (((degrees % 360) + 360) % 360) {
+    90 -> 90
+    180 -> 180
+    270 -> 270
+    else -> 0
+}
+
+/**
+ * Queries Android AVC encoder capabilities via [MediaCodecList] and builds a prioritized,
+ * bounded list of [VideoEncoderCandidate] attempts:
+ * 1. Native upright `(width, height)` on hardware AVC encoders first.
+ * 2. Swapped landscape `(height, width)` with a 90° orientation hint when native portrait
+ *    dimensions are unsupported (e.g. hardware AVC encoders capping height at 1088 px).
+ * 3. Lower presets within the same [VideoAspectRatio], aligned to encoder `widthAlignment`
+ *    and `heightAlignment`, before falling back to software encoders.
+ */
+object VideoEncoderCapabilityNegotiator {
+    const val DEFAULT_MAX_CANDIDATES: Int = 12
+    private const val MIN_BITRATE_BPS: Int = 500_000
+
+    fun alignDimension(
+        value: Int,
+        alignment: Int,
+    ): Int {
+        val safeAlignment = alignment.coerceAtLeast(2)
+        val aligned = (value / safeAlignment) * safeAlignment
+        return aligned.coerceAtLeast(safeAlignment)
+    }
+
+    fun queryAvcEncoderProfiles(): List<VideoEncoderCapabilityProfile> {
+        val codecInfos = runCatching {
+            MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos
+        }.getOrNull() ?: return emptyList()
+        val profiles = ArrayList<VideoEncoderCapabilityProfile>()
+        for (info in codecInfos) {
+            if (!info.isEncoder) continue
+            if (runCatching { info.isAlias }.getOrDefault(false)) continue
+            if (info.supportedTypes.none { it.equals(MediaFormat.MIMETYPE_VIDEO_AVC, ignoreCase = true) }) {
+                continue
+            }
+            val caps = runCatching {
+                info.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_AVC)
+            }.getOrNull() ?: continue
+            val videoCaps = caps.videoCapabilities ?: continue
+            val isHardware = runCatching { info.isHardwareAccelerated }.getOrDefault(false)
+            val widthAlign = runCatching { videoCaps.widthAlignment }.getOrDefault(2).coerceAtLeast(2)
+            val heightAlign = runCatching { videoCaps.heightAlignment }.getOrDefault(2).coerceAtLeast(2)
+            val _ = profiles.add(
+                VideoEncoderCapabilityProfile(
+                    codecName = info.name,
+                    isHardwareAccelerated = isHardware,
+                    widthAlignment = widthAlign,
+                    heightAlignment = heightAlign,
+                    supportsSize = { w, h ->
+                        runCatching { videoCaps.isSizeSupported(w, h) }.getOrDefault(false)
+                    },
+                    supportsSizeAndRate = { w, h, fps ->
+                        runCatching { videoCaps.areSizeAndRateSupported(w, h, fps) }.getOrDefault(false)
+                    },
+                ),
+            )
+        }
+        return profiles
+    }
+
+    fun sameAspectStepDownPresets(requestedResolution: VideoResolution): List<VideoResolution> {
+        val descending = VideoResolution.entries
+            .filter { it.aspectRatio == requestedResolution.aspectRatio && it.pixelCount <= requestedResolution.pixelCount }
+            .sortedByDescending { it.pixelCount }
+        return if (descending.firstOrNull() == requestedResolution) {
+            descending
+        } else {
+            listOf(requestedResolution) + descending.filter { it != requestedResolution }
+        }
+    }
+
+    fun buildCandidates(
+        requestedResolution: VideoResolution,
+        requestedBitrateBps: Int,
+        targetFps: Int,
+        profiles: List<VideoEncoderCapabilityProfile>,
+        allowRotationFallback: Boolean = true,
+        maxCandidates: Int = DEFAULT_MAX_CANDIDATES,
+    ): List<VideoEncoderCandidate> {
+        val limit = maxCandidates.coerceAtLeast(1)
+        val presets = sameAspectStepDownPresets(requestedResolution)
+        if (profiles.isEmpty()) {
+            return buildFallbackCandidates(
+                requestedResolution = requestedResolution,
+                requestedBitrateBps = requestedBitrateBps,
+                targetFps = targetFps,
+                allowRotationFallback = allowRotationFallback,
+                maxCandidates = limit,
+            )
+        }
+
+        val hardwareProfiles = profiles.filter { it.isHardwareAccelerated }
+        val softwareProfiles = profiles.filterNot { it.isHardwareAccelerated }
+        val results = ArrayList<VideoEncoderCandidate>()
+        val seen = HashSet<String>()
+
+        fun addIfUnique(candidate: VideoEncoderCandidate) {
+            if (results.size >= limit) return
+            val key = "${candidate.codecName.orEmpty()}:${candidate.encodedWidth}x${candidate.encodedHeight}:${candidate.orientationHintDegrees}"
+            if (seen.add(key)) {
+                val _ = results.add(candidate)
+            }
+        }
+
+        fun collectForProfileGroup(group: List<VideoEncoderCapabilityProfile>) {
+            if (group.isEmpty() || results.size >= limit) return
+            for (preset in presets) {
+                if (results.size >= limit) return
+                val presetBitrate = requestedBitrateBps.coerceIn(MIN_BITRATE_BPS, preset.bitrateBps)
+                val presetFps = minOf(targetFps.coerceAtLeast(1), preset.maxFps)
+                val canRotate = allowRotationFallback && preset.height > preset.width
+
+                // 1. Native upright with both size and frame rate supported
+                for (profile in group) {
+                    val w = alignDimension(preset.width, profile.widthAlignment)
+                    val h = alignDimension(preset.height, profile.heightAlignment)
+                    if (profile.supportsSize(w, h) && profile.supportsSizeAndRate(w, h, presetFps.toDouble())) {
+                        addIfUnique(
+                            VideoEncoderCandidate(
+                                resolution = preset,
+                                encodedWidth = w,
+                                encodedHeight = h,
+                                orientationHintDegrees = 0,
+                                targetFps = presetFps,
+                                bitrateBps = presetBitrate,
+                                codecName = profile.codecName,
+                                isHardwareAccelerated = profile.isHardwareAccelerated,
+                            ),
+                        )
+                    }
+                }
+                // 2. Rotated landscape (90 deg hint) with both size and frame rate supported
+                if (canRotate) {
+                    for (profile in group) {
+                        val w = alignDimension(preset.height, profile.widthAlignment)
+                        val h = alignDimension(preset.width, profile.heightAlignment)
+                        if (profile.supportsSize(w, h) && profile.supportsSizeAndRate(w, h, presetFps.toDouble())) {
+                            addIfUnique(
+                                VideoEncoderCandidate(
+                                    resolution = preset,
+                                    encodedWidth = w,
+                                    encodedHeight = h,
+                                    orientationHintDegrees = 90,
+                                    targetFps = presetFps,
+                                    bitrateBps = presetBitrate,
+                                    codecName = profile.codecName,
+                                    isHardwareAccelerated = profile.isHardwareAccelerated,
+                                ),
+                            )
+                        }
+                    }
+                }
+                // 3. Native upright with size supported (conservative frame-rate metadata)
+                for (profile in group) {
+                    val w = alignDimension(preset.width, profile.widthAlignment)
+                    val h = alignDimension(preset.height, profile.heightAlignment)
+                    if (profile.supportsSize(w, h)) {
+                        addIfUnique(
+                            VideoEncoderCandidate(
+                                resolution = preset,
+                                encodedWidth = w,
+                                encodedHeight = h,
+                                orientationHintDegrees = 0,
+                                targetFps = presetFps,
+                                bitrateBps = presetBitrate,
+                                codecName = profile.codecName,
+                                isHardwareAccelerated = profile.isHardwareAccelerated,
+                            ),
+                        )
+                    }
+                }
+                // 4. Rotated landscape with size supported
+                if (canRotate) {
+                    for (profile in group) {
+                        val w = alignDimension(preset.height, profile.widthAlignment)
+                        val h = alignDimension(preset.width, profile.heightAlignment)
+                        if (profile.supportsSize(w, h)) {
+                            addIfUnique(
+                                VideoEncoderCandidate(
+                                    resolution = preset,
+                                    encodedWidth = w,
+                                    encodedHeight = h,
+                                    orientationHintDegrees = 90,
+                                    targetFps = presetFps,
+                                    bitrateBps = presetBitrate,
+                                    codecName = profile.codecName,
+                                    isHardwareAccelerated = profile.isHardwareAccelerated,
+                                ),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        collectForProfileGroup(hardwareProfiles)
+        collectForProfileGroup(softwareProfiles)
+
+        if (results.isEmpty()) {
+            return buildFallbackCandidates(
+                requestedResolution = requestedResolution,
+                requestedBitrateBps = requestedBitrateBps,
+                targetFps = targetFps,
+                allowRotationFallback = allowRotationFallback,
+                maxCandidates = limit,
+            )
+        }
+        return results
+    }
+
+    fun buildFallbackCandidates(
+        requestedResolution: VideoResolution,
+        requestedBitrateBps: Int,
+        targetFps: Int,
+        allowRotationFallback: Boolean = true,
+        maxCandidates: Int = DEFAULT_MAX_CANDIDATES,
+    ): List<VideoEncoderCandidate> {
+        val limit = maxCandidates.coerceAtLeast(1)
+        val presets = sameAspectStepDownPresets(requestedResolution)
+        val results = ArrayList<VideoEncoderCandidate>()
+        for (preset in presets) {
+            if (results.size >= limit) break
+            val presetBitrate = requestedBitrateBps.coerceIn(MIN_BITRATE_BPS, preset.bitrateBps)
+            val presetFps = minOf(targetFps.coerceAtLeast(1), preset.maxFps)
+            val _ = results.add(
+                VideoEncoderCandidate(
+                    resolution = preset,
+                    encodedWidth = preset.width,
+                    encodedHeight = preset.height,
+                    orientationHintDegrees = 0,
+                    targetFps = presetFps,
+                    bitrateBps = presetBitrate,
+                    codecName = null,
+                    isHardwareAccelerated = true,
+                ),
+            )
+            if (allowRotationFallback && preset.height > preset.width && results.size < limit) {
+                val _ = results.add(
+                    VideoEncoderCandidate(
+                        resolution = preset,
+                        encodedWidth = preset.height,
+                        encodedHeight = preset.width,
+                        orientationHintDegrees = 90,
+                        targetFps = presetFps,
+                        bitrateBps = presetBitrate,
+                        codecName = null,
+                        isHardwareAccelerated = true,
+                    ),
+                )
+            }
+        }
+        return results
+    }
+}
+
+/**
+ * Build a column-major 4x4 OpenGL/Filament perspective projection matrix for vertical [fovDegrees]
+ * and [aspect] (`width / height`).
+ */
+internal fun buildPerspectiveProjectionMatrix(
+    fovDegrees: Double,
+    aspect: Double,
+    near: Double,
+    far: Double,
+): DoubleArray {
+    val safeAspect = aspect.takeIf { it.isFinite() && it > 1e-4 } ?: 1.0
+    val safeNear = near.takeIf { it.isFinite() && it > 1e-5 } ?: 0.1
+    val safeFar = far.takeIf { it.isFinite() && it > safeNear + 1e-4 } ?: (safeNear + 100.0)
+    val f = 1.0 / tan(Math.toRadians(fovDegrees.coerceIn(1.0, 179.0)) * 0.5)
+    val nf = 1.0 / (safeNear - safeFar)
+    return doubleArrayOf(
+        f / safeAspect,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        f,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        (safeFar + safeNear) * nf,
+        -1.0,
+        0.0,
+        0.0,
+        2.0 * safeFar * safeNear * nf,
+        0.0,
+    )
+}
+
+/**
+ * Rotate a column-major 4x4 clip-space projection matrix 90° counter-clockwise (`x' = -y, y' = x`)
+ * so a portrait frame rendered into a swapped landscape `(height, width)` buffer displays upright
+ * without stretching when players apply `MediaMuxer.setOrientationHint(90)` (90° clockwise).
+ */
+internal fun rotateProjectionMatrix90Ccw(projection: DoubleArray): DoubleArray {
+    val out = DoubleArray(16)
+    for (col in 0 until 4) {
+        val base = col * 4
+        out[base + 0] = -projection[base + 1]
+        out[base + 1] = projection[base + 0]
+        out[base + 2] = projection[base + 2]
+        out[base + 3] = projection[base + 3]
+    }
+    return out
+}
+
+/**
+ * Pure-JVM frame-rendering helper used by [VideoSwapChainHandle.renderFrame] so rotated projection
+ * setup and `finally`-block display viewport/camera restoration are directly unit-testable.
+ */
+internal inline fun renderVideoSwapChainFrame(
+    fovDegrees: Float,
+    displayWidth: Int,
+    displayHeight: Int,
+    displayAspect: Double,
+    near: Float,
+    far: Float,
+    encodedWidth: Int,
+    encodedHeight: Int,
+    orientationHintDegrees: Int,
+    customProjectionMatrix: DoubleArray?,
+    noinline onPrepareVideoAspect: ((videoAspect: Double) -> Unit)?,
+    noinline onRestoreDisplayAspect: (() -> Unit)?,
+    setViewport: (width: Int, height: Int) -> Unit,
+    setVerticalProjection: (fovDegrees: Double, aspect: Double, near: Double, far: Double) -> Unit,
+    setCustomProjection: (matrix: DoubleArray, near: Double, far: Double) -> Unit,
+    beginFrame: () -> Boolean,
+    render: () -> Unit,
+    endFrame: () -> Unit,
+): Boolean {
+    val normalizedOrientation = normalizeOrientationHintDegrees(orientationHintDegrees)
+    val isRotated90 = normalizedOrientation == 90
+    val displayVideoWidth = if (isRotated90) encodedHeight else encodedWidth
+    val displayVideoHeight = if (isRotated90) encodedWidth else encodedHeight
+    val videoAspect = displayVideoWidth.toDouble() / displayVideoHeight.coerceAtLeast(1).toDouble()
+    var rendered = false
+    var preparedVideoAspect = false
+    try {
+        setViewport(encodedWidth, encodedHeight)
+        if (customProjectionMatrix != null && customProjectionMatrix.size >= 16) {
+            val adaptedProj = ArCoreCoordinateBridge.adaptProjectionForAspect(
+                arProjection = customProjectionMatrix,
+                displayAspect = displayAspect,
+                targetAspect = videoAspect,
+            )
+            val finalProj = if (isRotated90) rotateProjectionMatrix90Ccw(adaptedProj) else adaptedProj
+            setCustomProjection(finalProj, near.toDouble(), far.toDouble())
+            onPrepareVideoAspect?.let { prepare ->
+                prepare(videoAspect)
+                preparedVideoAspect = true
+            }
+        } else if (isRotated90) {
+            val uprightProj = buildPerspectiveProjectionMatrix(
+                fovDegrees = fovDegrees.toDouble(),
+                aspect = videoAspect,
+                near = near.toDouble(),
+                far = far.toDouble(),
+            )
+            setCustomProjection(rotateProjectionMatrix90Ccw(uprightProj), near.toDouble(), far.toDouble())
+        } else {
+            setVerticalProjection(
+                fovDegrees.toDouble(),
+                videoAspect,
+                near.toDouble(),
+                far.toDouble(),
+            )
+        }
+        if (beginFrame()) {
+            try {
+                render()
+                rendered = true
+            } finally {
+                endFrame()
+            }
+        }
+    } finally {
+        setViewport(displayWidth, displayHeight)
+        if (customProjectionMatrix != null && customProjectionMatrix.size >= 16) {
+            setCustomProjection(customProjectionMatrix, near.toDouble(), far.toDouble())
+        } else {
+            setVerticalProjection(
+                fovDegrees.toDouble(),
+                displayAspect,
+                near.toDouble(),
+                far.toDouble(),
+            )
+        }
+        if (preparedVideoAspect) {
+            onRestoreDisplayAspect?.invoke()
+        }
+    }
+    return rendered
 }
 
 interface VideoSwapChainHandle {
@@ -883,62 +1354,108 @@ interface VideoSwapChainHandle {
         customProjectionMatrix: DoubleArray? = null,
         onPrepareVideoAspect: ((videoAspect: Double) -> Unit)? = null,
         onRestoreDisplayAspect: (() -> Unit)? = null,
+    ): Boolean = renderFrameWithOrientation(
+        renderer = renderer,
+        view = view,
+        camera = camera,
+        fovDegrees = fovDegrees,
+        displayWidth = displayWidth,
+        displayHeight = displayHeight,
+        displayAspect = displayAspect,
+        near = near,
+        far = far,
+        frameTimeNanos = frameTimeNanos,
+        encodedWidth = resolution.width,
+        encodedHeight = resolution.height,
+        orientationHintDegrees = 0,
+        customProjectionMatrix = customProjectionMatrix,
+        onPrepareVideoAspect = onPrepareVideoAspect,
+        onRestoreDisplayAspect = onRestoreDisplayAspect,
+    )
+
+    fun renderFrame(
+        renderer: Renderer?,
+        view: View?,
+        camera: Camera?,
+        fovDegrees: Float,
+        displayWidth: Int,
+        displayHeight: Int,
+        displayAspect: Double,
+        near: Float,
+        far: Float,
+        frameTimeNanos: Long,
+        resolution: VideoResolution,
+        encodedWidth: Int,
+        encodedHeight: Int,
+        orientationHintDegrees: Int,
+        customProjectionMatrix: DoubleArray? = null,
+        onPrepareVideoAspect: ((videoAspect: Double) -> Unit)? = null,
+        onRestoreDisplayAspect: (() -> Unit)? = null,
+    ): Boolean = renderFrameWithOrientation(
+        renderer = renderer,
+        view = view,
+        camera = camera,
+        fovDegrees = fovDegrees,
+        displayWidth = displayWidth,
+        displayHeight = displayHeight,
+        displayAspect = displayAspect,
+        near = near,
+        far = far,
+        frameTimeNanos = frameTimeNanos,
+        encodedWidth = encodedWidth,
+        encodedHeight = encodedHeight,
+        orientationHintDegrees = orientationHintDegrees,
+        customProjectionMatrix = customProjectionMatrix,
+        onPrepareVideoAspect = onPrepareVideoAspect,
+        onRestoreDisplayAspect = onRestoreDisplayAspect,
+    )
+
+    private fun renderFrameWithOrientation(
+        renderer: Renderer?,
+        view: View?,
+        camera: Camera?,
+        fovDegrees: Float,
+        displayWidth: Int,
+        displayHeight: Int,
+        displayAspect: Double,
+        near: Float,
+        far: Float,
+        frameTimeNanos: Long,
+        encodedWidth: Int,
+        encodedHeight: Int,
+        orientationHintDegrees: Int,
+        customProjectionMatrix: DoubleArray?,
+        onPrepareVideoAspect: ((videoAspect: Double) -> Unit)?,
+        onRestoreDisplayAspect: (() -> Unit)?,
     ): Boolean {
         val sc = filamentSwapChain ?: return false
         val activeRenderer = renderer ?: return false
         val activeView = view ?: return false
         val activeCamera = camera ?: return false
-        val videoAspect = resolution.width.toDouble() / resolution.height.coerceAtLeast(1).toDouble()
-        var rendered = false
-        var preparedVideoAspect = false
-        try {
-            activeView.viewport = Viewport(0, 0, resolution.width, resolution.height)
-            if (customProjectionMatrix != null && customProjectionMatrix.size >= 16) {
-                val videoProj = ArCoreCoordinateBridge.adaptProjectionForAspect(
-                    arProjection = customProjectionMatrix,
-                    displayAspect = displayAspect,
-                    targetAspect = videoAspect,
-                )
-                activeCamera.setCustomProjection(videoProj, near.toDouble(), far.toDouble())
-                onPrepareVideoAspect?.let { prepare ->
-                    prepare(videoAspect)
-                    preparedVideoAspect = true
-                }
-            } else {
-                activeCamera.setProjection(
-                    fovDegrees.toDouble(),
-                    videoAspect,
-                    near.toDouble(),
-                    far.toDouble(),
-                    Camera.Fov.VERTICAL,
-                )
-            }
-            if (activeRenderer.beginFrame(sc, frameTimeNanos)) {
-                try {
-                    activeRenderer.render(activeView)
-                    rendered = true
-                } finally {
-                    activeRenderer.endFrame()
-                }
-            }
-        } finally {
-            activeView.viewport = Viewport(0, 0, displayWidth, displayHeight)
-            if (customProjectionMatrix != null && customProjectionMatrix.size >= 16) {
-                activeCamera.setCustomProjection(customProjectionMatrix, near.toDouble(), far.toDouble())
-            } else {
-                activeCamera.setProjection(
-                    fovDegrees.toDouble(),
-                    displayAspect,
-                    near.toDouble(),
-                    far.toDouble(),
-                    Camera.Fov.VERTICAL,
-                )
-            }
-            if (preparedVideoAspect) {
-                onRestoreDisplayAspect?.invoke()
-            }
-        }
-        return rendered
+        return renderVideoSwapChainFrame(
+            fovDegrees = fovDegrees,
+            displayWidth = displayWidth,
+            displayHeight = displayHeight,
+            displayAspect = displayAspect,
+            near = near,
+            far = far,
+            encodedWidth = encodedWidth,
+            encodedHeight = encodedHeight,
+            orientationHintDegrees = orientationHintDegrees,
+            customProjectionMatrix = customProjectionMatrix,
+            onPrepareVideoAspect = onPrepareVideoAspect,
+            onRestoreDisplayAspect = onRestoreDisplayAspect,
+            setViewport = { width, height -> activeView.viewport = Viewport(0, 0, width, height) },
+            setVerticalProjection = { fov, aspect, n, f ->
+                activeCamera.setProjection(fov, aspect, n, f, Camera.Fov.VERTICAL)
+            },
+            setCustomProjection = { matrix, n, f ->
+                activeCamera.setCustomProjection(matrix, n, f)
+            },
+            beginFrame = { activeRenderer.beginFrame(sc, frameTimeNanos) },
+            render = { activeRenderer.render(activeView) },
+            endFrame = { activeRenderer.endFrame() },
+        )
     }
 
     fun destroy(flushAfter: Boolean): Boolean
@@ -986,9 +1503,26 @@ data class VideoEncoderSession(
     val muxer: VideoMuxerHandle? = null,
     val tempFile: File? = null,
     val audioCodec: AudioCodecHandle? = null,
+    val negotiatedResolution: VideoResolution? = null,
+    val encodedWidth: Int = 0,
+    val encodedHeight: Int = 0,
+    val orientationHintDegrees: Int = 0,
+    val bitrateBps: Int = 0,
 )
 
 interface VideoRecordingBackend {
+    fun buildEncoderCandidates(
+        resolution: VideoResolution,
+        targetFps: Int,
+        bitrateBps: Int = resolution.bitrateBps,
+        allowRotationFallback: Boolean = true,
+    ): List<VideoEncoderCandidate> = VideoEncoderCapabilityNegotiator.buildFallbackCandidates(
+        requestedResolution = resolution,
+        requestedBitrateBps = bitrateBps,
+        targetFps = targetFps,
+        allowRotationFallback = allowRotationFallback,
+    )
+
     fun createSession(
         resolution: VideoResolution,
         targetFps: Int,
@@ -1004,6 +1538,18 @@ interface VideoRecordingBackend {
         includeAudio: Boolean,
     ): VideoEncoderSession = createSession(resolution, targetFps, cacheDir, bitrateBps)
 
+    fun createSession(
+        candidate: VideoEncoderCandidate,
+        cacheDir: File,
+        includeAudio: Boolean,
+    ): VideoEncoderSession = createSession(
+        resolution = candidate.resolution,
+        targetFps = candidate.targetFps,
+        cacheDir = cacheDir,
+        bitrateBps = candidate.bitrateBps,
+        includeAudio = includeAudio,
+    )
+
     /**
      * Create an in-memory replay encoder session without opening a [MediaMuxer] or touching disk.
      */
@@ -1013,6 +1559,16 @@ interface VideoRecordingBackend {
         bitrateBps: Int = resolution.bitrateBps,
         includeAudio: Boolean = false,
     ): VideoEncoderSession = throw UnsupportedOperationException("Replay session not supported by backend")
+
+    fun createReplaySession(
+        candidate: VideoEncoderCandidate,
+        includeAudio: Boolean = false,
+    ): VideoEncoderSession = createReplaySession(
+        resolution = candidate.resolution,
+        targetFps = candidate.targetFps,
+        bitrateBps = candidate.bitrateBps,
+        includeAudio = includeAudio,
+    )
 
     /**
      * Open a [VideoMuxerHandle] targeting [file] when flushing an Instant Replay snapshot to MP4.
@@ -1024,7 +1580,22 @@ private class AndroidVideoRecordingBackend(
     private val engine: Engine,
     private val iFrameIntervalSeconds: Int,
     private val swapChainFlushTimeoutNs: Long,
+    private val capabilityProfilesProvider: () -> List<VideoEncoderCapabilityProfile> =
+        VideoEncoderCapabilityNegotiator::queryAvcEncoderProfiles,
 ) : VideoRecordingBackend {
+    override fun buildEncoderCandidates(
+        resolution: VideoResolution,
+        targetFps: Int,
+        bitrateBps: Int,
+        allowRotationFallback: Boolean,
+    ): List<VideoEncoderCandidate> = VideoEncoderCapabilityNegotiator.buildCandidates(
+        requestedResolution = resolution,
+        requestedBitrateBps = bitrateBps,
+        targetFps = targetFps,
+        profiles = capabilityProfilesProvider(),
+        allowRotationFallback = allowRotationFallback,
+    )
+
     override fun createSession(
         resolution: VideoResolution,
         targetFps: Int,
@@ -1052,6 +1623,16 @@ private class AndroidVideoRecordingBackend(
         cacheDir = cacheDir,
     )
 
+    override fun createSession(
+        candidate: VideoEncoderCandidate,
+        cacheDir: File,
+        includeAudio: Boolean,
+    ): VideoEncoderSession = createEncoderSessionForCandidate(
+        candidate = candidate,
+        includeAudio = includeAudio,
+        cacheDir = cacheDir,
+    )
+
     override fun createReplaySession(
         resolution: VideoResolution,
         targetFps: Int,
@@ -1061,6 +1642,15 @@ private class AndroidVideoRecordingBackend(
         resolution = resolution,
         targetFps = targetFps,
         bitrateBps = bitrateBps,
+        includeAudio = includeAudio,
+        cacheDir = null,
+    )
+
+    override fun createReplaySession(
+        candidate: VideoEncoderCandidate,
+        includeAudio: Boolean,
+    ): VideoEncoderSession = createEncoderSessionForCandidate(
+        candidate = candidate,
         includeAudio = includeAudio,
         cacheDir = null,
     )
@@ -1076,6 +1666,42 @@ private class AndroidVideoRecordingBackend(
         includeAudio: Boolean,
         cacheDir: File?,
     ): VideoEncoderSession {
+        val candidates = buildEncoderCandidates(
+            resolution = resolution,
+            targetFps = targetFps,
+            bitrateBps = bitrateBps,
+            allowRotationFallback = true,
+        )
+        var lastError: Exception? = null
+        for ((index, candidate) in candidates.withIndex()) {
+            try {
+                return createEncoderSessionForCandidate(
+                    candidate = candidate,
+                    includeAudio = includeAudio,
+                    cacheDir = cacheDir,
+                )
+            } catch (e: MediaCodec.CodecException) {
+                lastError = e
+                val _ = Log.w(
+                    TAG,
+                    "AVC encoder candidate ${index + 1}/${candidates.size} (${candidate.encodedWidth}x${candidate.encodedHeight} rot=${candidate.orientationHintDegrees} codec=${candidate.codecName ?: "default"}) failed with CodecException; trying next fallback: ${e.message}",
+                )
+            } catch (e: IllegalArgumentException) {
+                lastError = e
+                val _ = Log.w(
+                    TAG,
+                    "AVC encoder candidate ${index + 1}/${candidates.size} (${candidate.encodedWidth}x${candidate.encodedHeight} rot=${candidate.orientationHintDegrees} codec=${candidate.codecName ?: "default"}) rejected with IllegalArgumentException; trying next fallback: ${e.message}",
+                )
+            }
+        }
+        throw lastError ?: IllegalStateException("No supported AVC encoder candidate for ${resolution.key}")
+    }
+
+    private fun createEncoderSessionForCandidate(
+        candidate: VideoEncoderCandidate,
+        includeAudio: Boolean,
+        cacheDir: File?,
+    ): VideoEncoderSession {
         var codec: MediaCodec? = null
         var audioCodec: MediaCodec? = null
         var inputSurface: Surface? = null
@@ -1083,17 +1709,22 @@ private class AndroidVideoRecordingBackend(
         var muxer: MediaMuxer? = null
         var tempFile: File? = null
         try {
+            val orientationHint = normalizeOrientationHintDegrees(candidate.orientationHintDegrees)
             val format = MediaFormat.createVideoFormat(
                 MediaFormat.MIMETYPE_VIDEO_AVC,
-                resolution.width,
-                resolution.height,
+                candidate.encodedWidth,
+                candidate.encodedHeight,
             ).apply {
                 setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
-                setInteger(MediaFormat.KEY_BIT_RATE, bitrateBps)
-                setInteger(MediaFormat.KEY_FRAME_RATE, targetFps)
+                setInteger(MediaFormat.KEY_BIT_RATE, candidate.bitrateBps)
+                setInteger(MediaFormat.KEY_FRAME_RATE, candidate.targetFps)
                 setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, iFrameIntervalSeconds)
             }
-            codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
+            codec = if (candidate.codecName != null) {
+                MediaCodec.createByCodecName(candidate.codecName)
+            } else {
+                MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
+            }
             codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
             inputSurface = codec.createInputSurface()
             codec.start()
@@ -1109,7 +1740,9 @@ private class AndroidVideoRecordingBackend(
                     cacheDir,
                 )
                 ViewportVideoRecorder.registerActiveTempFile(tempFile)
-                muxer = MediaMuxer(tempFile.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+                muxer = MediaMuxer(tempFile.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4).apply {
+                    setOrientationHint(orientationHint)
+                }
             }
             swapChain = engine.createSwapChain(inputSurface, SwapChainFlags.CONFIG_DEFAULT)
 
@@ -1215,6 +1848,11 @@ private class AndroidVideoRecordingBackend(
                         }
                     }
                 },
+                negotiatedResolution = candidate.resolution,
+                encodedWidth = candidate.encodedWidth,
+                encodedHeight = candidate.encodedHeight,
+                orientationHintDegrees = orientationHint,
+                bitrateBps = candidate.bitrateBps,
             )
         } catch (e: Exception) {
             val createdSwapChain = swapChain
@@ -1255,6 +1893,10 @@ private class AndroidVideoRecordingBackend(
     }
 
     private fun wrapMuxer(muxer: MediaMuxer): VideoMuxerHandle = object : VideoMuxerHandle {
+        override fun setOrientationHint(degrees: Int) {
+            muxer.setOrientationHint(normalizeOrientationHintDegrees(degrees))
+        }
+
         override fun addTrack(format: MediaFormat): Int = muxer.addTrack(format)
 
         override fun start() {
@@ -1377,9 +2019,27 @@ class ViewportVideoRecorder constructor(
         val audioTap: VideoAudioPcmTap? = null,
         clockOriginNanos: Long = 0L,
         val replayBuffer: GopReplayRingBuffer? = null,
+        val encodedWidth: Int = 0,
+        val encodedHeight: Int = 0,
+        val orientationHintDegrees: Int = 0,
     ) {
         val isReplayMode: Boolean
             get() = replayBuffer != null
+
+        val isRotatedEncoding: Boolean
+            get() = orientationHintDegrees == 90 || orientationHintDegrees == 270
+
+        fun displayWidthFor(resolution: VideoResolution): Int = when {
+            encodedWidth <= 0 || encodedHeight <= 0 -> resolution.width
+            isRotatedEncoding -> encodedHeight
+            else -> encodedWidth
+        }
+
+        fun displayHeightFor(resolution: VideoResolution): Int = when {
+            encodedWidth <= 0 || encodedHeight <= 0 -> resolution.height
+            isRotatedEncoding -> encodedWidth
+            else -> encodedHeight
+        }
 
         @Volatile var videoOutputFormat: MediaFormat? = null
 
@@ -1502,6 +2162,15 @@ class ViewportVideoRecorder constructor(
     @Volatile var activeBitrateBps: Int = activeResolution.bitrateBps
         private set
 
+    @Volatile var activeEncodedWidth: Int = activeResolution.width
+        private set
+
+    @Volatile var activeEncodedHeight: Int = activeResolution.height
+        private set
+
+    @Volatile var activeOrientationHintDegrees: Int = 0
+        private set
+
     @Volatile private var activeMetadata: SnapshotMetadata? = null
 
     @Volatile private var drainFuture: Future<*>? = null
@@ -1562,6 +2231,7 @@ class ViewportVideoRecorder constructor(
         minFreeStorageBytes: Long = minFreeDiskBytes,
         lowStorageStopFloorBytes: Long = VideoRecordingPolicy.MIN_ACTIVE_FREE_STORAGE_BYTES,
         audioMode: VideoAudioMode = VideoAudioMode.MUTE,
+        allowRotationFallback: Boolean = true,
     ): Boolean {
         if (!stateMachine.beginStart()) return false
         val priorSwapChainDestroyed = destroyActiveSwapChainOnFilamentThread(flushAfter = true)
@@ -1579,6 +2249,9 @@ class ViewportVideoRecorder constructor(
         framePacer.reset()
         activeResolution = effectiveResolution
         activeBitrateBps = effectiveBitrateBps
+        activeEncodedWidth = effectiveResolution.width
+        activeEncodedHeight = effectiveResolution.height
+        activeOrientationHintDegrees = 0
         activeMetadata = metadata
         activeMaxDurationMs = effectiveMaxDurationMs.coerceAtLeast(0L)
         activeLowStorageStopFloorBytes = lowStorageStopFloorBytes.coerceAtLeast(0L)
@@ -1600,6 +2273,9 @@ class ViewportVideoRecorder constructor(
                 lastStopReason = null,
                 lastBlockReason = null,
                 errorMessage = null,
+                orientationHintDegrees = 0,
+                encodedWidth = effectiveResolution.width,
+                encodedHeight = effectiveResolution.height,
             )
         }
 
@@ -1623,15 +2299,73 @@ class ViewportVideoRecorder constructor(
         var resources: RecordingResources? = null
         var openedAudioTap: VideoAudioPcmTap? = null
         try {
-            session = backend.createSession(
+            val candidates = backend.buildEncoderCandidates(
                 resolution = effectiveResolution,
                 targetFps = effectiveFps,
-                cacheDir = cacheDir,
                 bitrateBps = effectiveBitrateBps,
-                includeAudio = requestAudio,
+                allowRotationFallback = allowRotationFallback,
+            ).ifEmpty {
+                listOf(
+                    VideoEncoderCandidate(
+                        resolution = effectiveResolution,
+                        encodedWidth = effectiveResolution.width,
+                        encodedHeight = effectiveResolution.height,
+                        orientationHintDegrees = 0,
+                        targetFps = effectiveFps,
+                        bitrateBps = effectiveBitrateBps,
+                    ),
+                )
+            }
+            var chosenCandidate = candidates.first()
+            var lastConfigureError: Exception? = null
+            for ((index, candidate) in candidates.withIndex()) {
+                try {
+                    session = backend.createSession(
+                        candidate = candidate,
+                        cacheDir = cacheDir,
+                        includeAudio = requestAudio,
+                    )
+                    chosenCandidate = candidate
+                    break
+                } catch (e: MediaCodec.CodecException) {
+                    lastConfigureError = e
+                    val _ = Log.w(
+                        TAG,
+                        "Video start candidate ${index + 1}/${candidates.size} (${candidate.encodedWidth}x${candidate.encodedHeight} rot=${candidate.orientationHintDegrees}) failed with CodecException; trying fallback: ${e.message}",
+                    )
+                } catch (e: IllegalArgumentException) {
+                    lastConfigureError = e
+                    val _ = Log.w(
+                        TAG,
+                        "Video start candidate ${index + 1}/${candidates.size} (${candidate.encodedWidth}x${candidate.encodedHeight} rot=${candidate.orientationHintDegrees}) failed with IllegalArgumentException; trying fallback: ${e.message}",
+                    )
+                }
+            }
+            val createdSession = session
+                ?: throw (lastConfigureError ?: IllegalStateException("No supported AVC encoder candidate for ${effectiveResolution.key}"))
+
+            val negotiatedResolution = createdSession.negotiatedResolution ?: chosenCandidate.resolution
+            val negotiatedEncodedWidth = createdSession.encodedWidth.takeIf { it > 0 } ?: chosenCandidate.encodedWidth
+            val negotiatedEncodedHeight = createdSession.encodedHeight.takeIf { it > 0 } ?: chosenCandidate.encodedHeight
+            val negotiatedOrientationHint = normalizeOrientationHintDegrees(
+                if (createdSession.negotiatedResolution != null ||
+                    createdSession.encodedWidth > 0 ||
+                    createdSession.orientationHintDegrees != 0
+                ) {
+                    createdSession.orientationHintDegrees
+                } else {
+                    chosenCandidate.orientationHintDegrees
+                },
             )
-            session.tempFile?.let { registerActiveTempFile(it) }
-            val activeAudioCodec = session.audioCodec
+            val negotiatedBitrateBps = createdSession.bitrateBps.takeIf { it > 0 } ?: chosenCandidate.bitrateBps
+            activeResolution = negotiatedResolution
+            activeBitrateBps = negotiatedBitrateBps
+            activeEncodedWidth = negotiatedEncodedWidth
+            activeEncodedHeight = negotiatedEncodedHeight
+            activeOrientationHintDegrees = negotiatedOrientationHint
+
+            createdSession.tempFile?.let { registerActiveTempFile(it) }
+            val activeAudioCodec = createdSession.audioCodec
             if (requestAudio && activeAudioCodec == null) {
                 val _ = Log.w(TAG, "World audio requested but AAC encoder unavailable; recording video-only clip")
             }
@@ -1644,17 +2378,20 @@ class ViewportVideoRecorder constructor(
             }
             val clockOriginNanos = clockNanos()
             resources = RecordingResources(
-                codec = session.codec,
-                surface = session.surface,
-                muxer = session.muxer,
-                tempFile = session.tempFile,
+                codec = createdSession.codec,
+                surface = createdSession.surface,
+                muxer = createdSession.muxer,
+                tempFile = createdSession.tempFile,
                 audioCodec = activeAudioCodec,
                 audioTap = openedAudioTap,
                 clockOriginNanos = clockOriginNanos,
+                encodedWidth = negotiatedEncodedWidth,
+                encodedHeight = negotiatedEncodedHeight,
+                orientationHintDegrees = negotiatedOrientationHint,
             )
 
             synchronized(resourceLock) {
-                activeSwapChain = session.swapChain
+                activeSwapChain = createdSession.swapChain
                 activeResources = resources
             }
 
@@ -1666,10 +2403,13 @@ class ViewportVideoRecorder constructor(
             _state.update { cur ->
                 cur.copy(
                     state = VideoRecordingState.RECORDING,
-                    resolution = effectiveResolution,
+                    resolution = negotiatedResolution,
                     elapsedMs = 0L,
                     encodedFrames = 0,
                     errorMessage = null,
+                    orientationHintDegrees = negotiatedOrientationHint,
+                    encodedWidth = negotiatedEncodedWidth,
+                    encodedHeight = negotiatedEncodedHeight,
                 )
             }
 
@@ -1734,6 +2474,7 @@ class ViewportVideoRecorder constructor(
         maxBufferBytes: Long = VideoRecordingPolicy.FULL_REPLAY_BUFFER_BYTES,
         lowStorageStopFloorBytes: Long = VideoRecordingPolicy.MIN_ACTIVE_FREE_STORAGE_BYTES,
         audioMode: VideoAudioMode = VideoAudioMode.WORLD_AUDIO,
+        allowRotationFallback: Boolean = true,
     ): Boolean {
         if (!stateMachine.beginArmReplay()) return false
         val priorSwapChainDestroyed = destroyActiveSwapChainOnFilamentThread(flushAfter = true)
@@ -1750,6 +2491,9 @@ class ViewportVideoRecorder constructor(
         framePacer.reset()
         activeResolution = effectiveResolution
         activeBitrateBps = effectiveBitrateBps
+        activeEncodedWidth = effectiveResolution.width
+        activeEncodedHeight = effectiveResolution.height
+        activeOrientationHintDegrees = 0
         activeMetadata = null
         activeMaxDurationMs = 0L
         activeLowStorageStopFloorBytes = lowStorageStopFloorBytes.coerceAtLeast(0L)
@@ -1776,6 +2520,9 @@ class ViewportVideoRecorder constructor(
                 replayWindowSeconds = effectiveWindowSeconds,
                 replayBufferedMs = 0L,
                 replayBufferedBytes = 0L,
+                orientationHintDegrees = 0,
+                encodedWidth = effectiveResolution.width,
+                encodedHeight = effectiveResolution.height,
             )
         }
 
@@ -1783,13 +2530,71 @@ class ViewportVideoRecorder constructor(
         var resources: RecordingResources? = null
         var openedAudioTap: VideoAudioPcmTap? = null
         try {
-            session = backend.createReplaySession(
+            val candidates = backend.buildEncoderCandidates(
                 resolution = effectiveResolution,
                 targetFps = effectiveFps,
                 bitrateBps = effectiveBitrateBps,
-                includeAudio = requestAudio,
+                allowRotationFallback = allowRotationFallback,
+            ).ifEmpty {
+                listOf(
+                    VideoEncoderCandidate(
+                        resolution = effectiveResolution,
+                        encodedWidth = effectiveResolution.width,
+                        encodedHeight = effectiveResolution.height,
+                        orientationHintDegrees = 0,
+                        targetFps = effectiveFps,
+                        bitrateBps = effectiveBitrateBps,
+                    ),
+                )
+            }
+            var chosenCandidate = candidates.first()
+            var lastConfigureError: Exception? = null
+            for ((index, candidate) in candidates.withIndex()) {
+                try {
+                    session = backend.createReplaySession(
+                        candidate = candidate,
+                        includeAudio = requestAudio,
+                    )
+                    chosenCandidate = candidate
+                    break
+                } catch (e: MediaCodec.CodecException) {
+                    lastConfigureError = e
+                    val _ = Log.w(
+                        TAG,
+                        "Replay encoder candidate ${index + 1}/${candidates.size} (${candidate.encodedWidth}x${candidate.encodedHeight} rot=${candidate.orientationHintDegrees}) failed with CodecException; trying fallback: ${e.message}",
+                    )
+                } catch (e: IllegalArgumentException) {
+                    lastConfigureError = e
+                    val _ = Log.w(
+                        TAG,
+                        "Replay encoder candidate ${index + 1}/${candidates.size} (${candidate.encodedWidth}x${candidate.encodedHeight} rot=${candidate.orientationHintDegrees}) failed with IllegalArgumentException; trying fallback: ${e.message}",
+                    )
+                }
+            }
+            val createdSession = session
+                ?: throw (lastConfigureError ?: IllegalStateException("No supported AVC replay encoder candidate for ${effectiveResolution.key}"))
+
+            val negotiatedResolution = createdSession.negotiatedResolution ?: chosenCandidate.resolution
+            val negotiatedEncodedWidth = createdSession.encodedWidth.takeIf { it > 0 } ?: chosenCandidate.encodedWidth
+            val negotiatedEncodedHeight = createdSession.encodedHeight.takeIf { it > 0 } ?: chosenCandidate.encodedHeight
+            val negotiatedOrientationHint = normalizeOrientationHintDegrees(
+                if (createdSession.negotiatedResolution != null ||
+                    createdSession.encodedWidth > 0 ||
+                    createdSession.orientationHintDegrees != 0
+                ) {
+                    createdSession.orientationHintDegrees
+                } else {
+                    chosenCandidate.orientationHintDegrees
+                },
             )
-            val activeAudioCodec = session.audioCodec
+            val negotiatedBitrateBps = createdSession.bitrateBps.takeIf { it > 0 } ?: chosenCandidate.bitrateBps
+            activeResolution = negotiatedResolution
+            activeBitrateBps = negotiatedBitrateBps
+            activeEncodedWidth = negotiatedEncodedWidth
+            activeEncodedHeight = negotiatedEncodedHeight
+            activeOrientationHintDegrees = negotiatedOrientationHint
+
+            val activeAudioCodec = createdSession.audioCodec
             if (requestAudio && activeAudioCodec == null) {
                 val _ = Log.w(TAG, "World audio requested for replay but AAC encoder unavailable; buffering video-only")
             }
@@ -1806,18 +2611,21 @@ class ViewportVideoRecorder constructor(
                 maxBytes = effectiveMaxBufferBytes,
             )
             resources = RecordingResources(
-                codec = session.codec,
-                surface = session.surface,
+                codec = createdSession.codec,
+                surface = createdSession.surface,
                 muxer = null,
                 tempFile = null,
                 audioCodec = activeAudioCodec,
                 audioTap = openedAudioTap,
                 clockOriginNanos = clockOriginNanos,
                 replayBuffer = ringBuffer,
+                encodedWidth = negotiatedEncodedWidth,
+                encodedHeight = negotiatedEncodedHeight,
+                orientationHintDegrees = negotiatedOrientationHint,
             )
 
             synchronized(resourceLock) {
-                activeSwapChain = session.swapChain
+                activeSwapChain = createdSession.swapChain
                 activeResources = resources
             }
 
@@ -1828,13 +2636,16 @@ class ViewportVideoRecorder constructor(
             _state.update { cur ->
                 cur.copy(
                     state = VideoRecordingState.ARMED_REPLAY,
-                    resolution = effectiveResolution,
+                    resolution = negotiatedResolution,
                     elapsedMs = 0L,
                     encodedFrames = 0,
                     errorMessage = null,
                     replayWindowSeconds = effectiveWindowSeconds,
                     replayBufferedMs = 0L,
                     replayBufferedBytes = 0L,
+                    orientationHintDegrees = negotiatedOrientationHint,
+                    encodedWidth = negotiatedEncodedWidth,
+                    encodedHeight = negotiatedEncodedHeight,
                 )
             }
 
@@ -1922,6 +2733,9 @@ class ViewportVideoRecorder constructor(
 
         if (!savingReplay.compareAndSet(false, true)) return false
         val resolution = activeResolution
+        val orientationHintDegrees = resources.orientationHintDegrees
+        val displayWidth = resources.displayWidthFor(resolution)
+        val displayHeight = resources.displayHeightFor(resolution)
         _state.update { cur -> cur.copy(isSavingReplay = true, errorMessage = null) }
 
         val submitResult = runCatching {
@@ -1932,6 +2746,9 @@ class ViewportVideoRecorder constructor(
                     audioFormat = audioFormat,
                     metadata = metadata,
                     resolution = resolution,
+                    orientationHintDegrees = orientationHintDegrees,
+                    displayWidth = displayWidth,
+                    displayHeight = displayHeight,
                 )
             }
         }
@@ -1969,6 +2786,9 @@ class ViewportVideoRecorder constructor(
         if (snapshot.isEmpty) return null
 
         val resolution = activeResolution
+        val orientationHintDegrees = resources.orientationHintDegrees
+        val displayWidth = resources.displayWidthFor(resolution)
+        val displayHeight = resources.displayHeightFor(resolution)
         var tempFile: File? = null
         var muxer: VideoMuxerHandle? = null
         var localMuxerStarted = false
@@ -1976,6 +2796,7 @@ class ViewportVideoRecorder constructor(
             tempFile = File.createTempFile(TEMP_MOTION_PREFIX, TEMP_CLIP_SUFFIX, appContext.cacheDir)
             registerActiveTempFile(tempFile)
             muxer = backend.createMuxerForFile(tempFile)
+            muxer.setOrientationHint(orientationHintDegrees)
             val vTrack = muxer.addTrack(videoFormat)
             val aTrack = if (audioFormat != null && snapshot.audioSamples.isNotEmpty()) {
                 muxer.addTrack(audioFormat)
@@ -2009,8 +2830,8 @@ class ViewportVideoRecorder constructor(
                 mp4Bytes = mp4Bytes,
                 durationMs = durationMs,
                 presentationTimestampUs = presentationTimestampUs,
-                width = resolution.width,
-                height = resolution.height,
+                width = displayWidth,
+                height = displayHeight,
             )
         } catch (_: Exception) {
             null
@@ -2034,6 +2855,9 @@ class ViewportVideoRecorder constructor(
         audioFormat: MediaFormat?,
         metadata: SnapshotMetadata?,
         resolution: VideoResolution,
+        orientationHintDegrees: Int,
+        displayWidth: Int,
+        displayHeight: Int,
     ) {
         var tempFile: File? = null
         var muxer: VideoMuxerHandle? = null
@@ -2044,6 +2868,7 @@ class ViewportVideoRecorder constructor(
             tempFile = File.createTempFile(TEMP_CLIP_PREFIX, TEMP_CLIP_SUFFIX, appContext.cacheDir)
             registerActiveTempFile(tempFile)
             muxer = backend.createMuxerForFile(tempFile)
+            muxer.setOrientationHint(orientationHintDegrees)
             val vTrack = muxer.addTrack(videoFormat)
             val aTrack = if (audioFormat != null && snapshot.audioSamples.isNotEmpty()) {
                 muxer.addTrack(audioFormat)
@@ -2078,6 +2903,9 @@ class ViewportVideoRecorder constructor(
                 metadata = metadata,
                 durationMs = durationMs,
                 resolution = resolution,
+                orientationHintDegrees = orientationHintDegrees,
+                displayWidth = displayWidth,
+                displayHeight = displayHeight,
             )
             if (savedUri != null) {
                 savedClip = SavedVideoClip(
@@ -2086,6 +2914,9 @@ class ViewportVideoRecorder constructor(
                     durationMs = durationMs,
                     resolution = resolution,
                     shareCaption = SnapshotCapture.buildShareCaption(metadata),
+                    orientationHintDegrees = orientationHintDegrees,
+                    displayWidth = displayWidth,
+                    displayHeight = displayHeight,
                 )
             } else {
                 errorMessage = WorldHostBridge.getString(appContext, WorldStringKey.WORLD_VIDEO_ERROR_SAVE_REPLAY_FAILED_MOVIES)
@@ -2201,22 +3032,51 @@ class ViewportVideoRecorder constructor(
             maybeUpdateUiElapsed(frameTimeNanos)
             return false
         }
-        val rendered = sc.renderFrame(
-            renderer = renderer,
-            view = view,
-            camera = camera,
-            fovDegrees = fovDegrees,
-            displayWidth = displayWidth,
-            displayHeight = displayHeight,
-            displayAspect = displayAspect,
-            near = near,
-            far = far,
-            frameTimeNanos = frameTimeNanos,
-            resolution = activeResolution,
-            customProjectionMatrix = customProjectionMatrix,
-            onPrepareVideoAspect = onPrepareVideoAspect,
-            onRestoreDisplayAspect = onRestoreDisplayAspect,
-        )
+        val encodedWidth = activeEncodedWidth
+        val encodedHeight = activeEncodedHeight
+        val orientationHintDegrees = activeOrientationHintDegrees
+        val resolution = activeResolution
+        val rendered = if (orientationHintDegrees == 0 &&
+            encodedWidth == resolution.width &&
+            encodedHeight == resolution.height
+        ) {
+            sc.renderFrame(
+                renderer = renderer,
+                view = view,
+                camera = camera,
+                fovDegrees = fovDegrees,
+                displayWidth = displayWidth,
+                displayHeight = displayHeight,
+                displayAspect = displayAspect,
+                near = near,
+                far = far,
+                frameTimeNanos = frameTimeNanos,
+                resolution = resolution,
+                customProjectionMatrix = customProjectionMatrix,
+                onPrepareVideoAspect = onPrepareVideoAspect,
+                onRestoreDisplayAspect = onRestoreDisplayAspect,
+            )
+        } else {
+            sc.renderFrame(
+                renderer = renderer,
+                view = view,
+                camera = camera,
+                fovDegrees = fovDegrees,
+                displayWidth = displayWidth,
+                displayHeight = displayHeight,
+                displayAspect = displayAspect,
+                near = near,
+                far = far,
+                frameTimeNanos = frameTimeNanos,
+                resolution = resolution,
+                encodedWidth = encodedWidth,
+                encodedHeight = encodedHeight,
+                orientationHintDegrees = orientationHintDegrees,
+                customProjectionMatrix = customProjectionMatrix,
+                onPrepareVideoAspect = onPrepareVideoAspect,
+                onRestoreDisplayAspect = onRestoreDisplayAspect,
+            )
+        }
         if (rendered) {
             framePacer.recordEncodedFrame(frameTimeNanos)
             maybeUpdateUiElapsed(frameTimeNanos, force = true)
@@ -2516,6 +3376,7 @@ class ViewportVideoRecorder constructor(
         val audioReady = !resources.hasAudio || audioTrackIndex >= 0
         if (!videoReady || !audioReady) return false
 
+        muxer.setOrientationHint(resources.orientationHintDegrees)
         muxer.start()
         muxerStarted = true
 
@@ -3049,6 +3910,9 @@ class ViewportVideoRecorder constructor(
         try {
             if (tempFile != null && encodedFrames > 0 && tempFile.isFile && tempFile.length() > 0L) {
                 val displayName = ViewportVideoMediaStore.formatClipDisplayName(metadata)
+                val orientationHintDegrees = resources.orientationHintDegrees
+                val displayWidth = resources.displayWidthFor(resolution)
+                val displayHeight = resources.displayHeightFor(resolution)
                 val savedUri = ViewportVideoMediaStore.saveVideoFileToMediaStore(
                     context = appContext,
                     sourceFile = tempFile,
@@ -3056,6 +3920,9 @@ class ViewportVideoRecorder constructor(
                     metadata = metadata,
                     durationMs = durationMs,
                     resolution = resolution,
+                    orientationHintDegrees = orientationHintDegrees,
+                    displayWidth = displayWidth,
+                    displayHeight = displayHeight,
                 )
                 if (savedUri != null) {
                     savedClip = SavedVideoClip(
@@ -3064,6 +3931,9 @@ class ViewportVideoRecorder constructor(
                         durationMs = durationMs,
                         resolution = resolution,
                         shareCaption = SnapshotCapture.buildShareCaption(metadata),
+                        orientationHintDegrees = orientationHintDegrees,
+                        displayWidth = displayWidth,
+                        displayHeight = displayHeight,
                     )
                 } else {
                     errorMessage = WorldHostBridge.getString(appContext, WorldStringKey.WORLD_VIDEO_ERROR_SAVE_FAILED_MOVIES)

@@ -285,11 +285,20 @@ internal fun WinampClassicShell(
                             } else {
                                 null
                             },
+                            trailingActions = {
+                                HeaderActionIcons(
+                                    state = state,
+                                    showBalance = !state.isDesktopMode,
+                                    showAppearance = !state.isDesktopMode,
+                                    compactDesktop = state.isDesktopMode,
+                                )
+                            },
+                            minHeight = if (state.isDesktopMode) 32.dp else state.packGeometry.toolbarHeightDp.dp,
                             modifier = Modifier
                                 .testTag("shell_winamp_led_strip")
                                 .padding(
                                     horizontal = 6.dp,
-                                    vertical = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else 2.dp,
+                                    vertical = if (compactPolicy.collapseHeaderToSingleLine || state.isDesktopMode) 0.dp else 2.dp,
                                 )
                                 .background(cs.background)
                                 .bevel3DFrame(sunken = true, doubleBevel = false)
@@ -900,6 +909,7 @@ internal fun FrutigerAeroStartOrb(
     rimWidth: Dp,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    size: Dp = 48.dp,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -915,11 +925,12 @@ internal fun FrutigerAeroStartOrb(
     val orbRimColor = resolveFrutigerAeroOuterRimColor(orbCoreColor, cs.primary)
     val orbHighlight = lp.specularHighlight
     val iconTint = if (selected) cs.onPrimary else cs.onPrimaryContainer
+    val iconSize = if (size < 40.dp) 16.dp else 18.dp
 
     Box(
         modifier = modifier
-            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-            .size(48.dp)
+            .defaultMinSize(minWidth = size, minHeight = size)
+            .size(size)
             .semantics {
                 contentDescription = startMenuCd
                 this.selected = selected
@@ -933,8 +944,8 @@ internal fun FrutigerAeroStartOrb(
                 onClick = onClick,
             )
             .drawBehind {
-                val center = Offset(size.width * 0.5f, size.height * 0.5f)
-                val fullRadius = size.minDimension * 0.5f
+                val center = Offset(this.size.width * 0.5f, this.size.height * 0.5f)
+                val fullRadius = this.size.minDimension * 0.5f
                 val orbRadius = (fullRadius - 4.dp.toPx()).coerceAtLeast(14.dp.toPx())
                 if (selected || glassEnabled) {
                     val haloAlpha = when {
@@ -989,7 +1000,7 @@ internal fun FrutigerAeroStartOrb(
             imageVector = LinkpointIcons.Nav.TilesGrid,
             contentDescription = null,
             tint = iconTint,
-            modifier = Modifier.size(18.dp),
+            modifier = Modifier.size(iconSize),
         )
     }
 }
@@ -1943,6 +1954,7 @@ internal data class MacAquaTabGelStyle(
     val base: Color,
     val highlight: Color,
     val cornerRadius: Dp,
+    val activeDotColor: Color,
 )
 
 internal fun resolveMacAquaTabGelStyle(
@@ -1968,10 +1980,16 @@ internal fun resolveMacAquaTabGelStyle(
     } else {
         groundedBase
     }
+    val activeDotColor = ColorContrast.ensureMinContrast(
+        fg = primary,
+        bg = groundedBase,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
     return MacAquaTabGelStyle(
         base = resolvedBase,
         highlight = adjustedHighlight,
         cornerRadius = layout.navIndicatorRadius.topStart,
+        activeDotColor = activeDotColor,
     )
 }
 
@@ -2080,6 +2098,15 @@ internal fun MacAquaShell(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
                             ) {
+                                if (active) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(4.dp)
+                                            .clip(look.badgeShape)
+                                            .background(railTabGelStyle.activeDotColor)
+                                            .testTag("mac_aqua_active_dot_${dest.testTagKey}"),
+                                    )
+                                }
                                 ShellBadgedTabIcon(
                                     destination = dest,
                                     badgeCount = state.badgeCount(dest),
@@ -2124,7 +2151,14 @@ internal fun MacAquaShell(
                                     modifier = Modifier
                                         .size(if (active) 5.dp else 0.dp)
                                         .clip(look.badgeShape)
-                                        .background(if (active) cs.primary else Color.Transparent),
+                                        .background(if (active) railTabGelStyle.activeDotColor else Color.Transparent)
+                                        .then(
+                                            if (active) {
+                                                Modifier.testTag("mac_aqua_active_dot_${dest.testTagKey}")
+                                            } else {
+                                                Modifier
+                                            },
+                                        ),
                                 )
                             }
                         }
@@ -2242,7 +2276,14 @@ internal fun MacAquaShell(
                                     modifier = Modifier
                                         .size(if (active) 4.dp else 0.dp)
                                         .clip(look.badgeShape)
-                                        .background(if (active) cs.primary else Color.Transparent),
+                                        .background(if (active) dockTabGelStyle.activeDotColor else Color.Transparent)
+                                        .then(
+                                            if (active) {
+                                                Modifier.testTag("mac_aqua_active_dot_${dest.testTagKey}")
+                                            } else {
+                                                Modifier
+                                            },
+                                        ),
                                 )
                             }
                         }

@@ -13,6 +13,7 @@ import android.media.AudioManager
 import android.os.Build
 import android.os.StatFs
 import android.os.SystemClock
+import androidx.annotation.StringRes
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.core.content.ContextCompat
 import app.linkpoint.core.BackgroundPowerProfile
@@ -390,6 +391,7 @@ import app.linkpoint.viewer.ui.VoiceActionCoordinator
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.WorldHapticEngine
 import app.linkpoint.viewer.ui.formatStatusLocalized
+import app.linkpoint.viewer.ui.toUserFacingError
 import app.linkpoint.viewer.update.UpdateController
 import app.linkpoint.viewer.update.UpdateNotifications
 import app.linkpoint.viewer.voice.AndroidWebRtcVoiceEngine
@@ -2199,7 +2201,7 @@ class ViewerHost(
     /** Monotonic signal incremented on `trimMemory` so active mesh integrity scanner panels release cached scan results. */
     internal val meshScanTrimSignal: StateFlow<Long> = _meshScanTrimSignal.asStateFlow()
 
-    internal data class MemoryTrimEvent(
+    data class MemoryTrimEvent(
         val sequence: Long = 0L,
         val tier: MemoryTrimTier = MemoryTrimTier.NORMAL,
     )
@@ -2220,6 +2222,15 @@ class ViewerHost(
      * recycle thumbnails while preserving spooled payload files on disk.
      */
     internal val bulkUploadTrimEvent: StateFlow<MemoryTrimEvent> = _bulkUploadTrimEvent.asStateFlow()
+
+    private val _poserCaptureTrimEvent = MutableStateFlow(MemoryTrimEvent())
+
+    /**
+     * Monotonic memory trim signal emitted on [trimMemory] so active live face puppeteering and
+     * Poser Studio camera capture sessions release CameraX pipelines and native ML detectors under
+     * memory pressure.
+     */
+    internal val poserCaptureTrimEvent: StateFlow<MemoryTrimEvent> = _poserCaptureTrimEvent.asStateFlow()
 
     /** Active session spool directory protected from background stale-file sweeps. */
     @Volatile
@@ -3562,6 +3573,9 @@ class ViewerHost(
     val radarAlertLocalChat = MutableStateFlow(prefs.radarAlertLocalChat)
     val radarAlertToast = MutableStateFlow(prefs.radarAlertToast)
     val radarAlertSound = MutableStateFlow(prefs.radarAlertSound)
+    val friendPresenceToast = MutableStateFlow(prefs.friendPresenceToast)
+    val friendPresenceLocalChat = MutableStateFlow(prefs.friendPresenceLocalChat)
+    val friendPresenceSound = MutableStateFlow(prefs.friendPresenceSound)
     val notifyIncomingVoiceCalls = MutableStateFlow(prefs.notifyIncomingVoiceCalls)
     val notifyMissedVoiceCalls = MutableStateFlow(prefs.notifyMissedVoiceCalls)
     val notifyAppUpdates = MutableStateFlow(prefs.notifyAppUpdates)
@@ -6297,6 +6311,10 @@ class ViewerHost(
                             autoReconnectActive = willAutoReconnect,
                         )
                         val drainedQueuedIds = if (!willAutoReconnect) {
+                            if (seenNonDisconnectedState && !userInitiatedLogout) {
+                                val logoffEpochSec = (System.currentTimeMillis() / 1000L).coerceAtLeast(1L)
+                                prefs.setLastLogoffEpochSec(activeAccountKey(), logoffEpochSec)
+                            }
                             val drained = if (userInitiatedLogout) {
                                 outboundChatQueue.clear()
                                 emptyList()
@@ -6604,30 +6622,36 @@ class ViewerHost(
                 val muted = session.mutedIds.value
                 val activeContactSets = contactSetState.value
                 val newlyOnline = friends.filter { f ->
-                    f.online == true &&
-                        prevOnline[f.id] != true &&
-                        f.id !in muted &&
-                        ContactSets.shouldNotifyPresence(activeContactSets, f.id)
+                    f.online == true && prevOnline[f.id] != true
                 }
                 val newlyOffline = friends.filter { f ->
-                    f.online == false &&
-                        prevOnline[f.id] == true &&
-                        f.id !in muted &&
-                        ContactSets.shouldNotifyPresence(activeContactSets, f.id)
+                    f.online == false && prevOnline[f.id] == true
                 }
                 prevOnline = friends.associate { it.id to it.online }
                 if (newlyOnline.isEmpty() && newlyOffline.isEmpty()) return@collect
+
+                val toastEnabled = friendPresenceToast.value
+                val localChatEnabled = friendPresenceLocalChat.value
+                val soundEnabled = friendPresenceSound.value
+                val doNotDisturb = session.doNotDisturb.value
 
                 val now = System.currentTimeMillis()
                 val onlineBody = app.getString(R.string.friend_presence_online)
                 val offlineBody = app.getString(R.string.friend_presence_offline)
                 val fallbackName = app.getString(R.string.notif_fallback_resident)
-                fun emitPresenceToast(friend: app.linkpoint.core.model.Friend, online: Boolean) {
+                fun resolveDisplayName(friend: app.linkpoint.core.model.Friend): String {
                     val alias = ContactSets.aliasFor(activeContactSets, friend.id)
-                    val displayName = alias
+                    return alias
                         ?: friend.name?.trim()?.takeIf { it.isNotEmpty() }
                         ?: session.knownName(friend.id)?.trim()?.takeIf { it.isNotEmpty() }
                         ?: fallbackName
+                }
+
+                fun emitPresenceToast(
+                    friend: app.linkpoint.core.model.Friend,
+                    displayName: String,
+                    online: Boolean,
+                ) {
                     val statusTag = if (online) {
                         NotificationRecord.FRIEND_PRESENCE_ONLINE
                     } else {
@@ -6649,15 +6673,64 @@ class ViewerHost(
                     )
                 }
 
+                var firstSoundFriendId: UUID? = null
                 for (friend in newlyOnline) {
-                    emitPresenceToast(friend, online = true)
+                    val decision = FriendPresenceAlertRouter.decide(
+                        online = true,
+                        isMuted = friend.id in muted,
+                        contactSetOverride = ContactSets.presenceNotificationOverride(activeContactSets, friend.id),
+                        toastEnabled = toastEnabled,
+                        localChatEnabled = localChatEnabled,
+                        soundEnabled = soundEnabled,
+                        doNotDisturb = doNotDisturb,
+                    )
+                    if (!decision.anyDelivery) continue
+                    val displayName = resolveDisplayName(friend)
+                    if (decision.emitToast) {
+                        emitPresenceToast(friend, displayName, online = true)
+                    }
+                    if (decision.appendLocalChat) {
+                        session.appendSystemMessage(
+                            FriendPresenceAlertRouter.formatLocalChatMessage(
+                                displayName = displayName,
+                                online = true,
+                                onlineStatus = onlineBody,
+                                offlineStatus = offlineBody,
+                            ),
+                        )
+                    }
+                    if (decision.playOnlineSound && firstSoundFriendId == null) {
+                        firstSoundFriendId = friend.id
+                    }
                 }
                 for (friend in newlyOffline) {
-                    emitPresenceToast(friend, online = false)
+                    val decision = FriendPresenceAlertRouter.decide(
+                        online = false,
+                        isMuted = friend.id in muted,
+                        contactSetOverride = ContactSets.presenceNotificationOverride(activeContactSets, friend.id),
+                        toastEnabled = toastEnabled,
+                        localChatEnabled = localChatEnabled,
+                        soundEnabled = soundEnabled,
+                        doNotDisturb = doNotDisturb,
+                    )
+                    if (!decision.anyDelivery) continue
+                    val displayName = resolveDisplayName(friend)
+                    if (decision.emitToast) {
+                        emitPresenceToast(friend, displayName, online = false)
+                    }
+                    if (decision.appendLocalChat) {
+                        session.appendSystemMessage(
+                            FriendPresenceAlertRouter.formatLocalChatMessage(
+                                displayName = displayName,
+                                online = false,
+                                onlineStatus = onlineBody,
+                                offlineStatus = offlineBody,
+                            ),
+                        )
+                    }
                 }
-                val newlyOnlineFriend = newlyOnline.firstOrNull()
-                if (newlyOnlineFriend != null && !session.doNotDisturb.value) {
-                    playUiSound(UiSoundEffect.FRIEND_ONLINE, senderId = newlyOnlineFriend.id)
+                if (firstSoundFriendId != null) {
+                    playUiSound(UiSoundEffect.FRIEND_ONLINE, senderId = firstSoundFriendId)
                 }
             }
         }
@@ -7530,6 +7603,32 @@ class ViewerHost(
                     snapshot = snapshot,
                     forceImmediate = forceImmediate,
                 )
+            }
+        }
+        scope.launch {
+            kotlinx.coroutines.flow.combine(
+                session.state,
+                session.offers,
+            ) { state, offers ->
+                WearCompanionSnapshotMapper.mapPendingOffers(
+                    connectionState = state,
+                    offers = offers,
+                )
+            }.collect { snapshot ->
+                val _ = WearCompanionPublisher.publishPendingOffers(app, snapshot)
+            }
+        }
+        scope.launch {
+            kotlinx.coroutines.flow.combine(
+                session.state,
+                session.outfitsInventorySnapshot,
+            ) { state, outfits ->
+                WearCompanionSnapshotMapper.mapSavedOutfits(
+                    connectionState = state,
+                    snapshot = outfits,
+                )
+            }.collect { snapshot ->
+                val _ = WearCompanionPublisher.publishSavedOutfits(app, snapshot)
             }
         }
         // Keep Android dynamic launcher shortcuts (most recent saved account + top favorite landmark)
@@ -9445,6 +9544,8 @@ class ViewerHost(
 
     fun logout() {
         val signedOutScope = activeAccountKey()
+        val logoffEpochSec = (System.currentTimeMillis() / 1000L).coerceAtLeast(1L)
+        prefs.setLastLogoffEpochSec(signedOutScope, logoffEpochSec)
         userWantsConnected = false
         retainedGrid = null
         retainedSecret = ""
@@ -10741,23 +10842,56 @@ class ViewerHost(
     /** Routes an inline URI tapped in chat, the mini-feed, or a group notice through [uriRouter]. */
     fun handleViewerUri(rawUri: String, sourceLabel: String? = null): Boolean = uriRouter.route(rawUri, sourceLabel = sourceLabel)
 
-    fun openGroupInspector(groupId: UUID) {
-        groupInspectorJob?.cancel()
-        groupInspectorState.value = UriGroupInspectorState.Loading(groupId)
-        groupInspectorJob = scope.launch {
-            val result = runCatching { session.requestGroupProfileAsync(groupId) }
+    internal fun <T, S> launchUriInspectorLoad(
+        priorJob: Job?,
+        stateFlow: MutableStateFlow<S?>,
+        loadingState: S,
+        @StringRes fallbackErrorResId: Int,
+        logTag: String,
+        load: suspend () -> T?,
+        onLoaded: (T) -> S,
+        onError: (String) -> S,
+    ): Job {
+        priorJob?.cancel()
+        stateFlow.value = loadingState
+        return scope.launch {
+            val result = runCatching { load() }
             val failure = result.exceptionOrNull()
             if (failure is kotlinx.coroutines.CancellationException) throw failure
-            val profile = result.getOrNull()
-            groupInspectorState.value = if (profile != null) {
-                UriGroupInspectorState.Loaded(profile)
+            val loaded = result.getOrNull()
+            stateFlow.value = if (loaded != null) {
+                onLoaded(loaded)
             } else {
-                UriGroupInspectorState.Error(
-                    groupId = groupId,
-                    message = failure?.message?.takeIf { it.isNotBlank() } ?: "",
+                val localizedContext = resolveLocalizedContext(
+                    languageTag = appLanguageTag.value,
+                    forceTarget = false,
                 )
+                val message = failure?.toUserFacingError(
+                    context = localizedContext,
+                    fallbackResId = fallbackErrorResId,
+                    logTag = logTag,
+                ) ?: localizedContext.getString(fallbackErrorResId)
+                onError(message)
             }
         }
+    }
+
+    fun openGroupInspector(groupId: UUID) {
+        groupInspectorJob = launchUriInspectorLoad(
+            priorJob = groupInspectorJob,
+            stateFlow = groupInspectorState,
+            loadingState = UriGroupInspectorState.Loading(groupId),
+            fallbackErrorResId = R.string.uri_group_inspector_unavailable,
+            logTag = "UriGroupInspector",
+            load = { session.requestGroupProfileAsync(groupId) },
+            onLoaded = { profile -> UriGroupInspectorState.Loaded(profile) },
+            onError = { message ->
+                UriGroupInspectorState.Error(
+                    groupId = groupId,
+                    message = message,
+                )
+            },
+        )
     }
 
     fun dismissGroupInspector() {
@@ -10766,22 +10900,21 @@ class ViewerHost(
     }
 
     fun openParcelInspector(parcelId: UUID) {
-        parcelInspectorJob?.cancel()
-        parcelInspectorState.value = UriParcelInspectorState.Loading(parcelId)
-        parcelInspectorJob = scope.launch {
-            val result = runCatching { session.requestParcelInfo(parcelId) }
-            val failure = result.exceptionOrNull()
-            if (failure is kotlinx.coroutines.CancellationException) throw failure
-            val info = result.getOrNull()
-            parcelInspectorState.value = if (info != null) {
-                UriParcelInspectorState.Loaded(info)
-            } else {
+        parcelInspectorJob = launchUriInspectorLoad(
+            priorJob = parcelInspectorJob,
+            stateFlow = parcelInspectorState,
+            loadingState = UriParcelInspectorState.Loading(parcelId),
+            fallbackErrorResId = R.string.uri_parcel_inspector_unavailable,
+            logTag = "UriParcelInspector",
+            load = { session.requestParcelInfo(parcelId) },
+            onLoaded = { info -> UriParcelInspectorState.Loaded(info) },
+            onError = { message ->
                 UriParcelInspectorState.Error(
                     parcelId = parcelId,
-                    message = failure?.message?.takeIf { it.isNotBlank() } ?: "",
+                    message = message,
                 )
-            }
-        }
+            },
+        )
     }
 
     fun dismissParcelInspector() {
@@ -10854,22 +10987,21 @@ class ViewerHost(
     }
 
     fun openExperienceInspector(experienceId: UUID) {
-        experienceInspectorJob?.cancel()
-        experienceInspectorState.value = UriExperienceInspectorState.Loading(experienceId)
-        experienceInspectorJob = scope.launch {
-            val result = runCatching { session.requestExperienceSummary(experienceId) }
-            val failure = result.exceptionOrNull()
-            if (failure is kotlinx.coroutines.CancellationException) throw failure
-            val summary = result.getOrNull()
-            experienceInspectorState.value = if (summary != null) {
-                UriExperienceInspectorState.Loaded(summary)
-            } else {
+        experienceInspectorJob = launchUriInspectorLoad(
+            priorJob = experienceInspectorJob,
+            stateFlow = experienceInspectorState,
+            loadingState = UriExperienceInspectorState.Loading(experienceId),
+            fallbackErrorResId = R.string.uri_experience_inspector_unavailable,
+            logTag = "UriExperienceInspector",
+            load = { session.requestExperienceSummary(experienceId) },
+            onLoaded = { summary -> UriExperienceInspectorState.Loaded(summary) },
+            onError = { message ->
                 UriExperienceInspectorState.Error(
                     experienceId = experienceId,
-                    message = failure?.message?.takeIf { it.isNotBlank() } ?: "",
+                    message = message,
                 )
-            }
-        }
+            },
+        )
     }
 
     fun dismissExperienceInspector() {
@@ -10878,22 +11010,21 @@ class ViewerHost(
     }
 
     fun openClassifiedInspector(classifiedId: UUID) {
-        classifiedInspectorJob?.cancel()
-        classifiedInspectorState.value = UriClassifiedInspectorState.Loading(classifiedId)
-        classifiedInspectorJob = scope.launch {
-            val result = runCatching { session.requestClassifiedDetail(classifiedId) }
-            val failure = result.exceptionOrNull()
-            if (failure is kotlinx.coroutines.CancellationException) throw failure
-            val detail = result.getOrNull()
-            classifiedInspectorState.value = if (detail != null) {
-                UriClassifiedInspectorState.Loaded(detail)
-            } else {
+        classifiedInspectorJob = launchUriInspectorLoad(
+            priorJob = classifiedInspectorJob,
+            stateFlow = classifiedInspectorState,
+            loadingState = UriClassifiedInspectorState.Loading(classifiedId),
+            fallbackErrorResId = R.string.uri_classified_inspector_unavailable,
+            logTag = "UriClassifiedInspector",
+            load = { session.requestClassifiedDetail(classifiedId) },
+            onLoaded = { detail -> UriClassifiedInspectorState.Loaded(detail) },
+            onError = { message ->
                 UriClassifiedInspectorState.Error(
                     classifiedId = classifiedId,
-                    message = failure?.message?.takeIf { it.isNotBlank() } ?: "",
+                    message = message,
                 )
-            }
-        }
+            },
+        )
     }
 
     fun dismissClassifiedInspector() {
@@ -10902,22 +11033,21 @@ class ViewerHost(
     }
 
     fun openEventInspector(eventId: Long) {
-        eventInspectorJob?.cancel()
-        eventInspectorState.value = UriEventInspectorState.Loading(eventId)
-        eventInspectorJob = scope.launch {
-            val result = runCatching { session.requestEventInfo(eventId) }
-            val failure = result.exceptionOrNull()
-            if (failure is kotlinx.coroutines.CancellationException) throw failure
-            val info = result.getOrNull()
-            eventInspectorState.value = if (info != null) {
-                UriEventInspectorState.Loaded(info)
-            } else {
+        eventInspectorJob = launchUriInspectorLoad(
+            priorJob = eventInspectorJob,
+            stateFlow = eventInspectorState,
+            loadingState = UriEventInspectorState.Loading(eventId),
+            fallbackErrorResId = R.string.uri_event_inspector_unavailable,
+            logTag = "UriEventInspector",
+            load = { session.requestEventInfo(eventId) },
+            onLoaded = { info -> UriEventInspectorState.Loaded(info) },
+            onError = { message ->
                 UriEventInspectorState.Error(
                     eventId = eventId,
-                    message = failure?.message?.takeIf { it.isNotBlank() } ?: "",
+                    message = message,
                 )
-            }
-        }
+            },
+        )
     }
 
     fun dismissEventInspector() {
@@ -12119,6 +12249,18 @@ class ViewerHost(
     fun setRadarAlertSound(on: Boolean) {
         prefs.radarAlertSound = on
         radarAlertSound.value = on
+    }
+    fun setFriendPresenceToast(on: Boolean) {
+        prefs.friendPresenceToast = on
+        friendPresenceToast.value = on
+    }
+    fun setFriendPresenceLocalChat(on: Boolean) {
+        prefs.friendPresenceLocalChat = on
+        friendPresenceLocalChat.value = on
+    }
+    fun setFriendPresenceSound(on: Boolean) {
+        prefs.friendPresenceSound = on
+        friendPresenceSound.value = on
     }
     fun setNotifyIncomingVoiceCalls(on: Boolean) {
         prefs.notifyIncomingVoiceCalls = on
@@ -14771,6 +14913,10 @@ class ViewerHost(
         )
         _bulkUploadTrimEvent.value = MemoryTrimEvent(
             sequence = _bulkUploadTrimEvent.value.sequence + 1L,
+            tier = tier,
+        )
+        _poserCaptureTrimEvent.value = MemoryTrimEvent(
+            sequence = _poserCaptureTrimEvent.value.sequence + 1L,
             tier = tier,
         )
         _mapTileCacheTrimSignal.value += 1L
