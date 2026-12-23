@@ -1274,6 +1274,311 @@ class ThemedSurfaceOverlaysContractTest {
     }
 
     @Test
+    fun frostedThemedSurfaceTreatmentForwardsDrawRimAndSuppressesDoubleBorder() {
+        val outerBackdrop = Color(0xFFFF00FF)
+        val explicitBorder = BorderStroke(
+            width = 1.dp,
+            brush = Brush.horizontalGradient(listOf(Color(0xFF00FF00), Color(0xFF00FF00))),
+        )
+        val distinctFrostedRim = Color(0xFF00E5FF)
+        lateinit var rootView: View
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                LinkpointTheme(palette = Palettes.byKey("ink"), layout = LayoutPacks.POLISHED) {
+                    val cs = MaterialTheme.colorScheme
+                    val extra = buildLinkpointExtraColors(Palettes.byKey("ink"), LayoutPacks.POLISHED)
+                    Row(modifier = Modifier.background(outerBackdrop)) {
+                        Box(
+                            modifier = Modifier
+                                .size(64.dp)
+                                .themedSurfaceTreatment(
+                                    surfaceTreatment = SurfaceTreatment.FROSTED,
+                                    resolvedContainer = cs.surfaceContainer,
+                                    isLight = extra.isLight,
+                                    colorScheme = cs,
+                                    cornerRadius = 16.dp,
+                                    bevelThickness = 0.dp,
+                                    glassEnabled = true,
+                                    useShaderBackdrop = true,
+                                    frostedRimBorderColor = distinctFrostedRim,
+                                    drawRim = false,
+                                )
+                                .testTag("frosted_treatment_no_rim"),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(64.dp)
+                                .themedSurfaceTreatment(
+                                    surfaceTreatment = SurfaceTreatment.FROSTED,
+                                    resolvedContainer = cs.surfaceContainer,
+                                    isLight = extra.isLight,
+                                    colorScheme = cs,
+                                    cornerRadius = 16.dp,
+                                    bevelThickness = 0.dp,
+                                    glassEnabled = true,
+                                    useShaderBackdrop = true,
+                                    frostedRimBorderColor = distinctFrostedRim,
+                                    drawRim = true,
+                                )
+                                .testTag("frosted_treatment_with_rim"),
+                        )
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.CARD,
+                            containerColor = cs.surfaceContainer,
+                            border = explicitBorder,
+                            modifier = Modifier
+                                .size(64.dp)
+                                .testTag("frosted_surface_bordered"),
+                        ) {}
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.CARD,
+                            containerColor = cs.surfaceContainer,
+                            useDefaultBorder = false,
+                            modifier = Modifier
+                                .size(64.dp)
+                                .testTag("frosted_surface_unbordered"),
+                        ) {}
+                    }
+                }
+            }
+        }
+
+        val noRimBitmap = captureNodeBitmap(rootView, "frosted_treatment_no_rim")
+        val withRimBitmap = captureNodeBitmap(rootView, "frosted_treatment_with_rim")
+        val borderedBitmap = captureNodeBitmap(rootView, "frosted_surface_bordered")
+        val unborderedBitmap = captureNodeBitmap(rootView, "frosted_surface_unbordered")
+
+        assertColorsDiffer(
+            "FROSTED drawRim=true must paint frosted outer rim at top edge y=0 compared to drawRim=false",
+            noRimBitmap.pixelColor(32, 0),
+            withRimBitmap.pixelColor(32, 0),
+        )
+        assertColorClose(
+            "FROSTED drawRim=false and drawRim=true must share the same interior frosted fill at y=16",
+            noRimBitmap.pixelColor(32, 16),
+            withRimBitmap.pixelColor(32, 16),
+        )
+        assertColorClose(
+            "Bordered POLISHED ThemedSurface top edge y=0 must paint only the explicit green Compose border",
+            Color(0xFF00FF00),
+            borderedBitmap.pixelColor(32, 0),
+        )
+        assertColorClose(
+            "Bordered POLISHED ThemedSurface interior y=16 must match unbordered frosted fill",
+            unborderedBitmap.pixelColor(32, 16),
+            borderedBitmap.pixelColor(32, 16),
+        )
+    }
+
+    @Test
+    fun polishedFrostedThemedSurfacePropagatesAsymmetricCornerRadii() {
+        val topRoundedSheetShape = RoundedCornerShape(
+            topStart = 20.dp,
+            topEnd = 20.dp,
+            bottomEnd = 0.dp,
+            bottomStart = 0.dp,
+        )
+        val trailingSideSheetShape = RoundedCornerShape(
+            topStart = 18.dp,
+            topEnd = 0.dp,
+            bottomEnd = 0.dp,
+            bottomStart = 18.dp,
+        )
+        val outerBackdrop = Color(0xFFFF00FF)
+        lateinit var rootView: View
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                LinkpointTheme(palette = Palettes.byKey("ink"), layout = LayoutPacks.POLISHED) {
+                    val cs = MaterialTheme.colorScheme
+                    Row(modifier = Modifier.background(outerBackdrop)) {
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.PANEL,
+                            shape = topRoundedSheetShape,
+                            containerColor = cs.surfaceContainer,
+                            useDefaultBorder = false,
+                            modifier = Modifier
+                                .size(64.dp)
+                                .testTag("frosted_top_rounded_sheet"),
+                        ) {}
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.PANEL,
+                            shape = trailingSideSheetShape,
+                            containerColor = cs.surfaceContainer,
+                            useDefaultBorder = false,
+                            modifier = Modifier
+                                .size(64.dp)
+                                .testTag("frosted_trailing_side_sheet"),
+                        ) {}
+                    }
+                }
+            }
+        }
+
+        val topRoundedBitmap = captureNodeBitmap(rootView, "frosted_top_rounded_sheet")
+        assertColorClose(
+            "Top-rounded POLISHED sheet must leave top-left outside rounded arc as backdrop",
+            outerBackdrop,
+            topRoundedBitmap.pixelColor(0, 0),
+        )
+        assertColorClose(
+            "Top-rounded POLISHED sheet must leave top-right outside rounded arc as backdrop",
+            outerBackdrop,
+            topRoundedBitmap.pixelColor(63, 0),
+        )
+        assertColorsDiffer(
+            "Top-rounded POLISHED sheet must fill square bottom-left corner without rounding it off",
+            outerBackdrop,
+            topRoundedBitmap.pixelColor(0, 63),
+        )
+        assertColorsDiffer(
+            "Top-rounded POLISHED sheet must fill square bottom-right corner without rounding it off",
+            outerBackdrop,
+            topRoundedBitmap.pixelColor(63, 63),
+        )
+
+        val sideSheetBitmap = captureNodeBitmap(rootView, "frosted_trailing_side_sheet")
+        assertColorClose(
+            "Trailing POLISHED side sheet must leave top-left outside rounded arc as backdrop",
+            outerBackdrop,
+            sideSheetBitmap.pixelColor(0, 0),
+        )
+        assertColorsDiffer(
+            "Trailing POLISHED side sheet must fill square top-right corner without rounding it off",
+            outerBackdrop,
+            sideSheetBitmap.pixelColor(63, 0),
+        )
+        assertColorsDiffer(
+            "Trailing POLISHED side sheet must fill square bottom-right corner without rounding it off",
+            outerBackdrop,
+            sideSheetBitmap.pixelColor(63, 63),
+        )
+        assertColorClose(
+            "Trailing POLISHED side sheet must leave bottom-left outside rounded arc as backdrop",
+            outerBackdrop,
+            sideSheetBitmap.pixelColor(0, 63),
+        )
+    }
+
+    @Test
+    fun resolveThemedSurfaceUniformCornerRadiusExtractsSymmetricShapesAndHonorsOverrideInThemedSurface() {
+        assertEquals(0.dp, resolveThemedSurfaceUniformCornerRadius(RectangleShape))
+        assertEquals(999.dp, resolveThemedSurfaceUniformCornerRadius(CircleShape))
+        assertEquals(10.dp, resolveThemedSurfaceUniformCornerRadius(RoundedCornerShape(10.dp)))
+        assertEquals(999.dp, resolveThemedSurfaceUniformCornerRadius(RoundedCornerShape(999.dp)))
+        assertNull(
+            "Asymmetric RoundedCornerShape must return null uniform radius",
+            resolveThemedSurfaceUniformCornerRadius(
+                RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomEnd = 0.dp, bottomStart = 0.dp),
+            ),
+        )
+        assertNull(
+            "CutCornerShape must return null uniform radius",
+            resolveThemedSurfaceUniformCornerRadius(CutCornerShape(8.dp)),
+        )
+
+        val palette = Palettes.byKey("ink")
+        val polishedPack = LayoutPacks.POLISHED
+        val polishedLook = LookResolver.resolve(
+            polishedPack,
+            buildLinkpointColorScheme(palette, polishedPack),
+            buildLinkpointExtraColors(palette, polishedPack),
+        )
+        assertEquals(999.dp, resolveThemedSurfaceUniformCornerRadius(polishedLook.buttonShape))
+        assertEquals(999.dp, resolveThemedSurfaceUniformCornerRadius(polishedLook.chipShape))
+        assertEquals(22.dp, resolveThemedSurfaceUniformCornerRadius(polishedLook.panelShape))
+        assertEquals(10.dp, resolveThemedSurfaceUniformCornerRadius(polishedLook.inputShape))
+
+        val outerBackdrop = Color(0xFFFF00FF)
+        lateinit var rootView: View
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                LinkpointTheme(palette = palette, layout = polishedPack) {
+                    val cs = MaterialTheme.colorScheme
+                    val look = LocalLinkpointLook.current
+                    Row(modifier = Modifier.background(outerBackdrop)) {
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.PANEL,
+                            shape = look.inputShape,
+                            containerColor = cs.surfaceContainer,
+                            useDefaultBorder = false,
+                            modifier = Modifier
+                                .size(64.dp)
+                                .testTag("polished_panel_input_shape"),
+                        ) {}
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.PANEL,
+                            containerColor = cs.surfaceContainer,
+                            useDefaultBorder = false,
+                            modifier = Modifier
+                                .size(64.dp)
+                                .testTag("polished_panel_default_shape"),
+                        ) {}
+                    }
+                }
+            }
+        }
+
+        val inputShapeBitmap = captureNodeBitmap(rootView, "polished_panel_input_shape")
+        val defaultPanelBitmap = captureNodeBitmap(rootView, "polished_panel_default_shape")
+
+        // At (5, 5), distance to 10dp arc center (10, 10) is ~7.07 < 10 (inside),
+        // while distance to 22dp arc center (22, 22) is ~24.04 > 22 (outside).
+        assertColorsDiffer(
+            "POLISHED PANEL with explicit 10dp inputShape must fill (5, 5) inside its 10dp corner",
+            outerBackdrop,
+            inputShapeBitmap.pixelColor(5, 5),
+        )
+        assertColorClose(
+            "POLISHED PANEL with default 22dp panelShape must leave (5, 5) outside its 22dp corner as backdrop",
+            outerBackdrop,
+            defaultPanelBitmap.pixelColor(5, 5),
+        )
+    }
+
+    @Test
+    fun polishedBottomDockChatBarConfigActivatesFrostedChromeAndFocusBorder() {
+        val palette = Palettes.byKey("ink")
+        val pack = LayoutPacks.POLISHED
+        val look = LookResolver.resolve(
+            pack,
+            buildLinkpointColorScheme(palette, pack),
+            buildLinkpointExtraColors(palette, pack),
+        )
+
+        val focusedGlass = resolveWorldChatBarSurfaceConfig(
+            navChrome = NavChrome.BOTTOM_DOCK,
+            look = look,
+            inputFocused = true,
+            glassEnabled = true,
+        )
+        assertEquals(CircleShape, focusedGlass.shape)
+        assertEquals(Color.Transparent, focusedGlass.containerColor)
+        assertNull(focusedGlass.border)
+        assertFalse(focusedGlass.applySurfaceTreatment)
+        assertEquals(look.liquidGlassForeground, focusedGlass.contentColor)
+        assertEquals(look.inputFocusedBorder, focusedGlass.liquidGlassBorderColor)
+
+        val focusedNoGlass = resolveWorldChatBarSurfaceConfig(
+            navChrome = NavChrome.BOTTOM_DOCK,
+            look = look,
+            inputFocused = true,
+            glassEnabled = false,
+        )
+        assertEquals(look.inputShape, focusedNoGlass.shape)
+        assertEquals(1f, focusedNoGlass.containerColor.alpha, 0.001f)
+        assertEquals(look.borderStroke(color = look.inputFocusedBorder), focusedNoGlass.border)
+        assertTrue(focusedNoGlass.applySurfaceTreatment)
+        assertNull(focusedNoGlass.contentColor)
+        assertNull(focusedNoGlass.liquidGlassBorderColor)
+    }
+
+    @Test
     fun frostedThemedSurfaceAndCardForwardDrawRimAndSuppressDuplicateShaderRim() {
         val palette = Palettes.byKey("ink")
         val explicitBorderColor = Color(0x8000FF00)
@@ -1533,7 +1838,7 @@ class ThemedSurfaceOverlaysContractTest {
     fun circularBadgeThemedSurfaceResolvesCircularShaderRadiusOnOrbitalHud() {
         assertEquals(0.dp, resolveThemedSurfaceUniformCornerRadius(RectangleShape))
         assertEquals(14.dp, resolveThemedSurfaceUniformCornerRadius(RoundedCornerShape(14.dp)))
-        assertEquals(500.dp, resolveThemedSurfaceUniformCornerRadius(CircleShape))
+        assertEquals(999.dp, resolveThemedSurfaceUniformCornerRadius(CircleShape))
         assertNull(
             "Asymmetric RoundedCornerShape must return null uniform radius",
             resolveThemedSurfaceUniformCornerRadius(
