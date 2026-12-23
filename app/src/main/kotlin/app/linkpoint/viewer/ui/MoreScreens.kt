@@ -107,7 +107,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.toClipEntry
@@ -172,6 +171,7 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.PreviewCardChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.family
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
@@ -684,7 +684,7 @@ fun MoreScreen(
         val listMaxWidth = MORE_HUB_MAX_WIDTH
         val effectiveListMaxWidth = effectiveResponsiveMaxWidth(maxWidth = listMaxWidth, lookMeasure = look.measure)
         val metroTileColors = metroMoreTileColorPairs(cs)
-        val fontScale = LocalDensity.current.fontScale
+        val fontScale = currentEffectiveFontScale()
         val cacheBytesUsed =
             cacheOverview.allGridsBytesUsed.coerceAtLeast(cacheOverview.totalBytesUsed)
 
