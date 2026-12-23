@@ -1087,6 +1087,7 @@ class AccessibleControlsTest {
             listOf(
                 "src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/ConferenceConversation.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/GroupsChat.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/GroupChatPanels.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/ChatMenusAndVoiceCall.kt",
@@ -1106,6 +1107,7 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/MeshAssetIntegrityScannerPanel.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/ParcelAdminScreen.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/WornAttachmentActionSheet.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/AppearanceEditorTab.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/AppearanceEditorSupport.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceActions.kt",
@@ -1114,6 +1116,7 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/AppearancePicker.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSheet.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSections.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioControlRows.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioTargetAndPermissions.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioModels.kt",
@@ -2082,6 +2085,7 @@ class AccessibleControlsTest {
             listOf(
                 "src/main/kotlin/app/linkpoint/viewer/ui/EepEditorDialog.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSheet.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSections.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioControlRows.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioTargetAndPermissions.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioModels.kt",

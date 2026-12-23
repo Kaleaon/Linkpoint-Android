@@ -1,0 +1,584 @@
+package app.linkpoint.viewer.ui.components
+
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Minimize
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LocalLinkpointShapes
+import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
+import app.linkpoint.viewer.theme.metadataFontSize
+import app.linkpoint.viewer.theme.metadataLineHeight
+
+/**
+ * WCAG 2.2 SC 2.5.8 minimum pointer target size (24dp x 24dp) for compact desktop chrome controls
+ * (top menu bar headers, telemetry triggers, and taskbar buttons).
+ */
+internal val DESKTOP_MIN_TARGET_SIZE: Dp = 24.dp
+
+/**
+ * Shared accessible menu bar header trigger used by [app.linkpoint.viewer.ui.DesktopMenuButtonsRow]
+ * and [app.linkpoint.viewer.ui.Win95MenuBarStrip].
+ *
+ * Exposes [Role.Button] and localized expanded/collapsed `stateDescription` via
+ * [Modifier.linkpointExpandableSemantics] (WCAG 2.2 SC 4.1.2, Techniques G10 & G135), wires a
+ * contrast-verified focus ring via [Modifier.linkpointFocusRingIndicator] (WCAG 2.2 SC 2.4.7),
+ * and enforces at least [minWidth] x [minHeight] target bounds (WCAG 2.2 SC 2.5.8).
+ */
+@Composable
+internal fun DesktopMenuBarTrigger(
+    label: String,
+    expanded: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    emphasized: Boolean = expanded,
+    minWidth: Dp = DESKTOP_MIN_TARGET_SIZE,
+    minHeight: Dp = DESKTOP_MIN_TARGET_SIZE,
+    shape: Shape = LocalLinkpointShapes.current.extraSmall,
+    containerColor: Color = if (expanded) {
+        MaterialTheme.colorScheme.primaryContainer
+    } else {
+        MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0f)
+    },
+    contentColor: Color = if (expanded) {
+        MaterialTheme.colorScheme.onPrimaryContainer
+    } else {
+        MaterialTheme.colorScheme.onSurface
+    },
+    contentPadding: PaddingValues = PaddingValues(horizontal = 8.dp),
+    frameModifier: Modifier = Modifier,
+    focusRequester: FocusRequester? = null,
+    onFocused: (() -> Unit)? = null,
+    interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
+    labelStyle: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.labelMedium,
+) {
+    Box(
+        modifier = modifier
+            .defaultMinSize(minWidth = minWidth, minHeight = minHeight)
+            .clip(shape)
+            .background(containerColor)
+            .then(frameModifier)
+            .then(
+                if (focusRequester != null) {
+                    Modifier.focusRequester(focusRequester)
+                } else {
+                    Modifier
+                },
+            )
+            .then(
+                if (onFocused != null) {
+                    Modifier.onFocusChanged { focusState ->
+                        if (focusState.isFocused) {
+                            onFocused()
+                        }
+                    }
+                } else {
+                    Modifier
+                },
+            )
+            .linkpointExpandableSemantics(
+                expanded = expanded,
+                role = Role.Button,
+            )
+            .linkpointFocusRingIndicator(interactionSource = interactionSource, shape = shape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .padding(contentPadding),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            style = labelStyle,
+            fontWeight = if (emphasized) FontWeight.SemiBold else FontWeight.Medium,
+            color = contentColor,
+            maxLines = 1,
+            softWrap = false,
+        )
+    }
+}
+
+/**
+ * Shared accessible dropdown menu item for desktop menus.
+ *
+ * Exposes [Role.Checkbox] and [androidx.compose.ui.state.ToggleableState] when [checked] is
+ * non-null (such as the 20 `View` floater toggles) and [Role.Button] for action items
+ * (WCAG 2.2 SC 4.1.2, Techniques G10 & G135). Synchronizes [FocusRequester] and
+ * [Modifier.linkpointFocusRingIndicator] so keyboard arrow traversal moves real Compose focus
+ * and displays the two-color focus ring (WCAG 2.2 SC 2.4.7, Techniques G195 & C40).
+ */
+@Composable
+internal fun DesktopDropdownMenuItemRow(
+    id: String,
+    label: String,
+    shortcutLabel: String?,
+    checked: Boolean?,
+    isActive: Boolean,
+    enabled: Boolean,
+    minHeight: Dp,
+    focusRequester: FocusRequester,
+    onFocused: () -> Unit,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val shape = LocalLinkpointShapes.current.extraSmall
+    val interactionSource = remember { MutableInteractionSource() }
+    val interactiveModifier = if (checked != null) {
+        Modifier.toggleable(
+            value = checked,
+            enabled = enabled,
+            role = Role.Checkbox,
+            interactionSource = interactionSource,
+            indication = LocalIndication.current,
+            onValueChange = { onClick() },
+        )
+    } else {
+        Modifier.clickable(
+            enabled = enabled,
+            role = Role.Button,
+            interactionSource = interactionSource,
+            indication = LocalIndication.current,
+            onClick = onClick,
+        )
+    }
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = minHeight)
+            .clip(shape)
+            .background(
+                if (isActive) cs.secondaryContainer else cs.surface.copy(alpha = 0f),
+            )
+            .focusRequester(focusRequester)
+            .onFocusChanged { focusState ->
+                if (focusState.isFocused) {
+                    onFocused()
+                }
+            }
+            .focusable(
+                enabled = enabled,
+                interactionSource = interactionSource,
+            )
+            .then(interactiveModifier)
+            .linkpointFocusRingIndicator(interactionSource = interactionSource, shape = shape)
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (checked != null) {
+            Box(
+                modifier = Modifier.size(16.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (checked) {
+                    Icon(
+                        imageVector = Icons.Filled.Check,
+                        contentDescription = null,
+                        tint = cs.primary,
+                        modifier = Modifier
+                            .size(14.dp)
+                            .testTag("desktop_menu_check_$id"),
+                    )
+                }
+            }
+        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = if (isActive) cs.onSecondaryContainer else cs.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        if (!shortcutLabel.isNullOrBlank()) {
+            Text(
+                text = shortcutLabel,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontFamily = LocalLinkpointLook.current.monoFontFamily,
+                    fontSize = metadataFontSize(10.sp),
+                    lineHeight = metadataLineHeight(10.sp, 14.sp),
+                ),
+                color = cs.onSurfaceVariant,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
+    }
+}
+
+/**
+ * Compact top-bar telemetry button enforcing >= 24dp x 24dp pointer target size (WCAG 2.2 SC 2.5.8)
+ * with explicit [Role.Button] semantics and inset focus ring (WCAG 2.2 SC 2.4.7).
+ */
+@Composable
+internal fun DesktopStatusActionButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    shape: Shape = LocalLinkpointShapes.current.extraSmall,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    Box(
+        modifier = modifier
+            .defaultMinSize(minWidth = DESKTOP_MIN_TARGET_SIZE, minHeight = DESKTOP_MIN_TARGET_SIZE)
+            .clip(shape)
+            .linkpointFocusRingIndicator(interactionSource = interactionSource, shape = shape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .padding(contentPadding),
+        contentAlignment = Alignment.Center,
+        content = content,
+    )
+}
+
+/**
+ * Shared accessible inline nearby-chat form wrapping [BasicTextField].
+ *
+ * Attaches a persistent localized `contentDescription` to the text field independent of placeholder
+ * visibility (WCAG 2.2 SC 3.3.2 & SC 4.1.2) and wires a shared [MutableInteractionSource] into
+ * [Modifier.linkpointFocusRingIndicator] on the enclosing form container so keyboard focus displays
+ * a visible two-color focus ring (WCAG 2.2 SC 2.4.7).
+ */
+@Composable
+internal fun DesktopInlineChatInput(
+    value: String,
+    onValueChange: (String) -> Unit,
+    onSubmit: () -> Unit,
+    onFocusChanged: (Boolean) -> Unit,
+    minWidth: Dp,
+    maxWidth: Dp,
+    height: Dp,
+    modifier: Modifier = Modifier,
+    shape: Shape = LocalLinkpointShapes.current.extraSmall,
+    frameModifier: Modifier? = null,
+    submitFrameModifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val inputInteractionSource = remember { MutableInteractionSource() }
+    val sayInteractionSource = remember { MutableInteractionSource() }
+    val chatInputLabel = stringResource(R.string.shell_desktop_nearby_chat_label)
+    val sayButtonDescription = stringResource(R.string.shell_desktop_send_nearby_chat_cd)
+
+    Row(
+        modifier = modifier
+            .widthIn(min = minWidth, max = maxWidth)
+            .height(height)
+            .clip(shape)
+            .background(cs.surface)
+            .then(frameModifier ?: Modifier.border(1.dp, cs.outlineVariant, shape))
+            .linkpointFocusRingIndicator(interactionSource = inputInteractionSource, shape = shape)
+            .testTag("desktop_taskbar_chat_form"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .padding(horizontal = 8.dp),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            if (value.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.shell_desktop_nearby_chat_placeholder),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                singleLine = true,
+                interactionSource = inputInteractionSource,
+                textStyle = MaterialTheme.typography.labelSmall.copy(color = cs.onSurface),
+                cursorBrush = SolidColor(cs.primary),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                keyboardActions = KeyboardActions(onSend = { onSubmit() }),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics {
+                        contentDescription = chatInputLabel
+                    }
+                    .onFocusChanged { focusState ->
+                        onFocusChanged(focusState.isFocused)
+                    }
+                    .onPreviewKeyEvent { keyEvent ->
+                        if (keyEvent.type == KeyEventType.KeyDown &&
+                            (keyEvent.key == Key.Enter || keyEvent.key == Key.NumPadEnter)
+                        ) {
+                            onSubmit()
+                            true
+                        } else {
+                            false
+                        }
+                    }
+                    .testTag("desktop_taskbar_chat_input"),
+            )
+        }
+        Box(
+            modifier = Modifier
+                .defaultMinSize(minWidth = DESKTOP_MIN_TARGET_SIZE, minHeight = DESKTOP_MIN_TARGET_SIZE)
+                .fillMaxHeight()
+                .background(cs.primary)
+                .then(submitFrameModifier)
+                .semantics {
+                    contentDescription = sayButtonDescription
+                }
+                .linkpointFocusRingIndicator(interactionSource = sayInteractionSource, shape = shape)
+                .clickable(
+                    interactionSource = sayInteractionSource,
+                    indication = LocalIndication.current,
+                    role = Role.Button,
+                    onClick = onSubmit,
+                )
+                .padding(horizontal = 10.dp)
+                .testTag("desktop_taskbar_chat_say"),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = stringResource(R.string.shell_desktop_say_button),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = cs.onPrimary,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
+    }
+}
+
+/**
+ * Shared accessible taskbar window pill exposing [Role.Button], selection state, localized
+ * window state description (`Active window`, `Open`, or `Minimized`), and non-color visual cues
+ * (active dot + thicker border for active windows, minimize icon + italic styling for minimized
+ * windows) to satisfy WCAG 2.2 SC 4.1.2, SC 1.4.1, SC 2.4.7, and SC 2.5.8.
+ */
+@Composable
+internal fun DesktopTaskbarWindowPill(
+    title: String,
+    isFocused: Boolean,
+    isMinimized: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    height: Dp = 26.dp,
+    shape: Shape = LocalLinkpointShapes.current.extraSmall,
+    frameModifier: Modifier? = null,
+) {
+    val cs = MaterialTheme.colorScheme
+    val interactionSource = remember { MutableInteractionSource() }
+    val pillContainerColor = when {
+        isFocused -> cs.primaryContainer
+        isMinimized -> cs.surfaceContainerLow
+        else -> cs.surfaceContainerHigh
+    }
+    val pillContentColor = when {
+        isFocused -> cs.onPrimaryContainer
+        isMinimized -> cs.onSurfaceVariant
+        else -> cs.onSurface
+    }
+    val pillBorderColor = when {
+        isFocused -> cs.primary
+        isMinimized -> cs.outlineVariant.copy(alpha = 0.6f)
+        else -> cs.outlineVariant
+    }
+    val pillBorderWidth = if (isFocused) 2.dp else 1.dp
+    val windowStateLabel = when {
+        isFocused -> stringResource(R.string.shell_desktop_window_state_active)
+        isMinimized -> stringResource(R.string.shell_desktop_window_state_minimized)
+        else -> stringResource(R.string.shell_desktop_window_state_open)
+    }
+
+    Row(
+        modifier = modifier
+            .defaultMinSize(minWidth = DESKTOP_MIN_TARGET_SIZE, minHeight = DESKTOP_MIN_TARGET_SIZE)
+            .height(height)
+            .clip(shape)
+            .background(pillContainerColor)
+            .then(frameModifier ?: Modifier.border(pillBorderWidth, pillBorderColor, shape))
+            .semantics {
+                selected = isFocused
+                stateDescription = windowStateLabel
+            }
+            .linkpointFocusRingIndicator(interactionSource = interactionSource, shape = shape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        when {
+            isFocused -> {
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(pillContentColor),
+                )
+            }
+
+            isMinimized -> {
+                Icon(
+                    imageVector = Icons.Filled.Minimize,
+                    contentDescription = null,
+                    tint = pillContentColor,
+                    modifier = Modifier.size(12.dp),
+                )
+            }
+        }
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontStyle = if (isMinimized) FontStyle.Italic else FontStyle.Normal,
+            ),
+            fontWeight = if (isFocused) FontWeight.SemiBold else FontWeight.Normal,
+            color = pillContentColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/**
+ * Shared accessible taskbar toggle/dock button used by `CAM HUD` and the 8 default dock buttons.
+ *
+ * Exposes [Role.Button], [androidx.compose.ui.state.ToggleableState] via [Modifier.toggleable],
+ * and full descriptive [accessibleLabel] via `contentDescription` (WCAG 2.2 SC 4.1.2). Pairs
+ * active container colors with a thicker `2.dp` border and a leading checkmark indicator so state
+ * is never communicated by color alone (WCAG 2.2 SC 1.4.1).
+ */
+@Composable
+internal fun DesktopTaskbarToggleButton(
+    accessibleLabel: String,
+    active: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    height: Dp = 26.dp,
+    shape: Shape = LocalLinkpointShapes.current.extraSmall,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 7.dp),
+    activeIndicatorTestTag: String? = null,
+    frameModifier: Modifier? = null,
+    content: @Composable RowScope.(contentColor: Color) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val interactionSource = remember { MutableInteractionSource() }
+    val containerColor = if (active) cs.primaryContainer else cs.surfaceContainerHigh
+    val contentColor = if (active) cs.onPrimaryContainer else cs.onSurface
+    val borderColor = if (active) cs.primary else cs.outlineVariant
+    val borderWidth = if (active) 2.dp else 1.dp
+
+    Row(
+        modifier = modifier
+            .defaultMinSize(minWidth = DESKTOP_MIN_TARGET_SIZE, minHeight = DESKTOP_MIN_TARGET_SIZE)
+            .height(height)
+            .clip(shape)
+            .background(containerColor)
+            .then(frameModifier ?: Modifier.border(borderWidth, borderColor, shape))
+            .semantics {
+                contentDescription = accessibleLabel
+            }
+            .linkpointFocusRingIndicator(interactionSource = interactionSource, shape = shape)
+            .toggleable(
+                value = active,
+                enabled = enabled,
+                role = Role.Button,
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onValueChange = { onClick() },
+            )
+            .padding(contentPadding),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        if (active) {
+            Icon(
+                imageVector = Icons.Filled.Check,
+                contentDescription = null,
+                tint = contentColor,
+                modifier = Modifier
+                    .size(11.dp)
+                    .then(
+                        if (activeIndicatorTestTag != null) {
+                            Modifier.testTag(activeIndicatorTestTag)
+                        } else {
+                            Modifier
+                        },
+                    ),
+            )
+        }
+        content(contentColor)
+    }
+}
