@@ -5449,6 +5449,9 @@ class ViewerHost(
     }
 
     init {
+        studioLocalAssetStore.setOnDiskEvictedListener { evictedIds ->
+            localTextureController.handleStudioLocalTexturesDiskEvicted(evictedIds)
+        }
         val _ = scope.coroutineContext[kotlinx.coroutines.Job]?.invokeOnCompletion {
             releaseResources()
         }

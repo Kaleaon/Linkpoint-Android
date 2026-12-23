@@ -30183,6 +30183,29 @@ class ViewerSession(
     }
 
     /**
+     * Reconcile session face and Bakes on Mesh bindings after automatic disk eviction permanently
+     * deletes persisted studio local textures from [studioLocalAssets].
+     *
+     * Restores affected prim faces back to their original server texture UUIDs locally and
+     * notifies appearance revision if any BoM bindings were cleared, without re-entering
+     * [StudioLocalAssetStore.removeTexture].
+     */
+    fun handleStudioLocalTexturesEvicted(evictedIds: Collection<UUID>) {
+        if (evictedIds.isEmpty()) return
+        var hadAnyBom = false
+        for (evictedId in evictedIds) {
+            if (localTextures.bomBindingsForTexture(evictedId).isNotEmpty()) {
+                hadAnyBom = true
+            }
+            val restores = localTextures.removeTexture(evictedId)
+            restoreLocalTextureFaces(restores)
+        }
+        if (hadAnyBom) {
+            scene.notifyAppearanceRevision()
+        }
+    }
+
+    /**
      * Trim session-scoped Local Textures under OS memory pressure and restore any affected prim
      * faces back to their original server texture UUIDs locally (no simulator packets sent).
      *
