@@ -319,6 +319,15 @@
     <string name="inventory_preview_stop">Stopp</string>
     <string name="inventory_sheet_edit_script">Skript bearbeiten</string>
     <string name="inventory_sheet_view_script">Skript anzeigen</string>
+    <plurals name="inventory_trash_empty_confirm_count">
+        <item quantity="one">%1$d Element im Papierkorb dauerhaft löschen? Dies kann nicht rückgängig gemacht werden.</item>
+        <item quantity="other">%1$d Elemente im Papierkorb dauerhaft löschen? Dies kann nicht rückgängig gemacht werden.</item>
+    </plurals>
+    <string name="inventory_trash_empty_label">Papierkorb ist leer</string>
+    <plurals name="inventory_trash_item_count">
+        <item quantity="one">%1$d Element im Papierkorb</item>
+        <item quantity="other">%1$d Elemente im Papierkorb</item>
+    </plurals>
     <string name="mic_permission_recovery_cancel">Abbrechen</string>
     <string name="mic_permission_recovery_dictation_body">Die Mikrofonberechtigung ist deaktiviert. Öffne die Android-Einstellungen, um den Mikrofonzugriff zum Diktieren von Chatnachrichten zuzulassen.</string>
     <string name="mic_permission_recovery_dictation_title">Mikrofonzugriff zum Diktieren</string>
@@ -718,10 +727,29 @@
     </plurals>
     <string name="social_contact_sets_teleport_set">Set teleportieren</string>
     <string name="social_contact_sets_title">Kontakt-Sets</string>
+    <string name="social_contacts_add_contact">Kontakt hinzufügen</string>
+    <string name="social_contacts_add_dialog_hint">Wähle einen ungespeicherten Freund oder kürzlichen Bewohner, oder gib Namen und UUID ein.</string>
+    <string name="social_contacts_add_dialog_title">Kontakt hinzufügen</string>
+    <string name="social_contacts_add_error_empty_name">Gib einen Bewohnernamen ein.</string>
+    <string name="social_contacts_add_error_invalid_uuid">Gib eine gültige Bewohner-UUID ein.</string>
+    <string name="social_contacts_add_manual_section">Oder Bewohnerdetails eingeben</string>
+    <string name="social_contacts_add_name_label">Bewohnername</string>
+    <string name="social_contacts_add_note_label">Notiz (optional)</string>
+    <string name="social_contacts_add_pick_section">Freunde &amp; kürzliche Bewohner</string>
+    <string name="social_contacts_add_uuid_label">Bewohner-UUID</string>
+    <string name="social_contacts_blocked_empty">Keine blockierten Bewohner, Objekte oder Gruppen.</string>
+    <string name="social_contacts_blocked_filter_empty">Keine blockierten Einträge für „%1$s“.</string>
+    <string name="social_contacts_clear_search">Suche löschen</string>
     <string name="social_contacts_delete_cd">Kontakt %1$s löschen</string>
-    <string name="social_contacts_empty_hint">Speichere Freunde aus dem Tab Personen, um sie hier zu behalten.</string>
+    <string name="social_contacts_edit_cd">Kontakt %1$s bearbeiten</string>
+    <string name="social_contacts_empty_hint">Speichere hier Notizen und externe Links zu Bewohnern. Tippe auf Kontakt hinzufügen, um zu starten.</string>
+    <string name="social_contacts_filter_empty">Keine Kontakte für „%1$s“.</string>
+    <string name="social_contacts_groups_empty">Du bist noch keinen Gruppen beigetreten.</string>
+    <string name="social_contacts_groups_filter_empty">Keine Gruppen für „%1$s“.</string>
     <string name="social_contacts_no_note_or_links">Keine Notiz oder Links</string>
     <string name="social_contacts_open_profile_cd">Profil von %1$s öffnen</string>
+    <string name="social_contacts_search_label">Verzeichnis durchsuchen</string>
+    <string name="social_contacts_search_placeholder">Kontakte, Notizen oder Links suchen</string>
     <string name="social_contacts_send_im_cd">IM an %1$s senden</string>
     <string name="social_display_name_format_display_and_username">Anzeigename (Benutzername)</string>
     <string name="social_display_name_format_display_only">Nur Anzeigename</string>

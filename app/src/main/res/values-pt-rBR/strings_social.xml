@@ -333,6 +333,17 @@
     <string name="inventory_preview_stop">Parar</string>
     <string name="inventory_sheet_edit_script">Editar script</string>
     <string name="inventory_sheet_view_script">Ver script</string>
+    <plurals name="inventory_trash_empty_confirm_count">
+        <item quantity="one">Excluir permanentemente %1$d item na Lixeira? Esta ação não pode ser desfeita.</item>
+        <item quantity="many">Excluir permanentemente %1$d itens na Lixeira? Esta ação não pode ser desfeita.</item>
+        <item quantity="other">Excluir permanentemente %1$d itens na Lixeira? Esta ação não pode ser desfeita.</item>
+    </plurals>
+    <string name="inventory_trash_empty_label">A lixeira está vazia</string>
+    <plurals name="inventory_trash_item_count">
+        <item quantity="one">%1$d item na Lixeira</item>
+        <item quantity="many">%1$d itens na Lixeira</item>
+        <item quantity="other">%1$d itens na Lixeira</item>
+    </plurals>
     <string name="mic_permission_recovery_cancel">Cancelar</string>
     <string name="mic_permission_recovery_dictation_body">A permissão do microfone está desativada. Abra as configurações do Android para permitir o acesso ao microfone e ditar mensagens de chat.</string>
     <string name="mic_permission_recovery_dictation_title">Acesso ao microfone para ditado</string>
@@ -755,10 +766,29 @@
     </plurals>
     <string name="social_contact_sets_teleport_set">Teletransportar conjunto</string>
     <string name="social_contact_sets_title">Conjuntos de contatos</string>
+    <string name="social_contacts_add_contact">Adicionar contato</string>
+    <string name="social_contacts_add_dialog_hint">Escolha um amigo não salvo ou residente recente, ou informe o nome e UUID.</string>
+    <string name="social_contacts_add_dialog_title">Adicionar contato</string>
+    <string name="social_contacts_add_error_empty_name">Informe o nome do residente.</string>
+    <string name="social_contacts_add_error_invalid_uuid">Informe um UUID de residente válido.</string>
+    <string name="social_contacts_add_manual_section">Ou informe os dados do residente</string>
+    <string name="social_contacts_add_name_label">Nome do residente</string>
+    <string name="social_contacts_add_note_label">Nota (opcional)</string>
+    <string name="social_contacts_add_pick_section">Amigos e residentes recentes</string>
+    <string name="social_contacts_add_uuid_label">UUID do residente</string>
+    <string name="social_contacts_blocked_empty">Nenhum residente, objeto ou grupo bloqueado.</string>
+    <string name="social_contacts_blocked_filter_empty">Nenhum bloqueado corresponde a “%1$s”.</string>
+    <string name="social_contacts_clear_search">Limpar busca</string>
     <string name="social_contacts_delete_cd">Excluir contato %1$s</string>
-    <string name="social_contacts_empty_hint">Salve amigos na aba Pessoas para mantê-los aqui.</string>
+    <string name="social_contacts_edit_cd">Editar contato %1$s</string>
+    <string name="social_contacts_empty_hint">Salve notas e links externos de residentes aqui. Toque em Adicionar contato para começar.</string>
+    <string name="social_contacts_filter_empty">Nenhum contato corresponde a “%1$s”.</string>
+    <string name="social_contacts_groups_empty">Você ainda não entrou em nenhum grupo.</string>
+    <string name="social_contacts_groups_filter_empty">Nenhum grupo corresponde a “%1$s”.</string>
     <string name="social_contacts_no_note_or_links">Sem nota ou links</string>
     <string name="social_contacts_open_profile_cd">Abrir perfil de %1$s</string>
+    <string name="social_contacts_search_label">Buscar no diretório</string>
+    <string name="social_contacts_search_placeholder">Buscar contatos, notas ou links</string>
     <string name="social_contacts_send_im_cd">Enviar MI para %1$s</string>
     <string name="social_display_name_format_display_and_username">Mostrar nome (nome de usuário)</string>
     <string name="social_display_name_format_display_only">Mostrar apenas o nome</string>

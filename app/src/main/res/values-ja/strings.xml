@@ -788,9 +788,6 @@
     <string name="inbound_share_login_ready_text_choose">サインイン後に共有テキストの送信先を選択できます。</string>
     <string name="inbound_share_login_ready_texture_mode">ログイン後にテクスチャアップロードスタジオが開きます。</string>
     <string name="inbound_share_preview_quoted">「%1$s」</string>
-    <string name="inbound_share_queue_progress">写真 %1$d / %2$d（%3$d件処理済み）</string>
-    <string name="inbound_share_queue_skip">スキップ</string>
-    <string name="inbound_share_queue_uploaded_cd">アップロード済み</string>
     <string name="inbound_share_recent_conversations">最近の会話</string>
     <string name="inbound_share_sheet_close_cd">共有シートを閉じる</string>
     <string name="inbound_share_sheet_title">Linkpointへ共有</string>
@@ -946,6 +943,8 @@
     <string name="inventory_marketplace_error_invalid_response">Marketplace から無効な応答を受信しました。</string>
     <string name="inventory_marketplace_error_load_failed">Marketplace の出品を読み込めませんでした。</string>
     <string name="inventory_marketplace_error_missing_capability">このリージョンでは Direct Delivery を利用できません。</string>
+    <string name="inventory_marketplace_error_missing_stock_folder">この出品には同期する在庫フォルダーがありません。</string>
+    <string name="inventory_marketplace_error_stock_folder_fetch_failed">出品の在庫フォルダーを取得できませんでした。もう一度お試しください。</string>
     <string name="inventory_marketplace_error_unsupported_grid">このグリッドではマーケットプレイスの直接配信に対応していません。</string>
     <string name="inventory_marketplace_fallback_listing_title">出品 #%1$d</string>
     <string name="inventory_marketplace_filter_active">公開中</string>

@@ -333,6 +333,17 @@
     <string name="inventory_preview_stop">Arrêter</string>
     <string name="inventory_sheet_edit_script">Modifier le script</string>
     <string name="inventory_sheet_view_script">Afficher le script</string>
+    <plurals name="inventory_trash_empty_confirm_count">
+        <item quantity="one">Supprimer définitivement %1$d élément dans la corbeille ? Cette action est irréversible.</item>
+        <item quantity="many">Supprimer définitivement %1$d éléments dans la corbeille ? Cette action est irréversible.</item>
+        <item quantity="other">Supprimer définitivement %1$d éléments dans la corbeille ? Cette action est irréversible.</item>
+    </plurals>
+    <string name="inventory_trash_empty_label">La corbeille est vide</string>
+    <plurals name="inventory_trash_item_count">
+        <item quantity="one">%1$d élément dans la corbeille</item>
+        <item quantity="many">%1$d éléments dans la corbeille</item>
+        <item quantity="other">%1$d éléments dans la corbeille</item>
+    </plurals>
     <string name="mic_permission_recovery_cancel">Annuler</string>
     <string name="mic_permission_recovery_dictation_body">L\'autorisation du microphone est désactivée. Ouvrez les paramètres Android pour autoriser l\'accès au microphone afin de dicter des messages.</string>
     <string name="mic_permission_recovery_dictation_title">Accès au microphone pour la dictée</string>
@@ -755,10 +766,29 @@
     </plurals>
     <string name="social_contact_sets_teleport_set">Téléporter le groupe</string>
     <string name="social_contact_sets_title">Groupes de contacts</string>
+    <string name="social_contacts_add_contact">Ajouter un contact</string>
+    <string name="social_contacts_add_dialog_hint">Choisissez un ami non enregistré ou un résident récent, ou saisissez un nom et un UUID.</string>
+    <string name="social_contacts_add_dialog_title">Ajouter un contact</string>
+    <string name="social_contacts_add_error_empty_name">Saisissez un nom de résident.</string>
+    <string name="social_contacts_add_error_invalid_uuid">Saisissez un UUID de résident valide.</string>
+    <string name="social_contacts_add_manual_section">Ou saisir les détails du résident</string>
+    <string name="social_contacts_add_name_label">Nom du résident</string>
+    <string name="social_contacts_add_note_label">Note (facultatif)</string>
+    <string name="social_contacts_add_pick_section">Amis et résidents récents</string>
+    <string name="social_contacts_add_uuid_label">UUID du résident</string>
+    <string name="social_contacts_blocked_empty">Aucun résident, objet ou groupe bloqué.</string>
+    <string name="social_contacts_blocked_filter_empty">Aucune entrée bloquée ne correspond à « %1$s ».</string>
+    <string name="social_contacts_clear_search">Effacer la recherche</string>
     <string name="social_contacts_delete_cd">Supprimer le contact %1$s</string>
-    <string name="social_contacts_empty_hint">Enregistrez des amis depuis l\'onglet Personnes pour les conserver ici.</string>
+    <string name="social_contacts_edit_cd">Modifier le contact %1$s</string>
+    <string name="social_contacts_empty_hint">Enregistrez ici des notes et des liens externes pour les résidents. Touchez Ajouter un contact pour commencer.</string>
+    <string name="social_contacts_filter_empty">Aucun contact ne correspond à « %1$s ».</string>
+    <string name="social_contacts_groups_empty">Vous n\'avez encore rejoint aucun groupe.</string>
+    <string name="social_contacts_groups_filter_empty">Aucun groupe ne correspond à « %1$s ».</string>
     <string name="social_contacts_no_note_or_links">Aucune note ni lien</string>
     <string name="social_contacts_open_profile_cd">Ouvrir le profil de %1$s</string>
+    <string name="social_contacts_search_label">Rechercher dans le répertoire</string>
+    <string name="social_contacts_search_placeholder">Rechercher contacts, notes ou liens</string>
     <string name="social_contacts_send_im_cd">Envoyer un MI à %1$s</string>
     <string name="social_display_name_format_display_and_username">Afficher le nom (nom d\'utilisateur)</string>
     <string name="social_display_name_format_display_only">Afficher uniquement le nom</string>

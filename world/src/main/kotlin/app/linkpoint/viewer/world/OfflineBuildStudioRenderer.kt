@@ -96,6 +96,7 @@ fun evaluateBuildStudioPreFlight(
     filamentApiPreference: FilamentGraphicsApi = FilamentGraphicsApi.AUTO,
     filamentInitError: Throwable? = FilamentRuntimeState.initError,
     vulkanRuntimeFallbackActive: Boolean = false,
+    vulkanRuntimeFallbackLatch: VulkanAutoFallbackLatch? = null,
 ): BuildStudioPreFlightDecision {
     val status = RenderBackendProbe.evaluatePreFlight(
         requested = requestedBackend,
@@ -105,6 +106,7 @@ fun evaluateBuildStudioPreFlight(
         vulkanCapability = vulkanCapability,
         filamentInitError = filamentInitError,
         vulkanRuntimeFallbackActive = vulkanRuntimeFallbackActive,
+        vulkanRuntimeFallbackLatch = vulkanRuntimeFallbackLatch,
     )
     return BuildStudioPreFlightDecision(
         activeBackend = status.activeBackend,
@@ -121,6 +123,7 @@ fun evaluateBuildStudioPreFlight(
 ): BuildStudioPreFlightDecision {
     val (glesMajor, glesMinor) = RenderBackendProbe.detectDeviceGlEsVersion(context)
     val vulkanCapability = RenderBackendProbe.detectDeviceVulkanCapability(context, allowEglProbe = false)
+    val activeLatch = RenderBackendProbe.resolveVulkanAutoFallbackLatch(context)
     return evaluateBuildStudioPreFlight(
         vulkanCapability = vulkanCapability,
         glesMajor = glesMajor,
@@ -128,7 +131,8 @@ fun evaluateBuildStudioPreFlight(
         requestedBackend = requestedBackend,
         filamentApiPreference = filamentApiPreference,
         filamentInitError = filamentInitError,
-        vulkanRuntimeFallbackActive = RenderBackendProbe.isVulkanAutoFallbackActive(context),
+        vulkanRuntimeFallbackActive = activeLatch != null,
+        vulkanRuntimeFallbackLatch = activeLatch,
     )
 }
 
@@ -815,6 +819,7 @@ class OfflineBuildStudioRenderer(
     private val assetCacheManager: AssetCacheManager? = null,
     private val gridKey: String = GridCacheKey.DEFAULT,
     requestedFilamentApi: FilamentBackendApi = FilamentBackendApi.OPENGL_ES,
+    filamentApiPreference: FilamentGraphicsApi = FilamentGraphicsApi.AUTO,
     private val gridCacheKeyResolver: (String) -> String = GridCacheKey::sanitize,
     val session: OfflineBuildStudioSession = OfflineBuildStudioSession(),
 ) : SurfaceHolder.Callback,
@@ -879,12 +884,17 @@ class OfflineBuildStudioRenderer(
             )
         },
         onVulkanInitFailed = { t ->
-            RenderBackendProbe.recordVulkanAutoFallback(context)
+            RenderBackendProbe.recordVulkanInitFailureAutoFallback(
+                context = context,
+                filamentApiPreference = filamentApiPreference,
+                error = t,
+            )
             Log.w(TAG, "Filament Vulkan init failed in OfflineBuildStudioRenderer; falling back to OpenGL ES", t)
         },
     )
     private val engine: Engine = engineInitResult.engine
     val activeFilamentApi: FilamentBackendApi = engineInitResult.activeApi
+    val vulkanFallbackReason: RenderFallbackReason? = engineInitResult.fallbackReason
 
     private val postProcessingSupported: Boolean =
         activeFilamentApi != FilamentBackendApi.OPENGL_ES ||

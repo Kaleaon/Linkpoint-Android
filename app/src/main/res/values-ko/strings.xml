@@ -788,9 +788,6 @@
     <string name="inbound_share_login_ready_text_choose">로그인 후 공유 텍스트의 대상을 선택할 수 있습니다.</string>
     <string name="inbound_share_login_ready_texture_mode">로그인 후 텍스처 업로드 스튜디오가 열립니다.</string>
     <string name="inbound_share_preview_quoted">「%1$s」</string>
-    <string name="inbound_share_queue_progress">사진 %1$d / %2$d (%3$d개 완료)</string>
-    <string name="inbound_share_queue_skip">건너뛰기</string>
-    <string name="inbound_share_queue_uploaded_cd">업로드됨</string>
     <string name="inbound_share_recent_conversations">최근 대화</string>
     <string name="inbound_share_sheet_close_cd">공유 시트 닫기</string>
     <string name="inbound_share_sheet_title">Linkpoint로 공유</string>
@@ -946,6 +943,8 @@
     <string name="inventory_marketplace_error_invalid_response">Marketplace에서 잘못된 응답을 받았습니다.</string>
     <string name="inventory_marketplace_error_load_failed">Marketplace 등록 항목을 불러오지 못했습니다.</string>
     <string name="inventory_marketplace_error_missing_capability">이 지역에서는 Direct Delivery를 사용할 수 없습니다.</string>
+    <string name="inventory_marketplace_error_missing_stock_folder">이 등록 항목에는 동기화할 재고 폴더가 없습니다.</string>
+    <string name="inventory_marketplace_error_stock_folder_fetch_failed">등록 항목의 재고 폴더를 가져올 수 없습니다. 다시 시도해 주세요.</string>
     <string name="inventory_marketplace_error_unsupported_grid">이 그리드에서는 마켓플레이스 직접 배송을 지원하지 않습니다.</string>
     <string name="inventory_marketplace_fallback_listing_title">항목 #%1$d</string>
     <string name="inventory_marketplace_filter_active">활성</string>
