@@ -319,6 +319,15 @@
     <string name="inventory_preview_stop">Stopp</string>
     <string name="inventory_sheet_edit_script">Skript bearbeiten</string>
     <string name="inventory_sheet_view_script">Skript anzeigen</string>
+    <plurals name="inventory_trash_empty_confirm_count">
+        <item quantity="one">%1$d Element im Papierkorb dauerhaft löschen? Dies kann nicht rückgängig gemacht werden.</item>
+        <item quantity="other">%1$d Elemente im Papierkorb dauerhaft löschen? Dies kann nicht rückgängig gemacht werden.</item>
+    </plurals>
+    <string name="inventory_trash_empty_label">Papierkorb ist leer</string>
+    <plurals name="inventory_trash_item_count">
+        <item quantity="one">%1$d Element im Papierkorb</item>
+        <item quantity="other">%1$d Elemente im Papierkorb</item>
+    </plurals>
     <string name="mic_permission_recovery_cancel">Abbrechen</string>
     <string name="mic_permission_recovery_dictation_body">Die Mikrofonberechtigung ist deaktiviert. Öffne die Android-Einstellungen, um den Mikrofonzugriff zum Diktieren von Chatnachrichten zuzulassen.</string>
     <string name="mic_permission_recovery_dictation_title">Mikrofonzugriff zum Diktieren</string>
