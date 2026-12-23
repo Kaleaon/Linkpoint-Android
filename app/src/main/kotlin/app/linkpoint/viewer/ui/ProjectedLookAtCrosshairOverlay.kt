@@ -48,6 +48,7 @@ internal data class ProjectedLookAtFrameStyle(
     val borderColor: Color,
     val borderWidthDp: Dp,
     val chamferCutDp: Dp,
+    val cornerRadiusDp: Dp = 0.dp,
 )
 
 internal fun resolveProjectedLookAtFrameStyle(
@@ -68,10 +69,11 @@ internal fun resolveProjectedLookAtFrameStyle(
             ),
             borderWidthDp = look.panelBorder?.width ?: look.controlBorderWidth,
             chamferCutDp = layout.cornerSmall.coerceAtLeast(4.dp),
+            cornerRadiusDp = 0.dp,
         )
     }
 
-    layout.isSharpCorners -> ProjectedLookAtFrameStyle(
+    layout.collapsesToZeroCornerRadius -> ProjectedLookAtFrameStyle(
         cornerStyle = HudOverlayCornerStyle.SHARP,
         fillColor = colorScheme.surfaceContainerLowest.copy(alpha = LOOKAT_PILL_ALPHA),
         borderColor = ColorContrast.ensureMinContrast(
@@ -81,6 +83,20 @@ internal fun resolveProjectedLookAtFrameStyle(
         ),
         borderWidthDp = 1.dp,
         chamferCutDp = 0.dp,
+        cornerRadiusDp = 0.dp,
+    )
+
+    layout.isSharpCorners -> ProjectedLookAtFrameStyle(
+        cornerStyle = HudOverlayCornerStyle.ROUNDED,
+        fillColor = colorScheme.surfaceContainerLowest.copy(alpha = LOOKAT_PILL_ALPHA),
+        borderColor = ColorContrast.ensureMinContrast(
+            fg = extraColors.trackOutline,
+            bg = colorScheme.surfaceContainerLowest,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        ),
+        borderWidthDp = 1.dp,
+        chamferCutDp = 0.dp,
+        cornerRadiusDp = layout.cornerSmall,
     )
 
     else -> ProjectedLookAtFrameStyle(
@@ -93,6 +109,7 @@ internal fun resolveProjectedLookAtFrameStyle(
         ),
         borderWidthDp = 1.dp,
         chamferCutDp = 0.dp,
+        cornerRadiusDp = 999.dp,
     )
 }
 
@@ -169,6 +186,7 @@ fun ProjectedLookAtCrosshairOverlay(
         val borderWidth = frameStyle.borderWidthDp.toPx()
         val pillBorderStroke = Stroke(width = borderWidth)
         val chamferCutPx = frameStyle.chamferCutDp.toPx()
+        val maxCornerRadiusPx = frameStyle.cornerRadiusDp.toPx()
         val edgeInset = 8.dp.toPx()
         val minLeftBound = safeLeftPx + edgeInset
         val minTopBound = safeTopPx + edgeInset
@@ -264,7 +282,8 @@ fun ProjectedLookAtCrosshairOverlay(
                     }
 
                     HudOverlayCornerStyle.ROUNDED -> {
-                        val corner = CornerRadius(pillH * 0.5f, pillH * 0.5f)
+                        val radiusPx = minOf(pillH * 0.5f, maxCornerRadiusPx)
+                        val corner = CornerRadius(radiusPx, radiusPx)
                         drawRoundRect(
                             color = frameStyle.fillColor,
                             topLeft = Offset(left, top),
