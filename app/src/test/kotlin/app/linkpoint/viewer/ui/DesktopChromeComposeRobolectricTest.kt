@@ -67,6 +67,7 @@ import app.linkpoint.viewer.theme.DesktopCornerStyle
 import app.linkpoint.viewer.theme.DesktopHeaderStyle
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
@@ -1937,6 +1938,60 @@ class DesktopChromeComposeRobolectricTest {
             "Winamp desktop menu bar must not expand to viewport height, got ${menuBar20x.height}",
             menuBar20x.height < 160.dp,
         )
+    }
+
+    @Test
+    fun frutigerAeroDesktopShell_rendersStartOrbAndGlossWithCleanOpaqueFallback() {
+        var glassEnabled by mutableStateOf(true)
+        var selectedDestinations = mutableListOf<NavDestination>()
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("aero"),
+                    layout = LayoutPacks.FRUTIGER_AERO,
+                ) {
+                    Box(Modifier.size(width = 1280.dp, height = 800.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.FRUTIGER_AERO,
+                            state = makeDesktopState(
+                                isWide = true,
+                                desktopChrome = DesktopChromeState(enabled = true, clockText = "14:25"),
+                            ).copy(
+                                onSelectDestination = { selectedDestinations += it },
+                            ),
+                        ) {
+                            Text("Aero Desktop 3D World")
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Desktop menu bar, taskbar, and shared Start orb are displayed under FRUTIGER_AERO
+        val _ = composeRule.onNodeWithTag("desktop_menu_bar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("aero_start_orb_button").assertIsDisplayed()
+
+        // All 6 WAI-ARIA menus and inline nearby chat remain intact
+        DesktopMenuId.entries.forEach { menu ->
+            val _ = composeRule.onNodeWithTag("desktop_menu_header_${menu.testTagKey}").assertIsDisplayed()
+        }
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_chat_form").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").assertIsDisplayed()
+
+        // Clicking Start orb routes to NavDestination.MORE
+        val _ = composeRule.onNodeWithTag("aero_start_orb_button").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(NavDestination.MORE), selectedDestinations)
+
+        // Disabling glass effects cleanly falls back to opaque surfaces without losing chrome or Start orb
+        composeRule.runOnIdle { glassEnabled = false }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_menu_bar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("aero_start_orb_button").assertIsDisplayed()
     }
 
     @Test

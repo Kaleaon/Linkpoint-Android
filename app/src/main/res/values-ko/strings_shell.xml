@@ -295,6 +295,8 @@
     <string name="more_asset_blacklist_subtitle">검사 및 복원 탈취 개체 및 avatars</string>
     <string name="more_asset_upload_label">지역 자산을 업로드</string>
     <string name="more_asset_upload_subtitle">수입 질감, 소리 &amp; 생기</string>
+    <string name="more_avatar_render_settings_label">아바타 렌더링 설정</string>
+    <string name="more_avatar_render_settings_subtitle">거주자별 항상 렌더링 및 JellyDoll 예외</string>
     <string name="more_blocked_label">블록 및 뮤트</string>
     <string name="more_blocked_subtitle">뮤트 주민 및 물건 관리</string>
     <string name="more_calendar_label">달력 이벤트 (.ics)</string>
@@ -351,6 +353,18 @@
     <string name="notif_channel_event_reminders_name">이벤트 알림</string>
     <string name="notif_channel_mcp_approvals_desc">Linkpoint가 백그라운드 또는 화면 속 화면(PiP) 모드일 때 대기 중인 MCP 에이전트 도구 요청을 승인, 거부 또는 연장하기 위한 높은 우선순위 알림</string>
     <string name="notif_channel_mcp_approvals_name">MCP 승인</string>
+    <string name="offline_build_advisory_li_note">참고용 추정치입니다. 연결 시 시뮬레이터의 GetObjectCost가 공식 값입니다.</string>
+    <string name="offline_build_advisory_li_summary">추정 랜드 임팩트(참고): ~%1$d LI</string>
+    <string name="offline_build_advisory_li_summary_with_budget">추정 랜드 임팩트(참고): ~%1$d / %2$d LI</string>
+    <string name="offline_build_budget_apply">적용</string>
+    <string name="offline_build_budget_button">구획 예산</string>
+    <string name="offline_build_budget_button_active">예산: %1$d LI</string>
+    <string name="offline_build_budget_clear">지우기</string>
+    <string name="offline_build_budget_custom_label">사용자 지정 LI 예산</string>
+    <string name="offline_build_budget_over_warning">참고 추정치(~%1$d LI)가 목표 예산(%2$d LI)을 %3$d LI 초과합니다.</string>
+    <string name="offline_build_budget_preset_label">%1$s m² (%2$d LI)</string>
+    <string name="offline_build_budget_remaining">남은 참고 예산: %1$d LI</string>
+    <string name="offline_build_budget_title">목표 구획 예산(참고)</string>
     <string name="offline_build_collada_confirm_export">내보내기</string>
     <string name="offline_build_collada_dialog_subtitle">로컬 프림을 .dae 파일 또는 4-LOD + 물리 .zip 번들로 저장</string>
     <string name="offline_build_collada_dialog_title">COLLADA 내보내기</string>
@@ -392,6 +406,11 @@
     <plurals name="offline_build_history_undo_applied">
         <item quantity="other">%1$s 실행 취소함(프림 %2$d개)</item>
     </plurals>
+    <string name="offline_build_li_breakdown_hide">가중치 숨기기</string>
+    <string name="offline_build_li_breakdown_show">가중치</string>
+    <string name="offline_build_li_download">다운로드: %1$s</string>
+    <string name="offline_build_li_physics">물리: %1$s</string>
+    <string name="offline_build_li_server">서버: %1$s</string>
     <string name="offline_build_shape_box">상자</string>
     <string name="offline_build_shape_cylinder">원기둥</string>
     <string name="offline_build_shape_prism">프리즘</string>
@@ -408,6 +427,18 @@
     <string name="offline_build_studio_select_all">모두 선택</string>
     <string name="offline_build_studio_subtitle">로컬 프림 작업 공간 · 계정 또는 네트워크 불필요</string>
     <string name="offline_build_studio_title">오프라인 빌드 스튜디오</string>
+    <string name="offline_build_studio_viewport_cd">오프라인 빌드 스튜디오 3D 뷰포트</string>
+    <string name="offline_build_studio_viewport_fallback_body">이 기기에서 3D 미리보기가 일시 중지되었거나 사용할 수 없습니다. 오브젝트, 텍스처 및 정렬 수치 제어는 계속 완전히 활성화됩니다.</string>
+    <string name="offline_build_studio_viewport_fallback_title">2D 인스펙터 모드</string>
+    <string name="offline_build_studio_viewport_focus">초점</string>
+    <string name="offline_build_studio_viewport_focus_cd">선택한 프림에 카메라 초점 맞추기</string>
+    <string name="offline_build_studio_viewport_lighting_cd">스튜디오 조명 프리셋 선택</string>
+    <string name="offline_build_studio_viewport_mode_2d">2D</string>
+    <string name="offline_build_studio_viewport_mode_2d_cd">뷰포트를 2D 인스펙터 모드로 전환</string>
+    <string name="offline_build_studio_viewport_mode_3d">3D</string>
+    <string name="offline_build_studio_viewport_mode_3d_cd">뷰포트를 3D 미리보기 모드로 전환</string>
+    <string name="offline_build_studio_viewport_reset">보기 초기화</string>
+    <string name="offline_build_studio_viewport_reset_cd">3D 뷰포트 카메라 초기화</string>
     <string name="offline_dressing_room_backend_fallback_banner">이 그래픽 백엔드에서는 3D 미리보기를 사용할 수 없어 2D 룩북 썸네일을 표시합니다.</string>
     <string name="offline_dressing_room_close_cd">드레싱 룸 닫기</string>
     <string name="offline_dressing_room_light_neutral_daylight">주광</string>
@@ -1179,7 +1210,7 @@
     <string name="shell_desktop_menu_item_world_teleport_home">홈으로 텔레포트</string>
     <string name="shell_desktop_menu_view">보기</string>
     <string name="shell_desktop_menu_world">월드</string>
-    <string name="shell_desktop_nearby_chat_label">주변 채팅 메시지</string>
+    <string name="shell_desktop_nearby_chat_label">근처 채팅 메시지</string>
     <string name="shell_desktop_nearby_chat_placeholder">근처 채팅…</string>
     <string name="shell_desktop_panel_animation_override">애니메이션 오버라이드</string>
     <string name="shell_desktop_panel_area_search">영역 검색</string>
@@ -1195,7 +1226,7 @@
     <string name="shell_desktop_panel_profile">프로필</string>
     <string name="shell_desktop_panel_text_mode">텍스트 모드</string>
     <string name="shell_desktop_say_button">말하기</string>
-    <string name="shell_desktop_send_nearby_chat_cd">주변 채팅 보내기</string>
+    <string name="shell_desktop_send_nearby_chat_cd">근처 채팅 보내기</string>
     <string name="shell_desktop_shortcut_build_focus">포커스 / 선택</string>
     <string name="shell_desktop_shortcut_build_move">이동</string>
     <string name="shell_desktop_shortcut_build_rotate">회전</string>

@@ -651,10 +651,14 @@
     <string name="render_fallback_vulkan_unsupported">ويفيد هذا الجهاز بـ Vulkan %1$d.%2$d، في حين أن Linkpoint تتطلب Vulkan.1+. Filament، التي تحول تلقائيا إلى OpenGL ES.</string>
     <string name="sketchpad_brush_size_label">الحجم: %1$d بكسل</string>
     <string name="sketchpad_clear_cd">مسح لوحة الرسم</string>
+    <string name="sketchpad_clear_undo_action">تراجع</string>
+    <string name="sketchpad_cleared_undo_banner">تم مسح اللوحة</string>
     <string name="sketchpad_color_swatch_cd">اختيار لون الفرشاة %1$d</string>
     <string name="sketchpad_opacity_label">الشفافية: %1$d%%</string>
     <string name="sketchpad_promote_action">ترقية</string>
     <string name="sketchpad_redo_cd">إعادة الضربة</string>
+    <string name="sketchpad_reload_error">تعذّر تحديث معاينة النسيج المباشرة. خطوطك محفوظة بأمان — حاول مرة أخرى.</string>
+    <string name="sketchpad_reload_retry_action">إعادة المحاولة</string>
     <string name="sketchpad_reset_view_cd">إعادة تعيين التكبير والتحريك</string>
     <string name="sketchpad_resolution_status">اللوحة: %1$d×%2$d بكسل (حد الفئة %3$d بكسل) · تحديث مباشر &#x2066;L$0&#x2069;</string>
     <string name="sketchpad_status_finger_fallback">اللمس للرسم · إصبعان للتحريك والتكبير · التحديثات المباشرة: %1$d</string>
@@ -1506,12 +1510,17 @@
     <string name="world_build_redo_kind_cd">إعادة %1$s</string>
     <string name="world_build_refresh_contents_cd">تحديث المحتويات</string>
     <string name="world_build_remove_item_cd">إزالة العنصر</string>
+    <string name="world_build_rez_studio_plan_advisory_li_label">تأثير الأرض التقديري (إرشادي): ~%1$d LI</string>
+    <string name="world_build_rez_studio_plan_advisory_li_note">تقدير إرشادي فقط؛ قيمة GetObjectCost من المحاكي هي المعتمدة عند الاتصال.</string>
+    <string name="world_build_rez_studio_plan_advisory_weights_label">الأوزان الإرشادية — التنزيل: %1$s · الفيزياء: %2$s · الخادم: %3$s</string>
     <string name="world_build_rez_studio_plan_blocker_capacity">سعة الكائنات غير كافية: تحتاج الخطة إلى %1$d، والمتبقي في القطعة %2$d.</string>
     <string name="world_build_rez_studio_plan_blocker_create_denied">لا تسمح هذه القطعة بإنشاء كائنات هنا.</string>
     <string name="world_build_rez_studio_plan_blocker_disconnected">أعد الاتصال بالمنطقة قبل إنشاء خطة الاستوديو.</string>
     <string name="world_build_rez_studio_plan_blocker_empty">لا تحتوي خطة الاستوديو هذه على أي كائنات للإنشاء.</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">بانتظار تفاصيل القطعة النشطة من المحاكي.</string>
     <string name="world_build_rez_studio_plan_blocker_rlva">إنشاء الكائنات مقيد حاليًا بواسطة RLVa.</string>
+    <string name="world_build_rez_studio_plan_budget_label">الميزانية المستهدفة: %1$d LI (المتبقي %2$d)</string>
+    <string name="world_build_rez_studio_plan_budget_over_warning">التقدير الإرشادي (~%1$d LI) يتجاوز الميزانية المستهدفة (%2$d LI) بمقدار %3$d LI.</string>
     <string name="world_build_rez_studio_plan_cancel_button">إلغاء</string>
     <plurals name="world_build_rez_studio_plan_cancelled_summary">
         <item quantity="zero">تم إلغاء الإنشاء. لم يتم إنشاء أي كائن في العالم (%1$d).</item>
@@ -1549,6 +1558,7 @@
         <item quantity="many">تم إنشاء %1$d كائنًا.</item>
         <item quantity="other">تم إنشاء %1$d كائن.</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_connected_li_warning">التقدير الإرشادي (~%1$d LI) يتجاوز السعة المتبقية للقطعة (%2$d). تحقق من GetObjectCost المعتمد بعد الإنشاء.</string>
     <string name="world_build_rez_studio_plan_empty_hint">اختر ملف PrimForge Studio (.pfs) محفوظًا لفحص أهلية القطعة ورسوم الرفع قبل الإنشاء.</string>
     <string name="world_build_rez_studio_plan_error_open_file">تعذر فتح الملف المحدد.</string>
     <string name="world_build_rez_studio_plan_error_too_large">يتجاوز ملف خطة الاستوديو الحد الأقصى البالغ %1$d ميغابايت.</string>
@@ -3757,7 +3767,7 @@
     <string name="world_planet_leave_confirm_title">مغادرة العالم؟</string>
     <string name="world_pose_stand_ao_paused">تم إيقاف AO مؤقتًا</string>
     <string name="world_pose_stand_auto_stand">وقوف تلقائي</string>
-    <string name="world_pose_stand_hud_ao_default_name">HUD AO</string>
+    <string name="world_pose_stand_hud_ao_default_name">AO لواجهة HUD</string>
     <string name="world_pose_stand_hud_ao_hint">قد يتجاوز HUD AO البرمجي (%1$s) منصة الوضعيات حتى يتم إيقافه مؤقتًا.</string>
     <string name="world_pose_stand_local_preview">معاينة محلية · %1$s</string>
     <string name="world_pose_stand_off">منصة الوضعيات: إيقاف</string>

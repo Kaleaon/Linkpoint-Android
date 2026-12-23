@@ -27,7 +27,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -44,6 +43,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
@@ -380,11 +380,11 @@ fun BuyLandModal(
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
 
-    val balance by session.balance.collectAsState()
-    val covenant by session.estateCovenant.collectAsState()
-    val allGroups by session.groups.collectAsState()
-    val activeGroupId by session.activeGroupId.collectAsState()
-    val customGrids by host.customGrids.collectAsState()
+    val balance by session.balance.collectAsStateWithLifecycle()
+    val covenant by session.estateCovenant.collectAsStateWithLifecycle()
+    val allGroups by session.groups.collectAsStateWithLifecycle()
+    val activeGroupId by session.activeGroupId.collectAsStateWithLifecycle()
+    val customGrids by host.customGrids.collectAsStateWithLifecycle()
 
     val activeGrid = remember(host.prefs.gridKey, customGrids) {
         Grid.byKey(host.prefs.gridKey, customGrids)

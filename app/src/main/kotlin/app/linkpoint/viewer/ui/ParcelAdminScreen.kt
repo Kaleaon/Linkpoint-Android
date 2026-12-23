@@ -2513,9 +2513,9 @@ private fun ParcelAdminScreenState.TerraformTabContent(
             ),
             style = MaterialTheme.typography.labelMedium,
         )
-        Row(
+        ThemedFlowActionRow(
             modifier = Modifier.selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
         ) {
             listOf(0 to "Small", 1 to "Medium", 2 to "Large").forEach { (sz, lbl) ->
                 ThemedChip(

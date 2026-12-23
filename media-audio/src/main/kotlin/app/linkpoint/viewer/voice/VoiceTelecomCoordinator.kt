@@ -1,11 +1,15 @@
 package app.linkpoint.viewer.voice
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.pm.PackageManager
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Build
 import android.telecom.DisconnectCause
+import androidx.annotation.RequiresPermission
+import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import androidx.core.telecom.CallAttributesCompat
 import androidx.core.telecom.CallControlResult
@@ -878,10 +882,19 @@ class VoiceTelecomCoordinator internal constructor(
         private val audioManager: AudioManager? =
             appContext.getSystemService(AudioManager::class.java)
 
+        @RequiresPermission(Manifest.permission.MANAGE_OWN_CALLS)
         override fun registerAppWithTelecom() {
+            if (ContextCompat.checkSelfPermission(
+                    appContext,
+                    Manifest.permission.MANAGE_OWN_CALLS,
+                ) != PackageManager.PERMISSION_GRANTED
+            ) {
+                throw SecurityException("Missing ${Manifest.permission.MANAGE_OWN_CALLS}")
+            }
             callsManager.registerAppWithTelecom(CallsManager.CAPABILITY_BASELINE)
         }
 
+        @RequiresPermission(Manifest.permission.MANAGE_OWN_CALLS)
         override suspend fun addCall(
             request: TelecomCallRequest,
             onAnswer: suspend (Int) -> Unit,
@@ -890,6 +903,13 @@ class VoiceTelecomCoordinator internal constructor(
             onSetInactive: suspend () -> Unit,
             onSessionReady: suspend (TelecomCallSessionHandle) -> Unit,
         ) {
+            if (ContextCompat.checkSelfPermission(
+                    appContext,
+                    Manifest.permission.MANAGE_OWN_CALLS,
+                ) != PackageManager.PERMISSION_GRANTED
+            ) {
+                throw SecurityException("Missing ${Manifest.permission.MANAGE_OWN_CALLS}")
+            }
             val attributes = CallAttributesCompat(
                 displayName = request.displayName,
                 address = request.addressUri.toUri(),
