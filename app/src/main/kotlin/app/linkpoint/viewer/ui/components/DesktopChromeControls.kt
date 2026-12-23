@@ -25,9 +25,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Minimize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -63,6 +60,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointShapes
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 
@@ -233,7 +231,7 @@ internal fun DesktopDropdownMenuItemRow(
             ) {
                 if (checked) {
                     Icon(
-                        imageVector = Icons.Filled.Check,
+                        imageVector = LinkpointIcons.Status.Confirm,
                         contentDescription = null,
                         tint = cs.primary,
                         modifier = Modifier
@@ -488,7 +486,7 @@ internal fun DesktopTaskbarWindowPill(
 
             isMinimized -> {
                 Icon(
-                    imageVector = Icons.Filled.Minimize,
+                    imageVector = LinkpointIcons.Action.Decrease,
                     contentDescription = null,
                     tint = pillContentColor,
                     modifier = Modifier.size(12.dp),
@@ -562,7 +560,7 @@ internal fun DesktopTaskbarToggleButton(
     ) {
         if (active) {
             Icon(
-                imageVector = Icons.Filled.Check,
+                imageVector = LinkpointIcons.Status.Confirm,
                 contentDescription = null,
                 tint = contentColor,
                 modifier = Modifier
