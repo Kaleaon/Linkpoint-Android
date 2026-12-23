@@ -1611,8 +1611,12 @@ class ViewerHost(
         // (typical self-hosted OpenSim), so local endpoints are allowed for
         // that grid only.
         val allowsLocal = grid.key == Grid.LOCAL.key ||
-            (grid.isCustom && EndpointPolicy.isExplicitLocalUrl(grid.loginUrl)) ||
-            (grid.isCustom && grid.allowCleartextCaps)
+            (grid.isCustom && grid.allowCleartextCaps) ||
+            (
+                grid.isCustom &&
+                    EndpointPolicy.isExplicitLocalUrl(grid.loginUrl) &&
+                    runCatching { EndpointPolicy.requireHttpsOrLoopback(grid.loginUrl) }.isSuccess
+                )
         return EndpointPolicy.forGrid(
             allowsLocal = allowsLocal,
             allowCleartextCaps = grid.allowCleartextCaps,
@@ -2688,7 +2692,7 @@ class ViewerHost(
         )
     }
 
-    internal fun dispatchUiSound(
+    fun dispatchUiSound(
         effect: UiSoundEffect,
         senderId: UUID? = null,
         respectDoNotDisturb: Boolean = true,
@@ -5461,6 +5465,8 @@ class ViewerHost(
     val quickRoutineStatus: StateFlow<QuickRoutineStatus> = quickRoutineRunner.status
     val canUndoQuickRoutineStateFlow = MutableStateFlow(false)
     val canUndoQuickRoutine: StateFlow<Boolean> = canUndoQuickRoutineStateFlow.asStateFlow()
+    internal val recentCommandPaletteIdsStateFlow = MutableStateFlow<List<String>>(emptyList())
+    val recentCommandPaletteIds: StateFlow<List<String>> = recentCommandPaletteIdsStateFlow.asStateFlow()
     val customRoutinesState = MutableStateFlow(prefs.loadCustomRoutines(prefs.activeGridCacheKey))
     val customRoutines: StateFlow<List<QuickRoutine>> = customRoutinesState.asStateFlow()
     val allRoutinesState = MutableStateFlow(
@@ -8979,7 +8985,7 @@ class ViewerHost(
         }
     }
 
-    internal fun persistInventorySnapshotAsync(
+    fun persistInventorySnapshotAsync(
         state: InventoryState,
         accountScope: String? = resolveActiveAccountScopeOrNull(),
     ): Job? {
@@ -8994,7 +9000,7 @@ class ViewerHost(
         }
     }
 
-    internal fun recordCachedNotecardAsync(
+    fun recordCachedNotecardAsync(
         assetId: UUID,
         accountScope: String? = resolveActiveAccountScopeOrNull(),
     ): Job? {
@@ -11252,7 +11258,7 @@ class ViewerHost(
     /** Routes an inline URI tapped in chat, the mini-feed, or a group notice through [uriRouter]. */
     fun handleViewerUri(rawUri: String, sourceLabel: String? = null): Boolean = uriRouter.route(rawUri, sourceLabel = sourceLabel)
 
-    internal fun <T, S> launchUriInspectorLoad(
+    fun <T, S> launchUriInspectorLoad(
         priorJob: Job?,
         stateFlow: MutableStateFlow<S?>,
         loadingState: S,
@@ -13909,6 +13915,13 @@ class ViewerHost(
         arguments: JsonObject = buildJsonObject {},
         clientName: String = QuickRoutineRunner.DEFAULT_CLIENT_NAME,
     ): McpExecutionResult = mcpController.executeLocalMcpTool(toolName, arguments, clientName)
+
+    suspend fun executeCommandPaletteTool(
+        toolName: String,
+        arguments: JsonObject = buildJsonObject {},
+    ): McpExecutionResult = mcpController.executeCommandPaletteTool(toolName, arguments)
+
+    fun recordRecentCommandPaletteId(commandId: String) = mcpController.recordRecentCommandPaletteId(commandId)
 
     fun startQuickRoutine(routine: QuickRoutine) = mcpController.startQuickRoutine(routine)
 
@@ -18597,4 +18610,4 @@ data class HudTapMacroExecutionResult(
  * group passes, resident passes, and payment requests queue during `CONNECTING` / `RECONNECTING`
  * instead of invoking session requests that require an active connection.
  */
-internal fun isViewerUriRouterConnected(state: ConnectionState): Boolean = state == ConnectionState.CONNECTED
+fun isViewerUriRouterConnected(state: ConnectionState): Boolean = state == ConnectionState.CONNECTED

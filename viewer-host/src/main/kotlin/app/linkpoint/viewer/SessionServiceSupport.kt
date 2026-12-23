@@ -691,7 +691,7 @@ fun syncReconnectWakeLockForState(
  * `state == CONNECTED && !inForeground && !agentPaused && isOnline`, and releases immediately
  * when any condition clears (foreground return, pause completion, offline, or disconnect).
  */
-internal fun syncBackgroundPauseWakeLockForState(
+fun syncBackgroundPauseWakeLockForState(
     state: ConnectionState,
     inForeground: Boolean,
     agentPaused: Boolean,

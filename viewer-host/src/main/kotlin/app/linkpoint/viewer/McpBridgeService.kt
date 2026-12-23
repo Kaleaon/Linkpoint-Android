@@ -695,13 +695,13 @@ open class McpBridgeService : Service() {
 
     open fun nowMs(): Long = System.currentTimeMillis()
 
-    internal open fun createRelayNetworkMonitor(): NetworkMonitor = BasicNetworkMonitor()
+    open fun createRelayNetworkMonitor(): NetworkMonitor = BasicNetworkMonitor()
 
-    internal open fun createRelayConnectivityObserver(
+    open fun createRelayConnectivityObserver(
         networkMonitor: NetworkMonitor,
     ): AndroidConnectivityObserver = AndroidConnectivityObserver(this, networkMonitor)
 
-    internal open fun createRelayClient(
+    open fun createRelayClient(
         rawRelayUrl: String,
         relayRegistrationToken: String,
         mcpServer: McpLocalServer,
@@ -774,16 +774,16 @@ open class McpBridgeService : Service() {
         }
     }
 
-    internal fun hasActiveRelayConnectivityObserver(): Boolean = synchronized(serverLock) {
+    fun hasActiveRelayConnectivityObserver(): Boolean = synchronized(serverLock) {
         val observer = relayConnectivityObserver ?: return@synchronized false
         observer.isRegistered || observer.isDozeReceiverRegistered
     }
 
-    internal fun hasActiveRelayConnectivityCollectors(): Boolean = synchronized(serverLock) {
+    fun hasActiveRelayConnectivityCollectors(): Boolean = synchronized(serverLock) {
         relayHandoverJob?.isActive == true || relayOnlineJob?.isActive == true
     }
 
-    internal fun stopServerAndRelay() {
+    fun stopServerAndRelay() {
         val (activeRelay, activeServer, activeObserver, jobsToCancel) = synchronized(serverLock) {
             val r = relayClient
             val s = server

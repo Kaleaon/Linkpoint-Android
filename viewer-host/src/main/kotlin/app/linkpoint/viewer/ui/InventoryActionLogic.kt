@@ -634,7 +634,7 @@ object InventoryActionLogic {
      * Non-localized English asset type label unwrapping `AT_LINK` items for pure-JVM tests.
      * UI surfaces must call [assetTypeLabel] with a non-null [Context] instead.
      */
-    internal fun assetTypeLabelEnglish(
+    fun assetTypeLabelEnglish(
         state: InventoryState,
         item: InventoryItem,
     ): String {

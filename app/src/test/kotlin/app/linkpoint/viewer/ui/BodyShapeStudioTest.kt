@@ -94,6 +94,8 @@ class BodyShapeStudioTest {
                 file,
                 File(file.parentFile, "WorldScreenStateHost.kt"),
                 File(file.parentFile, "WorldOverlaySheetHost.kt"),
+                File(file.parentFile, "WorldToolsMenuSheet.kt"),
+                File(file.parentFile, "WorldCameraControlsSheet.kt"),
             )
 
             "GlesWorldRenderer.kt" -> listOf(

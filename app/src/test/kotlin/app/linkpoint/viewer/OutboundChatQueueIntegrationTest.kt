@@ -84,7 +84,7 @@ class OutboundChatQueueIntegrationTest {
         )
         assertTrue(
             "ViewerHost.enterWorld must clear outboundChatQueue and session notifications",
-            hostSrc.contains("require(grid.kind == DestinationKind.LINKPOINT_WORLD) { \"not a world destination\" }\n        abortInFlightLindenLoginAndConnection(markUserInitiatedLogout = true)\n        retainedGrid = null\n        outboundChatQueue.clear()\n        clearSessionNotifications()"),
+            hostSrc.contains("require(grid.kind == DestinationKind.LINKPOINT_WORLD) { \"not a world destination\" }\n        val disconnectJob = abortInFlightLindenLoginAndConnection(markUserInitiatedLogout = true)\n        val transitionEpoch = worldTransitionEpoch.incrementAndGet()\n        retainedGrid = null\n        outboundChatQueue.clear()\n        clearSessionNotifications()"),
         )
         assertTrue(
             "ViewerHost.switchActiveGridCacheLocked must clear outboundChatQueue and session notifications on grid change",

@@ -657,7 +657,7 @@ open class LocalGridService : Service() {
         serverConfig = resolveDeviceTierDefaults().localGridServerConfig,
     ).start()
 
-    internal open fun createServer(
+    open fun createServer(
         storageFile: File,
         advertisedHost: String,
         bindAddress: String,
