@@ -24,6 +24,7 @@ from pathlib import Path
 PRODUCTION_KOTLIN_ROOTS = (
     Path("app/src/main/kotlin"),
     Path("core/src/main/kotlin"),
+    Path("core/src/mcpSchema/kotlin"),
     Path("world/src/main/kotlin"),
     Path("viewer-data/src/main/kotlin"),
     Path("media-audio/src/main/kotlin"),
