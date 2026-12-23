@@ -24,8 +24,11 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.voice.VoiceController
+import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.layout.LpLayoutModel
@@ -358,5 +361,65 @@ class BrutalistLayoutContractRobolectricTest {
             ),
             look.controlProfile,
         )
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun setVoiceState(
+        voice: VoiceController,
+        state: VoiceSessionState,
+    ) {
+        val field = VoiceController::class.java.getDeclaredField("_state")
+        field.isAccessible = true
+        (field.get(voice) as kotlinx.coroutines.flow.MutableStateFlow<VoiceSessionState>).value = state
+    }
+
+    @Test
+    fun brutalistSettingsAccentBadgeAndCockpitPttPillUseMonospaceZeroTracking() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.setVoicePttToggleMode(false)
+        host.setVoicePttEnabled(true)
+        setVoiceState(host.session.voice, VoiceSessionState.CONNECTED)
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = brutalistPack,
+                ) {
+                    Column {
+                        SettingsAccentBadge(
+                            text = "Active",
+                            accent = MaterialTheme.colorScheme.primary,
+                        )
+                        VoiceCockpitPill(
+                            host = host,
+                            onOpenControls = {},
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val badgeNode = composeRule.onNodeWithText("ACTIVE")
+            val _ = badgeNode.assertIsDisplayed()
+            val badgeLayouts = mutableListOf<TextLayoutResult>()
+            val badgeAction = badgeNode.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult]
+            assertTrue("Expected GetTextLayoutResult on SettingsAccentBadge", badgeAction.action?.invoke(badgeLayouts) == true)
+            assertTrue("Expected TextLayoutResult for SettingsAccentBadge", badgeLayouts.isNotEmpty())
+            assertEquals(FontFamily.Monospace, badgeLayouts.first().layoutInput.style.fontFamily)
+            assertEquals(0.sp, badgeLayouts.first().layoutInput.style.letterSpacing)
+
+            val pttNode = composeRule.onNodeWithTag("voice_cockpit_pill")
+            val _ = pttNode.assertIsDisplayed()
+            val pttLayouts = mutableListOf<TextLayoutResult>()
+            val pttAction = pttNode.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult]
+            assertTrue("Expected GetTextLayoutResult on cockpit PTT pill", pttAction.action?.invoke(pttLayouts) == true)
+            assertTrue("Expected TextLayoutResult for cockpit PTT pill", pttLayouts.isNotEmpty())
+            assertEquals(FontFamily.Monospace, pttLayouts.first().layoutInput.style.fontFamily)
+            assertEquals(0.sp, pttLayouts.first().layoutInput.style.letterSpacing)
+        } finally {
+            setVoiceState(host.session.voice, VoiceSessionState.IDLE)
+        }
     }
 }

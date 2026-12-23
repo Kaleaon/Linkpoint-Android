@@ -2035,6 +2035,18 @@ internal fun resolveLayoutPackTileTypography(
     ),
 )
 
+internal fun layoutPackTileBorderWidth(
+    activeLayout: LayoutPack,
+    selected: Boolean,
+): Dp = when {
+    selected && activeLayout.navChrome == NavChrome.BRUTALIST -> activeLayout.borderWidth
+    selected -> 2.dp
+    activeLayout.navChrome == NavChrome.TOP_PIVOT -> 0.5.dp
+    else -> activeLayout.borderWidth.coerceAtLeast(1.dp)
+}
+
+internal fun paletteRowSelectedBorderWidth(activeLayout: LayoutPack): Dp = if (activeLayout.navChrome == NavChrome.BRUTALIST) activeLayout.borderWidth else 2.dp
+
 @Composable
 private fun LayoutPackTile(
     pack: LayoutPack,
@@ -2050,11 +2062,7 @@ private fun LayoutPackTile(
         activeLayout.navChrome == NavChrome.LCARS_SPLIT_FRAME -> cs.surfaceContainerLow
         else -> cs.surfaceContainerLow
     }
-    val borderWidth = when {
-        selected -> 2.dp
-        activeLayout.navChrome == NavChrome.TOP_PIVOT -> 0.5.dp
-        else -> activeLayout.borderWidth.coerceAtLeast(1.dp)
-    }
+    val borderWidth = layoutPackTileBorderWidth(activeLayout, selected)
 
     val tileLook = LocalLinkpointLook.current
     ThemedSurface(
@@ -2614,7 +2622,14 @@ private fun PaletteRow(
             .defaultMinSize(minHeight = 56.dp),
         containerColor = bgColor,
         contentColor = cs.onSurface,
-        border = if (selected) LocalLinkpointLook.current.borderStroke(borderColor, width = 2.dp) else null,
+        border = if (selected) {
+            LocalLinkpointLook.current.borderStroke(
+                borderColor,
+                width = paletteRowSelectedBorderWidth(activeLayout),
+            )
+        } else {
+            null
+        },
     ) {
         ThemedRadioRow(
             title = SettingsThemeStyle.formatTitle(palette.localizedName(), activeLayout),
