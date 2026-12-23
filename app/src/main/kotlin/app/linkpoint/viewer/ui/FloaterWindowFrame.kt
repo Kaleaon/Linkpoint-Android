@@ -426,8 +426,8 @@ internal fun FloaterWindowFrame(
                                 contentDescription = geometryCd,
                                 stateDescription = geometryStateDescription,
                                 chromeTestTag = "floater_geometry_chrome_$panelId",
+                                sound = UiInteractionSound.SELECTION_TICK,
                                 onClick = {
-                                    performUiAudio(UiInteractionSound.SELECTION_TICK)
                                     onFocus()
                                     if (geometryPopoverOpen) {
                                         geometryPopoverOpen = false
