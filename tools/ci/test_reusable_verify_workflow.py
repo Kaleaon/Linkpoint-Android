@@ -1758,16 +1758,43 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertIn("--provenance-timestamp-utc", report_run)
         self.assertIn("--provenance-device-profile pixel6Api34Atd", report_run)
         self.assertIn("--provenance-gpu-mode swiftshader_indirect", report_run)
+        self.assertIn("--provenance-workflow", report_run)
+        self.assertIn("--provenance-run-id", report_run)
         self.assertIn("--validate-baseline build/reports/pss_soak_baseline_candidate.json", report_run)
+        self.assertIn("--require-run-provenance", report_run)
+
+        junit_steps = [
+            s for s in steps
+            if isinstance(s, dict) and "report_junit.py" in str(s.get("run") or "")
+        ]
+        self.assertEqual(len(junit_steps), 1)
+        self.assertIn("app/build/outputs/androidTest-results/managedDevice/debug/pixel6Api34Atd", str(junit_steps[0].get("run") or ""))
 
         upload_steps = [
             s for s in steps
             if isinstance(s, dict) and str(s.get("uses") or "").startswith("actions/upload-artifact@")
         ]
-        self.assertEqual(len(upload_steps), 1)
+        self.assertEqual(len(upload_steps), 2)
+        junit_upload = next(
+            s for s in upload_steps
+            if "instrumentation-reports" in str(s.get("with", {}).get("name") or "")
+        )
+        self.assertIn("failure()", str(junit_upload.get("if") or ""))
+        self.assertIn(
+            "app/build/outputs/androidTest-results/managedDevice/debug/pixel6Api34Atd",
+            str(junit_upload.get("with", {}).get("path") or ""),
+        )
+        self.assertIn(
+            "app/build/reports/androidTests/managedDevice/debug/pixel6Api34Atd",
+            str(junit_upload.get("with", {}).get("path") or ""),
+        )
+        candidate_upload = next(
+            s for s in upload_steps
+            if "pss-soak-baseline-candidate" in str(s.get("with", {}).get("name") or "")
+        )
         self.assertIn(
             "build/reports/pss_soak_baseline_candidate.json",
-            str(upload_steps[0].get("with", {}).get("path") or ""),
+            str(candidate_upload.get("with", {}).get("path") or ""),
         )
 
         self._assert_read_only_refresh_gradle_caches(
@@ -1821,24 +1848,51 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertIn("--provenance-timestamp-utc", report_run)
         self.assertIn("--provenance-device-profile pixel6Api34Atd", report_run)
         self.assertIn("--provenance-gpu-mode swiftshader_indirect", report_run)
+        self.assertIn("--provenance-workflow", report_run)
+        self.assertIn("--provenance-run-id", report_run)
         self.assertIn("--no-fail-on-regression", report_run)
         self.assertIn(
             "--validate-baseline build/reports/thermal_stability_baseline_candidate.json",
             report_run,
         )
+        self.assertIn("--require-run-provenance", report_run)
+
+        junit_steps = [
+            s for s in steps
+            if isinstance(s, dict) and "report_junit.py" in str(s.get("run") or "")
+        ]
+        self.assertEqual(len(junit_steps), 1)
+        self.assertIn("app/build/outputs/androidTest-results/managedDevice/debug/pixel6Api34Atd", str(junit_steps[0].get("run") or ""))
 
         upload_steps = [
             s for s in steps
             if isinstance(s, dict) and str(s.get("uses") or "").startswith("actions/upload-artifact@")
         ]
-        self.assertEqual(len(upload_steps), 1)
+        self.assertEqual(len(upload_steps), 2)
+        junit_upload = next(
+            s for s in upload_steps
+            if "instrumentation-reports" in str(s.get("with", {}).get("name") or "")
+        )
+        self.assertIn("failure()", str(junit_upload.get("if") or ""))
+        self.assertIn(
+            "app/build/outputs/androidTest-results/managedDevice/debug/pixel6Api34Atd",
+            str(junit_upload.get("with", {}).get("path") or ""),
+        )
+        self.assertIn(
+            "app/build/reports/androidTests/managedDevice/debug/pixel6Api34Atd",
+            str(junit_upload.get("with", {}).get("path") or ""),
+        )
+        candidate_upload = next(
+            s for s in upload_steps
+            if "thermal-stability-baseline-candidate" in str(s.get("with", {}).get("name") or "")
+        )
         self.assertEqual(
-            upload_steps[0].get("with", {}).get("name"),
+            candidate_upload.get("with", {}).get("name"),
             "thermal-stability-baseline-candidate-${{ github.run_attempt }}",
         )
         self.assertIn(
             "build/reports/thermal_stability_baseline_candidate.json",
-            str(upload_steps[0].get("with", {}).get("path") or ""),
+            str(candidate_upload.get("with", {}).get("path") or ""),
         )
 
         self._assert_read_only_refresh_gradle_caches(
