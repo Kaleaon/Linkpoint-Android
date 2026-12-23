@@ -722,6 +722,8 @@
     <string name="privacy_shield_topbar_turn_off_action">Datenschutzschild ausschalten</string>
     <string name="qr_action_close">QR-Blatt schließen</string>
     <string name="qr_action_scan">QR scannen</string>
+    <string name="qr_action_scan_pass">Pass scannen</string>
+    <string name="qr_action_share_pass">Pass teilen</string>
     <string name="qr_action_show">QR anzeigen</string>
     <string name="qr_action_write_nfc">Auf NFC-Tag schreiben</string>
     <string name="qr_code_content_description">QR-Code für %1$s</string>
@@ -749,6 +751,19 @@
     <string name="qr_nfc_waiting_body">Halte ein beschreibbares NFC-Tag an die Rückseite deines Geräts.</string>
     <string name="qr_nfc_waiting_title">Bereit zum Beschreiben des NFC-Tags</string>
     <string name="qr_nfc_write_success">Auf NFC-Tag geschrieben.</string>
+    <string name="qr_pass_copy_link">Link kopieren</string>
+    <string name="qr_pass_mode_request_linden">L$ anfordern</string>
+    <string name="qr_pass_mode_resident">Bewohner-Pass</string>
+    <string name="qr_pass_summary_amount">Betrag</string>
+    <string name="qr_pass_summary_group">Gruppe</string>
+    <string name="qr_pass_summary_link">Einladungslink</string>
+    <string name="qr_pass_summary_memo">Notiz</string>
+    <string name="qr_pass_summary_resident">Bewohner</string>
+    <string name="qr_pass_summary_slurl">Profil-SLurl</string>
+    <string name="qr_pay_amount_custom">Benutzerdefiniert</string>
+    <string name="qr_pay_custom_amount_label">Eigener L$-Betrag</string>
+    <string name="qr_pay_guardrail_notice">Gescannte Zahlungen öffnen Prüfung und biometrische Bestätigung.</string>
+    <string name="qr_pay_memo_placeholder">Notiz hinzufügen…</string>
     <string name="qr_places_share_current_cd">QR-Code für aktuellen Standort anzeigen</string>
     <string name="qr_scan_confirm_apply">Details ausfüllen</string>
     <string name="qr_scan_confirm_local_region_body">Prüfen Sie die LAN-Login-URL und den 8-stelligen Einladungscode vor dem Ausfüllen. Verbinden Sie sich nur in vertrauenswürdigen WLAN-Netzwerken.</string>
@@ -757,8 +772,10 @@
     <string name="qr_scan_error_non_lan">QR-Code für lokale Region abgelehnt: Es sind nur private WLAN-/LAN-Adressen zulässig.</string>
     <string name="qr_scan_error_unrecognized">In diesem QR-Code wurde keine unterstützte Linkpoint-SLurl oder Kopplungskennung gefunden.</string>
     <string name="qr_screen_capture_blocked">Bildschirmaufnahmen blockiert, solange Geheimnisse angezeigt werden</string>
+    <string name="qr_sheet_title_group_pass">Gruppenpass teilen</string>
     <string name="qr_sheet_title_local_region">Lokale Region teilen</string>
     <string name="qr_sheet_title_mcp">MCP-Client koppeln</string>
+    <string name="qr_sheet_title_resident_pass">Bewohner-Pass teilen</string>
     <string name="qr_sheet_title_slurl">Ziel teilen</string>
     <string name="qr_summary_destination">Ziel</string>
     <string name="qr_summary_endpoint">Endpunkt</string>
@@ -1464,7 +1481,10 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_password_optional">Kennwort (fakultativ)</string>
     <string name="shell_login_password_saved_disclosure">Gespeicherte Passwörter und MFA-Hashes werden im Android Keystore verschlüsselt gespeichert und nur an dein gewähltes Grid gesendet.</string>
     <string name="shell_login_qr_destination_set">Ziel festgelegt: %1$s</string>
+    <string name="shell_login_qr_group_signin_hint">Melde dich an, um die gescannte Gruppeneinladung zu öffnen.</string>
     <string name="shell_login_qr_mcp_hint">MCP-QR-Codes werden von deinem externen KI-Client gescannt.</string>
+    <string name="shell_login_qr_pass_signin_hint">Melde dich an, um den gescannten Bewohner-Pass zu öffnen.</string>
+    <string name="shell_login_qr_pay_signin_hint">Melde dich an, um die gescannte Zahlungsanforderung über L$ %1$d zu prüfen.</string>
     <string name="shell_login_qr_routine_hint">Melde dich zuerst an, um Routinen-Auslöser-Tags auszuführen.</string>
     <string name="shell_login_read_the_terms_of_service">Lesen Sie die %1$s Nutzungsbedingungen</string>
     <string name="shell_login_region_region_x_y_z">Region, Region/x/y/z oder SLurl</string>
@@ -1628,6 +1648,9 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="other">%1$d ungelesen</item>
     </plurals>
     <string name="shell_notification_web_link_clipboard_label">Weblink</string>
+    <string name="shell_pipboy_telemetry_cell_cd">%1$s: %2$s</string>
+    <string name="shell_pipboy_telemetry_link_cd">%1$s: %2$s, Signalstärke %3$d von %4$d</string>
+    <string name="shell_pipboy_telemetry_unavailable">Nicht verfügbar</string>
     <string name="shell_reconnecting_action_unavailable">Bitte warten Sie, bis der Simulator angeschlossen ist.</string>
     <string name="shell_reconnecting_simulator_notice">Wiederanschließen an den Simulator: Die Simulator-Aktionen halten an, bis sie angeschlossen sind.</string>
     <string name="shell_redo_action">Wiederholen</string>
@@ -1912,6 +1935,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="system_dialog_experience_permission_announcement">Erlebnis-Berechtigungsanfrage für %1$s, Eigentümer %2$s. %3$s</string>
     <string name="system_dialog_experience_permission_explanation">Wenn Sie dieses Erlebnis zulassen, können dessen Skripte Ihren Avatar animieren, temporäre Objekte anlegen, Ihre Kamera steuern und Sie ohne erneute Nachfrage teleportieren.</string>
     <string name="tab_chat">Chat</string>
+    <string name="tab_chat_compact">Chat</string>
     <string name="tab_friends">Freunde</string>
     <string name="tab_inventory">Inventar</string>
     <string name="tab_inventory_rail">Inv.</string>
@@ -1923,6 +1947,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="tab_outfits">Outfits</string>
     <string name="tab_parcel">Parzelle</string>
     <string name="tab_people">Personen</string>
+    <string name="tab_people_compact">Leute</string>
     <string name="tab_radar">Radar</string>
     <string name="tab_transactions">Transaktionen</string>
     <string name="tab_world">Welt</string>

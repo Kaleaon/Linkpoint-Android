@@ -9,8 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -39,6 +37,7 @@ import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.input.WorldInputController
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -408,7 +407,7 @@ fun EstateAdminTabs(
                                             .testTag("estate_access_remove_$id"),
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Filled.Close,
+                                            imageVector = LinkpointIcons.Action.Close,
                                             contentDescription = stringResource(R.string.settings_estate_admin_remove_cd, label),
                                         )
                                     }
