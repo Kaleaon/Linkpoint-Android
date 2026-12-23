@@ -693,6 +693,7 @@
     <string name="settings_cache_shared_linden_ledger_label">Журнал транзакций L$</string>
     <string name="settings_cache_shared_notecard_drafts_label">Черновики заметок</string>
     <string name="settings_cache_shared_offline_outbox_label">Очередь исходящих офлайн</string>
+    <string name="settings_cache_shared_offline_studio_project_label">Проект офлайн-студии</string>
     <string name="settings_cache_shared_outfit_lookbook_label">Миниатюры каталога образов</string>
     <string name="settings_cache_shared_rent_leases_label">Договоры аренды</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">Индекс журнала путешествий</string>
@@ -939,6 +940,12 @@
     <string name="settings_controls_binding_pad_none">Геймпад —</string>
     <string name="settings_controls_binding_unbound">Не назначено</string>
     <string name="settings_controls_camera_look_sensitivity">Чувствительность обзора камеры</string>
+    <string name="settings_controls_capture_action_controller">%1$s (кнопка контроллера)</string>
+    <string name="settings_controls_capture_action_keyboard">%1$s (%2$s клавиша)</string>
+    <string name="settings_controls_capture_gamepad_prompt">Нажмите любую кнопку на Bluetooth- или USB-контроллере либо выберите кнопку визуально ниже.</string>
+    <string name="settings_controls_capture_keyboard_prompt">Нажмите любую физическую клавишу или сочетание с модификатором (Ctrl, Alt или Shift + клавиша). Нажмите Esc для отмены или Tab для перехода между кнопками диалога.</string>
+    <string name="settings_controls_capture_slot_alt">Дополнительная</string>
+    <string name="settings_controls_capture_slot_primary">Основная</string>
     <string name="settings_controls_clear_pad_undo">Все привязки геймпада очищены</string>
     <string name="settings_controls_gamepad_button_cd">%1$s, кнопка геймпада для %2$s</string>
     <string name="settings_controls_hardware_input_connected">Подключено: %1$s</string>
@@ -995,6 +1002,15 @@
     <string name="settings_dev_open_mcp_cd">Открыть центр управления сервером MCP</string>
     <string name="settings_dev_open_offline_grid_cd">Открыть управление локальной песочницей офлайн-грида</string>
     <string name="settings_dev_open_telemetry_console_cd">Открыть консоль телеметрии грида в реальном времени</string>
+    <string name="settings_developer_badge_3d_hud_off">3D HUD: ВЫКЛ</string>
+    <string name="settings_developer_badge_3d_hud_on">3D HUD: ВКЛ</string>
+    <string name="settings_developer_badge_file_log_export_off">Экспорт лога в файл: ВЫКЛ</string>
+    <string name="settings_developer_badge_file_log_export_on">Экспорт лога в файл: ВКЛ</string>
+    <string name="settings_developer_badge_keypad_hardware_on">Аппаратная клавиатура: ВКЛ</string>
+    <string name="settings_developer_badge_keypad_preview_off">Предпросмотр клавиатуры: ВЫКЛ</string>
+    <string name="settings_developer_badge_keypad_preview_on">Предпросмотр клавиатуры: ВКЛ</string>
+    <string name="settings_developer_badge_perf_overlay_off">Оверлей производительности: ВЫКЛ</string>
+    <string name="settings_developer_badge_perf_overlay_on">Оверлей производительности: ВКЛ</string>
     <string name="settings_developer_settings_changes_apply_immediately_across_the">Изменения применяются сразу в 3D-мире и сохраняются между сессиями. Все экспортируемые логи автоматически удаляют пароли, токены, ID сессий, URL возможностей и публичные IP.</string>
     <string name="settings_developer_settings_configured_render_profile">Настроенный профиль рендера</string>
     <string name="settings_developer_settings_dynres_eco_preload_queued_ready">ДинРазр=%1$s · Эко=%2$s · Предзагр=%3$s в очер. / %4$s гот. / %5$s полн.</string>
@@ -1970,6 +1986,7 @@
     <string name="settings_outfits_appearance_shape_category_nose">Нос</string>
     <string name="settings_outfits_appearance_shape_category_torso">Торс</string>
     <string name="settings_outfits_appearance_shape_disconnected">Нет подключения к сети. Переподключитесь для сохранения и синхронизации формы.</string>
+    <string name="settings_outfits_appearance_shape_matches_heading">Совпадения (%1$d)</string>
     <string name="settings_outfits_appearance_shape_save_failed">Не удалось сохранить форму тела.</string>
     <string name="settings_outfits_appearance_shape_search_clear_cd">Очистить поиск</string>
     <string name="settings_outfits_appearance_shape_search_empty">Нет ползунков формы для \"%1$s\".</string>
@@ -1993,6 +2010,7 @@
     <string name="settings_outfits_appearance_undo_available_state">Отмена доступна (%1$d)</string>
     <string name="settings_outfits_appearance_undo_unavailable_state">Нет правок для отмены</string>
     <string name="settings_outfits_appearance_unsaved_changes">Несохранённые изменения</string>
+    <string name="settings_outfits_appearance_wearable_copy_name">%1$s (Копия)</string>
     <string name="settings_outfits_appearance_wearable_load_failed">Не удалось загрузить носимое из сети. Сохранение отключено для защиты ресурса.</string>
     <string name="settings_outfits_appearance_wearable_name_label">Название нового носимого</string>
     <string name="settings_outfits_appearance_worn">Надето</string>
