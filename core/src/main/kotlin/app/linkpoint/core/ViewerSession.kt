@@ -15708,9 +15708,15 @@ class ViewerSession(
         if (m.targetId == Messages.NULL_UUID) {
             synchronized(sitStateLock) {
                 pendingSitRequest = null
-                pendingSitTarget = null
-                pendingSitUntilMs = 0L
-                _sitCamera.value = null
+                val parented = scene.findByFullId(agentId)?.let { it.parentId != 0L } == true
+                val stillSeatedOnObject = parented || (_isSeated.value && !_isGroundSitting.value)
+                if (!stillSeatedOnObject) {
+                    if (pendingSitTarget == PendingSitTarget.OBJECT) {
+                        pendingSitTarget = null
+                        pendingSitUntilMs = 0L
+                    }
+                    _sitCamera.value = null
+                }
             }
             _notices.tryEmit(ViewerNotice.Error("Unable to sit on target object", typedReason = SessionNoticeReason.UnableToSitOnObject))
             return
