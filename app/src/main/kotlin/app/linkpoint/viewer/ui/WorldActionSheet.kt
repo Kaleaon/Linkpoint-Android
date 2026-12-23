@@ -858,7 +858,13 @@ fun WorldActionSheet(
                         currentOverride = overrides[targetId] ?: AvatarRenderOverride.AUTO,
                         showRenderOverride = showRenderOverride,
                         onToggleRenderOverride = { showRenderOverride = !showRenderOverride },
-                        onSelectOverride = { ov -> host.setAvatarOverride(targetId, ov) },
+                        onSelectOverride = { ov ->
+                            host.setAvatarOverride(
+                                avatarId = targetId,
+                                override = ov,
+                                displayName = displayName,
+                            )
+                        },
                         onDerenderTemporary = {
                             if (host.derenderTemporary(targetId, displayName, AssetBlacklistType.AVATAR)) {
                                 onDismiss()
