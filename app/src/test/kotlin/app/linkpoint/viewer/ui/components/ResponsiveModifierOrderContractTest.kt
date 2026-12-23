@@ -4,6 +4,7 @@ import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -16,6 +17,8 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.ui.DevicePostureKind
 import app.linkpoint.viewer.ui.HingeBoundsPx
 import app.linkpoint.viewer.ui.NavDestination
+import app.linkpoint.viewer.ui.OfflineHubTab
+import app.linkpoint.viewer.ui.OfflineHubWidthMode
 import app.linkpoint.viewer.ui.PersistentSidePaneMode
 import app.linkpoint.viewer.ui.SplitCockpitMode
 import app.linkpoint.viewer.ui.WindowPostureState
@@ -26,6 +29,7 @@ import app.linkpoint.viewer.ui.resolveEffectiveSidePaneMode
 import app.linkpoint.viewer.ui.resolveNonWorldSplitMode
 import app.linkpoint.viewer.ui.shouldCyclePersistentPaneOnKeyEvent
 import app.linkpoint.viewer.ui.shouldStackPersistentBothHorizontally
+import app.linkpoint.viewer.ui.widthMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -52,6 +56,66 @@ class ResponsiveModifierOrderContractTest {
     }
 
     @Test
+    fun effectiveResponsiveMaxWidthBypassesLookMeasureWhenOptedOut() {
+        assertEquals(
+            520.dp,
+            effectiveResponsiveMaxWidth(maxWidth = 1100.dp, lookMeasure = 520.dp, respectLookMeasure = true),
+        )
+        assertEquals(
+            760.dp,
+            effectiveResponsiveMaxWidth(maxWidth = 760.dp, lookMeasure = 520.dp, respectLookMeasure = false),
+        )
+        assertEquals(
+            840.dp,
+            effectiveResponsiveMaxWidth(maxWidth = 840.dp, lookMeasure = 520.dp, respectLookMeasure = false),
+        )
+        assertEquals(
+            1100.dp,
+            effectiveResponsiveMaxWidth(maxWidth = 1100.dp, lookMeasure = 520.dp, respectLookMeasure = false),
+        )
+        assertEquals(
+            1120.dp,
+            effectiveResponsiveMaxWidth(maxWidth = 1120.dp, lookMeasure = 520.dp, respectLookMeasure = false),
+        )
+        assertEquals(
+            1160.dp,
+            effectiveResponsiveMaxWidth(maxWidth = 1160.dp, lookMeasure = 520.dp, respectLookMeasure = false),
+        )
+        assertEquals(
+            1200.dp,
+            effectiveResponsiveMaxWidth(maxWidth = 1200.dp, lookMeasure = 520.dp, respectLookMeasure = false),
+        )
+        assertEquals(
+            Dp.Unspecified,
+            effectiveResponsiveMaxWidth(maxWidth = Dp.Unspecified, lookMeasure = 520.dp, respectLookMeasure = false),
+        )
+    }
+
+    @Test
+    fun offlineHubTabWidthPolicyAssignsWorkspaceGridAndReadingModes() {
+        assertEquals(OfflineHubWidthMode.FULL_WORKSPACE, OfflineHubTab.BUILD_STUDIO.widthMode())
+        assertEquals(Dp.Unspecified, OfflineHubTab.BUILD_STUDIO.widthMode().maxWidth)
+        assertFalse(OfflineHubTab.BUILD_STUDIO.widthMode().respectLookMeasure)
+
+        assertEquals(OfflineHubWidthMode.WIDE_GRID, OfflineHubTab.OUTFITS.widthMode())
+        assertEquals(Dp.Unspecified, OfflineHubTab.OUTFITS.widthMode().maxWidth)
+        assertFalse(OfflineHubTab.OUTFITS.widthMode().respectLookMeasure)
+
+        val readingTabs = listOf(
+            OfflineHubTab.CHAT_LOGS,
+            OfflineHubTab.LANDMARKS,
+            OfflineHubTab.INVENTORY,
+            OfflineHubTab.JOURNAL,
+            OfflineHubTab.OUTBOX,
+        )
+        for (tab in readingTabs) {
+            assertEquals("Expected READING width mode for $tab", OfflineHubWidthMode.READING, tab.widthMode())
+            assertEquals(DEFAULT_RESPONSIVE_SCREEN_MAX_WIDTH, tab.widthMode().maxWidth)
+            assertTrue("Expected respectLookMeasure=true for $tab", tab.widthMode().respectLookMeasure)
+        }
+    }
+
+    @Test
     fun adaptiveSheetBreakpointsMatchReaderAndStudioSpecs() {
         // Phone (< 600.dp)
         assertEquals(
@@ -68,6 +132,11 @@ class ResponsiveModifierOrderContractTest {
         )
 
         // Tablet (600..1023.dp)
+        val tabletMinWorldHud = resolveAdaptiveSheetSpec(600.dp, AdaptiveSheetArchetype.WORLD_HUD_DRAWER)
+        assertEquals(AdaptiveSheetPresentation.TRAILING_SIDE_SHEET, tabletMinWorldHud.presentation)
+        assertEquals(340.dp, tabletMinWorldHud.maxWidth)
+        assertFalse(tabletMinWorldHud.twoColumn)
+
         val tabletWorldHud = resolveAdaptiveSheetSpec(720.dp, AdaptiveSheetArchetype.WORLD_HUD_DRAWER)
         assertEquals(AdaptiveSheetPresentation.TRAILING_SIDE_SHEET, tabletWorldHud.presentation)
         assertEquals(340.dp, tabletWorldHud.maxWidth)
@@ -83,9 +152,9 @@ class ResponsiveModifierOrderContractTest {
         assertEquals(720.dp, tabletStudio.maxWidth)
         assertTrue(tabletStudio.twoColumn)
 
-        // Desktop (>= 1024.dp)
+        // Desktop (>= 1024.dp): WORLD_HUD_DRAWER stays a 360dp trailing side drawer
         val desktopWorldHud = resolveAdaptiveSheetSpec(1024.dp, AdaptiveSheetArchetype.WORLD_HUD_DRAWER)
-        assertEquals(AdaptiveSheetPresentation.CENTERED_MODAL, desktopWorldHud.presentation)
+        assertEquals(AdaptiveSheetPresentation.TRAILING_SIDE_SHEET, desktopWorldHud.presentation)
         assertEquals(360.dp, desktopWorldHud.maxWidth)
         assertFalse(desktopWorldHud.twoColumn)
 
@@ -159,6 +228,7 @@ class ResponsiveModifierOrderContractTest {
             archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
             lookMeasure = pressMeasure,
         )
+        assertEquals(AdaptiveSheetPresentation.TRAILING_SIDE_SHEET, pressDesktopWorldHud.presentation)
         assertEquals(360.dp, pressDesktopWorldHud.maxWidth)
 
         val pressFoldableReader = resolveAdaptiveSheetSpec(
@@ -168,6 +238,89 @@ class ResponsiveModifierOrderContractTest {
             lookMeasure = pressMeasure,
         )
         assertEquals(380.dp, pressFoldableReader.maxWidth)
+    }
+
+    @Test
+    fun adaptiveSheetScrimColorLeavesWorldHudDrawerTransparentAndKeepsOtherScrimsDimmed() {
+        val baseScrim = Color.Black
+        assertEquals(
+            Color.Transparent,
+            adaptiveSheetScrimColorFor(AdaptiveSheetArchetype.WORLD_HUD_DRAWER, baseScrim),
+        )
+        assertEquals(
+            baseScrim.copy(alpha = 0.55f),
+            adaptiveSheetScrimColorFor(AdaptiveSheetArchetype.CONTENT_READER, baseScrim),
+        )
+        assertEquals(
+            baseScrim.copy(alpha = 0.55f),
+            adaptiveSheetScrimColorFor(AdaptiveSheetArchetype.CREATIVE_STUDIO, baseScrim),
+        )
+        assertEquals(
+            baseScrim.copy(alpha = 0.55f),
+            adaptiveSheetScrimColorFor(AdaptiveSheetArchetype.DEFAULT, baseScrim),
+        )
+    }
+
+    @Test
+    fun resolveTabletModalBoundsPreservesPhoneAndCompactHeightAndClampsTabletsAndFoldables() {
+        val phone = resolveTabletModalBounds(
+            windowWidthDp = 412.dp,
+            windowHeightDp = 891.dp,
+            tabletMaxWidthDp = 680.dp,
+            desktopMaxWidthDp = 760.dp,
+            tabletMaxHeightDp = 680.dp,
+            phoneMaxHeightDp = 760.dp,
+        )
+        assertFalse(phone.isBoundedTabletModal)
+        assertEquals(Dp.Unspecified, phone.maxWidth)
+        assertEquals(760.dp, phone.maxHeight)
+
+        val landscapePhone = resolveTabletModalBounds(
+            windowWidthDp = 915.dp,
+            windowHeightDp = 412.dp,
+            tabletMaxWidthDp = 680.dp,
+            desktopMaxWidthDp = 760.dp,
+            tabletMaxHeightDp = 680.dp,
+            phoneMaxHeightDp = Dp.Unspecified,
+        )
+        assertFalse(landscapePhone.isBoundedTabletModal)
+        assertEquals(Dp.Unspecified, landscapePhone.maxWidth)
+        assertEquals(Dp.Unspecified, landscapePhone.maxHeight)
+
+        val tablet = resolveTabletModalBounds(
+            windowWidthDp = 768.dp,
+            windowHeightDp = 1024.dp,
+            tabletMaxWidthDp = 680.dp,
+            desktopMaxWidthDp = 760.dp,
+            tabletMaxHeightDp = 680.dp,
+        )
+        assertTrue(tablet.isBoundedTabletModal)
+        assertEquals(680.dp, tablet.maxWidth)
+        assertEquals(680.dp, tablet.maxHeight)
+
+        val desktop = resolveTabletModalBounds(
+            windowWidthDp = 1280.dp,
+            windowHeightDp = 800.dp,
+            tabletMaxWidthDp = 680.dp,
+            desktopMaxWidthDp = 760.dp,
+            tabletMaxHeightDp = 680.dp,
+        )
+        assertTrue(desktop.isBoundedTabletModal)
+        assertEquals(760.dp, desktop.maxWidth)
+        assertEquals(680.dp, desktop.maxHeight)
+
+        val foldable = resolveTabletModalBounds(
+            windowWidthDp = 1024.dp,
+            windowHeightDp = 800.dp,
+            safePaneWidthDp = 420.dp,
+            safePaneHeightDp = 500.dp,
+            tabletMaxWidthDp = 680.dp,
+            desktopMaxWidthDp = 760.dp,
+            tabletMaxHeightDp = 680.dp,
+        )
+        assertTrue(foldable.isBoundedTabletModal)
+        assertEquals(420.dp, foldable.maxWidth)
+        assertEquals(500.dp, foldable.maxHeight)
     }
 
     @Test

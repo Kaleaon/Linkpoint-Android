@@ -24,7 +24,10 @@
     <string name="avatar_render_settings_always_show_friends_title">Always show Friends normally</string>
     <string name="avatar_render_settings_clear_all">Clear All</string>
     <string name="avatar_render_settings_clear_all_confirm">Clear All</string>
-    <string name="avatar_render_settings_clear_all_message" tools:ignore="PluralsCandidate">Remove all %1$d saved per-resident render overrides for this grid?</string>
+    <plurals name="avatar_render_settings_clear_all_message">
+        <item quantity="one">Remove %1$d saved per-resident render override for this grid?</item>
+        <item quantity="other">Remove all %1$d saved per-resident render overrides for this grid?</item>
+    </plurals>
     <string name="avatar_render_settings_clear_all_title">Clear all avatar render overrides?</string>
     <string name="avatar_render_settings_empty_filtered_subtitle">Try a different name, UUID, or filter.</string>
     <string name="avatar_render_settings_empty_filtered_title">No matching residents</string>
@@ -39,7 +42,10 @@
     <string name="avatar_render_settings_open_button">Avatar Render Settings</string>
     <string name="avatar_render_settings_open_button_with_count">Avatar Render Settings (%1$d)</string>
     <string name="avatar_render_settings_search_placeholder">Search resident name or UUID</string>
-    <string name="avatar_render_settings_updated_days_ago" tools:ignore="PluralsCandidate">Updated %1$d days ago</string>
+    <plurals name="avatar_render_settings_updated_days_ago">
+        <item quantity="one">Updated %1$d day ago</item>
+        <item quantity="other">Updated %1$d days ago</item>
+    </plurals>
     <string name="avatar_render_settings_updated_last_week">Updated last week</string>
     <string name="avatar_render_settings_updated_on">Updated %1$s</string>
     <string name="avatar_render_settings_updated_today">Updated today</string>
@@ -1299,7 +1305,10 @@
     <string name="settings_graphics_max_objects_summary">Caps simultaneous visible objects closest to the camera to prevent CPU/GPU stalls</string>
     <string name="settings_graphics_openxr_stereo">OpenXR / Stereo Dual-Eye Mode</string>
     <string name="settings_graphics_openxr_stereo_summary_active">Runtime: %1$s · Active (%2$s mm IPD)</string>
+    <string name="settings_graphics_openxr_stereo_summary_battery_saver">Paused while Battery Saver is active to avoid dual-eye GPU load</string>
+    <string name="settings_graphics_openxr_stereo_summary_constrained">Disabled on constrained devices to avoid dual-eye GPU load</string>
     <string name="settings_graphics_openxr_stereo_summary_off">Runtime: %1$s · Off</string>
+    <string name="settings_graphics_openxr_stereo_summary_thermal">Paused while thermal protection is active to reduce GPU heat</string>
     <plurals name="settings_graphics_panel_subtitle">
         <item quantity="one">%1$s · %2$dm draw · %3$d obj · %4$sx LOD%5$s</item>
         <item quantity="other">%1$s · %2$dm draw · %3$d objs · %4$sx LOD%5$s</item>

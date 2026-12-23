@@ -69,6 +69,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
@@ -490,6 +491,13 @@ internal fun WorldToolsMenuSheetContent(
                     selected = quickTouch,
                     onClick = onToggleQuickTouch,
                     modifier = Modifier.testTag("world_quick_touch_chip"),
+                ),
+                WorldToolChipSpec(
+                    label = stringResource(R.string.world_hud_targets_chip),
+                    icon = LinkpointIcons.World.TargetCrosshair,
+                    selected = activeTool == ActiveWorldTool.TARGET_PICKER,
+                    onClick = { onSelectTool(ActiveWorldTool.TARGET_PICKER) },
+                    modifier = Modifier.testTag("world_tools_target_picker_chip"),
                 ),
             )
             val lagMeterStateDescription = if (lagMeterVisible) {

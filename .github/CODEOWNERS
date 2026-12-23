@@ -43,6 +43,7 @@
 /gradle/signing.gradle.kts @Kaleaon
 /gradle.properties @Kaleaon
 /app/build.gradle.kts @Kaleaon
+/viewer-contracts/build.gradle.kts @Kaleaon
 /world/build.gradle.kts @Kaleaon
 /viewer-data/build.gradle.kts @Kaleaon
 /media-audio/build.gradle.kts @Kaleaon
@@ -70,4 +71,5 @@
 /viewer-data/src/main/kotlin/app/linkpoint/viewer/net/ParcelMediaHttpGuard.kt @Kaleaon
 /core/src/main/kotlin/app/linkpoint/core/login/AccountKey.kt @Kaleaon
 /core/src/main/kotlin/app/linkpoint/core/mcp/ @Kaleaon
+/core/src/mcpSchema/kotlin/app/linkpoint/core/mcp/ @Kaleaon
 **/Mcp*.kt @Kaleaon
