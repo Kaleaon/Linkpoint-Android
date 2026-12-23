@@ -724,6 +724,79 @@ class WorkloadProfileHarnessTest(unittest.TestCase):
             finally:
                 os.chdir(old_cwd)
 
+    def test_run_workload_profile_multi_sample_reuses_single_boot_and_aggregates(self):
+        ci_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "ci"))
+        if ci_dir not in sys.path:
+            sys.path.insert(0, ci_dir)
+        import report_benchmarks
+
+        with tempfile.TemporaryDirectory() as tmp:
+            report_dir = os.path.join(tmp, "reports")
+            args = live.build_arg_parser().parse_args([
+                "--profile", "sparse-baseline",
+                "--samples", "3",
+                "--report-dir", report_dir,
+            ])
+            self.assertEqual(args.samples, 3)
+
+            gradle_calls = []
+            sample_logins = [1400, 1500, 1600]
+            sample_heaps = [3.2, 3.6, 4.1]
+
+            def fake_gradle(*gargs, env=None):
+                gradle_calls.append((gargs, env))
+                if env and "OPENSIM_WORKLOAD_REPORT" in env:
+                    idx = sum(1 for _, e in gradle_calls if e and "OPENSIM_WORKLOAD_REPORT" in e) - 1
+                    payload = {
+                        "profile": "sparse-baseline",
+                        "loginDurationMs": sample_logins[idx],
+                        "streamSettleDurationMs": 400 + idx * 10,
+                        "primGeometryBuildMs": 25 + idx,
+                        "textureDecodeTotalMs": 1300 + idx * 20,
+                        "meshDecodeTotalMs": 2,
+                        "heapDeltaMb": sample_heaps[idx],
+                        "totalAsset404Count": 0,
+                    }
+                    with open(env["OPENSIM_WORKLOAD_REPORT"], "w", encoding="utf-8") as fh:
+                        fh.write(live.json.dumps(payload) + "\n")
+                return 0
+
+            fake_sim = mock.MagicMock()
+            fake_sim.logfile = os.path.join(tmp, "opensim.log")
+            with mock.patch.object(live, "WORK", os.path.join(tmp, "work")), \
+                 mock.patch.object(live, "gradle", side_effect=fake_gradle), \
+                 mock.patch.object(live, "OpenSim", return_value=fake_sim):
+                rc, report_path, report_data = live.run_workload_profile("sparse-baseline", args)
+
+            self.assertEqual(rc, 0)
+            self.assertTrue(os.path.isdir(report_path))
+            self.assertEqual(report_path, os.path.join(report_dir, "sparse-baseline"))
+            self.assertIsInstance(report_data, list)
+            self.assertEqual(len(report_data), 3)
+            # Single OpenSim boot and stop reused across all 3 samples.
+            fake_sim.boot.assert_called_once()
+            fake_sim.stop.assert_called_once()
+            # 1 OAR build + 3 liveTest sample runs.
+            live_test_calls = [(g, e) for g, e in gradle_calls if e and "OPENSIM_WORKLOAD_REPORT" in e]
+            self.assertEqual(len(live_test_calls), 3)
+            for idx in range(1, 4):
+                self.assertTrue(os.path.isfile(os.path.join(report_path, f"sample-{idx}.json")))
+
+            records, errors, file_count = report_benchmarks.parse_benchmark_reports([report_path])
+            self.assertEqual(errors, [])
+            self.assertEqual(file_count, 3)
+            self.assertEqual(records["sparse-baseline::loginDurationMs"]["sampleCount"], 3)
+            self.assertEqual(records["sparse-baseline::loginDurationMs"]["median"], 1500.0)
+            self.assertEqual(records["sparse-baseline::heapDeltaMb"]["sampleCount"], 3)
+            self.assertAlmostEqual(records["sparse-baseline::heapDeltaMb"]["median"], 3.6, places=3)
+
+            bad_args = live.build_arg_parser().parse_args([
+                "--profile", "sparse-baseline",
+                "--samples", "0",
+            ])
+            with self.assertRaises(SystemExit):
+                live.run_workload_profile("sparse-baseline", bad_args)
+
     def test_report_junit_renders_unsupported_operation_status(self):
         md = report_junit.render_markdown(
             totals={"files": 1, "tests": 1, "passed": 1, "failures": 0, "errors": 0, "skipped": 0},

@@ -756,6 +756,7 @@ fun FriendsScreen(
     }
 
     val windowLayoutClass = LocalWindowLayoutClass.current
+    val splitSelection = LocalNonWorldSplitSelection.current
     Column(Modifier.fillMaxSize()) {
         if (showSubViewFilterBar) {
             PeopleSubScreenFilterStrip(
@@ -764,7 +765,7 @@ fun FriendsScreen(
             )
         }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-            val isExpanded = windowLayoutClass.supportsTwoPaneForContainer(maxWidth)
+            val isExpanded = windowLayoutClass.canUseInternalTwoPaneSplit(maxWidth, splitSelection)
             val cs = MaterialTheme.colorScheme
             val friendListColumn: @Composable (Modifier) -> Unit = { listMod ->
                 val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
@@ -2150,6 +2151,7 @@ internal fun RadarScreenContent(
         }
 
         val windowLayoutClass = LocalWindowLayoutClass.current
+        val splitSelection = LocalNonWorldSplitSelection.current
         Column(Modifier.fillMaxSize()) {
             if (showSubViewFilterBar) {
                 PeopleSubScreenFilterStrip(
@@ -2160,7 +2162,7 @@ internal fun RadarScreenContent(
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                 val availW = maxWidth
                 val availH = maxHeight
-                if (windowLayoutClass.supportsTwoPaneForContainer(availW)) {
+                if (windowLayoutClass.canUseInternalTwoPaneSplit(availW, splitSelection)) {
                     Row(Modifier.fillMaxSize().testTag("radar_two_pane_row")) {
                         val plotSize = minOf(availH, availW * 0.45f)
                         radarPlot(Modifier.size(plotSize).align(Alignment.CenterVertically), false)

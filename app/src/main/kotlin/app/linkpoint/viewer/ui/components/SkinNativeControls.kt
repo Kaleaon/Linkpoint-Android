@@ -6,6 +6,7 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.LocalIndication
@@ -70,6 +71,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LocalLinkpointMotion
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.RadioControlStyle
 import app.linkpoint.viewer.theme.ResolvedLook
@@ -540,13 +542,22 @@ fun SkinSwitchIndicator(
             val recessedLighting = resolveSkeuomorphRecessedLighting(
                 isLight = lp.isLight,
                 scrim = cs.scrim,
+                surfaceContainerLowest = cs.surfaceContainerLowest,
                 specularHighlight = lp.specularHighlight,
             )
-            val thumbOffsetX by animateDpAsState(
-                targetValue = if (checked) 24.dp else 0.dp,
-                animationSpec = tween(durationMillis = 160),
+            val thumbHighlight = resolveSkeuomorphHighlightColor(
+                isLight = lp.isLight,
+                surfaceContainerLowest = cs.surfaceContainerLowest,
+                specularHighlight = lp.specularHighlight,
+            )
+            val reducedMotion = rememberReducedMotionEnabled() || LocalLinkpointMotion.current.isMotionCollapsed
+            val targetThumbOffsetX = if (checked) 24.dp else 0.dp
+            val animatedThumbOffsetX by animateDpAsState(
+                targetValue = targetThumbOffsetX,
+                animationSpec = if (reducedMotion) snap() else tween(durationMillis = 160),
                 label = "skeuomorph_switch_thumb_offset",
             )
+            val thumbOffsetX = if (reducedMotion) targetThumbOffsetX else animatedThumbOffsetX
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
@@ -574,7 +585,7 @@ fun SkinSwitchIndicator(
                         .background(
                             Brush.verticalGradient(
                                 listOf(
-                                    lp.specularHighlight,
+                                    thumbHighlight,
                                     cs.surfaceContainerHigh,
                                 ),
                             ),
@@ -1206,6 +1217,7 @@ fun SkinCheckboxIndicator(
             val recessedLighting = resolveSkeuomorphRecessedLighting(
                 isLight = lp.isLight,
                 scrim = cs.scrim,
+                surfaceContainerLowest = cs.surfaceContainerLowest,
                 specularHighlight = lp.specularHighlight,
             )
             Box(
@@ -1677,6 +1689,7 @@ fun SkinRadioIndicator(
             val recessedLighting = resolveSkeuomorphRecessedLighting(
                 isLight = lp.isLight,
                 scrim = cs.scrim,
+                surfaceContainerLowest = cs.surfaceContainerLowest,
                 specularHighlight = lp.specularHighlight,
             )
             Box(
@@ -2110,6 +2123,11 @@ fun SkinSlider(
                         }
 
                         SliderThumbStyle.SKEUOMORPH_KNOB -> {
+                            val knobHighlight = resolveSkeuomorphHighlightColor(
+                                isLight = lp.isLight,
+                                surfaceContainerLowest = cs.surfaceContainerLowest,
+                                specularHighlight = lp.specularHighlight,
+                            )
                             Box(
                                 modifier = Modifier
                                     .size(20.dp)
@@ -2124,7 +2142,7 @@ fun SkinSlider(
                                     .clip(resolved.controlThumbShape)
                                     .background(
                                         Brush.verticalGradient(
-                                            listOf(lp.specularHighlight, cs.surfaceContainerHigh),
+                                            listOf(knobHighlight, cs.surfaceContainerHigh),
                                         ),
                                     )
                                     .border(1.25.dp, resolved.controlTrackOn, resolved.controlThumbShape)
@@ -2361,6 +2379,7 @@ fun SkinSlider(
                             val grooveLighting = resolveSkeuomorphRecessedLighting(
                                 isLight = lp.isLight,
                                 scrim = cs.scrim,
+                                surfaceContainerLowest = cs.surfaceContainerLowest,
                                 specularHighlight = lp.specularHighlight,
                             )
                             drawRoundRect(
@@ -2486,16 +2505,27 @@ internal data class SkeuomorphRecessedLighting(
     val bottomCatchlightColor: Color,
 )
 
+internal fun resolveSkeuomorphHighlightColor(
+    isLight: Boolean,
+    surfaceContainerLowest: Color,
+    specularHighlight: Color,
+): Color = if (isLight) surfaceContainerLowest else specularHighlight
+
 internal fun resolveSkeuomorphRecessedLighting(
     isLight: Boolean,
     scrim: Color,
+    surfaceContainerLowest: Color,
     specularHighlight: Color,
 ): SkeuomorphRecessedLighting = SkeuomorphRecessedLighting(
     topShadowColor = scrim.copy(alpha = if (isLight) 0.26f else 0.38f),
-    bottomCatchlightColor = specularHighlight.copy(alpha = if (isLight) 0.24f else 0.18f),
+    bottomCatchlightColor = resolveSkeuomorphHighlightColor(
+        isLight = isLight,
+        surfaceContainerLowest = surfaceContainerLowest,
+        specularHighlight = specularHighlight,
+    ).copy(alpha = if (isLight) 0.24f else 0.18f),
 )
 
-private fun skeuomorphRecessedWellBrush(lighting: SkeuomorphRecessedLighting): Brush = Brush.verticalGradient(
+internal fun skeuomorphRecessedWellBrush(lighting: SkeuomorphRecessedLighting): Brush = Brush.verticalGradient(
     colorStops = arrayOf(
         0.0f to lighting.topShadowColor,
         0.48f to Color.Transparent,
