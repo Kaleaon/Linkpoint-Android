@@ -80,21 +80,36 @@ class MultiTeleportPssSoakInstrumentationTest {
     @Test
     fun filamentVulkanMultiTeleportPssSoakAndTrimReclamation() {
         val context = ApplicationProvider.getApplicationContext<Context>()
+        val requireHardwareVulkan = ThermalStabilityInstrumentationTest.isRequireHardwareVulkanEnabled()
         val isSoftwareEmulator = ThermalStabilityInstrumentationTest.isSoftwareEmulatorBuild()
-        assumeTrue(
-            "Skipping Filament Vulkan PSS soak on software emulator / swiftshader_indirect",
-            !isSoftwareEmulator,
-        )
+        if (requireHardwareVulkan) {
+            assertTrue(
+                "Hardware Vulkan required (linkpoint.requireHardwareVulkan=true), " +
+                    "but Filament Vulkan PSS soak is running on a software emulator / swiftshader_indirect",
+                !isSoftwareEmulator,
+            )
+        } else {
+            assumeTrue(
+                "Skipping Filament Vulkan PSS soak on software emulator / swiftshader_indirect",
+                !isSoftwareEmulator,
+            )
+        }
         val capability = RenderBackendProbe.detectDeviceVulkanCapability(context)
         val hardwareVulkanSupported = capability.isVulkan11OrHigher &&
             capability.hardwareLevel >= 0 &&
             !RenderBackendProbe.isVulkanDriverDenylisted(capability)
-        assumeTrue(
-            "Skipping Filament Vulkan PSS soak: hardware Vulkan 1.1+ unavailable or denylisted " +
+        val capabilityMessage =
+            "Hardware Vulkan 1.1+ unavailable or denylisted " +
                 "(vulkan11=${capability.isVulkan11OrHigher}, hwLevel=${capability.hardwareLevel}, " +
-                "gpu=${capability.gpuRenderer}, model=${capability.deviceModel})",
-            hardwareVulkanSupported,
-        )
+                "gpu=${capability.gpuRenderer}, model=${capability.deviceModel})"
+        if (requireHardwareVulkan) {
+            assertTrue(
+                "Hardware Vulkan required (linkpoint.requireHardwareVulkan=true): $capabilityMessage",
+                hardwareVulkanSupported,
+            )
+        } else {
+            assumeTrue("Skipping Filament Vulkan PSS soak: $capabilityMessage", hardwareVulkanSupported)
+        }
         runMultiTeleportSoakAndTrim(
             backendName = "filament-vulkan",
             useGles = false,
@@ -688,12 +703,15 @@ class MultiTeleportPssSoakInstrumentationTest {
                         host = host,
                         residency = snapshotResidency(),
                     )
+                    val requireHardwareVulkan = ThermalStabilityInstrumentationTest.isRequireHardwareVulkanEnabled()
+                    val allowSoftwareGlFallback = !requireHardwareVulkan
                     val uiHiddenTrimEval = MemorySoakEvaluator.evaluateTrimReclamation(
                         stageName = "TRIM_MEMORY_UI_HIDDEN",
                         preTrimSample = preTrimSample,
                         postTrimSample = postUiHidden,
                         requireCacheResidencyDrop = uiHiddenExpectsCacheDrop,
                         requireNativeOrGraphicsPssDrop = false,
+                        allowSoftwareGlFallback = allowSoftwareGlFallback,
                     )
                     trimEvaluations += uiHiddenTrimEval
 
@@ -718,6 +736,7 @@ class MultiTeleportPssSoakInstrumentationTest {
                         requireCacheResidencyDrop = true,
                         requireNativeOrGraphicsPssDrop = true,
                         minCacheDropFraction = MemorySoakEvaluator.DEFAULT_BACKGROUND_MIN_CACHE_DROP_FRACTION,
+                        allowSoftwareGlFallback = allowSoftwareGlFallback,
                     )
                     trimEvaluations += backgroundTrimEval
 
@@ -741,6 +760,7 @@ class MultiTeleportPssSoakInstrumentationTest {
                         requireCacheResidencyDrop = true,
                         requireNativeOrGraphicsPssDrop = true,
                         minCacheDropFraction = MemorySoakEvaluator.DEFAULT_LOW_MEMORY_MIN_CACHE_DROP_FRACTION,
+                        allowSoftwareGlFallback = allowSoftwareGlFallback,
                     )
                     trimEvaluations += finalTrimEval
 
@@ -769,6 +789,14 @@ class MultiTeleportPssSoakInstrumentationTest {
                     )
                     markStage("report-emitted")
                     emitSoakReport(context, backendName, report)
+
+                    if (requireHardwareVulkan) {
+                        assertFalse(
+                            "[$backendName] Software GL fallback triggered on physical hardware " +
+                                "(linkpoint.requireHardwareVulkan=true)",
+                            usedSoftwareGlFallback,
+                        )
+                    }
 
                     assertTrue(
                         "[$backendName] Post-warmup PSS plateau failed: ${plateauEval.violations.joinToString("; ")}",

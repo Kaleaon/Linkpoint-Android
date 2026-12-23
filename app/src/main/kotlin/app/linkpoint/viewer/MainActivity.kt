@@ -832,19 +832,22 @@ class MainActivity :
 
     /**
      * Benchmark-only launch hook (`BuildConfig.BUILD_TYPE == "benchmark"`) used by
-     * `:macrobenchmark` to select the rendering backend (`filament` / `opengl_es`),
+     * `:macrobenchmark` to select the rendering backend (`filament`, `filament_vulkan`, `opengl_es`),
+     * select the Filament graphics API (`vulkan`, `opengl_es`, `auto`),
      * choose the initial destination tab (e.g. `WORLD` for viewport benchmarks),
      * connect to a loopback workload server (`127.0.0.1`), or trigger teleport-churn
      * transitions without altering release user behavior.
      */
     internal fun handleBenchmarkIntent(host: ViewerHost, i: android.content.Intent) {
         val rawBackendExtra = i.getStringExtra("benchmark_backend")?.trim()?.takeIf { it.isNotEmpty() }
+        val rawFilamentApiExtra = i.getStringExtra("benchmark_filament_api")?.trim()?.takeIf { it.isNotEmpty() }
         val explicitTab = i.getStringExtra("benchmark_tab")?.trim()?.takeIf { it.isNotEmpty() }
         val workloadExtra = i.getStringExtra("benchmark_workload")?.trim()?.takeIf { it.isNotEmpty() }
         val teleportRegion = i.getStringExtra("benchmark_teleport_region")?.trim()?.takeIf { it.isNotEmpty() }
         val loginUrl = i.getStringExtra("benchmark_login_url")?.trim()?.takeIf { it.isNotEmpty() }
         val isBenchmarkLaunch = i.getBooleanExtra("benchmark_mode", false) ||
             rawBackendExtra != null ||
+            rawFilamentApiExtra != null ||
             explicitTab != null ||
             workloadExtra != null ||
             teleportRegion != null ||
@@ -853,9 +856,22 @@ class MainActivity :
             host.updates.setAutoCheckSuppressed(true)
             host.bugReporter.setCrashPromptSuppressed(true)
         }
+        var inferredFilamentApi: app.linkpoint.viewer.world.FilamentGraphicsApi? = null
         rawBackendExtra?.let { rawBackend ->
-            val backend = app.linkpoint.viewer.world.RenderEngineBackend.byKey(rawBackend)
-            host.setRenderEngineBackend(backend)
+            val normalizedBackend = rawBackend.lowercase().replace('-', '_')
+            if (normalizedBackend == "filament_vulkan") {
+                host.setRenderEngineBackend(app.linkpoint.viewer.world.RenderEngineBackend.FILAMENT)
+                inferredFilamentApi = app.linkpoint.viewer.world.FilamentGraphicsApi.VULKAN
+            } else {
+                val backend = app.linkpoint.viewer.world.RenderEngineBackend.byKey(rawBackend)
+                host.setRenderEngineBackend(backend)
+            }
+        }
+        val resolvedFilamentApi = rawFilamentApiExtra?.let {
+            app.linkpoint.viewer.world.FilamentGraphicsApi.byKey(it)
+        } ?: inferredFilamentApi
+        resolvedFilamentApi?.let { api ->
+            host.setFilamentGraphicsApi(api)
         }
         if (shouldEnablePbrForBenchmarkWorkload(workloadExtra)) {
             host.setPbrMaterialsEnabled(true)

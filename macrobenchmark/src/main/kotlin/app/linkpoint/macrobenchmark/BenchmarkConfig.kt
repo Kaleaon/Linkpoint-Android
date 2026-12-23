@@ -2,6 +2,7 @@ package app.linkpoint.macrobenchmark
 
 import android.content.Intent
 import android.graphics.Point
+import android.os.Build
 import android.util.Log
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
@@ -11,14 +12,19 @@ import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
 import java.io.ByteArrayOutputStream
 
-internal enum class BenchmarkBackend(val argValue: String) {
-    FILAMENT("filament"),
-    OPENGL_ES("opengl_es"),
+internal enum class BenchmarkBackend(
+    val argValue: String,
+    val renderEngineKey: String,
+    val filamentApiKey: String? = null,
+) {
+    FILAMENT("filament", renderEngineKey = "filament", filamentApiKey = "opengl_es"),
+    FILAMENT_VULKAN("filament_vulkan", renderEngineKey = "filament", filamentApiKey = "vulkan"),
+    OPENGL_ES("opengl_es", renderEngineKey = "opengl_es"),
     ;
 
     companion object {
         fun parseOrNull(raw: String?): BenchmarkBackend? {
-            val normalized = raw?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: return null
+            val normalized = raw?.trim()?.lowercase()?.replace('-', '_')?.takeIf { it.isNotEmpty() } ?: return null
             return entries.firstOrNull { it.argValue == normalized }
         }
     }
@@ -79,6 +85,7 @@ internal object BenchmarkConfig {
 
     const val EXTRA_BENCHMARK_MODE = "benchmark_mode"
     const val EXTRA_BENCHMARK_BACKEND = "benchmark_backend"
+    const val EXTRA_BENCHMARK_FILAMENT_API = "benchmark_filament_api"
     const val EXTRA_BENCHMARK_WORKLOAD = "benchmark_workload"
     const val EXTRA_BENCHMARK_TAB = "benchmark_tab"
     const val EXTRA_BENCHMARK_LOGIN_URL = "benchmark_login_url"
@@ -92,6 +99,7 @@ internal object BenchmarkConfig {
     private const val ARG_BACKEND = "linkpoint.benchmark.backend"
     private const val ARG_WORKLOAD = "linkpoint.benchmark.workload"
     private const val ARG_SUITE_TIER = "linkpoint.benchmark.suiteTier"
+    private const val ARG_REQUIRE_HARDWARE_VULKAN = "linkpoint.requireHardwareVulkan"
 
     const val DEFAULT_STARTUP_ITERATIONS = 5
     const val DEFAULT_FRAME_ITERATIONS = 5
@@ -128,6 +136,56 @@ internal object BenchmarkConfig {
     fun resolveSuiteTier(): BenchmarkSuiteTier = BenchmarkSuiteTier.parse(
         InstrumentationRegistry.getArguments().getString(ARG_SUITE_TIER),
     )
+
+    fun resolveRequireHardwareVulkan(): Boolean = InstrumentationRegistry.getArguments()
+        .getString(ARG_REQUIRE_HARDWARE_VULKAN)
+        ?.trim()
+        .equals("true", ignoreCase = true)
+
+    private val EMULATOR_HARDWARE_TOKENS = listOf("goldfish", "ranchu", "cutf_cvm", "vbox86")
+    private val EMULATOR_PRODUCT_TOKENS = listOf(
+        "sdk_gphone",
+        "sdk_slim",
+        "sdk_x86",
+        "sdk_google",
+        "google_sdk",
+        "emulator64",
+        "emulator",
+        "vbox86p",
+        "simulator",
+    )
+    private val EMULATOR_MODEL_TOKENS = listOf(
+        "google_sdk",
+        "emulator64",
+        "emulator",
+        "android sdk built for",
+        "sdk_gphone",
+        "sdk_slim",
+    )
+    private val EMULATOR_FINGERPRINT_TOKENS = listOf("sdk_gphone", "sdk_slim", "emulator64", "emulator")
+
+    fun isSoftwareEmulatorBuild(
+        fingerprint: String = Build.FINGERPRINT.orEmpty(),
+        model: String = Build.MODEL.orEmpty(),
+        hardware: String = Build.HARDWARE.orEmpty(),
+        product: String = Build.PRODUCT.orEmpty(),
+        brand: String = Build.BRAND.orEmpty(),
+        device: String = Build.DEVICE.orEmpty(),
+    ): Boolean {
+        val fp = fingerprint.lowercase()
+        val mdl = model.lowercase()
+        val hw = hardware.lowercase()
+        val prod = product.lowercase()
+        val br = brand.lowercase()
+        val dev = device.lowercase()
+        return fp.startsWith("generic") ||
+            fp.startsWith("unknown") ||
+            EMULATOR_FINGERPRINT_TOKENS.any { fp.contains(it) } ||
+            EMULATOR_HARDWARE_TOKENS.any { hw.contains(it) } ||
+            EMULATOR_PRODUCT_TOKENS.any { prod.contains(it) } ||
+            EMULATOR_MODEL_TOKENS.any { mdl.contains(it) } ||
+            (br.startsWith("generic") && dev.startsWith("generic"))
+    }
 
     /**
      * Determines whether a benchmark case should execute given the active
@@ -176,6 +234,9 @@ internal object BenchmarkConfig {
     ) {
         applyBenchmarkModeExtras(intent)
         val _ = intent.putExtra(EXTRA_BENCHMARK_BACKEND, backend.argValue)
+        backend.filamentApiKey?.let { apiKey ->
+            val _ = intent.putExtra(EXTRA_BENCHMARK_FILAMENT_API, apiKey)
+        }
         val _ = intent.putExtra(EXTRA_BENCHMARK_WORKLOAD, workload.argValue)
         val _ = intent.putExtra(EXTRA_BENCHMARK_TAB, "WORLD")
         if (!loginUrl.isNullOrBlank()) {

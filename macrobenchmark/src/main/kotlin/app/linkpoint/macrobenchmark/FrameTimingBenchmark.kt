@@ -16,7 +16,7 @@ import org.junit.runner.RunWith
 /**
  * Measures Compose login UI and 3D viewport camera-pan frame pacing
  * (P50, P90, P95, P99 frame durations and overruns) using [ResilientFrameTimingMetric]
- * across both `RenderEngineBackend.FILAMENT` and `RenderEngineBackend.OPENGL_ES`
+ * across `RenderEngineBackend.FILAMENT` (OpenGL ES & Vulkan) and `RenderEngineBackend.OPENGL_ES`
  * and across multi-tier deterministic workloads (`local`, `sparse-baseline`,
  * `dense-pbr`, `crowded-avatars`, `teleport-churn`).
  *
@@ -24,9 +24,10 @@ import org.junit.runner.RunWith
  * with a [CompilationMode.None] login-screen smoke case for uncompiled comparison.
  *
  * Filter execution with instrumentation arguments:
- *   -Pandroid.testInstrumentationRunnerArguments.linkpoint.benchmark.backend=opengl_es
+ *   -Pandroid.testInstrumentationRunnerArguments.linkpoint.benchmark.backend=filament_vulkan
  *   -Pandroid.testInstrumentationRunnerArguments.linkpoint.benchmark.workload=dense-pbr
  *   -Pandroid.testInstrumentationRunnerArguments.linkpoint.benchmark.suiteTier=pr
+ *   -Pandroid.testInstrumentationRunnerArguments.linkpoint.requireHardwareVulkan=true
  */
 @RunWith(AndroidJUnit4::class)
 class FrameTimingBenchmark {
@@ -141,6 +142,51 @@ class FrameTimingBenchmark {
         )
     }
 
+    @Test
+    fun viewportFilamentVulkanLocalFrameTiming() {
+        measureViewportWorkload(
+            backend = BenchmarkBackend.FILAMENT_VULKAN,
+            workload = BenchmarkWorkload.LOCAL,
+            tier = BenchmarkSuiteTier.FULL,
+        )
+    }
+
+    @Test
+    fun viewportFilamentVulkanDensePbrFrameTiming() {
+        measureViewportWorkload(
+            backend = BenchmarkBackend.FILAMENT_VULKAN,
+            workload = BenchmarkWorkload.DENSE_PBR,
+            tier = BenchmarkSuiteTier.FULL,
+        )
+    }
+
+    @Test
+    fun viewportFilamentVulkanSparseBaselineFrameTiming() {
+        measureViewportWorkload(
+            backend = BenchmarkBackend.FILAMENT_VULKAN,
+            workload = BenchmarkWorkload.SPARSE_BASELINE,
+            tier = BenchmarkSuiteTier.FULL,
+        )
+    }
+
+    @Test
+    fun viewportFilamentVulkanCrowdedAvatarsFrameTiming() {
+        measureViewportWorkload(
+            backend = BenchmarkBackend.FILAMENT_VULKAN,
+            workload = BenchmarkWorkload.CROWDED_AVATARS,
+            tier = BenchmarkSuiteTier.FULL,
+        )
+    }
+
+    @Test
+    fun viewportFilamentVulkanTeleportChurnFrameTiming() {
+        measureViewportWorkload(
+            backend = BenchmarkBackend.FILAMENT_VULKAN,
+            workload = BenchmarkWorkload.TELEPORT_CHURN,
+            tier = BenchmarkSuiteTier.FULL,
+        )
+    }
+
     private fun measureLoginScreen(compilationMode: CompilationMode) {
         val iterations = BenchmarkConfig.resolveIterations(BenchmarkConfig.DEFAULT_FRAME_ITERATIONS)
         var iterationIndex = 0
@@ -239,6 +285,21 @@ class FrameTimingBenchmark {
             "Skipping ${backend.argValue}/${workload.argValue} due to suiteTier/backend/workload filter",
             BenchmarkConfig.shouldRunCase(backend = backend, workload = workload, tier = tier),
         )
+        if (backend == BenchmarkBackend.FILAMENT_VULKAN) {
+            val isSoftwareEmulator = BenchmarkConfig.isSoftwareEmulatorBuild()
+            if (BenchmarkConfig.resolveRequireHardwareVulkan()) {
+                assertTrue(
+                    "Hardware Vulkan required (linkpoint.requireHardwareVulkan=true), " +
+                        "but ${backend.argValue}/${workload.argValue} is running on a software emulator",
+                    !isSoftwareEmulator,
+                )
+            } else {
+                assumeTrue(
+                    "Skipping ${backend.argValue}/${workload.argValue} on software emulator / swiftshader_indirect",
+                    !isSoftwareEmulator,
+                )
+            }
+        }
         // GLSurfaceView renders on GLThread, so Choreographer+RenderThread may emit as few as
         // one paired frame per iteration on headless aosp-atd. Enforce at least 5 iterations for
         // OpenGL ES cases so ResilientFrameTimingMetric always meets report_benchmarks.py's
