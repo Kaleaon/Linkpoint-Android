@@ -15,8 +15,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -27,6 +29,14 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -48,15 +58,21 @@ import app.linkpoint.viewer.ui.components.ScopedSoundPreviewEffect
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.drawPipBoyPeripheralCompassReticle
+import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
+import app.linkpoint.viewer.world.shared.ProjectedWorldLabelKind
 import kotlinx.coroutines.flow.StateFlow
+import java.util.UUID
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 
 internal const val SOUND_RADAR_OVERLAY_TEST_TAG = "world_sound_radar_overlay"
 internal const val SOUND_RADAR_CANVAS_TEST_TAG = "world_sound_radar_canvas"
+internal const val SOUND_RADAR_CAPTION_PILLS_CANVAS_TEST_TAG = "world_sound_radar_caption_pills_canvas"
+internal const val MAX_SOUND_RADAR_CAPTION_PILLS: Int = 3
 
 /** Elevation threshold (`30°` in radians) above which vertical offset chevrons are rendered. */
 internal const val SOUND_RADAR_ELEVATION_THRESHOLD_RAD: Float = (PI / 6.0).toFloat()
@@ -236,8 +252,173 @@ internal fun computeSoundRadarDiameterDp(
  */
 internal fun soundRadarAzimuthToCanvasDeg(azimuthRad: Float): Float = Math.toDegrees(azimuthRad.toDouble()).toFloat() - 90f
 
+internal enum class SoundRadarPillEdge {
+    LEFT,
+    RIGHT,
+}
+
 /**
- * Lightweight, strictly touch-passthrough peripheral 3D HUD sound and voice radar ring.
+ * Compact directional edge caption pill model for an off-screen speaking avatar.
+ */
+internal data class SoundRadarCaptionPill(
+    val speakerId: UUID,
+    val speakerName: String,
+    val distanceMeters: Float,
+    val captionText: String,
+    val azimuthRad: Float,
+    val elevationRad: Float,
+    val intensity: Float,
+    val isLive: Boolean,
+    val edge: SoundRadarPillEdge,
+)
+
+/**
+ * Resolved WCAG 2.1 AA contrast colors for off-screen voice caption pills rendered on [SoundRadarOverlay].
+ */
+internal data class SoundRadarCaptionPillContrastColors(
+    val fill: Color,
+    val borderLive: Color,
+    val borderRecent: Color,
+    val speakerText: Color,
+    val distanceText: Color,
+    val captionText: Color,
+    val chevron: Color,
+)
+
+internal fun resolveSoundRadarCaptionPillContrastColors(
+    colorScheme: ColorScheme,
+    extra: LinkpointColors,
+): SoundRadarCaptionPillContrastColors {
+    val fill = colorScheme.surface.copy(alpha = 0.90f)
+    val darkBackdrop = Color(red = 0f, green = 0f, blue = 0f, alpha = 1f)
+    val brightBackdrop = Color(red = 1f, green = 1f, blue = 1f, alpha = 1f)
+    fun compositeOver(fg: Color, bg: Color): Color {
+        val a = fg.alpha.coerceIn(0f, 1f)
+        val inv = 1f - a
+        return Color(
+            red = fg.red * a + bg.red * inv,
+            green = fg.green * a + bg.green * inv,
+            blue = fg.blue * a + bg.blue * inv,
+            alpha = 1f,
+        )
+    }
+    val bgOverDark = compositeOver(fill, darkBackdrop)
+    val bgOverLight = compositeOver(fill, brightBackdrop)
+    val borderLive = ColorContrast.ensureMinContrastAgainstBoth(
+        fg = extra.info,
+        bg1 = bgOverDark,
+        bg2 = bgOverLight,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    val borderRecent = ColorContrast.ensureMinContrastAgainstBoth(
+        fg = colorScheme.outline,
+        bg1 = bgOverDark,
+        bg2 = bgOverLight,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    val speakerText = ColorContrast.ensureMinContrastAgainstBoth(
+        fg = extra.info,
+        bg1 = bgOverDark,
+        bg2 = bgOverLight,
+        minRatio = ColorContrast.WCAG_AA_TEXT,
+    )
+    val distanceText = ColorContrast.ensureMinContrastAgainstBoth(
+        fg = colorScheme.onSurfaceVariant,
+        bg1 = bgOverDark,
+        bg2 = bgOverLight,
+        minRatio = ColorContrast.WCAG_AA_TEXT,
+    )
+    val captionText = ColorContrast.ensureMinContrastAgainstBoth(
+        fg = colorScheme.onSurface,
+        bg1 = bgOverDark,
+        bg2 = bgOverLight,
+        minRatio = ColorContrast.WCAG_AA_TEXT,
+    )
+    return SoundRadarCaptionPillContrastColors(
+        fill = fill,
+        borderLive = borderLive,
+        borderRecent = borderRecent,
+        speakerText = speakerText,
+        distanceText = distanceText,
+        captionText = captionText,
+        chevron = borderLive,
+    )
+}
+
+/**
+ * Extracts the set of avatar UUIDs currently rendered as visible on-screen 3D voice bubbles
+ * so [SoundRadarOverlay] suppresses duplicate off-screen edge pills for those speakers.
+ */
+internal fun extractOnScreenVoiceSpeakerIds(
+    projectedWorldLabels: List<ProjectedWorldLabel>,
+): Set<UUID> {
+    if (projectedWorldLabels.isEmpty()) return emptySet()
+    val ids = LinkedHashSet<UUID>()
+    for (label in projectedWorldLabels) {
+        if (label.kind == ProjectedWorldLabelKind.VOICE_CAPTION_BUBBLE) {
+            val id = label.avatarFullId ?: continue
+            val _ = ids.add(id)
+        }
+    }
+    return ids
+}
+
+/**
+ * Selects up to [maxPills] (capped at [MAX_SOUND_RADAR_CAPTION_PILLS]) off-screen speaking avatars
+ * from [blips], suppressing any speaker whose 3D voice bubble is currently visible in
+ * [onScreenVoiceSpeakerIds].
+ */
+internal fun selectOffScreenVoiceCaptionPills(
+    blips: List<SoundRadarBlip>,
+    onScreenVoiceSpeakerIds: Set<UUID>,
+    allowSpeakerNames: Boolean,
+    allowVoiceCaptions: Boolean,
+    redactedSpeakerLabel: String,
+    maxPills: Int = MAX_SOUND_RADAR_CAPTION_PILLS,
+): List<SoundRadarCaptionPill> {
+    if (!allowVoiceCaptions || blips.isEmpty() || maxPills <= 0) return emptyList()
+    val cap = maxPills.coerceAtMost(MAX_SOUND_RADAR_CAPTION_PILLS)
+    val candidates = ArrayList<SoundRadarBlip>(blips.size)
+    for (blip in blips) {
+        if (blip.kind != SoundRadarBlipKind.VOICE) continue
+        val sourceId = blip.sourceId ?: continue
+        val caption = blip.captionText?.trim().orEmpty()
+        if (caption.isEmpty()) continue
+        if (sourceId in onScreenVoiceSpeakerIds) continue
+        val _ = candidates.add(blip)
+    }
+    if (candidates.isEmpty()) return emptyList()
+    candidates.sortWith(
+        compareByDescending<SoundRadarBlip> { it.captionIsLive }
+            .thenByDescending { it.intensity }
+            .thenByDescending { it.captionTimestampMs }
+            .thenBy { it.distanceMeters },
+    )
+    return candidates.take(cap).mapNotNull { blip ->
+        val speakerId = blip.sourceId ?: return@mapNotNull null
+        val resolvedName = if (allowSpeakerNames && !blip.label.isNullOrBlank()) {
+            blip.label.trim()
+        } else {
+            redactedSpeakerLabel
+        }
+        val edge = if (blip.azimuthRad < 0f) SoundRadarPillEdge.LEFT else SoundRadarPillEdge.RIGHT
+        SoundRadarCaptionPill(
+            speakerId = speakerId,
+            speakerName = resolvedName,
+            distanceMeters = blip.distanceMeters.coerceAtLeast(0f),
+            captionText = blip.captionText.orEmpty().trim(),
+            azimuthRad = blip.azimuthRad,
+            elevationRad = blip.elevationRad,
+            intensity = blip.intensity.coerceIn(0f, 1f),
+            isLive = blip.captionIsLive,
+            edge = edge,
+        )
+    }
+}
+
+/**
+ * Lightweight, strictly touch-passthrough peripheral 3D HUD sound and voice radar ring
+ * with optional off-screen directional voice caption pills.
  *
  * Collects [blipsFlow] locally so 10 Hz sound/voice ticks only redraw the Canvas without
  * recomposing the surrounding 3D world HUD.
@@ -251,15 +432,29 @@ internal fun SoundRadarOverlay(
     modifier: Modifier = Modifier,
     extraHudPadH: Dp = 0.dp,
     trailingDrawerClearance: Dp = 0.dp,
+    projectedWorldLabelsFlow: StateFlow<List<ProjectedWorldLabel>>? = null,
+    showRadarRing: Boolean = true,
+    showEdgeVoiceCaptionPills: Boolean = false,
+    allowVoiceSpeakerNames: Boolean = true,
+    allowVoiceCaptions: Boolean = true,
 ) {
     if (!visible) return
     val blips by blipsFlow.collectAsStateWithLifecycle()
+    val projectedLabels = projectedWorldLabelsFlow?.collectAsStateWithLifecycle()?.value.orEmpty()
+    val onScreenVoiceSpeakerIds = remember(projectedLabels) {
+        extractOnScreenVoiceSpeakerIds(projectedLabels)
+    }
     SoundRadarOverlayContent(
         blips = blips,
         hudTopClearance = hudTopClearance,
         hudBottomClearance = hudBottomClearance,
         extraHudPadH = extraHudPadH,
         trailingDrawerClearance = trailingDrawerClearance,
+        onScreenVoiceSpeakerIds = onScreenVoiceSpeakerIds,
+        showRadarRing = showRadarRing,
+        showEdgeVoiceCaptionPills = showEdgeVoiceCaptionPills,
+        allowVoiceSpeakerNames = allowVoiceSpeakerNames,
+        allowVoiceCaptions = allowVoiceCaptions,
         modifier = modifier,
     )
 }
@@ -272,11 +467,51 @@ internal fun SoundRadarOverlayContent(
     modifier: Modifier = Modifier,
     extraHudPadH: Dp = 0.dp,
     trailingDrawerClearance: Dp = 0.dp,
+    onScreenVoiceSpeakerIds: Set<UUID> = emptySet(),
+    showRadarRing: Boolean = true,
+    showEdgeVoiceCaptionPills: Boolean = false,
+    allowVoiceSpeakerNames: Boolean = true,
+    allowVoiceCaptions: Boolean = true,
 ) {
     val lp = LocalLinkpoint.current
     val cs = MaterialTheme.colorScheme
     val pack = LocalLinkpointLayout.current
     val colors = resolveSoundRadarContrastColors(cs, lp)
+    val pillColors = remember(cs, lp) { resolveSoundRadarCaptionPillContrastColors(cs, lp) }
+    val redactedSpeakerLabel = stringResource(R.string.social_voice_captions_speaker_redacted)
+    val captionPills = remember(
+        blips,
+        onScreenVoiceSpeakerIds,
+        showEdgeVoiceCaptionPills,
+        allowVoiceSpeakerNames,
+        allowVoiceCaptions,
+        redactedSpeakerLabel,
+    ) {
+        if (!showEdgeVoiceCaptionPills) {
+            emptyList()
+        } else {
+            selectOffScreenVoiceCaptionPills(
+                blips = blips,
+                onScreenVoiceSpeakerIds = onScreenVoiceSpeakerIds,
+                allowSpeakerNames = allowVoiceSpeakerNames,
+                allowVoiceCaptions = allowVoiceCaptions,
+                redactedSpeakerLabel = redactedSpeakerLabel,
+            )
+        }
+    }
+    val textMeasurer = rememberTextMeasurer(cacheSize = 24)
+    val typography = MaterialTheme.typography
+    val speakerStyle = remember(typography) {
+        typography.labelSmall.copy(fontWeight = FontWeight.SemiBold)
+    }
+    val distanceStyle = remember(typography) {
+        typography.labelSmall.copy(fontFeatureSettings = "tnum")
+    }
+    val captionStyle = remember(typography) {
+        typography.bodySmall
+    }
+    val chevronPath = remember { Path() }
+
     BoxWithConstraints(
         contentAlignment = Alignment.Center,
         modifier = modifier
@@ -293,20 +528,237 @@ internal fun SoundRadarOverlayContent(
             availableWidth = maxWidth,
             availableHeight = maxHeight,
         )
-        if (ringDiameter <= 0.dp) return@BoxWithConstraints
+        if (showRadarRing && ringDiameter > 0.dp) {
+            Canvas(
+                modifier = Modifier
+                    .size(ringDiameter)
+                    .testTag(SOUND_RADAR_CANVAS_TEST_TAG),
+            ) {
+                drawSoundRadarRing(
+                    blips = blips,
+                    colors = colors,
+                    navChrome = pack.navChrome,
+                )
+            }
+        }
+        if (captionPills.isNotEmpty() && maxWidth > 0.dp && maxHeight > 0.dp) {
+            Canvas(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag(SOUND_RADAR_CAPTION_PILLS_CANVAS_TEST_TAG),
+            ) {
+                drawOffScreenVoiceCaptionPills(
+                    pills = captionPills,
+                    colors = pillColors,
+                    textMeasurer = textMeasurer,
+                    speakerStyle = speakerStyle,
+                    distanceStyle = distanceStyle,
+                    captionStyle = captionStyle,
+                    chevronPath = chevronPath,
+                )
+            }
+        }
+    }
+}
 
-        Canvas(
-            modifier = Modifier
-                .size(ringDiameter)
-                .testTag(SOUND_RADAR_CANVAS_TEST_TAG),
-        ) {
-            drawSoundRadarRing(
-                blips = blips,
-                colors = colors,
-                navChrome = pack.navChrome,
+private fun DrawScope.drawOffScreenVoiceCaptionPills(
+    pills: List<SoundRadarCaptionPill>,
+    colors: SoundRadarCaptionPillContrastColors,
+    textMeasurer: TextMeasurer,
+    speakerStyle: TextStyle,
+    distanceStyle: TextStyle,
+    captionStyle: TextStyle,
+    chevronPath: Path,
+) {
+    if (pills.isEmpty() || size.width <= 0f || size.height <= 0f) return
+    val edgeMarginPx = 6.dp.toPx()
+    val padHPx = 10.dp.toPx()
+    val padVPx = 6.dp.toPx()
+    val headerGapPx = 6.dp.toPx()
+    val lineGapPx = 3.dp.toPx()
+    val pillGapPx = 8.dp.toPx()
+    val chevronSizePx = 10.dp.toPx()
+    val borderWidthPx = 1.25.dp.toPx()
+    val cornerRadiusPx = 12.dp.toPx()
+    val maxPillWidthPx = minOf(228.dp.toPx(), size.width * 0.44f).coerceAtLeast(112.dp.toPx())
+    val maxContentWidthPx = (maxPillWidthPx - padHPx * 2f).roundToInt().coerceAtLeast(64)
+
+    data class MeasuredPill(
+        val pill: SoundRadarCaptionPill,
+        val widthPx: Float,
+        val heightPx: Float,
+        val desiredCenterY: Float,
+        val speakerLayout: androidx.compose.ui.text.TextLayoutResult,
+        val distanceLayout: androidx.compose.ui.text.TextLayoutResult,
+        val captionLayout: androidx.compose.ui.text.TextLayoutResult,
+    )
+
+    val leftMeasured = ArrayList<MeasuredPill>(pills.size)
+    val rightMeasured = ArrayList<MeasuredPill>(pills.size)
+    for (pill in pills) {
+        val distanceText = "${pill.distanceMeters.roundToInt()}m"
+        val distanceLayout = textMeasurer.measure(
+            text = AnnotatedString(distanceText),
+            style = distanceStyle,
+            maxLines = 1,
+            overflow = TextOverflow.Clip,
+            constraints = Constraints(maxWidth = maxContentWidthPx),
+        )
+        val speakerMaxWidth = (maxContentWidthPx - distanceLayout.size.width - chevronSizePx - headerGapPx * 2f)
+            .roundToInt()
+            .coerceAtLeast(32)
+        val speakerLayout = textMeasurer.measure(
+            text = AnnotatedString(pill.speakerName),
+            style = speakerStyle,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            constraints = Constraints(maxWidth = speakerMaxWidth),
+        )
+        val captionLayout = textMeasurer.measure(
+            text = AnnotatedString(pill.captionText),
+            style = captionStyle,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            constraints = Constraints(maxWidth = maxContentWidthPx),
+        )
+        val headerW = speakerLayout.size.width.toFloat() +
+            headerGapPx +
+            distanceLayout.size.width.toFloat() +
+            headerGapPx +
+            chevronSizePx
+        val contentW = maxOf(headerW, captionLayout.size.width.toFloat())
+        val headerH = maxOf(
+            speakerLayout.size.height.toFloat(),
+            distanceLayout.size.height.toFloat(),
+            chevronSizePx,
+        )
+        val pillW = (contentW + padHPx * 2f).coerceAtMost(maxPillWidthPx)
+        val pillH = padVPx * 2f + headerH + lineGapPx + captionLayout.size.height.toFloat()
+        // Map front/side/back azimuth + vertical elevation into a comfortable vertical anchor.
+        val azimuthFraction = ((abs(pill.azimuthRad) / PI.toFloat()).coerceIn(0f, 1f) - 0.5f) * 0.42f
+        val elevationFraction = (-sin(pill.elevationRad.toDouble()).toFloat()).coerceIn(-0.4f, 0.4f) * 0.35f
+        val desiredCenterY = size.height * (0.5f + azimuthFraction + elevationFraction).coerceIn(0.18f, 0.82f)
+        val measured = MeasuredPill(
+            pill = pill,
+            widthPx = pillW,
+            heightPx = pillH,
+            desiredCenterY = desiredCenterY,
+            speakerLayout = speakerLayout,
+            distanceLayout = distanceLayout,
+            captionLayout = captionLayout,
+        )
+        if (pill.edge == SoundRadarPillEdge.LEFT) {
+            val _ = leftMeasured.add(measured)
+        } else {
+            val _ = rightMeasured.add(measured)
+        }
+    }
+
+    fun layoutAndDrawEdge(items: MutableList<MeasuredPill>, isLeft: Boolean) {
+        if (items.isEmpty()) return
+        items.sortBy { it.desiredCenterY }
+        val minTop = edgeMarginPx
+        val maxBottom = (size.height - edgeMarginPx).coerceAtLeast(minTop)
+        var cursorTop = minTop
+        val placedTops = FloatArray(items.size)
+        for (i in items.indices) {
+            val item = items[i]
+            val idealTop = (item.desiredCenterY - item.heightPx * 0.5f)
+                .coerceIn(minTop, (maxBottom - item.heightPx).coerceAtLeast(minTop))
+            val top = maxOf(idealTop, cursorTop)
+                .coerceAtMost((maxBottom - item.heightPx).coerceAtLeast(minTop))
+            placedTops[i] = top
+            cursorTop = top + item.heightPx + pillGapPx
+        }
+
+        for (i in items.indices) {
+            val item = items[i]
+            val top = placedTops[i]
+            val left = if (isLeft) {
+                edgeMarginPx
+            } else {
+                (size.width - edgeMarginPx - item.widthPx).coerceAtLeast(edgeMarginPx)
+            }
+            val borderColor = if (item.pill.isLive) colors.borderLive else colors.borderRecent
+            val corner = CornerRadius(cornerRadiusPx, cornerRadiusPx)
+            drawRoundRect(
+                color = colors.fill,
+                topLeft = Offset(left, top),
+                size = Size(item.widthPx, item.heightPx),
+                cornerRadius = corner,
+            )
+            drawRoundRect(
+                color = borderColor,
+                topLeft = Offset(left, top),
+                size = Size(item.widthPx, item.heightPx),
+                cornerRadius = corner,
+                style = Stroke(width = borderWidthPx),
+            )
+
+            val headerTop = top + padVPx
+            val headerH = maxOf(
+                item.speakerLayout.size.height.toFloat(),
+                item.distanceLayout.size.height.toFloat(),
+                chevronSizePx,
+            )
+            val chevronCenterY = headerTop + headerH * 0.5f
+            val chevronCenterX = if (isLeft) {
+                left + padHPx + chevronSizePx * 0.5f
+            } else {
+                left + item.widthPx - padHPx - chevronSizePx * 0.5f
+            }
+            val dirX = if (isLeft) -1f else 1f
+            val halfW = chevronSizePx * 0.36f
+            val halfH = chevronSizePx * 0.42f
+            chevronPath.reset()
+            chevronPath.moveTo(chevronCenterX - dirX * halfW, chevronCenterY - halfH)
+            chevronPath.lineTo(chevronCenterX + dirX * halfW, chevronCenterY)
+            chevronPath.lineTo(chevronCenterX - dirX * halfW, chevronCenterY + halfH)
+            drawPath(
+                path = chevronPath,
+                color = colors.chevron,
+                style = Stroke(
+                    width = 1.75.dp.toPx(),
+                    cap = StrokeCap.Round,
+                    join = StrokeJoin.Round,
+                ),
+            )
+
+            val speakerX = if (isLeft) {
+                left + padHPx + chevronSizePx + headerGapPx
+            } else {
+                left + padHPx
+            }
+            val distanceX = speakerX + item.speakerLayout.size.width.toFloat() + headerGapPx
+            drawText(
+                textLayoutResult = item.speakerLayout,
+                color = colors.speakerText,
+                topLeft = Offset(
+                    x = speakerX,
+                    y = headerTop + (headerH - item.speakerLayout.size.height) * 0.5f,
+                ),
+            )
+            drawText(
+                textLayoutResult = item.distanceLayout,
+                color = colors.distanceText,
+                topLeft = Offset(
+                    x = distanceX,
+                    y = headerTop + (headerH - item.distanceLayout.size.height) * 0.5f,
+                ),
+            )
+            drawText(
+                textLayoutResult = item.captionLayout,
+                color = colors.captionText,
+                topLeft = Offset(
+                    x = left + padHPx,
+                    y = headerTop + headerH + lineGapPx,
+                ),
             )
         }
     }
+
+    layoutAndDrawEdge(leftMeasured, isLeft = true)
+    layoutAndDrawEdge(rightMeasured, isLeft = false)
 }
 
 private fun DrawScope.drawSoundRadarRing(
