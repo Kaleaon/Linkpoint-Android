@@ -988,6 +988,8 @@ class LocalizedContextAndStringsTest {
             "ui/ParcelObjectsSection.kt",
             "ui/ParcelMediaConfigCard.kt",
             "ui/ParcelSearchListingCard.kt",
+            "ui/PlacesUiLogic.kt",
+            "ui/FavoritesBar.kt",
             "ui/UriGroupInspectorDialog.kt",
             "ui/UriParcelInspectorDialog.kt",
             "ui/ChatScreen.kt",

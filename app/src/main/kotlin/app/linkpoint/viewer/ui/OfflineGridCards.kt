@@ -9,6 +9,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -52,6 +53,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.cache.AssetCacheManager
@@ -261,6 +263,10 @@ internal fun applyLocalGridServiceToggle(
     }
 }
 
+internal val OFFLINE_GRID_HERO_ACTION_STACK_BREAKPOINT: Dp = 300.dp
+
+internal fun shouldStackOfflineGridHeroActions(maxWidth: Dp): Boolean = maxWidth < OFFLINE_GRID_HERO_ACTION_STACK_BREAKPOINT
+
 /**
  * Dedicated Local Server Hero Card for `OfflineGridScreen`'s `status` sub-view.
  */
@@ -364,53 +370,70 @@ internal fun OfflineGridServerHeroCard(
             )
         }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-        ) {
-            ThemedButton(
-                onClick = {
-                    applyLocalGridServiceToggle(
-                        context = context,
-                        prefs = prefs,
-                        run = !isRunning,
-                        shareable = shareable,
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val stackActionsVertically = shouldStackOfflineGridHeroActions(maxWidth)
+            val renderToggleButton: @Composable (Modifier) -> Unit = { buttonModifier ->
+                ThemedButton(
+                    onClick = {
+                        applyLocalGridServiceToggle(
+                            context = context,
+                            prefs = prefs,
+                            run = !isRunning,
+                            shareable = shareable,
+                        )
+                    },
+                    variant = if (isRunning) ThemedButtonVariant.OUTLINED else ThemedButtonVariant.PRIMARY,
+                    selected = isRunning,
+                    modifier = buttonModifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("offline_grid_hero_toggle_button"),
+                ) {
+                    Icon(
+                        imageVector = if (isRunning) Icons.Filled.Stop else LinkpointIcons.Media.Play,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
                     )
-                },
-                variant = if (isRunning) ThemedButtonVariant.OUTLINED else ThemedButtonVariant.PRIMARY,
-                selected = isRunning,
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("offline_grid_hero_toggle_button"),
-            ) {
-                Icon(
-                    imageVector = if (isRunning) Icons.Filled.Stop else LinkpointIcons.Media.Play,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    stringResource(
-                        if (isRunning) R.string.offline_grid_stop_grid_btn else R.string.offline_grid_start_grid_btn,
-                    ),
-                )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        stringResource(
+                            if (isRunning) R.string.offline_grid_stop_grid_btn else R.string.offline_grid_start_grid_btn,
+                        ),
+                    )
+                }
             }
-            ThemedButton(
-                onClick = onOpenAccountSetup,
-                variant = ThemedButtonVariant.OUTLINED,
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("offline_grid_hero_account_setup_button"),
-            ) {
-                Icon(
-                    imageVector = LinkpointIcons.Avatar.Profile,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(stringResource(R.string.offline_grid_account_setup_btn))
+            val renderAccountSetupButton: @Composable (Modifier) -> Unit = { buttonModifier ->
+                ThemedButton(
+                    onClick = onOpenAccountSetup,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = buttonModifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("offline_grid_hero_account_setup_button"),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Avatar.Profile,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.offline_grid_account_setup_btn))
+                }
+            }
+            if (stackActionsVertically) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                ) {
+                    renderToggleButton(Modifier.fillMaxWidth())
+                    renderAccountSetupButton(Modifier.fillMaxWidth())
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                ) {
+                    renderToggleButton(Modifier.weight(1f))
+                    renderAccountSetupButton(Modifier.weight(1f))
+                }
             }
         }
 

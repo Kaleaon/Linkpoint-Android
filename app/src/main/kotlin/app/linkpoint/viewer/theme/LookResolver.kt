@@ -347,6 +347,8 @@ data class LcarsChromeTokens(
     val worldBadgeHorizontalPadding: Dp = 8.dp,
     val worldBadgeVerticalPadding: Dp = 6.dp,
     val hudSurfaceBorderWidth: Dp = 1.5.dp,
+    val sliderSegmentGap: Dp = 4.dp,
+    val sliderSegmentHeight: Dp = 12.dp,
     val hudChipInactiveAlpha: Float = 0.85f,
     val pillShape: Shape = RoundedCornerShape(999.dp),
     val worldBadgeShape: Shape = RoundedCornerShape(
@@ -951,6 +953,8 @@ object LookResolver {
             worldBadgeHorizontalPadding = density.cardPadding,
             worldBadgeVerticalPadding = density.rowVerticalPadding,
             hudSurfaceBorderWidth = (1.5.dp * scale).coerceAtLeast(1.dp),
+            sliderSegmentGap = 4.dp * scale,
+            sliderSegmentHeight = (12.dp * scale).coerceAtMost(14.dp),
             worldBadgeShape = RoundedCornerShape(
                 topStart = medium,
                 bottomStart = medium,
@@ -1913,11 +1917,11 @@ object LookResolver {
         val wc = desktopAdaptation.windowChrome
         val sweep = desktopAdaptation.sweep
         val isEditorialPress = isPressEditorialLayout(layout)
-        val headerStyle = if (isEditorialPress) DesktopHeaderStyle.EDITORIAL else wc.headerStyle
+        val rawHeaderStyle = if (isEditorialPress) DesktopHeaderStyle.EDITORIAL else wc.headerStyle
         val cornerStyle = if (isEditorialPress) DesktopCornerStyle.QUIET else wc.cornerStyle
         val isGlossTreatment = surfaceTreatmentFor(layout) == SurfaceTreatment.GLOSS
         val isSweepDesk = !isEditorialPress &&
-            (layout.look.head == HeadStyle.SWEEP || (!isGlossTreatment && headerStyle == DesktopHeaderStyle.LCARS_ELBOW)) &&
+            (layout.look.head == HeadStyle.SWEEP || (!isGlossTreatment && rawHeaderStyle == DesktopHeaderStyle.LCARS_ELBOW)) &&
             layout.look.card != CardStyle.CHAMFER
         val isTitlebarChrome = layout.look.head == HeadStyle.TITLEBAR
         val shadowPolicy = layout.shadowPolicy
@@ -1928,19 +1932,23 @@ object LookResolver {
             layout.cornerProfile == CornerProfile.SHARP &&
             layout.cornerMedium <= 0.dp &&
             cornerStyle == DesktopCornerStyle.SHARP
-        val isGlassChrome = !isEditorialPress &&
-            !isBevelFrame &&
-            !isSweepDesk &&
-            !isTitlebarChrome &&
-            (headerStyle == DesktopHeaderStyle.GLASS || isGlossTreatment)
         val isChamferFrame = layout.look.card == CardStyle.CHAMFER
         val isStargateTacticalFrame = layout.navChrome == NavChrome.STARGATE_COMMAND
         val isCyberpunkCornerTicksFrame = layout.navChrome == NavChrome.CYBERPUNK
-        val isGeometricStepped = headerStyle == DesktopHeaderStyle.GEOMETRIC_STEPPED &&
+        val isArtDecoRuleLayout = layout.look.head == HeadStyle.RULE && layout.look.card == CardStyle.RULE
+        val isGeometricStepped = !isEditorialPress &&
+            (isArtDecoRuleLayout || rawHeaderStyle == DesktopHeaderStyle.GEOMETRIC_STEPPED) &&
             !isBevelFrame &&
             !isTitlebarChrome &&
             !isSweepDesk &&
             !isStargateTacticalFrame
+        val headerStyle = if (isGeometricStepped) DesktopHeaderStyle.GEOMETRIC_STEPPED else rawHeaderStyle
+        val isGlassChrome = !isEditorialPress &&
+            !isBevelFrame &&
+            !isSweepDesk &&
+            !isTitlebarChrome &&
+            !isGeometricStepped &&
+            (headerStyle == DesktopHeaderStyle.GLASS || isGlossTreatment)
 
         val shape: Shape = when {
             isBevelFrame || isSharpFlatWireframe -> RectangleShape
@@ -2279,7 +2287,7 @@ object LookResolver {
         paletteEffects: PaletteEffects? = null,
         paletteDesktopAdaptation: DesktopAdaptation? = null,
     ): ResolvedLook {
-        val resolvedDesktopAdaptation = if (isPressEditorialLayout(layout)) {
+        val resolvedDesktopAdaptation = if (layout.desktopAdaptation != DesktopAdaptation.DEFAULT || isPressEditorialLayout(layout)) {
             layout.desktopAdaptation
         } else {
             paletteDesktopAdaptation ?: layout.desktopAdaptation

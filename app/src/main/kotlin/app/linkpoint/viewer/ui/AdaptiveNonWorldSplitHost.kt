@@ -112,13 +112,14 @@ internal fun resolveEffectiveSplitDestination(
     activeMoreSubscreen: String?,
 ): NavDestination {
     if (destination != NavDestination.MORE) return destination
-    return when (activeMoreSubscreen?.uppercase(Locale.ROOT)) {
-        MoreScreen.INVENTORY.name -> NavDestination.INVENTORY
-        MoreScreen.OUTFITS.name -> NavDestination.OUTFITS
-        MoreScreen.AREA_SEARCH.name -> NavDestination.OBJECTS
-        MoreScreen.PARCEL.name -> NavDestination.PARCEL
-        MoreScreen.TRANSACTIONS.name -> NavDestination.TRANSACTIONS
-        MoreScreen.BLOCKED.name -> NavDestination.MUTE_LIST
+    val normalized = MoreScreen.entries.firstOrNull { it.name.equals(activeMoreSubscreen, ignoreCase = true) }
+    return when (normalized) {
+        MoreScreen.INVENTORY -> NavDestination.INVENTORY
+        MoreScreen.OUTFITS -> NavDestination.OUTFITS
+        MoreScreen.AREA_SEARCH -> NavDestination.OBJECTS
+        MoreScreen.PARCEL -> NavDestination.PARCEL
+        MoreScreen.TRANSACTIONS -> NavDestination.TRANSACTIONS
+        MoreScreen.BLOCKED -> NavDestination.MUTE_LIST
         else -> NavDestination.MORE
     }
 }
@@ -342,12 +343,12 @@ internal fun NonWorldSplitHost(
         hasExplicitModeForDestination = effectiveHasExplicitMode,
     )
     val handleCyclePaneMode: () -> Unit = {
-        val allowed = allowedSidePaneModesFor(destination)
+        val allowed = allowedSidePaneModesFor(effectiveDestination)
         if (allowed.size > 1) {
             if (hasExplicitPaneMode != null) {
                 onCyclePaneMode()
             } else {
-                val nextMode = nextAllowedSidePaneMode(destination, effectivePaneMode)
+                val nextMode = nextAllowedSidePaneMode(effectiveDestination, effectivePaneMode)
                 localExplicitMode = true
                 lastObservedPaneMode = nextMode
                 if (paneMode == effectivePaneMode) {
@@ -359,7 +360,7 @@ internal fun NonWorldSplitHost(
         }
     }
     val handleSelectPaneMode: (PersistentSidePaneMode) -> Unit = { selected ->
-        if (selected in allowedSidePaneModesFor(destination)) {
+        if (selected in allowedSidePaneModesFor(effectiveDestination)) {
             if (hasExplicitPaneMode == null) {
                 localExplicitMode = true
                 lastObservedPaneMode = selected
@@ -564,7 +565,7 @@ internal fun NonWorldSplitHost(
                             paneMode = effectivePaneMode,
                             onCyclePaneMode = handleCyclePaneMode,
                             onSelectPaneMode = handleSelectPaneMode,
-                            destination = destination,
+                            destination = effectiveDestination,
                             selectionState = selectionState,
                             compactChrome = useCompactSplitChrome,
                             onCollapseSidePane = headerCollapseAction,
