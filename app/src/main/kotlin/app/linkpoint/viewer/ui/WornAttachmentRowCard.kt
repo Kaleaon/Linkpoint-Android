@@ -125,6 +125,7 @@ internal fun WornAttachmentRowCard(
                         fontWeight = if (isHeavy) FontWeight.SemiBold else FontWeight.Medium,
                         color = if (isHeavy) cs.secondary else cs.onSurfaceVariant,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.testTag("cof_attachment_arc_${entry.testTagId}"),
                     )
                 }

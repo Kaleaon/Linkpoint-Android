@@ -412,7 +412,7 @@ internal fun DesktopWindowGeometryPopover(
                             .minimumInteractiveComponentSize()
                             .testTag("floater_geometry_reset_$panelId"),
                     ) {
-                        Text(text = resetLabel, maxLines = 1)
+                        Text(text = resetLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     ThemedButton(
                         onClick = onDismiss,
@@ -422,7 +422,7 @@ internal fun DesktopWindowGeometryPopover(
                             .minimumInteractiveComponentSize()
                             .testTag("floater_geometry_done_$panelId"),
                     ) {
-                        Text(text = doneLabel, maxLines = 1)
+                        Text(text = doneLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }

@@ -390,7 +390,6 @@
     <string name="desktop_camera_hud_orbit_up_cd">向上环绕相机</string>
     <string name="desktop_camera_hud_reset_cd">将相机重置为默认视图</string>
     <string name="desktop_camera_hud_title">相机控制</string>
-    <string name="desktop_floater_resize_handle_cd">调整浮动窗口大小</string>
     <string name="desktop_taskbar_cam_hud">相机</string>
     <string name="desktop_taskbar_cam_hud_cd">切换浮动相机控制 HUD</string>
     <string name="diagnostics_active_agents_label">在线代理</string>
@@ -1535,8 +1534,16 @@
     <string name="phototools_backend_thermal_limit">%1$s · 温度限制</string>
     <string name="phototools_camera_rail_clear">清空</string>
     <string name="phototools_camera_rail_delete">删除相机轨道</string>
+    <string name="phototools_camera_rail_direction_ccw">逆时针</string>
+    <string name="phototools_camera_rail_direction_cw">顺时针</string>
     <string name="phototools_camera_rail_duration">轨道时长</string>
     <string name="phototools_camera_rail_hint">选择 2–8 个已保存预设以创建平滑相机运镜</string>
+    <string name="phototools_camera_rail_preset_arc_180">180° 弧线</string>
+    <string name="phototools_camera_rail_preset_dolly_push_in">推镜拉近</string>
+    <string name="phototools_camera_rail_preset_orbit_360">360° 环绕</string>
+    <string name="phototools_camera_rail_preset_pedestal_rise">垂直升镜</string>
+    <string name="phototools_camera_rail_preset_selected">%1$s · %2$s</string>
+    <string name="phototools_camera_rail_presets_label">快速运镜预设</string>
     <string name="phototools_camera_rail_preview">预览</string>
     <string name="phototools_camera_rail_record">录制轨道</string>
     <string name="phototools_camera_rail_save">保存轨道</string>

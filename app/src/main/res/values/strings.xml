@@ -408,7 +408,6 @@
     <string name="desktop_camera_hud_orbit_up_cd">Orbit camera up</string>
     <string name="desktop_camera_hud_reset_cd">Reset camera to default view</string>
     <string name="desktop_camera_hud_title">Camera Controls</string>
-    <string name="desktop_floater_resize_handle_cd">Resize floater window</string>
     <string name="desktop_taskbar_cam_hud">CAM HUD</string>
     <string name="desktop_taskbar_cam_hud_cd">Toggle floating camera controls HUD</string>
     <string name="diagnostics_active_agents_label">Active agents</string>
@@ -1647,8 +1646,16 @@
     <string name="phototools_backend_thermal_limit">%1$s · Thermal Limit</string>
     <string name="phototools_camera_rail_clear">Clear</string>
     <string name="phototools_camera_rail_delete">Delete camera rail</string>
+    <string name="phototools_camera_rail_direction_ccw">CCW</string>
+    <string name="phototools_camera_rail_direction_cw">CW</string>
     <string name="phototools_camera_rail_duration">Rail Duration</string>
-    <string name="phototools_camera_rail_hint">Select 2–8 saved presets to build a smooth camera sweep</string>
+    <string name="phototools_camera_rail_hint">Pick a quick motion preset or 2–8 saved bookmarks</string>
+    <string name="phototools_camera_rail_preset_arc_180">180° Arc</string>
+    <string name="phototools_camera_rail_preset_dolly_push_in">Dolly Push-In</string>
+    <string name="phototools_camera_rail_preset_orbit_360">360° Orbit</string>
+    <string name="phototools_camera_rail_preset_pedestal_rise">Pedestal Rise</string>
+    <string name="phototools_camera_rail_preset_selected">%1$s · %2$s</string>
+    <string name="phototools_camera_rail_presets_label">Quick Motion Presets</string>
     <string name="phototools_camera_rail_preview">Preview</string>
     <string name="phototools_camera_rail_record">Record Rail</string>
     <string name="phototools_camera_rail_save">Save Rail</string>

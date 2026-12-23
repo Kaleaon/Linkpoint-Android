@@ -9,12 +9,14 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -82,12 +84,14 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedFloaterChrome
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.ui.components.ArtDecoRuleHeaderDivider
 import app.linkpoint.viewer.ui.components.DesktopWindowGeometryPopover
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.accessibleOverlayPane
+import app.linkpoint.viewer.ui.components.artDecoSteppedFrame
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.buildFloaterMoveCustomActions
@@ -182,6 +186,7 @@ internal fun FloaterWindowFrame(
     val displayTitle = if (look.uppercaseLabels) title.uppercase() else title
     val headerHeightDp = chrome.titleBarHeight
     val clampedRect = LayoutPackStateController.enforceFloaterRect(rect, viewport)
+    val containerSizeModifier = if (shaded) Modifier.fillMaxWidth() else Modifier.fillMaxSize()
     val initialClampedRect = remember(panelId) { clampedRect }
     var geometryPopoverOpen by remember(panelId) { mutableStateOf(false) }
     var shouldRestoreGeometryTriggerFocus by remember(panelId) { mutableStateOf(false) }
@@ -193,8 +198,6 @@ internal fun FloaterWindowFrame(
             geometryTriggerFocusRequester.requestFocus()
         }
     }
-
-    val effectiveHeightDp = if (shaded) headerHeightDp else clampedRect.heightDp.dp
     val titlebarCd = stringResource(R.string.desktop_floater_titlebar_cd, title)
     val geometryCd = stringResource(R.string.desktop_floater_geometry_cd, title)
     val expandedStateLabel = stringResource(R.string.a11y_state_expanded)
@@ -246,7 +249,13 @@ internal fun FloaterWindowFrame(
             .offset { IntOffset(offsetXPx, offsetYPx) }
             .zIndex(stackIndex.toFloat())
             .width(clampedRect.widthDp.dp)
-            .height(effectiveHeightDp)
+            .then(
+                if (shaded) {
+                    Modifier.heightIn(min = headerHeightDp)
+                } else {
+                    Modifier.height(clampedRect.heightDp.dp)
+                },
+            )
             .accessibleOverlayPane(title)
             .onFocusChanged { focusState ->
                 if (focusState.hasFocus) currentOnFocus()
@@ -281,6 +290,7 @@ internal fun FloaterWindowFrame(
             .testTag("desktop_floater_$panelId"),
     ) {
         val isBevelChrome = look.surfaceTreatment == SurfaceTreatment.BEVEL || chrome.isBevelFrame
+        val isGeometricSteppedChrome = chrome.isGeometricStepped && !isBevelChrome && !chrome.isStargateTacticalFrame
         val stargateAccentColor = if (isFocused) cs.primary else cs.outlineVariant
         ThemedSurface(
             role = ThemedSurfaceRole.PANEL,
@@ -291,29 +301,39 @@ internal fun FloaterWindowFrame(
             borderColor = null,
             useDefaultBorder = false,
             shadowElevation = chrome.elevation,
-            modifier = Modifier
-                .fillMaxSize()
+            modifier = containerSizeModifier
                 .then(
-                    if (chrome.isStargateTacticalFrame) {
-                        Modifier.stargateTacticalFrameForSurface(
-                            accentColor = stargateAccentColor,
-                            containerColor = chrome.windowSurface,
-                            colorScheme = cs,
-                            chamferSize = if (shaded) 4.dp else 6.dp,
-                            showChevronNotches = !shaded && clampedRect.widthDp >= 240,
-                        )
-                    } else {
-                        Modifier
+                    when {
+                        chrome.isStargateTacticalFrame -> {
+                            Modifier.stargateTacticalFrameForSurface(
+                                accentColor = stargateAccentColor,
+                                containerColor = chrome.windowSurface,
+                                colorScheme = cs,
+                                chamferSize = if (shaded) 4.dp else 6.dp,
+                                showChevronNotches = !shaded && clampedRect.widthDp >= 240,
+                            )
+                        }
+
+                        isGeometricSteppedChrome -> {
+                            Modifier
+                                .artDecoSteppedFrame(
+                                    outerStrokeWidth = chrome.borderWidth,
+                                )
+                                .testTag("floater_art_deco_frame_$panelId")
+                        }
+
+                        else -> Modifier
                     },
                 ),
         ) {
-            Column(modifier = Modifier.fillMaxSize()) {
+            Column(modifier = containerSizeModifier) {
                 var lastTitlebarTapUptimeMs by remember(panelId) { mutableLongStateOf(0L) }
                 val titlebarFocusShape = if (shaded) chrome.shape else RectangleShape
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(headerHeightDp)
+                        .heightIn(min = headerHeightDp)
+                        .height(IntrinsicSize.Min)
                         .background(chrome.titleBarBackground)
                         .then(
                             if (isBevelChrome) {
@@ -415,6 +435,7 @@ internal fun FloaterWindowFrame(
                                 color = chrome.elbowBadge.foreground,
                                 letterSpacing = chrome.elbowBadge.letterSpacingEm.em,
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
@@ -520,7 +541,13 @@ internal fun FloaterWindowFrame(
                     }
                 }
                 if (!shaded) {
-                    ThemedHorizontalDivider()
+                    if (isGeometricSteppedChrome) {
+                        ArtDecoRuleHeaderDivider(
+                            modifier = Modifier.testTag("floater_art_deco_divider_$panelId"),
+                        )
+                    } else {
+                        ThemedHorizontalDivider()
+                    }
                     Box(
                         modifier = Modifier
                             .weight(1f)
@@ -645,10 +672,26 @@ private fun FloaterCaptionButton(
         14.dp
     }
 
+    val density = LocalDensity.current
+    val enforceFullTouchHeight = density.fontScale > 1.0f
+
     Box(
         modifier = modifier
-            .defaultMinSize(minWidth = minTouchTarget, minHeight = minTouchTarget)
-            .minimumInteractiveComponentSize()
+            .defaultMinSize(
+                minWidth = minTouchTarget,
+                minHeight = if (enforceFullTouchHeight) {
+                    minTouchTarget
+                } else {
+                    maxOf(chrome.actionButtonSize, chrome.titleBarHeight)
+                },
+            )
+            .then(
+                if (enforceFullTouchHeight) {
+                    Modifier.minimumInteractiveComponentSize()
+                } else {
+                    Modifier
+                },
+            )
             .then(
                 if (stateDescription != null) {
                     Modifier.semantics { this.stateDescription = stateDescription }

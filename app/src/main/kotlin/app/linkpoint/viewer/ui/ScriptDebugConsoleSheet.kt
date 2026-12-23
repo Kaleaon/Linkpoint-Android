@@ -36,7 +36,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,13 +55,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ScriptDebugEntry
 import app.linkpoint.core.model.ScriptDebugObjectGroup
 import app.linkpoint.core.model.ScriptDebugState
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
-import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.metadataFontSize
@@ -159,7 +157,6 @@ fun ScriptDebugConsoleSheet(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
-    val largeType = LocalLargeTypeEnabled.current
     val context = LocalContext.current
 
     var localCollapsed by remember { mutableStateOf(false) }
@@ -199,12 +196,12 @@ fun ScriptDebugConsoleSheet(
         raw.asReversed()
     }
 
-    val codeFontSize = if (largeType) 16.sp else 13.sp
-    val codeLineHeight = if (largeType) 22.sp else 19.sp
-    val rawTimestampFontSize = if (largeType) 13.sp else 11.sp
-    val rawTimestampLineHeight = if (largeType) 18.sp else 15.sp
-    val timestampFontSize = metadataFontSize(rawTimestampFontSize)
-    val timestampLineHeight = metadataLineHeight(rawTimestampFontSize, rawTimestampLineHeight)
+    val codeStyle = MaterialTheme.typography.bodySmall.copy(
+        fontFamily = look.monoFontFamily,
+    )
+    val timestampBaseStyle = MaterialTheme.typography.labelSmall
+    val timestampFontSize = metadataFontSize(timestampBaseStyle.fontSize)
+    val timestampLineHeight = metadataLineHeight(timestampBaseStyle.fontSize, timestampBaseStyle.lineHeight)
 
     ThemedToolPanel(
         title = stringResource(R.string.world_script_debug_title),
@@ -513,9 +510,7 @@ fun ScriptDebugConsoleSheet(
                             }
                             Text(
                                 text = entry.message,
-                                fontFamily = LocalLinkpointLook.current.monoFontFamily,
-                                fontSize = codeFontSize,
-                                lineHeight = codeLineHeight,
+                                style = codeStyle,
                                 color = if (isRuntimeError) lp.warn else cs.onSurface,
                             )
                         }
@@ -578,11 +573,9 @@ private fun ScriptDebugTabItem(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
-    val largeType = LocalLargeTypeEnabled.current
-    val rawCoordsSize = if (largeType) 13.sp else 11.sp
-    val rawCoordsLineHeight = if (largeType) 17.sp else 14.sp
-    val coordsSize = metadataFontSize(rawCoordsSize)
-    val coordsLineHeight = metadataLineHeight(rawCoordsSize, rawCoordsLineHeight)
+    val coordsBaseStyle = MaterialTheme.typography.labelSmall
+    val coordsSize = metadataFontSize(coordsBaseStyle.fontSize)
+    val coordsLineHeight = metadataLineHeight(coordsBaseStyle.fontSize, coordsBaseStyle.lineHeight)
     Column(
         modifier = modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -629,6 +622,7 @@ private fun ScriptDebugTabItem(
                 lineHeight = coordsLineHeight,
                 color = cs.onSurfaceVariant,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
         Box(
@@ -690,7 +684,7 @@ fun ProjectedScriptErrorOverlay(
     modifier: Modifier = Modifier,
 ) {
     if (!visible) return
-    val badges by badgesFlow.collectAsState()
+    val badges by badgesFlow.collectAsStateWithLifecycle()
     if (badges.isEmpty()) return
 
     val cs = MaterialTheme.colorScheme
