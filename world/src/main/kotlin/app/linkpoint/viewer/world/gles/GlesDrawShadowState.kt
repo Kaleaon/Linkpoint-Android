@@ -23,8 +23,11 @@ internal class GlesDrawShadowState {
     private var lastUboBoneCount: Int = -1
     private var entryCullEnabled: Boolean = true
     private var currentCullEnabled: Boolean = true
+    private var entryCullFaceMode: Int = GLES20.GL_BACK
+    private var currentCullFaceMode: Int = GLES20.GL_BACK
 
     val isCullFaceEnabled: Boolean get() = currentCullEnabled
+    val cullFaceMode: Int get() = currentCullFaceMode
 
     private var lastBoneMatrices: FloatArray? = null
     private var lastBoneCount: Int = -1
@@ -115,13 +118,18 @@ internal class GlesDrawShadowState {
      * Reset all per-program uniform shadow state, pass-level UBO bone tracking, cull-face state,
      * and mark the active texture unit unknown for a new bucket pass.
      */
-    fun beginPass(initialCullEnabled: Boolean = true) {
+    fun beginPass(
+        initialCullEnabled: Boolean = true,
+        initialCullFaceMode: Int = GLES20.GL_BACK,
+    ) {
         reset()
         activeTextureUnit = -1
         lastUboBoneMatrices = null
         lastUboBoneCount = -1
         entryCullEnabled = initialCullEnabled
         currentCullEnabled = initialCullEnabled
+        entryCullFaceMode = initialCullFaceMode
+        currentCullFaceMode = initialCullFaceMode
     }
 
     /** Reset all per-program uniform shadow state (called on every `prog !== activeProg` switch or new pass). */
@@ -185,6 +193,22 @@ internal class GlesDrawShadowState {
     fun shouldRestoreCullFace(): Boolean {
         if (currentCullEnabled == entryCullEnabled) return false
         currentCullEnabled = entryCullEnabled
+        return true
+    }
+
+    fun shouldChangeCullFaceMode(wantMode: Int): Boolean {
+        if (wantMode == currentCullFaceMode) return false
+        currentCullFaceMode = wantMode
+        return true
+    }
+
+    /**
+     * Returns true if the cull-face mode (`glCullFace`) currently differs from the pass-entry
+     * mode so `drawBucket()` can restore `GL_BACK` before returning to downstream passes.
+     */
+    fun shouldRestoreCullFaceMode(): Boolean {
+        if (currentCullFaceMode == entryCullFaceMode) return false
+        currentCullFaceMode = entryCullFaceMode
         return true
     }
 
@@ -533,6 +557,54 @@ internal class GlesDrawShadowState {
         const val KHR_SLOT_OCCLUSION = 4
         const val KHR_SLOT_SPECULAR = 5
         const val KHR_SLOT_COUNT = 6
+    }
+}
+
+/**
+ * Executes a bucket draw item with the GLES face-culling policy:
+ * - Transparent double-sided items render in two passes in place (`GL_FRONT` culled for back
+ *   faces, then `GL_BACK` culled for front faces) to prevent inside-out self-sorting while
+ *   preserving back-to-front inter-item order.
+ * - Transparent single-sided items render once with `GL_BACK` culled.
+ * - Opaque / alpha-masked items keep face culling enabled (`GL_BACK`) for single-sided meshes
+ *   and disabled for double-sided meshes.
+ */
+internal inline fun drawGlesItemWithCullPolicy(
+    isTransparentPass: Boolean,
+    doubleSided: Boolean,
+    shadowState: GlesDrawShadowState,
+    setCullEnabled: (Boolean) -> Unit,
+    setCullFaceMode: (Int) -> Unit,
+    drawOnce: () -> Unit,
+) {
+    if (isTransparentPass) {
+        if (shadowState.shouldChangeCullFace(true)) {
+            setCullEnabled(true)
+        }
+        if (doubleSided) {
+            if (shadowState.shouldChangeCullFaceMode(GLES20.GL_FRONT)) {
+                setCullFaceMode(GLES20.GL_FRONT)
+            }
+            drawOnce()
+            if (shadowState.shouldChangeCullFaceMode(GLES20.GL_BACK)) {
+                setCullFaceMode(GLES20.GL_BACK)
+            }
+            drawOnce()
+        } else {
+            if (shadowState.shouldChangeCullFaceMode(GLES20.GL_BACK)) {
+                setCullFaceMode(GLES20.GL_BACK)
+            }
+            drawOnce()
+        }
+    } else {
+        val wantCull = !doubleSided
+        if (shadowState.shouldChangeCullFace(wantCull)) {
+            setCullEnabled(wantCull)
+        }
+        if (wantCull && shadowState.shouldChangeCullFaceMode(GLES20.GL_BACK)) {
+            setCullFaceMode(GLES20.GL_BACK)
+        }
+        drawOnce()
     }
 }
 

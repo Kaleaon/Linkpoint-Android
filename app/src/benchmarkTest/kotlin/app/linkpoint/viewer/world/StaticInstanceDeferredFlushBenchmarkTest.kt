@@ -201,7 +201,7 @@ class StaticInstanceDeferredFlushBenchmarkTest {
             val _ = runDeferredMultiBatchFrame(coordinator, multiBatches, frameOffset = (f + 2).toFloat(), blackhole = blackhole)
         }
 
-        val runs = 25
+        val runs = 30
         val eagerTimingsNs = LongArray(runs)
         val deferredTimingsNs = LongArray(runs)
         val multiBatchTimingsNs = LongArray(runs)

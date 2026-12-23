@@ -95,6 +95,7 @@ import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
@@ -634,6 +635,9 @@ internal fun Main(
     var splitPaneTab by rememberSaveable { mutableStateOf(SplitCockpitPane.CHAT) }
     var splitCockpitEnabled by rememberSaveable { mutableStateOf(true) }
     var splitCockpitAvailable by remember { mutableStateOf(initialSplitEligible) }
+    var splitCockpitFocusNonce by remember { mutableIntStateOf(0) }
+    var viewportFocusReturnNonce by remember { mutableIntStateOf(0) }
+    val rootFocusManager = LocalFocusManager.current
     var persistentSidePaneMode by rememberSaveable { mutableStateOf(PersistentSidePaneMode.BOTH) }
     var explicitSidePaneModeDestination by rememberSaveable { mutableStateOf<NavDestination?>(null) }
     var sidePaneVisible by rememberSaveable { mutableStateOf(true) }
@@ -861,7 +865,9 @@ internal fun Main(
                         zenMode = false
                         splitCockpitEnabled = true
                         splitPaneTab = pane
+                        splitCockpitFocusNonce++
                     },
+                    viewportFocusReturnNonce = viewportFocusReturnNonce,
                     onFirstViewportFrameReady = onFirstViewportFrameReady,
                     desktopCameraHudVisible = desktopCameraHudVisible,
                     onToggleDesktopCameraHud = host::toggleDesktopCameraHudVisible,
@@ -1126,6 +1132,11 @@ internal fun Main(
                                     dockedWeight = dockedWeight,
                                     mountWorldViewport = mountWorldViewport,
                                     splitPaneTab = splitPaneTab,
+                                    focusRequestNonce = splitCockpitFocusNonce,
+                                    onReturnFocusToViewport = {
+                                        rootFocusManager.clearFocus(force = true)
+                                        viewportFocusReturnNonce++
+                                    },
                                     onSelectSplitPaneTab = { splitPaneTab = it },
                                     onCollapseSplitCockpit = { splitCockpitEnabled = false },
                                     onNavigateToDestination = { destination = it },
@@ -1399,6 +1410,8 @@ internal fun Main(
                     val isSeatedNow by session.isSeated.collectAsStateWithLifecycle()
                     val isGroundSittingNow by session.isGroundSitting.collectAsStateWithLifecycle()
                     val aoProfileNow by host.aoProfile.collectAsStateWithLifecycle()
+                    val miniMapStateNow by host.miniMapState.collectAsStateWithLifecycle()
+                    val buildUndoRedoNow by host.buildUndoRedoAvailability.collectAsStateWithLifecycle()
                     var desktopClockText by remember {
                         mutableStateOf(formatDesktopClockTime())
                     }
@@ -1419,14 +1432,21 @@ internal fun Main(
                         isSeatedNow,
                         isGroundSittingNow,
                         aoProfileNow.enabled,
+                        miniMapStateNow.visible,
+                        desktopModeEnabled,
+                        desktopFloaters,
                         destination,
                     ) {
-                        val activeIds = buildSet {
-                            if (isFlyingNow) add(DesktopDockButtonId.FLY)
-                            if (isSeatedNow || isGroundSittingNow) add(DesktopDockButtonId.SIT)
-                            if (aoProfileNow.enabled) add(DesktopDockButtonId.AO)
-                            if (destination == NavDestination.INVENTORY) add(DesktopDockButtonId.INV)
-                        }
+                        val activeIds = resolveDesktopDockActiveIds(
+                            isFlying = isFlyingNow,
+                            isSeated = isSeatedNow,
+                            isGroundSitting = isGroundSittingNow,
+                            aoEnabled = aoProfileNow.enabled,
+                            miniMapVisible = miniMapStateNow.visible,
+                            desktopModeEnabled = desktopModeEnabled,
+                            desktopFloaters = desktopFloaters,
+                            destination = destination,
+                        )
                         defaultDesktopDockButtons(activeIds = activeIds)
                     }
                     val desktopChrome = DesktopChromeState(
@@ -1434,6 +1454,8 @@ internal fun Main(
                         floaters = desktopFloaters,
                         dockButtons = desktopDockButtons,
                         camHudActive = desktopCamHudActive,
+                        canUndoBuild = buildUndoRedoNow.canUndo,
+                        canRedoBuild = buildUndoRedoNow.canRedo,
                         clockText = desktopClockText,
                         onToggleFloater = toggleDesktopFloater,
                         onFloaterPillClick = clickDesktopFloaterPill,
@@ -1452,21 +1474,7 @@ internal fun Main(
                             }
                         },
                         onDockButtonClick = { buttonId ->
-                            val action = when (buttonId) {
-                                DesktopDockButtonId.FLY -> DesktopMenuAction.ToggleFly
-                                DesktopDockButtonId.SIT -> DesktopMenuAction.ToggleSit
-                                DesktopDockButtonId.SNAP -> DesktopMenuAction.TakeSnapshot
-                                DesktopDockButtonId.MINI -> DesktopMenuAction.ToggleMiniMap
-                                DesktopDockButtonId.INV -> DesktopMenuAction.ToggleFloater("inventory")
-                                DesktopDockButtonId.HOME -> DesktopMenuAction.TeleportHome
-                                DesktopDockButtonId.AO -> DesktopMenuAction.OpenAo
-                                DesktopDockButtonId.SUN -> DesktopMenuAction.OpenEnvironment
-                                DesktopDockButtonId.BUILD -> DesktopMenuAction.ToggleBuildTools
-                                DesktopDockButtonId.MAP -> DesktopMenuAction.ToggleWorldMap
-                                DesktopDockButtonId.RADAR -> DesktopMenuAction.ToggleFloater("radar")
-                                DesktopDockButtonId.VOICE -> DesktopMenuAction.OpenPreferences
-                            }
-                            dispatchDesktopMenuAction(action)
+                            dispatchDesktopMenuAction(resolveDesktopDockAction(buttonId))
                         },
                     )
                     val effectiveNavChrome = resolveEffectiveNavChrome(
@@ -1841,6 +1849,8 @@ internal fun RootSplitCockpitContent(
     dockedWeight: Float,
     mountWorldViewport: Boolean,
     splitPaneTab: SplitCockpitPane,
+    focusRequestNonce: Int = 0,
+    onReturnFocusToViewport: (() -> Unit)? = null,
     onSelectSplitPaneTab: (SplitCockpitPane) -> Unit,
     onCollapseSplitCockpit: () -> Unit,
     onNavigateToDestination: (NavDestination) -> Unit,
@@ -1891,6 +1901,8 @@ internal fun RootSplitCockpitContent(
                 onCollapse = onCollapseSplitCockpit,
                 onExpandFullScreen = expandFullScreen,
                 isStackedVertical = splitMode == SplitCockpitMode.TABLETOP || splitMode == SplitCockpitMode.PORTRAIT_STACKED,
+                focusRequestNonce = focusRequestNonce,
+                onReturnFocusToViewport = onReturnFocusToViewport,
                 modifier = paneModifier,
             )
         },

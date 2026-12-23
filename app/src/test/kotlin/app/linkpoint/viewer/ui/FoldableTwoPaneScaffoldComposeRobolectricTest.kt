@@ -874,6 +874,158 @@ class FoldableTwoPaneScaffoldComposeRobolectricTest {
 
     @Test
     @Config(qualifiers = "w600dp-h800dp-port")
+    fun foldableTwoPaneScaffold_compactVerticalStackPreservesSlotsAndSpacingAcrossTransitions() {
+        var splitMode by mutableStateOf(SplitCockpitMode.NONE)
+        var posture by mutableStateOf(WindowPostureState.FLAT)
+        var primaryDisposals = 0
+        var secondaryDisposals = 0
+        val primaryTokens = mutableListOf<Any>()
+        val secondaryTokens = mutableListOf<Any>()
+        val observedModes = mutableListOf<SplitCockpitMode>()
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalWindowPosture provides posture) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    FoldableTwoPaneScaffold(
+                        splitMode = splitMode,
+                        posture = posture,
+                        containerOriginInWindow = Offset.Zero,
+                        containerWidthPx = 600f,
+                        containerHeightPx = 800f,
+                        showSecondary = true,
+                        primaryWeight = 1.05f,
+                        secondaryWeight = 0.95f,
+                        stackVerticallyWhenCompact = true,
+                        compactVerticalSpacing = 12.dp,
+                        primaryContent = { paneModifier ->
+                            val token = remember { Any() }
+                            var clicks by remember { mutableIntStateOf(0) }
+                            primaryTokens += token
+                            DisposableEffect(Unit) {
+                                onDispose { primaryDisposals++ }
+                            }
+                            val capturedMode = splitMode
+                            val slotModifier = if (capturedMode == SplitCockpitMode.NONE) {
+                                paneModifier.height(180.dp)
+                            } else {
+                                paneModifier
+                            }
+                            Box(
+                                modifier = slotModifier
+                                    .testTag("compact_stack_primary")
+                                    .clickable {
+                                        clicks++
+                                        observedModes += capturedMode
+                                    },
+                            ) {
+                                Text("primary:$clicks", modifier = Modifier.testTag("compact_stack_primary_count"))
+                            }
+                        },
+                        secondaryContent = { paneModifier ->
+                            val token = remember { Any() }
+                            var clicks by remember { mutableIntStateOf(0) }
+                            secondaryTokens += token
+                            DisposableEffect(Unit) {
+                                onDispose { secondaryDisposals++ }
+                            }
+                            Box(
+                                modifier = paneModifier
+                                    .testTag("compact_stack_secondary")
+                                    .clickable { clicks++ },
+                            ) {
+                                Text("secondary:$clicks", modifier = Modifier.testTag("compact_stack_secondary_count"))
+                            }
+                        },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val initialPrimaryToken = primaryTokens.first()
+        val initialSecondaryToken = secondaryTokens.first()
+
+        // Compact vertical stack: primary above secondary with configured 12dp gap and no hinge spacer.
+        val compactPrimaryBounds = composeRule.onNodeWithTag("compact_stack_primary").getUnclippedBoundsInRoot()
+        val compactSecondaryBounds = composeRule.onNodeWithTag("compact_stack_secondary").getUnclippedBoundsInRoot()
+        assertEquals(180f, compactPrimaryBounds.height.value, 1f)
+        assertEquals(12f, (compactSecondaryBounds.top - compactPrimaryBounds.bottom).value, 1f)
+        assertEquals(600f, compactPrimaryBounds.width.value, 1f)
+        assertEquals(600f, compactSecondaryBounds.width.value, 1f)
+        assertTrue(composeRule.onAllNodesWithTag("posture_hinge_spacer").fetchSemanticsNodes().isEmpty())
+
+        val _ = composeRule.onNodeWithTag("compact_stack_primary").performClick()
+        val _ = composeRule.onNodeWithTag("compact_stack_secondary").performClick()
+        composeRule.waitForIdle()
+
+        // Transition NONE -> WIDE_HORIZONTAL -> BOOK -> TABLETOP -> NONE
+        composeRule.runOnIdle {
+            splitMode = SplitCockpitMode.WIDE_HORIZONTAL
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("compact_stack_primary").performClick()
+        val _ = composeRule.onNodeWithTag("compact_stack_secondary").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.runOnIdle {
+            posture = WindowPostureState(
+                kind = DevicePostureKind.BOOK,
+                hingeBoundsPx = HingeBoundsPx(left = 290, top = 0, right = 310, bottom = 800),
+                isSeparating = true,
+            )
+            splitMode = SplitCockpitMode.BOOK
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("posture_hinge_spacer").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("compact_stack_primary").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.runOnIdle {
+            posture = WindowPostureState(
+                kind = DevicePostureKind.TABLETOP,
+                hingeBoundsPx = HingeBoundsPx(left = 0, top = 390, right = 600, bottom = 410),
+                isSeparating = true,
+            )
+            splitMode = SplitCockpitMode.TABLETOP
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("posture_hinge_spacer").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("compact_stack_primary").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.runOnIdle {
+            posture = WindowPostureState.FLAT
+            splitMode = SplitCockpitMode.NONE
+        }
+        composeRule.waitForIdle()
+        assertTrue(composeRule.onAllNodesWithTag("posture_hinge_spacer").fetchSemanticsNodes().isEmpty())
+        val _ = composeRule
+            .onNodeWithTag("compact_stack_primary_count", useUnmergedTree = true)
+            .assertTextEquals("primary:4")
+        val _ = composeRule
+            .onNodeWithTag("compact_stack_secondary_count", useUnmergedTree = true)
+            .assertTextEquals("secondary:2")
+        assertEquals(0, primaryDisposals)
+        assertEquals(0, secondaryDisposals)
+        for (token in primaryTokens) {
+            assertSame(initialPrimaryToken, token)
+        }
+        for (token in secondaryTokens) {
+            assertSame(initialSecondaryToken, token)
+        }
+        assertEquals(
+            listOf(
+                SplitCockpitMode.NONE,
+                SplitCockpitMode.WIDE_HORIZONTAL,
+                SplitCockpitMode.BOOK,
+                SplitCockpitMode.TABLETOP,
+            ),
+            observedModes,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h800dp-port")
     fun foldableTwoPaneScaffold_providesCompactHeightLayoutClassInTabletopPanesAndRestoresOnCollapse() {
         val tabletopPosture = WindowPostureState(
             kind = DevicePostureKind.TABLETOP,
