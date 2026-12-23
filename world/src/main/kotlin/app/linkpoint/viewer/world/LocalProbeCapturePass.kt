@@ -120,6 +120,44 @@ internal object LocalProbeTextureLifecycle {
     }
 
     /**
+     * Invalidate all cached static probe cubemaps and in-flight capture/prefilter staging when
+     * probe shadowing state toggles. Preserves the offscreen depth texture for reuse at the same
+     * resolution while routing retired textures through deferred destruction ([retire]) and
+     * unrendered prefilter destinations through [cleanupFailedPrefilterTarget].
+     */
+    inline fun <T : Any> invalidateForShadowChange(
+        staging: T?,
+        cached: Iterable<T>,
+        prefilterSource: T? = null,
+        prefilterDest: T? = null,
+        prefilterDestRenderSubmitted: Boolean = false,
+        retire: (T) -> Unit,
+        destroyImmediately: (T) -> Unit,
+    ) {
+        if (staging != null) retire(staging)
+        val distinctSource = if (prefilterSource != null && prefilterSource !== staging) prefilterSource else null
+        val distinctDest = if (
+            prefilterDest != null &&
+            prefilterDest !== staging &&
+            prefilterDest !== prefilterSource
+        ) {
+            prefilterDest
+        } else {
+            null
+        }
+        abortPrefilterStaging(
+            source = distinctSource,
+            dest = distinctDest,
+            destRenderSubmitted = prefilterDestRenderSubmitted,
+            retire = retire,
+            destroyImmediately = destroyImmediately,
+        )
+        for (texture in cached) {
+            retire(texture)
+        }
+    }
+
+    /**
      * Clean up a failed GGX prefilter destination cubemap: defer-retire it via [retire] when any
      * `renderer.render` call may have queued GPU work referencing [destCubemap], and destroy it
      * immediately via [destroyImmediately] only when no render call ran.
@@ -221,6 +259,7 @@ class LocalProbeCapturePass(
     private var stagingCubemap: Texture? = null
     private var activeFaceRenderTarget: RenderTarget? = null
     private var resolvedColorFormat: Texture.InternalFormat? = null
+    private var shadowingEnabled: Boolean = false
     private var prefilterStaging: PrefilterStagingState? = null
     private var shReadbackUnsupported: Boolean = false
     private var shReadbackGeneration: Long = 0L
@@ -244,6 +283,9 @@ class LocalProbeCapturePass(
 
     /** Number of ready probe cubemaps currently retained in the LRU cache. */
     val cachedProbeCount: Int get() = scheduler.cachedCount
+
+    /** True when PCF directional shadowing is currently enabled on the offscreen probe [View]. */
+    val isShadowingEnabled: Boolean get() = shadowingEnabled
 
     /** True when any GPU staging or cached cubemap/depth resource is currently allocated. */
     val hasAllocatedTargets: Boolean
@@ -272,11 +314,59 @@ class LocalProbeCapturePass(
         view.setLayerEnabled(WaterRenderLayers.NON_CASTER_LAYER, true)
         view.setLayerEnabled(WaterRenderLayers.SCREEN_OVERLAY_LAYER, false)
         view.isPostProcessingEnabled = false
+        view.shadowType = View.ShadowType.PCF
         view.isShadowingEnabled = false
         view.isScreenSpaceRefractionEnabled = false
         view.antiAliasing = View.AntiAliasing.NONE
         view.dithering = View.Dithering.NONE
         view.viewport = Viewport(0, 0, activeCubemapSize, activeCubemapSize)
+    }
+
+    /**
+     * Enable or disable PCF directional shadowing on the offscreen local reflection probe [View].
+     * Always pins [View.ShadowType.PCF] so secondary passes never pay VSM or PCSS blur overhead.
+     *
+     * When [enabled] differs from [isShadowingEnabled], invokes [onBeforeInvalidate] (so callers
+     * can detach `IndirectLight` and rebind `Materials` back to `whiteCubemap`), cancels pending
+     * async SH readbacks, clears in-flight staging, and defers retirement of all cached static
+     * probe cubemaps so active rooms recapture with matching shadowed reflections and 3-band SH
+     * irradiance. Returns `true` when the shadowing state changed.
+     */
+    fun setShadowingEnabled(
+        enabled: Boolean,
+        onBeforeInvalidate: () -> Unit = {},
+    ): Boolean {
+        if (shadowingEnabled == enabled) return false
+        shadowingEnabled = enabled
+        view.shadowType = View.ShadowType.PCF
+        view.isShadowingEnabled = enabled
+        invalidateCachedProbes(onBeforeInvalidate)
+        return true
+    }
+
+    private fun invalidateCachedProbes(onBeforeInvalidate: () -> Unit) {
+        onBeforeInvalidate()
+        cancelPendingShReadback()
+        completedShQueue.clear()
+        pendingShByProbe.clear()
+        readyShByTexture.clear()
+        destroyFaceRenderTarget()
+        val staging = stagingCubemap
+        stagingCubemap = null
+        val prefilter = prefilterStaging
+        prefilterStaging = null
+        if (prefilter != null) {
+            releasePrefilterStagingHandle(prefilter)
+        }
+        LocalProbeTextureLifecycle.invalidateForShadowChange(
+            staging = staging,
+            cached = scheduler.clearAll(),
+            prefilterSource = prefilter?.sourceCubemap,
+            prefilterDest = prefilter?.session?.destCubemap,
+            prefilterDestRenderSubmitted = prefilter?.session?.renderSubmitted == true,
+            retire = ::retireTexture,
+            destroyImmediately = ::destroyTextureImmediately,
+        )
     }
 
     /**

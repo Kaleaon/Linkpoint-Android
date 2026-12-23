@@ -754,25 +754,42 @@ object LayoutPacks {
         return (if (resolved != null) byKeyMap[resolved] else null) ?: DEFAULT
     }
 
-    fun shapesFor(pack: LayoutPack): Shapes = if (pack.look.card == CardStyle.CHAMFER) {
-        val small = pack.cornerSmall.coerceAtLeast(4.dp)
-        val medium = pack.cornerMedium.coerceAtLeast(6.dp)
-        val large = pack.cornerLarge.coerceAtLeast(8.dp)
-        Shapes(
-            extraSmall = CutCornerShape(small),
-            small = CutCornerShape(small),
-            medium = CutCornerShape(medium),
-            large = CutCornerShape(large),
-            extraLarge = CutCornerShape(large),
-        )
-    } else {
-        Shapes(
-            extraSmall = RoundedCornerShape(pack.cornerSmall),
-            small = RoundedCornerShape(pack.cornerSmall),
-            medium = RoundedCornerShape(pack.cornerMedium),
-            large = RoundedCornerShape(pack.cornerLarge),
-            extraLarge = RoundedCornerShape(pack.cornerLarge),
-        )
+    internal val M3_EXPRESSIVE_CORNER_EXTRA_SMALL: Dp = 4.dp
+    internal val M3_EXPRESSIVE_CORNER_EXTRA_LARGE: Dp = 28.dp
+
+    fun shapesFor(pack: LayoutPack): Shapes = when {
+        pack.look.card == CardStyle.CHAMFER -> {
+            val small = pack.cornerSmall.coerceAtLeast(4.dp)
+            val medium = pack.cornerMedium.coerceAtLeast(6.dp)
+            val large = pack.cornerLarge.coerceAtLeast(8.dp)
+            Shapes(
+                extraSmall = CutCornerShape(small),
+                small = CutCornerShape(small),
+                medium = CutCornerShape(medium),
+                large = CutCornerShape(large),
+                extraLarge = CutCornerShape(large),
+            )
+        }
+
+        pack.key == M3_EXPRESSIVE.key -> {
+            Shapes(
+                extraSmall = RoundedCornerShape(M3_EXPRESSIVE_CORNER_EXTRA_SMALL),
+                small = RoundedCornerShape(pack.cornerSmall),
+                medium = RoundedCornerShape(pack.cornerMedium),
+                large = RoundedCornerShape(pack.cornerLarge),
+                extraLarge = RoundedCornerShape(M3_EXPRESSIVE_CORNER_EXTRA_LARGE),
+            )
+        }
+
+        else -> {
+            Shapes(
+                extraSmall = RoundedCornerShape(pack.cornerSmall),
+                small = RoundedCornerShape(pack.cornerSmall),
+                medium = RoundedCornerShape(pack.cornerMedium),
+                large = RoundedCornerShape(pack.cornerLarge),
+                extraLarge = RoundedCornerShape(pack.cornerLarge),
+            )
+        }
     }
 
     /** Upper bound on `labelSmall` letter-spacing (sp) so compact badges and buttons never clip on 360dp viewports. */
