@@ -43,6 +43,7 @@ internal fun buildAutomationContextSnapshot(
     powerState: app.linkpoint.viewer.world.DevicePowerState = app.linkpoint.viewer.world.DevicePowerState(),
     appInForeground: Boolean = true,
     gridScope: String? = null,
+    carModeActive: Boolean = false,
 ): AutomationContextSnapshot = AutomationContextSnapshot(
     regionName = regionName,
     regionHandle = regionHandle,
@@ -52,4 +53,5 @@ internal fun buildAutomationContextSnapshot(
     thermalThrottlingActive = powerState.isThermalProtectionActive,
     appInForeground = appInForeground,
     gridScope = gridScope,
+    carModeActive = carModeActive,
 )

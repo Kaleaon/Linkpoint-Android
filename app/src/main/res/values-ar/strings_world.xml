@@ -94,6 +94,8 @@
     <string name="automation_trigger_battery_thermal">البطارية / الحرارة</string>
     <string name="automation_trigger_bt_connected">اتصال Bluetooth</string>
     <string name="automation_trigger_bt_disconnected">انفصال Bluetooth</string>
+    <string name="automation_trigger_car_connected">اتصال Android Auto</string>
+    <string name="automation_trigger_car_disconnected">انفصال Android Auto</string>
     <string name="automation_trigger_desc_any_parcel">المشغل: عند دخول أي قطعة</string>
     <string name="automation_trigger_desc_any_region">المشغل: عند دخول أي منطقة</string>
     <string name="automation_trigger_desc_background">المشغل: عند انتقال التطبيق للخلفية (تأخير %1$d ث)</string>
@@ -103,6 +105,8 @@
     <string name="automation_trigger_desc_bt_connected_device">المشغل: عند اتصال صوت Bluetooth (%1$s)</string>
     <string name="automation_trigger_desc_bt_disconnected">المشغل: عند انفصال صوت Bluetooth</string>
     <string name="automation_trigger_desc_bt_disconnected_device">المشغل: عند انفصال صوت Bluetooth (%1$s)</string>
+    <string name="automation_trigger_desc_car_connected">عند اتصال Android Auto</string>
+    <string name="automation_trigger_desc_car_disconnected">عند انفصال Android Auto</string>
     <string name="automation_trigger_desc_network_cellular">المشغل: عند التبديل إلى البيانات الخلوية</string>
     <string name="automation_trigger_desc_network_wifi">المشغل: عند التبديل إلى Wi-Fi</string>
     <string name="automation_trigger_desc_parcel">المشغل: عند دخول القطعة: %1$s</string>

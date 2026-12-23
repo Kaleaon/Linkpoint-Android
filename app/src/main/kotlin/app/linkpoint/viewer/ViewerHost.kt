@@ -229,6 +229,8 @@ import app.linkpoint.viewer.audio.AndroidHeadsetRouteDetector
 import app.linkpoint.viewer.audio.AndroidSpokenReadoutTtsEngine
 import app.linkpoint.viewer.audio.AppAudioFocusCoordinator
 import app.linkpoint.viewer.audio.AudioSettings
+import app.linkpoint.viewer.audio.CommuteBriefingController
+import app.linkpoint.viewer.audio.CommuteBriefingStrings
 import app.linkpoint.viewer.audio.HeadTrackingHub
 import app.linkpoint.viewer.audio.HeadTrackingStatus
 import app.linkpoint.viewer.audio.InventorySoundPreviewController
@@ -1390,6 +1392,7 @@ class ViewerHost(
     private val connectivityObserver: AndroidConnectivityObserver? =
         if (networkMonitorOverride == null) AndroidConnectivityObserver(app, networkMonitor) else null
     internal val bluetoothAudioMonitor: BluetoothAudioMonitor = BluetoothAudioMonitor(app)
+    internal val carModeMonitor: CarModeMonitor = CarModeMonitor(app)
     val errorRecoveryManager = ErrorRecoveryManager(networkMonitor, scope)
 
     /** Reactive metered-network state populated by [AndroidConnectivityObserver]. */
@@ -2825,6 +2828,14 @@ class ViewerHost(
         selfDisplayNameProvider = { session.selfName },
         governance = chatAiModelGovernance,
         maxTrackedThreads = prefs.deviceTierDefaults.chatAiMaxTrackedThreads,
+    )
+    val commuteBriefingController = CommuteBriefingController(
+        digestStatesProvider = { chatIntelligenceController.digestStates.value },
+        spokenReadout = spokenReadout,
+        isPrivacyShieldActive = { privacyShieldState.value.isActive },
+        isHideLocationActive = { privacyShieldState.value.effectiveHideLocation(rlvaEnabled.value && !session.rlva.canShowLocation()) },
+        isMasterMuted = { audioSettings.value.masterMuted },
+        stringsProvider = { CommuteBriefingStrings.fromContext(app) },
     )
     val chatLogStore = ChatLogStore(
         rootDir = File(app.filesDir, "chat_logs"),
@@ -5112,6 +5123,8 @@ class ViewerHost(
         val _ = runCatching { backgroundKeepaliveScheduler.stop() }
         val _ = runCatching { unregisterSpokenReadoutOutputListeners() }
         val _ = runCatching { bluetoothAudioMonitor.stop() }
+        val _ = runCatching { carModeMonitor.stop() }
+        val _ = runCatching { commuteBriefingController.stop() }
         val _ = runCatching { dndPresenceSyncController.stop() }
         val _ = runCatching { systemAudioPolicyGate.stopObserving() }
         val _ = runCatching { soundController.release() }
@@ -5193,6 +5206,7 @@ class ViewerHost(
             }
         }
         bluetoothAudioMonitor.start()
+        carModeMonitor.start()
         systemAudioPolicyGate.startObserving()
         systemAudioPolicyGate.warmUpAsync()
         dndPresenceSyncController.start()
@@ -5508,11 +5522,16 @@ class ViewerHost(
                     gridScope = gridScope,
                 )
             }
-            kotlinx.coroutines.flow.combine(sessionContextFlow, deviceContextFlow) { base, (btState, transport) ->
+            kotlinx.coroutines.flow.combine(
+                sessionContextFlow,
+                deviceContextFlow,
+                carModeMonitor.state,
+            ) { base, (btState, transport), carModeState ->
                 base.copy(
                     bluetoothAudioConnected = btState.connected,
                     bluetoothAudioDeviceLabel = btState.deviceLabel,
                     networkTransport = transport,
+                    carModeActive = carModeState.active,
                 )
             }.collect { snapshot ->
                 automationRuleEngine.onContextChanged(snapshot)
@@ -10033,6 +10052,10 @@ class ViewerHost(
         prefs.spokenReadoutScriptDialogs = n.spokenReadoutScriptDialogs
         audioSettings.value = n
         spokenReadout.onSettingsChanged(n)
+    }
+
+    fun setSpokenReadoutEnabled(enabled: Boolean) {
+        setAudio { it.copy(spokenReadoutEnabled = enabled) }
     }
 
     fun setPalette(key: String) {

@@ -94,6 +94,8 @@
     <string name="automation_trigger_battery_thermal">Bateria / Térmico</string>
     <string name="automation_trigger_bt_connected">Bluetooth conectado</string>
     <string name="automation_trigger_bt_disconnected">Bluetooth desconectado</string>
+    <string name="automation_trigger_car_connected">Android Auto conectado</string>
+    <string name="automation_trigger_car_disconnected">Android Auto desconectado</string>
     <string name="automation_trigger_desc_any_parcel">Gatilho: Ao entrar em qualquer terreno</string>
     <string name="automation_trigger_desc_any_region">Gatilho: Ao entrar em qualquer região</string>
     <string name="automation_trigger_desc_background">Gatilho: Quando o app vai para segundo plano (atraso de %1$d seg)</string>
@@ -103,6 +105,8 @@
     <string name="automation_trigger_desc_bt_connected_device">Gatilho: Quando o áudio Bluetooth conectar (%1$s)</string>
     <string name="automation_trigger_desc_bt_disconnected">Gatilho: Quando o áudio Bluetooth desconectar</string>
     <string name="automation_trigger_desc_bt_disconnected_device">Gatilho: Quando o áudio Bluetooth desconectar (%1$s)</string>
+    <string name="automation_trigger_desc_car_connected">Quando o Android Auto conectar</string>
+    <string name="automation_trigger_desc_car_disconnected">Quando o Android Auto desconectar</string>
     <string name="automation_trigger_desc_network_cellular">Gatilho: Ao alternar para dados móveis</string>
     <string name="automation_trigger_desc_network_wifi">Gatilho: Ao alternar para Wi-Fi</string>
     <string name="automation_trigger_desc_parcel">Gatilho: Ao entrar no terreno: %1$s</string>

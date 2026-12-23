@@ -94,6 +94,8 @@
     <string name="automation_trigger_battery_thermal">Batterie / Thermique</string>
     <string name="automation_trigger_bt_connected">Bluetooth connecté</string>
     <string name="automation_trigger_bt_disconnected">Bluetooth déconnecté</string>
+    <string name="automation_trigger_car_connected">Android Auto connecté</string>
+    <string name="automation_trigger_car_disconnected">Android Auto déconnecté</string>
     <string name="automation_trigger_desc_any_parcel">Déclencheur : À l’entrée dans n’importe quelle parcelle</string>
     <string name="automation_trigger_desc_any_region">Déclencheur : À l’entrée dans n’importe quelle région</string>
     <string name="automation_trigger_desc_background">Déclencheur : Passage en arrière-plan (délai de %1$d s.)</string>
@@ -103,6 +105,8 @@
     <string name="automation_trigger_desc_bt_connected_device">Déclencheur : Lorsque l\’audio Bluetooth se connecte (%1$s)</string>
     <string name="automation_trigger_desc_bt_disconnected">Déclencheur : Lorsque l\’audio Bluetooth se déconnecte</string>
     <string name="automation_trigger_desc_bt_disconnected_device">Déclencheur : Lorsque l\’audio Bluetooth se déconnecte (%1$s)</string>
+    <string name="automation_trigger_desc_car_connected">Lors de la connexion à Android Auto</string>
+    <string name="automation_trigger_desc_car_disconnected">Lors de la déconnexion d\'Android Auto</string>
     <string name="automation_trigger_desc_network_cellular">Déclencheur : Lors du passage aux données mobiles</string>
     <string name="automation_trigger_desc_network_wifi">Déclencheur : Lors du passage au Wi-Fi</string>
     <string name="automation_trigger_desc_parcel">Déclencheur : À l’entrée dans la parcelle : %1$s</string>

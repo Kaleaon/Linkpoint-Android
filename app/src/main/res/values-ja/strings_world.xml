@@ -94,6 +94,8 @@
     <string name="automation_trigger_battery_thermal">省電力 / 発熱</string>
     <string name="automation_trigger_bt_connected">Bluetooth 接続時</string>
     <string name="automation_trigger_bt_disconnected">Bluetooth 切断時</string>
+    <string name="automation_trigger_car_connected">Android Auto 接続時</string>
+    <string name="automation_trigger_car_disconnected">Android Auto 切断時</string>
     <string name="automation_trigger_desc_any_parcel">トリガー: 任意の区画入場時</string>
     <string name="automation_trigger_desc_any_region">トリガー: 任意のリージョン入場時</string>
     <string name="automation_trigger_desc_background">トリガー: バックグラウンド移行時（%1$d秒後）</string>
@@ -103,6 +105,8 @@
     <string name="automation_trigger_desc_bt_connected_device">トリガー: Bluetooth オーディオ接続時（%1$s）</string>
     <string name="automation_trigger_desc_bt_disconnected">トリガー: Bluetooth オーディオ切断時</string>
     <string name="automation_trigger_desc_bt_disconnected_device">トリガー: Bluetooth オーディオ切断時（%1$s）</string>
+    <string name="automation_trigger_desc_car_connected">Android Auto に接続したとき</string>
+    <string name="automation_trigger_desc_car_disconnected">Android Auto から切断したとき</string>
     <string name="automation_trigger_desc_network_cellular">トリガー: モバイルデータ通信への切り替え時</string>
     <string name="automation_trigger_desc_network_wifi">トリガー: Wi-Fi への切り替え時</string>
     <string name="automation_trigger_desc_parcel">トリガー: 区画入場時: %1$s</string>

@@ -94,6 +94,8 @@
     <string name="automation_trigger_battery_thermal">Batería / Térmico</string>
     <string name="automation_trigger_bt_connected">Bluetooth conectado</string>
     <string name="automation_trigger_bt_disconnected">Bluetooth desconectado</string>
+    <string name="automation_trigger_car_connected">Android Auto conectado</string>
+    <string name="automation_trigger_car_disconnected">Android Auto desconectado</string>
     <string name="automation_trigger_desc_any_parcel">Disparador: Al entrar en cualquier parcela</string>
     <string name="automation_trigger_desc_any_region">Disparador: Al entrar en cualquier región</string>
     <string name="automation_trigger_desc_background">Disparador: Al pasar a segundo plano (retraso de %1$d seg)</string>
@@ -103,6 +105,8 @@
     <string name="automation_trigger_desc_bt_connected_device">Disparador: Al conectar el audio Bluetooth (%1$s)</string>
     <string name="automation_trigger_desc_bt_disconnected">Disparador: Al desconectar el audio Bluetooth</string>
     <string name="automation_trigger_desc_bt_disconnected_device">Disparador: Al desconectar el audio Bluetooth (%1$s)</string>
+    <string name="automation_trigger_desc_car_connected">Al conectarse Android Auto</string>
+    <string name="automation_trigger_desc_car_disconnected">Al desconectarse Android Auto</string>
     <string name="automation_trigger_desc_network_cellular">Disparador: Al cambiar a datos móviles</string>
     <string name="automation_trigger_desc_network_wifi">Disparador: Al cambiar a Wi-Fi</string>
     <string name="automation_trigger_desc_parcel">Disparador: Al entrar en la parcela: %1$s</string>

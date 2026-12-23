@@ -93,6 +93,8 @@
     <string name="automation_trigger_battery_thermal">Battery / Thermal</string>
     <string name="automation_trigger_bt_connected">Bluetooth Connected</string>
     <string name="automation_trigger_bt_disconnected">Bluetooth Disconnected</string>
+    <string name="automation_trigger_car_connected">Android Auto Connected</string>
+    <string name="automation_trigger_car_disconnected">Android Auto Disconnected</string>
     <string name="automation_trigger_desc_any_parcel">Trigger: When entering any parcel</string>
     <string name="automation_trigger_desc_any_region">Trigger: When entering any region</string>
     <string name="automation_trigger_desc_background" tools:ignore="PluralsCandidate">Trigger: When app moves to background (%1$d sec delay)</string>
@@ -102,6 +104,8 @@
     <string name="automation_trigger_desc_bt_connected_device">Trigger: When Bluetooth audio connects (%1$s)</string>
     <string name="automation_trigger_desc_bt_disconnected">Trigger: When Bluetooth audio disconnects</string>
     <string name="automation_trigger_desc_bt_disconnected_device">Trigger: When Bluetooth audio disconnects (%1$s)</string>
+    <string name="automation_trigger_desc_car_connected">When Android Auto connects</string>
+    <string name="automation_trigger_desc_car_disconnected">When Android Auto disconnects</string>
     <string name="automation_trigger_desc_network_cellular">Trigger: When switching to Cellular data</string>
     <string name="automation_trigger_desc_network_wifi">Trigger: When switching to Wi-Fi</string>
     <string name="automation_trigger_desc_parcel">Trigger: When entering Parcel: %1$s</string>

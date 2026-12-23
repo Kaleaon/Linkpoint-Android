@@ -94,6 +94,8 @@
     <string name="automation_trigger_battery_thermal">배터리 / 발열</string>
     <string name="automation_trigger_bt_connected">Bluetooth 연결됨</string>
     <string name="automation_trigger_bt_disconnected">Bluetooth 연결 해제됨</string>
+    <string name="automation_trigger_car_connected">Android Auto 연결됨</string>
+    <string name="automation_trigger_car_disconnected">Android Auto 연결 해제됨</string>
     <string name="automation_trigger_desc_any_parcel">트리거: 아무 구획 입장 시</string>
     <string name="automation_trigger_desc_any_region">트리거: 아무 리전 입장 시</string>
     <string name="automation_trigger_desc_background">트리거: 앱이 백그라운드로 이동할 때(%1$d초 지연)</string>
@@ -103,6 +105,8 @@
     <string name="automation_trigger_desc_bt_connected_device">트리거: Bluetooth 오디오 연결 시(%1$s)</string>
     <string name="automation_trigger_desc_bt_disconnected">트리거: Bluetooth 오디오 연결 해제 시</string>
     <string name="automation_trigger_desc_bt_disconnected_device">트리거: Bluetooth 오디오 연결 해제 시(%1$s)</string>
+    <string name="automation_trigger_desc_car_connected">Android Auto가 연결될 때</string>
+    <string name="automation_trigger_desc_car_disconnected">Android Auto 연결이 해제될 때</string>
     <string name="automation_trigger_desc_network_cellular">트리거: 셀룰러 데이터로 전환 시</string>
     <string name="automation_trigger_desc_network_wifi">트리거: Wi-Fi로 전환 시</string>
     <string name="automation_trigger_desc_parcel">트리거: 구획 입장 시: %1$s</string>

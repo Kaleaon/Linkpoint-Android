@@ -94,6 +94,8 @@
     <string name="automation_trigger_battery_thermal">Batteria / Termico</string>
     <string name="automation_trigger_bt_connected">Bluetooth connesso</string>
     <string name="automation_trigger_bt_disconnected">Bluetooth disconnesso</string>
+    <string name="automation_trigger_car_connected">Android Auto connesso</string>
+    <string name="automation_trigger_car_disconnected">Android Auto disconnesso</string>
     <string name="automation_trigger_desc_any_parcel">Attivazione: All’ingresso in qualsiasi terreno</string>
     <string name="automation_trigger_desc_any_region">Attivazione: All’ingresso in qualsiasi regione</string>
     <string name="automation_trigger_desc_background">Attivazione: Quando l’app passa in background (ritardo %1$d s.)</string>
@@ -103,6 +105,8 @@
     <string name="automation_trigger_desc_bt_connected_device">Attivazione: Alla connessione dell\’audio Bluetooth (%1$s)</string>
     <string name="automation_trigger_desc_bt_disconnected">Attivazione: Alla disconnessione dell\’audio Bluetooth</string>
     <string name="automation_trigger_desc_bt_disconnected_device">Attivazione: Alla disconnessione dell\’audio Bluetooth (%1$s)</string>
+    <string name="automation_trigger_desc_car_connected">Quando Android Auto si connette</string>
+    <string name="automation_trigger_desc_car_disconnected">Quando Android Auto si disconnette</string>
     <string name="automation_trigger_desc_network_cellular">Attivazione: Al passaggio ai dati mobili</string>
     <string name="automation_trigger_desc_network_wifi">Attivazione: Al passaggio al Wi-Fi</string>
     <string name="automation_trigger_desc_parcel">Attivazione: All’ingresso nel terreno: %1$s</string>

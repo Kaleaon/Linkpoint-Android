@@ -94,6 +94,8 @@
     <string name="automation_trigger_battery_thermal">Akku / Wärme</string>
     <string name="automation_trigger_bt_connected">Bluetooth verbunden</string>
     <string name="automation_trigger_bt_disconnected">Bluetooth getrennt</string>
+    <string name="automation_trigger_car_connected">Android Auto verbunden</string>
+    <string name="automation_trigger_car_disconnected">Android Auto getrennt</string>
     <string name="automation_trigger_desc_any_parcel">Auslöser: Beim Betreten einer beliebigen Parzelle</string>
     <string name="automation_trigger_desc_any_region">Auslöser: Beim Betreten einer beliebigen Region</string>
     <string name="automation_trigger_desc_background">Auslöser: Beim Wechsel in den Hintergrund (%1$d Sek. Verzögerung)</string>
@@ -103,6 +105,8 @@
     <string name="automation_trigger_desc_bt_connected_device">Auslöser: Wenn Bluetooth-Audio verbunden wird (%1$s)</string>
     <string name="automation_trigger_desc_bt_disconnected">Auslöser: Wenn Bluetooth-Audio getrennt wird</string>
     <string name="automation_trigger_desc_bt_disconnected_device">Auslöser: Wenn Bluetooth-Audio getrennt wird (%1$s)</string>
+    <string name="automation_trigger_desc_car_connected">Wenn Android Auto verbunden wird</string>
+    <string name="automation_trigger_desc_car_disconnected">Wenn Android Auto getrennt wird</string>
     <string name="automation_trigger_desc_network_cellular">Auslöser: Beim Wechsel zu Mobilfunkdaten</string>
     <string name="automation_trigger_desc_network_wifi">Auslöser: Beim Wechsel zu Wi-Fi</string>
     <string name="automation_trigger_desc_parcel">Auslöser: Beim Betreten der Parzelle: %1$s</string>

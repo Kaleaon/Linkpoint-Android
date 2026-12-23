@@ -94,6 +94,8 @@
     <string name="automation_trigger_battery_thermal">省电 / 温控</string>
     <string name="automation_trigger_bt_connected">蓝牙已连接</string>
     <string name="automation_trigger_bt_disconnected">蓝牙已断开</string>
+    <string name="automation_trigger_car_connected">Android Auto 已连接</string>
+    <string name="automation_trigger_car_disconnected">Android Auto 已断开</string>
     <string name="automation_trigger_desc_any_parcel">触发器：进入任意地块时</string>
     <string name="automation_trigger_desc_any_region">触发器：进入任意区域时</string>
     <string name="automation_trigger_desc_background">触发器：应用切入后台时（延迟 %1$d 秒）</string>
@@ -103,6 +105,8 @@
     <string name="automation_trigger_desc_bt_connected_device">触发器：当蓝牙音频连接时（%1$s）</string>
     <string name="automation_trigger_desc_bt_disconnected">触发器：当蓝牙音频断开时</string>
     <string name="automation_trigger_desc_bt_disconnected_device">触发器：当蓝牙音频断开时（%1$s）</string>
+    <string name="automation_trigger_desc_car_connected">连接 Android Auto 时</string>
+    <string name="automation_trigger_desc_car_disconnected">断开 Android Auto 时</string>
     <string name="automation_trigger_desc_network_cellular">触发器：当切换到蜂窝数据时</string>
     <string name="automation_trigger_desc_network_wifi">触发器：当切换到 Wi-Fi 时</string>
     <string name="automation_trigger_desc_parcel">触发器：进入地块时：%1$s</string>

@@ -116,12 +116,16 @@ class ParcelAudioMediaLibraryServiceTest {
         assertEquals(false, root.mediaMetadata.isPlayable)
 
         val topLevel = ParcelAudioBrowseTree.childrenOf(ParcelAudioBrowseTree.MEDIA_ID_ROOT, snapshot)
-        assertEquals(3, topLevel.size)
-        assertEquals(ParcelAudioBrowseTree.MEDIA_ID_CURRENT_PARCEL, topLevel[0].mediaId)
-        assertEquals("Club Neon · CyberCity", topLevel[0].mediaMetadata.subtitle?.toString())
-        assertEquals(ParcelAudioBrowseTree.MEDIA_ID_CUSTOM_STREAM, topLevel[1].mediaId)
-        assertEquals(ParcelAudioBrowseTree.MEDIA_ID_FAVORITES, topLevel[2].mediaId)
-        assertTrue(topLevel.all { it.mediaMetadata.isBrowsable == true && it.mediaMetadata.isPlayable == false })
+        assertEquals(4, topLevel.size)
+        assertEquals(ParcelAudioBrowseTree.MEDIA_ID_COMMUTE_BRIEFING, topLevel[0].mediaId)
+        assertEquals(true, topLevel[0].mediaMetadata.isPlayable)
+        assertEquals(false, topLevel[0].mediaMetadata.isBrowsable)
+        assertTrue(ParcelAudioBrowseTree.childrenOf(ParcelAudioBrowseTree.MEDIA_ID_COMMUTE_BRIEFING, snapshot).isEmpty())
+        assertEquals(ParcelAudioBrowseTree.MEDIA_ID_CURRENT_PARCEL, topLevel[1].mediaId)
+        assertEquals("Club Neon · CyberCity", topLevel[1].mediaMetadata.subtitle?.toString())
+        assertEquals(ParcelAudioBrowseTree.MEDIA_ID_CUSTOM_STREAM, topLevel[2].mediaId)
+        assertEquals(ParcelAudioBrowseTree.MEDIA_ID_FAVORITES, topLevel[3].mediaId)
+        assertTrue(topLevel.drop(1).all { it.mediaMetadata.isBrowsable == true && it.mediaMetadata.isPlayable == false })
 
         val parcelChildren = ParcelAudioBrowseTree.childrenOf(ParcelAudioBrowseTree.MEDIA_ID_CURRENT_PARCEL, snapshot)
         assertEquals(2, parcelChildren.size)
@@ -561,6 +565,7 @@ class ParcelAudioMediaLibraryServiceTest {
             assertNull("handlePrepare() must not initialize ViewerHost", app.hostOrNull)
 
             val mediaIds = listOf(
+                ParcelAudioBrowseTree.MEDIA_ID_COMMUTE_BRIEFING,
                 ParcelAudioBrowseTree.MEDIA_ID_PARCEL_MUSIC,
                 ParcelAudioBrowseTree.MEDIA_ID_PARCEL_MEDIA,
                 ParcelAudioBrowseTree.MEDIA_ID_CUSTOM_RADIO,
@@ -1228,6 +1233,169 @@ class ParcelAudioMediaLibraryServiceTest {
             ViewerService.activeInstance = null
             shadowOf(Looper.getMainLooper()).idle()
             nm.cancelAll()
+        }
+    }
+
+    @Test
+    fun commuteBriefingSearchAndPrivacyShieldSubtitleRespectPolicy() {
+        val normalSnapshot = ParcelAudioBrowseSnapshot(
+            connected = true,
+            parcelName = "Club Neon",
+            regionName = "CyberCity",
+            parcelMusicUrl = "https://radio.example/club.mp3",
+            parcelMediaUrl = null,
+            customMusicUrl = "",
+            musicMeta = StreamMeta(),
+            mediaMeta = StreamMeta(),
+            hideLocation = false,
+            masterMuted = false,
+            meteredBlocked = false,
+            isMusicPlaying = false,
+            isMediaPlaying = false,
+            briefingDigestCount = 3,
+            briefingPlaying = false,
+            briefingActiveSubtitle = null,
+            privacyShieldActive = false,
+        )
+
+        val normalBriefing = ParcelAudioBrowseTree.itemFor(
+            ParcelAudioBrowseTree.MEDIA_ID_COMMUTE_BRIEFING,
+            normalSnapshot,
+        )
+        assertNotNull(normalBriefing)
+        assertEquals("Spoken Briefing", normalBriefing!!.mediaMetadata.title?.toString())
+        assertEquals("3 unread summaries ready · Privacy Shield off", normalBriefing.mediaMetadata.subtitle?.toString())
+
+        val searchResults = ParcelAudioBrowseTree.searchItems("briefing", normalSnapshot)
+        assertEquals(listOf(ParcelAudioBrowseTree.MEDIA_ID_COMMUTE_BRIEFING), searchResults.map { it.mediaId })
+
+        val privacySnapshot = normalSnapshot.copy(
+            privacyShieldActive = true,
+            hideLocation = true,
+            briefingPlaying = true,
+            briefingActiveSubtitle = "Reading unread IM digest",
+        )
+        val privacyBriefing = ParcelAudioBrowseTree.itemFor(
+            ParcelAudioBrowseTree.MEDIA_ID_COMMUTE_BRIEFING,
+            privacySnapshot,
+        )
+        assertNotNull(privacyBriefing)
+        assertEquals(
+            "Privacy Shield active · Redacted briefing",
+            privacyBriefing!!.mediaMetadata.subtitle?.toString(),
+        )
+    }
+
+    @Test
+    fun autoCommandRouterAllowsOfflineBriefingWhenMeteredBlockedAndRespectsMasterMute() {
+        var masterMuted = false
+        var meteredBlocked = true
+        var briefingActive = false
+        val events = mutableListOf<String>()
+
+        val router = ParcelAudioAutoCommandRouter(
+            isMasterMuted = { masterMuted },
+            isMeteredBlocked = { meteredBlocked },
+            isBriefingActive = { briefingActive },
+            onPlayDefault = { events += "default" },
+            onPlayParcelMusic = {
+                events += "music"
+                true
+            },
+            onPlayParcelMedia = {
+                events += "media"
+                true
+            },
+            onPlayCustomStream = {
+                events += "custom"
+                true
+            },
+            onPlayCommuteBriefing = {
+                briefingActive = true
+                events += "briefing_play"
+                true
+            },
+            onPauseBriefing = {
+                events += "briefing_pause"
+            },
+            onStopBriefing = {
+                briefingActive = false
+                events += "briefing_stop"
+            },
+            onPause = { events += "radio_pause" },
+            onStop = { events += "radio_stop" },
+        )
+
+        // Metered Data Saver blocks radio streams, but allows offline on-device TTS briefing.
+        assertFalse(router.canStartPlayback())
+        assertTrue(router.canStartBriefingPlayback())
+        assertFalse(router.selectAndPlay(ParcelAudioBrowseTree.MEDIA_ID_PARCEL_MUSIC))
+        assertTrue(router.selectAndPlay(ParcelAudioBrowseTree.MEDIA_ID_COMMUTE_BRIEFING))
+
+        // While briefing is active, pause/stop control only the briefing without stopping radio.
+        router.pause()
+        router.stop()
+        assertEquals(listOf("briefing_play", "briefing_pause", "briefing_stop"), events)
+
+        // Master mute blocks briefing start too.
+        masterMuted = true
+        assertFalse(router.canStartBriefingPlayback())
+        assertFalse(router.selectAndPlay(ParcelAudioBrowseTree.MEDIA_ID_COMMUTE_BRIEFING))
+    }
+
+    @Test
+    fun bridgePlayerOverlaysBriefingMetadataAndRestoresRadioMetadataOnStop() {
+        val router = ParcelAudioAutoCommandRouter(
+            isMasterMuted = { false },
+            isMeteredBlocked = { false },
+            onPlayDefault = {},
+            onPlayParcelMusic = { true },
+            onPlayParcelMedia = { true },
+            onPlayCustomStream = { true },
+            onPause = {},
+            onStop = {},
+        )
+        val bridgePlayer = ParcelAudioBridgePlayer(
+            looper = Looper.getMainLooper(),
+            router = router,
+        )
+        try {
+            val radioMeta = MediaMetadata.Builder()
+                .setTitle("Neon FM")
+                .setArtist("DJ Synth")
+                .build()
+            bridgePlayer.updatePlaybackState(
+                isActive = true,
+                isPlaying = true,
+                metadata = radioMeta,
+            )
+            assertEquals("Neon FM", bridgePlayer.mediaMetadata.title?.toString())
+            assertTrue(bridgePlayer.playWhenReady)
+
+            val briefingMeta = MediaMetadata.Builder()
+                .setTitle("Spoken Briefing")
+                .setSubtitle("Reading unread group digest")
+                .build()
+            bridgePlayer.updateBriefingState(
+                isActive = true,
+                isPlaying = true,
+                metadata = briefingMeta,
+            )
+            assertEquals("Spoken Briefing", bridgePlayer.mediaMetadata.title?.toString())
+            assertEquals("Reading unread group digest", bridgePlayer.mediaMetadata.subtitle?.toString())
+            assertTrue(bridgePlayer.playWhenReady)
+
+            // Stopping the briefing restores underlying parcel radio metadata seamlessly.
+            bridgePlayer.updateBriefingState(
+                isActive = false,
+                isPlaying = false,
+                metadata = MediaMetadata.EMPTY,
+            )
+            assertEquals("Neon FM", bridgePlayer.mediaMetadata.title?.toString())
+            assertEquals("DJ Synth", bridgePlayer.mediaMetadata.artist?.toString())
+            assertTrue(bridgePlayer.playWhenReady)
+        } finally {
+            bridgePlayer.release()
         }
     }
 

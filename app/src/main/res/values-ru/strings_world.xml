@@ -94,6 +94,8 @@
     <string name="automation_trigger_battery_thermal">Батарея / Нагрев</string>
     <string name="automation_trigger_bt_connected">Bluetooth подключен</string>
     <string name="automation_trigger_bt_disconnected">Bluetooth отключен</string>
+    <string name="automation_trigger_car_connected">Android Auto подключен</string>
+    <string name="automation_trigger_car_disconnected">Android Auto отключен</string>
     <string name="automation_trigger_desc_any_parcel">Триггер: При входе на любой участок</string>
     <string name="automation_trigger_desc_any_region">Триггер: При входе в любой регион</string>
     <string name="automation_trigger_desc_background">Триггер: При переходе в фон (задержка %1$d с)</string>
@@ -103,6 +105,8 @@
     <string name="automation_trigger_desc_bt_connected_device">Триггер: При подключении Bluetooth-аудио (%1$s)</string>
     <string name="automation_trigger_desc_bt_disconnected">Триггер: При отключении Bluetooth-аудио</string>
     <string name="automation_trigger_desc_bt_disconnected_device">Триггер: При отключении Bluetooth-аудио (%1$s)</string>
+    <string name="automation_trigger_desc_car_connected">При подключении Android Auto</string>
+    <string name="automation_trigger_desc_car_disconnected">При отключении Android Auto</string>
     <string name="automation_trigger_desc_network_cellular">Триггер: При переходе на мобильную сеть</string>
     <string name="automation_trigger_desc_network_wifi">Триггер: При переходе на Wi-Fi</string>
     <string name="automation_trigger_desc_parcel">Триггер: При входе на участок: %1$s</string>

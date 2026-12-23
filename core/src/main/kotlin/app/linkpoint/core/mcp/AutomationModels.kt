@@ -29,6 +29,8 @@ enum class AutomationTriggerType {
     BLUETOOTH_AUDIO_DISCONNECTED,
     NETWORK_WIFI,
     NETWORK_CELLULAR,
+    CAR_MODE_CONNECTED,
+    CAR_MODE_DISCONNECTED,
     ;
 
     val requiresLocationMatch: Boolean
@@ -44,6 +46,7 @@ enum class AutomationTriggerType {
             APP_BACKGROUND -> DEFAULT_BACKGROUND_DEBOUNCE_MS
             BLUETOOTH_AUDIO_CONNECTED, BLUETOOTH_AUDIO_DISCONNECTED -> DEFAULT_BLUETOOTH_DEBOUNCE_MS
             NETWORK_WIFI, NETWORK_CELLULAR -> DEFAULT_NETWORK_DEBOUNCE_MS
+            CAR_MODE_CONNECTED, CAR_MODE_DISCONNECTED -> DEFAULT_CAR_MODE_DEBOUNCE_MS
         }
 
     companion object {
@@ -52,6 +55,7 @@ enum class AutomationTriggerType {
         const val DEFAULT_BACKGROUND_DEBOUNCE_MS: Long = 15_000L
         const val DEFAULT_BLUETOOTH_DEBOUNCE_MS: Long = 3_000L
         const val DEFAULT_NETWORK_DEBOUNCE_MS: Long = 5_000L
+        const val DEFAULT_CAR_MODE_DEBOUNCE_MS: Long = 3_000L
         const val DEFAULT_COOLDOWN_MS: Long = 60_000L
         const val MIN_DEBOUNCE_MS: Long = 0L
         const val MAX_DEBOUNCE_MS: Long = 120_000L
@@ -107,6 +111,7 @@ data class AutomationContextSnapshot(
     val bluetoothAudioConnected: Boolean = false,
     val bluetoothAudioDeviceLabel: String? = null,
     val networkTransport: NetworkTransport = NetworkTransport.NONE,
+    val carModeActive: Boolean = false,
 )
 
 /**
@@ -342,9 +347,20 @@ object DefaultAutomationRules {
         cooldownMs = AutomationTriggerType.DEFAULT_COOLDOWN_MS,
     )
 
+    val COMMUTE_MODE = AutomationRule(
+        id = "rule_commute_mode",
+        name = "Commute Mode",
+        routineId = BuiltInRoutines.COMMUTE_MODE.id,
+        triggerType = AutomationTriggerType.CAR_MODE_CONNECTED,
+        enabled = false,
+        debounceMs = AutomationTriggerType.DEFAULT_CAR_MODE_DEBOUNCE_MS,
+        cooldownMs = AutomationTriggerType.DEFAULT_COOLDOWN_MS,
+    )
+
     val STARTER_RULES: List<AutomationRule> = listOf(
         THERMAL_BATTERY_GUARD,
         STEALTH_BACKGROUND,
+        COMMUTE_MODE,
     )
 }
 
