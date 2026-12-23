@@ -201,7 +201,12 @@ def _git_auth_config_args(remote: str, token: str | None, cwd: Path | None = Non
     if not parsed.netloc:
         return []
     basic = base64.b64encode(f"x-access-token:{token}".encode("utf-8")).decode("ascii")
-    return ["-c", f"http.https://{parsed.netloc}/.extraheader=AUTHORIZATION: basic {basic}"]
+    # actions/checkout can supply an Authorization extraheader through an
+    # included credential config. extraHeader is multivalued, so adding ours
+    # without resetting the inherited list sends duplicate Authorization headers.
+    # Reset only the matching remote host, then use the explicitly selected token.
+    key = f"http.https://{parsed.netloc}/.extraheader"
+    return ["-c", f"{key}=", "-c", f"{key}=AUTHORIZATION: basic {basic}"]
 
 
 def evaluate_tree_equivalence(

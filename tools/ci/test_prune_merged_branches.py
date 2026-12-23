@@ -26,6 +26,28 @@ import prune_merged_branches  # noqa: E402
 
 
 class PruneMergedBranchesTest(unittest.TestCase):
+    def test_explicit_git_token_resets_inherited_host_extraheaders(self) -> None:
+        # actions/checkout may have registered a header via includeIf. Git's
+        # empty http.extraHeader setting resets the inherited header list.
+        remote = subprocess.CompletedProcess(
+            args=["git", "remote", "get-url", "origin"],
+            returncode=0,
+            stdout="https://github.com/example/repo.git\n",
+            stderr="",
+        )
+        with mock.patch.object(prune_merged_branches, "run_git", return_value=remote):
+            args = prune_merged_branches._git_auth_config_args("origin", "test-token")
+        key = "http.https://github.com/.extraheader"
+        self.assertEqual(
+            args,
+            ["-c", f"{key}=", "-c", f"{key}=AUTHORIZATION: basic eC1hY2Nlc3MtdG9rZW46dGVzdC10b2tlbg=="],
+        )
+
+    def test_git_auth_without_explicit_token_preserves_configured_credentials(self) -> None:
+        with mock.patch.object(prune_merged_branches, "run_git") as run_git:
+            self.assertEqual(prune_merged_branches._git_auth_config_args("origin", None), [])
+        run_git.assert_not_called()
+
     def _git(self, cwd: Path, *args: str) -> str:
         return subprocess.check_output(["git", *args], cwd=cwd, text=True).strip()
 
