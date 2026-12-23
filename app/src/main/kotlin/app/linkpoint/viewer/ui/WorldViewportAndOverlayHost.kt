@@ -416,8 +416,20 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                         onToggleLiveLightMatch = ::toggleLiveLightMatch,
                         onToggleLens = ::toggleCameraPassthroughLens,
                         onOpenPhototools = { activeTool = ActiveWorldTool.PHOTOTOOLS },
-                        onSelectCaptureMode = { phototoolsCaptureMode = it },
+                        onSelectCaptureMode = { nextMode ->
+                            val liveVideoState = renderer.videoRecordingState.value
+                            if (!videoState.isRecording && !videoState.isBusy) {
+                                phototoolsCaptureMode = resolveArPassthroughCaptureMode(
+                                    currentMode = phototoolsCaptureMode,
+                                    requestedMode = nextMode,
+                                    videoState = liveVideoState,
+                                )
+                            }
+                        },
                         onShutterClick = ::triggerArPassthroughShutter,
+                        captureStatus = captureStatus,
+                        isVideoBusy = videoState.isBusy,
+                        videoElapsedMs = videoState.elapsedMs,
                     )
                 } else {
                     val effectiveCanShowHuds = SharedHudControlCoordinator.canShowHuds(

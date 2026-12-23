@@ -758,6 +758,9 @@ internal class WorldScreenState(
 
     fun toggleCameraPassthroughLens() {
         performHaptic(HapticEffect.CHIP_TAP)
+        if (renderer.videoRecordingState.value.isRecording) {
+            renderer.stopVideoRecording(VideoStopReason.USER_STOPPED)
+        }
         passthroughCameraError = null
         arCoreSessionFailed = false
         passthroughLens = passthroughLens.toggled()
@@ -781,31 +784,43 @@ internal class WorldScreenState(
 
     fun exitCameraPassthrough() {
         performHaptic(HapticEffect.CHIP_TAP)
+        if (renderer.videoRecordingState.value.isRecording) {
+            renderer.stopVideoRecording(VideoStopReason.USER_STOPPED)
+        }
         arCoreSessionFailed = false
         arCoreTrackingStatus = ArCoreTrackingStatus.INACTIVE
         selectStudioBackdrop(StudioBackdropMode.WORLD)
     }
 
     fun triggerArPassthroughShutter() {
-        val useVideo = renderer.supportsViewportVideoRecording &&
-            phototoolsCaptureMode == PhototoolsCaptureMode.VIDEO
-        if (!useVideo) {
-            trigger2dSnapshot()
-            return
-        }
-        performHaptic(HapticEffect.CHIP_TAP)
-        if (renderer.videoRecordingState.value.isRecording) {
-            renderer.stopVideoRecording(VideoStopReason.USER_STOPPED)
-        } else {
-            val started = renderer.startVideoRecording(
-                resolution = selectedVideoResolution,
-                metadata = currentSnapshotMetadata(),
-                audioMode = selectedVideoAudioMode,
+        when (
+            resolveArPassthroughShutterAction(
+                supportsViewportVideoRecording = renderer.supportsViewportVideoRecording,
+                captureMode = phototoolsCaptureMode,
+                videoState = renderer.videoRecordingState.value,
             )
-            if (started) {
-                setFreezeFrameEnabled(false)
-            } else {
-                performHaptic(HapticEffect.REJECT)
+        ) {
+            ArPassthroughShutterAction.STOP_RECORDING -> {
+                performHaptic(HapticEffect.CHIP_TAP)
+                renderer.stopVideoRecording(VideoStopReason.USER_STOPPED)
+            }
+
+            ArPassthroughShutterAction.IGNORE -> Unit
+
+            ArPassthroughShutterAction.CAPTURE_PHOTO -> trigger2dSnapshot()
+
+            ArPassthroughShutterAction.START_RECORDING -> {
+                performHaptic(HapticEffect.CHIP_TAP)
+                val started = renderer.startVideoRecording(
+                    resolution = selectedVideoResolution,
+                    metadata = currentSnapshotMetadata(),
+                    audioMode = selectedVideoAudioMode,
+                )
+                if (started) {
+                    setFreezeFrameEnabled(false)
+                } else {
+                    performHaptic(HapticEffect.REJECT)
+                }
             }
         }
     }
