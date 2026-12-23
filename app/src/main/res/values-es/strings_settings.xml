@@ -546,6 +546,8 @@
         <item quantity="other">%1$s almacenados en %2$d grids</item>
     </plurals>
     <string name="settings_cache_cached_grids_title">Grids en caché</string>
+    <string name="settings_cache_chart_active_grid_external_label">Datos de la red activa</string>
+    <string name="settings_cache_chart_inactive_grids_label">Otras redes</string>
     <string name="settings_cache_confirm_clear_bucket_message">Elimina todos los archivos en caché en %1$s. Los activos serán recargados según sea necesario.</string>
     <string name="settings_cache_confirm_clear_bucket_title">¿Despejado %1$s Cache?</string>
     <string name="settings_cache_confirm_switch_root_action">Cambiar y borrar</string>
@@ -637,6 +639,7 @@
     <string name="settings_cache_shared_storage_subtitle">%1$s compartidos entre todos los grids</string>
     <string name="settings_cache_shared_storage_title">Almacenamiento compartido de la app</string>
     <string name="settings_cache_shared_studio_local_assets_label">Texturas locales de Build Studio</string>
+    <string name="settings_cache_shared_track_journal_label">Registro de pistas</string>
     <string name="settings_cache_shared_translation_models_label">Paquetes de idiomas de traducción sin conexión (ML Kit)</string>
     <string name="settings_cache_shared_unknown_contributor_label">Otro almacenamiento de la app</string>
     <string name="settings_cache_shared_webview_overhead_label">Sobrecarga compartida de WebView</string>
@@ -644,9 +647,9 @@
     <string name="settings_cache_size_mb">%1$d MB</string>
     <string name="settings_cache_storage_panel_subtitle">%1$s · %2$s usados de %3$s</string>
     <plurals name="settings_cache_storage_panel_subtitle_multigrid">
-        <item quantity="one">%1$s · %2$s usados de %3$s (%4$s en %5$d red)</item>
-        <item quantity="many">%1$s · %2$s usados de %3$s (%4$s en %5$d redes)</item>
-        <item quantity="other">%1$s · %2$s usados de %3$s (%4$s en %5$d redes)</item>
+        <item quantity="one">%1$s (%4$s) · %2$s usados de %3$s (%5$d red)</item>
+        <item quantity="many">%1$s (%4$s) · %2$s usados de %3$s (%5$d redes)</item>
+        <item quantity="other">%1$s (%4$s) · %2$s usados de %3$s (%5$d redes)</item>
     </plurals>
     <string name="settings_cache_storage_panel_title">Almacenamiento, cachés (hasta 100 GB) y credenciales</string>
     <string name="settings_cache_switch_root_target_external">almacenamiento externo privado de la app</string>

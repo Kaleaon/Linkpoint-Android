@@ -238,6 +238,9 @@
         <item quantity="other">将 %1$d 个试用版项目移至回收站？当前装扮、资料库和受保护的系统文件夹将被跳过，不会永久删除任何内容。</item>
     </plurals>
     <string name="inventory_demo_trash_dialog_confirm">移至回收站</string>
+    <plurals name="inventory_demo_trash_dialog_skipped_worn">
+        <item quantity="other">将跳过 %1$d 个正在穿戴的项目或包含穿戴项目的文件夹。</item>
+    </plurals>
     <string name="inventory_demo_trash_dialog_title">将试用版移至回收站？</string>
     <string name="inventory_filter_more_types_helper">选择额外类型将清除分类筛选。</string>
     <string name="inventory_filter_section_category">分类（单选）</string>
@@ -600,6 +603,9 @@
     <string name="social_chat_logs_chip">日志</string>
     <string name="social_chat_logs_loading">正在加载聊天记录…</string>
     <string name="social_chat_lure_from">从 %1$s</string>
+    <plurals name="social_chat_many_typing">
+        <item quantity="other">%1$s 和其他 %2$d 人正在输入…</item>
+    </plurals>
     <string name="social_chat_mention_chip_cd">提及 %1$s</string>
     <plurals name="social_chat_mention_chip_distance_cd">
         <item quantity="other">提及 %1$s，距离 %2$d 米</item>
@@ -628,6 +634,7 @@
     <string name="social_chat_send_im">发送私信</string>
     <string name="social_chat_show_original">显示原文</string>
     <string name="social_chat_show_translation">显示译文</string>
+    <string name="social_chat_someone_is_typing">有人正在输入…</string>
     <string name="social_chat_switch_range_action">切换到%1$s范围</string>
     <string name="social_chat_tap_to_open_conversation">点按打开对话</string>
     <string name="social_chat_teleport_offer">远程传送服务</string>
@@ -643,6 +650,7 @@
     <string name="social_chat_translation_error_translation_failed">翻译失败</string>
     <string name="social_chat_translation_pack_required">需要语言包</string>
     <string name="social_chat_translation_retry">重试</string>
+    <string name="social_chat_two_typing">%1$s 和 %2$s 正在输入…</string>
     <string name="social_chat_unblock_resident">解除封锁</string>
     <string name="social_conference_cancel">取消</string>
     <string name="social_conference_select">会议</string>

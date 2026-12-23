@@ -532,6 +532,8 @@
         <item quantity="other">%1$s in %2$d Grids gespeichert</item>
     </plurals>
     <string name="settings_cache_cached_grids_title">Zwischengespeicherte Grids</string>
+    <string name="settings_cache_chart_active_grid_external_label">Aktive Grid-Daten</string>
+    <string name="settings_cache_chart_inactive_grids_label">Andere Grids</string>
     <string name="settings_cache_confirm_clear_bucket_message">Löscht alle zwischengespeicherten Dateien in %1$s. Assets werden bei Bedarf erneut heruntergeladen.</string>
     <string name="settings_cache_confirm_clear_bucket_title">%1$s Cache löschen?</string>
     <string name="settings_cache_confirm_switch_root_action">Wechseln &amp; löschen</string>
@@ -620,6 +622,7 @@
     <string name="settings_cache_shared_storage_subtitle">%1$s gemeinsam über alle Grids</string>
     <string name="settings_cache_shared_storage_title">Gemeinsamer App-Speicher</string>
     <string name="settings_cache_shared_studio_local_assets_label">Lokale Build-Studio-Texturen</string>
+    <string name="settings_cache_shared_track_journal_label">Titelprotokoll</string>
     <string name="settings_cache_shared_translation_models_label">Offline-Übersetzungssprachpakete (ML Kit)</string>
     <string name="settings_cache_shared_unknown_contributor_label">Sonstiger App-Speicher</string>
     <string name="settings_cache_shared_webview_overhead_label">Gemeinsamer WebView-Overhead</string>
@@ -627,8 +630,8 @@
     <string name="settings_cache_size_mb">%1$d MB</string>
     <string name="settings_cache_storage_panel_subtitle">%1$s · %2$s von %3$s belegt</string>
     <plurals name="settings_cache_storage_panel_subtitle_multigrid">
-        <item quantity="one">%1$s · %2$s von %3$s belegt (%4$s über %5$d Grid)</item>
-        <item quantity="other">%1$s · %2$s von %3$s belegt (%4$s über %5$d Grids)</item>
+        <item quantity="one">%1$s (%4$s) · %2$s von %3$s belegt (%5$d Grid)</item>
+        <item quantity="other">%1$s (%4$s) · %2$s von %3$s belegt (%5$d Grids)</item>
     </plurals>
     <string name="settings_cache_storage_panel_title">Speicher, Caches (bis 100 GB) &amp; Zugangsdaten</string>
     <string name="settings_cache_switch_root_target_external">app-privater externer Speicher</string>

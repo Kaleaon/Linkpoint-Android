@@ -13,6 +13,7 @@ import app.linkpoint.core.image.StudioLocalAssetStore
 import app.linkpoint.core.login.Grid
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -597,10 +598,12 @@ class ExternalStorageGovernanceTest {
         assertEquals(9L * mib, kitelyEntry.preservedBytes)
 
         // Shared storage: webview (2 MiB) + translation (30 MiB) reclaimable; filamat (6) + bug reports (5) + legacy chat (1) + appsearch (3) = 15 MiB preserved.
+        // Per-grid-only outfit_lookbook (0 B shared) is filtered out of sharedExternalContributorBytes.
         assertEquals(47L * mib, ov.sharedExternalBytesUsed)
         assertEquals(32L * mib, ov.sharedReclaimableExternalBytes)
         assertEquals(15L * mib, ov.sharedPreservedExternalBytes)
-        assertEquals(7, ov.sharedExternalContributorBytes.size)
+        assertEquals(6, ov.sharedExternalContributorBytes.size)
+        assertFalse(AssetCacheManager.CONTRIBUTOR_OUTFIT_LOOKBOOK in ov.sharedExternalContributorBytes)
         assertEquals(ov.sharedExternalBytesUsed, ov.sharedExternalContributorBytes.values.sum())
 
         // All grids + clear-all reclaimable excludes all preserved per-grid and shared bytes.
@@ -609,6 +612,8 @@ class ExternalStorageGovernanceTest {
         assertEquals(expectedAllGridsReclaimable, ov.allGridsReclaimableBytes)
         assertEquals(expectedAllGridsPreserved, ov.allGridsPreservedBytes)
         assertEquals(expectedAllGridsReclaimable + expectedAllGridsPreserved, ov.allGridsBytesUsed)
+        assertEquals(ov.allGridsBytesUsed + ov.sharedExternalBytesUsed, ov.enforcedGlobalBytesUsed)
+        assertEquals(manager.allGridsTotalBytesUsed(), ov.enforcedGlobalBytesUsed)
         assertEquals(expectedAllGridsReclaimable + 32L * mib, ov.clearAllReclaimableBytes)
     }
 
