@@ -285,11 +285,20 @@ internal fun WinampClassicShell(
                             } else {
                                 null
                             },
+                            trailingActions = {
+                                HeaderActionIcons(
+                                    state = state,
+                                    showBalance = !state.isDesktopMode,
+                                    showAppearance = !state.isDesktopMode,
+                                    compactDesktop = state.isDesktopMode,
+                                )
+                            },
+                            minHeight = if (state.isDesktopMode) 32.dp else state.packGeometry.toolbarHeightDp.dp,
                             modifier = Modifier
                                 .testTag("shell_winamp_led_strip")
                                 .padding(
                                     horizontal = 6.dp,
-                                    vertical = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else 2.dp,
+                                    vertical = if (compactPolicy.collapseHeaderToSingleLine || state.isDesktopMode) 0.dp else 2.dp,
                                 )
                                 .background(cs.background)
                                 .bevel3DFrame(sunken = true, doubleBevel = false)

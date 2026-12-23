@@ -1,9 +1,11 @@
 package app.linkpoint.viewer.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -2845,6 +2847,7 @@ fun ThemedIconButton(
     checked: Boolean? = null,
     stateDescription: String? = null,
     activeContainer: Boolean = checked == true,
+    minSize: Dp = 48.dp,
     content: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -2887,7 +2890,7 @@ fun ThemedIconButton(
                 Modifier
             },
         )
-        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+        .defaultMinSize(minWidth = minSize, minHeight = minSize)
         .minimumInteractiveComponentSize()
         .linkpointFocusRingIndicator(resolvedInteractionSource, shape = buttonShape)
         .then(
@@ -2953,6 +2956,27 @@ fun ThemedIconButton(
                 interactionSource = resolvedInteractionSource,
                 content = content,
             )
+        } else if (minSize < 40.dp) {
+            val contentColor = if (enabled) containerStyle.contentColor else baseColors.disabledContentColor
+            Box(
+                modifier = sizedModifier
+                    .clip(buttonShape)
+                    .clickable(
+                        interactionSource = resolvedInteractionSource,
+                        indication = LocalIndication.current,
+                        enabled = enabled,
+                        role = Role.Button,
+                        onClick = {
+                            if (playInteractionSound) {
+                                performUiAudio(UiInteractionSound.BUTTON_TAP)
+                            }
+                            onClick()
+                        },
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                CompositionLocalProvider(LocalContentColor provides contentColor, content = content)
+            }
         } else {
             IconButton(
                 onClick = {
