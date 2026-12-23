@@ -45,7 +45,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
+import org.robolectric.RuntimeEnvironment
 import java.util.UUID
 
 /**
@@ -320,8 +320,8 @@ class TouchFloorAndFontScaleComposeRobolectricTest {
     }
 
     @Test
-    @Config(fontScale = 2.0f)
     fun snapshotPreviewRetakeExpandsAbove48DpAt200PercentFontScale() {
+        RuntimeEnvironment.setFontScale(2.0f)
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val sampleBitmap = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)
 

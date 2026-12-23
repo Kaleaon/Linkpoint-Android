@@ -712,7 +712,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w600dp-h900dp-port")
+    @Config(qualifiers = "w600dp-h800dp-port")
     fun persistentRadarMapPaneModeChipsStayWithinBoundsOnNarrowBookPane() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val bookPosture = WindowPostureState(
@@ -780,7 +780,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w840dp-h900dp-land")
+    @Config(qualifiers = "w840dp-h768dp-land")
     fun persistentRadarMapPaneModeChipsWrapWithinBoundsAt200PercentFontScale() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         var observedMode = PersistentSidePaneMode.BOTH
@@ -3214,7 +3214,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
     }
 
     private fun attachTestCircuit(session: ViewerSession): Pair<CoroutineScope, Circuit> {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val circuit = Circuit(
             scope = scope,
             remote = InetSocketAddress("127.0.0.1", 9000),
