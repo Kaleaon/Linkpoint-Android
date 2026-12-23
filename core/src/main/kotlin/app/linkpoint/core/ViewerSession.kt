@@ -15716,16 +15716,7 @@ class ViewerSession(
             emptyMap()
         }
         val cofId = if (detachedTargetIds.isNotEmpty()) currentOutfitFolderId() else null
-        val staleLinks = if (cofId != null) {
-            _inventory.value.items[cofId].orEmpty()
-                .filter { cofEntry ->
-                    cofEntry.id in detachedTargetIds ||
-                        (cofEntry.assetType == AT_LINK && cofEntry.assetId in detachedTargetIds)
-                }
-                .map { it.id }
-        } else {
-            emptyList()
-        }
+        val staleLinks = findStaleCofLinkIds(cofId, detachedTargetIds)
         val _ = runGuardedWearableLayerOrderMutation(
             stackableOrderBySlot = committedStackableOrder,
             guardLayerOrder = wearablesChanged && committedStackableOrder.isNotEmpty(),
@@ -15759,14 +15750,7 @@ class ViewerSession(
                     syncAppearanceToGrid()
                 }
             },
-            cofMutation = {
-                val targetCofId = cofId
-                if (targetCofId != null) {
-                    cofCoordinator.removeLinksByIds(targetCofId, staleLinks)
-                } else {
-                    false
-                }
-            },
+            cofMutation = { removeStaleCofLinks(cofId, staleLinks) },
             resolveStackableOrderAfterMutation = { committedStackableOrder },
         )
     }
@@ -15946,56 +15930,13 @@ class ViewerSession(
             c.send(Messages.detachAttachmentIntoInv(agentId, targetId))
         }
 
-        val expandedDetachedIds = if (detachedTargetIds.isNotEmpty()) {
-            expandAttachmentItemIds(detachedTargetIds)
-        } else {
-            emptySet()
-        }
-        if (expandedDetachedIds.isNotEmpty()) {
-            attachmentStateReconciler.recordDetach(expandedDetachedIds, recordOptimisticCofRemoval = cofId != null)
-        }
         val nonCofDetachIds = LinkedHashSet<UUID>(tempSceneItemIds)
         nonCofDetachIds.addAll(optimisticSceneFullIds)
-        nonCofDetachIds.removeAll(expandedDetachedIds)
-        if (nonCofDetachIds.isNotEmpty()) {
-            attachmentStateReconciler.recordDetach(nonCofDetachIds, recordOptimisticCofRemoval = false)
-        }
-        for (id in rlvaReleaseIds) {
-            rlva.releaseObject(id)
-        }
-        if (rlva.enabled) {
-            _rlvaRestrictions.value = rlva.activeRestrictions()
-            _rlvaVisionSphere.value = rlva.visionSphereState()
-        }
-
-        val staleLinks = if (cofId != null && expandedDetachedIds.isNotEmpty()) {
-            _inventory.value.items[cofId].orEmpty()
-                .filter { cofEntry ->
-                    cofEntry.id in expandedDetachedIds ||
-                        (cofEntry.assetType == AT_LINK && cofEntry.assetId in expandedDetachedIds)
-                }
-                .map { it.id }
-        } else {
-            emptyList()
-        }
-        val _ = runGuardedWearableLayerOrderMutation(
-            stackableOrderBySlot = emptyMap(),
-            triggerSync = true,
-            timeoutMs = rlvaCofSyncTimeoutMs,
-            swallowCofErrors = true,
-            mutateLocalState = {},
-            shouldRunCofSync = { cofId != null && staleLinks.isNotEmpty() },
-            onSkippedCofSync = {
-                syncAppearanceToGrid()
-            },
-            cofMutation = {
-                val targetCofId = cofId
-                if (targetCofId != null) {
-                    cofCoordinator.removeLinksByIds(targetCofId, staleLinks)
-                } else {
-                    false
-                }
-            },
+        reconcileRlvaForceDetachLocked(
+            cofId = cofId,
+            detachedTargetIds = detachedTargetIds,
+            nonCofDetachIds = nonCofDetachIds,
+            rlvaReleaseIds = rlvaReleaseIds,
         )
     }
 
@@ -16074,14 +16015,7 @@ class ViewerSession(
                 }
                 if (removedItemIds.isNotEmpty()) {
                     cofId = currentOutfitFolderId()
-                    staleLinks = cofId?.let { id ->
-                        _inventory.value.items[id].orEmpty()
-                            .filter { cofEntry ->
-                                cofEntry.id in removedItemIds ||
-                                    (cofEntry.assetType == AT_LINK && cofEntry.assetId in removedItemIds)
-                            }
-                            .map { it.id }
-                    }.orEmpty()
+                    staleLinks = findStaleCofLinkIds(cofId, removedItemIds)
                 }
             },
             shouldRunCofSync = { cofId != null && staleLinks.isNotEmpty() },
@@ -16090,14 +16024,7 @@ class ViewerSession(
                     syncAppearanceToGrid()
                 }
             },
-            cofMutation = {
-                val targetCofId = cofId
-                if (targetCofId != null) {
-                    cofCoordinator.removeLinksByIds(targetCofId, staleLinks)
-                } else {
-                    false
-                }
-            },
+            cofMutation = { removeStaleCofLinks(cofId, staleLinks) },
         )
     }
 
@@ -16162,6 +16089,41 @@ class ViewerSession(
 
         if (!detached) return
 
+        reconcileRlvaForceDetachLocked(
+            cofId = cofId,
+            detachedTargetIds = detachedTargetIds,
+            nonCofDetachIds = nonCofDetachIds,
+            rlvaReleaseIds = releaseIds,
+        )
+    }
+
+    private fun findStaleCofLinkIds(
+        cofId: UUID?,
+        targetIds: Set<UUID>,
+    ): List<UUID> {
+        if (cofId == null || targetIds.isEmpty()) return emptyList()
+        return _inventory.value.items[cofId].orEmpty()
+            .filter { cofEntry ->
+                cofEntry.id in targetIds ||
+                    (cofEntry.assetType == AT_LINK && cofEntry.assetId in targetIds)
+            }
+            .map { it.id }
+    }
+
+    private suspend fun removeStaleCofLinks(
+        cofId: UUID?,
+        staleLinkIds: List<UUID>,
+    ): Boolean {
+        val targetCofId = cofId ?: return false
+        return cofCoordinator.removeLinksByIds(targetCofId, staleLinkIds)
+    }
+
+    private suspend fun reconcileRlvaForceDetachLocked(
+        cofId: UUID?,
+        detachedTargetIds: Set<UUID>,
+        nonCofDetachIds: Set<UUID>,
+        rlvaReleaseIds: Set<UUID>,
+    ) {
         val expandedDetachedIds = if (detachedTargetIds.isNotEmpty()) {
             expandAttachmentItemIds(detachedTargetIds)
         } else {
@@ -16170,11 +16132,12 @@ class ViewerSession(
         if (expandedDetachedIds.isNotEmpty()) {
             attachmentStateReconciler.recordDetach(expandedDetachedIds, recordOptimisticCofRemoval = cofId != null)
         }
-        nonCofDetachIds.removeAll(expandedDetachedIds)
-        if (nonCofDetachIds.isNotEmpty()) {
-            attachmentStateReconciler.recordDetach(nonCofDetachIds, recordOptimisticCofRemoval = false)
+        val remainingNonCofDetachIds = LinkedHashSet<UUID>(nonCofDetachIds)
+        remainingNonCofDetachIds.removeAll(expandedDetachedIds)
+        if (remainingNonCofDetachIds.isNotEmpty()) {
+            attachmentStateReconciler.recordDetach(remainingNonCofDetachIds, recordOptimisticCofRemoval = false)
         }
-        for (id in releaseIds) {
+        for (id in rlvaReleaseIds) {
             rlva.releaseObject(id)
         }
         if (rlva.enabled) {
@@ -16182,16 +16145,7 @@ class ViewerSession(
             _rlvaVisionSphere.value = rlva.visionSphereState()
         }
 
-        val staleLinks = if (cofId != null && expandedDetachedIds.isNotEmpty()) {
-            _inventory.value.items[cofId].orEmpty()
-                .filter { cofEntry ->
-                    cofEntry.id in expandedDetachedIds ||
-                        (cofEntry.assetType == AT_LINK && cofEntry.assetId in expandedDetachedIds)
-                }
-                .map { it.id }
-        } else {
-            emptyList()
-        }
+        val staleLinks = findStaleCofLinkIds(cofId, expandedDetachedIds)
         val _ = runGuardedWearableLayerOrderMutation(
             stackableOrderBySlot = emptyMap(),
             triggerSync = true,
@@ -16202,14 +16156,7 @@ class ViewerSession(
             onSkippedCofSync = {
                 syncAppearanceToGrid()
             },
-            cofMutation = {
-                val targetCofId = cofId
-                if (targetCofId != null) {
-                    cofCoordinator.removeLinksByIds(targetCofId, staleLinks)
-                } else {
-                    false
-                }
-            },
+            cofMutation = { removeStaleCofLinks(cofId, staleLinks) },
         )
     }
 
@@ -23006,6 +22953,7 @@ class ViewerSession(
         newShapeName: String? = null,
     ): Boolean = runSessionAppearanceSave { markTerminalState ->
         if (_state.value != ConnectionState.CONNECTED || circuit == null) {
+            appearanceBakeCoordinator.cancelPendingBackgroundBake()
             markTerminalState()
             _appearanceSyncState.value = AppearanceSyncState.Failed(
                 failureReason = AppearanceSyncFailureReason.NotConnected,
@@ -23015,6 +22963,7 @@ class ViewerSession(
         }
 
         if (checkRlvaShapePermission() != null) {
+            appearanceBakeCoordinator.cancelPendingBackgroundBake()
             markTerminalState()
             _appearanceSyncState.value = AppearanceSyncState.Failed(
                 failureReason = AppearanceSyncFailureReason.RlvaShapeRestricted,
@@ -23046,6 +22995,7 @@ class ViewerSession(
                 resolveAuthoritativeWornItem(WearableType.SHAPE)
             }
             if (!saveAsNew && shapeItem == null) {
+                appearanceBakeCoordinator.cancelPendingBackgroundBake()
                 markTerminalState()
                 _appearanceSyncState.value = AppearanceSyncState.Failed(
                     failureReason = AppearanceSyncFailureReason.WornShapeMetadataUnavailable,
@@ -23055,6 +23005,7 @@ class ViewerSession(
                 return@runSessionAppearanceSave false
             }
             if (!saveAsNew && shapeItem != null && !shapeItem.canModify) {
+                appearanceBakeCoordinator.cancelPendingBackgroundBake()
                 markTerminalState()
                 _appearanceSyncState.value = AppearanceSyncState.Failed(
                     failureReason = AppearanceSyncFailureReason.WornShapeNoModify,
@@ -23073,6 +23024,7 @@ class ViewerSession(
                 null
             }
             if (!saveAsNew && existingAsset != null && !existingAsset.permissions.isModifiable) {
+                appearanceBakeCoordinator.cancelPendingBackgroundBake()
                 markTerminalState()
                 _appearanceSyncState.value = AppearanceSyncState.Failed(
                     failureReason = AppearanceSyncFailureReason.WornShapeNoModify,
@@ -23249,6 +23201,7 @@ class ViewerSession(
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
+            appearanceBakeCoordinator.cancelPendingBackgroundBake()
             markTerminalState()
             if (persisted) {
                 clearDirtyAppearanceSlot(WearableType.SHAPE)

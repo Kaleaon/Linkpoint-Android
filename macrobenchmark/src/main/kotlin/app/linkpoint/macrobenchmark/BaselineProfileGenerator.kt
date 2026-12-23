@@ -2,23 +2,29 @@ package app.linkpoint.macrobenchmark
 
 import androidx.benchmark.macro.junit4.BaselineProfileRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Generates an ART Baseline Profile covering Linkpoint's critical user journeys:
- * cold launch to login screen, local region login, 3D viewport initialization,
- * PBR material + multi-LOD mesh streaming (`DENSE_PBR`), crowded rigged avatar
- * rendering (`CROWDED_AVATARS`), and active camera pan.
+ * Generates split ART Startup and Baseline Profiles covering Linkpoint's critical user journeys:
+ * - [generateStartupProfile] (`includeInStartupProfile = true`): cold launch to the login screen.
+ * - [generateBaselineProfile] (`includeInStartupProfile = false`): local region login, 3D viewport
+ *   initialization, PBR material + multi-LOD mesh streaming (`DENSE_PBR`), crowded rigged avatar
+ *   rendering (`CROWDED_AVATARS`), sparse baseline (`SPARSE_BASELINE`), and cross-region teleport
+ *   churn (`TELEPORT_CHURN`) across Filament OpenGL ES, standalone OpenGL ES, and hardware-gated
+ *   Filament Vulkan.
  *
  * Run on a connected Android 13+ (API 33+) device or rooted/ATD emulator:
  *   ./gradlew :macrobenchmark:connectedBenchmarkAndroidTest \
  *     -Pandroid.testInstrumentationRunnerArguments.class=app.linkpoint.macrobenchmark.BaselineProfileGenerator
  *
- * Copy the resulting `*-baseline-prof.txt` output into `app/src/main/baseline-prof.txt`
- * so `androidx.profileinstaller` installs it in `release` and `benchmark` builds.
+ * Promote the resulting `*generateBaselineProfile*baseline-prof.txt` into
+ * `app/src/main/baseline-prof.txt` and `*generateStartupProfile*startup-prof.txt` into
+ * `app/src/main/startup-prof.txt` so `androidx.profileinstaller` installs them in `release`
+ * and `benchmark` builds.
  */
 @RunWith(AndroidJUnit4::class)
 class BaselineProfileGenerator {
@@ -26,11 +32,42 @@ class BaselineProfileGenerator {
     val baselineProfileRule = BaselineProfileRule()
 
     @Test
-    fun generateBaselineProfile() {
+    fun generateStartupProfile() {
         try {
             baselineProfileRule.collect(
                 packageName = BenchmarkConfig.TARGET_PACKAGE,
                 includeInStartupProfile = true,
+            ) {
+                BenchmarkConfig.grantNotificationPermission(device)
+                pressHome()
+                startActivityAndWait { intent ->
+                    BenchmarkConfig.applyBenchmarkModeExtras(intent)
+                }
+                assertTrue(
+                    "Expected Linkpoint login screen during startup profile collection",
+                    BenchmarkConfig.waitForLoginScreen(device),
+                )
+            }
+        } finally {
+            BenchmarkConfig.forceStopTargetApp()
+        }
+    }
+
+    @Test
+    fun generateBaselineProfile() {
+        val hardwareVulkanSupported = BenchmarkConfig.probeHardwareVulkan11Support(
+            InstrumentationRegistry.getInstrumentation().targetContext,
+        ).isHardwareVulkan11Supported
+        val loopbackWorkloads = listOf(
+            BenchmarkWorkload.DENSE_PBR,
+            BenchmarkWorkload.CROWDED_AVATARS,
+            BenchmarkWorkload.SPARSE_BASELINE,
+            BenchmarkWorkload.TELEPORT_CHURN,
+        )
+        try {
+            baselineProfileRule.collect(
+                packageName = BenchmarkConfig.TARGET_PACKAGE,
+                includeInStartupProfile = false,
             ) {
                 BenchmarkConfig.grantNotificationPermission(device)
                 pressHome()
@@ -47,14 +84,28 @@ class BaselineProfileGenerator {
                 )
                 BenchmarkConfig.performViewportCameraPan(device)
 
-                exerciseLoopbackWorkload(
-                    workload = BenchmarkWorkload.DENSE_PBR,
-                    backend = BenchmarkBackend.FILAMENT,
-                )
-                exerciseLoopbackWorkload(
-                    workload = BenchmarkWorkload.CROWDED_AVATARS,
-                    backend = BenchmarkBackend.FILAMENT,
-                )
+                for (workload in loopbackWorkloads) {
+                    exerciseLoopbackWorkload(
+                        workload = workload,
+                        backend = BenchmarkBackend.FILAMENT,
+                        filamentApi = BenchmarkFilamentApi.OPENGL_ES,
+                    )
+                }
+                for (workload in loopbackWorkloads) {
+                    exerciseLoopbackWorkload(
+                        workload = workload,
+                        backend = BenchmarkBackend.OPENGL_ES,
+                    )
+                }
+                if (hardwareVulkanSupported) {
+                    for (workload in loopbackWorkloads) {
+                        exerciseLoopbackWorkload(
+                            workload = workload,
+                            backend = BenchmarkBackend.FILAMENT,
+                            filamentApi = BenchmarkFilamentApi.VULKAN,
+                        )
+                    }
+                }
             }
         } finally {
             BenchmarkConfig.forceStopTargetApp()
@@ -64,6 +115,7 @@ class BaselineProfileGenerator {
     private fun androidx.benchmark.macro.MacrobenchmarkScope.exerciseLoopbackWorkload(
         workload: BenchmarkWorkload,
         backend: BenchmarkBackend,
+        filamentApi: BenchmarkFilamentApi = BenchmarkFilamentApi.AUTO,
     ) {
         BenchmarkConfig.forceStopTargetApp()
         BenchmarkWorkloadServer(workload = workload).start().use { server ->
@@ -74,13 +126,22 @@ class BaselineProfileGenerator {
                     backend = backend,
                     workload = workload,
                     loginUrl = server.loginUrl,
+                    filamentApi = filamentApi,
                 )
             }
+            val backendLabel = if (backend == BenchmarkBackend.FILAMENT) {
+                "${backend.argValue}-${filamentApi.argValue}"
+            } else {
+                backend.argValue
+            }
             assertTrue(
-                "Expected Linkpoint ${workload.argValue} viewport during baseline profile collection " +
+                "Expected Linkpoint $backendLabel/${workload.argValue} viewport during baseline profile collection " +
                     "(${server.diagnosticSummary()})",
                 BenchmarkConfig.waitForViewport(device),
             )
+            if (workload == BenchmarkWorkload.TELEPORT_CHURN && server.regions.size > 1) {
+                BenchmarkConfig.triggerBenchmarkTeleport(device, server.regions[1].name)
+            }
             BenchmarkConfig.performViewportCameraPan(device)
         }
     }
