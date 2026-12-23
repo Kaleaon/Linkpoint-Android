@@ -352,12 +352,10 @@ internal fun WorldCameraPassthroughOverlay(
                             color = scrimColors.glassPillContent,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .padding(
-                                    horizontal = densityTokens.controlHorizontalPadding,
-                                    vertical = densityTokens.controlVerticalPadding,
-                                )
-                                .linkpointPoliteStatus(),
+                            modifier = Modifier.padding(
+                                horizontal = densityTokens.controlHorizontalPadding,
+                                vertical = densityTokens.controlVerticalPadding,
+                            ),
                         )
                     }
                 }

@@ -515,6 +515,8 @@ class DuplicatePrCandidate:
     in_merge_queue: bool
     changed_files: tuple[str, ...]
     files_complete: bool
+    mergeable: str = ""
+    merge_state_status: str = ""
 
 
 @dataclass(frozen=True)
@@ -1313,7 +1315,19 @@ def detect_duplicate_prs(
         for members in components.values():
             if len(members) < 2:
                 continue
-            canonical = min(members, key=lambda item: (not item.in_merge_queue, item.number))
+            # Keep queued PRs stable, but never let a known empty or conflicting
+            # older PR indefinitely suppress a viable replacement. Unknown
+            # mergeability is not evidence of a conflict. All normal review and
+            # required-check gates still apply to the selected canonical PR.
+            def canonical_key(item: PullRequestSnapshot | DuplicatePrCandidate) -> tuple[bool, bool, bool, int]:
+                empty = item.files_complete and not item.changed_files
+                conflicting = (
+                    item.mergeable.upper() == "CONFLICTING"
+                    or item.merge_state_status.upper() == "DIRTY"
+                )
+                return (not item.in_merge_queue, empty, conflicting, item.number)
+
+            canonical = min(members, key=canonical_key)
             member_numbers = tuple(sorted(m.number for m in members))
             for member in members:
                 if member.number == canonical.number:
@@ -2398,6 +2412,8 @@ class GitHubClient:
                             if isinstance(f, dict) and f.get("path")
                         ),
                         files_complete=raw_files_complete,
+                        mergeable=str(node.get("mergeable") or ""),
+                        merge_state_status=str(node.get("mergeStateStatus") or ""),
                     )
                 )
                 if pr_number is not None and number != pr_number:

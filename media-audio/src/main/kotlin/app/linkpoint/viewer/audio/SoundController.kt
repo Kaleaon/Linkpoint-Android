@@ -98,6 +98,7 @@ class SoundController(
     private val scene = SoundScene(
         backend = backend,
         assets = sounds,
+        maxChannels = maxBinauralSources.coerceIn(1, AndroidSoundBackend.MAX_STREAMS),
         mutedIds = { session.mutedIds.value },
         blacklistedSoundIds = blacklistedSoundIds,
         localAvatarId = { session.selfId },
@@ -191,9 +192,12 @@ class SoundController(
 
     val maxPcmCacheBytes: Long get() = backend.maxPcmCacheBytes
     val maxBinauralSources: Int get() = backend.maxBinauralSourcesLimit
+    val maxSceneChannels: Int get() = scene.maxChannels
 
     fun updateMaxBinauralSources(maxSources: Int) {
-        backend.setMaxBinauralSources(maxSources)
+        val clamped = maxSources.coerceIn(1, AndroidSoundBackend.MAX_STREAMS)
+        scene.maxChannels = clamped
+        backend.setMaxBinauralSources(clamped)
     }
 
     fun updateCacheLimits(maxPcmCacheBytes: Long) {

@@ -95,6 +95,8 @@ object LocalSimPhysics {
         val worldHalfX: Float = abs(axisX.x) * halfSx + abs(axisY.x) * halfSy + abs(axisZ.x) * halfSz
         val worldHalfY: Float = abs(axisX.y) * halfSx + abs(axisY.y) * halfSy + abs(axisZ.y) * halfSz
         val worldHalfZ: Float = abs(axisX.z) * halfSx + abs(axisY.z) * halfSy + abs(axisZ.z) * halfSz
+        internal val isAxisAligned: Boolean =
+            isCardinalAxis(axisX) && isCardinalAxis(axisY) && isCardinalAxis(axisZ)
 
         val minX: Float get() = x - worldHalfX
         val maxX: Float get() = x + worldHalfX
@@ -186,6 +188,8 @@ object LocalSimPhysics {
             oldY: Float = ay,
             oldZ: Float = az,
             verticalShrink: Float = 0f,
+            travelVx: Float = 0f,
+            travelVy: Float = 0f,
         ): HorizontalMtv? {
             val effHalfZ = max(0f, halfHeight - verticalShrink)
             if (!overlapsBroadphase(ax, ay, az, AVATAR_RADIUS, AVATAR_RADIUS, effHalfZ)) return null
@@ -235,12 +239,21 @@ object LocalSimPhysics {
                 } else if (oldProj <= -(sumR - 1e-4f)) {
                     sign = -1f
                     penetration = sumR + proj
-                } else if (proj > 0f || (proj == 0f && oldProj >= 0f)) {
-                    sign = 1f
-                    penetration = sumR - proj
                 } else {
-                    sign = -1f
-                    penetration = sumR + proj
+                    val travelDot = travelVx * nx + travelVy * ny
+                    if (travelDot > 1e-4f) {
+                        sign = -1f
+                        penetration = sumR + proj
+                    } else if (travelDot < -1e-4f) {
+                        sign = 1f
+                        penetration = sumR - proj
+                    } else if (proj > 0f || (proj == 0f && oldProj >= 0f)) {
+                        sign = 1f
+                        penetration = sumR - proj
+                    } else {
+                        sign = -1f
+                        penetration = sumR + proj
+                    }
                 }
 
                 val horizDist = penetration / horizLen
@@ -750,59 +763,112 @@ object LocalSimPhysics {
         var vy = worldDirY * speed
 
         var halfH = if (crouching) CROUCH_HALF_HEIGHT else STANDING_HALF_HEIGHT
+        val collisionZ = if (state.grounded) state.z + (halfH - prevHalfH) else state.z
 
-        // 6. Horizontal integration with OBB minimum-translation-vector sliding collision resolution.
+        // 6. Horizontal integration with axis-sliding AABB fast-path or OBB MTV sliding collision resolution.
         var x = state.x + vx * dt
-        var y = state.y + vy * dt
-        val horizStepDist = hypot(x - state.x, y - state.y)
+        var y = state.y
+        val horizStepDist = hypot(vx * dt, vy * dt)
         val feetZBeforeStep = state.z - prevHalfH
+        val travelVx = vx
+        val travelVy = vy
 
-        for (iter in 0 until MAX_HORIZONTAL_RESOLVE_ITERS) {
-            var resolvedAny = false
-            for (i in colliders.indices) {
-                val c = colliders[i]
-                if (!c.overlapsBroadphase(x, y, state.z, AVATAR_RADIUS, AVATAR_RADIUS, max(0f, halfH - VERTICAL_OVERLAP_EPSILON))) {
-                    continue
+        if (colliders.all { it.isAxisAligned }) {
+            // Resolve X axis first.
+            var hitX = false
+            for (c in colliders) {
+                if (!verticalOverlaps(collisionZ, halfH, c)) continue
+                if (horizontalOverlaps(x, y, c)) {
+                    x = resolveAxis(state.x, x, travelVx, c.minX, c.maxX)
+                    hitX = true
                 }
-                if (!flying) {
-                    val ramp = c.walkableTopSurfaceOverFootprint(x, y, AVATAR_RADIUS)
-                    if (ramp != null && ramp.topNormalZ < FLAT_NORMAL_Z_THRESHOLD) {
-                        val stepUpTol = rampStepUpTolerance(ramp.topNormalZ, horizStepDist)
-                        if (feetZBeforeStep >= ramp.topZ - stepUpTol) {
-                            continue
+            }
+            if (hitX) {
+                vx = 0f
+            }
+            val clampedX = x.coerceIn(REGION_MIN, REGION_MAX)
+            if (clampedX != x) {
+                x = clampedX
+                vx = 0f
+            }
+
+            // Resolve Y axis second (allows sliding along X-blocked faces and vice versa).
+            y = state.y + vy * dt
+            var hitY = false
+            for (c in colliders) {
+                if (!verticalOverlaps(collisionZ, halfH, c)) continue
+                if (horizontalOverlaps(x, y, c)) {
+                    y = resolveAxis(state.y, y, travelVy, c.minY, c.maxY)
+                    hitY = true
+                }
+            }
+            if (hitY) {
+                vy = 0f
+            }
+            val clampedY = y.coerceIn(REGION_MIN, REGION_MAX)
+            if (clampedY != y) {
+                y = clampedY
+                vy = 0f
+            }
+        } else {
+            y = state.y + vy * dt
+            for (iter in 0 until MAX_HORIZONTAL_RESOLVE_ITERS) {
+                var resolvedAny = false
+                for (i in colliders.indices) {
+                    val c = colliders[i]
+                    if (!c.overlapsBroadphase(
+                            x,
+                            y,
+                            collisionZ,
+                            AVATAR_RADIUS,
+                            AVATAR_RADIUS,
+                            max(0f, halfH - VERTICAL_OVERLAP_EPSILON),
+                        )
+                    ) {
+                        continue
+                    }
+                    if (!flying) {
+                        val ramp = c.walkableTopSurfaceOverFootprint(x, y, AVATAR_RADIUS)
+                        if (ramp != null && ramp.topNormalZ < FLAT_NORMAL_Z_THRESHOLD) {
+                            val stepUpTol = rampStepUpTolerance(ramp.topNormalZ, horizStepDist)
+                            if (feetZBeforeStep >= ramp.topZ - stepUpTol) {
+                                continue
+                            }
                         }
                     }
+                    val mtv = c.horizontalPushOut(
+                        ax = x,
+                        ay = y,
+                        az = collisionZ,
+                        halfHeight = halfH,
+                        oldX = state.x,
+                        oldY = state.y,
+                        oldZ = collisionZ,
+                        verticalShrink = VERTICAL_OVERLAP_EPSILON,
+                        travelVx = travelVx,
+                        travelVy = travelVy,
+                    ) ?: continue
+                    x += mtv.pushX
+                    y += mtv.pushY
+                    val inwardSpeed = vx * mtv.normalX + vy * mtv.normalY
+                    if (inwardSpeed < 0f) {
+                        vx -= inwardSpeed * mtv.normalX
+                        vy -= inwardSpeed * mtv.normalY
+                    }
+                    resolvedAny = true
                 }
-                val mtv = c.horizontalPushOut(
-                    ax = x,
-                    ay = y,
-                    az = state.z,
-                    halfHeight = halfH,
-                    oldX = state.x,
-                    oldY = state.y,
-                    oldZ = state.z,
-                    verticalShrink = VERTICAL_OVERLAP_EPSILON,
-                ) ?: continue
-                x += mtv.pushX
-                y += mtv.pushY
-                val inwardSpeed = vx * mtv.normalX + vy * mtv.normalY
-                if (inwardSpeed < 0f) {
-                    vx -= inwardSpeed * mtv.normalX
-                    vy -= inwardSpeed * mtv.normalY
-                }
-                resolvedAny = true
+                if (!resolvedAny) break
             }
-            if (!resolvedAny) break
-        }
-        val clampedX = x.coerceIn(REGION_MIN, REGION_MAX)
-        if (clampedX != x) {
-            x = clampedX
-            vx = 0f
-        }
-        val clampedY = y.coerceIn(REGION_MIN, REGION_MAX)
-        if (clampedY != y) {
-            y = clampedY
-            vy = 0f
+            val clampedX = x.coerceIn(REGION_MIN, REGION_MAX)
+            if (clampedX != x) {
+                x = clampedX
+                vx = 0f
+            }
+            val clampedY = y.coerceIn(REGION_MIN, REGION_MAX)
+            if (clampedY != y) {
+                y = clampedY
+                vy = 0f
+            }
         }
 
         // 7. Vertical integration, prim-top support, ceiling clamping, and terrain landing.
@@ -875,6 +941,29 @@ object LocalSimPhysics {
             standZ = z,
             supportHeight = supportHeight,
         )
+    }
+
+    private fun isCardinalAxis(v: Vec3): Boolean = max(abs(v.x), max(abs(v.y), abs(v.z))) >= 0.9999f
+
+    private fun verticalOverlaps(z: Float, halfH: Float, c: PrimCollider): Boolean {
+        val aMinZ = z - halfH
+        val aMaxZ = z + halfH
+        return aMaxZ > c.minZ + VERTICAL_OVERLAP_EPSILON && aMinZ < c.maxZ - VERTICAL_OVERLAP_EPSILON
+    }
+
+    private fun horizontalOverlaps(x: Float, y: Float, c: PrimCollider): Boolean = (x + AVATAR_RADIUS) > c.minX && (x - AVATAR_RADIUS) < c.maxX &&
+        (y + AVATAR_RADIUS) > c.minY && (y - AVATAR_RADIUS) < c.maxY
+
+    private fun resolveAxis(oldPos: Float, newPos: Float, vel: Float, cMin: Float, cMax: Float): Float = when {
+        vel > 0f -> min(newPos, cMin - AVATAR_RADIUS)
+
+        vel < 0f -> max(newPos, cMax + AVATAR_RADIUS)
+
+        else -> {
+            val pushNeg = abs(oldPos - (cMin - AVATAR_RADIUS))
+            val pushPos = abs(oldPos - (cMax + AVATAR_RADIUS))
+            if (pushNeg <= pushPos) cMin - AVATAR_RADIUS else cMax + AVATAR_RADIUS
+        }
     }
 
     private fun rampStepUpTolerance(topNormalZ: Float, horizStepDist: Float): Float {
