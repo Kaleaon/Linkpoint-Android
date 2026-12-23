@@ -220,6 +220,7 @@ import app.linkpoint.core.tools.RlvaOwnerVerificationMode
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.core.tools.TeleportRallyState
+import app.linkpoint.core.tools.ViewerAgentVerb
 import app.linkpoint.core.tools.ZhaoAoImportResult
 import app.linkpoint.core.tools.ZhaoAoNotecardParser
 import app.linkpoint.core.voice.VoiceProcessingSettings
@@ -4898,8 +4899,30 @@ class ViewerHost(
 
     /** In-app parcel info inspector opened via a `secondlife:///app/parcel/<uuid>/about` URI. */
     val parcelInspectorState = MutableStateFlow<UriParcelInspectorState?>(null)
+
+    /** Pending sensitive agent action URI (`pay`, `offerteleport`, `requestfriend`, `removefriend`, `mute`, `unmute`). */
+    val pendingAgentActionPrompt = MutableStateFlow<PendingUriAgentAction?>(null)
+
+    /** Object info bottom sheet opened via a `secondlife:///app/objectim/<uuid>?...` URI. */
+    val pendingObjectImInfo = MutableStateFlow<PendingObjectImInfo?>(null)
+
+    /** In-app experience profile inspector opened via a `secondlife:///app/experience/<uuid>/profile` URI. */
+    val experienceInspectorState = MutableStateFlow<UriExperienceInspectorState?>(null)
+
+    /** In-app classified inspector opened via a `secondlife:///app/classified/<uuid>/about` URI. */
+    val classifiedInspectorState = MutableStateFlow<UriClassifiedInspectorState?>(null)
+
+    /** In-app event inspector opened via a `secondlife:///app/event/<id>/about` URI. */
+    val eventInspectorState = MutableStateFlow<UriEventInspectorState?>(null)
+
+    /** Transient command token for an unsupported `secondlife:///app/<command>` URI notice. */
+    val pendingUnsupportedUriNotice = MutableStateFlow<String?>(null)
+
     private var groupInspectorJob: kotlinx.coroutines.Job? = null
     private var parcelInspectorJob: kotlinx.coroutines.Job? = null
+    private var experienceInspectorJob: kotlinx.coroutines.Job? = null
+    private var classifiedInspectorJob: kotlinx.coroutines.Job? = null
+    private var eventInspectorJob: kotlinx.coroutines.Job? = null
 
     /** Persisted + live recent teleport locations for the searchable dropdown picker (newest first). */
     val recentTeleportLocations = MutableStateFlow(prefs.loadRecentTeleportLocations(prefs.gridKey))
@@ -5899,6 +5922,15 @@ class ViewerHost(
                             groupInspectorState.value = null
                             parcelInspectorJob?.cancel()
                             parcelInspectorState.value = null
+                            pendingAgentActionPrompt.value = null
+                            pendingObjectImInfo.value = null
+                            experienceInspectorJob?.cancel()
+                            experienceInspectorState.value = null
+                            classifiedInspectorJob?.cancel()
+                            classifiedInspectorState.value = null
+                            eventInspectorJob?.cancel()
+                            eventInspectorState.value = null
+                            pendingUnsupportedUriNotice.value = null
                             paymentTarget.value = null
                             inventoryShareTarget.value = null
                             pendingChatDropPayload.value = null
@@ -8790,6 +8822,15 @@ class ViewerHost(
         groupInspectorState.value = null
         parcelInspectorJob?.cancel()
         parcelInspectorState.value = null
+        pendingAgentActionPrompt.value = null
+        pendingObjectImInfo.value = null
+        experienceInspectorJob?.cancel()
+        experienceInspectorState.value = null
+        classifiedInspectorJob?.cancel()
+        classifiedInspectorState.value = null
+        eventInspectorJob?.cancel()
+        eventInspectorState.value = null
+        pendingUnsupportedUriNotice.value = null
         notificationDrawerOpen.value = false
         placesDrawerOpen.value = false
         clearAccountScopedState()
@@ -9234,6 +9275,64 @@ class ViewerHost(
 
             override fun onConfirmChatCommand(channel: Int, message: String) {
                 pendingChatCommandPrompt.value = PendingChatCommand(channel = channel, message = message)
+            }
+
+            override fun onConfirmAgentAction(
+                agentId: UUID,
+                verb: app.linkpoint.core.tools.ViewerAgentVerb,
+                sourceLabel: String?,
+            ) {
+                if (session.knownName(agentId).isNullOrBlank()) {
+                    session.requestAvatarNames(listOf(agentId))
+                }
+                pendingAgentActionPrompt.value = PendingUriAgentAction(
+                    agentId = agentId,
+                    verb = verb,
+                    sourceLabel = sourceLabel,
+                )
+            }
+
+            override fun onOpenObjectIm(
+                action: app.linkpoint.core.tools.ViewerUriAction.ObjectIm,
+                sourceLabel: String?,
+            ) {
+                val ownerId = action.ownerId
+                if (ownerId != null) {
+                    if (action.groupOwned) {
+                        session.requestGroupNamesForUi(listOf(ownerId))
+                    } else if (session.knownName(ownerId).isNullOrBlank()) {
+                        session.requestAvatarNames(listOf(ownerId))
+                    }
+                }
+                pendingObjectImInfo.value = PendingObjectImInfo(
+                    objectId = action.objectId,
+                    name = action.name,
+                    ownerId = action.ownerId,
+                    slurl = action.slurl,
+                    rawSlurl = action.rawSlurl,
+                    groupOwned = action.groupOwned,
+                    sourceLabel = sourceLabel,
+                )
+            }
+
+            override fun onSelectInventoryItem(itemId: UUID) {
+                requestInventoryReveal(itemId)
+            }
+
+            override fun onOpenExperienceProfile(experienceId: UUID) {
+                openExperienceInspector(experienceId)
+            }
+
+            override fun onOpenClassified(classifiedId: UUID) {
+                openClassifiedInspector(classifiedId)
+            }
+
+            override fun onOpenEvent(eventId: Long) {
+                openEventInspector(eventId)
+            }
+
+            override fun onUnsupportedAppCommand(command: String) {
+                pendingUnsupportedUriNotice.value = command
             }
 
             override fun onOpenWebUrlCaution(url: String, host: String, sourceLabel: String?) {
@@ -10026,6 +10125,136 @@ class ViewerHost(
         val pending = pendingChatCommandPrompt.value ?: return
         pendingChatCommandPrompt.value = null
         session.sendChat(pending.message, chatType = 1, channel = pending.channel)
+    }
+
+    fun dismissPendingAgentAction() {
+        pendingAgentActionPrompt.value = null
+    }
+
+    fun confirmPendingAgentAction() {
+        val pending = pendingAgentActionPrompt.value ?: return
+        pendingAgentActionPrompt.value = null
+        val resolvedName = session.avatarNames.value[pending.agentId]?.format(session.displayNameFormat.value)
+            ?.takeIf { it.isNotBlank() }
+            ?: session.knownName(pending.agentId)?.takeIf { it.isNotBlank() }
+            ?: "Resident"
+        when (pending.verb) {
+            ViewerAgentVerb.PAY -> {
+                openPaymentModal(PaymentTarget.Resident(id = pending.agentId, name = resolvedName))
+            }
+
+            ViewerAgentVerb.OFFER_TELEPORT -> {
+                if (session.state.value == ConnectionState.CONNECTED) {
+                    session.offerTeleport(pending.agentId)
+                }
+            }
+
+            ViewerAgentVerb.REQUEST_FRIEND -> {
+                if (session.state.value == ConnectionState.CONNECTED) {
+                    session.sendFriendRequest(pending.agentId)
+                }
+            }
+
+            ViewerAgentVerb.REMOVE_FRIEND -> {
+                if (session.state.value == ConnectionState.CONNECTED) {
+                    session.removeFriend(pending.agentId)
+                }
+            }
+
+            ViewerAgentVerb.MUTE -> {
+                if (session.state.value == ConnectionState.CONNECTED) {
+                    session.muteEntity(id = pending.agentId, name = resolvedName)
+                }
+            }
+
+            ViewerAgentVerb.UNMUTE -> {
+                if (session.state.value == ConnectionState.CONNECTED) {
+                    session.unmuteEntity(id = pending.agentId, name = resolvedName)
+                }
+            }
+
+            else -> Unit
+        }
+    }
+
+    fun dismissPendingObjectImInfo() {
+        pendingObjectImInfo.value = null
+    }
+
+    fun openExperienceInspector(experienceId: UUID) {
+        experienceInspectorJob?.cancel()
+        experienceInspectorState.value = UriExperienceInspectorState.Loading(experienceId)
+        experienceInspectorJob = scope.launch {
+            val result = runCatching { session.requestExperienceSummary(experienceId) }
+            val failure = result.exceptionOrNull()
+            if (failure is kotlinx.coroutines.CancellationException) throw failure
+            val summary = result.getOrNull()
+            experienceInspectorState.value = if (summary != null) {
+                UriExperienceInspectorState.Loaded(summary)
+            } else {
+                UriExperienceInspectorState.Error(
+                    experienceId = experienceId,
+                    message = failure?.message?.takeIf { it.isNotBlank() } ?: "",
+                )
+            }
+        }
+    }
+
+    fun dismissExperienceInspector() {
+        experienceInspectorJob?.cancel()
+        experienceInspectorState.value = null
+    }
+
+    fun openClassifiedInspector(classifiedId: UUID) {
+        classifiedInspectorJob?.cancel()
+        classifiedInspectorState.value = UriClassifiedInspectorState.Loading(classifiedId)
+        classifiedInspectorJob = scope.launch {
+            val result = runCatching { session.requestClassifiedDetail(classifiedId) }
+            val failure = result.exceptionOrNull()
+            if (failure is kotlinx.coroutines.CancellationException) throw failure
+            val detail = result.getOrNull()
+            classifiedInspectorState.value = if (detail != null) {
+                UriClassifiedInspectorState.Loaded(detail)
+            } else {
+                UriClassifiedInspectorState.Error(
+                    classifiedId = classifiedId,
+                    message = failure?.message?.takeIf { it.isNotBlank() } ?: "",
+                )
+            }
+        }
+    }
+
+    fun dismissClassifiedInspector() {
+        classifiedInspectorJob?.cancel()
+        classifiedInspectorState.value = null
+    }
+
+    fun openEventInspector(eventId: Long) {
+        eventInspectorJob?.cancel()
+        eventInspectorState.value = UriEventInspectorState.Loading(eventId)
+        eventInspectorJob = scope.launch {
+            val result = runCatching { session.requestEventInfo(eventId) }
+            val failure = result.exceptionOrNull()
+            if (failure is kotlinx.coroutines.CancellationException) throw failure
+            val info = result.getOrNull()
+            eventInspectorState.value = if (info != null) {
+                UriEventInspectorState.Loaded(info)
+            } else {
+                UriEventInspectorState.Error(
+                    eventId = eventId,
+                    message = failure?.message?.takeIf { it.isNotBlank() } ?: "",
+                )
+            }
+        }
+    }
+
+    fun dismissEventInspector() {
+        eventInspectorJob?.cancel()
+        eventInspectorState.value = null
+    }
+
+    fun consumeUnsupportedUriNotice() {
+        pendingUnsupportedUriNotice.value = null
     }
 
     fun dismissPendingRoutineTrigger() {
