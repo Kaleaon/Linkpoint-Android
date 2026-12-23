@@ -1683,18 +1683,30 @@ class TextureFetcher(
             }
             if (prevTarget != null && prevTarget >= clampedTarget) {
                 existing.start()
-                telemetry.recordCoalescedJoin()
+                if (existingData != null || existing.completedValueOrNull() != null) {
+                    telemetry.recordRamHit()
+                } else {
+                    telemetry.recordCoalescedJoin()
+                }
                 return existing
             }
             // Only replace an existing decode when significantly higher detail is needed (e.g. >= 2x).
             if (prevTarget != null && clampedTarget < prevTarget * 2 && clampedTarget < usageMax) {
                 existing.start()
-                telemetry.recordCoalescedJoin()
+                if (existingData != null || existing.completedValueOrNull() != null) {
+                    telemetry.recordRamHit()
+                } else {
+                    telemetry.recordCoalescedJoin()
+                }
                 return existing
             }
             if (prevTarget != null && prevTarget == usageMax) {
                 existing.start()
-                telemetry.recordCoalescedJoin()
+                if (existingData != null || existing.completedValueOrNull() != null) {
+                    telemetry.recordRamHit()
+                } else {
+                    telemetry.recordCoalescedJoin()
+                }
                 return existing
             }
         } else {

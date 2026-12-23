@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui.components
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,9 +17,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -78,10 +75,8 @@ fun PoseStandControlCard(
     val poseStand by host.poseStandState.collectAsStateWithLifecycle()
     val aoRuntime by host.aoRuntime.collectAsStateWithLifecycle()
 
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, cs.outlineVariant),
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
         modifier = modifier
             .fillMaxWidth()
             .testTag("${tagPrefix}_pose_stand_card"),

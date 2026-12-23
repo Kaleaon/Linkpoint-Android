@@ -333,6 +333,17 @@
     <string name="inventory_preview_stop">Detener</string>
     <string name="inventory_sheet_edit_script">Editar script</string>
     <string name="inventory_sheet_view_script">Ver script</string>
+    <plurals name="inventory_trash_empty_confirm_count">
+        <item quantity="one">¿Eliminar permanentemente %1$d elemento de la papelera? Esta acción no se puede deshacer.</item>
+        <item quantity="many">¿Eliminar permanentemente %1$d elementos de la papelera? Esta acción no se puede deshacer.</item>
+        <item quantity="other">¿Eliminar permanentemente %1$d elementos de la papelera? Esta acción no se puede deshacer.</item>
+    </plurals>
+    <string name="inventory_trash_empty_label">La papelera está vacía</string>
+    <plurals name="inventory_trash_item_count">
+        <item quantity="one">%1$d elemento en la papelera</item>
+        <item quantity="many">%1$d elementos en la papelera</item>
+        <item quantity="other">%1$d elementos en la papelera</item>
+    </plurals>
     <string name="mic_permission_recovery_cancel">Cancelar</string>
     <string name="mic_permission_recovery_dictation_body">El permiso de micrófono está desactivado. Abre los ajustes de Android para permitir el acceso al micrófono y dictar mensajes de chat.</string>
     <string name="mic_permission_recovery_dictation_title">Acceso al micrófono para dictado</string>
@@ -755,10 +766,29 @@
     </plurals>
     <string name="social_contact_sets_teleport_set">Teletransportar conjunto</string>
     <string name="social_contact_sets_title">Conjuntos de contactos</string>
+    <string name="social_contacts_add_contact">Añadir contacto</string>
+    <string name="social_contacts_add_dialog_hint">Elige un amigo no guardado o residente reciente, o introduce el nombre y UUID.</string>
+    <string name="social_contacts_add_dialog_title">Añadir contacto</string>
+    <string name="social_contacts_add_error_empty_name">Introduce un nombre de residente.</string>
+    <string name="social_contacts_add_error_invalid_uuid">Introduce un UUID de residente válido.</string>
+    <string name="social_contacts_add_manual_section">O introduce los datos del residente</string>
+    <string name="social_contacts_add_name_label">Nombre del residente</string>
+    <string name="social_contacts_add_note_label">Nota (opcional)</string>
+    <string name="social_contacts_add_pick_section">Amigos y residentes recientes</string>
+    <string name="social_contacts_add_uuid_label">UUID del residente</string>
+    <string name="social_contacts_blocked_empty">No hay residentes, objetos ni grupos bloqueados.</string>
+    <string name="social_contacts_blocked_filter_empty">No hay bloqueados que coincidan con “%1$s”.</string>
+    <string name="social_contacts_clear_search">Borrar búsqueda</string>
     <string name="social_contacts_delete_cd">Eliminar contacto %1$s</string>
-    <string name="social_contacts_empty_hint">Guarda amigos desde la pestaña Personas para mantenerlos aquí.</string>
+    <string name="social_contacts_edit_cd">Editar contacto %1$s</string>
+    <string name="social_contacts_empty_hint">Guarda notas y enlaces externos de residentes aquí. Pulsa Añadir contacto para guardar el primero.</string>
+    <string name="social_contacts_filter_empty">No hay contactos que coincidan con “%1$s”.</string>
+    <string name="social_contacts_groups_empty">Aún no te has unido a ningún grupo.</string>
+    <string name="social_contacts_groups_filter_empty">No hay grupos que coincidan con “%1$s”.</string>
     <string name="social_contacts_no_note_or_links">Sin nota ni enlaces</string>
     <string name="social_contacts_open_profile_cd">Abrir perfil de %1$s</string>
+    <string name="social_contacts_search_label">Buscar en el directorio</string>
+    <string name="social_contacts_search_placeholder">Buscar contactos, notas o enlaces</string>
     <string name="social_contacts_send_im_cd">Enviar MI a %1$s</string>
     <string name="social_display_name_format_display_and_username">Nombre de la pantalla (nombre de usuario)</string>
     <string name="social_display_name_format_display_only">Nombre de la pantalla sólo</string>
