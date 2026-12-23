@@ -225,7 +225,7 @@ class OfflineBuildStudioControllerTest {
     }
 
     @Test
-    fun importPfsKeepsDirtyTrueAndRecordsErrorWhenSaveAtomicFails() = runBlocking {
+    fun importPfsKeepsDirtyTrueAndRecordsErrorWhenSaveAtomicFails() = runTest {
         val failingFilesDir = File(tempFilesDir, "failing-import-files").apply { val _ = mkdirs() }
         val projectDirPath = OfflineBuildStudioController.projectDir(failingFilesDir)
         val _ = projectDirPath.parentFile?.mkdirs()
@@ -272,7 +272,7 @@ class OfflineBuildStudioControllerTest {
     }
 
     @Test
-    fun autosaveAfterImportPfsRetainsManifestPbrMaterialsMeshesAndSculpts() = runBlocking {
+    fun autosaveAfterImportPfsRetainsManifestPbrMaterialsMeshesAndSculpts() = runTest {
         val matId = java.util.UUID.fromString("11111111-2222-4333-8444-555555555555")
         val meshId = java.util.UUID.fromString("22222222-3333-4444-8555-666666666666")
         val sculptId = java.util.UUID.fromString("33333333-4444-4555-8666-777777777777")
