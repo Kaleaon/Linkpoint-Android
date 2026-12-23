@@ -35,6 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.viewer.R
@@ -211,10 +212,14 @@ internal fun DesktopCameraHud(
                 Text(
                     text = if (layout.uppercaseHeaders) hudTitle.uppercase() else hudTitle,
                     style = MaterialTheme.typography.labelSmall,
+                    fontFamily = layout.displayFontFamily,
                     fontWeight = FontWeight.SemiBold,
+                    letterSpacing = layout.headerLetterSpacing.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("desktop_camera_hud_title"),
                 )
                 ThemedIconButton(
                     onClick = {

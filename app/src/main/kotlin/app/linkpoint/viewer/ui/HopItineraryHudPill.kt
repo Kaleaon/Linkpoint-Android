@@ -7,7 +7,6 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -97,9 +96,12 @@ fun HopItineraryHudPill(
             .testTag("hop_itinerary_hud_pill"),
         role = ThemedSurfaceRole.CARD,
         shape = look.panelShape,
-        containerColor = cs.surfaceContainerHigh.copy(alpha = 0.94f), // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
+        containerColor = cs.surfaceContainerHigh.copy(alpha = look.hudOverlaySurfaceAlpha),
         contentColor = cs.onSurface,
-        border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.55f)),
+        border = look.borderStroke(
+            color = cs.primary.copy(alpha = look.hudOverlayBorderAlpha),
+            width = look.controlBorderWidth,
+        ),
     ) {
         Column(
             modifier = Modifier

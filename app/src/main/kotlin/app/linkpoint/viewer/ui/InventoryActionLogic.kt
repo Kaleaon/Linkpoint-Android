@@ -338,7 +338,11 @@ data class InventorySelectionState(
 
     fun enterMultiSelect(initialId: UUID? = null): InventorySelectionState = copy(
         isMultiSelectMode = true,
-        selectedIds = if (initialId != null) selectedIds + initialId else selectedIds,
+        selectedIds = if (isMultiSelectMode) {
+            if (initialId != null) selectedIds + initialId else selectedIds
+        } else {
+            setOfNotNull(initialId)
+        },
     )
 
     fun exitMultiSelect(): InventorySelectionState = InventorySelectionState(
@@ -2365,6 +2369,26 @@ object InventoryActionLogic {
             if (cmp != 0) cmp else a.parentPath.compareTo(b.parentPath, ignoreCase = true)
         }
         return entries
+    }
+
+    /**
+     * Computes the next [InventorySelectionState] after a bulk inventory operation completes.
+     *
+     * Non-selection bulk operations (such as bulk demo trash, where [syncSelection] is `false`)
+     * and operations invoked outside multi-select mode leave [selectionState] unchanged so
+     * failed IDs never leak into hidden selection state.
+     */
+    fun resolveSelectionAfterBulkOperation(
+        selectionState: InventorySelectionState,
+        result: BulkInventoryResult,
+        syncSelection: Boolean = true,
+    ): InventorySelectionState {
+        if (!syncSelection || !selectionState.isMultiSelectMode) return selectionState
+        return if (result.hasFailures) {
+            selectionState.copy(selectedIds = result.failedIds)
+        } else {
+            selectionState.exitMultiSelect()
+        }
     }
 
     /**

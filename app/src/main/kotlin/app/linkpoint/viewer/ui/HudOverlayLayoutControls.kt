@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
@@ -45,7 +46,12 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -74,8 +80,12 @@ import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.HudOverlayPaddingPreset
 import app.linkpoint.viewer.data.OneHandedHudMode
 import app.linkpoint.viewer.data.ThumbstickPlacement
+import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -106,6 +116,168 @@ private const val PADDING_SLIDER_STEPS = 14 // 0.00..0.30 in 0.02 (2%) increment
  * square Canvas geometry while pill/expressive packs (e.g., LCARS `999.dp`) stay bounded.
  */
 internal fun resolveHud2dEditorCornerRadius(token: Dp, maxCap: Dp): Dp = token.coerceIn(0.dp, maxCap)
+
+internal fun resolveHudOverlayCornerStyle(
+    layout: LayoutPack,
+    look: ResolvedLook,
+): HudOverlayCornerStyle = when {
+    layout.look.card == CardStyle.CHAMFER || look.look.card == CardStyle.CHAMFER -> HudOverlayCornerStyle.CHAMFER
+    layout.isSharpCorners -> HudOverlayCornerStyle.SHARP
+    else -> HudOverlayCornerStyle.ROUNDED
+}
+
+internal data class HudOverlayLayoutPreviewStyle(
+    val cornerStyle: HudOverlayCornerStyle,
+    val frameCornerDp: Dp,
+    val safeAreaCornerDp: Dp,
+    val blockCornerDp: Dp,
+    val frameFillColor: Color,
+    val safeAreaBorderColor: Color,
+)
+
+internal fun resolveHudOverlayLayoutPreviewStyle(
+    layout: LayoutPack,
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+): HudOverlayLayoutPreviewStyle {
+    val cornerStyle = resolveHudOverlayCornerStyle(layout, look)
+    val frameFillColor = colorScheme.surfaceContainerLow
+    val rawSafeAreaBorder = if (cornerStyle == HudOverlayCornerStyle.CHAMFER) {
+        (look.panelBorder?.brush as? SolidColor)?.value ?: look.controlBorder
+    } else {
+        colorScheme.primary
+    }
+    val safeAreaBorderColor = ColorContrast.ensureMinContrast(
+        fg = rawSafeAreaBorder,
+        bg = frameFillColor,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    return when (cornerStyle) {
+        HudOverlayCornerStyle.CHAMFER -> HudOverlayLayoutPreviewStyle(
+            cornerStyle = cornerStyle,
+            frameCornerDp = layout.cornerSmall.coerceAtLeast(6.dp),
+            safeAreaCornerDp = layout.cornerSmall.coerceAtLeast(4.dp),
+            blockCornerDp = layout.cornerSmall.coerceIn(2.dp, 3.dp),
+            frameFillColor = frameFillColor,
+            safeAreaBorderColor = safeAreaBorderColor,
+        )
+
+        HudOverlayCornerStyle.SHARP -> HudOverlayLayoutPreviewStyle(
+            cornerStyle = cornerStyle,
+            frameCornerDp = 0.dp,
+            safeAreaCornerDp = 0.dp,
+            blockCornerDp = 0.dp,
+            frameFillColor = frameFillColor,
+            safeAreaBorderColor = safeAreaBorderColor,
+        )
+
+        HudOverlayCornerStyle.ROUNDED -> HudOverlayLayoutPreviewStyle(
+            cornerStyle = cornerStyle,
+            frameCornerDp = resolveHud2dEditorCornerRadius(layout.cornerSmall, 6.dp),
+            safeAreaCornerDp = resolveHud2dEditorCornerRadius(layout.cornerSmall, 4.dp),
+            blockCornerDp = resolveHud2dEditorCornerRadius(layout.cornerSmall, 3.dp),
+            frameFillColor = frameFillColor,
+            safeAreaBorderColor = safeAreaBorderColor,
+        )
+    }
+}
+
+internal data class Hud2dSnapGridStyle(
+    val cornerStyle: HudOverlayCornerStyle,
+    val outerCornerDp: Dp,
+    val activeCellCornerDp: Dp,
+)
+
+internal fun resolveHud2dSnapGridStyle(
+    layout: LayoutPack,
+    look: ResolvedLook,
+): Hud2dSnapGridStyle = when (val cornerStyle = resolveHudOverlayCornerStyle(layout, look)) {
+    HudOverlayCornerStyle.CHAMFER -> Hud2dSnapGridStyle(
+        cornerStyle = cornerStyle,
+        outerCornerDp = layout.cornerMedium.coerceAtLeast(8.dp),
+        activeCellCornerDp = layout.cornerSmall.coerceAtLeast(4.dp),
+    )
+
+    HudOverlayCornerStyle.SHARP -> Hud2dSnapGridStyle(
+        cornerStyle = cornerStyle,
+        outerCornerDp = 0.dp,
+        activeCellCornerDp = 0.dp,
+    )
+
+    HudOverlayCornerStyle.ROUNDED -> Hud2dSnapGridStyle(
+        cornerStyle = cornerStyle,
+        outerCornerDp = resolveHud2dEditorCornerRadius(layout.cornerMedium, 12.dp),
+        activeCellCornerDp = resolveHud2dEditorCornerRadius(layout.cornerSmall, 6.dp),
+    )
+}
+
+internal data class Hud2dClusterOutlineStyle(
+    val cornerStyle: HudOverlayCornerStyle,
+    val outlineCornerDp: Dp,
+)
+
+internal fun resolveHud2dClusterOutlineStyle(
+    layout: LayoutPack,
+    look: ResolvedLook,
+): Hud2dClusterOutlineStyle = when (val cornerStyle = resolveHudOverlayCornerStyle(layout, look)) {
+    HudOverlayCornerStyle.CHAMFER -> Hud2dClusterOutlineStyle(
+        cornerStyle = cornerStyle,
+        outlineCornerDp = layout.cornerMedium.coerceAtLeast(6.dp),
+    )
+
+    HudOverlayCornerStyle.SHARP -> Hud2dClusterOutlineStyle(
+        cornerStyle = cornerStyle,
+        outlineCornerDp = 0.dp,
+    )
+
+    HudOverlayCornerStyle.ROUNDED -> Hud2dClusterOutlineStyle(
+        cornerStyle = cornerStyle,
+        outlineCornerDp = resolveHud2dEditorCornerRadius(layout.cornerMedium, 10.dp),
+    )
+}
+
+private fun DrawScope.drawHudOverlayFrame(
+    cornerStyle: HudOverlayCornerStyle,
+    path: Path,
+    color: Color,
+    topLeft: Offset,
+    size: Size,
+    cornerSizePx: Float,
+    stroke: Stroke? = null,
+) {
+    when (cornerStyle) {
+        HudOverlayCornerStyle.CHAMFER -> {
+            buildChamferedRectPath(
+                path = path,
+                left = topLeft.x,
+                top = topLeft.y,
+                width = size.width,
+                height = size.height,
+                cutPx = cornerSizePx,
+            )
+            drawPath(path = path, color = color, style = stroke ?: Fill)
+        }
+
+        HudOverlayCornerStyle.SHARP -> {
+            drawRect(
+                color = color,
+                topLeft = topLeft,
+                size = size,
+                style = stroke ?: Fill,
+            )
+        }
+
+        HudOverlayCornerStyle.ROUNDED -> {
+            drawRoundRect(
+                color = color,
+                topLeft = topLeft,
+                size = size,
+                cornerRadius = CornerRadius(cornerSizePx, cornerSizePx),
+                style = stroke ?: Fill,
+            )
+        }
+    }
+}
 
 /**
  * Reusable global 3D HUD scaling slider, per-cluster 2D HUD scale sliders, edge-padding preset
@@ -527,9 +699,15 @@ private fun HudOverlayLayoutPreview(
 ) {
     val cs = MaterialTheme.colorScheme
     val layout = LocalLinkpointLayout.current
-    val frameCornerDp = resolveHud2dEditorCornerRadius(layout.cornerSmall, 6.dp)
-    val safeAreaCornerDp = resolveHud2dEditorCornerRadius(layout.cornerSmall, 4.dp)
-    val blockCornerDp = resolveHud2dEditorCornerRadius(layout.cornerSmall, 3.dp)
+    val look = LocalLinkpointLook.current
+    val previewStyle = remember(layout, look, cs) {
+        resolveHudOverlayLayoutPreviewStyle(
+            layout = layout,
+            look = look,
+            colorScheme = cs,
+        )
+    }
+    val shapePath = remember { Path() }
     val previewCd = stringResource(
         R.string.hud_layout_preview_cd,
         settings.globalScalePercent,
@@ -551,74 +729,87 @@ private fun HudOverlayLayoutPreview(
                 .height(104.dp)
                 .padding(8.dp),
         ) {
-            val frameRadius = CornerRadius(frameCornerDp.toPx(), frameCornerDp.toPx())
-            val safeAreaRadius = CornerRadius(safeAreaCornerDp.toPx(), safeAreaCornerDp.toPx())
+            val frameCornerPx = previewStyle.frameCornerDp.toPx()
+            val safeAreaCornerPx = previewStyle.safeAreaCornerDp.toPx()
+            val blockCornerPx = previewStyle.blockCornerDp.toPx()
             val padLeft = size.width * settings.horizontalPadding
             val padRight = size.width * settings.horizontalPadding
             val padTop = size.height * settings.topPadding
             val padBottom = size.height * settings.bottomPadding
             val safeWidth = (size.width - padLeft - padRight).coerceAtLeast(12.dp.toPx())
             val safeHeight = (size.height - padTop - padBottom).coerceAtLeast(12.dp.toPx())
+            val safeAreaStroke = Stroke(
+                width = 1.25.dp.toPx(),
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f),
+            )
 
             // Outer viewport frame
-            drawRoundRect(
-                color = cs.surfaceContainerLow,
+            drawHudOverlayFrame(
+                cornerStyle = previewStyle.cornerStyle,
+                path = shapePath,
+                color = previewStyle.frameFillColor,
                 topLeft = Offset.Zero,
                 size = size,
-                cornerRadius = frameRadius,
+                cornerSizePx = frameCornerPx,
             )
 
             // Padded safe-area guide
-            drawRoundRect(
+            drawHudOverlayFrame(
+                cornerStyle = previewStyle.cornerStyle,
+                path = shapePath,
                 color = cs.primary.copy(alpha = 0.09f),
                 topLeft = Offset(padLeft, padTop),
                 size = Size(safeWidth, safeHeight),
-                cornerRadius = safeAreaRadius,
+                cornerSizePx = safeAreaCornerPx,
             )
-            drawRoundRect(
-                color = cs.primary.copy(alpha = 0.65f),
+            drawHudOverlayFrame(
+                cornerStyle = previewStyle.cornerStyle,
+                path = shapePath,
+                color = previewStyle.safeAreaBorderColor,
                 topLeft = Offset(padLeft, padTop),
                 size = Size(safeWidth, safeHeight),
-                cornerRadius = safeAreaRadius,
-                style = Stroke(
-                    width = 1.25.dp.toPx(),
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f),
-                ),
+                cornerSizePx = safeAreaCornerPx,
+                stroke = safeAreaStroke,
             )
 
             // Per-cluster 2D HUD schematic blocks inside the safe area
-            val blockRadius = CornerRadius(blockCornerDp.toPx(), blockCornerDp.toPx())
             val innerGap = 3.dp.toPx()
             val maxHalfW = ((safeWidth - innerGap * 3f) * 0.48f).coerceAtLeast(6.dp.toPx())
 
             // 1. Top Essentials Bar (top-left)
             val topEssentialsW = (34.dp.toPx() * settings.topEssentialsScale).coerceIn(14.dp.toPx(), maxHalfW)
             val topEssentialsH = (8.dp.toPx() * settings.topEssentialsScale).coerceIn(5.dp.toPx(), safeHeight * 0.22f)
-            drawRoundRect(
+            drawHudOverlayFrame(
+                cornerStyle = previewStyle.cornerStyle,
+                path = shapePath,
                 color = cs.primary.copy(alpha = 0.88f),
                 topLeft = Offset(padLeft + innerGap, padTop + innerGap),
                 size = Size(topEssentialsW, topEssentialsH),
-                cornerRadius = blockRadius,
+                cornerSizePx = blockCornerPx,
             )
 
             // 2. Performance & Lag Overlay (below top-left essentials)
             val perfW = (28.dp.toPx() * settings.perfOverlayScale).coerceIn(12.dp.toPx(), maxHalfW)
             val perfH = (9.dp.toPx() * settings.perfOverlayScale).coerceIn(5.dp.toPx(), safeHeight * 0.22f)
-            drawRoundRect(
+            drawHudOverlayFrame(
+                cornerStyle = previewStyle.cornerStyle,
+                path = shapePath,
                 color = cs.outline.copy(alpha = 0.72f),
                 topLeft = Offset(padLeft + innerGap, padTop + innerGap * 2f + topEssentialsH),
                 size = Size(perfW, perfH),
-                cornerRadius = blockRadius,
+                cornerSizePx = blockCornerPx,
             )
 
             // 3. Minimap Overlay (top-right)
             val minimapW = (22.dp.toPx() * settings.minimapScale).coerceIn(12.dp.toPx(), maxHalfW)
             val minimapH = (20.dp.toPx() * settings.minimapScale).coerceIn(10.dp.toPx(), safeHeight * 0.42f)
-            drawRoundRect(
+            drawHudOverlayFrame(
+                cornerStyle = previewStyle.cornerStyle,
+                path = shapePath,
                 color = cs.tertiary.copy(alpha = 0.85f),
                 topLeft = Offset(padLeft + safeWidth - innerGap - minimapW, padTop + innerGap),
                 size = Size(minimapW, minimapH),
-                cornerRadius = blockRadius,
+                cornerSizePx = blockCornerPx,
             )
 
             // 4. Bottom Chat Bar (bottom-center)
@@ -626,14 +817,16 @@ private fun HudOverlayLayoutPreview(
                 .coerceIn(24.dp.toPx(), (safeWidth - innerGap * 2f).coerceAtLeast(12.dp.toPx()))
             val chatH = (8.dp.toPx() * settings.chatBarScale).coerceIn(5.dp.toPx(), safeHeight * 0.22f)
             val chatTop = padTop + safeHeight - innerGap - chatH
-            drawRoundRect(
+            drawHudOverlayFrame(
+                cornerStyle = previewStyle.cornerStyle,
+                path = shapePath,
                 color = cs.secondary.copy(alpha = 0.88f),
                 topLeft = Offset(padLeft + (safeWidth - chatW) * 0.5f, chatTop),
                 size = Size(chatW, chatH),
-                cornerRadius = blockRadius,
+                cornerSizePx = blockCornerPx,
             )
 
-            // 5. Movement Pad & Action Cluster (thumb-arc stacked on active side or split across bottom corners)
+            // 5. Movement Pad (intentionally circular) & Action Cluster (thumb-arc stacked on active side or split across bottom corners)
             val moveSize = (18.dp.toPx() * settings.movementPadScale).coerceIn(10.dp.toPx(), minOf(maxHalfW, safeHeight * 0.36f))
             val actionW = (24.dp.toPx() * settings.actionClusterScale).coerceIn(12.dp.toPx(), maxHalfW)
             val actionH = (16.dp.toPx() * settings.actionClusterScale).coerceIn(9.dp.toPx(), safeHeight * 0.34f)
@@ -647,14 +840,16 @@ private fun HudOverlayLayoutPreview(
                         size = Size(moveSize, moveSize),
                         cornerRadius = CornerRadius(moveSize * 0.5f, moveSize * 0.5f),
                     )
-                    drawRoundRect(
+                    drawHudOverlayFrame(
+                        cornerStyle = previewStyle.cornerStyle,
+                        path = shapePath,
                         color = cs.tertiary.copy(alpha = 0.72f),
                         topLeft = Offset(
                             padLeft + safeWidth - innerGap - actionW,
                             (moveTop - innerGap - actionH).coerceAtLeast(padTop + innerGap),
                         ),
                         size = Size(actionW, actionH),
-                        cornerRadius = blockRadius,
+                        cornerSizePx = blockCornerPx,
                     )
                 }
 
@@ -665,14 +860,16 @@ private fun HudOverlayLayoutPreview(
                         size = Size(moveSize, moveSize),
                         cornerRadius = CornerRadius(moveSize * 0.5f, moveSize * 0.5f),
                     )
-                    drawRoundRect(
+                    drawHudOverlayFrame(
+                        cornerStyle = previewStyle.cornerStyle,
+                        path = shapePath,
                         color = cs.tertiary.copy(alpha = 0.72f),
                         topLeft = Offset(
                             padLeft + innerGap,
                             (moveTop - innerGap - actionH).coerceAtLeast(padTop + innerGap),
                         ),
                         size = Size(actionW, actionH),
-                        cornerRadius = blockRadius,
+                        cornerSizePx = blockCornerPx,
                     )
                 }
 
@@ -683,14 +880,16 @@ private fun HudOverlayLayoutPreview(
                         size = Size(moveSize, moveSize),
                         cornerRadius = CornerRadius(moveSize * 0.5f, moveSize * 0.5f),
                     )
-                    drawRoundRect(
+                    drawHudOverlayFrame(
+                        cornerStyle = previewStyle.cornerStyle,
+                        path = shapePath,
                         color = cs.tertiary.copy(alpha = 0.72f),
                         topLeft = Offset(
                             padLeft + safeWidth - innerGap - actionW,
                             (chatTop - innerGap - actionH).coerceAtLeast(padTop + innerGap),
                         ),
                         size = Size(actionW, actionH),
-                        cornerRadius = blockRadius,
+                        cornerSizePx = blockCornerPx,
                     )
                 }
             }
@@ -747,8 +946,9 @@ internal fun Hud2dSnapGridOverlay(
 ) {
     val cs = MaterialTheme.colorScheme
     val layout = LocalLinkpointLayout.current
-    val outerCornerDp = resolveHud2dEditorCornerRadius(layout.cornerMedium, 12.dp)
-    val activeCellCornerDp = resolveHud2dEditorCornerRadius(layout.cornerSmall, 6.dp)
+    val look = LocalLinkpointLook.current
+    val gridStyle = remember(layout, look) { resolveHud2dSnapGridStyle(layout, look) }
+    val framePath = remember { Path() }
     val outerGuideColor = cs.primary.copy(alpha = 0.50f)
     val gridLineColor = cs.primary.copy(alpha = 0.24f)
     val cornerColor = cs.primary.copy(alpha = 0.82f)
@@ -774,19 +974,22 @@ internal fun Hud2dSnapGridOverlay(
         val bottom = (safeAreaDp.bottom * density.density).coerceIn(top, size.height)
         val rectW = (right - left).coerceAtLeast(32.dp.toPx())
         val rectH = (bottom - top).coerceAtLeast(32.dp.toPx())
-        val cornerRad = outerCornerDp.toPx()
+        val cornerRad = gridStyle.outerCornerDp.toPx()
         val strokePx = 1.25.dp.toPx()
+        val outerDashedStroke = Stroke(
+            width = strokePx,
+            pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 10f), 0f),
+        )
 
-        // Outer safe-area dashed rectangle
-        drawRoundRect(
+        // Outer safe-area dashed frame
+        drawHudOverlayFrame(
+            cornerStyle = gridStyle.cornerStyle,
+            path = framePath,
             color = outerGuideColor,
             topLeft = Offset(left, top),
             size = Size(rectW, rectH),
-            cornerRadius = CornerRadius(cornerRad, cornerRad),
-            style = Stroke(
-                width = strokePx,
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 10f), 0f),
-            ),
+            cornerSizePx = cornerRad,
+            stroke = outerDashedStroke,
         )
 
         // Interior dashed grid lines
@@ -817,14 +1020,36 @@ internal fun Hud2dSnapGridOverlay(
         // Corner ticks
         val tickLen = 14.dp.toPx()
         val tickStroke = 2.dp.toPx()
-        drawLine(cornerColor, Offset(left, top + cornerRad), Offset(left, top + tickLen), tickStroke)
-        drawLine(cornerColor, Offset(left + cornerRad, top), Offset(left + tickLen, top), tickStroke)
-        drawLine(cornerColor, Offset(right - tickLen, top), Offset(right - cornerRad, top), tickStroke)
-        drawLine(cornerColor, Offset(right, top + cornerRad), Offset(right, top + tickLen), tickStroke)
-        drawLine(cornerColor, Offset(left, bottom - tickLen), Offset(left, bottom - cornerRad), tickStroke)
-        drawLine(cornerColor, Offset(left + cornerRad, bottom), Offset(left + tickLen, bottom), tickStroke)
-        drawLine(cornerColor, Offset(right - tickLen, bottom), Offset(right - cornerRad, bottom), tickStroke)
-        drawLine(cornerColor, Offset(right, bottom - tickLen), Offset(right, bottom - cornerRad), tickStroke)
+        if (gridStyle.cornerStyle == HudOverlayCornerStyle.CHAMFER) {
+            val cutPx = cornerRad.coerceIn(0f, minOf(rectW, rectH) * 0.25f)
+            val maxTickReach = minOf(rectW, rectH) * 0.45f
+            val armEnd = maxOf(minOf(tickLen, maxTickReach), cutPx + 6.dp.toPx()).coerceAtMost(minOf(rectW, rectH) * 0.5f)
+            // Top-left chamfer bevel + aligned ticks
+            drawLine(cornerColor, Offset(left, top + cutPx), Offset(left + cutPx, top), tickStroke)
+            drawLine(cornerColor, Offset(left, top + cutPx), Offset(left, top + armEnd), tickStroke)
+            drawLine(cornerColor, Offset(left + cutPx, top), Offset(left + armEnd, top), tickStroke)
+            // Top-right chamfer bevel + aligned ticks
+            drawLine(cornerColor, Offset(right - cutPx, top), Offset(right, top + cutPx), tickStroke)
+            drawLine(cornerColor, Offset(right - armEnd, top), Offset(right - cutPx, top), tickStroke)
+            drawLine(cornerColor, Offset(right, top + cutPx), Offset(right, top + armEnd), tickStroke)
+            // Bottom-left chamfer bevel + aligned ticks
+            drawLine(cornerColor, Offset(left, bottom - cutPx), Offset(left + cutPx, bottom), tickStroke)
+            drawLine(cornerColor, Offset(left, bottom - armEnd), Offset(left, bottom - cutPx), tickStroke)
+            drawLine(cornerColor, Offset(left + cutPx, bottom), Offset(left + armEnd, bottom), tickStroke)
+            // Bottom-right chamfer bevel + aligned ticks
+            drawLine(cornerColor, Offset(right - cutPx, bottom), Offset(right, bottom - cutPx), tickStroke)
+            drawLine(cornerColor, Offset(right - armEnd, bottom), Offset(right - cutPx, bottom), tickStroke)
+            drawLine(cornerColor, Offset(right, bottom - armEnd), Offset(right, bottom - cutPx), tickStroke)
+        } else {
+            drawLine(cornerColor, Offset(left, top + cornerRad), Offset(left, top + tickLen), tickStroke)
+            drawLine(cornerColor, Offset(left + cornerRad, top), Offset(left + tickLen, top), tickStroke)
+            drawLine(cornerColor, Offset(right - tickLen, top), Offset(right - cornerRad, top), tickStroke)
+            drawLine(cornerColor, Offset(right, top + cornerRad), Offset(right, top + tickLen), tickStroke)
+            drawLine(cornerColor, Offset(left, bottom - tickLen), Offset(left, bottom - cornerRad), tickStroke)
+            drawLine(cornerColor, Offset(left + cornerRad, bottom), Offset(left + tickLen, bottom), tickStroke)
+            drawLine(cornerColor, Offset(right - tickLen, bottom), Offset(right - cornerRad, bottom), tickStroke)
+            drawLine(cornerColor, Offset(right, bottom - tickLen), Offset(right, bottom - cornerRad), tickStroke)
+        }
 
         // Live snapped target crosshair when actively dragging a cluster
         if (activeDragGuide != null) {
@@ -835,12 +1060,13 @@ internal fun Hud2dSnapGridOverlay(
             val cellH = rectH / safeRows.toFloat()
             val highlightLeft = (snapX - cellW * 0.5f).coerceIn(left, (right - cellW).coerceAtLeast(left))
             val highlightTop = (snapY - cellH * 0.5f).coerceIn(top, (bottom - cellH).coerceAtLeast(top))
-            val activeCellRadius = CornerRadius(activeCellCornerDp.toPx(), activeCellCornerDp.toPx())
-            drawRoundRect(
+            drawHudOverlayFrame(
+                cornerStyle = gridStyle.cornerStyle,
+                path = framePath,
                 color = activeCellFillColor,
                 topLeft = Offset(highlightLeft, highlightTop),
                 size = Size(cellW.coerceAtMost(rectW), cellH.coerceAtMost(rectH)),
-                cornerRadius = activeCellRadius,
+                cornerSizePx = gridStyle.activeCellCornerDp.toPx(),
             )
             drawLine(
                 color = activeSnapColor,
@@ -1030,7 +1256,9 @@ internal fun BoxScope.Hud2dClusterSlotBox(
 
     val cs = MaterialTheme.colorScheme
     val layout = LocalLinkpointLayout.current
-    val outlineCornerDp = resolveHud2dEditorCornerRadius(layout.cornerMedium, 10.dp)
+    val look = LocalLinkpointLook.current
+    val outlineStyle = remember(layout, look) { resolveHud2dClusterOutlineStyle(layout, look) }
+    val outlinePath = remember { Path() }
     var measuredWidthPx by remember(clusterId) { mutableIntStateOf(0) }
     var measuredHeightPx by remember(clusterId) { mutableIntStateOf(0) }
 
@@ -1127,14 +1355,18 @@ internal fun BoxScope.Hud2dClusterSlotBox(
                 .then(
                     if (editMode) {
                         Modifier.drawBehind {
-                            val outlineRadiusPx = outlineCornerDp.toPx()
-                            drawRoundRect(
+                            val outlineStroke = Stroke(
+                                width = if (isDragging) 2.dp.toPx() else 1.25.dp.toPx(),
+                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 6f), 0f),
+                            )
+                            drawHudOverlayFrame(
+                                cornerStyle = outlineStyle.cornerStyle,
+                                path = outlinePath,
                                 color = outlineColor,
-                                cornerRadius = CornerRadius(outlineRadiusPx, outlineRadiusPx),
-                                style = Stroke(
-                                    width = if (isDragging) 2.dp.toPx() else 1.25.dp.toPx(),
-                                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 6f), 0f),
-                                ),
+                                topLeft = Offset.Zero,
+                                size = size,
+                                cornerSizePx = outlineStyle.outlineCornerDp.toPx(),
+                                stroke = outlineStroke,
                             )
                         }
                     } else {

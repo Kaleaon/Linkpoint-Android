@@ -1885,6 +1885,7 @@
     <string name="system_dialog_experience_permission_announcement">%1$s 的体验权限请求，所有者 %2$s。%3$s</string>
     <string name="system_dialog_experience_permission_explanation">允许此体验后，其脚本可在不再询问的情况下为您的化身播放动画、附加临时对象、控制镜头以及传送您。</string>
     <string name="tab_chat">聊天</string>
+    <string name="tab_chat_compact">聊天</string>
     <string name="tab_friends">好友</string>
     <string name="tab_inventory">物品栏</string>
     <string name="tab_inventory_rail">物品</string>
@@ -1896,6 +1897,7 @@
     <string name="tab_outfits">装扮</string>
     <string name="tab_parcel">地块</string>
     <string name="tab_people">联系人</string>
+    <string name="tab_people_compact">联系人</string>
     <string name="tab_radar">雷达</string>
     <string name="tab_transactions">交易记录</string>
     <string name="tab_world">世界</string>

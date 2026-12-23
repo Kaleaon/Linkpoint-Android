@@ -1969,6 +1969,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="system_dialog_experience_permission_announcement">Experience permission request for %1$s, owner %2$s. %3$s</string>
     <string name="system_dialog_experience_permission_explanation">Allowing this Experience lets its scripts animate your avatar, attach temporary objects, control your camera, and teleport you without asking again.</string>
     <string name="tab_chat">Chat</string>
+    <string name="tab_chat_compact">Chat</string>
     <string name="tab_friends">Friends</string>
     <string name="tab_inventory">Inventory</string>
     <string name="tab_inventory_rail">Inv</string>
@@ -1980,6 +1981,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="tab_outfits">Outfits</string>
     <string name="tab_parcel">Parcel</string>
     <string name="tab_people">People</string>
+    <string name="tab_people_compact">People</string>
     <string name="tab_radar">Radar</string>
     <string name="tab_transactions">Transactions</string>
     <string name="tab_transactions_rail" translatable="false">L$</string>
