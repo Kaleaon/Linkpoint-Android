@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -30,6 +31,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.util.Locale
 
 @RunWith(RobolectricTestRunner::class)
 class PeopleHubChildFiltersRobolectricTest {
@@ -191,5 +193,69 @@ class PeopleHubChildFiltersRobolectricTest {
         composeRule.onAllNodesWithTag("radar_tab_avatar").assertCountEquals(1)
         composeRule.onAllNodesWithTag("radar_tab_object").assertCountEquals(1)
         composeRule.onNodeWithTag("people_subscreen_filter_strip_radar").assertDoesNotExist()
+    }
+
+    @Test
+    fun metroPivotPeopleSubScreenFilterStripRendersLowercaseTabsWithMinTouchTargets() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.subViews.reset()
+        host.activePeopleHubTab.value = PeopleHubTab.FRIENDS.name
+        val locale = app.resources.configuration.locales.get(0) ?: Locale.getDefault()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.METRO) {
+                Box(Modifier.width(411.dp).height(891.dp)) {
+                    Column(Modifier.fillMaxSize()) {
+                        SubViewBarHost(
+                            host = host,
+                            screenKey = resolveSubViewKey(
+                                destination = NavDestination.FRIENDS,
+                                activeMoreSubscreen = null,
+                                activeWorldToolName = null,
+                                activePeopleHubTab = host.activePeopleHubTab.value,
+                            ),
+                        )
+                        Box(Modifier.weight(1f).fillMaxWidth()) {
+                            PeopleHubScreen(host = host)
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Single parent segmented bar remains unique
+        composeRule.onAllNodesWithTag("themed_segmented_subview_bar").assertCountEquals(1)
+        val _ = composeRule.onNodeWithTag("people_subscreen_filter_strip_people").assertIsDisplayed()
+
+        // Friends child strip renders lowercase labels with >= 48.dp touch targets
+        for (entry in host.subViews.entriesFor(ScreenSubViewRegistry.SCREEN_PEOPLE)) {
+            val expectedLabel = (entry.labelRes?.let { app.getString(it) } ?: entry.label).lowercase(locale)
+            val node = composeRule.onNodeWithTag(peopleSubScreenFilterTabTag(ScreenSubViewRegistry.SCREEN_PEOPLE, entry.id))
+            val _ = node.performScrollTo().assertIsDisplayed().assertTextEquals(expectedLabel)
+            val bounds = node.getUnclippedBoundsInRoot()
+            assertTrue("Expected >= 48.dp height for people_tab_${entry.id}, was ${bounds.height}", bounds.height >= 48.dp)
+        }
+        val _ = composeRule.onNodeWithTag("people_tab_online").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals("online", host.subViews.activeSubView(ScreenSubViewRegistry.SCREEN_PEOPLE))
+        val _ = composeRule.onNodeWithTag("people_tab_online").assertIsSelected()
+
+        // Nearby child strip renders lowercase labels with >= 48.dp touch targets and working selection
+        val _ = composeRule.onNodeWithTag("people_hub_tab_nearby").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("people_subscreen_filter_strip_radar").assertIsDisplayed()
+        for (entry in host.subViews.entriesFor(ScreenSubViewRegistry.SCREEN_RADAR)) {
+            val expectedLabel = (entry.labelRes?.let { app.getString(it) } ?: entry.label).lowercase(locale)
+            val node = composeRule.onNodeWithTag(peopleSubScreenFilterTabTag(ScreenSubViewRegistry.SCREEN_RADAR, entry.id))
+            val _ = node.performScrollTo().assertIsDisplayed().assertTextEquals(expectedLabel)
+            val bounds = node.getUnclippedBoundsInRoot()
+            assertTrue("Expected >= 48.dp height for radar_tab_${entry.id}, was ${bounds.height}", bounds.height >= 48.dp)
+        }
+        val _ = composeRule.onNodeWithTag("radar_tab_object").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals("object", host.subViews.activeSubView(ScreenSubViewRegistry.SCREEN_RADAR))
+        val _ = composeRule.onNodeWithTag("radar_tab_object").assertIsSelected()
     }
 }
