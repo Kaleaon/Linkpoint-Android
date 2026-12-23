@@ -39,7 +39,7 @@ class SettingsThemeStyleTest {
             assertEquals(LookResolver.densityTokensFor(layout).listSpacing, SettingsThemeStyle.listSpacing(layout))
         }
 
-        for (palette in Palettes.ALL) {
+        for (palette in Palettes.ALL + Palettes.MATERIAL_YOU) {
             val group = palette.family()
             assertTrue(SettingsThemeStyle.presetGroupTaglineRes(group) != 0)
             for (layout in LayoutPacks.ALL) {
@@ -63,6 +63,14 @@ class SettingsThemeStyleTest {
     fun `every non-ALL palette preset group has at least one palette`() {
         for (group in PaletteFamily.entries) {
             if (group == PaletteFamily.ALL) continue
+            if (group == PaletteFamily.DYNAMIC) {
+                assertEquals(PaletteFamily.DYNAMIC, Palettes.MATERIAL_YOU.family())
+                assertTrue(
+                    "Canonical Palettes.ALL must remain static and exclude PaletteFamily.DYNAMIC",
+                    Palettes.ALL.none { it.family() == PaletteFamily.DYNAMIC },
+                )
+                continue
+            }
             val matches = Palettes.ALL.filter { it.family() == group }
             assertTrue("Preset group ${group.label} should not be empty", matches.isNotEmpty())
         }

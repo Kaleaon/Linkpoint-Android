@@ -454,4 +454,241 @@ class HopItineraryStoreAndControllerTest {
         assertEquals(HopItineraryReducer.MAX_ITINERARIES, controller.state.value.itineraries.size)
         assertEquals("Queued #${HopItineraryReducer.MAX_ITINERARIES + 5}", controller.state.value.itineraries.first().name)
     }
+
+    @Test
+    fun reducerRestoreItineraryAndStopClampIndicesGuardDuplicatesAndPreserveActiveTour() {
+        val stop1 = HopItineraryStop(
+            id = "s1",
+            title = "Gallery A",
+            regionName = "Alpha",
+            status = HopStopStatus.VISITED,
+            visitedAtMs = 1234L,
+        )
+        val stop2 = HopItineraryStop(id = "s2", title = "Gallery B", regionName = "Beta")
+        val tour1 = HopItinerary(id = "t1", name = "Tour One", stops = listOf(stop1, stop2))
+        val tour2 = HopItinerary(id = "t2", name = "Tour Two", stops = listOf(stop2))
+
+        val base = HopItinerarySnapshot(
+            itineraries = listOf(tour1, tour2),
+            activeItineraryId = "t1",
+            activePaused = true,
+        )
+
+        // Delete active tour, then restore with an out-of-bounds index -> clamped to end, active+paused restored.
+        val deletedSnap = HopItineraryReducer.deleteItinerary(base, "t1")
+        assertNull(deletedSnap.activeItineraryId)
+        assertFalse(deletedSnap.activePaused)
+        assertEquals(listOf("t2"), deletedSnap.itineraries.map { it.id })
+
+        val restoredClamped = HopItineraryReducer.restoreItinerary(
+            snapshot = deletedSnap,
+            itinerary = tour1,
+            index = 99,
+            wasActive = true,
+            wasPaused = true,
+        )
+        assertEquals(listOf("t2", "t1"), restoredClamped.itineraries.map { it.id })
+        assertEquals("t1", restoredClamped.activeItineraryId)
+        assertTrue(restoredClamped.activePaused)
+
+        // Duplicate ID guard returns snapshot unchanged.
+        val duplicateAttempt = HopItineraryReducer.restoreItinerary(
+            snapshot = restoredClamped,
+            itinerary = tour1,
+            index = 0,
+            wasActive = true,
+            wasPaused = false,
+        )
+        assertEquals(restoredClamped, duplicateAttempt)
+
+        // Do not overwrite activeItineraryId if resident started another tour during the undo window.
+        val switchedActive = deletedSnap.copy(activeItineraryId = "t2", activePaused = false)
+        val restoredWithoutStealingActive = HopItineraryReducer.restoreItinerary(
+            snapshot = switchedActive,
+            itinerary = tour1,
+            index = -5,
+            wasActive = true,
+            wasPaused = true,
+        )
+        assertEquals(listOf("t1", "t2"), restoredWithoutStealingActive.itineraries.map { it.id })
+        assertEquals("t2", restoredWithoutStealingActive.activeItineraryId)
+        assertFalse(restoredWithoutStealingActive.activePaused)
+
+        // Stop restore clamps index, preserves visited status, guards duplicates, and ignores missing tour.
+        val stopRemoved = HopItineraryReducer.removeStop(base, "t1", "s1", nowMs = 2000L)
+        assertEquals(listOf("s2"), stopRemoved.itineraries.first { it.id == "t1" }.stops.map { it.id })
+
+        val stopRestored = HopItineraryReducer.restoreStop(
+            snapshot = stopRemoved,
+            itineraryId = "t1",
+            stop = stop1,
+            index = 50,
+            nowMs = 3000L,
+        )
+        val restoredTour1 = stopRestored.itineraries.first { it.id == "t1" }
+        assertEquals(listOf("s2", "s1"), restoredTour1.stops.map { it.id })
+        assertEquals(HopStopStatus.VISITED, restoredTour1.stops[1].status)
+        assertEquals(1234L, restoredTour1.stops[1].visitedAtMs)
+
+        // Duplicate stop ID is ignored.
+        assertEquals(
+            stopRestored,
+            HopItineraryReducer.restoreStop(stopRestored, "t1", stop1, index = 0, nowMs = 4000L),
+        )
+        // Missing tour ID is ignored.
+        assertEquals(
+            stopRestored,
+            HopItineraryReducer.restoreStop(stopRestored, "missing-tour", stop1, index = 0, nowMs = 4000L),
+        )
+    }
+
+    @Test
+    fun controllerDeleteItineraryWithUndoRestoresProgressActiveStateAndPersistsToDisk() {
+        val dir = tempFolder.newFolder("hop_undo_tour")
+        val store = HopItineraryStore(dir)
+        var now = 20_000L
+        val controller = HopItineraryController(
+            store = store,
+            activeGridScopeProvider = { "secondlife" },
+            launchTeleport = {},
+            cancelActiveTeleport = {},
+            clock = { now++ },
+        )
+        val scope = "secondlife:alice.resident"
+        controller.bindAccount(scope)
+
+        val tour1 = controller.createItinerary("First Tour")
+        val tour2 = controller.createItinerary("Middle Tour")
+        val tour3 = controller.createItinerary("Top Tour")
+        val _ = controller.addStop(
+            tour2.id,
+            HopItineraryStop(id = "s-visited", title = "Visited Stop", regionName = "Alpha"),
+        )
+        controller.toggleStopVisited(tour2.id, "s-visited")
+        controller.startItinerary(tour2.id)
+        controller.pauseActiveItinerary()
+
+        // Order is [tour3, tour2, tour1] because createItinerary prepends.
+        assertEquals(listOf(tour3.id, tour2.id, tour1.id), controller.state.value.itineraries.map { it.id })
+
+        val deleted = controller.deleteItineraryWithUndo(tour2.id)
+        assertNotNull(deleted)
+        assertEquals(1, deleted!!.originalIndex)
+        assertTrue(deleted.wasActive)
+        assertTrue(deleted.wasPaused)
+        assertEquals(listOf(tour3.id, tour1.id), controller.state.value.itineraries.map { it.id })
+        assertNull(controller.state.value.activeItineraryId)
+        assertEquals(listOf(tour3.id, tour1.id), store.load(scope).itineraries.map { it.id })
+
+        // Restore brings tour2 back at index 1 with active + paused flags and visited stop intact.
+        assertTrue(controller.restoreItinerary(deleted))
+        assertEquals(listOf(tour3.id, tour2.id, tour1.id), controller.state.value.itineraries.map { it.id })
+        assertEquals(tour2.id, controller.state.value.activeItineraryId)
+        assertTrue(controller.state.value.activePaused)
+        assertEquals(HopStopStatus.VISITED, controller.state.value.itineraries[1].stops.single().status)
+
+        // Duplicate restore is ignored.
+        assertFalse(controller.restoreItinerary(deleted))
+
+        // Reload from disk confirms restored tour and active/paused state persisted.
+        val reloaded = HopItineraryController(
+            store = store,
+            activeGridScopeProvider = { "secondlife" },
+            launchTeleport = {},
+            cancelActiveTeleport = {},
+            clock = { now++ },
+        )
+        reloaded.bindAccount(scope)
+        assertEquals(listOf(tour3.id, tour2.id, tour1.id), reloaded.state.value.itineraries.map { it.id })
+        assertEquals(tour2.id, reloaded.state.value.activeItineraryId)
+        assertTrue(reloaded.state.value.activePaused)
+        assertEquals(HopStopStatus.VISITED, reloaded.state.value.itineraries[1].stops.single().status)
+
+        // If another tour is started during the undo window, restoring does not overwrite activeItineraryId.
+        val deletedAgain = reloaded.deleteItineraryWithUndo(tour2.id)!!
+        reloaded.startItinerary(tour1.id)
+        assertTrue(reloaded.restoreItinerary(deletedAgain))
+        assertEquals(tour1.id, reloaded.state.value.activeItineraryId)
+        assertFalse(reloaded.state.value.activePaused)
+    }
+
+    @Test
+    fun controllerRemoveStopWithUndoRestoresStopAtOriginalIndexAndPersistsToDisk() {
+        val dir = tempFolder.newFolder("hop_undo_stop")
+        val store = HopItineraryStore(dir)
+        var now = 30_000L
+        val controller = HopItineraryController(
+            store = store,
+            activeGridScopeProvider = { "secondlife" },
+            launchTeleport = {},
+            cancelActiveTeleport = {},
+            clock = { now++ },
+        )
+        val scope = "secondlife:alice.resident"
+        controller.bindAccount(scope)
+
+        val tour = controller.createItinerary("Gallery Hop")
+        val _ = controller.addStop(tour.id, HopItineraryStop(id = "s1", title = "Stop 1", regionName = "R1"))
+        val _ = controller.addStop(tour.id, HopItineraryStop(id = "s2", title = "Stop 2", regionName = "R2"))
+        val _ = controller.addStop(tour.id, HopItineraryStop(id = "s3", title = "Stop 3", regionName = "R3"))
+        controller.toggleStopVisited(tour.id, "s2")
+
+        val deletedStop = controller.removeStopWithUndo(tour.id, "s2")
+        assertNotNull(deletedStop)
+        assertEquals(1, deletedStop!!.originalIndex)
+        assertEquals(listOf("s1", "s3"), controller.state.value.itineraries.single().stops.map { it.id })
+
+        assertTrue(controller.restoreStop(deletedStop))
+        val restoredStops = controller.state.value.itineraries.single().stops
+        assertEquals(listOf("s1", "s2", "s3"), restoredStops.map { it.id })
+        assertEquals(HopStopStatus.VISITED, restoredStops[1].status)
+        assertFalse(controller.restoreStop(deletedStop))
+
+        // Reload from disk confirms restored stop persisted.
+        val reloaded = store.load(scope)
+        assertEquals(listOf("s1", "s2", "s3"), reloaded.itineraries.single().stops.map { it.id })
+        assertEquals(HopStopStatus.VISITED, reloaded.itineraries.single().stops[1].status)
+
+        // Clamping when list shrinks before undo.
+        val deletedLast = controller.removeStopWithUndo(tour.id, "s3")!!
+        controller.removeStop(tour.id, "s2")
+        assertEquals(listOf("s1"), controller.state.value.itineraries.single().stops.map { it.id })
+        assertTrue(controller.restoreStop(deletedLast))
+        assertEquals(listOf("s1", "s3"), controller.state.value.itineraries.single().stops.map { it.id })
+    }
+
+    @Test
+    fun controllerRestoreIgnoresUndoAfterLogoutOrAccountSwitch() {
+        val dir = tempFolder.newFolder("hop_undo_scope_guard")
+        val store = HopItineraryStore(dir)
+        var now = 40_000L
+        val controller = HopItineraryController(
+            store = store,
+            activeGridScopeProvider = { "secondlife" },
+            launchTeleport = {},
+            cancelActiveTeleport = {},
+            clock = { now++ },
+        )
+        val accountA = "secondlife:alice.resident"
+        val accountB = "secondlife:bob.resident"
+        controller.bindAccount(accountA)
+
+        val tourA = controller.createItinerary("Alice Tour")
+        val _ = controller.addStop(tourA.id, HopItineraryStop(id = "s1", title = "Stop 1", regionName = "R1"))
+        val deletedStop = controller.removeStopWithUndo(tourA.id, "s1")!!
+        val deletedTour = controller.deleteItineraryWithUndo(tourA.id)!!
+
+        // Logged-out controller rejects undo tokens.
+        controller.reset()
+        assertFalse(controller.restoreItinerary(deletedTour))
+        assertFalse(controller.restoreStop(deletedStop))
+        assertTrue(controller.state.value.itineraries.isEmpty())
+
+        // Different bound account rejects undo tokens from account A.
+        controller.bindAccount(accountB)
+        assertFalse(controller.restoreItinerary(deletedTour))
+        assertFalse(controller.restoreStop(deletedStop))
+        assertTrue(controller.state.value.itineraries.isEmpty())
+        assertTrue(store.load(accountB).itineraries.isEmpty())
+    }
 }

@@ -282,6 +282,13 @@ internal fun InventoryTexturePickerDialog(
         },
     )
 
+    // Read async filter state in the outer composition scope so this composable subscribes
+    // before LaunchedEffect runs; otherwise ThemedDialog's initial subcomposition can miss
+    // an async update that finishes before the dialog window first composes.
+    val currentFilteredTextures = filteredTextures
+    val currentHasLoadedTextures = hasLoadedTextures
+    val currentLoadingFolder = loadingFolder
+
     ThemedDialog(
         title = title,
         onDismissRequest = onDismiss,
@@ -338,7 +345,7 @@ internal fun InventoryTexturePickerDialog(
         }
 
         when {
-            (loadingFolder || !hasLoadedTextures) && filteredTextures.isEmpty() -> {
+            (currentLoadingFolder || !currentHasLoadedTextures) && currentFilteredTextures.isEmpty() -> {
                 LinkpointLoadingState(
                     modifier = Modifier.fillMaxWidth(),
                     layout = LinkpointLoadingLayout.Block,
@@ -351,7 +358,7 @@ internal fun InventoryTexturePickerDialog(
                 )
             }
 
-            filteredTextures.isEmpty() -> {
+            currentFilteredTextures.isEmpty() -> {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -410,7 +417,7 @@ internal fun InventoryTexturePickerDialog(
                         .testTag("profile_texture_picker_list"),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 ) {
-                    items(filteredTextures, key = { it.item.id }) { entry ->
+                    items(currentFilteredTextures, key = { it.item.id }) { entry ->
                         ThemedSurface(
                             shape = MaterialTheme.shapes.small,
                             containerColor = cs.surfaceContainerLow,
