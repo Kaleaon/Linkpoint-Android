@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -35,7 +37,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -54,6 +60,7 @@ import app.linkpoint.viewer.DesktopBuildCommand
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.layout.LpLayoutModel
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.DesktopDockAlignment
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -86,6 +93,9 @@ import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.desktopShadow
 import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
+import app.linkpoint.viewer.ui.components.macAquaGel
+import app.linkpoint.viewer.ui.components.macAquaPinstripe
+import app.linkpoint.viewer.ui.components.macAquaPorcelainSurface
 import app.linkpoint.viewer.ui.components.resolveDesktopBarForegroundColors
 import app.linkpoint.viewer.ui.components.roundedTactileBevel
 
@@ -184,6 +194,51 @@ internal fun resolveDesktopBarBorder(
     look.panelBorder ?: look.borderStroke(fallbackColor)
 }
 
+internal data class MacAquaMenuBarColors(
+    val contentColor: Color,
+    val secondaryContentColor: Color,
+    val balanceColor: Color,
+)
+
+/**
+ * Pure, JVM-testable contrast-verified foreground colors for Mac OS Aqua pinstripe menu bars.
+ * Guarantees WCAG 2.2 AA (`>= 4.5:1`) against both the pinstripe base (`surfaceContainerHigh`)
+ * and the horizontal pinstripe stripe (`onSurface` at 10% alpha over `surfaceContainerHigh`).
+ */
+internal fun resolveMacAquaMenuBarColors(colorScheme: ColorScheme): MacAquaMenuBarColors {
+    val pinstripeBase = colorScheme.surfaceContainerHigh
+    val pinstripeStripe = ColorContrast.compositeOver(
+        foreground = colorScheme.onSurface.copy(alpha = 0.10f),
+        background = pinstripeBase,
+    )
+    fun ensureBoth(preferred: Color, alternate: Color): Color {
+        val candidate = ColorContrast.bestOnColor(
+            container = pinstripeBase,
+            preferred = preferred,
+            alternate = alternate,
+            minRatio = ColorContrast.WCAG_AA_TEXT,
+        )
+        return if (ColorContrast.contrastRatio(candidate, pinstripeStripe) >= ColorContrast.WCAG_AA_TEXT) {
+            candidate
+        } else {
+            ColorContrast.ensureMinContrastAgainstBoth(
+                fg = candidate,
+                bg1 = pinstripeBase,
+                bg2 = pinstripeStripe,
+                minRatio = ColorContrast.WCAG_AA_TEXT,
+            )
+        }
+    }
+    val contentColor = ensureBoth(colorScheme.onSurface, colorScheme.onBackground)
+    val secondaryContentColor = ensureBoth(colorScheme.onSurfaceVariant, contentColor)
+    val balanceColor = ensureBoth(colorScheme.primary, contentColor)
+    return MacAquaMenuBarColors(
+        contentColor = contentColor,
+        secondaryContentColor = secondaryContentColor,
+        balanceColor = balanceColor,
+    )
+}
+
 /**
  * 32dp desktop menu bar featuring the 6 `FMENU` dropdowns (`File`, `Edit`, `View`, `World`,
  * `Build`, `Help`), dynamic 20-floater `View` checkmarks, full WAI-ARIA keyboard traversal,
@@ -206,6 +261,7 @@ internal fun DesktopMenuBar(
     )
     val isGlossTreatment = state.look.surfaceTreatment == SurfaceTreatment.GLOSS
     val isGloss = isGlossTreatment && glassEnabled
+    val isAquaPorcelain = state.look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN
     val triggerMinHeight = if (isGlossTreatment) {
         (menuBarChrome.height - 4.dp).coerceAtLeast(DESKTOP_MIN_TARGET_SIZE)
     } else {
@@ -224,6 +280,11 @@ internal fun DesktopMenuBar(
         isLight = lp.isLight,
         glassEnabled = glassEnabled,
     )
+    val aquaMenuColors = if (isAquaPorcelain) {
+        resolveMacAquaMenuBarColors(cs)
+    } else {
+        null
+    }
     val barBorder = if (isGloss) {
         null
     } else {
@@ -233,10 +294,11 @@ internal fun DesktopMenuBar(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = menuBarChrome.height)
+            .then(if (isAquaPorcelain) Modifier.macAquaPinstripe() else Modifier)
             .testTag("desktop_menu_bar"),
         shape = RectangleShape,
-        containerColor = barContainerColor,
-        contentColor = barColors.primaryText,
+        containerColor = if (isAquaPorcelain) Color.Transparent else barContainerColor,
+        contentColor = aquaMenuColors?.contentColor ?: barColors.primaryText,
         border = barBorder,
         useDefaultBorder = false,
         tonalElevation = 0.dp,
@@ -254,7 +316,7 @@ internal fun DesktopMenuBar(
         ) {
             DesktopMenuButtonsRow(
                 desktopChrome = state.desktopChrome,
-                barContentColor = barColors.primaryText,
+                barContentColor = aquaMenuColors?.contentColor ?: barColors.primaryText,
                 barExpandedContentColor = barColors.expandedContent,
                 triggerMinHeight = triggerMinHeight,
                 modifier = Modifier.weight(1f),
@@ -262,6 +324,7 @@ internal fun DesktopMenuBar(
             DesktopMenuTelemetryStrip(
                 state = state,
                 barColors = barColors,
+                aquaMenuColors = aquaMenuColors,
             )
         }
     }
@@ -439,7 +502,38 @@ internal fun DesktopMenuButtonsRow(
                                 result.invokedAction?.let(dispatchAction)
                                 true
                             } else {
-                                false
+                                val forwarded = desktopChrome.onPreviewShortcutKeyEvent
+                                if (forwarded != null) {
+                                    if (forwarded(keyEvent)) {
+                                        navState = DesktopMenuNavigationReducer.closeMenu(
+                                            navState,
+                                            restoreFocus = false,
+                                        )
+                                        true
+                                    } else {
+                                        false
+                                    }
+                                } else {
+                                    val shortcut = resolveDesktopShortcutAction(
+                                        key = keyEvent.key,
+                                        type = keyEvent.type,
+                                        isCtrlPressed = keyEvent.isCtrlPressed,
+                                        isShiftPressed = keyEvent.isShiftPressed,
+                                        isAltPressed = keyEvent.isAltPressed,
+                                        textInputFocused = false,
+                                        hasOpenModal = false,
+                                    )
+                                    if (shortcut != null) {
+                                        navState = DesktopMenuNavigationReducer.closeMenu(
+                                            navState,
+                                            restoreFocus = false,
+                                        )
+                                        dispatchAction(shortcut)
+                                        true
+                                    } else {
+                                        false
+                                    }
+                                }
                             }
                         }
                         .testTag("desktop_menu_dropdown_${menuId.testTagKey}"),
@@ -519,6 +613,7 @@ internal fun DesktopMenuButtonsRow(
 internal fun DesktopMenuTelemetryStrip(
     state: ShellChromeState,
     barColors: DesktopBarForegroundColors? = null,
+    aquaMenuColors: MacAquaMenuBarColors? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -533,9 +628,9 @@ internal fun DesktopMenuTelemetryStrip(
     val balanceLabel = state.balance.ifBlank { stringResource(R.string.commerce_linden_placeholder) }
     val clockLabel = state.desktopChrome.clockText.ifBlank { "—" }
 
-    val balanceColor = barColors?.accentText ?: cs.primary
-    val regionColor = barColors?.primaryText ?: cs.onSurface
-    val secondaryTelemetryColor = barColors?.secondaryText ?: cs.onSurfaceVariant
+    val balanceColor = aquaMenuColors?.balanceColor ?: barColors?.accentText ?: cs.primary
+    val regionColor = aquaMenuColors?.contentColor ?: barColors?.primaryText ?: cs.onSurface
+    val secondaryTelemetryColor = aquaMenuColors?.secondaryContentColor ?: barColors?.secondaryText ?: cs.onSurfaceVariant
 
     val isSharpBevel = LookResolver.isSharpBevel(look)
     val controlShape = LookResolver.resolveDesktopMenuBarChrome(
@@ -659,6 +754,7 @@ internal fun DesktopTaskbar(
     }
     val isGlossTreatment = state.look.surfaceTreatment == SurfaceTreatment.GLOSS
     val isGloss = isGlossTreatment && glassEnabled
+    val isAquaPorcelain = state.look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN
     val isFrutigerAero = state.layout.navChrome == NavChrome.FRUTIGER_AERO
     val isWin95Classic = state.layout.navChrome == NavChrome.WIN95_CLASSIC
     val taskbarMinHeight = if (isWin95Classic) {
@@ -668,7 +764,7 @@ internal fun DesktopTaskbar(
     }
     val barContainerColor = when {
         isSharpBevel -> cs.surface
-        isGlossTreatment -> cs.surfaceContainerHigh
+        isGlossTreatment || isAquaPorcelain -> cs.surfaceContainerHigh
         else -> cs.surfaceContainer
     }
     val barColors = resolveDesktopBarForegroundColors(
@@ -684,30 +780,59 @@ internal fun DesktopTaskbar(
     } else {
         resolveDesktopBarBorder(state.look, cs.outlineVariant, isSharpBevel = isSharpBevel)
     }
-
-    ThemedSurface(
-        modifier = modifier
+    val dockShape = if (isAquaPorcelain) RoundedCornerShape(state.layout.cornerLarge) else RectangleShape
+    val aquaDockHorizontalMargin = state.layout.spacingUnit
+    val aquaDockBottomMargin = (state.layout.spacingUnit * 0.67f).coerceAtLeast(6.dp)
+    val outerDockModifier = if (isAquaPorcelain) {
+        modifier
             .fillMaxWidth()
-            .heightIn(min = taskbarMinHeight)
-            .testTag("desktop_taskbar"),
-        shape = RectangleShape,
+            .safeBottomBarOrImePadding()
+            .padding(
+                start = aquaDockHorizontalMargin,
+                end = aquaDockHorizontalMargin,
+                top = 2.dp,
+                bottom = aquaDockBottomMargin,
+            )
+    } else {
+        modifier.fillMaxWidth()
+    }
+    val innerContentModifier = if (isAquaPorcelain) {
+        Modifier.fillMaxWidth()
+    } else {
+        Modifier
+            .fillMaxWidth()
+            .safeBottomBarOrImePadding()
+    }
+    val taskbarShadowElevation = if (isAquaPorcelain) state.look.cardElevation else 0.dp
+    val controlShape = if (isAquaPorcelain) LookResolver.buttonShapeFor(state.layout) else taskbarChrome.buttonShape
+    val quickChatShape = if (isAquaPorcelain) LookResolver.buttonShapeFor(state.layout) else taskbarChrome.quickChatShape
+    val taskbarSurfaceModifier = Modifier
+        .fillMaxWidth()
+        .heightIn(min = taskbarMinHeight)
+        .then(
+            if (isAquaPorcelain) {
+                Modifier.macAquaPorcelainSurface(cornerRadius = state.layout.cornerLarge)
+            } else {
+                Modifier
+            },
+        )
+        .testTag("desktop_taskbar")
+
+    DesktopTaskbarFrame(
+        isAquaPorcelain = isAquaPorcelain,
+        dockShape = dockShape,
         containerColor = barContainerColor,
         contentColor = barColors.primaryText,
         border = barBorder,
-        useDefaultBorder = false,
-        tonalElevation = 0.dp,
-        shadowElevation = 0.dp,
-        applySurfaceTreatment = true,
+        shadowElevation = taskbarShadowElevation,
+        modifier = outerDockModifier,
+        surfaceModifier = taskbarSurfaceModifier,
     ) {
         BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxWidth()
-                .safeBottomBarOrImePadding(),
+            modifier = innerContentModifier,
         ) {
             val fontScale = currentEffectiveFontScale()
             val widthCaps = resolveDesktopTaskbarWidthCaps(maxWidth, fontScale = fontScale)
-            val controlShape = taskbarChrome.buttonShape
-            val quickChatShape = taskbarChrome.quickChatShape
             val taskbarVerticalPadding = if (isFrutigerAero || isGlossTreatment) 4.dp else 6.dp
             Row(
                 modifier = Modifier
@@ -795,6 +920,12 @@ internal fun DesktopTaskbar(
                             raised = true,
                             drawRim = true,
                             rimColor = cs.primary,
+                        )
+
+                        isAquaPorcelain -> Modifier.macAquaGel(
+                            base = cs.primary,
+                            highlight = lp.specularHighlight,
+                            cornerRadius = 999.dp,
                         )
 
                         else -> Modifier
@@ -917,6 +1048,49 @@ internal fun DesktopTaskbar(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun DesktopTaskbarFrame(
+    isAquaPorcelain: Boolean,
+    dockShape: Shape,
+    containerColor: Color,
+    contentColor: Color,
+    border: BorderStroke?,
+    shadowElevation: Dp,
+    modifier: Modifier = Modifier,
+    surfaceModifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    if (isAquaPorcelain) {
+        Box(modifier = modifier) {
+            ThemedSurface(
+                modifier = surfaceModifier,
+                shape = dockShape,
+                containerColor = containerColor,
+                contentColor = contentColor,
+                border = border,
+                useDefaultBorder = false,
+                tonalElevation = 0.dp,
+                shadowElevation = shadowElevation,
+                applySurfaceTreatment = false,
+                content = content,
+            )
+        }
+    } else {
+        ThemedSurface(
+            modifier = modifier.then(surfaceModifier),
+            shape = dockShape,
+            containerColor = containerColor,
+            contentColor = contentColor,
+            border = border,
+            useDefaultBorder = false,
+            tonalElevation = 0.dp,
+            shadowElevation = shadowElevation,
+            applySurfaceTreatment = true,
+            content = content,
+        )
     }
 }
 
@@ -1093,6 +1267,7 @@ internal fun executeDesktopMenuAction(
     onOpenAppearance: () -> Unit,
     onSelectDestination: (NavDestination) -> Unit,
     onToggleFloater: (String) -> Unit,
+    onCycleWindowOrPane: (reverse: Boolean) -> Unit = {},
     isDesktopFloatersMode: Boolean = false,
     onOpenFloater: (String) -> Unit = { floaterId ->
         openDesktopFloaterInWorkspace(
@@ -1241,5 +1416,9 @@ internal fun executeDesktopMenuAction(
                 val _ = host.requestAppNavigation(tab = "MORE", moreScreen = "CACHE")
             }
         }
+
+        DesktopMenuAction.CycleWindowOrPaneForward -> onCycleWindowOrPane(false)
+
+        DesktopMenuAction.CycleWindowOrPaneBackward -> onCycleWindowOrPane(true)
     }
 }

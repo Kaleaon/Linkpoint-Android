@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,7 +14,6 @@ import androidx.compose.material.icons.filled.Place
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -46,6 +44,7 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
@@ -58,6 +57,7 @@ import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointHeading
@@ -1117,7 +1117,7 @@ internal fun InventoryPickerBrowserContent(
                     Modifier
                 },
             ),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         if (showHeader) {
             Row(
@@ -1210,7 +1210,7 @@ internal fun InventoryPickerBrowserContent(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             ) {
                 if (activeFolderId != inv.rootId) {
                     ThemedIconButton(
@@ -1285,10 +1285,10 @@ internal fun InventoryPickerBrowserContent(
             activeFolderId != null &&
             (searching || asyncSearchVisible == null || trimmedQuery != lastSearchQuery)
         if (visible.folders.isEmpty() && visible.items.isEmpty() && !loadingFolder && !searchPending && activeFolderLoadError == null) {
-            Surface(
-                color = cs.surfaceContainerLow,
+            ThemedSurface(
+                containerColor = cs.surfaceContainerLow,
                 shape = MaterialTheme.shapes.small,
-                border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.4f)),
+                border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.4f)),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
@@ -1306,16 +1306,16 @@ internal fun InventoryPickerBrowserContent(
                     .fillMaxWidth()
                     .weight(1f, fill = false)
                     .testTag("${testTagPrefix}_list"),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             ) {
                 items(visible.folders, key = { "folder_${it.id}" }) { folder ->
                     val folderAction = remember(inv, folder, folderActionFor) {
                         folderActionFor?.invoke(folder)
                     }
-                    Surface(
-                        color = cs.surfaceContainerLow,
+                    ThemedSurface(
+                        containerColor = cs.surfaceContainerLow,
                         shape = MaterialTheme.shapes.small,
-                        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.35f)),
+                        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.35f)),
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 48.dp)
@@ -1331,7 +1331,7 @@ internal fun InventoryPickerBrowserContent(
                                     bottom = 4.dp,
                                 ),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             Row(
                                 modifier = Modifier
@@ -1342,7 +1342,7 @@ internal fun InventoryPickerBrowserContent(
                                         searchQuery = ""
                                     },
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
                                 Icon(
                                     imageVector = LinkpointIcons.Inventory.Folder,
@@ -1399,13 +1399,10 @@ internal fun InventoryPickerBrowserContent(
                         itemActionFor?.invoke(item)
                     }
                     val actionable = itemEval.isEligible && itemActionEnabled
-                    Surface(
-                        color = if (itemEval.isEligible) cs.surfaceContainerHigh else cs.surfaceContainerLow,
+                    ThemedSurface(
+                        containerColor = if (itemEval.isEligible) cs.surfaceContainerHigh else cs.surfaceContainerLow,
                         shape = MaterialTheme.shapes.small,
-                        border = BorderStroke(
-                            1.dp,
-                            cs.outlineVariant.copy(alpha = if (itemEval.isEligible) 0.45f else 0.25f),
-                        ),
+                        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = if (itemEval.isEligible) 0.45f else 0.25f)),
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 48.dp)
