@@ -61,6 +61,12 @@
         { type : float4, name : uKhrSpecularXform },
         { type : float,  name : uKhrSpecularRotation },
         { type : sampler2d, name : uSpecularMap },
+        // KHR_materials_clearcoat and KHR_materials_sheen scalar factors
+        // (Filament 1.82.0 lit shading model native clearCoat/sheen lobes; zero extra samplers).
+        { type : float,  name : uClearCoat },
+        { type : float,  name : uClearCoatRoughness },
+        { type : float3, name : uSheenColor },
+        { type : float,  name : uSheenRoughness },
         // Spot-light projectors (design §6, E-3 material pass, session 246;
         // pinned spotLightF.glsl + deferredUtil.glsl at cf58687): up to 2
         // bound textured spotlights resolved by SpotProjector.kt, sharing one

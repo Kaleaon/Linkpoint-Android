@@ -5576,6 +5576,9 @@ class ViewerHost(
     }
 
     init {
+        studioLocalAssetStore.setOnDiskEvictedListener { evictedIds ->
+            localTextureController.handleStudioLocalTexturesDiskEvicted(evictedIds)
+        }
         val _ = scope.coroutineContext[kotlinx.coroutines.Job]?.invokeOnCompletion {
             releaseResources()
         }
@@ -8997,6 +9000,7 @@ class ViewerHost(
             offlineInventorySnapshotStore.clearGrid(targetKey)
             parcelAudio.clearInMemoryTrackJournalIfGridMatches(targetKey)
             prefs.clearGridSessionCaches(targetKey)
+            cachedFavoritesRevision.value += 1L
             val _ = appSearchIndexManager.clearGrid(targetKey)
             refreshOutfitLookbookState(syncAppSearch = false)
         } finally {

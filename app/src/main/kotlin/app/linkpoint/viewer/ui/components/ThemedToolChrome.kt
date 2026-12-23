@@ -1943,15 +1943,14 @@ internal fun PanelLeadingDecoration(
             Spacer(Modifier.width(10.dp))
         }
 
-        PanelLeadingBadge.PSP_DOT -> {
-            Box(
-                Modifier
-                    .size(8.dp)
-                    .clip(CircleShape)
-                    .background(accentColor),
-            )
-            Spacer(Modifier.width(8.dp))
-        }
+        PanelLeadingBadge.PSP_DOT -> Box(
+            Modifier
+                .size(8.dp)
+                .clip(CircleShape)
+                .background(accentColor)
+                .testTag("panel_leading_psp_dot")
+                .clearAndSetSemantics {},
+        )
 
         PanelLeadingBadge.CYBERPUNK_BRACKET -> Row(
             modifier = Modifier.clearAndSetSemantics {},
@@ -2762,14 +2761,11 @@ internal fun hudChipActiveBorderColor(
 
 /**
  * Returns the active visual cue thickness for a stateful [ThemedHudChip] under [navChrome]:
- * `3.dp` bottom bar for [NavChrome.TOP_PIVOT], `1.dp` border for [NavChrome.BRUTALIST], and
- * `2.dp` active border for all other framed packs.
+ * `3.dp` bottom bar for [NavChrome.TOP_PIVOT], `1.dp` wireframe border for [NavChrome.BRUTALIST]
+ * and [NavChrome.BOTTOM_TERMINAL], and `2.dp` active border for all other framed packs.
+ * Delegates to [LookResolver.hudChipActiveCueThicknessFor].
  */
-internal fun hudChipActiveCueThickness(navChrome: NavChrome): Dp = when (navChrome) {
-    NavChrome.TOP_PIVOT -> 3.dp
-    NavChrome.BRUTALIST -> 1.dp
-    else -> 2.dp
-}
+internal fun hudChipActiveCueThickness(navChrome: NavChrome): Dp = LookResolver.hudChipActiveCueThicknessFor(navChrome)
 
 /**
  * Computes the WCAG 2.2 SC 1.4.11 (>= 3.0:1) border color for [ThemedHudChip] across all
@@ -2880,6 +2876,12 @@ internal fun hudChipUsesShaderBackdrop(
 }
 
 internal fun hudChipFrostedGlassAlpha(enabled: Boolean): Float = if (enabled) 0.74f else 0.74f * 0.38f
+
+internal fun hudChipFrostedCornerRadius(pack: LayoutPack): Dp = if (pack.look.chips || pack.look.card == CardStyle.FROSTED) {
+    999.dp
+} else {
+    pack.cornerSmall.coerceAtLeast(6.dp)
+}
 
 internal fun hudChipBackgroundColor(
     pack: LayoutPack,
@@ -3096,7 +3098,7 @@ fun ThemedHudChip(
     )
     val skinSurfaceModifier = when {
         LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED && !isActive -> Modifier.themedLiquidGlass(
-            cornerRadius = 999.dp,
+            cornerRadius = hudChipFrostedCornerRadius(pack),
             alpha = hudChipFrostedGlassAlpha(enabled),
             refractionStrength = 0.8f,
             borderColor = chipBorderPolicy.rimBorderColor,
