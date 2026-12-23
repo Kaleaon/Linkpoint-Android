@@ -5,6 +5,7 @@ import app.linkpoint.core.scene.FlexibleParams
 import app.linkpoint.core.scene.LightParams
 import app.linkpoint.core.scene.ObjectPhysicsData
 import app.linkpoint.core.scene.PrimParams
+import app.linkpoint.core.scene.ReflectionProbeParams
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.sim.StudioProjectStore
 import app.linkpoint.viewer.ui.BuildEditKind
@@ -144,6 +145,14 @@ class BuildStudioUndoJournalTest {
             lightImage = null,
             flexible = FlexibleParams(),
             physicsData = ObjectPhysicsData.DEFAULT,
+            reflectionProbe = ReflectionProbeParams(
+                ambiance = 0.35f,
+                clipDistance = 0.25f,
+                isBox = true,
+                isDynamic = true,
+                isMirror = false,
+            ),
+            isAnimesh = true,
         ),
         flags = BuildObjectFlagsSnapshot(
             physics = false,

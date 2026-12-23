@@ -147,24 +147,41 @@ class DesktopCameraHudComposeRobolectricTest {
             LayoutPacks.SWISS,
             LayoutPacks.CYBERPUNK,
             LayoutPacks.POLISHED,
+            LayoutPacks.MAC_AQUA,
         )
         var currentPack by mutableStateOf(packs.first())
+        var closeCount = 0
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first(), layout = currentPack) {
                 DesktopCameraHud(
                     camMode = CameraMode.ORBIT,
                     onAction = {},
-                    onClose = {},
+                    onClose = { closeCount++ },
                 )
             }
         }
 
-        for (pack in packs) {
+        for ((index, pack) in packs.withIndex()) {
             composeRule.runOnIdle { currentPack = pack }
             composeRule.waitForIdle()
-            composeRule.onNodeWithTag("desktop_camera_hud").assertIsDisplayed()
-            composeRule.onNodeWithTag("desktop_camera_hud_mode_toggle").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("desktop_camera_hud").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("desktop_camera_hud_mode_toggle").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("desktop_camera_hud_close")
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+                .performClick()
+            composeRule.waitForIdle()
+            assertEquals("Close button must remain clickable for ${pack.key}", index + 1, closeCount)
+
+            if (pack == LayoutPacks.MAC_AQUA) {
+                val _ = composeRule.onNodeWithTag("mac_aqua_traffic_lights", useUnmergedTree = true)
+                    .assertIsDisplayed()
+            } else {
+                composeRule.onNodeWithTag("mac_aqua_traffic_lights", useUnmergedTree = true)
+                    .assertDoesNotExist()
+            }
         }
     }
 

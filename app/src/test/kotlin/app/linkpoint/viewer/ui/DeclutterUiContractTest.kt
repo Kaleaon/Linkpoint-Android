@@ -162,7 +162,8 @@ class DeclutterUiContractTest {
 
     @Test
     fun chatComposerEmbedsInlineSayShoutToggleAndReclaimsVerticalSpace() {
-        val chat = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt")
+        val chat = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt") + "\n" +
+            readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/ConferenceConversation.kt")
         val localChatBlock = chat.substringAfter("private fun LocalChat(").substringBefore("private fun Messages(")
         val messagesBlock = chat.substringAfter("private fun Messages(").substringBefore("internal fun resolveImThreadTitle(")
 

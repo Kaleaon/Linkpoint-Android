@@ -1138,9 +1138,10 @@ class GroupAndOffersTest {
             sim.udpFolderFetchRequests.clear()
 
             // One-tap attachment accept -> sends dialog = 33 with Landmarks folder UUID in binaryBucket,
-            // marks Landmarks stale, and triggers a background folder fetch.
+            // keeps Landmarks loaded while awaiting a live delivery, and falls back to a forced folder fetch on timeout.
+            s.inventoryOfferDeliveryTimeoutMs = 100L
             s.acceptGroupNoticeAttachment(notice1)
-            assertFalse("Target folder must be marked stale immediately on accept", landmarksFolder in s.inventory.value.loaded)
+            assertTrue("Target folder must remain loaded while awaiting live delivery", landmarksFolder in s.inventory.value.loaded)
             val acceptedNoticeIm =
                 sim.activitySignal.awaitValue(what = "notice1 accept IM") {
                     sim.imsReceived.firstOrNull { it.sessionId == notice1Id }
@@ -1642,8 +1643,9 @@ class GroupAndOffersTest {
             val _ = sim.udpFolderReplies.remove(landmarksFolder)
             sim.udpFolderFetchRequests.clear()
 
+            s.inventoryOfferDeliveryTimeoutMs = 100L
             s.acceptGroupNoticeAttachment(notice)
-            assertFalse("Target folder must be marked stale immediately on accept", landmarksFolder in s.inventory.value.loaded)
+            assertTrue("Target folder must remain loaded while awaiting live delivery", landmarksFolder in s.inventory.value.loaded)
             val accepted =
                 sim.activitySignal.awaitValue(what = "historical notice accept IM") {
                     sim.imsReceived.firstOrNull { it.sessionId == historicalNoticeId }

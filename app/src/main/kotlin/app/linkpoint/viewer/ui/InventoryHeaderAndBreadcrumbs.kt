@@ -40,6 +40,7 @@ import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveActionItem
 import app.linkpoint.viewer.ui.components.AdaptiveHeaderActionBar
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -353,7 +354,9 @@ internal fun InventoryHeaderAndBreadcrumbs(
                     .testTag("inventory_breadcrumb_row"),
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                horizontalArrangement = Arrangement.spacedBy(
+                    (LocalLinkpointLook.current.densityTokens.listSpacing / 2).coerceIn(2.dp, 6.dp),
+                ),
             ) {
                 breadcrumbFolders.forEachIndexed { index, folder ->
                     val isCurrentSegment = index == breadcrumbFolders.lastIndex
@@ -493,14 +496,6 @@ private fun InventoryHeaderToolbarActions(
             }
         }
         if (tabContext.canEmptyTrash) {
-            ThemedIconButton(
-                onClick = { confirmEmptyTrash = true },
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .testTag("inventory_empty_trash"),
-            ) {
-                Icon(Icons.Filled.DeleteSweep, contentDescription = stringResource(R.string.social_info_empty_trash_2))
-            }
             ThemedIconButton(
                 onClick = {
                     if (manualRefreshFolderId != null) {

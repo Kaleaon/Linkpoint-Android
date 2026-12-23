@@ -2269,6 +2269,8 @@ class Materials(
     private val shadowParamCapsCache = IdentityHashMap<Material, ProjectorShadowBindingLogic.ShadowParamCaps>()
     private val localBoxProbeState = LocalBoxProbeBindingState<Texture>()
     private val localBoxProbeCapsCache = IdentityHashMap<Material, LocalBoxProbeBindingLogic.BoxProbeParamCaps>()
+    private val iblDiffuseShState = IblDiffuseShBindingState()
+    private val iblDiffuseShCapsCache = IdentityHashMap<Material, IblDiffuseShBindingLogic.IblDiffuseShParamCaps>()
     private val mirrorInstances = BoundedMaterialCache<MirrorMaterialKey, MaterialInstance>(cacheCaps.maxMirror) { key, mi ->
         retireMirrorInstance(key.mirrorLocalId, mi)
     }
@@ -3529,6 +3531,7 @@ class Materials(
         applyProjectorShadowToInstance(mi, null, null)
         mi.setParameter("uProjMap", white, sampler)
         applyLocalBoxProbeToInstance(mi, null, null)
+        applyIblDiffuseShToInstance(mi)
         if (!skipDoubleSidedOverride) {
             mi.setDoubleSided(resolved.doubleSided)
         }
@@ -3595,6 +3598,9 @@ class Materials(
         }
         if (localBoxProbeState.hasBoundProbe) {
             applyLocalBoxProbeToInstance(mi, localBoxProbeState.currentTexture, localBoxProbeState.currentUniforms)
+        }
+        if (iblDiffuseShState.ready) {
+            applyIblDiffuseShToInstance(mi)
         }
     }
 
@@ -4268,6 +4274,7 @@ class Materials(
                     strength = mirrorBindingState.currentStrength,
                     maxLod = if (isActive) mirrorBindingState.currentMaxLod else 0f,
                 )
+                applyIblDiffuseShToInstance(created)
             }
         }
     }
@@ -4453,6 +4460,44 @@ class Materials(
             mi.setParameter("uAmblitGrey", grey)
             mi.setParameter("uAmblitLightDir", lightDir[0], lightDir[1], lightDir[2])
             mi.setParameter("uAmblitWeight", weight)
+        }
+    }
+
+    private fun iblDiffuseShCapsFor(mat: Material): IblDiffuseShBindingLogic.IblDiffuseShParamCaps = iblDiffuseShCapsCache.getOrPut(mat) {
+        IblDiffuseShBindingLogic.IblDiffuseShParamCaps.resolve { name -> mat.hasParameter(name) }
+    }
+
+    private fun applyIblDiffuseShToInstance(mi: MaterialInstance) {
+        val caps = iblDiffuseShCapsFor(mi.material)
+        IblDiffuseShBindingLogic.applyIblDiffuseShParams(
+            coeffs = iblDiffuseShState.coeffs,
+            caps = caps,
+            setFloat3 = { name, x, y, z -> mi.setParameter(name, x, y, z) },
+        )
+    }
+
+    /**
+     * Broadcasts 2-band diffuse spherical harmonics irradiance (`uIblDiffuseSh0..3`, pre-multiplied
+     * by `IndirectLight.intensity * PI`) across all cached and retired lit prim and planar mirror
+     * [MaterialInstance]s. Newly created lit prim and mirror instances inherit the cached state
+     * automatically.
+     */
+    fun rebindIblDiffuseSh(sh12: FloatArray) {
+        if (!iblDiffuseShState.updateIfChanged(sh12)) return
+        forEachLitPrimInstance { mi ->
+            if (safeMaterialNativeObject(mi) != 0L) {
+                applyIblDiffuseShToInstance(mi)
+            }
+        }
+        for (mi in mirrorInstances.values) {
+            if (safeMaterialNativeObject(mi) != 0L) {
+                applyIblDiffuseShToInstance(mi)
+            }
+        }
+        for (mi in retiredMirrorInstances) {
+            if (safeMaterialNativeObject(mi) != 0L) {
+                applyIblDiffuseShToInstance(mi)
+            }
         }
     }
 
