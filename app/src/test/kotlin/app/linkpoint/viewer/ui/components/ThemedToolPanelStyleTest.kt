@@ -900,6 +900,42 @@ class ThemedToolPanelStyleTest {
     }
 
     @Test
+    fun panelChromeStyleDecouplesZeroGapPacksAndPreservesPositiveGapPacks() {
+        val palette = Palettes.ALL.first()
+        val typo = Typography()
+        for (pack in listOf(LayoutPacks.PRESS, LayoutPacks.RULE_RAIL)) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val style = panelChromeStyle(
+                pack = pack,
+                accentColor = cs.primary,
+                colorScheme = cs,
+                typography = typo,
+                extra = extra,
+            )
+            assertEquals("${pack.key} look.gap must remain 0.dp for quiet/ruled card stacks", 0.dp, pack.look.gap)
+            assertEquals("${pack.key} bodySpacing must fall back to 6.dp compact floor", 6.dp, style.bodySpacing)
+        }
+
+        for (pack in LayoutPacks.ALL.filter { it.look.gap > 0.dp }) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val style = panelChromeStyle(
+                pack = pack,
+                accentColor = cs.primary,
+                colorScheme = cs,
+                typography = typo,
+                extra = extra,
+            )
+            assertEquals(
+                "${pack.key} bodySpacing must preserve positive look.gap.coerceIn(4.dp, 16.dp)",
+                pack.look.gap.coerceIn(4.dp, 16.dp),
+                style.bodySpacing,
+            )
+        }
+    }
+
+    @Test
     fun artDecoRuleRailUsesDoubleEditorialDividerAndPackDrivenTracking() {
         val pack = LayoutPacks.RULE_RAIL
         val palette = Palettes.ALL.first()

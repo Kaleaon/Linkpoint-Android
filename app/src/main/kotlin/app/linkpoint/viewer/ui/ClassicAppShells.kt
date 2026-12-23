@@ -73,9 +73,10 @@ internal fun shouldShowWinampTitlebar(
     isWide: Boolean,
     isCompactHeight: Boolean,
     selectedDestination: NavDestination,
+    isDesktopMode: Boolean = false,
 ): Boolean = isWide &&
     !isCompactHeight &&
-    selectedDestination != NavDestination.WORLD
+    (isDesktopMode || selectedDestination != NavDestination.WORLD)
 
 /**
  * Convenience overload deriving compact height from an explicit [windowHeightDp] threshold.
@@ -84,10 +85,12 @@ internal fun shouldShowWinampTitlebar(
     isWide: Boolean,
     windowHeightDp: Dp,
     selectedDestination: NavDestination,
+    isDesktopMode: Boolean = false,
 ): Boolean = shouldShowWinampTitlebar(
     isWide = isWide,
     isCompactHeight = windowHeightDp < WINAMP_TITLEBAR_MIN_WINDOW_HEIGHT,
     selectedDestination = selectedDestination,
+    isDesktopMode = isDesktopMode,
 )
 
 /**
@@ -115,7 +118,9 @@ internal fun WinampClassicShell(
         isWide = state.isWide,
         isCompactHeight = compactPolicy.isCompactHeight,
         selectedDestination = state.selectedDestination,
+        isDesktopMode = state.isDesktopMode,
     )
+    val showStartRail = compactPolicy.useStartRail && !state.isDesktopMode
 
     Row(
         modifier = Modifier
@@ -123,7 +128,7 @@ internal fun WinampClassicShell(
             .background(cs.surface)
             .testTag("shell_winamp_root"),
     ) {
-        if (compactPolicy.useStartRail) {
+        if (showStartRail) {
             ScrollableShellRail(
                 baseWidth = resolvePackRailBaseWidth(packGeometry),
                 modifier = Modifier
@@ -181,6 +186,9 @@ internal fun WinampClassicShell(
             state = state,
             modifier = Modifier.weight(1f),
             containerColor = cs.background,
+            hideBottomBarOnWide = !state.isDesktopMode,
+            hideBottomBarOnIme = !state.isDesktopMode,
+            hideTopBarWhenHeaderMerged = !state.isDesktopMode,
             topBar = {
                 ShellTopBarFrame(
                     host = state.host,
@@ -285,36 +293,60 @@ internal fun WinampClassicShell(
                                 .padding(horizontal = innerHorizontalPadding),
                         )
                     }
+
+                    if (state.isDesktopMode) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(DESKTOP_MENU_BAR_HEIGHT)
+                                .background(cs.surfaceContainer)
+                                .bevel3DFrame(sunken = false, doubleBevel = false)
+                                .padding(horizontal = 6.dp)
+                                .testTag("shell_winamp_desktop_menu_bar"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            DesktopMenuButtonsRow(
+                                desktopChrome = state.desktopChrome,
+                                modifier = Modifier.weight(1f),
+                            )
+                            DesktopMenuTelemetryStrip(state = state)
+                        }
+                    }
                 }
             },
             bottomBar = {
-                ShellBottomBarContainer(
-                    minHeight = dockBarHeight,
-                    color = cs.surfaceContainerHigh,
-                    tonalElevation = chromeElevation,
-                    shadowElevation = chromeElevation,
-                    containerModifier = Modifier.bevel3DFrame(sunken = false, doubleBevel = false),
-                    modifier = Modifier.testTag("shell_winamp_dock"),
-                ) {
-                    AdaptiveCompactNavBar(
-                        items = NavDestination.COMPACT_ITEMS,
-                        selectedItem = state.selectedDestination.compactSelection(),
-                        contentPadding = PaddingValues(
-                            horizontal = (spacingUnit * 0.4f).coerceIn(4.dp, 6.dp),
-                            vertical = 2.dp,
-                        ),
-                        horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.4f).coerceIn(2.dp, 4.dp)),
-                        scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.4f).coerceIn(2.dp, 4.dp)),
-                    ) { dest, itemModifier, isScrollable ->
-                        WinampTransportTabButton(
-                            destination = dest,
-                            active = state.selectedDestination.compactSelection() == dest,
-                            badgeCount = state.badgeCount(dest),
-                            onClick = { state.onSelectDestination(dest) },
-                            isScrollable = isScrollable,
-                            indicatorShape = navShape,
-                            modifier = itemModifier,
-                        )
+                if (state.isDesktopMode) {
+                    DesktopTaskbar(state = state)
+                } else {
+                    ShellBottomBarContainer(
+                        minHeight = dockBarHeight,
+                        color = cs.surfaceContainerHigh,
+                        tonalElevation = chromeElevation,
+                        shadowElevation = chromeElevation,
+                        containerModifier = Modifier.bevel3DFrame(sunken = false, doubleBevel = false),
+                        modifier = Modifier.testTag("shell_winamp_dock"),
+                    ) {
+                        AdaptiveCompactNavBar(
+                            items = NavDestination.COMPACT_ITEMS,
+                            selectedItem = state.selectedDestination.compactSelection(),
+                            contentPadding = PaddingValues(
+                                horizontal = (spacingUnit * 0.4f).coerceIn(4.dp, 6.dp),
+                                vertical = 2.dp,
+                            ),
+                            horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.4f).coerceIn(2.dp, 4.dp)),
+                            scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.4f).coerceIn(2.dp, 4.dp)),
+                        ) { dest, itemModifier, isScrollable ->
+                            WinampTransportTabButton(
+                                destination = dest,
+                                active = state.selectedDestination.compactSelection() == dest,
+                                badgeCount = state.badgeCount(dest),
+                                onClick = { state.onSelectDestination(dest) },
+                                isScrollable = isScrollable,
+                                indicatorShape = navShape,
+                                modifier = itemModifier,
+                            )
+                        }
                     }
                 }
             },

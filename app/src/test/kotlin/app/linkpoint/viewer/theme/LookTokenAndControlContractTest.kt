@@ -1478,7 +1478,8 @@ class LookTokenAndControlContractTest {
             }
         }
 
-        // Press keeps rounded buttons, badges, inputs, and floating tool panels while preserving 0.dp tool panel bodySpacing
+        // Press keeps rounded buttons, badges, inputs, and floating tool panels while decoupling
+        // panel chrome bodySpacing (6.dp compact floor) from its 0.dp quiet card stack gap
         val pressScheme = buildLinkpointColorScheme(palette, LayoutPacks.PRESS)
         val pressExtra = buildLinkpointExtraColors(palette, LayoutPacks.PRESS)
         val pressResolved = LookResolver.resolve(LayoutPacks.PRESS, pressScheme, pressExtra)
@@ -1494,7 +1495,7 @@ class LookTokenAndControlContractTest {
             extra = pressExtra,
             resolvedLook = pressResolved,
         )
-        assertEquals("press panelChromeStyle bodySpacing must be 0.dp", 0.dp, pressPanelStyle.bodySpacing)
+        assertEquals("press panelChromeStyle bodySpacing must use 6.dp floor", 6.dp, pressPanelStyle.bodySpacing)
         val polishedScheme = buildLinkpointColorScheme(palette, LayoutPacks.POLISHED)
         val polishedExtra = buildLinkpointExtraColors(palette, LayoutPacks.POLISHED)
         val polishedResolved = LookResolver.resolve(LayoutPacks.POLISHED, polishedScheme, polishedExtra)
