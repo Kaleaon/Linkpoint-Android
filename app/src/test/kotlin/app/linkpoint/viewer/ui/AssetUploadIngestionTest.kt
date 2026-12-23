@@ -17,6 +17,7 @@ import app.linkpoint.core.image.J2kEncoder
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.scene.BvhEncodeOptions
 import app.linkpoint.viewer.InboundShareParser
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
@@ -490,7 +491,7 @@ class AssetUploadIngestionTest {
         assertEquals(listOf(true, false), busyHistory)
         assertNull(capturedInspection)
         assertNull(capturedNotice)
-        assertEquals("corrupt sound header", capturedError)
+        assertEquals(app.getString(R.string.commerce_upload_error_audio_transcode_failed), capturedError)
     }
 
     @Test
@@ -534,6 +535,6 @@ class AssetUploadIngestionTest {
         )
 
         assertEquals(listOf(true, false), busyHistory)
-        assertEquals("BVH parser failure", capturedError)
+        assertEquals(app.getString(R.string.commerce_upload_error_load_selected_asset), capturedError)
     }
 }
