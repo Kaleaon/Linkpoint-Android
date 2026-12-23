@@ -106,6 +106,7 @@ class SharedSceneCullerBenchmarkTest {
         val filter = RenderDebugFilter()
         val waterHidden = emptySet<Long>()
         val priorVisible = HashSet<Long>(512)
+        val scratch = SharedSceneCuller.Scratch()
         val initialResult = SharedSceneCuller.collectCandidates(
             all = allObjects,
             scene = scene,
@@ -123,6 +124,7 @@ class SharedSceneCullerBenchmarkTest {
             minScreenSizePx = 4f,
             viewportHeightPx = 1080,
             fovYDegrees = 60f,
+            scratch = scratch,
         )
         for (c in initialResult.candidates) {
             val _ = priorVisible.add(c.obj.localId)
@@ -156,6 +158,7 @@ class SharedSceneCullerBenchmarkTest {
                 viewportHeightPx = 1080,
                 fovYDegrees = 60f,
                 priorVisibleLocalIds = priorVisible,
+                scratch = scratch,
             )
             warmupCandidates = res.candidates
             blackhole.consume(res.candidates.size)
@@ -199,6 +202,7 @@ class SharedSceneCullerBenchmarkTest {
                     viewportHeightPx = 1080,
                     fovYDegrees = 60f,
                     priorVisibleLocalIds = priorVisible,
+                    scratch = scratch,
                 )
                 blackhole.consume(lastResult.candidates.size)
                 blackhole.consume(lastResult.culledCount)
@@ -235,7 +239,8 @@ class SharedSceneCullerBenchmarkTest {
             suite = "SharedSceneCullerBenchmarkTest",
             metric = "select_draw_budget_250_cap",
             samplesNanos = budgetSamplesNs,
-            unit = "ms",
+            unit = "us/pass",
+            scaleDivisor = 1_000.0,
         )
     }
 }

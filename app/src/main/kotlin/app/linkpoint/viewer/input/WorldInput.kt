@@ -121,6 +121,8 @@ data class KeyChord(
 
             KeyEvent.KEYCODE_DPAD_RIGHT -> "Right"
 
+            KeyEvent.KEYCODE_DPAD_CENTER -> "Center"
+
             KeyEvent.KEYCODE_PAGE_UP -> "PgUp"
 
             KeyEvent.KEYCODE_PAGE_DOWN -> "PgDn"
@@ -564,7 +566,7 @@ data class InputConfig(
     }
 
     companion object {
-        internal const val CURRENT_CONFIG_VERSION: Int = 3
+        internal const val CURRENT_CONFIG_VERSION: Int = 4
 
         private val LEGACY_V2_SIT_OR_STAND_KEYS: List<KeyChord> = listOf(
             KeyChord(KeyEvent.KEYCODE_S, shift = true, ctrl = true),
@@ -574,6 +576,9 @@ data class InputConfig(
         )
         private val LEGACY_V2_OPEN_QUICK_MENU_KEYS: List<KeyChord> = listOf(
             KeyChord(KeyEvent.KEYCODE_F, ctrl = true),
+        )
+        private val LEGACY_V3_INTERACT_RETICLE_KEYS: List<KeyChord> = listOf(
+            KeyChord(KeyEvent.KEYCODE_T),
         )
 
         /** Standard Second Life desktop viewer keyboard defaults. */
@@ -602,7 +607,10 @@ data class InputConfig(
             WorldAction.ORBIT_DOWN to listOf(KeyChord(KeyEvent.KEYCODE_DPAD_DOWN, alt = true)),
             WorldAction.ORBIT_LEFT to listOf(KeyChord(KeyEvent.KEYCODE_DPAD_LEFT, alt = true)),
             WorldAction.ORBIT_RIGHT to listOf(KeyChord(KeyEvent.KEYCODE_DPAD_RIGHT, alt = true)),
-            WorldAction.INTERACT_RETICLE to listOf(KeyChord(KeyEvent.KEYCODE_T)),
+            WorldAction.INTERACT_RETICLE to listOf(
+                KeyChord(KeyEvent.KEYCODE_T),
+                KeyChord(KeyEvent.KEYCODE_DPAD_CENTER),
+            ),
             WorldAction.PRIMARY_FIRE to listOf(KeyChord(KeyEvent.KEYCODE_SPACE)),
             WorldAction.RELEASE_CONTROLS to listOf(KeyChord(KeyEvent.KEYCODE_ESCAPE, shift = true)),
             WorldAction.SIT_OR_STAND to listOf(DesktopShortcutCatalog.SIT_OR_STAND_CHORD),
@@ -668,7 +676,7 @@ data class InputConfig(
                     }
                 }
             }
-            if (version < CURRENT_CONFIG_VERSION) {
+            if (version < 3) {
                 if (keys[WorldAction.SIT_ON_GROUND] == LEGACY_V2_SIT_ON_GROUND_KEYS) {
                     keys[WorldAction.SIT_ON_GROUND] = DEFAULT_SL_KEYS[WorldAction.SIT_ON_GROUND].orEmpty()
                 }
@@ -677,6 +685,11 @@ data class InputConfig(
                 }
                 if (keys[WorldAction.OPEN_QUICK_MENU] == LEGACY_V2_OPEN_QUICK_MENU_KEYS) {
                     keys[WorldAction.OPEN_QUICK_MENU] = DEFAULT_SL_KEYS[WorldAction.OPEN_QUICK_MENU].orEmpty()
+                }
+            }
+            if (version < CURRENT_CONFIG_VERSION) {
+                if (keys[WorldAction.INTERACT_RETICLE] == LEGACY_V3_INTERACT_RETICLE_KEYS) {
+                    keys[WorldAction.INTERACT_RETICLE] = DEFAULT_SL_KEYS[WorldAction.INTERACT_RETICLE].orEmpty()
                 }
             }
             return InputConfig(keys, pads, deadzone, sensitivity, turnSpeed, invertY, invertX, kb, pad, leftStick)
@@ -1426,7 +1439,7 @@ class WorldInputController(
     ): Boolean {
         val canCapture = captureListener != null
         val canPreview = visualMapperActive
-        val canControlWorld = _worldActive && !_textInputFocused && !_overlayOpen && _config.value.gamepadEnabled
+        val canControlWorld = _worldActive && !_textInputFocused && !_overlayOpen && _viewportFocused && _config.value.gamepadEnabled
         if (!canCapture && !canPreview && !canControlWorld) return false
 
         val dz = _config.value.stickDeadzone
@@ -1662,7 +1675,7 @@ class WorldInputController(
             // ownership on the matching hardware ACTION_DOWN without double-firing actions or capture.
             if (!fromVirtualHatOrTrigger && action == KeyEvent.ACTION_DOWN && virtualHeldPadButtons.remove(keyCode)) {
                 syncVirtualAxisReleased(keyCode)
-                val consumed = captureListener != null || (_worldActive && !_textInputFocused && !_overlayOpen && _config.value.gamepadEnabled)
+                val consumed = captureListener != null || (_worldActive && !_textInputFocused && !_overlayOpen && _viewportFocused && _config.value.gamepadEnabled)
                 if (consumed && captureListener == null) {
                     lastGamepadHardwareMs = clockMs()
                     _activeInputModality.value = InputModality.GAMEPAD
@@ -1720,8 +1733,7 @@ class WorldInputController(
         }
 
         // In the visual controller mapper (when not in 3D world), observe live highlights without eating Compose navigation.
-        if (!_worldActive || _textInputFocused || _overlayOpen) return false
-        if (!isGamepad && !_viewportFocused) return false
+        if (!_worldActive || _textInputFocused || _overlayOpen || !_viewportFocused) return false
 
         val cfg = _config.value
         if (isGamepad && !cfg.gamepadEnabled) return false

@@ -63,19 +63,16 @@ internal object MapScreenAccessibility {
     fun formatWorldMapZoomPercent(tileSizePx: Float): Int = ((tileSizePx / WorldMapViewport.DEFAULT_TILE_SIZE_PX) * 100f).roundToInt().coerceAtLeast(1)
 
     /**
-     * Modal D-pad/keyboard dispatcher for `world_map_canvas`.
+     * Captured D-pad/keyboard dispatcher for `world_map_canvas` inside `linkpointDpadCapture`.
      *
-     * When [isNavigationActive] is `false`, directional keys return `false` so D-pad focus moves
-     * freely to neighboring controls without trapping. Pressing Center/Enter/Space activates
-     * modal navigation mode and displays the center reticle. While active, arrow keys pan, zoom
-     * keys scale, Center/Enter selects the center pin or region, and Back/Escape exits.
+     * Pass-through navigation, capture entry (`DirectionCenter`/`Enter`/`Spacebar`), capture exit
+     * (`Back`/`Escape`/focus loss), `LocalDpadCaptureCoordinator` registration, and
+     * `swallowNextExitKeyUp` are owned by `Modifier.linkpointDpadCapture`. While captured, arrow
+     * keys pan, zoom keys scale, and Center/Enter/Spacebar selects the center pin or region.
      */
     fun handleWorldMapKeyEvent(
         key: Key,
         type: KeyEventType,
-        isNavigationActive: Boolean,
-        onActivateNavigation: () -> Unit,
-        onDeactivateNavigation: () -> Unit,
         onPanNorth: () -> Unit,
         onPanSouth: () -> Unit,
         onPanEast: () -> Unit,
@@ -85,16 +82,6 @@ internal object MapScreenAccessibility {
         onSelectCenter: () -> Unit,
     ): Boolean {
         if (type != KeyEventType.KeyDown) return false
-        if (!isNavigationActive) {
-            return when (key) {
-                Key.DirectionCenter, Key.Enter, Key.NumPadEnter, Key.Spacebar -> {
-                    onActivateNavigation()
-                    true
-                }
-
-                else -> false
-            }
-        }
         return when (key) {
             Key.DirectionUp -> {
                 onPanNorth()
@@ -128,11 +115,6 @@ internal object MapScreenAccessibility {
 
             Key.DirectionCenter, Key.Enter, Key.NumPadEnter, Key.Spacebar -> {
                 onSelectCenter()
-                true
-            }
-
-            Key.Back, Key.Escape -> {
-                onDeactivateNavigation()
                 true
             }
 

@@ -2,6 +2,8 @@ package app.linkpoint.viewer.world
 
 import android.util.Log
 import app.linkpoint.core.env.DynamicCubemap
+import app.linkpoint.core.scene.FilamentCameraExposurePlan
+import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.Vec3
 import com.google.android.filament.Camera
 import com.google.android.filament.Engine
@@ -247,4 +249,23 @@ internal fun applyStudioCameraLookAt(
         0.0,
         1.0,
     )
+}
+
+/**
+ * Resolve Linkpoint's canonical unit-exposure camera plan (`aperture = 1.0f`, `shutterSpeed = 1.2f`,
+ * `sensitivity = 100.0f`, giving `exposure = 1.0f`) via [FilamentRenderPolicy] so shared unlit,
+ * fullbright, and PBR emissive shaders render at intended brightness in offline studios.
+ */
+fun resolveStudioCameraExposure(): FilamentCameraExposurePlan = FilamentRenderPolicy.resolveCameraExposure(
+    adaptiveExposureEnabled = false,
+    adaptiveExposureEv = 0f,
+)
+
+/**
+ * Calibrate an offline studio Filament [Camera] to Linkpoint's unit-exposure baseline
+ * (`exposure = 1.0f`) via [resolveStudioCameraExposure].
+ */
+fun applyStudioCameraExposure(camera: Camera?) {
+    val plan = resolveStudioCameraExposure()
+    camera?.setExposure(plan.aperture, plan.shutterSpeed, plan.sensitivity)
 }
