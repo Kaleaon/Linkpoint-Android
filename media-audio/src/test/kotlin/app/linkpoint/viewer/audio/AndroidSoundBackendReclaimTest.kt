@@ -333,7 +333,7 @@ class AndroidSoundBackendReclaimTest {
 
         val decodeStarted = CountDownLatch(1)
         val allowDecodeFinish = CountDownLatch(1)
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val io = Executors.newFixedThreadPool(2)
         val fetcher = SoundFetcher(dummyHttp(), scope, { null })
         val backend = AndroidSoundBackend(

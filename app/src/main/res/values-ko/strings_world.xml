@@ -1251,12 +1251,17 @@
     <string name="world_build_redo_kind_cd">%1$s 다시 실행</string>
     <string name="world_build_refresh_contents_cd">콘텐츠 새로고침</string>
     <string name="world_build_remove_item_cd">항목 제거</string>
+    <string name="world_build_rez_studio_plan_advisory_li_label">추정 랜드 임팩트(참고): ~%1$d LI</string>
+    <string name="world_build_rez_studio_plan_advisory_li_note">참고용 추정치입니다. 연결 시 시뮬레이터의 GetObjectCost가 공식 값입니다.</string>
+    <string name="world_build_rez_studio_plan_advisory_weights_label">참고 가중치 — 다운로드: %1$s · 물리: %2$s · 서버: %3$s</string>
     <string name="world_build_rez_studio_plan_blocker_capacity">프림 용량이 부족합니다: 플랜에 %1$d개가 필요하지만 구획에 %2$d개 남아 있습니다.</string>
     <string name="world_build_rez_studio_plan_blocker_create_denied">이 구획에서는 오브젝트를 생성할 수 없습니다.</string>
     <string name="world_build_rez_studio_plan_blocker_disconnected">스튜디오 플랜을 레즈하기 전에 리전에 다시 연결하세요.</string>
     <string name="world_build_rez_studio_plan_blocker_empty">이 스튜디오 플랜에는 레즈할 프림이 없습니다.</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">시뮬레이터에서 현재 구획 정보를 기다리는 중입니다.</string>
     <string name="world_build_rez_studio_plan_blocker_rlva">현재 RLVa 제한으로 오브젝트 레즈가 차단되었습니다.</string>
+    <string name="world_build_rez_studio_plan_budget_label">목표 예산: %1$d LI (%2$d 남음)</string>
+    <string name="world_build_rez_studio_plan_budget_over_warning">참고 추정치(~%1$d LI)가 목표 예산(%2$d LI)을 %3$d LI 초과합니다.</string>
     <string name="world_build_rez_studio_plan_cancel_button">취소</string>
     <plurals name="world_build_rez_studio_plan_cancelled_summary">
         <item quantity="other">레즈가 취소되었습니다. 이미 인월드에 프림 %1$d개가 레즈되었습니다. 다시 시도하기 전에 일부 레즈된 프림을 삭제하세요.</item>
@@ -1274,6 +1279,7 @@
     <plurals name="world_build_rez_studio_plan_completed_unlinked">
         <item quantity="other">프림 %1$d개를 레즈했습니다.</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_connected_li_warning">참고 추정치(~%1$d LI)가 남은 구획 용량(%2$d)을 초과합니다. 레즈 후 공식 GetObjectCost를 확인하세요.</string>
     <string name="world_build_rez_studio_plan_empty_hint">저장된 PrimForge Studio(.pfs) 파일을 선택해 레즈 전에 구획 권한과 업로드 비용을 확인하세요.</string>
     <string name="world_build_rez_studio_plan_error_open_file">선택한 파일을 열 수 없습니다.</string>
     <string name="world_build_rez_studio_plan_error_too_large">스튜디오 플랜 파일이 %1$d MB 제한을 초과합니다.</string>

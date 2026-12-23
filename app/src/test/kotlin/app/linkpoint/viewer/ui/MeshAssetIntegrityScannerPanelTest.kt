@@ -415,6 +415,7 @@ class MeshAssetIntegrityScannerPanelTest {
         val executor = Executors.newSingleThreadExecutor()
         val bgDispatcher = executor.asCoroutineDispatcher()
         val scanStarted = CountDownLatch(1)
+        val panelDisposed = CountDownLatch(1)
         val cancellationObserved = CountDownLatch(1)
         val sawCancelled = AtomicBoolean(false)
         val notices = mutableListOf<String>()
@@ -431,10 +432,7 @@ class MeshAssetIntegrityScannerPanelTest {
                                 scanDispatcher = bgDispatcher,
                                 scanMeshes = { _, isCancelled ->
                                     scanStarted.countDown()
-                                    val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
-                                    while (!isCancelled() && System.nanoTime() < deadline) {
-                                        Thread.sleep(5)
-                                    }
+                                    val _ = panelDisposed.await(5, TimeUnit.SECONDS)
                                     if (isCancelled()) {
                                         sawCancelled.set(true)
                                         cancellationObserved.countDown()
@@ -456,12 +454,14 @@ class MeshAssetIntegrityScannerPanelTest {
 
                 showPanel = false
                 composeRule.mainClock.advanceTimeByFrame()
+                panelDisposed.countDown()
 
                 assertTrue(
                     "Expected in-flight scan to observe cancellation on disposal",
                     cancellationObserved.await(5, TimeUnit.SECONDS),
                 )
             } finally {
+                panelDisposed.countDown()
                 composeRule.mainClock.autoAdvance = true
             }
             composeRule.waitForIdle()

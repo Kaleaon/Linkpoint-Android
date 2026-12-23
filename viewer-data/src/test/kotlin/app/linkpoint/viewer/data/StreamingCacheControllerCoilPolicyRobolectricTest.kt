@@ -16,7 +16,6 @@ import coil3.request.ErrorResult
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import com.sun.net.httpserver.HttpServer
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -84,7 +83,7 @@ class StreamingCacheControllerCoilPolicyRobolectricTest {
             defaultShutdown(loader)
         }
 
-        fun executeTileRequest(loader: ImageLoader, url: String) = runBlocking(Dispatchers.IO) {
+        fun executeTileRequest(loader: ImageLoader, url: String) = runBlocking {
             val request = ImageRequest.Builder(appContext)
                 .data(url)
                 .memoryCachePolicy(CachePolicy.DISABLED)
@@ -188,7 +187,7 @@ class StreamingCacheControllerCoilPolicyRobolectricTest {
         )
         val retainedLoader = controller.buildImageLoaderForTesting(appContext)
 
-        fun executeTileRequest(url: String) = runBlocking(Dispatchers.IO) {
+        fun executeTileRequest(url: String) = runBlocking {
             val request = ImageRequest.Builder(appContext)
                 .data(url)
                 .memoryCachePolicy(CachePolicy.DISABLED)

@@ -28,6 +28,8 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.net.InetSocketAddress
 import java.nio.file.Files
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 @OptIn(UnstableApi::class)
@@ -413,14 +415,9 @@ class StreamingCacheSqliteCleanupRobolectricTest {
 
             // Cache the first (soon-to-be-stale) key.
             assertArrayEquals(oldPayload, fetchThroughStreamingCache(controller, httpClient, "$baseUrl/old-track.mp3"))
-            val afterOldMs = System.currentTimeMillis()
-            while (System.currentTimeMillis() <= afterOldMs + 15L) {
-                Thread.sleep(5L)
-            }
+            val _ = CountDownLatch(1).await(20L, TimeUnit.MILLISECONDS)
             val cutoffMs = System.currentTimeMillis()
-            while (System.currentTimeMillis() <= cutoffMs + 15L) {
-                Thread.sleep(5L)
-            }
+            val _ = CountDownLatch(1).await(20L, TimeUnit.MILLISECONDS)
 
             // Cache the second (fresh) key after cutoffMs.
             assertArrayEquals(freshPayload, fetchThroughStreamingCache(controller, httpClient, "$baseUrl/fresh-track.mp3"))

@@ -266,7 +266,7 @@ class ReconnectingSimulatorGateTest {
 
         assertTrue(
             "EstateToolsSection must collect host.session.state",
-            estate.contains("val sessionState by host.session.state.collectAsState()"),
+            estate.contains("val sessionState by host.session.state.collectAsStateWithLifecycle()"),
         )
         assertTrue(
             "EstateToolsSection must show SimulatorReconnectingBanner when disconnected",
