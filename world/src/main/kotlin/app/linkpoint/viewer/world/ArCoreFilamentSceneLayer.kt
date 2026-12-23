@@ -375,6 +375,7 @@ internal class ArCoreFilamentSceneLayer(
         streamHeight = 0
         cameraExternalTextureId = 0
 
+        activeShadowOpacity = DEFAULT_SHADOW_OPACITY
         hasUploadedUvs = false
         initialized = false
     }
