@@ -55,7 +55,7 @@ fun RegionHealthBadge(
         Box(
             modifier = Modifier
                 .size(8.dp)
-                .clip(look.statusDotShape)
+                .clip(LocalLinkpointLook.current.hudStatusIndicatorShape)
                 .background(
                     if (health == MapTiles.RegionHealth.ONLINE) {
                         cs.primary
