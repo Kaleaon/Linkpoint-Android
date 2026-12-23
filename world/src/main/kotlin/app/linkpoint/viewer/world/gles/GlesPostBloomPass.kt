@@ -116,6 +116,14 @@ internal object GlesOffscreenFormatPolicy {
         else -> listOf(SPEC_RGBA8)
     }
 
+    fun ssrTargetCandidates(
+        isEs3: Boolean,
+        sceneColorTarget: GlesColorTargetSpec,
+    ): List<GlesColorTargetSpec> = rgbaColorTargetCandidates(
+        isEs3 = isEs3,
+        requireHdr = sceneColorTarget.isHdrFloat,
+    )
+
     fun selectDepthRenderbufferFormat(
         isEs3: Boolean,
         isSupported: (Int) -> Boolean,
@@ -433,6 +441,7 @@ class GlesPostBloomPass(
     private var allocatedHdrRequested = false
     private var activeColorTarget: GlesColorTargetSpec =
         if (isEs3) GlesOffscreenFormatPolicy.SPEC_RGBA8 else GlesOffscreenFormatPolicy.SPEC_RGBA_ES2
+    private var activeSsrTarget: GlesColorTargetSpec = GlesOffscreenFormatPolicy.SPEC_RGBA8
 
     @Volatile
     var lastCompositeExecuted: Boolean = false
@@ -466,6 +475,7 @@ class GlesPostBloomPass(
             ssrFbo != 0 ||
             refractFboAllocated
     val isHdrColorTargetActive: Boolean get() = activeColorTarget.isHdrFloat
+    val isHdrSsrTargetActive: Boolean get() = activeSsrTarget.isHdrFloat
     val isSceneDepthTexAllocated: Boolean get() = depthTexAllocated && sceneDepthTex != 0
     val isDepthTexReady: Boolean get() = isSceneDepthTexAllocated && dofFboA != 0 && dofFboB != 0
     val isSsaoReady: Boolean get() = isSceneDepthTexAllocated && ssaoFboA != 0 && ssaoFboB != 0 && ssaoTexA != 0 && ssaoTexB != 0
@@ -932,6 +942,7 @@ class GlesPostBloomPass(
         )
         GLES20.glUniform1f(program.uniform("uSsrEnabled"), if (runSsr) 1f else 0f)
         GLES20.glUniform1f(program.uniform("uSsrStrength"), if (runSsr) uniforms.ssrStrength else 0f)
+        glUniform1f(program.uniform("uSsrHdrTarget"), if (activeSsrTarget.isHdrFloat) 1f else 0f)
 
         // Discard sceneFbo depth before switching framebuffers when no depth-driven pass will sample sceneDepthTex.
         invalidateFramebuffer(
@@ -1741,11 +1752,7 @@ class GlesPostBloomPass(
 
         // SSR stores (reflectedRgb, confidenceAlpha), so always use an RGBA format
         // even when sceneFbo uses 3-channel R11F_G11F_B10F.
-        val candidates =
-            GlesOffscreenFormatPolicy.rgbaColorTargetCandidates(
-                isEs3 = isEs3,
-                requireHdr = activeColorTarget.isHdrFloat,
-            )
+        val candidates = GlesOffscreenFormatPolicy.ssrTargetCandidates(isEs3, activeColorTarget)
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, ssrFbo)
         for (spec in candidates) {
             val tex = createColorTexture(halfW, halfH, spec)
@@ -1759,6 +1766,7 @@ class GlesPostBloomPass(
             )
             if (GLES20.glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER) == GLES20.GL_FRAMEBUFFER_COMPLETE) {
                 ssrTex = tex
+                activeSsrTarget = spec
                 return true
             }
             GLES20.glFramebufferTexture2D(
@@ -1780,6 +1788,7 @@ class GlesPostBloomPass(
         if (ssrTex != 0) GLES20.glDeleteTextures(1, intArrayOf(ssrTex), 0)
         ssrFbo = 0
         ssrTex = 0
+        activeSsrTarget = GlesOffscreenFormatPolicy.SPEC_RGBA8
     }
 
     private fun destroyDofFbos() {

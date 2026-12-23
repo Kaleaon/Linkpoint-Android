@@ -162,6 +162,7 @@ class LiveRegionsAndPanelFocusTest {
     fun chatLiveRegionsAndMiniFeedMergingAreWiredInWorldChatBarAndChatScreen() {
         val worldChatBar = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt")
         val chatScreen = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt") +
+            "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/GroupsChat.kt") +
             "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/GroupChatPanels.kt")
 
         assertTrue("WorldChatBar must use ChatAnnouncementCoalescer", worldChatBar.contains("ChatAnnouncementCoalescer("))
