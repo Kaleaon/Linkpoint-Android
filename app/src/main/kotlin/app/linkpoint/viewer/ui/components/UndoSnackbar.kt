@@ -315,7 +315,7 @@ internal fun resolveLinkpointSnackbarStyle(
         )
         BorderStroke(stroke.width, safeColor)
     }
-    val elevation = when (look.shadowPolicy) {
+    val elevation = when (look.overlayShadowPolicy) {
         ShadowPolicy.NONE -> 0.dp
         ShadowPolicy.BEVEL -> look.cardElevation
         ShadowPolicy.ELEVATED -> look.cardElevation.coerceAtLeast(6.dp)

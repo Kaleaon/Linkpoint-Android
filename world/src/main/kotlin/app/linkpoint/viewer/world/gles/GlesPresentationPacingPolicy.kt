@@ -164,6 +164,7 @@ internal fun reportGlesFramePacingAndAdpf(
     textureBytes: Long,
     geometryBytes: Long,
     shadowBufferBytes: Long,
+    isSoftwareGlRenderer: Boolean = false,
 ): SharedFramePacingCoordinator.FrameCompletionResult {
     val frameResult = framePacing.recordRenderedFrame(
         frameTimeNanos = frameTimeNanos,
@@ -176,6 +177,7 @@ internal fun reportGlesFramePacingAndAdpf(
         swapInterval = appliedSwapInterval.coerceAtLeast(1),
         gpuExecutionNanos = measuredGpuExecutionNanos,
         swapWaitNanos = swapWaitNanos,
+        isSoftwareGlRenderer = isSoftwareGlRenderer,
     )
     frameTelemetry.recordRenderLoopFrame(
         frameDurationNanos = frameResult.effectiveFrameDurationNanos,
