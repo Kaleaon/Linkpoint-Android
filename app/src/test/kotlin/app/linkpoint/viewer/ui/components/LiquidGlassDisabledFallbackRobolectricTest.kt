@@ -43,6 +43,9 @@ import app.linkpoint.viewer.ui.LinkpointNavChromeShell
 import app.linkpoint.viewer.ui.NavDestination
 import app.linkpoint.viewer.ui.ShellChromeState
 import app.linkpoint.viewer.ui.WorldChatBar
+import app.linkpoint.viewer.ui.WorldRadialPieMenuContent
+import app.linkpoint.viewer.ui.WorldZenToggleButton
+import app.linkpoint.viewer.ui.resolveRadialPieSlices
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -315,5 +318,94 @@ class LiquidGlassDisabledFallbackRobolectricTest {
         val _ = composeRule.onNodeWithTag("nav_tab_${NavDestination.CHAT.testTagKey}").performClick()
         composeRule.waitForIdle()
         assertEquals(NavDestination.CHAT, selected)
+    }
+
+    @Test
+    fun disabledGlassFallback_rendersZenToggleRadialMenuAndSharedControlsCleanlyAcrossToggles() {
+        var glassEnabled by mutableStateOf(false)
+        var text by mutableStateOf("Search")
+        var chipSelected by mutableStateOf(true)
+        var selectedTab by mutableStateOf(0)
+        var showRadial by mutableStateOf(true)
+        val slices = resolveRadialPieSlices(
+            isAvatar = false,
+            hasTargetId = true,
+            isSelfAvatar = false,
+            hasOwnerProfileId = true,
+            canPerformWorldInventoryActions = true,
+            isMuted = false,
+            touchBlockedByRlva = false,
+            sitBlockedByRlva = false,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.LIQUID_GLASS) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                    Box(modifier = Modifier.size(412.dp, 892.dp)) {
+                        Column {
+                            WorldZenToggleButton(
+                                zenMode = false,
+                                onToggleZen = {},
+                                modifier = Modifier.testTag("fallback_zen_toggle"),
+                            )
+                            ThemedTextField(
+                                value = text,
+                                onValueChange = { text = it },
+                                modifier = Modifier.testTag("fallback_text_field"),
+                            )
+                            ThemedChip(
+                                onClick = { chipSelected = !chipSelected },
+                                selected = chipSelected,
+                                label = { Text("Active") },
+                                modifier = Modifier.testTag("fallback_chip"),
+                            )
+                            ThemedTabRow(
+                                selectedTabIndex = selectedTab,
+                                scrollable = true,
+                                modifier = Modifier.testTag("fallback_tab_row"),
+                            ) {
+                                ThemedTab(
+                                    selected = selectedTab == 0,
+                                    onClick = { selectedTab = 0 },
+                                    text = { Text("One") },
+                                )
+                                ThemedTab(
+                                    selected = selectedTab == 1,
+                                    onClick = { selectedTab = 1 },
+                                    text = { Text("Two") },
+                                )
+                            }
+                        }
+                        if (showRadial) {
+                            WorldRadialPieMenuContent(
+                                targetName = "Bench",
+                                anchorXPx = 200f,
+                                anchorYPx = 450f,
+                                slices = slices,
+                                onSelectAction = {},
+                                onMoreActions = {},
+                                onDismiss = { showRadial = false },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("fallback_zen_toggle").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("fallback_text_field").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("fallback_chip").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("fallback_tab_row").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("world_radial_ring").assertIsDisplayed()
+        composeRule.onNodeWithTag("world_radial_ring_frosted_backdrop").assertDoesNotExist()
+
+        composeRule.runOnUiThread { glassEnabled = true }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_radial_ring_frosted_backdrop").assertExists()
+
+        composeRule.runOnUiThread { glassEnabled = false }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("world_radial_ring_frosted_backdrop").assertDoesNotExist()
     }
 }
