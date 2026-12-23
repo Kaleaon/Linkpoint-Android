@@ -1178,6 +1178,7 @@ class ThemedControlStatesComposeRobolectricTest {
                 capturedLighting = resolveSkeuomorphRecessedLighting(
                     isLight = lp.isLight,
                     scrim = cs.scrim,
+                    surfaceContainerLowest = cs.surfaceContainerLowest,
                     specularHighlight = lp.specularHighlight,
                 )
                 capturedTrackOn = look.controlTrackOn
