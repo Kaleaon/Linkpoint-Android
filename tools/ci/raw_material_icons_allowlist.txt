@@ -39,7 +39,6 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/BuyLandModal.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/CacheSettingsSection.kt 7
 app/src/main/kotlin/app/linkpoint/viewer/ui/CameraTextureCaptureDialog.kt 18
 app/src/main/kotlin/app/linkpoint/viewer/ui/ChangeThumbnailSheet.kt 7
-app/src/main/kotlin/app/linkpoint/viewer/ui/ChatAutoReplaceUi.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/ChatComposer.kt 5
 app/src/main/kotlin/app/linkpoint/viewer/ui/ChatComposerAssistUi.kt 3
 app/src/main/kotlin/app/linkpoint/viewer/ui/ChatIntelligenceUi.kt 6
@@ -57,14 +56,12 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/ControllerMappingDiagram.kt 4
 app/src/main/kotlin/app/linkpoint/viewer/ui/ControlsSettingsScreen.kt 6
 app/src/main/kotlin/app/linkpoint/viewer/ui/CustomThemeStudioSection.kt 4
 app/src/main/kotlin/app/linkpoint/viewer/ui/DesktopCameraHud.kt 7
-app/src/main/kotlin/app/linkpoint/viewer/ui/DesktopChrome.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/DesktopFloatersHost.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/DestinationScreens.kt 24
 app/src/main/kotlin/app/linkpoint/viewer/ui/DeveloperSettingsScreen.kt 7
 app/src/main/kotlin/app/linkpoint/viewer/ui/EepCameraLightingCaptureDialog.kt 8
 app/src/main/kotlin/app/linkpoint/viewer/ui/EepEditorDialog.kt 11
 app/src/main/kotlin/app/linkpoint/viewer/ui/ErrorRecoveryComponents.kt 1
-app/src/main/kotlin/app/linkpoint/viewer/ui/EstateAdminTabs.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/EstateTerrainTab.kt 3
 app/src/main/kotlin/app/linkpoint/viewer/ui/EstateToolsSection.kt 7
 app/src/main/kotlin/app/linkpoint/viewer/ui/EstateTopObjectsSheet.kt 3

@@ -24,7 +24,6 @@ import app.linkpoint.core.env.Water
 import app.linkpoint.core.group.GroupAdminController
 import app.linkpoint.core.group.GroupLandAccountingController
 import app.linkpoint.core.image.LocalTextureRegistry
-import app.linkpoint.core.inventory.AisCapabilityUnavailableException
 import app.linkpoint.core.inventory.AisClient
 import app.linkpoint.core.inventory.AisHttpException
 import app.linkpoint.core.inventory.AisLinkRequest
@@ -32,7 +31,6 @@ import app.linkpoint.core.inventory.AisOperations
 import app.linkpoint.core.inventory.DirectDeliverySessionDelegate
 import app.linkpoint.core.inventory.DirectDeliveryTransport
 import app.linkpoint.core.inventory.HttpAisTransport
-import app.linkpoint.core.inventory.InventoryFetchException
 import app.linkpoint.core.inventory.InventoryLinkManagerCoordinator
 import app.linkpoint.core.inventory.InventoryLinkScanner
 import app.linkpoint.core.inventory.InventoryRepository
@@ -110,11 +108,7 @@ import app.linkpoint.core.terrain.TerrainDecoder
 import app.linkpoint.core.tools.ActiveGesture
 import app.linkpoint.core.tools.AoLocomotionState
 import app.linkpoint.core.tools.GestureAsset
-import app.linkpoint.core.tools.GestureAuthoringError
-import app.linkpoint.core.tools.GestureAuthoringIoException
-import app.linkpoint.core.tools.GestureAuthoringValidationException
 import app.linkpoint.core.tools.GestureEngine
-import app.linkpoint.core.tools.GestureStep
 import app.linkpoint.core.tools.LandmarkAssetParser
 import app.linkpoint.core.tools.LandmarkParser
 import app.linkpoint.core.tools.LovenseConfig
@@ -150,25 +144,11 @@ import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNull
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.addJsonObject
-import kotlinx.serialization.json.booleanOrNull
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.doubleOrNull
-import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
-import kotlinx.serialization.json.putJsonArray
 import java.net.InetSocketAddress
-import java.nio.ByteBuffer
 import java.util.PriorityQueue
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
@@ -352,6 +332,8 @@ class ViewerSession(
     initialChatOutboundOptions: ChatOutboundOptions = ChatOutboundOptions.DEFAULT,
     initialTypingSettings: OutgoingTypingSettings = OutgoingTypingSettings.DEFAULT,
     val studioLocalAssets: app.linkpoint.core.image.StudioLocalAssetStore? = null,
+    private val onBeforeInventoryReset: ((InventoryState) -> Unit)? = null,
+    private val onNotecardCached: ((assetId: UUID) -> Unit)? = null,
 ) {
     @Volatile
     private var chatOutboundOptionsBacking: ChatOutboundOptions = initialChatOutboundOptions
@@ -3792,6 +3774,10 @@ class ViewerSession(
         _activeOutfitOperationFolderId.value = null
         _isOutfitMutationBusy.value = false
         resetPresenceState()
+        val snapshotBeforeReset = _inventory.value
+        if (snapshotBeforeReset.folders.isNotEmpty() || snapshotBeforeReset.items.isNotEmpty()) {
+            onBeforeInventoryReset?.invoke(snapshotBeforeReset)
+        }
         updateInventoryState { _, index ->
             index.clear()
             folderChildrenIndex.clear()
@@ -14083,6 +14069,113 @@ class ViewerSession(
     }
 
     /**
+     * Update Next Owner, Group, and/or Everyone permission masks across multiple inventory items.
+     *
+     * Runs up to [AIS_BULK_CONCURRENCY] AISv3 `PATCH /item/{itemId}` mutations concurrently with
+     * sequential [UDP_BULK_THROTTLE_MS] UDP fallback, skips read-only targets (Library, links,
+     * Trash, and Current Outfit) without sending grid requests, clamps requested masks per item
+     * against [InventoryItem.effectiveAllowedMask], and preserves Second Life's Next-Owner
+     * Copy-or-Transfer invariant whenever the item allows Copy or Transfer.
+     */
+    suspend fun updateInventoryPermissionsBulkAsync(
+        itemIds: List<UUID>,
+        nextOwnerMask: Long? = null,
+        groupMask: Long? = null,
+        everyoneMask: Long? = null,
+        onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
+        onItemUpdated: (UUID) -> Unit = {},
+    ): BulkInventoryResult {
+        requireConnected()
+        if (nextOwnerMask == null && groupMask == null && everyoneMask == null) {
+            return BulkInventoryResult(succeeded = 0, failed = 0)
+        }
+        val initialState = _inventory.value
+        val eligibleItemIds = itemIds.distinct().filter { id ->
+            val item = initialState.findItem(id) ?: return@filter true
+            !isReadOnlyForBulkPermissions(initialState, item)
+        }
+        if (eligibleItemIds.isEmpty()) {
+            return BulkInventoryResult(succeeded = 0, failed = 0)
+        }
+        return runBulkInventoryTargetsAsync(
+            folderIds = emptyList(),
+            itemIds = eligibleItemIds,
+            onProgress = onProgress,
+            folderErrorFallback = "Could not update folder permissions",
+            itemErrorFallback = "Could not update item permissions",
+            folderAction = {},
+            itemAction = { itemId ->
+                val state = _inventory.value
+                val current = state.findItem(itemId)
+                    ?: throw IllegalArgumentException("Item not found: $itemId")
+                if (isReadOnlyForBulkPermissions(state, current)) {
+                    return@runBulkInventoryTargetsAsync
+                }
+                val update = clampBulkPermissionsUpdateForItem(
+                    item = current,
+                    nextOwnerMask = nextOwnerMask,
+                    groupMask = groupMask,
+                    everyoneMask = everyoneMask,
+                )
+                val _ = updateInventoryItemPropertiesAsync(itemId, update)
+                onItemUpdated(itemId)
+            },
+        )
+    }
+
+    private fun isReadOnlyForBulkPermissions(
+        state: InventoryState,
+        item: InventoryItem,
+    ): Boolean = state.isLibraryItem(item) ||
+        item.isLink ||
+        state.isItemInTrash(item) ||
+        state.isItemInCurrentOutfit(item)
+
+    internal fun clampBulkPermissionsUpdateForItem(
+        item: InventoryItem,
+        nextOwnerMask: Long?,
+        groupMask: Long?,
+        everyoneMask: Long?,
+    ): InventoryItemPropertiesUpdate {
+        val allowed = item.effectiveAllowedMask()
+        val copyOrTransfer = InventoryPermissions.PERM_COPY or InventoryPermissions.PERM_TRANSFER
+        val clampedNextOwner = nextOwnerMask?.let { requested ->
+            var clampedCmt = (requested and InventoryPermissions.PERM_CMT) and allowed
+            if ((allowed and copyOrTransfer) != 0L && (clampedCmt and copyOrTransfer) == 0L) {
+                clampedCmt = when {
+                    (allowed and InventoryPermissions.PERM_COPY) != 0L &&
+                        (item.nextOwnerMask and InventoryPermissions.PERM_COPY) != 0L ->
+                        clampedCmt or InventoryPermissions.PERM_COPY
+
+                    (allowed and InventoryPermissions.PERM_TRANSFER) != 0L &&
+                        (item.nextOwnerMask and InventoryPermissions.PERM_TRANSFER) != 0L ->
+                        clampedCmt or InventoryPermissions.PERM_TRANSFER
+
+                    (allowed and InventoryPermissions.PERM_TRANSFER) != 0L ->
+                        clampedCmt or InventoryPermissions.PERM_TRANSFER
+
+                    else ->
+                        clampedCmt or InventoryPermissions.PERM_COPY
+                }
+            }
+            (item.nextOwnerMask and InventoryPermissions.PERM_CMT.inv()) or clampedCmt
+        }
+        val clampedGroup = groupMask?.let { requested ->
+            ((requested and InventoryPermissions.PERM_CMT) and allowed) or
+                (item.groupMask and InventoryPermissions.PERM_CMT.inv())
+        }
+        val clampedEveryone = everyoneMask?.let { requested ->
+            ((requested and InventoryPermissions.PERM_CMT) and allowed) or
+                (item.everyoneMask and InventoryPermissions.PERM_CMT.inv())
+        }
+        return InventoryItemPropertiesUpdate(
+            nextOwnerMask = clampedNextOwner,
+            groupMask = clampedGroup,
+            everyoneMask = clampedEveryone,
+        )
+    }
+
+    /**
      * Offer [item] from local inventory to [toAgentId] using `ImprovedInstantMessage`
      * with `ImDialog.INVENTORY_OFFERED` and the `[assetType][itemId]` binary bucket.
      *
@@ -14166,13 +14259,16 @@ class ViewerSession(
     }
 
     private suspend fun fetchNotecardBytesByAssetId(assetId: UUID): ByteArray {
-        requireConnected()
         if (assetId == Messages.NULL_UUID) {
             throw java.io.IOException("This notecard has no readable asset ID.")
         }
         val cacheKey = "notecard_$assetId"
         val cached = withContext(Dispatchers.IO) { assetDiskCache?.get(cacheKey) }
-        if (cached != null) return cached
+        if (cached != null) {
+            onNotecardCached?.invoke(assetId)
+            return cached
+        }
+        requireConnected()
         val cap = _capabilities.value["ViewerAsset"]?.takeIf { it.isNotBlank() }
             ?: throw java.io.IOException("This region does not offer the ViewerAsset capability.")
         val expectedDirGen = assetDiskCache?.dirGeneration()
@@ -14185,6 +14281,7 @@ class ViewerSession(
         withContext(Dispatchers.IO) {
             assetDiskCache?.put(cacheKey, r.body, expectedDirGeneration = expectedDirGen)
         }
+        onNotecardCached?.invoke(assetId)
         return r.body
     }
 
@@ -23540,6 +23637,7 @@ class ViewerSession(
             r.body
         }
         val text = ToolsNotecardParser.parseText(bytes)
+        onNotecardCached?.invoke(assetId)
         return text to ToolsNotecardParser.extractSlurls(text)
     }
 
