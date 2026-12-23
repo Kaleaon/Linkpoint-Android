@@ -309,6 +309,7 @@
     <string name="enum_palette_family_all">كل شيء</string>
     <string name="enum_palette_family_console_amber">وحدة تحكم وكهرمان</string>
     <string name="enum_palette_family_daylight">ضوء النهار</string>
+    <string name="enum_palette_family_dynamic">ديناميكي</string>
     <string name="enum_palette_family_metal_jewel">معدن وجوهرة</string>
     <string name="enum_palette_family_terminal_neon">طرفية ونيون</string>
     <string name="enum_parcel_admin_tab_access">الوصول والإرجاع</string>
@@ -732,6 +733,7 @@
     <string name="settings_cache_shared_bug_reports_label">تقارير الأخطاء التشخيصية</string>
     <string name="settings_cache_shared_build_studio_projects_label">مشاريع استوديو البناء</string>
     <string name="settings_cache_shared_chat_logs_label">سجلات الدردشة القديمة</string>
+    <string name="settings_cache_shared_exports_label">عمليات التصدير المشتركة</string>
     <string name="settings_cache_shared_filamat_cache_label">مواد التظليل المُجمَّعة</string>
     <string name="settings_cache_shared_hop_itineraries_label">مسارات التنقل</string>
     <string name="settings_cache_shared_linden_ledger_label">سجل معاملات &#x2066;L$&#x2069;</string>
@@ -747,7 +749,9 @@
     <string name="settings_cache_shared_studio_local_textures_label">خامات استوديو البناء المحلية</string>
     <string name="settings_cache_shared_track_journal_label">سجل المقاطع الصوتية</string>
     <string name="settings_cache_shared_translation_models_label">حزم لغات الترجمة دون اتصال (ML Kit)</string>
+    <string name="settings_cache_shared_ui_sounds_label">ذاكرة أصوات الواجهة المؤقتة</string>
     <string name="settings_cache_shared_unknown_contributor_label">تخزين تطبيق آخر</string>
+    <string name="settings_cache_shared_update_apks_label">حزم تحديث التطبيق</string>
     <string name="settings_cache_shared_webview_overhead_label">بيانات WebView المشتركة</string>
     <string name="settings_cache_size_gb">%1$d جيجابايت</string>
     <string name="settings_cache_size_mb">%1$d ميجابايت</string>
@@ -2534,6 +2538,7 @@
     <string name="settings_settings_theme_style_tagline_all">كل حزم الألوان المختارة عبر كل مجموعات الإعدادات</string>
     <string name="settings_settings_theme_style_tagline_console_amber">لوحات LCARS والكهرماني الدافئ والقرمزي والقيادة التكتيكية</string>
     <string name="settings_settings_theme_style_tagline_daylight">سمات فاتحة عالية الوضوح: ورقية، Aero، مدنية وجليدية</string>
+    <string name="settings_settings_theme_style_tagline_dynamic">ألوان Material You متكيفة تُستخلص من خلفية جهازك</string>
     <string name="settings_settings_theme_style_tagline_metal_jewel">درجات جواهر عميقة مع الذهبي والفضي والبرونزي والبلاتيني</string>
     <string name="settings_settings_theme_style_tagline_terminal_neon">سمات داكنة عالية التباين بأسلوب القياس والفوسفور والنيون</string>
     <string name="settings_settings_theme_style_v">%1$s ; v%2$s</string>

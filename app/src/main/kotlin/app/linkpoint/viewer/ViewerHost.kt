@@ -256,6 +256,7 @@ import app.linkpoint.viewer.audio.LocalUiSounds
 import app.linkpoint.viewer.audio.NotificationTonePreviewController
 import app.linkpoint.viewer.audio.ParcelAudioPlayer
 import app.linkpoint.viewer.audio.SoundController
+import app.linkpoint.viewer.audio.SoundRadarVoiceCaption
 import app.linkpoint.viewer.audio.SpokenReadoutCoordinator
 import app.linkpoint.viewer.audio.SpokenReadoutDialogStrings
 import app.linkpoint.viewer.audio.SystemAudioPolicyGate
@@ -381,6 +382,8 @@ import app.linkpoint.viewer.ui.BuildStudioTab
 import app.linkpoint.viewer.ui.BulkUploadSpooler
 import app.linkpoint.viewer.ui.InventoryActionLogic
 import app.linkpoint.viewer.ui.InventoryClipboardItem
+import app.linkpoint.viewer.ui.InventoryNavigationHistoryState
+import app.linkpoint.viewer.ui.InventoryUndoCoordinator
 import app.linkpoint.viewer.ui.LinkManagerLaunchRequest
 import app.linkpoint.viewer.ui.LinkManagerTab
 import app.linkpoint.viewer.ui.LocalizedQuickRoutines
@@ -1514,6 +1517,11 @@ class ViewerHost(
             appInForeground = appInForeground,
             doNotDisturb = session.doNotDisturb,
             notifyAppUpdates = notifyAppUpdates,
+            freeSpaceProvider = ::queryFreeDiskBytesFor,
+            reclaimSpace = { bytesToFree -> caches.reclaimBytes(bytesToFree).bytesFreed },
+            minFreeDiskBytesProvider = {
+                prefs.cacheMinFreeDiskMb.toLong().coerceAtLeast(0L) * AssetCacheManager.BYTES_PER_MIB
+            },
         )
     }
 
@@ -1670,6 +1678,9 @@ class ViewerHost(
     @Volatile
     private var offlineInventorySnapshotStoreRef: OfflineInventorySnapshotStore? = null
 
+    @Volatile
+    private var uiSoundsRef: LocalUiSounds? = null
+
     private fun queryFreeDiskBytesFor(dir: File): Long {
         var target: File? = dir
         while (target != null && !target.exists()) target = target.parentFile
@@ -1741,6 +1752,51 @@ class ViewerHost(
         initialBucketEnabled = CacheBucket.entries.associateWith { prefs.isCacheBucketEnabled(it) },
         eagerScan = false,
         externalStorageContributors = listOf(
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_UPDATE_APKS,
+                purgePriority = -3,
+                bytesUsedProvider = {
+                    UpdateController.cachedUpdateBytes(File(app.cacheDir, "updates"))
+                },
+                reclaimer = { bytesToFree ->
+                    if (updatesDelegate.isInitialized()) {
+                        updates.reclaimUpdateApks(bytesToFree)
+                    } else {
+                        UpdateController.reclaimUpdateApks(
+                            updatesDir = File(app.cacheDir, "updates"),
+                            bytesToFree = bytesToFree,
+                        )
+                    }
+                },
+                clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_ALL_GRIDS_CLEAR,
+            ),
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_SHARED_EXPORTS,
+                purgePriority = -2,
+                bytesUsedProvider = {
+                    AutoBugReporter.sharedExportsBytesUsed(File(app.cacheDir, "shared"))
+                },
+                reclaimer = { bytesToFree ->
+                    AutoBugReporter.reclaimSharedExports(
+                        sharedDir = File(app.cacheDir, "shared"),
+                        bytesToFree = bytesToFree,
+                        bypassGraceWindow = false,
+                    )
+                },
+                clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_ALL_GRIDS_CLEAR,
+            ),
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_UI_SOUNDS,
+                purgePriority = -1,
+                bytesUsedProvider = {
+                    uiSoundsRef?.cachedWavBytesUsed()
+                        ?: AutoBugReporter.sharedExportsBytesUsed(File(app.cacheDir, "ui_sounds"))
+                },
+                reclaimer = { bytesToFree ->
+                    uiSoundsRef?.reclaimCachedWavs(bytesToFree) ?: PurgeResult()
+                },
+                clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_ALL_GRIDS_CLEAR,
+            ),
             ExternalStorageContributor(
                 id = AssetCacheManager.CONTRIBUTOR_WEBVIEW_PROFILES,
                 purgePriority = 0,
@@ -2231,6 +2287,14 @@ class ViewerHost(
      */
     internal val bulkUploadTrimEvent: StateFlow<MemoryTrimEvent> = _bulkUploadTrimEvent.asStateFlow()
 
+    private val _oxpBackupTrimEvent = MutableStateFlow(MemoryTrimEvent())
+
+    /**
+     * Monotonic memory trim signal emitted on [trimMemory] so idle [app.linkpoint.viewer.ui.OxpImportWizardDialog]
+     * instances can evict resident `.oxp` archives from Compose state under memory pressure.
+     */
+    internal val oxpBackupTrimEvent: StateFlow<MemoryTrimEvent> = _oxpBackupTrimEvent.asStateFlow()
+
     private val _poserCaptureTrimEvent = MutableStateFlow(MemoryTrimEvent())
 
     /**
@@ -2516,6 +2580,35 @@ class ViewerHost(
         isVoiceOrRingingActive = ::isVoiceOrRingingActive,
         weatherSettings = { weatherSettings.value },
         maxBinauralSources = prefs.deviceTierDefaults.maxBinauralAudioSources,
+        resolveVoiceSpeakerName = { id -> session.knownName(id) },
+        voiceRadarCaptionsProvider = {
+            val captionState = voiceLiveCaptions.state.value
+            if (!captionState.supported || !captionState.enabled || !captionState.layoutMode.showsEdgePills) {
+                emptyMap()
+            } else {
+                val nowMs = System.currentTimeMillis()
+                captionState.activeSpeakerCaptions(nowMs = nowMs).mapValues { (_, segment) ->
+                    SoundRadarVoiceCaption(
+                        text = segment.formattedCaptionText(
+                            translationEnabled = captionState.translationEnabled,
+                            displayMode = captionState.displayMode,
+                            compact = true,
+                        ),
+                        timestampMs = segment.timestampMs,
+                        isFinal = segment.isFinal,
+                        speakerName = segment.speakerName,
+                    )
+                }
+            }
+        },
+        allowVoiceRadarNamesProvider = {
+            val rlvaAllowsNames = !(rlvaEnabled.value && !session.rlva.canShowNames())
+            rlvaAllowsNames && !privacyShieldState.value.isActive
+        },
+        allowVoiceRadarCaptionsProvider = {
+            val rlvaCanReceiveChat = !rlvaEnabled.value || session.rlva.canReceiveChat()
+            rlvaCanReceiveChat && !privacyShieldState.value.isActive
+        },
     ).also { soundControllerRef = it }
 
     /** Non-blocking in-process 44.1 kHz stereo PCM tap provider for Phototools video recording. */
@@ -2569,7 +2662,7 @@ class ViewerHost(
         policyGate = systemAudioPolicyGate,
         audioFocusCoordinator = audioFocusCoordinator,
         notificationToneProvider = { channel -> notificationToneUris.value[channel] },
-    )
+    ).also { uiSoundsRef = it }
 
     /** Category-routed sound policy enforcing category mutes, DND, muted senders, and cooldowns. */
     val uiSoundPolicy = UiSoundPolicy()
@@ -2579,8 +2672,36 @@ class ViewerHost(
         effect: UiSoundEffect,
         senderId: UUID? = null,
         respectDoNotDisturb: Boolean = true,
+        bypassSystemDnd: Boolean = false,
         channel: BackgroundNotificationChannel? = null,
         cooldownBucket: UiSoundCooldownBucket = UiSoundCooldownBucket.defaultFor(effect),
+    ) {
+        dispatchUiSound(
+            effect = effect,
+            senderId = senderId,
+            respectDoNotDisturb = respectDoNotDisturb,
+            bypassSystemDnd = bypassSystemDnd,
+            channel = channel,
+            cooldownBucket = cooldownBucket,
+            play = { resolvedEffect, resolvedChannel, resolvedBucket, bypassDnd ->
+                uiSounds.play(
+                    effect = resolvedEffect,
+                    channel = resolvedChannel,
+                    cooldownBucket = resolvedBucket,
+                    bypassDnd = bypassDnd,
+                )
+            },
+        )
+    }
+
+    internal fun dispatchUiSound(
+        effect: UiSoundEffect,
+        senderId: UUID? = null,
+        respectDoNotDisturb: Boolean = true,
+        bypassSystemDnd: Boolean = false,
+        channel: BackgroundNotificationChannel? = null,
+        cooldownBucket: UiSoundCooldownBucket = UiSoundCooldownBucket.defaultFor(effect),
+        play: (UiSoundEffect, BackgroundNotificationChannel?, UiSoundCooldownBucket, Boolean) -> Boolean,
     ) {
         val effectiveChannel = channel ?: LocalUiSounds.notificationChannelFor(effect)
         if (effectiveChannel != null && Prefs.isSilentNotificationTone(notificationToneUris.value[effectiveChannel])) {
@@ -2596,12 +2717,7 @@ class ViewerHost(
                 cooldownBucket = cooldownBucket,
             )
         ) {
-            val played = uiSounds.play(
-                effect = effect,
-                channel = channel,
-                cooldownBucket = cooldownBucket,
-                bypassDnd = !respectDoNotDisturb,
-            )
+            val played = play(effect, channel, cooldownBucket, bypassSystemDnd)
             if (played) {
                 uiSoundPolicy.recordPlayed(cooldownBucket)
             }
@@ -2686,11 +2802,12 @@ class ViewerHost(
         scriptPermissions = session.scriptPermissions,
         paymentNotices = session.paymentNotices,
         groupNotices = session.groupNotices,
-        playSound = { effect, senderId, respectDoNotDisturb, channel, cooldownBucket ->
+        playSound = { effect, senderId, respectDoNotDisturb, bypassSystemDnd, channel, cooldownBucket ->
             playUiSound(
                 effect = effect,
                 senderId = senderId,
                 respectDoNotDisturb = respectDoNotDisturb,
+                bypassSystemDnd = bypassSystemDnd,
                 channel = channel?.toNotificationChannel(),
                 cooldownBucket = cooldownBucket,
             )
@@ -3307,6 +3424,11 @@ class ViewerHost(
             override suspend fun revertToSnapshot(
                 snapshot: app.linkpoint.core.TryOnOutfitSnapshot,
             ): app.linkpoint.core.TryOnRevertResult = session.revertToTryOnSnapshotResult(snapshot)
+
+            override suspend fun restoreWearableSlotOrder(
+                snapshot: app.linkpoint.core.TryOnOutfitSnapshot,
+                slot: app.linkpoint.core.model.WearableType,
+            ): OutfitActionResult = session.restoreTryOnWearableSlotOrderResult(snapshot, slot)
 
             override fun detachAttachment(itemId: UUID, pointName: String): OutfitActionResult = session.detachInventoryItemResult(itemId, pointName)
 
@@ -5529,6 +5651,12 @@ class ViewerHost(
 
     /** Session-scoped inventory clipboard (Copy/Paste/Paste as Link); never persisted. */
     val inventoryClipboard = MutableStateFlow<List<InventoryClipboardItem>>(emptyList())
+
+    /** Session-scoped inventory Back/Forward folder navigation history; never persisted. */
+    internal val inventoryNavigationHistory = MutableStateFlow(InventoryNavigationHistoryState())
+
+    /** Session-scoped bounded inventory Undo/Redo coordinator; never persisted. */
+    internal val inventoryUndoCoordinator = InventoryUndoCoordinator()
     private val navigationRequestSeq = java.util.concurrent.atomic.AtomicLong(0L)
     val activePeopleHubTab = MutableStateFlow<String?>(null)
     val pendingTabNavigation = MutableStateFlow<Pair<Long, String>?>(null)
@@ -5806,6 +5934,7 @@ class ViewerHost(
                 keepDirPath = activeBulkUploadSpoolDirPath,
             )
             val _ = ViewportVideoRecorder.cleanupOrphanClips(cacheDir = app.cacheDir)
+            val _ = AutoBugReporter.sweepExpiredSharedExports(File(app.cacheDir, "shared"))
         }
         McpRuntime.quickRoutineRunner = quickRoutineRunner
         McpRuntime.routinesProvider = { allRoutinesState.value }
@@ -7543,12 +7672,24 @@ class ViewerHost(
                 silencedIncomingCallId = silencedIncomingCallId,
                 audioPolicyState = systemAudioPolicyGate.policyState,
                 vipFriendIds = vipFriendIds,
+                systemDndActive = systemAudioPolicyGate.isDoNotDisturbActive,
             ).collect { snap ->
                 val incoming = snap.incoming
                 if (incoming == null || (snap.silencedCallId != null && snap.silencedCallId != incoming.callId)) {
                     if (silencedIncomingCallId.value != null) {
                         silencedIncomingCallId.value = null
                     }
+                }
+                val vipChannelCanBypassDnd = if (snap.appInForeground && snap.isVipCaller && snap.systemDndActive) {
+                    val revision = incomingVoiceCallChannelRevision.value
+                    withContext(Dispatchers.IO) {
+                        VoiceCallNotifications.canVipIncomingCallChannelAlertUnderDnd(
+                            context = app,
+                            revision = revision,
+                        )
+                    }
+                } else {
+                    false
                 }
                 val mode = resolveIncomingCallAlertMode(
                     incoming = incoming,
@@ -7558,6 +7699,8 @@ class ViewerHost(
                     silencedCallId = snap.silencedCallId,
                     audioPolicyWarm = snap.audioPolicyState.isCacheWarm,
                     isVipCaller = snap.isVipCaller,
+                    systemDndActive = snap.systemDndActive,
+                    vipChannelCanBypassDnd = vipChannelCanBypassDnd,
                 )
                 when (mode) {
                     IncomingCallAlertMode.FOREGROUND_RINGTONE -> {
@@ -7571,7 +7714,46 @@ class ViewerHost(
                                 notificationTonePreview.stop()
                                 inventorySoundPreview.stop()
                                 spokenReadout.onVoiceOrRingtoneBecameActive()
-                                incomingCallRingtone.start(incoming.callId, bypassDnd = snap.isVipCaller)
+                                incomingCallRingtone.start(incoming.callId, bypassDnd = false)
+                            }
+                        }
+                    }
+
+                    IncomingCallAlertMode.FOREGROUND_VIP_DND_NOTIFICATION -> {
+                        withContext(Dispatchers.Main) {
+                            incomingCallRingtone.stop()
+                            soundController.cancelStereoPanTest()
+                            uiSounds.stop()
+                            notificationTonePreview.stop()
+                            inventorySoundPreview.stop()
+                            spokenReadout.onVoiceOrRingtoneBecameActive()
+                        }
+                        if (incoming != null) {
+                            val active = VoiceCallNotifications.activeIncomingCall
+                            if (active?.call?.callId != incoming.callId || !active.isVipCaller) {
+                                val revision = incomingVoiceCallChannelRevision.value
+                                val toneUri = incomingVoiceCallRingtoneUri.value
+                                val posted = withContext(Dispatchers.IO) {
+                                    VoiceCallNotifications.showIncomingCall(
+                                        context = app,
+                                        call = incoming,
+                                        channelRevision = revision,
+                                        toneUri = toneUri,
+                                        isVipCaller = true,
+                                    )
+                                }
+                                if (!posted) {
+                                    bugReporter.recordBreadcrumb(
+                                        "voice",
+                                        "Failed to post foreground VIP incoming call notification for callId=${incoming.callId}",
+                                    )
+                                    val _ = runCatching {
+                                        android.util.Log.w(
+                                            "ViewerHost",
+                                            "Failed to post foreground VIP incoming call notification for callId=${incoming.callId}",
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -9270,6 +9452,20 @@ class ViewerHost(
                         clearInMemoryRecentPeopleForPurgedStorage()
                         val _ = appSearchIndexManager.clearAll()
                         val _ = chatTranslationController.clearNonTargetLanguagePacks()
+                        val _ = if (updatesDelegate.isInitialized()) {
+                            updates.clearIdleUpdateApks()
+                        } else {
+                            UpdateController.reclaimUpdateApks(
+                                updatesDir = File(app.cacheDir, "updates"),
+                                bytesToFree = Long.MAX_VALUE,
+                            )
+                        }
+                        val _ = AutoBugReporter.reclaimSharedExports(
+                            sharedDir = File(app.cacheDir, "shared"),
+                            bytesToFree = Long.MAX_VALUE,
+                            bypassGraceWindow = true,
+                        )
+                        val _ = uiSounds.reclaimCachedWavs(Long.MAX_VALUE)
                         recentTeleportLocations.value = emptyList()
                         lastSyncedMaturityRating.value = ""
                         cachedFavoritesRevision.value += 1L
@@ -9759,6 +9955,8 @@ class ViewerHost(
         subViews.reset()
         buildTransformClipboard.value = BuildTransformClipboard()
         inventoryClipboard.value = emptyList()
+        inventoryNavigationHistory.value = InventoryNavigationHistoryState()
+        inventoryUndoCoordinator.clear()
         appearanceDraft.reset(selfId = null, appearance = null)
         clearSessionLocalTextureBindings()
     }
@@ -10136,10 +10334,7 @@ class ViewerHost(
     val uriRouter: ViewerUriRouter = ViewerUriRouter(
         object : ViewerUriRouteTarget {
             override val isConnected: Boolean
-                get() = when (session.state.value) {
-                    ConnectionState.DISCONNECTED, ConnectionState.LOGGING_OUT -> false
-                    ConnectionState.CONNECTING, ConnectionState.CONNECTED, ConnectionState.RECONNECTING -> true
-                }
+                get() = isViewerUriRouterConnected(session.state.value)
 
             override val customGrids: List<Grid>
                 get() = this@ViewerHost.customGrids.value
@@ -10303,14 +10498,14 @@ class ViewerHost(
             }
 
             override fun onOpenPaymentRequest(payload: app.linkpoint.core.tools.PairingPayload.PaymentRequest) {
-                val label = payload.recipientName?.takeIf { it.isNotBlank() }
-                    ?: session.knownName(payload.recipientId).orEmpty()
+                val label = session.knownName(payload.recipientId).orEmpty()
                 openPaymentModal(
                     PaymentTarget.Resident(
                         id = payload.recipientId,
                         name = label,
                         prefilledAmountLinden = payload.amountLinden,
                         prefilledMemo = payload.memo,
+                        requiresResolvedName = true,
                     ),
                 )
             }
@@ -15352,6 +15547,10 @@ class ViewerHost(
             sequence = _bulkUploadTrimEvent.value.sequence + 1L,
             tier = tier,
         )
+        _oxpBackupTrimEvent.value = MemoryTrimEvent(
+            sequence = _oxpBackupTrimEvent.value.sequence + 1L,
+            tier = tier,
+        )
         _poserCaptureTrimEvent.value = MemoryTrimEvent(
             sequence = _poserCaptureTrimEvent.value.sequence + 1L,
             tier = tier,
@@ -15368,6 +15567,7 @@ class ViewerHost(
         chatTranslationController.trimMemory(tier)
         chatIntelligenceController.trimMemory(tier)
         bugReporter.trimMemory(tier)
+        uiSounds.trimMemory(aggressive = aggressive)
         val _ = scope.launch(Dispatchers.IO) {
             val activeUpload = pendingInboundUpload.value
             val activeStagedPath = (activeUpload as? PendingInboundUpload.StagedImage)?.filePath
@@ -15381,6 +15581,7 @@ class ViewerHost(
                 cacheDir = app.cacheDir,
                 keepDirPath = activeBulkUploadSpoolDirPath,
             )
+            val _ = AutoBugReporter.sweepExpiredSharedExports(File(app.cacheDir, "shared"))
         }
         if (aggressive) {
             terrainTilePipeline.clear()
@@ -15683,6 +15884,16 @@ class ViewerHost(
         if (_hudClusterVisibility.value.showBottomChatBar == visible) return
         prefs.hudShowBottomChatBar = visible
         _hudClusterVisibility.update { it.copy(showBottomChatBar = visible) }
+    }
+
+    fun setHudInlineCamGfxOverlayVisible(visible: Boolean) {
+        if (_hudClusterVisibility.value.showInlineCamGfxOverlay == visible) return
+        prefs.hudShowInlineCamGfxOverlay = visible
+        _hudClusterVisibility.update { it.copy(showInlineCamGfxOverlay = visible) }
+    }
+
+    fun toggleHudInlineCamGfxOverlayVisible() {
+        setHudInlineCamGfxOverlayVisible(!_hudClusterVisibility.value.showInlineCamGfxOverlay)
     }
 
     fun setPerformanceOverlaysVisible(enabled: Boolean) {
@@ -17712,7 +17923,7 @@ class ViewerHost(
         demoName: String,
         replace: Boolean = false,
     ): OutfitActionResult = tryOnSandboxController.tryOnFolder(folderId, demoName) {
-        session.wearOutfitFolderResult(folderId, replace = replace)
+        session.wearOutfitFolderResult(folderId, replace = replace, includeGestures = false)
     }
 
     /** Refresh the active try-on diff against the latest appearance and ARC state. */
@@ -18390,3 +18601,10 @@ data class HudTapMacroExecutionResult(
     val message: String,
     val isRlvaBlocked: Boolean = false,
 )
+
+/**
+ * Only treat the URI router as connected once the session reaches [ConnectionState.CONNECTED] so
+ * group passes, resident passes, and payment requests queue during `CONNECTING` / `RECONNECTING`
+ * instead of invoking session requests that require an active connection.
+ */
+internal fun isViewerUriRouterConnected(state: ConnectionState): Boolean = state == ConnectionState.CONNECTED

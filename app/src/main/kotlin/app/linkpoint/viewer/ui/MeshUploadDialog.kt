@@ -11,9 +11,7 @@ import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -31,22 +29,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.AudioFile
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.CloudOff
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -86,6 +77,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.AndroidVorbisAudioTranscoder
 import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
@@ -1550,7 +1542,7 @@ fun AssetUploadScreen(
     }
 
     val sourceAndConversionPane: @Composable () -> Unit = {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
             UploadCategorySelectorSection(
                 selectedKind = kind,
                 onSelectKind = { assetKind ->
@@ -1657,7 +1649,7 @@ fun AssetUploadScreen(
     }
 
     val metadataAndUploadPane: @Composable () -> Unit = {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
             ThemedSectionTitle(stringResource(R.string.upload_section_details))
 
             UploadGridCapabilityPill(
@@ -1765,7 +1757,7 @@ fun AssetUploadScreen(
             ) {
                 Column(
                     modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     promotingLocalTextureName?.let { localName ->
                         LocalTexturePromotionBanner(localName = localName)
@@ -1945,7 +1937,7 @@ private fun UploadStudioFolderAndMetadataFields(
             modifier = Modifier
                 .fillMaxWidth()
                 .selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
             ThemedHudChip(
                 label = stringResource(R.string.upload_folder_current),
@@ -2016,10 +2008,10 @@ private fun UploadGridCapabilityPill(
         Row(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Icon(
-                imageVector = if (hasUploadCap) Icons.Filled.CheckCircle else Icons.Filled.CloudOff,
+                imageVector = if (hasUploadCap) Icons.Filled.CheckCircle else LinkpointIcons.Status.CloudOffline,
                 contentDescription = null,
                 tint = colors.iconTint,
                 modifier = Modifier.size(16.dp),
@@ -2053,11 +2045,11 @@ private fun AssetUploadFilePickerControls(
         UploadAssetKind.IMAGE -> {
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     ThemedButton(
                         onClick = onPickPhoto,
@@ -2091,7 +2083,7 @@ private fun AssetUploadFilePickerControls(
                         .testTag("upload_pick_file_btn"),
                     variant = ThemedButtonVariant.OUTLINED,
                 ) {
-                    Icon(Icons.Filled.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(LinkpointIcons.Inventory.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.commerce_mesh_upload_files_tga_j2k))
                 }
@@ -2101,7 +2093,7 @@ private fun AssetUploadFilePickerControls(
         UploadAssetKind.SOUND -> {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 ThemedButton(
                     onClick = onRecordMic,
@@ -2110,7 +2102,7 @@ private fun AssetUploadFilePickerControls(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("upload_record_mic_btn"),
                 ) {
-                    Icon(Icons.Filled.Mic, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(LinkpointIcons.Media.VoiceMic, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.upload_record_mic))
                 }
@@ -2122,7 +2114,7 @@ private fun AssetUploadFilePickerControls(
                         .testTag("upload_pick_file_btn"),
                     variant = ThemedButtonVariant.OUTLINED,
                 ) {
-                    Icon(Icons.Filled.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(LinkpointIcons.Inventory.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(
                         text = if (fileName.isBlank()) {
@@ -2153,7 +2145,7 @@ private fun AssetUploadFilePickerControls(
                     .testTag("upload_pick_file_btn"),
                 variant = ThemedButtonVariant.OUTLINED,
             ) {
-                Icon(Icons.Filled.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(LinkpointIcons.Inventory.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(
                     text = if (fileName.isBlank()) {
@@ -2221,7 +2213,7 @@ private fun UploadStudioHeaderBalancePill(
         shape = MaterialTheme.shapes.small,
         leadingIcon = {
             Icon(
-                imageVector = Icons.Filled.AccountBalanceWallet,
+                imageVector = LinkpointIcons.System.Wallet,
                 contentDescription = stringResource(R.string.commerce_refresh_linden_balance_cd),
                 tint = cs.primary,
                 modifier = Modifier.size(15.dp),
@@ -2251,7 +2243,7 @@ private fun LocalTexturePromotionBanner(localName: String) {
     ThemedSurface(
         shape = MaterialTheme.shapes.small,
         containerColor = cs.subtleContainerTint(ContainerTone.TERTIARY),
-        border = BorderStroke(1.dp, cs.tertiary.copy(alpha = 0.4f)),
+        border = LocalLinkpointLook.current.borderStroke(color = cs.tertiary.copy(alpha = 0.4f)),
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
         modifier = Modifier
@@ -2263,10 +2255,10 @@ private fun LocalTexturePromotionBanner(localName: String) {
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Icon(
-                imageVector = Icons.Filled.Image,
+                imageVector = LinkpointIcons.Inventory.Texture,
                 contentDescription = null,
                 tint = cs.tertiary,
                 modifier = Modifier.size(18.dp),
@@ -2293,10 +2285,10 @@ private fun UploadStudioSharedSourceBanner(
             stringResource(R.string.inbound_share_banner_from_app, appLabel)
         } ?: stringResource(R.string.inbound_share_banner_generic)
     }
-    Surface(
+    ThemedSurface(
         shape = MaterialTheme.shapes.small,
-        color = cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f),
-        border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.3f)),
+        containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f),
+        border = LocalLinkpointLook.current.borderStroke(color = cs.primary.copy(alpha = 0.3f)),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("upload_shared_source_banner"),
@@ -2306,13 +2298,13 @@ private fun UploadStudioSharedSourceBanner(
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Icon(
                 imageVector = if (bannerKind == UploadAssetKind.TEXT) {
-                    Icons.Filled.Description
+                    LinkpointIcons.Inventory.Notecard
                 } else {
-                    Icons.Filled.Image
+                    LinkpointIcons.Inventory.Texture
                 },
                 contentDescription = null,
                 tint = cs.primary,
@@ -2540,7 +2532,7 @@ private fun UploadStudioResponsivePanes(
                 modifier = Modifier
                     .fillMaxSize()
                     .testTag("upload_studio_two_pane_layout"),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
             ) {
                 Box(
                     modifier = Modifier
@@ -2566,7 +2558,7 @@ private fun UploadStudioResponsivePanes(
                     .verticalScroll(rememberScrollState())
                     .shellOverlayBottomPadding()
                     .testTag("upload_studio_single_column_layout"),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
             ) {
                 sourcePane()
                 ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
@@ -2578,11 +2570,11 @@ private fun UploadStudioResponsivePanes(
 
 private fun iconForKind(kind: UploadAssetKind): ImageVector = when (kind) {
     UploadAssetKind.MESH -> Icons.Filled.ViewInAr
-    UploadAssetKind.IMAGE -> Icons.Filled.Image
+    UploadAssetKind.IMAGE -> LinkpointIcons.Inventory.Texture
     UploadAssetKind.ANIMATION -> Icons.Filled.Animation
     UploadAssetKind.SOUND -> Icons.Filled.AudioFile
     UploadAssetKind.MATERIAL -> Icons.Filled.AutoAwesome
-    UploadAssetKind.TEXT -> Icons.Filled.Description
+    UploadAssetKind.TEXT -> LinkpointIcons.Inventory.Notecard
 }
 
 private fun mimeFilterForKind(kind: UploadAssetKind): Array<String> = when (kind) {
