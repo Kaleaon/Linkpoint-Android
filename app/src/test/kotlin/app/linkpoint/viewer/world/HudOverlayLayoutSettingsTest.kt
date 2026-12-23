@@ -373,6 +373,43 @@ class HudOverlayLayoutSettingsTest {
         assertTrue(afterReset.showActionCluster)
         assertTrue(afterReset.showBottomChatBar)
     }
+
+    @Test
+    fun desktopCameraHudVisibilityPersistsAcrossColdRestartAndBackupRestore() {
+        assertFalse(
+            "Key '${Prefs.KEY_HUD_SHOW_DESKTOP_CAMERA_HUD}' must not be excluded",
+            PrefsKeyRegistry.isExcludedKey(Prefs.KEY_HUD_SHOW_DESKTOP_CAMERA_HUD),
+        )
+        val spec = PrefsKeyRegistry.resolve(Prefs.KEY_HUD_SHOW_DESKTOP_CAMERA_HUD)
+        assertNotNull("Key '${Prefs.KEY_HUD_SHOW_DESKTOP_CAMERA_HUD}' must be registered in PrefsKeyRegistry", spec)
+        assertEquals(SettingsCategory.CONTROLS_AUDIO, spec?.category)
+
+        val sharedPrefs = InMemoryHudSharedPreferences()
+        val firstSession = Prefs(sharedPrefs)
+        assertTrue("Desktop camera HUD should default to visible on fresh install", firstSession.hudShowDesktopCameraHud)
+
+        // Dismissing the HUD persists across cold restart (new Prefs instance over same SharedPreferences)
+        firstSession.hudShowDesktopCameraHud = false
+        val afterRestart = Prefs(sharedPrefs)
+        assertFalse("Dismissed desktop camera HUD must stay hidden after cold restart", afterRestart.hudShowDesktopCameraHud)
+
+        // Backup & restore preserves the dismissed preference, and category reset restores default true
+        val backup = afterRestart.exportSettingsBackup(appVersion = "test")
+        val targetPrefs = Prefs(InMemoryHudSharedPreferences())
+        val importResult = targetPrefs.importSettingsBackup(
+            document = backup,
+            selectedCategories = SettingsCategory.entries.toSet(),
+            syncActiveGridCacheKey = false,
+        )
+        assertTrue(importResult.appliedEntryCount > 0)
+        assertFalse(targetPrefs.hudShowDesktopCameraHud)
+
+        val _ = targetPrefs.resetSettingsCategories(
+            categories = setOf(SettingsCategory.CONTROLS_AUDIO),
+            syncActiveGridCacheKey = false,
+        )
+        assertTrue(targetPrefs.hudShowDesktopCameraHud)
+    }
 }
 
 private class InMemoryHudSharedPreferences : SharedPreferences {

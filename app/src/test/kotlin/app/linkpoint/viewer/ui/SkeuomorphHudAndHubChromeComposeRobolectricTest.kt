@@ -273,12 +273,12 @@ class SkeuomorphHudAndHubChromeComposeRobolectricTest {
                 profileBounds.right <= listBounds.right + 1.dp,
             )
 
-            val tilesNode = composeRule.onNodeWithTag("more_quick_tiles")
-            val _ = tilesNode.assertExists().assertIsDisplayed()
-            val tilesBounds = tilesNode.getBoundsInRoot()
-            assertTrue("Quick tiles height must be positive (light=$light)", tilesBounds.height > 0.dp)
+            val sectionGrid = composeRule.onNodeWithTag("more_section_grid_world_and_assets")
+            val _ = sectionGrid.assertExists().assertIsDisplayed()
+            val tilesBounds = sectionGrid.getBoundsInRoot()
+            assertTrue("Section tile grid height must be positive (light=$light)", tilesBounds.height > 0.dp)
             assertTrue(
-                "Quick tiles must not overflow list bounds (light=$light)",
+                "Section tile grid must not overflow list bounds (light=$light)",
                 tilesBounds.right <= listBounds.right + 1.dp,
             )
 
@@ -389,7 +389,8 @@ class SkeuomorphHudAndHubChromeComposeRobolectricTest {
             val _ = chipNode.assertExists().assertIsDisplayed()
             assertTrue("Chip height >= 48.dp for ${pack.key}", chipNode.getBoundsInRoot().height >= 48.dp)
             val _ = composeRule.onNodeWithTag("more_item_my_profile").assertExists().assertIsDisplayed()
-            val _ = composeRule.onNodeWithTag("more_quick_tiles").assertExists().assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("more_section_card_world_and_assets").assertExists().assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("more_item_outfits").assertExists().assertIsDisplayed()
         }
     }
 }

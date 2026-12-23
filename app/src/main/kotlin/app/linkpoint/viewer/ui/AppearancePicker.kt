@@ -1314,6 +1314,7 @@ private fun LiveDesignPreviewCard(
                                             overflow = TextOverflow.Ellipsis,
                                         )
                                         if (chrome == NavChrome.WINAMP_CLASSIC) {
+                                            // Omitted levels is intentional here: appearance picker renders a static theme preview.
                                             WinampEqVisualizer(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
