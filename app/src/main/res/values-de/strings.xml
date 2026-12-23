@@ -765,6 +765,7 @@
     <string name="hop_itinerary_new_tour">Neue Tour</string>
     <string name="hop_itinerary_no_stops_hint">Füge Stopps aus Favoriten, Landmarken, Verlauf, SLURL-Eingabe oder Kalendererinnerungen hinzu.</string>
     <string name="hop_itinerary_progress_summary">Besucht: %1$d/%2$d · Zurückgestellt: %3$d</string>
+    <string name="hop_itinerary_queued_for_login_status">Tour %1$s für die nächste Anmeldung vorgemerkt (Stopps: %2$d)</string>
     <string name="hop_itinerary_rename_dialog_title">Hop-Tour umbenennen</string>
     <string name="hop_itinerary_share_sheet_title">%1$s teilen</string>
     <string name="hop_itinerary_share_summary_preview">Stopp-Vorschau</string>

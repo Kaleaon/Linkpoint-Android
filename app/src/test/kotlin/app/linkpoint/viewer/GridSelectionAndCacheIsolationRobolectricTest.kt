@@ -15,7 +15,11 @@ import app.linkpoint.core.model.PaymentDirection
 import app.linkpoint.core.model.PaymentStatus
 import app.linkpoint.core.scene.AvatarRenderOverride
 import app.linkpoint.core.tools.Contact
+import app.linkpoint.core.tools.HopItinerary
+import app.linkpoint.core.tools.HopItineraryStop
 import app.linkpoint.viewer.data.FakeWebViewProfileBackend
+import app.linkpoint.viewer.data.HopItinerarySnapshot
+import app.linkpoint.viewer.data.HopItineraryStore
 import app.linkpoint.viewer.data.LindenLedgerRecord
 import app.linkpoint.viewer.data.NotecardDraft
 import app.linkpoint.viewer.data.NotecardDraftKey
@@ -952,8 +956,166 @@ class GridSelectionAndCacheIsolationRobolectricTest {
             app.getString(R.string.settings_cache_shared_snapshot_journal_index_label),
             app.getString(R.string.settings_cache_shared_linden_ledger_label),
             app.getString(R.string.settings_cache_shared_offline_outbox_label),
+            app.getString(R.string.settings_cache_shared_hop_itineraries_label),
         )
         assertTrue(labels.all { it.isNotBlank() })
-        assertEquals(4, labels.toSet().size)
+        assertEquals(5, labels.toSet().size)
+    }
+
+    @Test
+    fun deleteCustomGridPurgesHopItinerariesAndOverviewAccountsForItineraryBytes() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val originalBackend = host.webViewStorage.backend
+        host.webViewStorage.backend = FakeWebViewProfileBackend()
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/get_grid_info") { exchange ->
+            val body = "<gridinfo><gridname>Hop Test Grid</gridname><login>http://127.0.0.1:${server.address.port}/login</login></gridinfo>"
+                .toByteArray(Charsets.UTF_8)
+            exchange.sendResponseHeaders(200, body.size.toLong())
+            exchange.responseBody.use { it.write(body) }
+        }
+        server.start()
+        try {
+            val added = runBlocking {
+                withTimeout(10_000L) {
+                    host.addCustomGrid("http://127.0.0.1:${server.address.port}/", customLabel = "Hop Test Grid")
+                }
+            }
+            awaitGridCacheIdleBlocking(host)
+            val customGridKey = GridCacheKey.fromGrid(added)
+            val customScope = host.prefs.canonicalAccountScope(added.key, "Alice Resident")
+            val agniScope = host.prefs.canonicalAccountScope(Grid.AGNI.key, "Alice Resident")
+
+            val customTour = HopItinerary(
+                id = "custom-tour",
+                name = "Custom Grid Tour",
+                stops = listOf(HopItineraryStop(id = "c1", title = "Custom Hub", regionName = "Custom Plaza")),
+                createdAtMs = 100L,
+                updatedAtMs = 100L,
+            )
+            val agniTour = HopItinerary(
+                id = "agni-tour",
+                name = "Agni Tour",
+                stops = listOf(HopItineraryStop(id = "a1", title = "Agni Hub", regionName = "Welcome Island")),
+                createdAtMs = 200L,
+                updatedAtMs = 200L,
+            )
+            host.hopItineraryStore.save(customScope, HopItinerarySnapshot(itineraries = listOf(customTour)))
+            host.hopItineraryStore.save(agniScope, HopItinerarySnapshot(itineraries = listOf(agniTour)))
+            // Also seed an unmigrated legacy flat file to verify sharedExternalBytes reporting.
+            val legacyScope = "legacy-unmigrated-scope"
+            val legacyFile = host.hopItineraryStore.legacyFileForScope(legacyScope)
+            val _ = legacyFile.parentFile?.mkdirs()
+            legacyFile.writeText(
+                HopItineraryStore.encode(HopItinerarySnapshot(itineraries = listOf(agniTour))),
+                Charsets.UTF_8,
+            )
+            val legacyBytes = legacyFile.length()
+            assertTrue("Legacy flat file bytes should be positive", legacyBytes > 0L)
+            host.hopItineraryController.bindAccount(customScope)
+            assertEquals(1, host.hopItineraryController.state.value.itineraries.size)
+
+            val overviewBefore = host.caches.overview()
+            val expectedPerGrid = host.hopItineraryStore.perGridBytesOnDisk()
+            val customBytes = expectedPerGrid[customGridKey] ?: 0L
+            val agniBytes = expectedPerGrid[GridCacheKey.fromGrid(Grid.AGNI)] ?: 0L
+            assertTrue("Custom grid hop itinerary bytes should be positive", customBytes > 0L)
+            assertTrue("Agni hop itinerary bytes should be positive", agniBytes > 0L)
+            assertEquals(
+                customBytes + agniBytes + legacyBytes,
+                overviewBefore.externalContributorBytes[AssetCacheManager.CONTRIBUTOR_HOP_ITINERARIES],
+            )
+            assertEquals(
+                legacyBytes,
+                overviewBefore.sharedExternalContributorBytes[AssetCacheManager.CONTRIBUTOR_HOP_ITINERARIES],
+            )
+            assertTrue(
+                "Shared external bytes must include unmigrated legacy hop itinerary bytes",
+                overviewBefore.sharedExternalBytesUsed >= legacyBytes,
+            )
+            assertTrue(
+                "Active custom grid total must include hop itinerary bytes",
+                overviewBefore.activeGridBytesUsed >= customBytes,
+            )
+
+            // Manual grid cache clear must preserve user-authored hop itineraries.
+            host.clearGridCache(customGridKey)
+            awaitCacheOperationIdleBlocking(host)
+            assertEquals(1, host.hopItineraryStore.load(customScope).itineraries.size)
+            assertEquals(1, host.hopItineraryStore.load(agniScope).itineraries.size)
+
+            // Deleting the custom grid purges custom grid hop itineraries and resets active controller state.
+            host.deleteCustomGrid(added.key)
+            awaitGridCacheIdleBlocking(host)
+
+            assertTrue(host.hopItineraryStore.load(customScope).itineraries.isEmpty())
+            assertFalse(host.hopItineraryController.isAccountBound)
+            assertTrue(host.hopItineraryController.state.value.itineraries.isEmpty())
+            assertEquals(1, host.hopItineraryStore.load(agniScope).itineraries.size)
+            assertFalse(host.hopItineraryStore.perGridBytesOnDisk().containsKey(customGridKey))
+            val overviewAfter = host.caches.overview()
+            assertEquals(
+                agniBytes + legacyBytes,
+                overviewAfter.externalContributorBytes[AssetCacheManager.CONTRIBUTOR_HOP_ITINERARIES],
+            )
+        } finally {
+            host.hopItineraryStore.clearAllGrids()
+            server.stop(0)
+            host.webViewStorage.backend = originalBackend
+        }
+    }
+
+    @Test
+    fun deleteCustomGridSharedCacheKeyBranchPurgesOnlyRemovedGridHopItineraries() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val originalBackend = host.webViewStorage.backend
+        host.webViewStorage.backend = FakeWebViewProfileBackend()
+        val aliasGrid = Grid(
+            key = "custom_agni_alias",
+            label = "Agni Alias",
+            loginUrl = Grid.AGNI.loginUrl,
+        )
+        try {
+            host.prefs.saveCustomGrids(host.prefs.loadCustomGrids().filterNot { it.key == aliasGrid.key } + aliasGrid)
+            host.customGrids.value = host.prefs.loadCustomGrids()
+            assertNotEquals(Grid.AGNI.key, aliasGrid.key)
+            assertEquals(GridCacheKey.fromGrid(Grid.AGNI), GridCacheKey.fromGrid(aliasGrid))
+
+            val _ = host.prefs.upsertSavedAccount(SavedAccountProfile(aliasGrid.key, aliasGrid.label, "Alice Resident"))
+            val _ = host.prefs.upsertSavedAccount(SavedAccountProfile(Grid.AGNI.key, Grid.AGNI.label, "Bob Resident"))
+            val aliasScope = host.prefs.canonicalAccountScope(aliasGrid.key, "Alice Resident")
+            val agniBobScope = host.prefs.canonicalAccountScope(Grid.AGNI.key, "Bob Resident")
+
+            val tourA = HopItinerary(
+                id = "shared-a",
+                name = "Shared Alias Tour",
+                stops = listOf(HopItineraryStop(id = "sa", title = "Hub A", regionName = "Region A")),
+                createdAtMs = 100L,
+                updatedAtMs = 100L,
+            )
+            val tourB = HopItinerary(
+                id = "shared-b",
+                name = "Shared Agni Tour",
+                stops = listOf(HopItineraryStop(id = "sb", title = "Hub B", regionName = "Region B")),
+                createdAtMs = 200L,
+                updatedAtMs = 200L,
+            )
+            host.hopItineraryStore.save(aliasScope, HopItinerarySnapshot(itineraries = listOf(tourA)))
+            host.hopItineraryStore.save(agniBobScope, HopItinerarySnapshot(itineraries = listOf(tourB)))
+            host.hopItineraryController.bindAccount(aliasScope)
+
+            // Deleting aliasGrid while Grid.AGNI shares the cache key exercises the shared-key branch.
+            host.deleteCustomGrid(aliasGrid.key)
+            awaitGridCacheIdleBlocking(host)
+
+            assertTrue(host.hopItineraryStore.load(aliasScope).itineraries.isEmpty())
+            assertFalse(host.hopItineraryController.isAccountBound)
+            assertEquals(listOf("Shared Agni Tour"), host.hopItineraryStore.load(agniBobScope).itineraries.map { it.name })
+        } finally {
+            host.hopItineraryStore.clearAllGrids()
+            host.webViewStorage.backend = originalBackend
+        }
     }
 }

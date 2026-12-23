@@ -1600,6 +1600,9 @@ class ViewerHost(
     @Volatile
     private var offlineOutboxStoreRef: OfflineOutboxStore? = null
 
+    @Volatile
+    private var hopItineraryStoreRef: HopItineraryStore? = null
+
     private fun queryFreeDiskBytesFor(dir: File): Long {
         var target: File? = dir
         while (target != null && !target.exists()) target = target.parentFile
@@ -1780,6 +1783,13 @@ class ViewerHost(
                 purgePriority = 12,
                 perGridBytesProvider = { trackJournalStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
                 clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_GRID_CLEAR,
+            ),
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_HOP_ITINERARIES,
+                purgePriority = 13,
+                bytesUsedProvider = { hopItineraryStoreRef?.sharedLegacyBytesOnDisk() ?: 0L },
+                perGridBytesProvider = { hopItineraryStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
+                clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
             ),
             LocalGridRuntime.studioProjectStorageContributor(app.filesDir) { prefs.deviceTierDefaults },
         ),
@@ -2905,7 +2915,7 @@ class ViewerHost(
             )
         },
     )
-    val hopItineraryStore = HopItineraryStore(app)
+    val hopItineraryStore = HopItineraryStore(app).also { hopItineraryStoreRef = it }
     val hopItineraryController = HopItineraryController(
         store = hopItineraryStore,
         activeGridScopeProvider = { prefs.resolveGridScope(activeGridCacheKey.value) },
@@ -7933,6 +7943,7 @@ class ViewerHost(
         lindenLedger.reset()
         landWatchdog.reset()
         parcelAudio.clearAccountScope()
+        hopItineraryController.reset()
     }
 
     private suspend fun switchActiveGridCacheLocked(
@@ -9236,9 +9247,11 @@ class ViewerHost(
             }
 
             override fun onImportHopTour(payload: app.linkpoint.core.tools.PairingPayload.HopTour) {
-                val imported = hopItineraryController.importTour(payload.tour)
-                hopItineraryController.startItinerary(imported.id)
-                openPlacesDrawer(PlacesTab.ITINERARIES)
+                val result = hopItineraryController.importTourWithResult(payload.tour)
+                if (!result.stagedForNextLogin) {
+                    hopItineraryController.startItinerary(result.itinerary.id)
+                    openPlacesDrawer(PlacesTab.ITINERARIES)
+                }
             }
 
             override fun onRecordBreadcrumb(category: String, message: String) {
@@ -12962,6 +12975,7 @@ class ViewerHost(
                                     lindenLedger.clearAccount(accountScope)
                                     landWatchdog.clearAccount(accountScope)
                                     notecardDraftStore.clearAccount(accountScope)
+                                    hopItineraryController.clearAccount(accountScope)
                                 }
                                 refreshOutfitLookbookState()
                             } else {
@@ -13004,6 +13018,12 @@ class ViewerHost(
                                 lindenLedger.clearGrid(removedCacheKey)
                                 landWatchdog.clearGrid(removedCacheKey)
                                 notecardDraftStore.clearGrid(removedCacheKey)
+                                hopItineraryController.clearGrid(removedCacheKey)
+                                for (accountScope in exclusiveScopesToPurge) {
+                                    if (!HopItineraryStore.matchesGrid(accountScope, removedCacheKey)) {
+                                        hopItineraryController.clearAccount(accountScope)
+                                    }
+                                }
                                 val _ = runCatching { val _ = webViewStorage.refreshStorageSnapshot() }
                             }
                             cacheOverview.value = caches.overview()
@@ -15312,6 +15332,7 @@ class ViewerHost(
         lindenLedger.clearAccount(removedScope)
         landWatchdog.clearAccount(removedScope)
         notecardDraftStore.clearAccount(removedScope)
+        hopItineraryController.clearAccount(removedScope)
         scheduleAppSearchClearAccount(removedScope)
         prefs.clearRecentPeople(removedScope)
         savedAccounts.value = prefs.removeSavedAccount(profile.gridKey, profile.residentName)

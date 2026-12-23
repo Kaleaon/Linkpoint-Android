@@ -13,8 +13,11 @@ import app.linkpoint.core.tools.AoSet
 import app.linkpoint.core.tools.AoSlot
 import app.linkpoint.core.tools.ContactSet
 import app.linkpoint.core.tools.ContactSetState
+import app.linkpoint.core.tools.HopItinerary
+import app.linkpoint.core.tools.HopItineraryStop
 import app.linkpoint.viewer.data.ChatLogRecord
 import app.linkpoint.viewer.data.ChatLogStore
+import app.linkpoint.viewer.data.HopItinerarySnapshot
 import app.linkpoint.viewer.data.NotecardDraft
 import app.linkpoint.viewer.data.NotecardDraftKey
 import app.linkpoint.viewer.data.SavedAccountProfile
@@ -310,5 +313,63 @@ class ViewerHostRemoveSavedAccountRobolectricTest {
             host.caches.overview().gridEntries.first { it.gridKey == agniCacheKey }.bytesUsed,
             agniBytesAfter,
         )
+    }
+
+    @Test
+    fun removeSavedAccountPurgesHopItinerariesAndResetsActiveController() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+
+        val aliceAgni = SavedAccountProfile(Grid.AGNI.key, Grid.AGNI.label, "Alice Resident")
+        val bobAgni = SavedAccountProfile(Grid.AGNI.key, Grid.AGNI.label, "Bob Resident")
+        val aliceAditi = SavedAccountProfile(Grid.ADITI.key, Grid.ADITI.label, "Alice Resident")
+        val _ = host.prefs.upsertSavedAccount(aliceAgni)
+        val _ = host.prefs.upsertSavedAccount(bobAgni)
+        val _ = host.prefs.upsertSavedAccount(aliceAditi)
+
+        val aliceAgniScope = host.prefs.canonicalAccountScope(aliceAgni.gridKey, aliceAgni.residentName)
+        val bobAgniScope = host.prefs.canonicalAccountScope(bobAgni.gridKey, bobAgni.residentName)
+        val aliceAditiScope = host.prefs.canonicalAccountScope(aliceAditi.gridKey, aliceAditi.residentName)
+
+        val aliceTour = HopItinerary(
+            id = "alice-agni",
+            name = "Alice Agni Tour",
+            stops = listOf(HopItineraryStop(id = "s1", title = "Hub", regionName = "Welcome Hub")),
+            createdAtMs = 1L,
+            updatedAtMs = 1L,
+        )
+        val bobTour = HopItinerary(
+            id = "bob-agni",
+            name = "Bob Agni Tour",
+            stops = listOf(HopItineraryStop(id = "s2", title = "Plaza", regionName = "Main Plaza")),
+            createdAtMs = 2L,
+            updatedAtMs = 2L,
+        )
+        val aditiTour = HopItinerary(
+            id = "alice-aditi",
+            name = "Alice Aditi Tour",
+            stops = listOf(HopItineraryStop(id = "s3", title = "Sandbox", regionName = "Morris")),
+            createdAtMs = 3L,
+            updatedAtMs = 3L,
+        )
+
+        host.hopItineraryStore.save(aliceAgniScope, HopItinerarySnapshot(itineraries = listOf(aliceTour)))
+        host.hopItineraryStore.save(bobAgniScope, HopItinerarySnapshot(itineraries = listOf(bobTour)))
+        host.hopItineraryStore.save(aliceAditiScope, HopItinerarySnapshot(itineraries = listOf(aditiTour)))
+        host.hopItineraryController.bindAccount(aliceAgniScope)
+        assertEquals(1, host.hopItineraryController.state.value.itineraries.size)
+
+        host.removeSavedAccount(aliceAgni)
+        runBlocking {
+            withTimeout(5_000L) {
+                host.lastAccountCleanupJob?.join()
+            }
+        }
+
+        assertFalse(host.hopItineraryController.isAccountBound)
+        assertTrue(host.hopItineraryController.state.value.itineraries.isEmpty())
+        assertTrue(host.hopItineraryStore.load(aliceAgniScope).itineraries.isEmpty())
+        assertEquals(listOf("Bob Agni Tour"), host.hopItineraryStore.load(bobAgniScope).itineraries.map { it.name })
+        assertEquals(listOf("Alice Aditi Tour"), host.hopItineraryStore.load(aliceAditiScope).itineraries.map { it.name })
     }
 }

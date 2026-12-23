@@ -745,6 +745,7 @@
     <string name="hop_itinerary_new_tour">新建行程</string>
     <string name="hop_itinerary_no_stops_hint">可从收藏夹、地标、历史记录、SLURL 输入或日历提醒中添加站点。</string>
     <string name="hop_itinerary_progress_summary">已访问: %1$d/%2$d · 已延后: %3$d</string>
+    <string name="hop_itinerary_queued_for_login_status">行程 %1$s 已加入下次登录队列 (站点: %2$d)</string>
     <string name="hop_itinerary_rename_dialog_title">重命名巡游行程</string>
     <string name="hop_itinerary_share_sheet_title">分享 %1$s</string>
     <string name="hop_itinerary_share_summary_preview">站点预览</string>
