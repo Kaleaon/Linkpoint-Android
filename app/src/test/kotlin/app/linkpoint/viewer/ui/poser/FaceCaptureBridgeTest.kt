@@ -22,7 +22,11 @@ import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.core.graphics.createBitmap
 import androidx.core.net.toUri
 import androidx.exifinterface.media.ExifInterface
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.scene.FaceCaptureFrame
 import app.linkpoint.core.scene.FaceHeadEulerDeg
 import app.linkpoint.viewer.TestLinkpointApp
@@ -44,6 +48,7 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
+import java.nio.ByteBuffer
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -122,6 +127,76 @@ class FaceCaptureBridgeTest {
         override fun getWidth(): Int = widthPx
 
         override fun getPlanes(): Array<ImageProxy.PlaneProxy> = emptyArray()
+
+        override fun getImageInfo(): ImageInfo = info
+
+        @ExperimentalGetImage
+        override fun getImage(): Image? = null
+    }
+
+    private class FakeYuv420ImageProxy(
+        private val widthPx: Int,
+        private val heightPx: Int,
+        private val rotationDeg: Int = 0,
+        yValue: Int = 128,
+        uValue: Int = 128,
+        vValue: Int = 128,
+    ) : ImageProxy {
+        var closed: Boolean = false
+            private set
+        var toBitmapCalls: Int = 0
+            private set
+
+        private val yBytes = ByteBuffer.wrap(ByteArray(widthPx * heightPx) { yValue.toByte() })
+        private val uvWidth = (widthPx + 1) / 2
+        private val uvHeight = (heightPx + 1) / 2
+        private val uBytes = ByteBuffer.wrap(ByteArray(uvWidth * uvHeight) { uValue.toByte() })
+        private val vBytes = ByteBuffer.wrap(ByteArray(uvWidth * uvHeight) { vValue.toByte() })
+
+        private val planeProxies: Array<ImageProxy.PlaneProxy> = arrayOf(
+            plane(yBytes, rowStride = widthPx, pixelStride = 1),
+            plane(uBytes, rowStride = uvWidth, pixelStride = 1),
+            plane(vBytes, rowStride = uvWidth, pixelStride = 1),
+        )
+
+        private val info = object : ImageInfo {
+            override fun getTagBundle(): TagBundle = TagBundle.emptyBundle()
+
+            override fun getTimestamp(): Long = 0L
+
+            override fun getRotationDegrees(): Int = rotationDeg
+
+            override fun populateExifData(exifBuilder: ExifData.Builder) = Unit
+        }
+
+        private fun plane(buffer: ByteBuffer, rowStride: Int, pixelStride: Int): ImageProxy.PlaneProxy = object : ImageProxy.PlaneProxy {
+            override fun getRowStride(): Int = rowStride
+
+            override fun getPixelStride(): Int = pixelStride
+
+            override fun getBuffer(): ByteBuffer = buffer
+        }
+
+        override fun toBitmap(): Bitmap {
+            toBitmapCalls += 1
+            error("YUV_420_888 reusable buffer path should not call toBitmap()")
+        }
+
+        override fun close() {
+            closed = true
+        }
+
+        override fun getCropRect(): Rect = Rect(0, 0, widthPx, heightPx)
+
+        override fun setCropRect(rect: Rect?) = Unit
+
+        override fun getFormat(): Int = ImageFormat.YUV_420_888
+
+        override fun getHeight(): Int = heightPx
+
+        override fun getWidth(): Int = widthPx
+
+        override fun getPlanes(): Array<ImageProxy.PlaneProxy> = planeProxies
 
         override fun getImageInfo(): ImageInfo = info
 
@@ -570,6 +645,176 @@ class FaceCaptureBridgeTest {
         )
         assertEquals(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST, analysis.backpressureStrategy)
         assertEquals(ImageAnalysis.OUTPUT_IMAGE_FORMAT_YUV_420_888, analysis.outputImageFormat)
+    }
+
+    @Test
+    fun createLiveCaptureImageAnalysisAndLiveFaceFactoryApplyTierTargetSizes() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val owner = object : LifecycleOwner {
+            val registry = LifecycleRegistry(this)
+            override val lifecycle: Lifecycle get() = registry
+        }
+        owner.registry.currentState = Lifecycle.State.RESUMED
+
+        val cases = listOf(
+            DeviceTier.CONSTRAINED to Size(320, 240),
+            DeviceTier.STANDARD to Size(640, 480),
+            DeviceTier.HIGH_END to Size(640, 480),
+        )
+        for ((tier, expectedSize) in cases) {
+            val budget = LiveCaptureBudget.forTier(tier)
+            val dialogAnalysis = createLiveCaptureImageAnalysis(budget.analysisTargetSize)
+            assertEquals(expectedSize, dialogAnalysis.resolutionSelector?.resolutionStrategy?.boundSize)
+            assertEquals(
+                ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER,
+                dialogAnalysis.resolutionSelector?.resolutionStrategy?.fallbackRule,
+            )
+
+            val factory = CameraXLiveFaceSessionFactory(
+                context = app,
+                lifecycleOwner = owner,
+                deviceTierProvider = { tier },
+            )
+            val liveFaceAnalysis = factory.buildImageAnalysis()
+            assertEquals(expectedSize, liveFaceAnalysis.resolutionSelector?.resolutionStrategy?.boundSize)
+            assertEquals(
+                ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER,
+                liveFaceAnalysis.resolutionSelector?.resolutionStrategy?.fallbackRule,
+            )
+            assertEquals(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST, liveFaceAnalysis.backpressureStrategy)
+        }
+    }
+
+    @Test
+    fun processImageProxyReusesScratchBitmapForSameSizeReallocatesOnResizeAndRecyclesOnClose() {
+        val frameBuffer = FaceCaptureBridge.ReusableFrameBitmapBuffer()
+        val seenBitmaps = ArrayList<Bitmap>()
+
+        val frame1 = FakeYuv420ImageProxy(widthPx = 320, heightPx = 240, rotationDeg = 90)
+        FaceCaptureBridge.processImageProxyInternal(
+            imageProxy = frame1,
+            onFrame = {},
+            onError = { err -> throw AssertionError("Unexpected error", err) },
+            timestampProvider = { 100L },
+            frameBuffer = frameBuffer,
+            detectForVideo = { bitmap, _, _ ->
+                seenBitmaps += bitmap
+                assertFalse(bitmap.isRecycled)
+                assertEquals(Bitmap.Config.ARGB_8888, bitmap.config)
+                assertEquals(320, bitmap.width)
+                assertEquals(240, bitmap.height)
+                null
+            },
+        )
+        assertTrue(frame1.closed)
+        assertEquals(0, frame1.toBitmapCalls)
+
+        val frame2 = FakeYuv420ImageProxy(widthPx = 320, heightPx = 240, rotationDeg = 90)
+        FaceCaptureBridge.processImageProxyInternal(
+            imageProxy = frame2,
+            onFrame = {},
+            onError = { err -> throw AssertionError("Unexpected error", err) },
+            timestampProvider = { 200L },
+            frameBuffer = frameBuffer,
+            detectForVideo = { bitmap, _, _ ->
+                seenBitmaps += bitmap
+                assertFalse(bitmap.isRecycled)
+                null
+            },
+        )
+        assertTrue(frame2.closed)
+        assertEquals(0, frame2.toBitmapCalls)
+        assertEquals(2, seenBitmaps.size)
+        assertSame("Same-sized frames must reuse the exact ARGB_8888 scratch bitmap", seenBitmaps[0], seenBitmaps[1])
+        assertFalse("Reusable bitmap must remain alive across frames", seenBitmaps[0].isRecycled)
+
+        // Dimension change reallocates scratch bitmap and recycles the previous one.
+        val frame3 = FakeYuv420ImageProxy(widthPx = 160, heightPx = 120, rotationDeg = 0)
+        FaceCaptureBridge.processImageProxyInternal(
+            imageProxy = frame3,
+            onFrame = {},
+            onError = { err -> throw AssertionError("Unexpected error", err) },
+            timestampProvider = { 300L },
+            frameBuffer = frameBuffer,
+            detectForVideo = { bitmap, _, _ ->
+                seenBitmaps += bitmap
+                assertEquals(160, bitmap.width)
+                assertEquals(120, bitmap.height)
+                null
+            },
+        )
+        assertTrue(frame3.closed)
+        assertNotSame(seenBitmaps[0], seenBitmaps[2])
+        assertTrue("Previous scratch bitmap must be recycled on dimension change", seenBitmaps[0].isRecycled)
+        assertFalse("New scratch bitmap must stay alive until session close", seenBitmaps[2].isRecycled)
+
+        // Closing the session buffer recycles the active scratch bitmap.
+        frameBuffer.close()
+        assertTrue("Scratch bitmap must be recycled on buffer close", seenBitmaps[2].isRecycled)
+
+        // Late frame arriving after buffer close closes ImageProxy without invoking detector.
+        val lateFrame = FakeYuv420ImageProxy(widthPx = 160, heightPx = 120)
+        var lateDetectCalls = 0
+        FaceCaptureBridge.processImageProxyInternal(
+            imageProxy = lateFrame,
+            onFrame = {},
+            onError = { err -> throw AssertionError("Unexpected error", err) },
+            frameBuffer = frameBuffer,
+            detectForVideo = { _, _, _ ->
+                lateDetectCalls += 1
+                null
+            },
+        )
+        assertTrue(lateFrame.closed)
+        assertEquals(0, lateDetectCalls)
+    }
+
+    @Test
+    fun decodePhotoBitmapBoundsTo512OnConstrainedAnd1024Otherwise() {
+        val (app, provider, uri) = setupFakeProvider("app.linkpoint.test.face.tierbounds")
+        val file = writeJpeg(width = 2400, height = 1600)
+        try {
+            provider.openFileBehavior = { _, _ ->
+                ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+            }
+
+            val constrainedMax = LiveCaptureBudget.forTier(DeviceTier.CONSTRAINED).maxPhotoEdgePx
+            assertEquals(512, constrainedMax)
+            val constrainedBitmap = assertNotNullAndReturn(
+                FaceCaptureBridge.decodePhotoBitmap(app.contentResolver, uri, maxEdgePx = constrainedMax),
+            )
+            try {
+                assertTrue(
+                    "Constrained photo width ${constrainedBitmap.width} must be <= 512",
+                    constrainedBitmap.width <= 512,
+                )
+                assertTrue(
+                    "Constrained photo height ${constrainedBitmap.height} must be <= 512",
+                    constrainedBitmap.height <= 512,
+                )
+            } finally {
+                if (!constrainedBitmap.isRecycled) constrainedBitmap.recycle()
+            }
+
+            for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+                val tierMax = LiveCaptureBudget.forTier(tier).maxPhotoEdgePx
+                assertEquals(1024, tierMax)
+                val standardBitmap = assertNotNullAndReturn(
+                    FaceCaptureBridge.decodePhotoBitmap(app.contentResolver, uri, maxEdgePx = tierMax),
+                )
+                try {
+                    val maxEdge = maxOf(standardBitmap.width, standardBitmap.height)
+                    assertTrue(
+                        "$tier photo max edge ($maxEdge) must be in 513..1024",
+                        maxEdge in 513..1024,
+                    )
+                } finally {
+                    if (!standardBitmap.isRecycled) standardBitmap.recycle()
+                }
+            }
+        } finally {
+            val _ = file.delete()
+        }
     }
 
     private fun <T : Any> assertNotNullAndReturn(value: T?): T {

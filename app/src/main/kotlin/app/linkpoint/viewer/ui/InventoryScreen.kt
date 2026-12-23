@@ -50,6 +50,8 @@ import kotlinx.coroutines.launch
 import java.util.Locale
 import java.util.UUID
 
+private val INVENTORY_COMPACT_SCROLLABLE_HEADER_MAX_HEIGHT = 460.dp
+
 private val UuidListSaver = listSaver<List<UUID>, String>(
     save = { list -> list.map(UUID::toString) },
     restore = { saved -> saved.mapNotNull { runCatching { UUID.fromString(it) }.getOrNull() } },
@@ -173,6 +175,7 @@ fun InventoryScreen(
                 permissionFilters = emptySet(),
                 includeTrash = false,
                 demosOnly = false,
+                dateFilter = InventoryDateFilter(),
             )
         }
 
@@ -370,7 +373,11 @@ fun InventoryScreen(
 
         fun pasteClipboardLinkIntoFolder(folder: InventoryFolder) = pasteInventoryClipboardLinkIntoFolder(host, ctx, folder, ::runMutation, { outfitNotice = it }, { error = it }) { bulkFailureDetails = it }
 
-        val nowEpochSec = remember(inv, filterState.tab, recentWindow, forceRefreshNonce) {
+        val activeAccountKey = remember(host, isConnected) { host.activeAccountKey() }
+        val persistedLastLogoffEpochSec = remember(activeAccountKey, host.session.loginTimestampSec, isConnected) {
+            host.prefs.getLastLogoffEpochSec(activeAccountKey)
+        }
+        val nowEpochSec = remember(inv, filterState.tab, filterState.dateFilter, recentWindow, forceRefreshNonce) {
             System.currentTimeMillis() / 1000L
         }
         val minCreationDateSec = remember(filterState.tab, recentWindow, nowEpochSec, host.session.loginTimestampSec) {
@@ -559,6 +566,8 @@ fun InventoryScreen(
             }
         }
 
+        var hasScrollableHeader by remember { mutableStateOf(false) }
+
         InventoryLoadingEffects(
             host = host,
             uiState = uiState,
@@ -580,6 +589,9 @@ fun InventoryScreen(
             knownNames = knownNames,
             crawlProgress = crawlProgress,
             minCreationDateSec = minCreationDateSec,
+            nowEpochSec = nowEpochSec,
+            lastLogoffEpochSec = persistedLastLogoffEpochSec,
+            loginEpochSec = host.session.loginTimestampSec,
             clearActiveSelection = ::clearActiveSelection,
             folders = folders,
             items = items,
@@ -589,9 +601,15 @@ fun InventoryScreen(
             listState = listState,
             gridState = gridState,
             defaultLoadError = defaultLoadError,
+            hasScrollableHeader = hasScrollableHeader,
         )
 
         val isPipBoyTerminal = LocalLinkpointLayout.current.navChrome == NavChrome.PIP_BOY
+        if (isPipBoyTerminal) {
+            SideEffect {
+                hasScrollableHeader = false
+            }
+        }
 
         PredictiveBackContentHost(
             enabled = inventoryBackEnabled,
@@ -715,6 +733,7 @@ fun InventoryScreen(
                             runBulkOperation(verb = verb, pastTense = pastTense, block = block)
                         },
                         handlePrimaryItemTap = ::handlePrimaryItemTap,
+                        onScrollableHeaderChange = { hasScrollableHeader = it },
                     )
                 }
                 if (hostSnack == null) {
@@ -736,6 +755,7 @@ fun InventoryScreen(
             uiScope = uiScope,
             snack = snack,
             filterState = filterState,
+            hasPersistedLastLogoff = persistedLastLogoffEpochSec != null,
             trashId = trashId,
             lostAndFoundId = lostAndFoundId,
             selectedTargets = selectedTargets,
@@ -807,6 +827,7 @@ private fun ClassicInventoryBody(
     triggerUnloadedFoldersRefresh: (List<UUID>) -> Unit,
     runBulkOperation: (String, String, suspend ((Int, Int) -> Unit) -> BulkInventoryResult) -> Unit,
     handlePrimaryItemTap: (InventoryItem) -> Unit,
+    onScrollableHeaderChange: (Boolean) -> Unit = {},
 ) {
     ResponsiveScreenContainer(
         modifier = Modifier.fillMaxSize(),
@@ -814,107 +835,121 @@ private fun ClassicInventoryBody(
         contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: inner inventory header, list, and marketplace views own scroll insets
         contentModifier = Modifier.testTag("inventory_screen_content"),
     ) {
-        Column(Modifier.fillMaxSize()) {
-            if (filterState.tab == InventoryTab.MARKETPLACE) {
-                MarketplaceListingsView(host, inv, isConnected, filterQuery, onFilterQueryChange, uiScope, snack)
-            } else {
-                InventoryHeaderAndBreadcrumbs(
-                    uiState = uiState,
-                    inv = inv,
-                    crawlProgress = crawlProgress,
-                    path = path,
-                    libraryPath = libraryPath,
-                    onPathChange = onPathChange,
-                    onLibraryPathChange = onLibraryPathChange,
-                    filterQuery = filterQuery,
-                    isLibraryTab = isLibraryTab,
-                    filterState = filterState,
-                    hasActiveSearch = hasActiveSearch,
-                    clearActiveSelection = clearActiveSelection,
-                    clearSearchAndFilters = clearSearchAndFilters,
-                    activePath = activePath,
-                    libraryMissing = libraryMissing,
-                    current = current,
-                    currentFolder = currentFolder,
-                    visible = visible,
-                    tabContext = tabContext,
-                    folders = folders,
-                    items = items,
-                    totalCount = totalCount,
-                    indexedCount = indexedCount,
-                    isLoaded = isLoaded,
-                    triggerManualRefresh = triggerManualRefresh,
-                )
-                InventorySearchAndStatusSection(
-                    host = host,
-                    ctx = ctx,
-                    uiState = uiState,
-                    inv = inv,
-                    activeOutfitOperationFolderId = activeOutfitOperationFolderId,
-                    isOutfitSwapBusy = isOutfitSwapBusy,
-                    isConnected = isConnected,
-                    crawlProgress = crawlProgress,
-                    uiScope = uiScope,
-                    filterQuery = filterQuery,
-                    onFilterQueryChange = onFilterQueryChange,
-                    filterState = filterState,
-                    clearActiveSelection = clearActiveSelection,
-                    clearSearchAndFilters = clearSearchAndFilters,
-                    visible = visible,
-                    tabContext = tabContext,
-                    items = items,
-                    inventoryClipboard = inventoryClipboard,
-                    onPasteClipboard = onPasteClipboard,
-                    onPasteClipboardAsLink = onPasteClipboardAsLink,
-                    onClearClipboard = onClearClipboard,
-                    onRetryInventoryLoad = onRetryInventoryLoad,
-                    triggerUnloadedFoldersRefresh = triggerUnloadedFoldersRefresh,
-                    wornWearables = wornWearables,
-                    wornAttachmentIds = wornAttachmentIds,
-                )
-                InventoryQuickRecentsHost(
-                    host = host,
-                    inv = inv,
-                    knownNames = knownNames,
-                    tab = filterState.tab,
-                    isGlobalSearch = visible.isGlobalSearch,
-                    minCreationDateSec = uiState.recentWindow.cutoffEpochSec(nowEpochSec, host.session.loginTimestampSec),
-                    collapsed = uiState.recentsStripCollapsed,
-                    busy = uiState.mutationBusy,
-                    onToggleCollapsed = { uiState.recentsStripCollapsed = !uiState.recentsStripCollapsed },
-                    onItemTap = handlePrimaryItemTap,
-                )
-                InventoryContentListSection(
-                    host = host,
-                    uiState = uiState,
-                    enableCrossPaneDrag = enableCrossPaneDrag,
-                    inv = inv,
-                    wornWearables = wornWearables,
-                    wornAttachmentIds = wornAttachmentIds,
-                    isOutfitMutationBusy = isOutfitMutationBusy,
-                    listState = listState,
-                    gridState = gridState,
-                    path = path,
-                    libraryPath = libraryPath,
-                    onPathChange = onPathChange,
-                    onLibraryPathChange = onLibraryPathChange,
-                    filterQuery = filterQuery,
-                    onFilterQueryChange = onFilterQueryChange,
-                    nowEpochSec = nowEpochSec,
-                    isLibraryTab = isLibraryTab,
-                    filterState = filterState,
-                    libraryRoot = libraryRoot,
-                    clearActiveSelection = clearActiveSelection,
-                    clearSearchAndFilters = clearSearchAndFilters,
-                    onRetryInventoryLoad = onRetryInventoryLoad,
-                    selectedTargets = selectedTargets,
-                    bulkCaps = bulkCaps,
-                    runBulkOperation = runBulkOperation,
-                    visible = visible,
-                    folders = folders,
-                    items = items,
-                    handlePrimaryItemTap = handlePrimaryItemTap,
-                )
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val keypadActive = LocalKeypadMode.current.isKeypadActive
+            val scrollHeaderInsideList = filterState.tab != InventoryTab.MARKETPLACE &&
+                (maxHeight < INVENTORY_COMPACT_SCROLLABLE_HEADER_MAX_HEIGHT || keypadActive)
+            SideEffect {
+                onScrollableHeaderChange(scrollHeaderInsideList)
+            }
+            Column(Modifier.fillMaxSize()) {
+                if (filterState.tab == InventoryTab.MARKETPLACE) {
+                    MarketplaceListingsView(host, inv, isConnected, filterQuery, onFilterQueryChange, uiScope, snack)
+                } else {
+                    val headerBlock: @Composable () -> Unit = {
+                        InventoryHeaderAndBreadcrumbs(
+                            uiState = uiState,
+                            inv = inv,
+                            crawlProgress = crawlProgress,
+                            path = path,
+                            libraryPath = libraryPath,
+                            onPathChange = onPathChange,
+                            onLibraryPathChange = onLibraryPathChange,
+                            filterQuery = filterQuery,
+                            isLibraryTab = isLibraryTab,
+                            filterState = filterState,
+                            hasActiveSearch = hasActiveSearch,
+                            clearActiveSelection = clearActiveSelection,
+                            clearSearchAndFilters = clearSearchAndFilters,
+                            activePath = activePath,
+                            libraryMissing = libraryMissing,
+                            current = current,
+                            currentFolder = currentFolder,
+                            visible = visible,
+                            tabContext = tabContext,
+                            folders = folders,
+                            items = items,
+                            totalCount = totalCount,
+                            indexedCount = indexedCount,
+                            isLoaded = isLoaded,
+                            triggerManualRefresh = triggerManualRefresh,
+                        )
+                        InventorySearchAndStatusSection(
+                            host = host,
+                            ctx = ctx,
+                            uiState = uiState,
+                            inv = inv,
+                            activeOutfitOperationFolderId = activeOutfitOperationFolderId,
+                            isOutfitSwapBusy = isOutfitSwapBusy,
+                            isConnected = isConnected,
+                            crawlProgress = crawlProgress,
+                            uiScope = uiScope,
+                            filterQuery = filterQuery,
+                            onFilterQueryChange = onFilterQueryChange,
+                            filterState = filterState,
+                            clearActiveSelection = clearActiveSelection,
+                            clearSearchAndFilters = clearSearchAndFilters,
+                            visible = visible,
+                            tabContext = tabContext,
+                            items = items,
+                            inventoryClipboard = inventoryClipboard,
+                            onPasteClipboard = onPasteClipboard,
+                            onPasteClipboardAsLink = onPasteClipboardAsLink,
+                            onClearClipboard = onClearClipboard,
+                            onRetryInventoryLoad = onRetryInventoryLoad,
+                            triggerUnloadedFoldersRefresh = triggerUnloadedFoldersRefresh,
+                            wornWearables = wornWearables,
+                            wornAttachmentIds = wornAttachmentIds,
+                        )
+                        InventoryQuickRecentsHost(
+                            host = host,
+                            inv = inv,
+                            knownNames = knownNames,
+                            tab = filterState.tab,
+                            isGlobalSearch = visible.isGlobalSearch,
+                            minCreationDateSec = uiState.recentWindow.cutoffEpochSec(nowEpochSec, host.session.loginTimestampSec),
+                            collapsed = uiState.recentsStripCollapsed,
+                            busy = uiState.mutationBusy,
+                            onToggleCollapsed = { uiState.recentsStripCollapsed = !uiState.recentsStripCollapsed },
+                            onItemTap = handlePrimaryItemTap,
+                        )
+                    }
+                    if (!scrollHeaderInsideList) {
+                        headerBlock()
+                    }
+                    InventoryContentListSection(
+                        host = host,
+                        uiState = uiState,
+                        enableCrossPaneDrag = enableCrossPaneDrag,
+                        inv = inv,
+                        wornWearables = wornWearables,
+                        wornAttachmentIds = wornAttachmentIds,
+                        isOutfitMutationBusy = isOutfitMutationBusy,
+                        listState = listState,
+                        gridState = gridState,
+                        path = path,
+                        libraryPath = libraryPath,
+                        onPathChange = onPathChange,
+                        onLibraryPathChange = onLibraryPathChange,
+                        filterQuery = filterQuery,
+                        onFilterQueryChange = onFilterQueryChange,
+                        nowEpochSec = nowEpochSec,
+                        isLibraryTab = isLibraryTab,
+                        filterState = filterState,
+                        libraryRoot = libraryRoot,
+                        clearActiveSelection = clearActiveSelection,
+                        clearSearchAndFilters = clearSearchAndFilters,
+                        onRetryInventoryLoad = onRetryInventoryLoad,
+                        selectedTargets = selectedTargets,
+                        bulkCaps = bulkCaps,
+                        runBulkOperation = runBulkOperation,
+                        visible = visible,
+                        folders = folders,
+                        items = items,
+                        handlePrimaryItemTap = handlePrimaryItemTap,
+                        headerContent = if (scrollHeaderInsideList) headerBlock else null,
+                    )
+                }
             }
         }
     }
@@ -1080,6 +1115,9 @@ private fun InventoryLoadingEffects(
     knownNames: Map<UUID, String>,
     crawlProgress: InventoryCrawlProgress,
     minCreationDateSec: Int,
+    nowEpochSec: Long,
+    lastLogoffEpochSec: Long?,
+    loginEpochSec: Long?,
     clearActiveSelection: () -> Unit,
     folders: List<InventoryFolder>,
     items: List<InventoryItem>,
@@ -1089,6 +1127,7 @@ private fun InventoryLoadingEffects(
     listState: LazyListState,
     gridState: LazyGridState,
     defaultLoadError: String,
+    hasScrollableHeader: Boolean = false,
 ) {
     with(uiState) {
         val ctx = LocalContext.current
@@ -1134,6 +1173,9 @@ private fun InventoryLoadingEffects(
             wornAttachmentIds,
             selectedAssetTypes,
             minCreationDateSec,
+            nowEpochSec,
+            lastLogoffEpochSec,
+            loginEpochSec,
             sortOrder,
             knownNames,
             activeLocaleTags,
@@ -1167,6 +1209,9 @@ private fun InventoryLoadingEffects(
                 knownNames = knownNames,
                 dispatcher = Dispatchers.Default,
                 locale = defaultLocale,
+                nowEpochSec = nowEpochSec,
+                lastLogoffEpochSec = lastLogoffEpochSec,
+                loginEpochSec = loginEpochSec,
             )
         }
 
@@ -1260,19 +1305,20 @@ private fun InventoryLoadingEffects(
             }
         }
 
-        LaunchedEffect(pendingScrollTarget, folders, items, isBrowseMode, isLoaded, current) {
+        LaunchedEffect(pendingScrollTarget, folders, items, isBrowseMode, isLoaded, current, hasScrollableHeader) {
             val target = pendingScrollTarget ?: return@LaunchedEffect
             if (!isBrowseMode) return@LaunchedEffect
             val expectedFolderId = target.navigationPath.lastOrNull()
                 ?: if (target.isLibrary) libraryRoot else root
             if (expectedFolderId != current) return@LaunchedEffect
-            val scrollIndex = if (target.isFolder) {
+            val baseScrollIndex = if (target.isFolder) {
                 folders.indexOfFirst { it.id == target.targetId }
             } else {
                 val itemIdx = items.indexOfFirst { it.id == target.targetId }
                 if (itemIdx >= 0) folders.size + itemIdx else -1
             }
-            if (scrollIndex >= 0) {
+            if (baseScrollIndex >= 0) {
+                val scrollIndex = baseScrollIndex + if (hasScrollableHeader) 1 else 0
                 if (layoutMode == InventoryLayoutMode.GRID) {
                     if (reduceMotion) {
                         gridState.scrollToItem(scrollIndex)

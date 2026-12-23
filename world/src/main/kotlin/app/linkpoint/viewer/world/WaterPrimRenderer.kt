@@ -115,6 +115,7 @@ class WaterPrimRenderer(
         var ib: IndexBuffer?,
         val water: WaterMaterialDriver,
         var positions: FloatArray,
+        var indexCount: Int,
         var wall: WallWater?,
         /** Cached world-space AABB for frustum visibility culling of the refraction pass. */
         var worldBounds: WaterAabb,
@@ -148,11 +149,38 @@ class WaterPrimRenderer(
 
     private val prims = HashMap<UUID, PrimWater>()
     private val activePrims = ArrayList<PrimWater>()
+    private val wallFogColorScratch = FloatArray(3)
     private var cachedWaterPrimBounds: List<WaterAabb> = emptyList()
     private var cachedEyeInsideAnyWaterPrim: Boolean = false
 
     /** True while at least one custom water prim surface is live in the scene. */
     val hasActiveWaterPrims: Boolean get() = prims.isNotEmpty()
+
+    /** Active custom water prim surface and wall draw calls currently in the scene. */
+    val activeDrawCalls: Int
+        get() {
+            var calls = 0
+            for (i in 0 until activePrims.size) {
+                val pw = activePrims[i]
+                if (pw.indexCount > 0) calls++
+                val w = pw.wall
+                if (w != null && w.gpuFace.indexCount > 0) calls++
+            }
+            return calls
+        }
+
+    /** Total triangles across active custom water prim surfaces and walls. */
+    val activeTriangleCount: Int
+        get() {
+            var tris = 0
+            for (i in 0 until activePrims.size) {
+                val pw = activePrims[i]
+                tris += pw.indexCount / 3
+                val w = pw.wall
+                if (w != null) tris += w.gpuFace.indexCount / 3
+            }
+            return tris
+        }
 
     /** Lightweight world-space AABBs for all currently synced water prims (zero per-frame allocation). */
     val activeWaterPrimBounds: List<WaterAabb> get() = cachedWaterPrimBounds
@@ -376,11 +404,12 @@ class WaterPrimRenderer(
             }
             return
         }
-        var wall = pw.wall
+        val wall = pw.wall
         if (wall == null) {
-            wall = createWall(entry, light)
-            pw.wall = wall
-        } else if (!walls.positions.contentEquals(wall.positions)) {
+            pw.wall = createWall(entry, light)
+            return
+        }
+        if (!walls.positions.contentEquals(wall.positions)) {
             val inst = engine.renderableManager.getInstance(wall.entity)
             val newFace = uploadWalls(walls)
             if (inst != 0) {
@@ -422,7 +451,6 @@ class WaterPrimRenderer(
             setFloat4 = { name, x, y, z, w -> mi.setParameter(name, x, y, z, w) },
             setFallbackSampler = { name -> mi.setParameter(name, materials.white, materials.sampler) },
         )
-        materials.applyLight(mi, light)
         val gpuFace = uploadWalls(entry.walls)
         val entity = EntityManager.get().create()
         RenderableManager.Builder(1).boundingBox(gpuFace.bounds)
@@ -444,16 +472,34 @@ class WaterPrimRenderer(
         return Geometry.upload(engine, face)
     }
 
-    /** Per-sync wall uniforms: the live lighting plus the prim's own water-fog parameters (face-0 colour, clarity density, water level). The density is modified by the `u` fog modifier while the eye is inside this prim's water (WaterFog.getModifiedWaterFogDensity) — above water the raw density is returned unchanged, so the above-water look is identical. */
+    /**
+     * Per-sync wall uniforms: live lighting, the prim's current face-0 colour and wall alpha
+     * (`uColor`), and the prim's own water-fog parameters (face-0 colour, clarity density, water
+     * level). The density is modified by the `u` fog modifier while the eye is inside this prim's
+     * water ([WaterFog.modifiedWaterFogDensity]) — above water the raw density is returned
+     * unchanged, so the above-water look is identical.
+     */
     private fun updateWallUniforms(wall: WallWater, entry: Entry, light: Lighting) {
         val p = entry.plan.params
+        val c = p.colour
         materials.applyLight(wall.mi, light)
-        materials.applyPrimWaterFog(
-            wall.mi,
-            floatArrayOf(p.colour.r, p.colour.g, p.colour.b),
-            WaterFog.modifiedWaterFogDensity(p.fogDensity.toDouble(), p.fogModifier.toDouble(), isUnderwaterEffect(entry)).toFloat(),
-            1f / maxOf(light.lightDir[2], 0.3f),
-            entry.plan.waterLevel,
+        applyWallDynamicParams(
+            colorR = c.r,
+            colorG = c.g,
+            colorB = c.b,
+            wallAlpha = p.wallAlpha,
+            fogDensity = p.fogDensity,
+            fogModifier = p.fogModifier,
+            underwater = isUnderwaterEffect(entry),
+            lightDirZ = light.lightDir[2],
+            waterLevel = entry.plan.waterLevel,
+            setFloat4 = { name, x, y, z, w -> wall.mi.setParameter(name, x, y, z, w) },
+            applyPrimWaterFog = { fogR, fogG, fogB, fogDensity, fogKS, waterHeight ->
+                wallFogColorScratch[0] = fogR
+                wallFogColorScratch[1] = fogG
+                wallFogColorScratch[2] = fogB
+                materials.applyPrimWaterFog(wall.mi, wallFogColorScratch, fogDensity, fogKS, waterHeight)
+            },
         )
     }
 
@@ -496,6 +542,7 @@ class WaterPrimRenderer(
             ib = ib,
             water = water,
             positions = entry.geometry.positions,
+            indexCount = entry.geometry.indexCount,
             wall = null,
             worldBounds = worldBounds,
             eyeInsideVolume = entry.underwater,
@@ -533,6 +580,7 @@ class WaterPrimRenderer(
             pw.vb = vb
             pw.ib = ib
             pw.positions = geometry.positions
+            pw.indexCount = geometry.indexCount
             oldVb?.let { engine.destroyVertexBuffer(it) }
             oldIb?.let { engine.destroyIndexBuffer(it) }
         } else {
@@ -771,6 +819,42 @@ class WaterPrimRenderer(
             setFloat4("uKhrEmissiveXform", 0f, 0f, 1f, 1f)
             setFloat("uKhrEmissiveRotation", 0f)
             setFallbackSampler("uEmissiveMap")
+        }
+
+        /**
+         * Applies per-sync dynamic `prim_blend.mat` uniforms for a water-prim wall instance:
+         * refreshes `uColor` with the current face-0 colour and [wallAlpha], and computes the
+         * prim's water-fog density (modified by [fogModifier] when [underwater] is true) and
+         * sun-angle `fogKS` for [applyPrimWaterFog].
+         */
+        internal inline fun applyWallDynamicParams(
+            colorR: Float,
+            colorG: Float,
+            colorB: Float,
+            wallAlpha: Float,
+            fogDensity: Float,
+            fogModifier: Float,
+            underwater: Boolean,
+            lightDirZ: Float,
+            waterLevel: Float,
+            setFloat4: (String, Float, Float, Float, Float) -> Unit,
+            applyPrimWaterFog: (
+                fogR: Float,
+                fogG: Float,
+                fogB: Float,
+                fogDensity: Float,
+                fogKS: Float,
+                waterHeight: Float,
+            ) -> Unit,
+        ) {
+            setFloat4("uColor", colorR, colorG, colorB, wallAlpha)
+            val modifiedDensity = WaterFog.modifiedWaterFogDensity(
+                fogDensity.toDouble(),
+                fogModifier.toDouble(),
+                underwater,
+            ).toFloat()
+            val fogKS = 1f / maxOf(lightDirZ, 0.3f)
+            applyPrimWaterFog(colorR, colorG, colorB, modifiedDensity, fogKS, waterLevel)
         }
     }
 }

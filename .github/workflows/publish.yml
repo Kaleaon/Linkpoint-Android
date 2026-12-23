@@ -265,6 +265,7 @@ jobs:
           echo "path=${KEYSTORE_PATH}" >> "$GITHUB_OUTPUT"
 
       - name: Build release APK and symbols
+        id: build-release-apk
         env:
           LINKPOINT_VERSION_CODE: ${{ steps.version.outputs.code }}
           LINKPOINT_VERSION_NAME: ${{ steps.version.outputs.name }}
@@ -315,8 +316,20 @@ jobs:
             app/build/reports/lint-results-*.*
           if-no-files-found: ignore
 
+      - name: Check local ccache (publish-release)
+        id: check-ccache
+        if: always() && !cancelled() && github.event_name != 'pull_request' && steps.build-release-apk.outcome != 'skipped' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          CCACHE_DIR_PATH="${CCACHE_DIR:-${HOME}/.cache/ccache}"
+          if [ -d "$CCACHE_DIR_PATH" ] && [ -n "$(find "$CCACHE_DIR_PATH" -type f ! -name 'ccache.conf' ! -name 'CACHEDIR.TAG' ! -name 'stats' ! -name '*.lock' ! -path "${CCACHE_DIR_PATH}/tmp/*" -print -quit)" ]; then
+            echo "has_entries=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_entries=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Save ccache (publish-release)
-        if: success() && github.event_name != 'pull_request' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true'
+        if: always() && !cancelled() && github.event_name != 'pull_request' && steps.build-release-apk.outcome != 'skipped' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true' && steps.check-ccache.outputs.has_entries == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ccache

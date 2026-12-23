@@ -28,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -196,7 +197,7 @@ internal fun AppearanceEditorTab(
     var selectedShapeCategory by rememberSaveable { mutableStateOf(shapeCategories.first()) }
     var shapeSearchQuery by rememberSaveable { mutableStateOf("") }
 
-    var loadRetryNonce by remember { mutableStateOf(0) }
+    var loadRetryNonce by remember { mutableIntStateOf(0) }
     var savingWearable by remember { mutableStateOf(false) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
@@ -517,7 +518,7 @@ internal fun AppearanceEditorTab(
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("appearance_editor_list"),
-            contentPadding = LocalLinkpointLook.current.densityTokens.screenContentPadding,
+            contentPadding = LocalLinkpointLook.current.densityTokens.screenContentPadding.withShellOverlayBottom(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
         ) {
             // 1. Horizontal Wearable Slot Chips
@@ -788,7 +789,11 @@ internal fun AppearanceEditorTab(
                                     }
 
                                     AppearanceEditorRetryAction.OpenSaveCopyDialog -> {
-                                        copyNameDraft = "$wearableDisplayName (Copy)".take(63)
+                                        copyNameDraft =
+                                            ctx.getString(
+                                                R.string.settings_outfits_appearance_wearable_copy_name,
+                                                wearableDisplayName,
+                                            ).take(63)
                                         showSaveCopyDialog = true
                                     }
                                 }
@@ -821,7 +826,11 @@ internal fun AppearanceEditorTab(
                                     if (selectedSlot == WearableType.SHAPE) {
                                         showSaveAsDialog = true
                                     } else {
-                                        copyNameDraft = "$wearableDisplayName (Copy)".take(63)
+                                        copyNameDraft =
+                                            ctx.getString(
+                                                R.string.settings_outfits_appearance_wearable_copy_name,
+                                                wearableDisplayName,
+                                            ).take(63)
                                         showSaveCopyDialog = true
                                     }
                                 },
@@ -1091,9 +1100,12 @@ internal fun AppearanceEditorTab(
                 item(key = "shape_cat_title") {
                     val heading =
                         if (trimmedShapeQuery.isNotEmpty()) {
-                            "Matches (${visibleShapeSliders.size})"
+                            stringResource(
+                                R.string.settings_outfits_appearance_shape_matches_heading,
+                                visibleShapeSliders.size,
+                            )
                         } else {
-                            "$selectedShapeCategory (${visibleShapeSliders.size})"
+                            "${shapeCategoryLabel(selectedShapeCategory)} (${visibleShapeSliders.size})"
                         }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -1420,7 +1432,13 @@ internal fun AppearanceEditorTab(
                     enabled = canConfirmCopySave,
                     onClick = {
                         if (activeWearable == null) return@ThemedButton
-                        val chosenName = copyNameDraft.trim().ifBlank { "$wearableDisplayName (Copy)" }
+                        val chosenName =
+                            copyNameDraft.trim().ifBlank {
+                                ctx.getString(
+                                    R.string.settings_outfits_appearance_wearable_copy_name,
+                                    wearableDisplayName,
+                                ).take(63)
+                            }
                         showSaveCopyDialog = false
                         launchWearableCopySave(chosenName)
                     },

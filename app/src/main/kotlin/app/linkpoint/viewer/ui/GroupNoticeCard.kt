@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material3.*
@@ -27,6 +26,7 @@ import app.linkpoint.viewer.calendar.EventCalendarIntents
 import app.linkpoint.viewer.calendar.EventReminderScheduler
 import app.linkpoint.viewer.calendar.EventReminderStore
 import app.linkpoint.viewer.calendar.ScheduledEventReminder
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkifiedMessageText
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
@@ -81,13 +81,14 @@ internal fun GroupNoticeCard(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
+            val fallbackNoticeTitle = stringResource(R.string.social_info_group_notice_fallback)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    text = notice.subject.ifBlank { stringResource(R.string.social_info_group_notice_fallback) },
+                    text = notice.subject.ifBlank { fallbackNoticeTitle },
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f),
@@ -100,13 +101,18 @@ internal fun GroupNoticeCard(
                 )
             }
 
-            val metaLine = buildString {
-                if (showGroupName) {
-                    append(notice.groupName.ifBlank { "—" })
-                    append(" · ")
-                }
-                append("From ")
-                append(notice.senderName.ifBlank { "—" })
+            val senderDisplay = notice.senderName.ifBlank { "—" }
+            val metaLine = if (showGroupName) {
+                stringResource(
+                    R.string.social_group_notice_meta_group_and_from,
+                    notice.groupName.ifBlank { "—" },
+                    senderDisplay,
+                )
+            } else {
+                stringResource(
+                    R.string.social_group_notice_meta_from,
+                    senderDisplay,
+                )
             }
             Text(
                 text = metaLine,
@@ -115,7 +121,7 @@ internal fun GroupNoticeCard(
             )
 
             if (notice.body.isNotBlank()) {
-                val sourceLabel = notice.groupName.ifBlank { notice.senderName }.ifBlank { "Group Notice" }
+                val sourceLabel = notice.groupName.ifBlank { notice.senderName }.ifBlank { fallbackNoticeTitle }
                 LinkifiedMessageText(
                     messageId = notice.id,
                     rawText = notice.body,
@@ -143,7 +149,7 @@ internal fun GroupNoticeCard(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
-                            Icon(Icons.Filled.AttachFile, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(LinkpointIcons.Comms.Attach, contentDescription = null, modifier = Modifier.size(18.dp))
                             val itemTitle = notice.attachmentName ?: notice.attachmentTypeLabel
                                 ?: stringResource(R.string.social_notice_attachment_fallback)
                             val typeTag = notice.attachmentTypeLabel

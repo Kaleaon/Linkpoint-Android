@@ -4,20 +4,19 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DriveFileMove
-import androidx.compose.material.icons.filled.Checkroom
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.RestoreFromTrash
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -84,6 +83,7 @@ internal fun ColumnScope.InventoryContentListSection(
     items: List<InventoryItem>,
     handlePrimaryItemTap: (InventoryItem) -> Unit,
     focusedEntryId: UUID? = null,
+    headerContent: (@Composable () -> Unit)? = null,
 ) {
     val bulkVerbRestoring = stringResource(R.string.inventory_bulk_verb_restoring)
     val bulkVerbWearing = stringResource(R.string.inventory_bulk_verb_wearing)
@@ -95,14 +95,37 @@ internal fun ColumnScope.InventoryContentListSection(
     with(uiState) {
         val errText = error
         if (folders.isEmpty() && items.isEmpty() && !loading && errText != null) {
-            LinkpointStateBlock(
-                message = errText,
-                kind = StateBlockKind.ERROR,
-                title = stringResource(R.string.inventory_load_failed),
-                actionLabel = if (canRetryInventoryLoad) stringResource(R.string.action_retry) else null,
-                onAction = if (canRetryInventoryLoad) onRetryInventoryLoad else null,
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-            )
+            val retryActionLabel = if (canRetryInventoryLoad) stringResource(R.string.action_retry) else null
+            val retryAction = if (canRetryInventoryLoad) onRetryInventoryLoad else null
+            if (headerContent != null) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(PaddingValues().withShellOverlayBottom()),
+                ) {
+                    headerContent()
+                    LinkpointStateBlock(
+                        message = errText,
+                        kind = StateBlockKind.ERROR,
+                        title = stringResource(R.string.inventory_load_failed),
+                        actionLabel = retryActionLabel,
+                        onAction = retryAction,
+                        modifier = Modifier.fillMaxWidth(),
+                        scrollable = false,
+                    )
+                }
+            } else {
+                LinkpointStateBlock(
+                    message = errText,
+                    kind = StateBlockKind.ERROR,
+                    title = stringResource(R.string.inventory_load_failed),
+                    actionLabel = retryActionLabel,
+                    onAction = retryAction,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                )
+            }
         } else if (folders.isEmpty() && items.isEmpty() && !loading) {
             val q = filterQuery.trim()
             val isFilteredEmpty = q.isNotEmpty() ||
@@ -117,24 +140,56 @@ internal fun ColumnScope.InventoryContentListSection(
                 filterState.tab == InventoryTab.LIBRARY && libraryRoot == null -> stringResource(R.string.inventory_empty_library)
                 else -> stringResource(R.string.inventory_folder_empty)
             }
-            LinkpointStateBlock(
-                message = emptyMessage,
-                actionLabel = if (isFilteredEmpty) stringResource(R.string.inventory_clear_filters) else null,
-                onAction = if (isFilteredEmpty) clearSearchAndFilters else null,
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-            )
+            val clearFiltersLabel = if (isFilteredEmpty) stringResource(R.string.inventory_clear_filters) else null
+            val clearFiltersAction = if (isFilteredEmpty) clearSearchAndFilters else null
+            if (headerContent != null) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(PaddingValues().withShellOverlayBottom()),
+                ) {
+                    headerContent()
+                    LinkpointStateBlock(
+                        message = emptyMessage,
+                        actionLabel = clearFiltersLabel,
+                        onAction = clearFiltersAction,
+                        modifier = Modifier.fillMaxWidth(),
+                        scrollable = false,
+                    )
+                }
+            } else {
+                LinkpointStateBlock(
+                    message = emptyMessage,
+                    actionLabel = clearFiltersLabel,
+                    onAction = clearFiltersAction,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                )
+            }
         } else if (layoutMode == InventoryLayoutMode.GRID) {
+            val densityTokens = LocalLinkpointLook.current.densityTokens
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(minSize = 136.dp),
                 state = gridState,
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp).withShellOverlayBottom(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = densityTokens.screenContentPadding.withShellOverlayBottom(),
+                horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
                     .testTag("inventory_content_grid"),
             ) {
+                if (headerContent != null) {
+                    item(
+                        key = "inventory_header_section",
+                        span = { GridItemSpan(maxLineSpan) },
+                    ) {
+                        Column(Modifier.fillMaxWidth()) {
+                            headerContent()
+                        }
+                    }
+                }
                 gridItems(folders, key = { "folder_${it.id}" }) { f ->
                     FolderGridCard(
                         host = host,
@@ -157,7 +212,7 @@ internal fun ColumnScope.InventoryContentListSection(
                             } else if (filterState.tab != InventoryTab.ALL) {
                                 host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
                                 onPathChange(inv.navigationPathTo(f.id))
-                                onFilterQueryChange("")
+                                clearSearchAndFilters()
                             } else if (visible.isGlobalSearch) {
                                 onPathChange(inv.navigationPathTo(f.id))
                                 clearSearchAndFilters()
@@ -181,7 +236,7 @@ internal fun ColumnScope.InventoryContentListSection(
                         inv = inv,
                         showLocation = visible.isGlobalSearch || visible.isRecentView,
                         relativeAge = if (visible.isRecentView) {
-                            InventoryActionLogic.formatRelativeAge(i.creationDate, nowEpochSec)
+                            InventoryActionLogic.formatRelativeAge(i.creationDate, nowEpochSec, ctx)
                         } else {
                             null
                         },
@@ -209,6 +264,13 @@ internal fun ColumnScope.InventoryContentListSection(
                 contentPadding = PaddingValues().withShellOverlayBottom(),
                 modifier = Modifier.weight(1f).fillMaxWidth().testTag("inventory_content_list"),
             ) {
+                if (headerContent != null) {
+                    item(key = "inventory_header_section") {
+                        Column(Modifier.fillMaxWidth()) {
+                            headerContent()
+                        }
+                    }
+                }
                 items(folders, key = { "folder_${it.id}" }) { f ->
                     FolderRow(
                         folder = f,
@@ -231,7 +293,7 @@ internal fun ColumnScope.InventoryContentListSection(
                             } else if (filterState.tab != InventoryTab.ALL) {
                                 host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
                                 onPathChange(inv.navigationPathTo(f.id))
-                                onFilterQueryChange("")
+                                clearSearchAndFilters()
                             } else if (visible.isGlobalSearch) {
                                 onPathChange(inv.navigationPathTo(f.id))
                                 clearSearchAndFilters()
@@ -254,7 +316,7 @@ internal fun ColumnScope.InventoryContentListSection(
                         inv = inv,
                         showLocation = visible.isGlobalSearch || visible.isRecentView,
                         relativeAge = if (visible.isRecentView) {
-                            InventoryActionLogic.formatRelativeAge(i.creationDate, nowEpochSec)
+                            InventoryActionLogic.formatRelativeAge(i.creationDate, nowEpochSec, ctx)
                         } else {
                             null
                         },
@@ -342,7 +404,7 @@ internal fun ColumnScope.InventoryContentListSection(
 }
 
 @Composable
-private fun InventoryBulkActionBar(
+internal fun InventoryBulkActionBar(
     capabilities: InventoryBulkCapabilities,
     busy: Boolean,
     outfitMutationBusy: Boolean = false,
@@ -366,6 +428,7 @@ private fun InventoryBulkActionBar(
         useDefaultBorder = false,
         modifier = Modifier
             .fillMaxWidth()
+            .shellOverlayBottomPadding()
             .testTag("inventory_bulk_action_bar"),
     ) {
         Column(
@@ -420,7 +483,7 @@ private fun InventoryBulkActionBar(
                             .testTag("inventory_bulk_copy"),
                     ) {
                         Icon(
-                            Icons.Filled.ContentCopy,
+                            LinkpointIcons.Action.Copy,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                         )
@@ -459,7 +522,7 @@ private fun InventoryBulkActionBar(
                                 .testTag("inventory_bulk_delete_permanently"),
                         ) {
                             Icon(
-                                Icons.Filled.DeleteForever,
+                                LinkpointIcons.Action.DeletePermanent,
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp),
                             )
@@ -494,7 +557,7 @@ private fun InventoryBulkActionBar(
                                 .testTag("inventory_bulk_wear_add"),
                         ) {
                             Icon(
-                                Icons.Filled.Checkroom,
+                                LinkpointIcons.Avatar.Outfit,
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp),
                             )
@@ -529,7 +592,7 @@ private fun InventoryBulkActionBar(
                             .testTag("inventory_bulk_share"),
                     ) {
                         Icon(
-                            Icons.Filled.Share,
+                            LinkpointIcons.Action.Share,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                         )

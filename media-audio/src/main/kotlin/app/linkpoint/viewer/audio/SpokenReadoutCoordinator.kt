@@ -110,6 +110,7 @@ data class SpokenReadoutItem(
     val enqueuedAtMs: Long = System.currentTimeMillis(),
     val explicitLocaleTag: String? = null,
     val isExplicitBriefing: Boolean = false,
+    val preRedacted: Boolean = false,
     val onStarted: (() -> Unit)? = null,
     val onCompleted: (() -> Unit)? = null,
     val onInterrupted: (() -> Unit)? = null,
@@ -825,21 +826,31 @@ class SpokenReadoutCoordinator(
         var missingLocale: String? = null
 
         if (privacyActive) {
-            val redactedStrings = redactedSpokenStringsProvider()
-            val redacted = PrivacyShieldPolicy.redactSpokenReadout(
-                channel = item.channel,
-                soundEffect = item.soundEffect,
-                privacyShieldActive = true,
-                redactedLocalMessage = redactedStrings.localMessage,
-                redactedGroupMessage = redactedStrings.groupMessage,
-                redactedRadarMessage = redactedStrings.radarMessage,
-                redactedDialogMessage = redactedStrings.dialogMessage,
-            ) ?: return false
-            spokenText = SpokenReadoutFormatter.truncate(redacted, maxUtteranceChars)
-            bodyText = spokenText
-            localeTag = null
-            senderKey = null
-            senderName = null
+            if (item.isExplicitBriefing && item.preRedacted) {
+                val normalized = SpokenReadoutFormatter.normalize(item.rawText)
+                if (normalized.isEmpty()) return false
+                spokenText = SpokenReadoutFormatter.truncate(normalized, maxUtteranceChars)
+                bodyText = spokenText
+                localeTag = null
+                senderKey = null
+                senderName = null
+            } else {
+                val redactedStrings = redactedSpokenStringsProvider()
+                val redacted = PrivacyShieldPolicy.redactSpokenReadout(
+                    channel = item.channel,
+                    soundEffect = item.soundEffect,
+                    privacyShieldActive = true,
+                    redactedLocalMessage = redactedStrings.localMessage,
+                    redactedGroupMessage = redactedStrings.groupMessage,
+                    redactedRadarMessage = redactedStrings.radarMessage,
+                    redactedDialogMessage = redactedStrings.dialogMessage,
+                ) ?: return false
+                spokenText = SpokenReadoutFormatter.truncate(redacted, maxUtteranceChars)
+                bodyText = spokenText
+                localeTag = null
+                senderKey = null
+                senderName = null
+            }
         } else {
             val resolved = SpokenReadoutLocaleResolver.resolve(
                 rawText = item.rawText,
@@ -870,8 +881,11 @@ class SpokenReadoutCoordinator(
 
         val shouldInit: Boolean
         val shouldDrain: Boolean
+        val dropped = ArrayList<QueuedUtterance>()
         synchronized(lock) {
             if (dictationListening) return false
+            if (engineStatus == SpokenReadoutEngineStatus.UNAVAILABLE) return false
+            if (engineStatus == SpokenReadoutEngineStatus.LANGUAGE_MISSING && item.isExplicitBriefing) return false
             if (sessionMuted) {
                 if (item.isExplicitBriefing) {
                     sessionMuted = false
@@ -883,7 +897,7 @@ class SpokenReadoutCoordinator(
                 lastMissingLocaleTag = missingLocale
             }
             val now = item.enqueuedAtMs
-            pruneStaleLowPriorityLocked(now)
+            pruneStaleLowPriorityLocked(now, dropped)
 
             val coalesced = if (!item.isExplicitBriefing && !privacyActive && senderKey != null) {
                 tryCoalesceLocked(
@@ -917,7 +931,7 @@ class SpokenReadoutCoordinator(
                     onInterrupted = item.onInterrupted,
                     respectDoNotDisturb = item.respectDoNotDisturb,
                 )
-                if (!makeRoomForLocked(candidate.priority)) {
+                if (!makeRoomForLocked(candidate.priority, dropped)) {
                     publishStateLocked()
                     return false
                 }
@@ -929,6 +943,7 @@ class SpokenReadoutCoordinator(
             publishStateLocked()
         }
 
+        notifyInterrupted(dropped)
         if (shouldInit) {
             ensureEngineInitialized()
         } else if (shouldDrain) {
@@ -1045,11 +1060,11 @@ class SpokenReadoutCoordinator(
     /** Skips the currently spoken utterance and advances to the next queued item, if any. */
     fun skipCurrent() {
         if (released.get()) return
-        val hadActive: Boolean
+        val interrupted: QueuedUtterance?
         val hasMore: Boolean
         val shouldAbandonFocus: Boolean
         synchronized(lock) {
-            hadActive = activeUtterance != null
+            interrupted = activeUtterance
             activeUtterance = null
             hasMore = queue.isNotEmpty() && !sessionMuted && !dictationListening
             shouldAbandonFocus = !hasMore && focusHeld
@@ -1058,13 +1073,15 @@ class SpokenReadoutCoordinator(
             }
             publishStateLocked()
         }
-        if (hadActive) {
+        if (interrupted != null) {
             engine.stop()
         }
+        if (!hasMore && shouldAbandonFocus) {
+            audioFocusCoordinator.abandonSpokenReadoutFocus(focusOwner)
+        }
+        interrupted?.onInterrupted?.invoke()
         if (hasMore) {
             drainNext()
-        } else if (shouldAbandonFocus) {
-            audioFocusCoordinator.abandonSpokenReadoutFocus(focusOwner)
         }
     }
 
@@ -1080,12 +1097,15 @@ class SpokenReadoutCoordinator(
         if (released.get()) return
         val shouldStop: Boolean
         val shouldAbandonFocus: Boolean
+        val interrupted = ArrayList<QueuedUtterance>()
         synchronized(lock) {
             if (sessionMuted == muted) return
             sessionMuted = muted
             if (muted) {
+                activeUtterance?.let { interrupted += it }
                 shouldStop = activeUtterance != null
                 activeUtterance = null
+                interrupted.addAll(queue)
                 queue.clear()
                 shouldAbandonFocus = focusHeld
                 focusHeld = false
@@ -1101,6 +1121,7 @@ class SpokenReadoutCoordinator(
         if (shouldAbandonFocus) {
             audioFocusCoordinator.abandonSpokenReadoutFocus(focusOwner)
         }
+        notifyInterrupted(interrupted)
     }
 
     /** Stops active playback and clears any pending utterances. */
@@ -1117,14 +1138,21 @@ class SpokenReadoutCoordinator(
         val shouldStop: Boolean
         val shouldDrainNext: Boolean
         val shouldAbandonFocus: Boolean
-        val interruptedActive: QueuedUtterance?
+        val interrupted = ArrayList<QueuedUtterance>()
         synchronized(lock) {
             val activeIsBriefing = activeUtterance?.isExplicitBriefing == true
-            interruptedActive = if (activeIsBriefing) activeUtterance else null
             if (activeIsBriefing) {
+                activeUtterance?.let { interrupted += it }
                 activeUtterance = null
             }
-            val _ = queue.removeAll { it.isExplicitBriefing }
+            val iterator = queue.iterator()
+            while (iterator.hasNext()) {
+                val queued = iterator.next()
+                if (queued.isExplicitBriefing) {
+                    interrupted += queued
+                    iterator.remove()
+                }
+            }
             shouldStop = activeIsBriefing
             val hasMore = activeUtterance == null && queue.isNotEmpty() && !sessionMuted && !dictationListening
             shouldDrainNext = activeIsBriefing && hasMore
@@ -1142,15 +1170,18 @@ class SpokenReadoutCoordinator(
         } else if (shouldAbandonFocus) {
             audioFocusCoordinator.abandonSpokenReadoutFocus(focusOwner)
         }
-        interruptedActive?.onInterrupted?.invoke()
+        notifyInterrupted(interrupted)
     }
 
     /** Releases TTS resources and abandons audio focus cleanly. Idempotent. */
     fun release() {
         if (!released.compareAndSet(false, true)) return
         val shouldAbandonFocus: Boolean
+        val interrupted = ArrayList<QueuedUtterance>()
         synchronized(lock) {
+            activeUtterance?.let { interrupted += it }
             activeUtterance = null
+            interrupted.addAll(queue)
             queue.clear()
             shouldAbandonFocus = focusHeld
             focusHeld = false
@@ -1160,16 +1191,18 @@ class SpokenReadoutCoordinator(
         if (shouldAbandonFocus) {
             audioFocusCoordinator.abandonSpokenReadoutFocus(focusOwner)
         }
+        notifyInterrupted(interrupted)
     }
 
     private fun stopAndClearInternal(abandonFocus: Boolean) {
         val shouldStop: Boolean
         val shouldAbandon: Boolean
-        val interrupted: QueuedUtterance?
+        val interrupted = ArrayList<QueuedUtterance>()
         synchronized(lock) {
-            interrupted = activeUtterance
-            shouldStop = interrupted != null
+            activeUtterance?.let { interrupted += it }
+            shouldStop = activeUtterance != null
             activeUtterance = null
+            interrupted.addAll(queue)
             queue.clear()
             shouldAbandon = abandonFocus && focusHeld
             if (shouldAbandon) {
@@ -1183,7 +1216,7 @@ class SpokenReadoutCoordinator(
         if (shouldAbandon) {
             audioFocusCoordinator.abandonSpokenReadoutFocus(focusOwner)
         }
-        interrupted?.onInterrupted?.invoke()
+        notifyInterrupted(interrupted)
     }
 
     private fun ensureEngineInitialized() {
@@ -1200,8 +1233,22 @@ class SpokenReadoutCoordinator(
 
         engine.initialize { status ->
             if (released.get()) return@initialize
+            val dropped = ArrayList<QueuedUtterance>()
             val shouldDrain = synchronized(lock) {
                 engineStatus = status
+                if (status == SpokenReadoutEngineStatus.UNAVAILABLE) {
+                    dropped.addAll(queue)
+                    queue.clear()
+                } else if (status != SpokenReadoutEngineStatus.READY) {
+                    val iterator = queue.iterator()
+                    while (iterator.hasNext()) {
+                        val queued = iterator.next()
+                        if (queued.isExplicitBriefing || queued.onInterrupted != null) {
+                            dropped += queued
+                            iterator.remove()
+                        }
+                    }
+                }
                 publishStateLocked()
                 status == SpokenReadoutEngineStatus.READY &&
                     activeUtterance == null &&
@@ -1209,6 +1256,7 @@ class SpokenReadoutCoordinator(
                     !sessionMuted &&
                     !dictationListening
             }
+            notifyInterrupted(dropped)
             if (shouldDrain) {
                 drainNext()
             }
@@ -1227,21 +1275,28 @@ class SpokenReadoutCoordinator(
             audioFocusCoordinator.isRingtoneFocusActive
 
         if (blocked) {
+            val interrupted = ArrayList<QueuedUtterance>()
             val shouldAbandon = synchronized(lock) {
                 val had = focusHeld
                 focusHeld = false
+                activeUtterance?.let { interrupted += it }
                 activeUtterance = null
+                interrupted.addAll(queue)
+                queue.clear()
                 publishStateLocked()
                 had
             }
             if (shouldAbandon) {
                 audioFocusCoordinator.abandonSpokenReadoutFocus(focusOwner)
             }
+            notifyInterrupted(interrupted)
             return
         }
 
-        val next: QueuedUtterance
+        val next: QueuedUtterance?
         val needFocus: Boolean
+        val shouldAbandonFocus: Boolean
+        val dropped = ArrayList<QueuedUtterance>()
         synchronized(lock) {
             if (
                 engineStatus != SpokenReadoutEngineStatus.READY ||
@@ -1251,7 +1306,7 @@ class SpokenReadoutCoordinator(
             ) {
                 return
             }
-            pruneStaleLowPriorityLocked(clockMs())
+            pruneStaleLowPriorityLocked(clockMs(), dropped)
             var eligible: QueuedUtterance? = null
             while (queue.isNotEmpty()) {
                 val candidate = queue.removeAt(0)
@@ -1261,39 +1316,28 @@ class SpokenReadoutCoordinator(
                     eligible = candidate
                     break
                 }
+                dropped += candidate
             }
             if (eligible == null) {
-                val shouldAbandon = focusHeld
+                shouldAbandonFocus = focusHeld
                 focusHeld = false
-                publishStateLocked()
-                if (shouldAbandon) {
-                    // Abandon outside lock below
-                } else {
-                    return
-                }
-                next = QueuedUtterance(
-                    id = "",
-                    channel = SpokenReadoutChannel.LOCAL_CHAT,
-                    priority = AlertPriority.LOW,
-                    senderKey = null,
-                    senderName = null,
-                    bodyText = "",
-                    spokenText = "",
-                    localeTag = null,
-                    enqueuedAtMs = 0L,
-                    redacted = false,
-                )
+                next = null
                 needFocus = false
+                publishStateLocked()
             } else {
                 next = eligible
                 activeUtterance = next
                 needFocus = !focusHeld
+                shouldAbandonFocus = false
                 publishStateLocked()
             }
         }
 
-        if (next.id.isEmpty()) {
+        if (shouldAbandonFocus) {
             audioFocusCoordinator.abandonSpokenReadoutFocus(focusOwner)
+        }
+        notifyInterrupted(dropped)
+        if (next == null) {
             return
         }
 
@@ -1302,15 +1346,21 @@ class SpokenReadoutCoordinator(
                 onAudioFocusChange(change)
             }
             if (result != android.media.AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+                val interrupted: QueuedUtterance?
                 synchronized(lock) {
                     if (activeUtterance?.id == next.id) {
+                        interrupted = activeUtterance
                         activeUtterance = null
+                    } else {
+                        interrupted = null
                     }
                     publishStateLocked()
                 }
+                interrupted?.onInterrupted?.invoke()
                 return
             }
             var abandonSuperseded = false
+            var interruptedSuperseded: QueuedUtterance? = null
             synchronized(lock) {
                 if (
                     activeUtterance?.id != next.id ||
@@ -1321,6 +1371,7 @@ class SpokenReadoutCoordinator(
                 ) {
                     // Superseded while acquiring focus.
                     if (activeUtterance?.id == next.id) {
+                        interruptedSuperseded = activeUtterance
                         activeUtterance = null
                     }
                     focusHeld = false
@@ -1332,16 +1383,22 @@ class SpokenReadoutCoordinator(
             }
             if (abandonSuperseded) {
                 audioFocusCoordinator.abandonSpokenReadoutFocus(focusOwner)
+                interruptedSuperseded?.onInterrupted?.invoke()
                 return
             }
         }
 
         next.onStarted?.invoke()
+        val volume = if (next.isExplicitBriefing) {
+            settings.effectiveExplicitBriefingVolume
+        } else {
+            settings.effectiveSpokenReadoutVolume
+        }
         val started = engine.speak(
             utteranceId = next.id,
             text = next.spokenText,
             localeTag = next.localeTag,
-            volume = settings.effectiveSpokenReadoutVolume,
+            volume = volume,
             speechRate = settings.effectiveSpokenReadoutRate,
             onDone = { completedId -> onUtteranceCompleted(completedId) },
             onError = { failedId, _ -> onUtteranceCompleted(failedId) },
@@ -1411,12 +1468,22 @@ class SpokenReadoutCoordinator(
         interrupted?.onInterrupted?.invoke()
     }
 
-    private fun pruneStaleLowPriorityLocked(nowMs: Long) {
+    private fun notifyInterrupted(utterances: List<QueuedUtterance>) {
+        for (utterance in utterances) {
+            utterance.onInterrupted?.invoke()
+        }
+    }
+
+    private fun pruneStaleLowPriorityLocked(
+        nowMs: Long,
+        dropped: MutableList<QueuedUtterance>,
+    ) {
         if (staleLowPriorityAgeMs <= 0L) return
         val iterator = queue.iterator()
         while (iterator.hasNext()) {
             val item = iterator.next()
             if (item.priority == AlertPriority.LOW && nowMs - item.enqueuedAtMs > staleLowPriorityAgeMs) {
+                dropped += item
                 iterator.remove()
             }
         }
@@ -1466,12 +1533,15 @@ class SpokenReadoutCoordinator(
         return false
     }
 
-    private fun makeRoomForLocked(incomingPriority: AlertPriority): Boolean {
+    private fun makeRoomForLocked(
+        incomingPriority: AlertPriority,
+        dropped: MutableList<QueuedUtterance>,
+    ): Boolean {
         if (queue.size < maxQueueDepth) return true
         // Prefer dropping the oldest LOW priority item under burst load.
         val oldestLowIndex = queue.indexOfFirst { it.priority == AlertPriority.LOW }
         if (oldestLowIndex >= 0) {
-            val _ = queue.removeAt(oldestLowIndex)
+            dropped += queue.removeAt(oldestLowIndex)
             return true
         }
         // Otherwise drop the oldest item with priority <= incomingPriority.
@@ -1481,7 +1551,7 @@ class SpokenReadoutCoordinator(
         }
         val dropIndex = queue.indexOfFirst { it.priority == lowestPriority }
         if (dropIndex >= 0) {
-            val _ = queue.removeAt(dropIndex)
+            dropped += queue.removeAt(dropIndex)
             return true
         }
         return false

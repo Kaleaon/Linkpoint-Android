@@ -202,6 +202,12 @@ internal class OfflineBuildStudioState(
     val scene: SceneStore = SceneStore(),
     val sceneHistory: OfflineSceneHistory = OfflineSceneHistory(),
 ) {
+    internal enum class SceneChangeKind {
+        GEOMETRY,
+        TRANSFORM,
+        NONE,
+    }
+
     private var nextLocalId: Long = FIRST_LOCAL_ID
     private var nextHistoryEntryId: Long = 1L
     private var onSceneMutatedListener: (() -> Unit)? = null
@@ -326,6 +332,11 @@ internal class OfflineBuildStudioState(
         val afterObjects = allIds.mapNotNull { id ->
             scene.get(id)?.let { id to it }
         }.toMap()
+        val deletedIds = beforeObjects.keys.filter { it !in afterObjects }
+        for (id in deletedIds) {
+            val _ = inspectInfoMap.remove(id)
+            val _ = taskInventoryMap.remove(id)
+        }
         val afterOverrides = snapshotOverrides(allIds)
         val afterInspect = allIds.associateWith { inspectInfoMap[it] }
         val afterContents = allIds.associateWith { taskInventoryMap[it].orEmpty() }
@@ -336,6 +347,13 @@ internal class OfflineBuildStudioState(
                 beforeInspect != afterInspect ||
                 beforeContents != afterContents
         if (!changed) return false
+
+        for (id in deletedIds) {
+            val _ = committedSnapshots.remove(id)
+        }
+        for ((id, obj) in afterObjects) {
+            committedSnapshots[id] = obj
+        }
 
         recordHistoryEntry(
             kind = kind,
@@ -355,8 +373,66 @@ internal class OfflineBuildStudioState(
             beforeTaskInventory = beforeContents,
             afterTaskInventory = afterContents,
         )
+        when (classifySceneChange(beforeObjects, afterObjects, beforeOverrides, afterOverrides)) {
+            SceneChangeKind.GEOMETRY -> sceneGeometryVersion++
+            SceneChangeKind.TRANSFORM -> sceneTransformVersion++
+            SceneChangeKind.NONE -> Unit
+        }
         revision++
         return true
+    }
+
+    /**
+     * Triggers an explicit Compose and 3D viewport geometry/material refresh for edits that
+     * mutate scene overrides or textures outside direct state setters.
+     */
+    fun notifySceneVersionChanged() {
+        sceneGeometryVersion++
+        revision++
+    }
+
+    private fun classifySceneChange(
+        beforeObjects: Map<Long, SimObject>,
+        afterObjects: Map<Long, SimObject>,
+        beforeOverrides: Map<Long, Map<Int, MaterialOverride>>,
+        afterOverrides: Map<Long, Map<Int, MaterialOverride>>,
+    ): SceneChangeKind {
+        if (beforeObjects.keys != afterObjects.keys) {
+            return SceneChangeKind.GEOMETRY
+        }
+        val overrideIds = beforeOverrides.keys + afterOverrides.keys
+        if (overrideIds.any { id -> beforeOverrides[id].orEmpty() != afterOverrides[id].orEmpty() }) {
+            return SceneChangeKind.GEOMETRY
+        }
+        var transformChanged = false
+        for ((id, afterObj) in afterObjects) {
+            val beforeObj = beforeObjects[id] ?: return SceneChangeKind.GEOMETRY
+            if (beforeObj == afterObj) continue
+            val geometryChanged =
+                beforeObj.params != afterObj.params ||
+                    beforeObj.textures != afterObj.textures ||
+                    beforeObj.materialIds != afterObj.materialIds ||
+                    beforeObj.mediaEntries != afterObj.mediaEntries ||
+                    beforeObj.parentId != afterObj.parentId ||
+                    beforeObj.light != afterObj.light ||
+                    beforeObj.lightImage != afterObj.lightImage ||
+                    beforeObj.hasFlexible != afterObj.hasFlexible ||
+                    beforeObj.flexible != afterObj.flexible ||
+                    beforeObj.reflectionProbe != afterObj.reflectionProbe ||
+                    beforeObj.isAnimesh != afterObj.isAnimesh ||
+                    beforeObj.updateFlags != afterObj.updateFlags
+            if (geometryChanged) {
+                return SceneChangeKind.GEOMETRY
+            }
+            if (
+                beforeObj.position != afterObj.position ||
+                beforeObj.rotation != afterObj.rotation ||
+                beforeObj.scale != afterObj.scale
+            ) {
+                transformChanged = true
+            }
+        }
+        return if (transformChanged) SceneChangeKind.TRANSFORM else SceneChangeKind.NONE
     }
 
     internal fun setInspectInfoInternal(localId: Long, info: ObjectInspectInfo) {
@@ -417,6 +493,7 @@ internal class OfflineBuildStudioState(
         val beforeFaceIndex = selectedFaceIndex
         scene.putObject(prim)
         val storedPrim = scene.get(localId) ?: prim
+        committedSnapshots[localId] = storedPrim
         selectedLocalIds = listOf(localId)
         selectedFaceIndex = ALL_FACES_INDEX
         if (referenceLocalId == null) {
@@ -434,6 +511,7 @@ internal class OfflineBuildStudioState(
             afterSelectedFaceIndex = selectedFaceIndex,
             label = preset.label,
         )
+        sceneGeometryVersion++
         revision++
         return storedPrim
     }
@@ -494,7 +572,18 @@ internal class OfflineBuildStudioState(
 
     fun advisoryLandImpactEstimate(): AdvisoryLandImpactEstimate {
         val _ = revision
-        return OfflineLandImpactEstimator.estimateLinkset(scene.snapshot())
+        val objects = scene.snapshot()
+        val scriptCountsByLocalId = LinkedHashMap<Long, Int>(objects.size)
+        for (prim in objects) {
+            val scriptCount = taskInventoryMap[prim.localId].orEmpty().count { it.assetType == SCRIPT_ASSET_TYPE }
+            if (scriptCount > 0) {
+                scriptCountsByLocalId[prim.localId] = scriptCount
+            }
+        }
+        return OfflineLandImpactEstimator.estimateLinkset(
+            objects = objects,
+            scriptCountsByLocalId = scriptCountsByLocalId,
+        )
     }
 
     fun parcelBudgetEvaluation(): ParcelBudgetEvaluation? = OfflineLandImpactEstimator.evaluateBudget(
@@ -607,10 +696,19 @@ internal class OfflineBuildStudioState(
         val beforeReference = referenceLocalId
         val beforeFaceIndex = selectedFaceIndex
         val beforeSnapshot = scene.snapshot().associateBy { it.localId }
+        val toDeleteSet = LinkedHashSet<Long>(selectedLocalIds)
+        var addedChild: Boolean
+        do {
+            addedChild = false
+            for (obj in beforeSnapshot.values) {
+                if (obj.parentId != 0L && obj.parentId in toDeleteSet && toDeleteSet.add(obj.localId)) {
+                    addedChild = true
+                }
+            }
+        } while (addedChild)
         val beforeOverridesAll = snapshotOverrides(beforeSnapshot.keys)
         var removed = 0
-        val toDelete = selectedLocalIds.toList()
-        for (id in toDelete) {
+        for (id in toDeleteSet) {
             if (scene.removeObjectLocal(id)) {
                 removed++
             }
@@ -655,8 +753,9 @@ internal class OfflineBuildStudioState(
             )
             sceneGeometryVersion++
             markSceneMutated()
+            return removedObjects.size
         }
-        return removed
+        return 0
     }
 
     fun updateGridSettings(next: BuildGridSettings) {
@@ -1056,15 +1155,16 @@ internal class OfflineBuildStudioState(
         var maxY = Float.NEGATIVE_INFINITY
         var maxZ = Float.NEGATIVE_INFINITY
         for (prim in targets) {
+            val worldPos = scene.worldTransform(prim)?.first ?: prim.position
             val hx = max(prim.scale.x * 0.5f, 0.1f)
             val hy = max(prim.scale.y * 0.5f, 0.1f)
             val hz = max(prim.scale.z * 0.5f, 0.1f)
-            minX = minOf(minX, prim.position.x - hx)
-            minY = minOf(minY, prim.position.y - hy)
-            minZ = minOf(minZ, prim.position.z - hz)
-            maxX = maxOf(maxX, prim.position.x + hx)
-            maxY = maxOf(maxY, prim.position.y + hy)
-            maxZ = maxOf(maxZ, prim.position.z + hz)
+            minX = minOf(minX, worldPos.x - hx)
+            minY = minOf(minY, worldPos.y - hy)
+            minZ = minOf(minZ, worldPos.z - hz)
+            maxX = maxOf(maxX, worldPos.x + hx)
+            maxY = maxOf(maxY, worldPos.y + hy)
+            maxZ = maxOf(maxZ, worldPos.z + hz)
         }
         val center = Vec3(
             x = (minX + maxX) * 0.5f,
@@ -1249,6 +1349,7 @@ internal class OfflineBuildStudioState(
     )
 
     companion object {
+        private const val SCRIPT_ASSET_TYPE: Int = 10
         const val FIRST_LOCAL_ID: Long = 1001L
         const val ALL_FACES_INDEX: Int = -1
         const val DEFAULT_ORIGIN_X: Float = 128f

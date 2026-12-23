@@ -6,12 +6,16 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.ui.components.panelChromeStyle
 import app.linkpoint.viewer.ui.components.resolveCyberpunkSwitchColors
+import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.resolveCyberpunkRadarColors
 import app.linkpoint.viewer.ui.resolveCyberpunkShellChromeColors
+import app.linkpoint.viewer.ui.resolveHud2dSnapGridContrastColors
 import app.linkpoint.viewer.ui.resolveSoundRadarContrastColors
+import app.linkpoint.viewer.ui.resolveWorld3dHudSafeRectGuideColors
 import app.linkpoint.viewer.ui.resolveWorldChatBarCyberpunkTickColor
 import app.linkpoint.viewer.ui.resolveWorldChatBarSurfaceConfig
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -19,7 +23,8 @@ import org.junit.Test
  * Exhaustive 64-palette pure-JVM WCAG 2.1 AA non-text (3.0:1) contrast guardrail for
  * Cyberpunk HUD chrome and shared [CardStyle.CHAMFER] tool panels:
  * 1. Checked and unchecked `SwitchControlStyle.CYBERPUNK_HUD` switch thumb/track/border tokens
- * 2. `CyberpunkShell` active tab border against `primaryContainer`
+ * 2. `CyberpunkShell` active tab border against both `activeTabContainer` and `surfaceContainerLowest`,
+ *    plus `activeTabContent` (4.5:1) against `activeTabContainer`
  * 3. `CyberpunkShell` inactive tab border against `surfaceContainer`
  * 4. `CyberpunkShell` rail edge / compact merged rail header divider (`railDivider`) and
  *    top bar divider (`topBarDivider`) against their adjacent surfaces
@@ -28,6 +33,8 @@ import org.junit.Test
  * 7. `SoundRadarOverlay` Cyberpunk octagonal perimeter, cardinal ticks, and diagonal ticks against their halos
  * 8. `RadarPlotCanvas` People radar Cyberpunk crosshair axes, octagonal perimeter, cardinal/diagonal ticks,
  *    and whisper/chat/shout polar rings against `resolved.tileSurface`
+ * 9. `World3dHudSafeRectGuide` dashed safe-area frame and corner ticks against their halos
+ * 10. `Hud2dSnapGridOverlay` outer frame, interior grid lines, corner ticks, and active snap crosshair against their halos
  */
 class CyberpunkChromeContrastGuardrailTest {
 
@@ -58,8 +65,16 @@ class CyberpunkChromeContrastGuardrailTest {
             checkContrast(failures, "$tag switch unchecked thumb/track", uncheckedSwitch.thumb, uncheckedSwitch.track)
             checkContrast(failures, "$tag switch unchecked border/cardSurface", uncheckedSwitch.border, resolved.cardSurface)
 
-            // 2. CyberpunkShell active tab border vs primaryContainer
-            checkContrast(failures, "$tag active tab border", shellChrome.activeTabBorder, cs.primaryContainer)
+            // 2. CyberpunkShell active tab border vs inner fill and outer rail/bar backdrop, plus active tab content
+            checkContrast(failures, "$tag active tab border (inner)", shellChrome.activeTabBorder, shellChrome.activeTabContainer)
+            checkContrast(failures, "$tag active tab border (outer)", shellChrome.activeTabBorder, cs.surfaceContainerLowest)
+            checkContrast(
+                failures,
+                "$tag active tab content",
+                shellChrome.activeTabContent,
+                shellChrome.activeTabContainer,
+                minRatio = ColorContrast.WCAG_AA_TEXT,
+            )
 
             // 3. CyberpunkShell inactive tab border vs surfaceContainer
             checkContrast(failures, "$tag inactive tab border", shellChrome.inactiveTabBorder, cs.surfaceContainer)
@@ -150,6 +165,18 @@ class CyberpunkChromeContrastGuardrailTest {
             checkContrast(failures, "$tag people radar cyberpunk whisper ring", peopleRadarColors.whisperRing, resolved.tileSurface)
             checkContrast(failures, "$tag people radar cyberpunk chat ring", peopleRadarColors.chatRing, resolved.tileSurface)
             checkContrast(failures, "$tag people radar cyberpunk shout ring", peopleRadarColors.shoutRing, resolved.tileSurface)
+
+            // 9. World3dHudSafeRectGuide dashed frame and corner ticks vs dual-layer halos
+            val safeRectColors = resolveWorld3dHudSafeRectGuideColors(cs, extra)
+            checkContrast(failures, "$tag 3d hud safe rect guide frame", safeRectColors.guideFrame, safeRectColors.guideFrameHalo)
+            checkContrast(failures, "$tag 3d hud safe rect corner tick", safeRectColors.cornerTick, safeRectColors.cornerTickHalo)
+
+            // 10. Hud2dSnapGridOverlay outer frame, interior grid, corner ticks, and active snap crosshair vs dual-layer halos
+            val snapGridColors = resolveHud2dSnapGridContrastColors(cs, extra)
+            checkContrast(failures, "$tag 2d snap grid outer frame", snapGridColors.outerGuide, snapGridColors.outerGuideHalo)
+            checkContrast(failures, "$tag 2d snap grid interior line", snapGridColors.gridLine, snapGridColors.gridLineHalo)
+            checkContrast(failures, "$tag 2d snap grid corner tick", snapGridColors.cornerTick, snapGridColors.cornerTickHalo)
+            checkContrast(failures, "$tag 2d snap grid active snap crosshair", snapGridColors.activeSnap, snapGridColors.activeSnapHalo)
         }
 
         assertTrue(
@@ -178,10 +205,17 @@ class CyberpunkChromeContrastGuardrailTest {
                 extra = extra,
                 resolvedLook = resolved,
             )
-            val border = requireNotNull(panel.border) { "${palette.key} stargate chamfer border must not be null" }
-            assertEquals("${palette.key} stargate chamfer border width must remain 1.25.dp", 1.25.dp, border.width)
-            val borderColor = (border.brush as SolidColor).value
-            checkContrast(failures, "${palette.key} stargate chamfer panel border", borderColor, panel.containerColor)
+            assertNull(
+                "${palette.key} stargate panel must omit duplicate outer Surface border",
+                panel.border,
+            )
+            val tactical = stargateTacticalColors(
+                colorScheme = cs,
+                accentColor = cs.primary,
+                surfaceBackground = panel.containerColor,
+            )
+            checkContrast(failures, "${palette.key} stargate tactical frame border", tactical.border, panel.containerColor)
+            checkContrast(failures, "${palette.key} stargate tactical frame chevron", tactical.chevronActive, panel.containerColor)
         }
 
         assertTrue(
@@ -196,6 +230,7 @@ class CyberpunkChromeContrastGuardrailTest {
         val layout = LayoutPacks.CYBERPUNK
         val typography = Typography()
         val regressionPalettes = listOf(
+            "deep",
             "retro_os",
             "noir",
             "cyberv",
@@ -205,6 +240,12 @@ class CyberpunkChromeContrastGuardrailTest {
             "paper",
             "solarpunk",
             "liquid_glass",
+            "royals",
+            "amber",
+            "midcentury",
+            "cassette",
+            "charcoal",
+            "bauhaus",
         )
 
         for (paletteKey in regressionPalettes) {
@@ -229,8 +270,16 @@ class CyberpunkChromeContrastGuardrailTest {
                 ColorContrast.contrastRatio(checkedSwitch.thumb, checkedSwitch.track) >= ColorContrast.WCAG_AA_CHROME,
             )
             assertTrue(
-                "$paletteKey active tab border contrast must be >= 3.0:1",
-                ColorContrast.contrastRatio(shellChrome.activeTabBorder, cs.primaryContainer) >= ColorContrast.WCAG_AA_CHROME,
+                "$paletteKey active tab border inner contrast must be >= 3.0:1",
+                ColorContrast.contrastRatio(shellChrome.activeTabBorder, shellChrome.activeTabContainer) >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "$paletteKey active tab border outer contrast must be >= 3.0:1",
+                ColorContrast.contrastRatio(shellChrome.activeTabBorder, cs.surfaceContainerLowest) >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "$paletteKey active tab content contrast must be >= 4.5:1",
+                ColorContrast.contrastRatio(shellChrome.activeTabContent, shellChrome.activeTabContainer) >= ColorContrast.WCAG_AA_TEXT,
             )
             assertTrue(
                 "$paletteKey inactive tab border contrast must be >= 3.0:1",
@@ -319,7 +368,69 @@ class CyberpunkChromeContrastGuardrailTest {
                     ColorContrast.contrastRatio(strokeColor, opaqueTileSurface) >= ColorContrast.WCAG_AA_CHROME,
                 )
             }
+
+            val safeRectColors = resolveWorld3dHudSafeRectGuideColors(cs, extra)
+            assertEquals("$paletteKey 3d hud safe rect guide frame must be opaque", 1f, safeRectColors.guideFrame.alpha, 0f)
+            assertEquals("$paletteKey 3d hud safe rect corner tick must be opaque", 1f, safeRectColors.cornerTick.alpha, 0f)
+            assertTrue(
+                "$paletteKey 3d hud safe rect guide frame contrast must be >= 3.0:1",
+                ColorContrast.contrastRatio(safeRectColors.guideFrame, safeRectColors.guideFrameHalo.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "$paletteKey 3d hud safe rect corner tick contrast must be >= 3.0:1",
+                ColorContrast.contrastRatio(safeRectColors.cornerTick, safeRectColors.cornerTickHalo.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_CHROME,
+            )
+
+            val snapGridColors = resolveHud2dSnapGridContrastColors(cs, extra)
+            assertEquals("$paletteKey 2d snap grid outer frame must be opaque", 1f, snapGridColors.outerGuide.alpha, 0f)
+            assertEquals("$paletteKey 2d snap grid interior line must be opaque", 1f, snapGridColors.gridLine.alpha, 0f)
+            assertEquals("$paletteKey 2d snap grid corner tick must be opaque", 1f, snapGridColors.cornerTick.alpha, 0f)
+            assertEquals("$paletteKey 2d snap grid active snap crosshair must be opaque", 1f, snapGridColors.activeSnap.alpha, 0f)
+            assertTrue(
+                "$paletteKey 2d snap grid outer frame contrast must be >= 3.0:1",
+                ColorContrast.contrastRatio(snapGridColors.outerGuide, snapGridColors.outerGuideHalo.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "$paletteKey 2d snap grid interior line contrast must be >= 3.0:1",
+                ColorContrast.contrastRatio(snapGridColors.gridLine, snapGridColors.gridLineHalo.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "$paletteKey 2d snap grid corner tick contrast must be >= 3.0:1",
+                ColorContrast.contrastRatio(snapGridColors.cornerTick, snapGridColors.cornerTickHalo.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "$paletteKey 2d snap grid active snap crosshair contrast must be >= 3.0:1",
+                ColorContrast.contrastRatio(snapGridColors.activeSnap, snapGridColors.activeSnapHalo.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_CHROME,
+            )
         }
+    }
+
+    @Test
+    fun alreadyPassingPalettesPreserveUnmodifiedActiveTabTokens() {
+        val layout = LayoutPacks.CYBERPUNK
+        var unchangedCount = 0
+
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, layout)
+            val shellChrome = resolveCyberpunkShellChromeColors(cs)
+            val singleSurfaceBorder = ColorContrast.ensureMinContrast(
+                cs.primary,
+                cs.primaryContainer,
+                ColorContrast.WCAG_AA_CHROME,
+            )
+            val passesBothUnchanged =
+                ColorContrast.contrastRatio(singleSurfaceBorder, cs.primaryContainer) >= ColorContrast.WCAG_AA_CHROME &&
+                    ColorContrast.contrastRatio(singleSurfaceBorder, cs.surfaceContainerLowest) >= ColorContrast.WCAG_AA_CHROME
+
+            if (passesBothUnchanged) {
+                unchangedCount++
+                assertEquals("${palette.key} must preserve single-surface activeTabBorder", singleSurfaceBorder, shellChrome.activeTabBorder)
+                assertEquals("${palette.key} must preserve cs.primaryContainer", cs.primaryContainer, shellChrome.activeTabContainer)
+                assertEquals("${palette.key} must preserve cs.onPrimaryContainer", cs.onPrimaryContainer, shellChrome.activeTabContent)
+            }
+        }
+
+        assertTrue("Most canonical palettes should stay on the unmodified fast path (was $unchangedCount)", unchangedCount >= 50)
     }
 
     private fun checkContrast(
@@ -327,14 +438,15 @@ class CyberpunkChromeContrastGuardrailTest {
         label: String,
         fg: Color,
         bg: Color,
+        minRatio: Double = ColorContrast.WCAG_AA_CHROME,
     ) {
         if (fg.alpha < 1f) {
             failures += "$label: foreground color must be opaque (alpha=${fg.alpha})"
             return
         }
         val ratio = ColorContrast.contrastRatio(fg, bg.copy(alpha = 1f))
-        if (ratio < ColorContrast.WCAG_AA_CHROME) {
-            failures += "$label: ${"%.2f".format(ratio)}:1 < ${"%.1f".format(ColorContrast.WCAG_AA_CHROME)}:1"
+        if (ratio < minRatio) {
+            failures += "$label: ${"%.2f".format(ratio)}:1 < ${"%.1f".format(minRatio)}:1"
         }
     }
 }

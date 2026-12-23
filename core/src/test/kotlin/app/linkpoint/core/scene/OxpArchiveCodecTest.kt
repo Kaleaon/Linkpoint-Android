@@ -220,4 +220,144 @@ class OxpArchiveCodecTest {
             assertTrue(e.failure is OxpParseFailure.PrimLimitExceeded)
         }
     }
+
+    @Test
+    fun `round trips coordinate_space marker and preserves missing client on third-party archives`() {
+        val markedArchive = OxpArchive(
+            name = "Marked Region Build",
+            linkset = listOf(OxpPrim(linkNumber = 1, isRoot = true, name = "Root")),
+            coordinateSpace = OxpArchiveCodec.COORDINATE_SPACE_REGION,
+        )
+        val markedDecoded = OxpArchiveCodec.readBytes(OxpArchiveCodec.writeToBytes(markedArchive))
+        assertEquals(OxpArchiveCodec.COORDINATE_SPACE_REGION, markedDecoded.coordinateSpace)
+        assertTrue(markedDecoded.hasRegionCoordinateSpace)
+        assertEquals(OxpArchiveCodec.DEFAULT_CLIENT_NAME, markedDecoded.client)
+
+        val unmarkedArchive = OxpArchive(
+            name = "Unmarked Legacy Build",
+            linkset = listOf(OxpPrim(linkNumber = 1, isRoot = true, name = "Root")),
+        )
+        val unmarkedDecoded = OxpArchiveCodec.readBytes(OxpArchiveCodec.writeToBytes(unmarkedArchive))
+        assertEquals(null, unmarkedDecoded.coordinateSpace)
+        assertEquals(false, unmarkedDecoded.hasRegionCoordinateSpace)
+
+        // Third-party manifest omitting `client` must not be mislabeled as Linkpoint-Android.
+        val rawThirdParty = ByteArrayOutputStream().apply {
+            ZipOutputStream(this).use { zos ->
+                zos.putNextEntry(ZipEntry(OxpArchiveCodec.MANIFEST_ENTRY))
+                val xml = """
+                    <llsd>
+                      <map>
+                        <key>format_version</key><integer>2</integer>
+                        <key>name</key><string>Firestorm House</string>
+                        <key>linkset</key>
+                        <array>
+                          <map>
+                            <key>link_number</key><integer>1</integer>
+                            <key>is_root</key><boolean>true</boolean>
+                            <key>name</key><string>Root</string>
+                          </map>
+                        </array>
+                      </map>
+                    </llsd>
+                """.trimIndent()
+                zos.write(xml.toByteArray(Charsets.UTF_8))
+                zos.closeEntry()
+            }
+        }.toByteArray()
+        val thirdPartyDecoded = OxpArchiveCodec.readBytes(rawThirdParty)
+        assertEquals("", thirdPartyDecoded.client)
+        assertEquals(null, thirdPartyDecoded.coordinateSpace)
+    }
+
+    @Test
+    fun `accepts valid archive with standard empty directory entries`() {
+        val archive = OxpArchive(
+            name = "WithDirs",
+            linkset = listOf(OxpPrim(name = "Root")),
+        )
+        val baseZipBytes = OxpArchiveCodec.writeToBytes(archive)
+        val manifestBytes = ByteArrayOutputStream().apply {
+            java.util.zip.ZipInputStream(baseZipBytes.inputStream()).use { zis ->
+                val entry = zis.nextEntry
+                requireNotNull(entry)
+                val _ = zis.copyTo(this)
+            }
+        }.toByteArray()
+
+        val withDirs = ByteArrayOutputStream().apply {
+            ZipOutputStream(this).use { zos ->
+                zos.putNextEntry(ZipEntry("assets/"))
+                zos.closeEntry()
+                zos.putNextEntry(ZipEntry(OxpArchiveCodec.MANIFEST_ENTRY))
+                zos.write(manifestBytes)
+                zos.closeEntry()
+            }
+        }.toByteArray()
+
+        val decoded = OxpArchiveCodec.readBytes(withDirs)
+        assertEquals("WithDirs", decoded.name)
+        assertEquals(1, decoded.linkset.size)
+    }
+
+    @Test
+    fun `rejects archive exceeding maxEntries with directory entries`() {
+        val raw = ByteArrayOutputStream().apply {
+            ZipOutputStream(this).use { zos ->
+                for (i in 0 until 5) {
+                    zos.putNextEntry(ZipEntry("dir_$i/"))
+                    zos.closeEntry()
+                }
+            }
+        }.toByteArray()
+
+        try {
+            val _ = OxpArchiveCodec.readBytes(raw, limits = OxpReadLimits(maxEntries = 3))
+            fail("Expected ZipEntryLimitExceeded for excessive directory entries")
+        } catch (e: OxpCodecException) {
+            assertTrue(e.failure is OxpParseFailure.ZipEntryLimitExceeded)
+        }
+    }
+
+    @Test
+    fun `rejects directory entry with oversized payload`() {
+        val raw = ByteArrayOutputStream().apply {
+            ZipOutputStream(this).use { zos ->
+                zos.putNextEntry(ZipEntry("assets/"))
+                zos.write(ByteArray(1024) { 0x41 })
+                zos.closeEntry()
+            }
+        }.toByteArray()
+
+        try {
+            val _ = OxpArchiveCodec.readBytes(raw, limits = OxpReadLimits(maxEntryBytes = 256L))
+            fail("Expected EntrySizeLimitExceeded for oversized directory payload")
+        } catch (e: OxpCodecException) {
+            assertTrue(e.failure is OxpParseFailure.EntrySizeLimitExceeded)
+        }
+
+        try {
+            val _ = OxpArchiveCodec.readBytes(raw, limits = OxpReadLimits(maxTotalUncompressedBytes = 512L))
+            fail("Expected TotalSizeLimitExceeded for oversized directory payload")
+        } catch (e: OxpCodecException) {
+            assertTrue(e.failure is OxpParseFailure.TotalSizeLimitExceeded)
+        }
+    }
+
+    @Test
+    fun `rejects directory entry with unsafe path traversal`() {
+        val raw = ByteArrayOutputStream().apply {
+            ZipOutputStream(this).use { zos ->
+                zos.putNextEntry(ZipEntry("../evil/"))
+                zos.closeEntry()
+            }
+        }.toByteArray()
+
+        try {
+            val _ = OxpArchiveCodec.readBytes(raw)
+            fail("Expected UnsafeEntryPath for directory path traversal")
+        } catch (e: OxpCodecException) {
+            assertTrue(e.failure is OxpParseFailure.UnsafeEntryPath)
+        }
+    }
 }

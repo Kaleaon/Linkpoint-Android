@@ -252,6 +252,7 @@ class LazyViewerHostAndBootReceiverRobolectricTest {
             app,
             Intent(VoiceCallNotifications.ACTION_TOGGLE_MUTE),
         )
+        kotlinx.coroutines.runBlocking { VoiceCallActionReceiver.awaitPendingWorkForTesting() }
 
         val voiceTrampoline = Robolectric.buildActivity(VoiceCallAcceptActivity::class.java).create()
         val shortcutTrampoline = Robolectric.buildActivity(LauncherShortcutActivity::class.java).create()

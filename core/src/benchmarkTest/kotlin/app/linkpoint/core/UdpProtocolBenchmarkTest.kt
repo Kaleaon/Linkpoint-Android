@@ -127,8 +127,8 @@ class UdpProtocolBenchmarkTest {
         }
         assertEquals(packets.size, sanityChanges)
 
-        val warmupRounds = 4
-        val sampleCount = 15
+        val warmupRounds = 8
+        val sampleCount = 30
 
         repeat(warmupRounds) {
             for (i in packets.indices) {
@@ -192,8 +192,8 @@ class UdpProtocolBenchmarkTest {
     @Test
     fun benchmarkCircuitLoopbackIngest() = runBlocking {
         val packetsPerRound = 100
-        val warmupRounds = 3
-        val sampleCount = 15
+        val warmupRounds = 6
+        val sampleCount = 30
         val updateBodies = buildObjectUpdateBodies(packetsPerRound)
         val loopback = InetAddress.getByName("127.0.0.1")
 

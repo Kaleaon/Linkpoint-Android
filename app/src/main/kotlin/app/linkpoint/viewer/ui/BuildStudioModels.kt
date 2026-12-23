@@ -345,14 +345,14 @@ internal fun filterAddToTaskInventoryCandidates(
         val folderSize = folderItems.size
         for (i in 0 until folderSize) {
             val item = folderItems[i]
-            if (item.isLink) continue
+            if (item.isLink || !InventoryItem.isTaskDroppableAssetType(item.assetType)) continue
             if (!isKnownPersonalFolder || item.parentId != folderId) {
                 if (inventoryState.isItemInTrash(item) || inventoryState.isLibraryItem(item)) continue
             }
             val itemName = item.name
             if (hasQuery &&
                 !itemName.contains(q, ignoreCase = true) &&
-                !InventoryActionLogic.assetTypeLabel(item.assetType).contains(q, ignoreCase = true)
+                !InventoryActionLogic.assetTypeLabelEnglish(item.assetType).contains(q, ignoreCase = true)
             ) {
                 continue
             }
