@@ -3210,6 +3210,34 @@ class ViewerHost(
     )
     private val _poseStandState = MutableStateFlow(poseStandController.state)
     val poseStandState: StateFlow<PoseStandState> = _poseStandState.asStateFlow()
+    private val tryOnSandboxController = TryOnSandboxController(
+        gateway = object : TryOnSandboxGateway {
+            override fun captureSnapshot(): app.linkpoint.core.TryOnOutfitSnapshot = session.captureTryOnSnapshot(resolveSelfAvatarComplexity())
+
+            override fun computeDiff(
+                baseline: app.linkpoint.core.TryOnOutfitSnapshot,
+            ): app.linkpoint.core.TryOnOutfitDiff = session.computeTryOnDiff(baseline, resolveSelfAvatarComplexity())
+
+            override suspend fun revertToSnapshot(
+                snapshot: app.linkpoint.core.TryOnOutfitSnapshot,
+            ): app.linkpoint.core.TryOnRevertResult = session.revertToTryOnSnapshotResult(snapshot)
+
+            override fun detachAttachment(itemId: UUID, pointName: String): OutfitActionResult = session.detachInventoryItemResult(itemId, pointName)
+
+            override fun restoreAttachment(itemId: UUID, pointId: Int): OutfitActionResult = session.restoreTryOnAttachmentItemResult(itemId, pointId)
+
+            override fun takeOffWearable(itemId: UUID): OutfitActionResult = session.takeOffWearableItemResult(itemId)
+
+            override fun restoreWearable(
+                itemId: UUID,
+                slot: app.linkpoint.core.model.WearableType,
+            ): OutfitActionResult = session.restoreTryOnWearableItemResult(itemId, slot)
+        },
+    )
+
+    /** Live in-memory Try-On Sandbox session state, or null when no try-on session is active. */
+    val tryOnSession: StateFlow<TryOnSessionState?> = tryOnSandboxController.session
+
     private val boxUnpackCoordinator = BoxUnpackCoordinator(
         scope = scope,
         gateway = object : BoxUnpackGateway {
@@ -3238,6 +3266,9 @@ class ViewerHost(
             override suspend fun fetchInventoryFolder(folderId: UUID, force: Boolean) = session.fetchInventoryFolder(folderId, force = force)
             override fun takeObject(localId: Long) = session.takeObject(localId)
             override suspend fun wearFolderOutfitItemsResult(folderId: UUID): OutfitActionResult = session.wearFolderOutfitItemsResult(folderId)
+            override suspend fun tryOnFolderOutfitItemsResult(folderId: UUID, demoName: String): OutfitActionResult = tryOnSandboxController.tryOnFolder(folderId, demoName) {
+                session.wearFolderOutfitItemsResult(folderId)
+            }
         },
         messages = BoxUnpackMessages(),
         onUnpackSucceeded = {
@@ -3885,6 +3916,9 @@ class ViewerHost(
 
     internal fun updateSelfAvatarComplexity(report: AvatarComplexityReport?) {
         _selfAvatarComplexity.value = report
+        if (tryOnSandboxController.session.value != null) {
+            tryOnSandboxController.refreshDiff()
+        }
     }
 
     internal fun updateNearbyAvatarComplexity(reports: Map<UUID, AvatarComplexityReport>) {
@@ -6344,6 +6378,7 @@ class ViewerHost(
                         if (seenNonDisconnectedState && session.state.value == ConnectionState.DISCONNECTED) {
                             subViews.reset()
                             boxUnpackCoordinator.reset()
+                            tryOnSandboxController.clear()
                             _activeAssetUpload.value = null
                             miniMapState.update {
                                 it.copy(
@@ -8563,9 +8598,12 @@ class ViewerHost(
         ) {
             withContext(Dispatchers.IO) {
                 backgroundCache.resetPendingWrites()
-                clearInMemoryAssetCaches(clearStagedSoundFiles = false)
-                caches.switchGrid(targetKey)
-                backgroundCache.resetPendingWrites()
+                try {
+                    caches.switchGrid(targetKey)
+                } finally {
+                    backgroundCache.resetPendingWrites()
+                    clearInMemoryAssetCaches(clearStagedSoundFiles = false)
+                }
                 val newGridRoot = caches.rootDirectory()
                 inventorySoundPreview.stop()
                 soundController.switchCacheDirectory(File(newGridRoot, "sound_stage"))
@@ -8751,9 +8789,17 @@ class ViewerHost(
                 withStreamingCacheResetLocked(resetStreamingCache = needsStreamReset) {
                     try {
                         backgroundCache.resetPendingWrites()
+                        if (bucket == CacheBucket.SOUNDS) {
+                            inventorySoundPreview.stop()
+                        }
+                        caches.clearBucket(bucket)
+                        cacheOperationMessage(
+                            R.string.settings_cache_operation_clear_success,
+                            cacheBucketLabel(bucket),
+                        )
+                    } finally {
                         when (bucket) {
                             CacheBucket.SOUNDS -> {
-                                inventorySoundPreview.stop()
                                 sounds.clear()
                             }
 
@@ -8791,12 +8837,6 @@ class ViewerHost(
 
                             CacheBucket.STREAMING -> Unit
                         }
-                        caches.clearBucket(bucket)
-                        cacheOperationMessage(
-                            R.string.settings_cache_operation_clear_success,
-                            cacheBucketLabel(bucket),
-                        )
-                    } finally {
                         val _ = runCatching { publishCacheOverview(caches.overview()) }
                     }
                 }
@@ -8829,10 +8869,14 @@ class ViewerHost(
                     webViewStorage.clearGridStorage(activeKey)
                 }
                 backgroundCache.resetPendingWrites()
-                clearInMemoryAssetCaches(clearStagedSoundFiles = true)
+                inventorySoundPreview.stop()
                 chatTranslationController.resetSessionState()
                 chatIntelligenceController.resetSessionState()
-                caches.clearAll()
+                try {
+                    caches.clearAll()
+                } finally {
+                    clearInMemoryAssetCaches(clearStagedSoundFiles = true)
+                }
                 val _ = outfitLookbookStore.clearGrid(activeKey)
                 val _ = snapshotJournalStore.clearThumbnailsForGrid(activeKey)
                 val _ = trackJournalStore.clearGrid(activeKey)
@@ -8867,10 +8911,14 @@ class ViewerHost(
                             webViewStorage.clearAllGridsStorage()
                         }
                         backgroundCache.resetPendingWrites()
-                        clearInMemoryAssetCaches(clearStagedSoundFiles = true)
+                        inventorySoundPreview.stop()
                         chatTranslationController.resetSessionState()
                         chatIntelligenceController.resetSessionState()
-                        caches.clearAllGrids()
+                        try {
+                            caches.clearAllGrids()
+                        } finally {
+                            clearInMemoryAssetCaches(clearStagedSoundFiles = true)
+                        }
                         val _ = outfitLookbookStore.clearAllGrids()
                         val _ = snapshotJournalStore.clearAllThumbnails()
                         val _ = trackJournalStore.clearAllGrids()
@@ -16961,8 +17009,11 @@ class ViewerHost(
      * Unpacks a boxed Inventory object (`assetType == 6`) via [BoxUnpackCoordinator].
      * Never calls `deleteObject`.
      */
-    fun unpackBoxItem(item: InventoryItem) {
-        boxUnpackCoordinator.unpackBoxItem(item)
+    fun unpackBoxItem(
+        item: InventoryItem,
+        alsoTryOn: Boolean = false,
+    ) {
+        boxUnpackCoordinator.unpackBoxItem(item, alsoTryOn = alsoTryOn)
     }
 
     /**
@@ -16973,8 +17024,49 @@ class ViewerHost(
         obj: SimObject,
         displayName: String? = null,
         alsoWear: Boolean = false,
+        tryOn: Boolean = false,
     ) {
-        boxUnpackCoordinator.unpackRezzedObject(obj, displayName, alsoWear)
+        boxUnpackCoordinator.unpackRezzedObject(obj, displayName, alsoWear = alsoWear, tryOn = tryOn)
+    }
+
+    /**
+     * Start or chain an in-memory Try-On Sandbox session for [folderId] without creating any
+     * temporary inventory folders or links.
+     */
+    suspend fun tryOnOutfitFolderResult(
+        folderId: UUID,
+        demoName: String,
+        replace: Boolean = false,
+    ): OutfitActionResult = tryOnSandboxController.tryOnFolder(folderId, demoName) {
+        session.wearOutfitFolderResult(folderId, replace = replace)
+    }
+
+    /** Refresh the active try-on diff against the latest appearance and ARC state. */
+    fun refreshTryOnDiff() {
+        tryOnSandboxController.refreshDiff()
+    }
+
+    /** Keep the currently worn demo items and clear the in-memory try-on baseline. */
+    fun keepTryOnSession() {
+        tryOnSandboxController.keep()
+    }
+
+    /** Revert the avatar back to the original pre-try-on baseline snapshot (RLVa-gated per slot). */
+    suspend fun revertTryOnSession(): app.linkpoint.core.TryOnRevertResult = tryOnSandboxController.revert()
+
+    /** Toggle a single attachment diff entry (remove added or restore displaced item). */
+    suspend fun toggleTryOnAttachmentDiff(
+        entry: app.linkpoint.core.TryOnAttachmentDiffEntry,
+    ): OutfitActionResult = tryOnSandboxController.toggleAttachmentDiff(entry)
+
+    /** Toggle a single wearable/alpha diff entry (remove added or restore displaced item). */
+    suspend fun toggleTryOnWearableDiff(
+        entry: app.linkpoint.core.TryOnWearableDiffEntry,
+    ): OutfitActionResult = tryOnSandboxController.toggleWearableDiff(entry)
+
+    /** Dismiss any transient notice banner on the active try-on session. */
+    fun dismissTryOnNotice() {
+        tryOnSandboxController.clearNotice()
     }
 
     /** Copy a single item from an in-world object's task inventory into the resident's Inventory. */

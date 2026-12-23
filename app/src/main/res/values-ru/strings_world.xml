@@ -3999,6 +3999,8 @@
     <string name="world_snapshot_360_saved">Панорама 360° сохранена: %1$s</string>
     <string name="world_snapshot_360_stitch_failed">Ошибка склейки панорамы 360°</string>
     <string name="world_snapshot_360_stitching">Склейка панорамы 360°…</string>
+    <string name="world_soft_key_hud">HUD</string>
+    <string name="world_soft_key_move">Движение</string>
     <string name="world_sound_3d_ambient_summary">Затухание по расстоянию и стереопанорамирование; гибридный движок играет короткие эффекты и фоновые петли 10–30 с.</string>
     <string name="world_sound_3d_volume_label">Громкость 3D-объектов и окружения</string>
     <string name="world_sound_bookmark_delete_cd">Удалить %1$s</string>

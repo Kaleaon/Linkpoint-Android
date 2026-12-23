@@ -3609,6 +3609,8 @@
     <string name="world_snapshot_360_saved">360° 파노라마 저장됨: %1$s</string>
     <string name="world_snapshot_360_stitch_failed">360° 파노라마 합성에 실패했습니다</string>
     <string name="world_snapshot_360_stitching">360° 파노라마 합성 중…</string>
+    <string name="world_soft_key_hud">HUD</string>
+    <string name="world_soft_key_move">이동</string>
     <string name="world_sound_3d_ambient_summary">거리 감쇠 및 정전력 스테레오 패닝; 하이브리드 엔진이 짧은 효과음과 10–30초 환경 루프를 재생합니다.</string>
     <string name="world_sound_3d_volume_label">3D 오브젝트 및 환경음 볼륨</string>
     <string name="world_sound_bookmark_delete_cd">%1$s 삭제</string>

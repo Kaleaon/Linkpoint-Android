@@ -947,6 +947,7 @@ private fun ThemedBottomSheetImpl(
                     insetsModifier = surfaceInsetsModifier,
                 ) {
                     ProvideModalTransitionAudioScope(transitionAudio) {
+                        val applyReadingMeasure = !(archetype == AdaptiveSheetArchetype.CREATIVE_STUDIO && adaptiveSpec.twoColumn)
                         if (title != null) {
                             ThemedToolPanel(
                                 title = title,
@@ -960,6 +961,7 @@ private fun ThemedBottomSheetImpl(
                                 headerFocusRequester = headerFocusRequester,
                                 scrollableBody = scrollableBody,
                                 embeddedInSheet = true,
+                                applyReadingMeasure = applyReadingMeasure,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .weight(1f, fill = false),
@@ -967,10 +969,10 @@ private fun ThemedBottomSheetImpl(
                             )
                         } else {
                             CompositionLocalProvider(LocalPanelHeaderFocusRequester provides headerFocusRequester) {
-                                val maxMeasure = if (archetype == AdaptiveSheetArchetype.CREATIVE_STUDIO && adaptiveSpec.twoColumn) {
-                                    null
-                                } else {
+                                val maxMeasure = if (applyReadingMeasure) {
                                     resolvedLook.measure
+                                } else {
+                                    null
                                 }
                                 if (maxMeasure != null) {
                                     Box(
