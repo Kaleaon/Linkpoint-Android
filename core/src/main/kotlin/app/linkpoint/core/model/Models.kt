@@ -2338,6 +2338,7 @@ data class OutfitsInventorySnapshot(
     val cofLoaded: Boolean = false,
     val myOutfitsLoaded: Boolean = false,
     val loadedOutfitFolderIds: Set<UUID> = emptySet(),
+    val linkTargetRevision: Long = 0L,
 ) {
     val loadedFolderIds: Set<UUID>
         get() = buildSet {
