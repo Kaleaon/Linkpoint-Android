@@ -1048,8 +1048,9 @@ class FoldableTwoPaneScaffoldComposeRobolectricTest {
         }
         pumpFrames()
 
-        // MAP secondary pane uses compact single-bar PersistentRadarMapPane without outer summary chrome.
-        val _ = composeRule.onNodeWithTag("detail_inspector_map").assertExists()
+        // MAP secondary pane routes directly to compact single-bar PersistentRadarMapPane (RADAR mode) without outer detail chrome.
+        val _ = composeRule.onNodeWithTag("persistent_radar_map_pane").assertExists()
+        val _ = composeRule.onNodeWithTag("persistent_pane_radar_section").assertExists()
         assertTrue(
             "Expected no redundant non_world_detail_summary in compact TABLETOP MAP pane",
             composeRule.onAllNodesWithTag("non_world_detail_summary").fetchSemanticsNodes().isEmpty(),
@@ -1061,10 +1062,11 @@ class FoldableTwoPaneScaffoldComposeRobolectricTest {
         assertTrue(toggleBounds.top.value >= secondaryBounds.top.value - 1f)
         assertTrue(toggleBounds.bottom.value <= secondaryBounds.bottom.value + 1f)
 
-        // RADAR secondary pane also uses compact single-bar chrome without outer summary.
+        // RADAR secondary pane also routes directly to compact single-bar PersistentRadarMapPane (MAP mode) without outer detail chrome.
         destination = NavDestination.RADAR
         pumpFrames()
-        val _ = composeRule.onNodeWithTag("detail_inspector_radar").assertExists()
+        val _ = composeRule.onNodeWithTag("persistent_radar_map_pane").assertExists()
+        val _ = composeRule.onNodeWithTag("persistent_pane_map_section").assertExists()
         assertTrue(
             "Expected no redundant non_world_detail_summary in compact TABLETOP RADAR pane",
             composeRule.onAllNodesWithTag("non_world_detail_summary").fetchSemanticsNodes().isEmpty(),
