@@ -615,6 +615,7 @@
     <string name="group_land_parcels_panel_title">Gruppenparzellen</string>
     <string name="group_land_parcels_panel_title_count">Gruppenparzellen (%1$d)</string>
     <string name="group_land_refresh_button">Aktualisieren</string>
+    <string name="group_land_request_timeout_error">Zeitüberschreitung der Anfrage.</string>
     <string name="group_land_teleport_button">Teleportieren</string>
     <string name="group_land_teleport_failed">Teleport zu dieser Parzelle fehlgeschlagen.</string>
     <string name="group_land_tier_panel_title">Land- &amp; Kontingentbeitrag</string>

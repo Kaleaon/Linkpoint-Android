@@ -619,6 +619,7 @@
     <string name="group_land_parcels_panel_title">Group Parcels</string>
     <string name="group_land_parcels_panel_title_count">Group Parcels (%1$d)</string>
     <string name="group_land_refresh_button">Refresh</string>
+    <string name="group_land_request_timeout_error">Request timed out.</string>
     <string name="group_land_teleport_button">Teleport</string>
     <string name="group_land_teleport_failed">Could not teleport to this parcel.</string>
     <string name="group_land_tier_panel_title">Land &amp; Tier Contribution</string>

@@ -671,6 +671,7 @@
     <string name="group_land_parcels_panel_title">أراضي المجموعة</string>
     <string name="group_land_parcels_panel_title_count">أراضي المجموعة (%1$d)</string>
     <string name="group_land_refresh_button">تحديث</string>
+    <string name="group_land_request_timeout_error">انتهت مهلة الطلب.</string>
     <string name="group_land_teleport_button">انتقال فوري</string>
     <string name="group_land_teleport_failed">تعذر الانتقال الفوري إلى هذه القطعة.</string>
     <string name="group_land_tier_panel_title">مساهمة الأراضي والمستوى</string>

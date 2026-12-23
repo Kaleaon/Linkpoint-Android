@@ -629,6 +629,7 @@
     <string name="group_land_parcels_panel_title">Parcelle del gruppo</string>
     <string name="group_land_parcels_panel_title_count">Parcelle del gruppo (%1$d)</string>
     <string name="group_land_refresh_button">Aggiorna</string>
+    <string name="group_land_request_timeout_error">Richiesta scaduta.</string>
     <string name="group_land_teleport_button">Teletrasporta</string>
     <string name="group_land_teleport_failed">Impossibile teletrasportarsi in questa parcella.</string>
     <string name="group_land_tier_panel_title">Terreno e contributo tier</string>
