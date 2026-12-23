@@ -337,8 +337,20 @@ fun InventoryScreen(
         fun runBulkOperation(
             verb: String,
             pastTense: String,
+            totalCount: Int = selectedTargets.size,
+            syncSelection: Boolean = true,
             block: suspend (onProgress: (Int, Int) -> Unit) -> BulkInventoryResult,
-        ) = launchBulkInventoryOperation(ctx, uiScope, uiState, snack, selectedTargets.size, verb, pastTense, block)
+        ) = launchBulkInventoryOperation(
+            ctx = ctx,
+            uiScope = uiScope,
+            uiState = uiState,
+            snack = snack,
+            totalCount = totalCount,
+            verb = verb,
+            pastTense = pastTense,
+            syncSelection = syncSelection,
+            block = block,
+        )
 
         val activePath = if (isLibraryTab) libraryPath else path
         val libraryMissing = isLibraryTab && libraryRoot == null
@@ -630,7 +642,9 @@ fun InventoryScreen(
                         onClearClipboard = { host.inventoryClipboard.value = emptyList() },
                         triggerManualRefresh = ::triggerManualRefresh,
                         triggerUnloadedFoldersRefresh = ::triggerUnloadedFoldersRefresh,
-                        runBulkOperation = ::runBulkOperation,
+                        runBulkOperation = { verb, pastTense, block ->
+                            runBulkOperation(verb = verb, pastTense = pastTense, block = block)
+                        },
                         handlePrimaryItemTap = ::handlePrimaryItemTap,
                         showOutfitNotice = ::showOutfitNotice,
                         showOutfitError = ::showOutfitError,
@@ -686,7 +700,9 @@ fun InventoryScreen(
                         onClearClipboard = { host.inventoryClipboard.value = emptyList() },
                         triggerManualRefresh = ::triggerManualRefresh,
                         triggerUnloadedFoldersRefresh = ::triggerUnloadedFoldersRefresh,
-                        runBulkOperation = ::runBulkOperation,
+                        runBulkOperation = { verb, pastTense, block ->
+                            runBulkOperation(verb = verb, pastTense = pastTense, block = block)
+                        },
                         handlePrimaryItemTap = ::handlePrimaryItemTap,
                     )
                 }
@@ -972,16 +988,17 @@ private fun launchBulkInventoryOperation(
     uiScope: CoroutineScope,
     uiState: InventoryUiState,
     snack: SnackbarHostState,
-    selectedCount: Int,
+    totalCount: Int,
     verb: String,
     pastTense: String,
+    syncSelection: Boolean = true,
     block: suspend (onProgress: (Int, Int) -> Unit) -> BulkInventoryResult,
 ) {
     with(uiState) {
         uiScope.launch {
             mutationBusy = true
             bulkActionVerb = verb
-            bulkProgress = 0 to selectedCount
+            bulkProgress = 0 to totalCount
             bulkFailureDetails = emptyList()
             error = null
             canRetryInventoryLoad = false
@@ -990,11 +1007,11 @@ private fun launchBulkInventoryOperation(
                 val result = block { done, total ->
                     bulkProgress = done to total
                 }
-                selectionState = if (result.hasFailures) {
-                    selectionState.copy(selectedIds = result.failedIds)
-                } else {
-                    selectionState.exitMultiSelect()
-                }
+                selectionState = InventoryActionLogic.resolveSelectionAfterBulkOperation(
+                    selectionState = selectionState,
+                    result = result,
+                    syncSelection = syncSelection,
+                )
                 if (result.hasFailures) {
                     bulkFailureDetails = InventoryActionLogic.formatBulkFailureDetails(ctx, result)
                         .filter { it.isNotBlank() }

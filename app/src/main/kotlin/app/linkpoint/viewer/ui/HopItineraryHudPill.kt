@@ -96,9 +96,12 @@ fun HopItineraryHudPill(
             .testTag("hop_itinerary_hud_pill"),
         role = ThemedSurfaceRole.CARD,
         shape = look.panelShape,
-        containerColor = cs.surfaceContainerHigh.copy(alpha = 0.94f), // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
+        containerColor = cs.surfaceContainerHigh.copy(alpha = look.hudOverlaySurfaceAlpha),
         contentColor = cs.onSurface,
-        border = look.borderStroke(cs.primary.copy(alpha = 0.55f), 1.dp),
+        border = look.borderStroke(
+            color = cs.primary.copy(alpha = look.hudOverlayBorderAlpha),
+            width = look.controlBorderWidth,
+        ),
     ) {
         val densityTokens = look.densityTokens
         Column(

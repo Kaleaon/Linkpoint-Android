@@ -57,14 +57,14 @@ internal fun WorldZenToggleButton(
     val containerColor = if (look.surfaceTreatment == SurfaceTreatment.FROSTED && !glassEnabled) {
         cs.surface.copy(alpha = 1f)
     } else {
-        cs.surface.copy(alpha = 0.94f)
+        cs.surface.copy(alpha = look.hudOverlaySurfaceAlpha)
     }
     ThemedSurface(
         role = ThemedSurfaceRole.TILE,
         shape = look.buttonShape,
         containerColor = Color.Transparent,
         contentColor = cs.onSurface,
-        border = if (drawExplicitBorder) look.borderStroke(borderColor, 1.5.dp) else null,
+        border = if (drawExplicitBorder) look.borderStroke(borderColor, look.hudOverlayBorderWidth) else null,
         useDefaultBorder = false,
         applySurfaceTreatment = false,
     ) {
