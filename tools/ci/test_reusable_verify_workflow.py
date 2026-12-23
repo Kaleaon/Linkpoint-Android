@@ -1064,6 +1064,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             ":app:testNativeTexcomp",
             ":app:testNativeJ2k",
             ":app:testNativeVorbis",
+            ":viewer-contracts:testDebugUnitTest",
             ":world:testDebugUnitTest",
             ":viewer-data:testDebugUnitTest",
             ":media-audio:testDebugUnitTest",
@@ -1118,7 +1119,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         ]
         self.assertEqual(len(lib_gradle_steps), 1)
         lib_lint_run = str(lib_gradle_steps[0].get("run") or "")
-        for task in (":world:lintDebug", ":viewer-data:lintDebug", ":media-audio:lintDebug"):
+        for task in (":viewer-contracts:lintDebug", ":world:lintDebug", ":viewer-data:lintDebug", ":media-audio:lintDebug"):
             self.assertIn(task, lib_lint_run)
         self.assertNotIn(":app:lintDebug", lib_lint_run)
         self.assertIn("--dependency-verification=strict", lib_lint_run)
@@ -1135,6 +1136,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertEqual(lib_upload_steps[0].get("if"), "failure() || cancelled()")
         self.assertEqual(lib_upload_steps[0]["with"]["name"], "lib-lint-debug-reports-${{ github.run_attempt }}")
         for expected_path in (
+            "viewer-contracts/build/reports/lint-results-*.*",
             "world/build/reports/lint-results-*.*",
             "viewer-data/build/reports/lint-results-*.*",
             "media-audio/build/reports/lint-results-*.*",
@@ -2406,6 +2408,9 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertIn("class=app.linkpoint.macrobenchmark.BaselineProfileGenerator", runs)
         self.assertIn("--dependency-verification=strict", runs)
         self.assertIn('if [ "${RULE_COUNT}" -lt 10 ]; then', runs)
+        self.assertIn("*generateBaselineProfile*baseline-prof.txt", runs)
+        self.assertIn("*generateStartupProfile*startup-prof.txt", runs)
+        self.assertIn("STARTUP_WILDCARD_COUNT", runs)
         self.assertIn("startup-prof.txt", runs)
         self.assertIn("GITHUB_STEP_SUMMARY", runs)
 

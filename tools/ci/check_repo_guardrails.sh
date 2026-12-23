@@ -659,10 +659,12 @@ python3 ./tools/ci/report_junit.py \
   --validate-latency-baseline tools/ci/opensim_live_latency_baseline.json \
   --check-refresh-workflow .github/workflows/opensim-live-latency-baseline-refresh.yml
 
-# Verify app/src/main/baseline-prof.txt anti-placeholder guardrails:
+# Verify app/src/main/baseline-prof.txt and app/src/main/startup-prof.txt anti-placeholder guardrails:
 # - Reject missing, empty, or wildcard-only ART baseline profiles (zero non-wildcard rules).
 # - Ratchet wildcard '->**(**)**' rules so no new wildcard rules can be added (strict mode
-#   STRICT_BASELINE_PROFILE=1 requires 0 wildcard rules once trace-captured rules are promoted).
+#   STRICT_BASELINE_PROFILE=1 requires 0 wildcard rules and a non-empty app/src/main/startup-prof.txt
+#   once trace-captured rules are promoted).
+# - Whenever app/src/main/startup-prof.txt exists, require non-empty concrete ART rules with 0 wildcards.
 python3 - "$REPO_ROOT" <<'PY'
 import os
 import sys
@@ -670,17 +672,21 @@ from pathlib import Path
 
 repo_root = Path(sys.argv[1])
 profile_path = repo_root / "app" / "src" / "main" / "baseline-prof.txt"
+startup_path = repo_root / "app" / "src" / "main" / "startup-prof.txt"
 if not profile_path.is_file():
     print("check_repo_guardrails error: required ART baseline profile 'app/src/main/baseline-prof.txt' is missing.", file=sys.stderr)
     sys.exit(1)
 
-rule_lines = []
-for raw in profile_path.read_text(encoding="utf-8").splitlines():
-    stripped = raw.strip()
-    if not stripped or stripped.startswith("#"):
-        continue
-    rule_lines.append(stripped)
+def read_rule_lines(path: Path) -> list[str]:
+    lines = []
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        stripped = raw.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        lines.append(stripped)
+    return lines
 
+rule_lines = read_rule_lines(profile_path)
 if not rule_lines:
     print("check_repo_guardrails error: 'app/src/main/baseline-prof.txt' contains no ART profile rules.", file=sys.stderr)
     sys.exit(1)
@@ -707,9 +713,39 @@ if len(wildcard_lines) > max_wildcards:
     )
     sys.exit(1)
 
+startup_summary = "not yet promoted"
+if strict_mode and not startup_path.is_file():
+    print(
+        "check_repo_guardrails error: required ART startup profile 'app/src/main/startup-prof.txt' is missing "
+        "under STRICT_BASELINE_PROFILE=1; promote trace-captured startup-prof.txt via "
+        ".github/workflows/baseline-profile-refresh.yml.",
+        file=sys.stderr,
+    )
+    sys.exit(1)
+
+if startup_path.is_file():
+    startup_rule_lines = read_rule_lines(startup_path)
+    if not startup_rule_lines:
+        print(
+            "check_repo_guardrails error: 'app/src/main/startup-prof.txt' contains no ART profile rules.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    startup_wildcards = [line for line in startup_rule_lines if "->**(**)**" in line]
+    if startup_wildcards:
+        print(
+            f"check_repo_guardrails error: 'app/src/main/startup-prof.txt' contains {len(startup_wildcards)} "
+            f"wildcard '->**(**)**' rule(s), exceeding limit 0; "
+            f"refresh trace-captured ART rules via .github/workflows/baseline-profile-refresh.yml.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    startup_summary = f"{len(startup_rule_lines)} rule(s), 0 wildcard rule(s)"
+
 print(
     f"[check_repo_guardrails] OK: app/src/main/baseline-prof.txt validated "
-    f"({len(rule_lines)} rule(s), {len(wildcard_lines)} wildcard rule(s) <= {max_wildcards})."
+    f"({len(rule_lines)} rule(s), {len(wildcard_lines)} wildcard rule(s) <= {max_wildcards}); "
+    f"startup-prof.txt: {startup_summary}."
 )
 PY
 
@@ -1854,7 +1890,7 @@ else
       step.is_a?(Hash) && step["run"].to_s.include?("./gradlew")
     end
     lib_lint_run = lib_lint_gradle_step ? lib_lint_gradle_step["run"].to_s : ""
-    %w[:world:lintDebug :viewer-data:lintDebug :media-audio:lintDebug].each do |task|
+    %w[:viewer-contracts:lintDebug :world:lintDebug :viewer-data:lintDebug :media-audio:lintDebug].each do |task|
       unless lib_lint_run.match?(/(?:^|\s)#{Regexp.escape(task)}(?:\s|$)/)
         errors << "reusable-verify.yml (job lib-lint-debug): must run #{task}"
       end
@@ -1869,7 +1905,8 @@ else
       with_cfg = step["with"].is_a?(Hash) ? step["with"] : {}
       upload_path = with_cfg["path"].to_s
       upload_if = step["if"].to_s
-      upload_path.include?("world/build/reports/lint-results-*.*") &&
+      upload_path.include?("viewer-contracts/build/reports/lint-results-*.*") &&
+        upload_path.include?("world/build/reports/lint-results-*.*") &&
         upload_path.include?("viewer-data/build/reports/lint-results-*.*") &&
         upload_path.include?("media-audio/build/reports/lint-results-*.*") &&
         upload_if.include?("failure()")

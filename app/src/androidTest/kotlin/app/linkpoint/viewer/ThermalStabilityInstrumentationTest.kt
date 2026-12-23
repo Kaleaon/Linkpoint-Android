@@ -162,6 +162,45 @@ class ThermalStabilityInstrumentationTest {
     }
 
     @Test
+    fun executionConfigPreservesRealisticEmulatorWorkloadAndStrictHardwarePacingGates() {
+        val standardEmulator = resolveExecutionConfig(
+            isSoftwareEmulator = true,
+            detectedDeviceTier = DeviceTier.STANDARD,
+            totalDeviceRamBytes = 4L * 1024L * 1024L * 1024L,
+        )
+        assertEquals(EXECUTION_PROFILE_SOFTWARE_EMULATOR, standardEmulator.executionProfile)
+        assertEquals(PACING_GATE_EMULATOR_FUNCTIONAL, standardEmulator.pacingGateMode)
+        assertFalse(standardEmulator.enforceStrictHardwarePacingGate)
+        assertEquals(HARDWARE_GRID_TEXTURE_SIZE_PX, standardEmulator.textureSizePx)
+        assertTrue(
+            "Expected emulator sampling window > 1400ms, got ${standardEmulator.phaseSamplingWindowMs}ms",
+            standardEmulator.phaseSamplingWindowMs > 1_400L,
+        )
+
+        val constrainedEmulator = resolveExecutionConfig(
+            isSoftwareEmulator = true,
+            detectedDeviceTier = DeviceTier.CONSTRAINED,
+            totalDeviceRamBytes = 1024L * 1024L * 1024L,
+        )
+        assertEquals(EMULATOR_CONSTRAINED_GRID_TEXTURE_SIZE_PX, constrainedEmulator.textureSizePx)
+        assertTrue(constrainedEmulator.phaseSamplingWindowMs > 1_400L)
+
+        val physicalDevice = resolveExecutionConfig(
+            isSoftwareEmulator = false,
+            detectedDeviceTier = DeviceTier.HIGH_END,
+            totalDeviceRamBytes = 8L * 1024L * 1024L * 1024L,
+        )
+        assertEquals(EXECUTION_PROFILE_PHYSICAL_DEVICE, physicalDevice.executionProfile)
+        assertEquals(PACING_GATE_PHYSICAL_STRICT, physicalDevice.pacingGateMode)
+        assertTrue(physicalDevice.enforceStrictHardwarePacingGate)
+        assertEquals(HARDWARE_GRID_TEXTURE_SIZE_PX, physicalDevice.textureSizePx)
+        assertEquals(HARDWARE_NOMINAL_MAX_PACING_RATIO, physicalDevice.nominalMaxPacingRatio)
+        assertEquals(HARDWARE_ELEVATED_MAX_PACING_RATIO, physicalDevice.elevatedMaxPacingRatio)
+        assertEquals(HARDWARE_THROTTLING_MAX_PACING_RATIO, physicalDevice.throttlingMaxPacingRatio)
+        assertEquals(HARDWARE_RECOVERY_MAX_PACING_RATIO, physicalDevice.recoveryMaxPacingRatio)
+    }
+
+    @Test
     fun filamentThermalStabilityAndDiagnosticsExport() {
         runLiveBackendThermalStability(
             backendName = "filament",
@@ -266,9 +305,15 @@ class ThermalStabilityInstrumentationTest {
         watchdog.name = "thermal-stability-watchdog-$backendName"
         watchdog.start()
 
+        val initialProfile = MemoryBudgetProfile.forAndroidContext(
+            context = app,
+            vramBudgetMb = host.prefs.vramBudgetMb,
+            deviceTier = app.deviceTier,
+        )
         val execConfig = resolveExecutionConfig(
             isSoftwareEmulator = isSoftwareEmulatorBuild(),
             detectedDeviceTier = app.deviceTier,
+            totalDeviceRamBytes = initialProfile.totalDeviceRamBytes,
         )
         val profile = MemoryBudgetProfile.forAndroidContext(
             context = app,
@@ -826,9 +871,13 @@ class ThermalStabilityInstrumentationTest {
                         deviceSdkInt = Build.VERSION.SDK_INT,
                         deviceTier = execConfig.deviceTier.name,
                         executionProfile = executionProfile,
+                        pacingGateMode = execConfig.pacingGateMode,
+                        enforceStrictHardwarePacingGate = execConfig.enforceStrictHardwarePacingGate,
                         isSoftwareEmulator = isSoftwareEmulator,
+                        textureSizePx = execConfig.textureSizePx,
                         phaseSampleCount = execConfig.samplesPerPhase,
                         phaseSampleIntervalMs = execConfig.phaseSampleIntervalMs,
+                        phaseSamplingWindowMs = execConfig.phaseSamplingWindowMs,
                         phases = phaseSummaries,
                         oscillationCount = oscillationCount,
                         maxAllowedOscillations = MAX_LIVE_OSCILLATIONS,
@@ -840,7 +889,9 @@ class ThermalStabilityInstrumentationTest {
                     writeArtifactFile(context, "thermal-stability-report-$backendName.json", reportJson)
                     Log.i(
                         LOG_TAG,
-                        "THERMAL_STABILITY_REPORT[$backendName]: profile=$executionProfile passed=$passed oscillations=$oscillationCount",
+                        "THERMAL_STABILITY_REPORT[$backendName]: profile=$executionProfile " +
+                            "pacingGate=${execConfig.pacingGateMode} textureSizePx=${execConfig.textureSizePx} " +
+                            "windowMs=${execConfig.phaseSamplingWindowMs} passed=$passed oscillations=$oscillationCount",
                     )
 
                     assertTrue(
@@ -1144,8 +1195,10 @@ class ThermalStabilityInstrumentationTest {
         val sawPreferPowerEfficiencyFalseAfterRecovery: Boolean,
     )
 
-    private data class ThermalExecutionConfig(
+    internal data class ThermalExecutionConfig(
         val executionProfile: String,
+        val pacingGateMode: String,
+        val enforceStrictHardwarePacingGate: Boolean,
         val isSoftwareEmulator: Boolean,
         val deviceTier: DeviceTier,
         val textureSizePx: Int,
@@ -1157,7 +1210,10 @@ class ThermalStabilityInstrumentationTest {
         val elevatedMaxPacingRatio: Float,
         val throttlingMaxPacingRatio: Float,
         val recoveryMaxPacingRatio: Float,
-    )
+    ) {
+        val phaseSamplingWindowMs: Long
+            get() = (samplesPerPhase - 1).coerceAtLeast(0).toLong() * phaseSampleIntervalMs
+    }
 
     @Serializable
     private data class ThermalStabilityReport(
@@ -1168,9 +1224,13 @@ class ThermalStabilityInstrumentationTest {
         val deviceSdkInt: Int,
         val deviceTier: String,
         val executionProfile: String,
+        val pacingGateMode: String,
+        val enforceStrictHardwarePacingGate: Boolean,
         val isSoftwareEmulator: Boolean,
+        val textureSizePx: Int,
         val phaseSampleCount: Int,
         val phaseSampleIntervalMs: Long,
+        val phaseSamplingWindowMs: Long,
         val phases: List<ThermalPhaseSummary>,
         val oscillationCount: Int,
         val maxAllowedOscillations: Int,
@@ -1181,16 +1241,17 @@ class ThermalStabilityInstrumentationTest {
     companion object {
         private const val LOG_TAG = "ThermalStabilitySuite"
         private const val MOCK_GRID_REGION_COUNT = 6
-        private const val EMULATOR_GRID_TEXTURE_SIZE_PX = 128
+        private const val EMULATOR_CONSTRAINED_GRID_TEXTURE_SIZE_PX = 128
         private const val HARDWARE_GRID_TEXTURE_SIZE_PX = 256
-        private const val EMULATOR_WARMUP_MIN_DURATION_MS = 600L
+        private const val EMULATOR_FULL_TEXTURE_MIN_RAM_BYTES = 2L * 1024L * 1024L * 1024L
+        private const val EMULATOR_WARMUP_MIN_DURATION_MS = 1_000L
         private const val EMULATOR_WARMUP_MAX_DURATION_MS = 15_000L
         private const val HARDWARE_WARMUP_MIN_DURATION_MS = 2_000L
         private const val HARDWARE_WARMUP_MAX_DURATION_MS = 10_000L
         private const val WARMUP_POLL_INTERVAL_MS = 200L
         private const val WARMUP_SETTLED_CONSECUTIVE_SAMPLES = 3
-        private const val EMULATOR_SAMPLES_PER_PHASE = 8
-        private const val EMULATOR_PHASE_SAMPLE_INTERVAL_MS = 200L
+        private const val EMULATOR_SAMPLES_PER_PHASE = 12
+        private const val EMULATOR_PHASE_SAMPLE_INTERVAL_MS = 350L
         private const val HARDWARE_SAMPLES_PER_PHASE = 24
         private const val HARDWARE_PHASE_SAMPLE_INTERVAL_MS = 500L
         private const val PHASE_SYNC_TIMEOUT_MS = 8_000L
@@ -1205,21 +1266,32 @@ class ThermalStabilityInstrumentationTest {
         private const val EMULATOR_RECOVERY_MAX_PACING_RATIO = 2.25f
         private const val EXECUTION_PROFILE_SOFTWARE_EMULATOR = "software_emulator"
         private const val EXECUTION_PROFILE_PHYSICAL_DEVICE = "physical_device"
+        private const val PACING_GATE_EMULATOR_FUNCTIONAL = "emulator_calibrated_functional"
+        private const val PACING_GATE_PHYSICAL_STRICT = "physical_device_strict_pacing"
         private const val PROVENANCE_LIVE_RENDERER = "live_renderer"
         private const val PROVENANCE_DETERMINISTIC_BRIDGE = "deterministic_bridge"
         private const val MAX_LIVE_OSCILLATIONS = 4
         private const val MAX_RAMP_OSCILLATIONS = 6
         private const val SCENARIO_CLOSE_TIMEOUT_MS = 15_000L
 
-        private fun resolveExecutionConfig(
+        internal fun resolveExecutionConfig(
             isSoftwareEmulator: Boolean,
             detectedDeviceTier: DeviceTier,
+            totalDeviceRamBytes: Long = 0L,
         ): ThermalExecutionConfig = if (isSoftwareEmulator) {
+            val memoryAllows256Px = detectedDeviceTier != DeviceTier.CONSTRAINED &&
+                (totalDeviceRamBytes <= 0L || totalDeviceRamBytes >= EMULATOR_FULL_TEXTURE_MIN_RAM_BYTES)
             ThermalExecutionConfig(
                 executionProfile = EXECUTION_PROFILE_SOFTWARE_EMULATOR,
+                pacingGateMode = PACING_GATE_EMULATOR_FUNCTIONAL,
+                enforceStrictHardwarePacingGate = false,
                 isSoftwareEmulator = true,
                 deviceTier = DeviceTier.STANDARD,
-                textureSizePx = EMULATOR_GRID_TEXTURE_SIZE_PX,
+                textureSizePx = if (memoryAllows256Px) {
+                    HARDWARE_GRID_TEXTURE_SIZE_PX
+                } else {
+                    EMULATOR_CONSTRAINED_GRID_TEXTURE_SIZE_PX
+                },
                 samplesPerPhase = EMULATOR_SAMPLES_PER_PHASE,
                 phaseSampleIntervalMs = EMULATOR_PHASE_SAMPLE_INTERVAL_MS,
                 warmupMinDurationMs = EMULATOR_WARMUP_MIN_DURATION_MS,
@@ -1232,6 +1304,8 @@ class ThermalStabilityInstrumentationTest {
         } else {
             ThermalExecutionConfig(
                 executionProfile = EXECUTION_PROFILE_PHYSICAL_DEVICE,
+                pacingGateMode = PACING_GATE_PHYSICAL_STRICT,
+                enforceStrictHardwarePacingGate = true,
                 isSoftwareEmulator = false,
                 deviceTier = detectedDeviceTier,
                 textureSizePx = HARDWARE_GRID_TEXTURE_SIZE_PX,

@@ -833,7 +833,7 @@ class MainActivity :
     /**
      * Benchmark-only launch hook (`BuildConfig.BUILD_TYPE == "benchmark"`) used by
      * `:macrobenchmark` to select the rendering backend (`filament`, `filament_vulkan`, `opengl_es`),
-     * select the Filament graphics API (`vulkan`, `opengl_es`, `auto`),
+     * select the Filament graphics API (`auto`, `vulkan`, `opengl_es`),
      * choose the initial destination tab (e.g. `WORLD` for viewport benchmarks),
      * connect to a loopback workload server (`127.0.0.1`), or trigger teleport-churn
      * transitions without altering release user behavior.
