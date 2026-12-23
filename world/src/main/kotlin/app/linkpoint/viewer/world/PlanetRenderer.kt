@@ -1598,6 +1598,15 @@ internal class PlanetMaterials(
             setFloat4("uKhrSpecularXform", identityKhr.offsetU, identityKhr.offsetV, identityKhr.scaleU, identityKhr.scaleV)
             setFloat("uKhrSpecularRotation", identityKhr.rotation)
             setTexture2d("uSpecularMap", fallbackTexture2d)
+            setFloat("uClearCoat", pbr.clearcoatFactor)
+            setFloat("uClearCoatRoughness", pbr.clearcoatRoughnessFactor)
+            setFloat3(
+                "uSheenColor",
+                pbr.sheenColorFactor.getOrElse(0) { 0f },
+                pbr.sheenColorFactor.getOrElse(1) { 0f },
+                pbr.sheenColorFactor.getOrElse(2) { 0f },
+            )
+            setFloat("uSheenRoughness", pbr.sheenRoughnessFactor)
             setFloat("uUseProjector", 0f)
             setFloat("uUseProjector1", 0f)
             ProjectorShadowBindingLogic.applyShadowParams(

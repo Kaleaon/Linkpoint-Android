@@ -8,6 +8,8 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -38,6 +40,7 @@ import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.PacketCodec
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.CoroutineScope
@@ -56,6 +59,7 @@ import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.util.Locale
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
@@ -992,5 +996,60 @@ class EstateAdminTabsComposeRobolectricTest {
         }
         assertNotNull("Expected instantmessage UDP packet after Message Estate confirmation", estateMessage)
         assertEquals(listOf("Aria Vance", "Restarting all estate sims soon"), estateMessage!!.params)
+    }
+
+    @Test
+    fun metroPivotEstateAdminTabsRenderLowercaseLabelsAndSwitchTabs() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val locale = app.resources.configuration.locales.get(0) ?: Locale.getDefault()
+        val _ = configureSession(
+            session = app.host.session,
+            connected = true,
+            region = RegionInfo(
+                name = "Aurelia Private Estate",
+                access = 21,
+                handle = 1L,
+                simOwner = selfId,
+                isEstateManager = true,
+            ),
+            accessState = EstateAccessState(estateId = 42L, loaded = true),
+            settingsState = EstateSettingsState(
+                estateId = 42L,
+                estateName = "Aurelia Private Estate",
+                loaded = true,
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.METRO) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    EstateToolsSection(
+                        host = app.host,
+                        parcel = sampleParcel(),
+                        onFeedback = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        for (tab in EstateAdminTab.entries) {
+            val expectedLabel = app.getString(tab.labelRes).lowercase(locale)
+            val _ = composeRule.onNodeWithTag(tab.testTag)
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+                .assertTextEquals(expectedLabel)
+        }
+
+        val _ = composeRule.onNodeWithTag(EstateAdminTab.REGION.testTag).performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag(EstateAdminTab.REGION.testTag).assertIsSelected()
+        val _ = composeRule.onNodeWithTag("estate_region_apply_btn").performScrollTo().assertIsDisplayed()
+
+        val _ = composeRule.onNodeWithTag(EstateAdminTab.ESTATE.testTag).performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag(EstateAdminTab.ESTATE.testTag).assertIsSelected()
+        val _ = composeRule.onNodeWithTag("estate_setting_apply_btn").performScrollTo().assertIsDisplayed()
     }
 }

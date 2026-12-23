@@ -3440,7 +3440,12 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
             val railBounds = composeRule.onNodeWithTag(railTag).getUnclippedBoundsInRoot()
 
             for (dest in NavDestination.ALL_ITEMS) {
-                val tabBounds = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").getUnclippedBoundsInRoot()
+                val tabTag = if (chrome == NavChrome.FRUTIGER_AERO && dest == NavDestination.MORE) {
+                    "aero_start_orb_button"
+                } else {
+                    "nav_tab_${dest.testTagKey}"
+                }
+                val tabBounds = composeRule.onNodeWithTag(tabTag).getUnclippedBoundsInRoot()
                 if (tabBounds.top < railBounds.top - 1.dp) {
                     failures += "$chrome (${viewportWidthDp}x$viewportHeightDp) ${dest.testTagKey} top ${tabBounds.top} < rail top ${railBounds.top}"
                     break
@@ -3633,13 +3638,13 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
             return results.first()
         }
 
-        val stackedViewports = listOf(
+        val tabletViewports = listOf(
             Triple(840.dp, 720.dp, true),
             Triple(1024.dp, 600.dp, false),
             Triple(1024.dp, 768.dp, true),
             Triple(1280.dp, 800.dp, true),
         )
-        for ((widthDp, heightDp, mustFitWithoutScroll) in stackedViewports) {
+        for ((widthDp, heightDp, mustFitWithoutScroll) in tabletViewports) {
             composeRule.runOnUiThread {
                 viewportWidth = widthDp
                 viewportHeight = heightDp
@@ -3648,6 +3653,10 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
             }
             composeRule.waitForIdle()
 
+            // Requirement 6: PolishedGlassShell switches to compact horizontal Row whenever
+            // fitMetrics.compressionPass > 0 (baseItemHeight=68dp compresses for height <= 800dp)
+            // so all 12 destinations fit without scroll overflow on 1024x768 and 1280x800 tablets.
+            val expectStackedColumn = heightDp >= 900.dp
             val railBounds = composeRule.onNodeWithTag("shell_polished_rail").getUnclippedBoundsInRoot()
             for (dest in NavDestination.ALL_ITEMS) {
                 val tabTag = "nav_tab_${dest.testTagKey}"
@@ -3663,7 +3672,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
                     )
                 } else {
                     assertTrue(
-                        "Polished rail (${widthDp}x$heightDp) $tabTag height ${tabBounds.height} should stay at compact 48.dp stacked target",
+                        "Polished rail (${widthDp}x$heightDp) $tabTag height ${tabBounds.height} should stay at compact 48.dp target",
                         tabBounds.height in 47.5.dp..49.5.dp,
                     )
                 }
@@ -3686,22 +3695,32 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
                     tabTextLayout.isLineEllipsized(tabTextLayout.lineCount - 1),
                 )
                 val maxLabelWidthDp = with(capturedDensity) { tabTextLayout.layoutInput.constraints.maxWidth.toDp() }
-                assertTrue(
-                    "Polished rail (${widthDp}x$heightDp) $tabTag should use full stacked label width (~85.dp), got $maxLabelWidthDp",
-                    maxLabelWidthDp >= 75.dp,
-                )
-
                 val textBounds = composeRule.onNode(textMatcher, useUnmergedTree = true).getUnclippedBoundsInRoot()
                 val tabCenterX = (tabBounds.left + tabBounds.right) / 2f
                 val textCenterX = (textBounds.left + textBounds.right) / 2f
-                assertTrue(
-                    "Polished rail (${widthDp}x$heightDp) $tabTag label should be horizontally centered in stacked Column (tabCenterX=$tabCenterX, textCenterX=$textCenterX)",
-                    abs((textCenterX - tabCenterX).value) <= 2f,
-                )
-                assertTrue(
-                    "Polished rail (${widthDp}x$heightDp) $tabTag label should sit below icon in stacked Column (tabTop=${tabBounds.top}, textTop=${textBounds.top})",
-                    textBounds.top >= tabBounds.top + 20.dp,
-                )
+                if (expectStackedColumn) {
+                    assertTrue(
+                        "Polished rail (${widthDp}x$heightDp) $tabTag should use full stacked label width (~85.dp), got $maxLabelWidthDp",
+                        maxLabelWidthDp >= 75.dp,
+                    )
+                    assertTrue(
+                        "Polished rail (${widthDp}x$heightDp) $tabTag label should be horizontally centered in stacked Column (tabCenterX=$tabCenterX, textCenterX=$textCenterX)",
+                        abs((textCenterX - tabCenterX).value) <= 2f,
+                    )
+                    assertTrue(
+                        "Polished rail (${widthDp}x$heightDp) $tabTag label should sit below icon in stacked Column (tabTop=${tabBounds.top}, textTop=${textBounds.top})",
+                        textBounds.top >= tabBounds.top + 20.dp,
+                    )
+                } else {
+                    assertTrue(
+                        "Polished rail (${widthDp}x$heightDp) $tabTag should switch to compact Row layout when compressed, got $maxLabelWidthDp",
+                        maxLabelWidthDp <= 70.dp,
+                    )
+                    assertTrue(
+                        "Polished rail (${widthDp}x$heightDp) $tabTag label should sit right of icon in compressed Row (tabCenterX=$tabCenterX, textCenterX=$textCenterX)",
+                        textCenterX > tabCenterX + 4.dp,
+                    )
+                }
             }
             if (!mustFitWithoutScroll) {
                 val lastTabTag = "nav_tab_${NavDestination.ALL_ITEMS.last().testTagKey}"
@@ -3749,6 +3768,90 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
             assertTrue(
                 "Polished rail (${widthDp}x$heightDp compact) $tabTag label should be offset right of icon in horizontal Row (tabCenterX=$tabCenterX, textCenterX=$textCenterX)",
                 textCenterX > tabCenterX + 4.dp,
+            )
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dp_fontScaleFoldsBalancePillIntoOverflowAt150And200PercentWhilePreserving100PercentInline() {
+        assertFalse(
+            "360dp at 1.0x font scale must keep balance pill inline",
+            shouldFoldBalanceIntoOverflow(360, fontScale = 1.0f),
+        )
+        assertFalse(
+            "360dp at 1.3x font scale must keep balance pill inline",
+            shouldFoldBalanceIntoOverflow(360, fontScale = 1.3f),
+        )
+        assertTrue(
+            "360dp at 1.5x font scale must fold balance pill into overflow",
+            shouldFoldBalanceIntoOverflow(360, fontScale = 1.5f),
+        )
+        assertTrue(
+            "360dp at 2.0x font scale must fold balance pill into overflow",
+            shouldFoldBalanceIntoOverflow(360, fontScale = 2.0f),
+        )
+        assertFalse(
+            "1024dp tablet at 2.0x font scale must keep balance pill inline",
+            shouldFoldBalanceIntoOverflow(1024, fontScale = 2.0f),
+        )
+
+        var fontScaleOverride by mutableStateOf(1.0f)
+        var balanceClicks = 0
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(baseDensity.density, fontScale = fontScaleOverride),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.POLISHED) {
+                    LinkpointNavChromeShell(
+                        navChrome = LayoutPacks.POLISHED.navChrome,
+                        state = makeState(
+                            isWide = false,
+                            isCompactHeight = false,
+                            isUltraCompactWidth = false,
+                            selected = NavDestination.CHAT,
+                            onSelect = {},
+                        ).copy(
+                            onOpenBalance = { balanceClicks++ },
+                        ),
+                    ) {
+                        Text("Compact phone body")
+                    }
+                }
+            }
+        }
+
+        // 1.0x font scale: balance pill stays inline alongside mute and overflow buttons.
+        val _ = composeRule.onNodeWithTag("topbar_balance_pill").assertExists()
+        val _ = composeRule.onNodeWithTag("topbar_master_mute_button").assertExists()
+        val _ = composeRule.onNodeWithTag("topbar_more_actions_button").assertExists()
+
+        // 1.5x and 2.0x font scale: balance pill folds into ThemedOverflowActionMenu as topbar_balance_menu_item.
+        for (scale in listOf(1.5f, 2.0f)) {
+            composeRule.runOnUiThread {
+                fontScaleOverride = scale
+            }
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("topbar_balance_pill").assertDoesNotExist()
+            val muteBounds = composeRule.onNodeWithTag("topbar_master_mute_button").getUnclippedBoundsInRoot()
+            val moreBounds = composeRule.onNodeWithTag("topbar_more_actions_button").getUnclippedBoundsInRoot()
+            assertTrue("Mute button width ${muteBounds.width} >= 48.dp at ${scale}x", muteBounds.width >= 47.5.dp)
+            assertTrue("Mute button height ${muteBounds.height} >= 48.dp at ${scale}x", muteBounds.height >= 47.5.dp)
+            assertTrue("Overflow button width ${moreBounds.width} >= 48.dp at ${scale}x", moreBounds.width >= 47.5.dp)
+
+            val clicksBefore = balanceClicks
+            val _ = composeRule.onNodeWithTag("topbar_more_actions_button").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("topbar_balance_menu_item").assertExists()
+            val _ = composeRule.onNodeWithTag("topbar_balance_menu_item").performClick()
+            composeRule.waitForIdle()
+            assertEquals(
+                "Tapping folded topbar_balance_menu_item at ${scale}x must invoke onOpenBalance",
+                clicksBefore + 1,
+                balanceClicks,
             )
         }
     }

@@ -42,6 +42,7 @@ data class LpLayoutPackDescriptor(
  */
 data class LpGeometryOverride(
     val dockRailWidthDp: Int? = null,
+    val wideTabletRailWidthDp: Int? = null,
     val dockBarHeightDp: Int? = null,
     val chatBarHeightDp: Int? = null,
     val toolbarHeightDp: Int? = null,
@@ -291,6 +292,7 @@ object LpLayoutPackDescriptors {
         ),
         "lcars" to LpGeometryOverride(
             dockRailWidthDp = 76,
+            wideTabletRailWidthDp = 132,
             dockBarHeightDp = 48,
             chatBarHeightDp = 120,
             toolbarHeightDp = 48,
@@ -456,4 +458,11 @@ object LpLayoutPackDescriptors {
 
     /** Returns `true` when [packKey] maps to [LpNavModel.TILES] (such as Metro). */
     fun isTileNavPack(packKey: String): Boolean = descriptorForKey(packKey).navModel == LpNavModel.TILES
+
+    /**
+     * Returns an optional wide-tablet start-rail width override in dp for [packKey]
+     * (for example, `132` for `lcars` matching `linkpoint-design` `useAppState.js`), or `null`
+     * when the pack derives its rail width solely from [LpPackGeometry.dockRailWidthDp].
+     */
+    fun wideTabletRailWidthDp(packKey: String): Int? = PACK_OVERRIDES[descriptorForKey(packKey).key]?.wideTabletRailWidthDp
 }
