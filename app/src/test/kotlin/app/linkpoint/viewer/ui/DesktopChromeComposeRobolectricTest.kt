@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.buildDesktopKeyboardShortcutGroups
 import app.linkpoint.viewer.layout.LpRect
@@ -1330,8 +1331,8 @@ class DesktopChromeComposeRobolectricTest {
         )
 
         val floaters = listOf(
-            DesktopFloaterEntry(id = "inventory", title = "Inventory", isOpen = true, isFocused = true),
-            DesktopFloaterEntry(id = "chat", title = "Chat", isOpen = true, isMinimized = true),
+            DesktopFloaterEntry(id = "inventory", titleRes = R.string.tab_inventory, isOpen = true, isFocused = true),
+            DesktopFloaterEntry(id = "chat", titleRes = R.string.tab_chat, isOpen = true, isMinimized = true),
         )
         val dockButtons = defaultDesktopDockButtons().map { btn ->
             if (btn.id == DesktopDockButtonId.FLY) btn.copy(active = true) else btn
