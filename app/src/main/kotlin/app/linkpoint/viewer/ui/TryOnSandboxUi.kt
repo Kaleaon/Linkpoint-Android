@@ -1,8 +1,6 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,7 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -19,9 +16,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -32,7 +27,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -53,10 +47,13 @@ import app.linkpoint.core.scene.AvatarComplexity
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TryOnSessionState
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.SegmentedMeter
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -168,6 +165,7 @@ internal fun TryOnFloatingBar(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val densityTokens = look.densityTokens
     val numberFormat = remember { NumberFormat.getIntegerInstance(Locale.getDefault()) }
     val slotsLabel = pluralStringResource(
         R.plurals.try_on_slots_changed,
@@ -178,11 +176,10 @@ internal fun TryOnFloatingBar(
     val subtitleText = stringResource(R.string.try_on_bar_subtitle, slotsLabel, arcDeltaLabel)
     val expandCd = stringResource(R.string.try_on_bar_expand_cd, state.activeDemoName)
 
-    Surface(
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
         shape = look.cardShape,
-        color = cs.surfaceContainer.copy(alpha = 0.92f),
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),
-        tonalElevation = 4.dp,
+        containerColor = cs.surfaceContainer,
         modifier = modifier
             .widthIn(max = maxWidth)
             .fillMaxWidth()
@@ -197,26 +194,27 @@ internal fun TryOnFloatingBar(
                     .semantics { contentDescription = expandCd }
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(look.buttonShape)
-                        .background(cs.surfaceContainerHigh.copy(alpha = 0.85f))
-                        .border(1.dp, cs.outlineVariant.copy(alpha = 0.45f), look.buttonShape),
-                    contentAlignment = Alignment.Center,
+                ThemedSurface(
+                    role = ThemedSurfaceRole.BADGE,
+                    shape = look.buttonShape,
+                    containerColor = cs.surfaceContainerHigh,
+                    modifier = Modifier.size(34.dp),
                 ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Avatar.Outfit,
-                        contentDescription = null,
-                        tint = cs.primary,
-                        modifier = Modifier.size(18.dp),
-                    )
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = LinkpointIcons.Avatar.Outfit,
+                            contentDescription = null,
+                            tint = cs.primary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
                 }
 
                 Column(
                     modifier = Modifier.weight(1f),
+                    // guardrail-allow-literal-spacing: tight title/subtitle stack inside floating HUD bar
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     Text(
@@ -238,7 +236,7 @@ internal fun TryOnFloatingBar(
                 }
 
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     ThemedButton(
@@ -277,32 +275,31 @@ internal fun TryOnFloatingBar(
             }
 
             if (!state.lastNotice.isNullOrBlank()) {
+                val errorNoticeColors = if (state.lastNoticeIsError) {
+                    cs.opaqueContainerColors(ContainerTone.ERROR)
+                } else {
+                    null
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(
-                            if (state.lastNoticeIsError) {
-                                cs.errorContainer.copy(alpha = 0.85f)
-                            } else {
-                                cs.surfaceContainerHigh
-                            },
-                        )
+                        .background(errorNoticeColors?.container ?: cs.surfaceContainerHigh)
                         .padding(horizontal = 12.dp, vertical = 6.dp)
                         .linkpointAssertiveAlert()
                         .testTag("try_on_bar_notice"),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
                 ) {
                     Icon(
                         imageVector = LinkpointIcons.Status.BadgeAlert,
                         contentDescription = null,
-                        tint = if (state.lastNoticeIsError) cs.onErrorContainer else cs.onSurfaceVariant,
+                        tint = errorNoticeColors?.content ?: cs.onSurfaceVariant,
                         modifier = Modifier.size(16.dp),
                     )
                     Text(
                         text = state.lastNotice,
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (state.lastNoticeIsError) cs.onErrorContainer else cs.onSurfaceVariant,
+                        color = errorNoticeColors?.content ?: cs.onSurfaceVariant,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -330,6 +327,7 @@ internal fun TryOnDiffBottomSheet(
     onDismissNotice: () -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
+    val densityTokens = LocalLinkpointLook.current.densityTokens
     val numberFormat = remember { NumberFormat.getIntegerInstance(Locale.getDefault()) }
 
     ThemedBottomSheet(
@@ -376,7 +374,7 @@ internal fun TryOnDiffBottomSheet(
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                verticalArrangement = Arrangement.spacedBy(densityTokens.sectionSpacing),
             ) {
                 if (!state.lastNotice.isNullOrBlank()) {
                     ThemedSurface(
@@ -391,7 +389,7 @@ internal fun TryOnDiffBottomSheet(
                                 .fillMaxWidth()
                                 .padding(horizontal = 12.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
                         ) {
                             Icon(
                                 imageVector = LinkpointIcons.Status.BadgeAlert,
@@ -421,7 +419,7 @@ internal fun TryOnDiffBottomSheet(
 
                 // Section 1: Displaced Attachments
                 if (state.diff.attachmentDiffs.isNotEmpty()) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing)) {
                         Text(
                             text = stringResource(R.string.try_on_diff_attachments_section_title),
                             style = MaterialTheme.typography.labelMedium,
@@ -451,7 +449,7 @@ internal fun TryOnDiffBottomSheet(
 
                 // Section 2: Wearable & Alpha Layers
                 if (state.diff.wearableDiffs.isNotEmpty()) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing)) {
                         Text(
                             text = stringResource(R.string.try_on_diff_wearables_section_title),
                             style = MaterialTheme.typography.labelMedium,
@@ -497,7 +495,7 @@ internal fun TryOnDiffBottomSheet(
                 // Footer actions
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
                 ) {
                     ThemedButton(
                         onClick = onRevert,
@@ -538,6 +536,7 @@ private fun TryOnAttachmentDiffRow(
     onToggle: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val densityTokens = LocalLinkpointLook.current.densityTokens
     val descriptionText = when (entry.kind) {
         TryOnAttachmentDiffKind.DISPLACED -> stringResource(
             R.string.try_on_diff_attachment_replaced,
@@ -570,10 +569,11 @@ private fun TryOnAttachmentDiffRow(
             .padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp)
             .testTag("try_on_diff_attachment_row_${entry.pointId}"),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
     ) {
         Column(
             modifier = Modifier.weight(1f),
+            // guardrail-allow-literal-spacing: tight label-to-description stack
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Text(
@@ -618,6 +618,7 @@ private fun TryOnWearableDiffRow(
     onToggle: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val densityTokens = LocalLinkpointLook.current.densityTokens
     val slotLabel = stringResource(entry.slot.labelRes())
     val descriptionText = when (entry.kind) {
         TryOnWearableDiffKind.ADDED -> stringResource(
@@ -657,10 +658,11 @@ private fun TryOnWearableDiffRow(
             .padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp)
             .testTag("try_on_diff_wearable_row_${entry.slot.code}"),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
     ) {
         Column(
             modifier = Modifier.weight(1f),
+            // guardrail-allow-literal-spacing: tight label-to-description stack
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Text(
@@ -710,6 +712,7 @@ private fun TryOnComplexityImpactSection(
     numberFormat: NumberFormat,
 ) {
     val cs = MaterialTheme.colorScheme
+    val densityTokens = LocalLinkpointLook.current.densityTokens
     val baselineText = complexity.baselineArc?.let { numberFormat.format(it) } ?: "—"
     val currentText = complexity.currentArc?.let { numberFormat.format(it) } ?: "—"
     val percentText = complexity.percentDelta?.let { pct ->
@@ -720,9 +723,8 @@ private fun TryOnComplexityImpactSection(
         }
     } ?: "—"
     val ceiling = maxAvatarComplexity.takeIf { it > 0 } ?: AvatarComplexity.DEFAULT_MAX_COMPLEXITY
-    val progress = ((complexity.currentArc ?: 0).toFloat() / ceiling.toFloat()).coerceIn(0f, 1f)
 
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing)) {
         Text(
             text = stringResource(R.string.try_on_complexity_section_title),
             style = MaterialTheme.typography.labelMedium,
@@ -738,7 +740,7 @@ private fun TryOnComplexityImpactSection(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -763,13 +765,15 @@ private fun TryOnComplexityImpactSection(
                         maxLines = 1,
                     )
                 }
-                LinearProgressIndicator(
-                    progress = { progress },
-                    color = cs.secondaryContainer,
-                    trackColor = cs.surfaceContainerHighest,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(6.dp),
+                SegmentedMeter(
+                    value = complexity.currentArc?.toFloat(),
+                    min = 0f,
+                    max = ceiling.toFloat(),
+                    higherIsBetter = false,
+                    warnThreshold = ceiling * 0.7f,
+                    criticalThreshold = ceiling * 0.9f,
+                    height = 6.dp,
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
         }
