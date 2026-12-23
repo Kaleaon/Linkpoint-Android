@@ -1,0 +1,592 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.scene.AvatarRenderOverride
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.AvatarOverrideCodec
+import app.linkpoint.viewer.data.AvatarOverrideRecord
+import app.linkpoint.viewer.ui.components.LinkpointStateBlock
+import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.viewer.ui.components.ThemedTextField
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.temporal.ChronoUnit
+import java.util.Locale
+import java.util.UUID
+import kotlin.math.roundToInt
+
+private enum class AvatarRenderFilter {
+    ALL,
+    ALWAYS_RENDER,
+    JELLYDOLL,
+}
+
+private data class AvatarRenderDisplayRow(
+    val record: AvatarOverrideRecord,
+    val displayName: String,
+    val isFriend: Boolean,
+    val lruIndex: Int,
+)
+
+@Composable
+internal fun AvatarRenderSettingsScreen(
+    host: ViewerHost,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val context = LocalContext.current
+    val alwaysShowFriends by host.alwaysShowFriends.collectAsStateWithLifecycle()
+    val maxArc by host.maxAvatarComplexity.collectAsStateWithLifecycle()
+    val overrideRecords by host.avatarOverrideRecords.collectAsStateWithLifecycle()
+    val friends by host.session.friends.collectAsStateWithLifecycle()
+    val nearby by host.session.nearby.collectAsStateWithLifecycle()
+    val knownNames by host.session.knownNames.collectAsStateWithLifecycle()
+
+    var search by rememberSaveable { mutableStateOf("") }
+    var activeFilter by rememberSaveable { mutableStateOf(AvatarRenderFilter.ALL) }
+    var showAddResidentPicker by remember { mutableStateOf(false) }
+    var showClearAllConfirm by remember { mutableStateOf(false) }
+
+    val friendIds = remember(friends) { friends.mapTo(HashSet(friends.size)) { it.id } }
+    val friendNames = remember(friends) {
+        friends.mapNotNull { f -> f.name?.trim()?.takeIf { it.isNotEmpty() }?.let { f.id to it } }.toMap()
+    }
+    val nearbyNames = remember(nearby) {
+        nearby.mapNotNull { n -> n.name?.trim()?.takeIf { it.isNotEmpty() }?.let { n.id to it } }.toMap()
+    }
+
+    LaunchedEffect(overrideRecords, knownNames, friendNames, nearbyNames) {
+        val missingIds = overrideRecords.values.mapNotNull { rec ->
+            val known = knownNames[rec.avatarId]
+                ?: friendNames[rec.avatarId]
+                ?: nearbyNames[rec.avatarId]
+                ?: rec.displayName
+            if (known.isNullOrBlank()) rec.avatarId else null
+        }
+        if (missingIds.isNotEmpty()) {
+            host.session.requestAvatarNames(missingIds)
+        }
+    }
+
+    val allRows = remember(overrideRecords, knownNames, friendNames, nearbyNames, friendIds) {
+        overrideRecords.values
+            .mapIndexed { index, record ->
+                val resolvedName = knownNames[record.avatarId]?.trim()?.takeIf { it.isNotEmpty() && it != "—" }
+                    ?: friendNames[record.avatarId]
+                    ?: nearbyNames[record.avatarId]
+                    ?: record.displayName?.trim()?.takeIf { it.isNotEmpty() && it != "—" }
+                    ?: record.avatarId.toString()
+                AvatarRenderDisplayRow(
+                    record = record,
+                    displayName = resolvedName,
+                    isFriend = record.avatarId in friendIds,
+                    lruIndex = index,
+                )
+            }
+            .sortedWith(
+                compareByDescending<AvatarRenderDisplayRow> { it.record.updatedAtMs }
+                    .thenByDescending { it.lruIndex },
+            )
+    }
+
+    val alwaysRenderCount = remember(allRows) {
+        allRows.count { it.record.override == AvatarRenderOverride.ALWAYS_RENDER }
+    }
+    val jellyDollCount = remember(allRows) {
+        allRows.count { it.record.override == AvatarRenderOverride.ALWAYS_JELLYDOLL }
+    }
+
+    val filteredRows = remember(allRows, search, activeFilter) {
+        val query = search.trim().lowercase(Locale.ROOT)
+        allRows.filter { row ->
+            val matchesFilter = when (activeFilter) {
+                AvatarRenderFilter.ALL -> true
+                AvatarRenderFilter.ALWAYS_RENDER -> row.record.override == AvatarRenderOverride.ALWAYS_RENDER
+                AvatarRenderFilter.JELLYDOLL -> row.record.override == AvatarRenderOverride.ALWAYS_JELLYDOLL
+            }
+            val matchesQuery = query.isEmpty() ||
+                row.displayName.lowercase(Locale.ROOT).contains(query) ||
+                row.record.avatarId.toString().lowercase(Locale.ROOT).contains(query)
+            matchesFilter && matchesQuery
+        }
+    }
+
+    val friendsSummary = if (maxArc > 0) {
+        val arcLabel = "${(maxArc / 1_000f).roundToInt()}k"
+        stringResource(R.string.avatar_render_settings_always_show_friends_summary, arcLabel)
+    } else {
+        stringResource(R.string.avatar_render_settings_always_show_friends_summary_unlimited)
+    }
+
+    ResponsiveScreenContainer(
+        modifier = modifier.fillMaxSize(),
+        contentModifier = Modifier.testTag("avatar_render_settings_screen"),
+        contentPadding = PaddingValues(0.dp),
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    ThemedButton(
+                        onClick = { showAddResidentPicker = true },
+                        variant = ThemedButtonVariant.TEXT,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("avatar_render_add_resident"),
+                    ) {
+                        Text(stringResource(R.string.avatar_render_settings_add_resident))
+                    }
+                }
+
+                ThemedCard(modifier = Modifier.fillMaxWidth()) {
+                    ThemedSwitchRow(
+                        title = stringResource(R.string.avatar_render_settings_always_show_friends_title),
+                        summary = friendsSummary,
+                        checked = alwaysShowFriends,
+                        onCheckedChange = host::setAlwaysShowFriends,
+                        modifier = Modifier
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                            .testTag("avatar_render_always_show_friends_toggle"),
+                    )
+                }
+
+                ThemedTextField(
+                    value = search,
+                    onValueChange = { search = it },
+                    placeholder = { Text(stringResource(R.string.avatar_render_settings_search_placeholder)) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Filled.Search,
+                            contentDescription = null,
+                        )
+                    },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("avatar_render_search"),
+                )
+
+                ThemedFlowActionRow(
+                    modifier = Modifier.selectableGroup(),
+                    horizontalSpacing = 8.dp,
+                    verticalSpacing = 6.dp,
+                ) {
+                    ThemedChip(
+                        selected = activeFilter == AvatarRenderFilter.ALL,
+                        onClick = { activeFilter = AvatarRenderFilter.ALL },
+                        label = { Text(stringResource(R.string.avatar_render_settings_filter_all, allRows.size)) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("avatar_render_filter_all"),
+                    )
+                    ThemedChip(
+                        selected = activeFilter == AvatarRenderFilter.ALWAYS_RENDER,
+                        onClick = { activeFilter = AvatarRenderFilter.ALWAYS_RENDER },
+                        label = {
+                            Text(
+                                stringResource(
+                                    R.string.avatar_render_settings_filter_always_render,
+                                    alwaysRenderCount,
+                                ),
+                            )
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("avatar_render_filter_always_render"),
+                    )
+                    ThemedChip(
+                        selected = activeFilter == AvatarRenderFilter.JELLYDOLL,
+                        onClick = { activeFilter = AvatarRenderFilter.JELLYDOLL },
+                        label = {
+                            Text(
+                                stringResource(
+                                    R.string.avatar_render_settings_filter_jellydoll,
+                                    jellyDollCount,
+                                ),
+                            )
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("avatar_render_filter_jellydoll"),
+                    )
+                }
+            }
+
+            if (filteredRows.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    LinkpointStateBlock(
+                        title = stringResource(
+                            if (allRows.isEmpty()) {
+                                R.string.avatar_render_settings_empty_title
+                            } else {
+                                R.string.avatar_render_settings_empty_filtered_title
+                            },
+                        ),
+                        message = stringResource(
+                            if (allRows.isEmpty()) {
+                                R.string.avatar_render_settings_empty_subtitle
+                            } else {
+                                R.string.avatar_render_settings_empty_filtered_subtitle
+                            },
+                        ),
+                        modifier = Modifier.testTag("avatar_render_empty_state"),
+                    )
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    items(
+                        items = filteredRows,
+                        key = { it.record.avatarId.toString() },
+                    ) { row ->
+                        val updatedText = formatAvatarOverrideUpdatedLabel(
+                            context = context,
+                            updatedAtMs = row.record.updatedAtMs,
+                        )
+                        val metadataLine = when {
+                            row.isFriend && updatedText != null ->
+                                stringResource(R.string.avatar_render_settings_meta_friend_and_updated, updatedText)
+
+                            row.isFriend ->
+                                stringResource(R.string.avatar_render_settings_friend_label)
+
+                            updatedText != null -> updatedText
+
+                            else -> row.record.avatarId.toString()
+                        }
+                        AvatarRenderOverrideCard(
+                            avatarId = row.record.avatarId,
+                            displayName = row.displayName,
+                            metadata = metadataLine,
+                            currentOverride = row.record.override,
+                            onSelectOverride = { nextOverride ->
+                                host.setAvatarOverride(
+                                    avatarId = row.record.avatarId,
+                                    override = nextOverride,
+                                    displayName = row.displayName,
+                                )
+                            },
+                        )
+                    }
+                }
+            }
+
+            ThemedHorizontalDivider()
+
+            ThemedSurface(
+                role = ThemedSurfaceRole.TILE,
+                containerColor = cs.surfaceContainerLow,
+                contentColor = cs.onSurface,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("avatar_render_footer"),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = stringResource(
+                            R.string.avatar_render_settings_footer_count,
+                            allRows.size,
+                            AvatarOverrideCodec.MAX_AVATAR_OVERRIDES,
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.onSurfaceVariant,
+                        modifier = Modifier.testTag("avatar_render_footer_count"),
+                    )
+                    Spacer(Modifier.weight(1f))
+                    ThemedButton(
+                        onClick = { showClearAllConfirm = true },
+                        enabled = allRows.isNotEmpty(),
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("avatar_render_clear_all"),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.avatar_render_settings_clear_all),
+                            color = if (allRows.isNotEmpty()) cs.error else cs.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (showAddResidentPicker) {
+        ResidentPickerDialog(
+            target = null,
+            requiresNoCopyConfirm = false,
+            host = host,
+            dialogTitleOverride = stringResource(R.string.avatar_render_settings_add_resident_dialog_title),
+            onDismiss = { showAddResidentPicker = false },
+            onConfirmShare = { recipientId, recipientName ->
+                showAddResidentPicker = false
+                if (recipientId != host.session.selfId) {
+                    host.setAvatarOverride(
+                        avatarId = recipientId,
+                        override = AvatarRenderOverride.ALWAYS_RENDER,
+                        displayName = recipientName,
+                    )
+                    if (activeFilter == AvatarRenderFilter.JELLYDOLL) {
+                        activeFilter = AvatarRenderFilter.ALL
+                    }
+                }
+            },
+        )
+    }
+
+    if (showClearAllConfirm) {
+        ThemedDialog(
+            title = stringResource(R.string.avatar_render_settings_clear_all_title),
+            onDismissRequest = { showClearAllConfirm = false },
+            modifier = Modifier.testTag("avatar_render_clear_all_dialog"),
+            confirmButton = {
+                ThemedButton(
+                    onClick = {
+                        showClearAllConfirm = false
+                        host.clearAvatarOverrides()
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("avatar_render_clear_all_confirm"),
+                ) {
+                    Text(stringResource(R.string.avatar_render_settings_clear_all_confirm))
+                }
+            },
+            dismissButton = {
+                ThemedButton(
+                    onClick = { showClearAllConfirm = false },
+                    variant = ThemedButtonVariant.TEXT,
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                ) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        ) {
+            Text(stringResource(R.string.avatar_render_settings_clear_all_message, allRows.size))
+        }
+    }
+}
+
+@Composable
+private fun AvatarRenderOverrideCard(
+    avatarId: UUID,
+    displayName: String,
+    metadata: String,
+    currentOverride: AvatarRenderOverride,
+    onSelectOverride: (AvatarRenderOverride) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    ThemedCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("avatar_render_row_$avatarId"),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = displayName,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = cs.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = metadata,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .selectableGroup(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                AvatarRenderSegmentButton(
+                    label = stringResource(R.string.world_action_render_override_auto),
+                    selected = currentOverride == AvatarRenderOverride.AUTO,
+                    accentColor = cs.onSurface,
+                    onClick = { onSelectOverride(AvatarRenderOverride.AUTO) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("avatar_render_row_${avatarId}_auto"),
+                )
+                AvatarRenderSegmentButton(
+                    label = stringResource(R.string.world_action_render_override_always_render),
+                    selected = currentOverride == AvatarRenderOverride.ALWAYS_RENDER,
+                    accentColor = cs.primary,
+                    onClick = { onSelectOverride(AvatarRenderOverride.ALWAYS_RENDER) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("avatar_render_row_${avatarId}_always_render"),
+                )
+                AvatarRenderSegmentButton(
+                    label = stringResource(R.string.world_action_render_override_jellydoll),
+                    selected = currentOverride == AvatarRenderOverride.ALWAYS_JELLYDOLL,
+                    accentColor = cs.secondary,
+                    onClick = { onSelectOverride(AvatarRenderOverride.ALWAYS_JELLYDOLL) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("avatar_render_row_${avatarId}_jellydoll"),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AvatarRenderSegmentButton(
+    label: String,
+    selected: Boolean,
+    accentColor: androidx.compose.ui.graphics.Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val containerColor = if (selected) accentColor.copy(alpha = 0.16f) else cs.surfaceContainerLow
+    val borderColor = if (selected) accentColor else cs.outlineVariant.copy(alpha = 0.6f)
+    val textColor = if (selected) accentColor else cs.onSurfaceVariant
+
+    Surface(
+        onClick = onClick,
+        shape = MaterialTheme.shapes.small,
+        color = containerColor,
+        contentColor = textColor,
+        border = BorderStroke(1.dp, borderColor),
+        modifier = modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .semantics {
+                this.selected = selected
+                role = Role.RadioButton
+            },
+    ) {
+        Box(
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+private fun formatAvatarOverrideUpdatedLabel(
+    context: android.content.Context,
+    updatedAtMs: Long,
+    nowMs: Long = System.currentTimeMillis(),
+    zoneId: ZoneId = ZoneId.systemDefault(),
+    locale: Locale = Locale.getDefault(),
+): String? {
+    if (updatedAtMs <= 0L) return null
+    return runCatching {
+        val updatedDate = Instant.ofEpochMilli(updatedAtMs).atZone(zoneId).toLocalDate()
+        val today = LocalDate.ofInstant(Instant.ofEpochMilli(nowMs), zoneId)
+        val days = ChronoUnit.DAYS.between(updatedDate, today)
+        when {
+            days <= 0L -> context.getString(R.string.avatar_render_settings_updated_today)
+
+            days == 1L -> context.getString(R.string.avatar_render_settings_updated_yesterday)
+
+            days in 2L..6L -> context.getString(R.string.avatar_render_settings_updated_days_ago, days.toInt())
+
+            days in 7L..13L -> context.getString(R.string.avatar_render_settings_updated_last_week)
+
+            else -> context.getString(
+                R.string.avatar_render_settings_updated_on,
+                LocaleFormatters.formatLocalizedDateTime(
+                    timestampMs = updatedAtMs,
+                    zoneId = zoneId,
+                    locale = locale,
+                ),
+            )
+        }
+    }.getOrNull()
+}

@@ -201,6 +201,9 @@ jobs:
           # Resolve all Android, Wear, and macrobenchmark configurations and compile Kotlin/AAR metadata without running unit tests, lint analysis, or full APK builds.
           ./gradlew \
             resolveVerificationDependencies \
+            :world:compileDebugUnitTestKotlin \
+            :world:compileDebugTestFixturesKotlin \
+            :world:compileReleaseKotlin \
             :app:verifyDesignTokensParity \
             :app:checkDebugAarMetadata \
             :app:checkReleaseAarMetadata \
@@ -249,6 +252,9 @@ jobs:
             --stacktrace
           ./gradlew \
             resolveVerificationDependencies \
+            :world:compileDebugUnitTestKotlin \
+            :world:compileDebugTestFixturesKotlin \
+            :world:compileReleaseKotlin \
             :app:verifyDesignTokensParity \
             :app:checkDebugAarMetadata \
             :app:checkReleaseAarMetadata \
