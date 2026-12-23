@@ -260,6 +260,8 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                     measuredActionClusterHeight = with(density) { actionClusterHeightPx.toDp() },
                     extraHudPadH = extraHudPadH,
                     trailingDrawerClearance = trailingDrawerClearance,
+                    isOneHandedActive = isOneHandedActive,
+                    measuredUtilityRailHeight = with(density) { oneHandedUtilityRailHeightPx.toDp() },
                 )
                 val maxSafeInlineBottomPadding = (maxHeight - 120.dp).coerceAtLeast(0.dp)
                 val inlineBottomPadding = resolveWorldInlineSubViewBottomPadding(
@@ -402,6 +404,7 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                     trailingDrawerClearanceDp = trailingDrawerClearance,
                     imeBottomInsetDp = metrics.imeBottomInsetDp,
                     resolvedBoundsOverride = resolved2dClusterPlacements[Hud2dClusterId.CHAT_BAR]?.bounds,
+                    suspendCustomPositions = isOneHandedActive,
                     onContentSizeMeasured = { wDp, hDp -> reportHud2dClusterSize(Hud2dClusterId.CHAT_BAR, wDp, hDp) },
                     onCommitPosition = host::setHud2dClusterPosition,
                     onResetClusterPosition = host::clearHud2dClusterPosition,
