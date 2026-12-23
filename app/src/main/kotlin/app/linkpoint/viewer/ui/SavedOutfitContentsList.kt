@@ -20,7 +20,6 @@ import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -44,7 +43,6 @@ import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
 import app.linkpoint.viewer.R
-import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -54,6 +52,8 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CancellationException
@@ -370,9 +370,10 @@ private fun SavedOutfitContentItemRow(
                 modifier = Modifier.weight(1f, fill = false),
             )
             if (actionState.isWorn) {
-                Surface(
-                    shape = LocalLinkpointLook.current.badgeShape,
-                    color = cs.primaryContainer,
+                ThemedSurface(
+                    role = ThemedSurfaceRole.BADGE,
+                    containerColor = cs.primaryContainer,
+                    useDefaultBorder = false,
                     modifier = Modifier.testTag("${testTagPrefix}_item_worn_badge_${item.id}"),
                 ) {
                     Text(
@@ -386,9 +387,10 @@ private fun SavedOutfitContentItemRow(
                 }
             }
             if (actionState.isTargetInTrash) {
-                Surface(
-                    shape = LocalLinkpointLook.current.badgeShape,
-                    color = cs.errorContainer,
+                ThemedSurface(
+                    role = ThemedSurfaceRole.BADGE,
+                    containerColor = cs.errorContainer,
+                    useDefaultBorder = false,
                     modifier = Modifier
                         .semantics(mergeDescendants = true) {
                             contentDescription = AccessibleControlsDefaults.formatEntityActionLabel(

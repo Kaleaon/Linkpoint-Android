@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import android.content.Context
 import android.content.Intent
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,7 +22,6 @@ import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -71,6 +69,8 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.audioToggleable
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
@@ -282,10 +282,9 @@ fun EstateCovenantViewer(
     Box(modifier = modifier.fillMaxWidth()) {
         when (state) {
             CovenantLoadState.Loading -> {
-                Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = cs.surfaceContainerLowest,
-                    border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.4f)),
+                ThemedSurface(
+                    role = ThemedSurfaceRole.CARD,
+                    containerColor = cs.surfaceContainerLowest,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = 2.dp)
@@ -338,10 +337,9 @@ fun EstateCovenantViewer(
             }
 
             is CovenantLoadState.Loaded -> {
-                Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = cs.surfaceContainerLowest,
-                    border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
+                ThemedSurface(
+                    role = ThemedSurfaceRole.CARD,
+                    containerColor = cs.surfaceContainerLowest,
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 84.dp, max = maxHeight)
@@ -471,10 +469,9 @@ fun BuyLandModal(
         ) {
             // 1. Segmented ownership toggle: Buy for Myself / Buy for Group
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Surface(
-                    shape = MaterialTheme.shapes.medium,
-                    color = cs.surfaceContainerLow,
-                    border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.5f)),
+                ThemedSurface(
+                    role = ThemedSurfaceRole.TILE,
+                    containerColor = cs.surfaceContainerLow,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(

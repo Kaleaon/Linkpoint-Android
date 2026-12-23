@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,7 +19,6 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -57,6 +55,8 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
@@ -195,10 +195,9 @@ fun ReportAbuseDialog(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             ThemedSectionTitle(stringResource(R.string.report_abuse_target_section))
-            Surface(
-                color = cs.surfaceContainerLow,
-                shape = MaterialTheme.shapes.small,
-                border = BorderStroke(1.dp, cs.outlineVariant),
+            ThemedSurface(
+                role = ThemedSurfaceRole.CARD,
+                containerColor = cs.surfaceContainerLow,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("report_abuse_metadata_card"),
@@ -230,13 +229,10 @@ fun ReportAbuseDialog(
             ThemedSectionTitle(stringResource(R.string.report_abuse_category_label))
             Box(modifier = Modifier.fillMaxWidth()) {
                 val canSelectCategory = !isSubmitting && submittedResult == null
-                Surface(
-                    color = cs.surfaceContainerHigh,
-                    shape = MaterialTheme.shapes.small,
-                    border = BorderStroke(
-                        1.dp,
-                        if (selectedCategory != null) cs.primary.copy(alpha = 0.6f) else cs.outlineVariant,
-                    ),
+                ThemedSurface(
+                    role = ThemedSurfaceRole.TILE,
+                    containerColor = cs.surfaceContainerHigh,
+                    borderColor = if (selectedCategory != null) cs.primary.copy(alpha = 0.6f) else null,
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
@@ -361,9 +357,9 @@ fun ReportAbuseDialog(
 
             submittedResult?.let { res ->
                 val successColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
-                Surface(
-                    color = successColors.container,
-                    shape = MaterialTheme.shapes.small,
+                ThemedSurface(
+                    role = ThemedSurfaceRole.CARD,
+                    containerColor = successColors.container,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("report_abuse_success_banner"),

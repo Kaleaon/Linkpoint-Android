@@ -29,7 +29,6 @@ import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -67,11 +66,12 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.OutfitLookbookStore
 import app.linkpoint.viewer.data.OutfitTag
 import app.linkpoint.viewer.theme.LinkpointIcons
-import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
@@ -212,9 +212,10 @@ internal fun OutfitLookbookThumbnailBox(
             }
         }
         if (isActive) {
-            Surface(
-                shape = LocalLinkpointLook.current.badgeShape,
-                color = cs.primaryContainer,
+            ThemedSurface(
+                role = ThemedSurfaceRole.BADGE,
+                containerColor = cs.primaryContainer,
+                useDefaultBorder = false,
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .padding(8.dp)

@@ -36,7 +36,6 @@ import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
@@ -47,7 +46,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
@@ -69,6 +67,7 @@ import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -76,7 +75,6 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.accessibleOverlayPane
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.linkpointExpandableState
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
@@ -289,21 +287,13 @@ fun AdaptiveSplitCockpitPane(
             val toolsCd = stringResource(R.string.shell_root_split_cockpit_tools_cd)
             val toolsLabel = stringResource(R.string.shell_root_split_cockpit_tools)
             Box {
-                Surface(
+                ThemedClickableSurface(
+                    onClick = { toolsMenuExpanded = true },
+                    role = ThemedSurfaceRole.TILE,
                     shape = look.chipShape,
                     color = headerContentTint.copy(alpha = 0.12f),
                     contentColor = headerContentTint,
-                    border = BorderStroke(look.controlBorderWidth, headerContentTint.copy(alpha = 0.45f)),
                     modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .minimumInteractiveComponentSize()
-                        .clip(look.chipShape)
-                        .audioClickable(
-                            role = Role.Button,
-                            onClick = {
-                                toolsMenuExpanded = true
-                            },
-                        )
                         .semantics(mergeDescendants = true) {
                             contentDescription = toolsCd
                         }

@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import android.graphics.Bitmap
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -26,7 +25,6 @@ import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -66,6 +64,8 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
@@ -408,10 +408,9 @@ internal fun AppearanceSyncStatusBanner(
 
         is AppearanceSyncState.Uploading, is AppearanceSyncState.Baking -> {
             val statusMessage = syncState.formatLocalized()
-            Surface(
-                shape = MaterialTheme.shapes.small,
-                color = cs.surfaceContainer,
-                border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),
+            ThemedSurface(
+                role = ThemedSurfaceRole.CARD,
+                containerColor = cs.surfaceContainer,
                 modifier = modifier.fillMaxWidth().testTag("bom_rebake_progress_banner"),
             ) {
                 Row(
@@ -457,10 +456,10 @@ internal fun AppearanceSyncStatusBanner(
 
         is AppearanceSyncState.Failed -> {
             val failedMessage = syncState.formatLocalized()
-            Surface(
-                shape = MaterialTheme.shapes.small,
-                color = cs.opaqueContainerColors(ContainerTone.ERROR).container,
-                border = BorderStroke(1.dp, cs.error.copy(alpha = 0.55f)),
+            ThemedSurface(
+                role = ThemedSurfaceRole.CARD,
+                containerColor = cs.opaqueContainerColors(ContainerTone.ERROR).container,
+                borderColor = cs.error.copy(alpha = 0.55f),
                 modifier = modifier.fillMaxWidth().testTag("bom_rebake_error_banner"),
             ) {
                 Row(
@@ -587,10 +586,9 @@ fun BomWearablesStatusCard(
     }
     val bomCount = remember(wearableEntries) { wearableEntries.count { it.slot?.isBomLayer == true } }
 
-    Surface(
-        shape = MaterialTheme.shapes.small,
-        color = cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.5f)),
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        containerColor = cs.surfaceContainerLow,
         modifier = modifier.fillMaxWidth(),
     ) {
         Column(

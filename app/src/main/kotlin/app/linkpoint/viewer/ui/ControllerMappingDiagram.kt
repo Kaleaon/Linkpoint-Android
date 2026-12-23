@@ -6,7 +6,6 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -33,7 +32,6 @@ import androidx.compose.material.icons.filled.Gamepad
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -88,6 +86,8 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
@@ -643,9 +643,9 @@ fun VisualGameControllerPanel(
                 )
             }
             val statusColors = cs.opaqueContainerColors(ContainerTone.SECONDARY)
-            Surface(
-                shape = MaterialTheme.shapes.small,
-                color = statusColors.container,
+            ThemedSurface(
+                role = ThemedSurfaceRole.CARD,
+                containerColor = statusColors.container,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(
@@ -737,7 +737,7 @@ private fun ShoulderButtonHotspot(
         else -> cs.outlineVariant
     }
 
-    Surface(
+    ThemedSurface(
         modifier = modifier
             .defaultMinSize(minHeight = 52.dp)
             .clip(MaterialTheme.shapes.medium)
@@ -784,9 +784,9 @@ private fun ShoulderButtonHotspot(
                 }
             }
             .testTag("pad_hotspot_${spec.keyCode}"),
-        shape = MaterialTheme.shapes.medium,
-        color = container,
-        border = BorderStroke(if (selected || pressed) 2.dp else 1.dp, borderColor),
+        role = ThemedSurfaceRole.TILE,
+        containerColor = container,
+        borderColor = if (selected || pressed) borderColor else null,
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
             if (analogPull > 0.02f) {
@@ -1015,7 +1015,7 @@ private fun PadNodeButton(
         else -> cs.outlineVariant
     }
 
-    Surface(
+    ThemedSurface(
         modifier = modifier
             .defaultMinSize(minWidth = 56.dp, minHeight = 48.dp)
             .clip(MaterialTheme.shapes.medium)
@@ -1060,9 +1060,9 @@ private fun PadNodeButton(
                 }
             }
             .testTag("pad_hotspot_${spec.keyCode}"),
-        shape = MaterialTheme.shapes.medium,
-        color = bgColor,
-        border = BorderStroke(if (selected || pressed) 2.dp else 1.dp, borderColor),
+        role = ThemedSurfaceRole.TILE,
+        containerColor = bgColor,
+        borderColor = if (selected || pressed) borderColor else null,
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
@@ -1107,11 +1107,11 @@ private fun AnalogStickCard(
     val animY by animateFloatAsState(axisY.coerceIn(-1f, 1f), spring(stiffness = Spring.StiffnessMedium), label = "sy")
     val stickActive = abs(axisX) > 0.04f || abs(axisY) > 0.04f
 
-    Surface(
+    ThemedSurface(
         modifier = modifier,
-        shape = MaterialTheme.shapes.medium,
-        color = cs.surfaceContainer,
-        border = BorderStroke(1.dp, if (stickActive) cs.primary else cs.outlineVariant.copy(alpha = 0.6f)),
+        role = ThemedSurfaceRole.CARD,
+        containerColor = cs.surfaceContainer,
+        borderColor = if (stickActive) cs.primary else null,
     ) {
         Row(
             modifier = Modifier

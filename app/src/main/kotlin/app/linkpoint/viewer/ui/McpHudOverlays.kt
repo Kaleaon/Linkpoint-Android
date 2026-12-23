@@ -21,7 +21,6 @@ import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -55,6 +54,8 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -442,9 +443,9 @@ fun McpApprovalOverlayCard(
                     color = cs.error,
                 )
             }
-            Surface(
-                color = cs.surfaceContainerLowest,
-                shape = MaterialTheme.shapes.small,
+            ThemedSurface(
+                role = ThemedSurfaceRole.TILE,
+                containerColor = cs.surfaceContainerLowest,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(

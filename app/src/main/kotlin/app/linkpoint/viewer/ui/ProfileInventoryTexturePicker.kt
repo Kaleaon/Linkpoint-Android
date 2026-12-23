@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -18,7 +17,6 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -42,12 +40,13 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.loadAsyncOrError
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -411,16 +410,13 @@ internal fun InventoryTexturePickerDialog(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     items(filteredTextures, key = { it.item.id }) { entry ->
-                        Surface(
-                            shape = MaterialTheme.shapes.small,
+                        ThemedClickableSurface(
+                            onClick = { onSelectTexture(entry.assetId) },
+                            role = ThemedSurfaceRole.TILE,
                             color = cs.surfaceContainerLow,
-                            border = BorderStroke(1.dp, cs.outlineVariant),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 56.dp)
-                                .audioClickable(role = Role.Button) {
-                                    onSelectTexture(entry.assetId)
-                                }
                                 .testTag("profile_texture_picker_item_${entry.item.id}"),
                         ) {
                             Row(

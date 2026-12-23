@@ -37,7 +37,6 @@ import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
@@ -58,7 +57,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -92,6 +90,7 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ScopedSoundPreviewEffect
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
@@ -103,7 +102,6 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -1367,9 +1365,9 @@ internal fun GestureEditorDialogContent(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 if (isReadOnly) {
-                    Surface(
-                        shape = MaterialTheme.shapes.small,
-                        color = cs.opaqueContainerColors(ContainerTone.SECONDARY).container,
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.CARD,
+                        containerColor = cs.opaqueContainerColors(ContainerTone.SECONDARY).container,
                         modifier = Modifier
                             .fillMaxWidth()
                             .semantics(mergeDescendants = true) {}
@@ -1688,9 +1686,9 @@ private fun GestureStepRow(
         untilAnimationsLabel = stringResource(R.string.world_gesture_editor_wait_until_animations),
         waitCombinerTemplate = stringResource(R.string.world_gesture_editor_wait_combined_template),
     )
-    Surface(
-        shape = MaterialTheme.shapes.small,
-        color = cs.surfaceContainerHigh.copy(alpha = 0.6f),
+    ThemedSurface(
+        role = ThemedSurfaceRole.TILE,
+        containerColor = cs.surfaceContainerHigh.copy(alpha = 0.6f),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("gesture_editor_step_$index"),
@@ -2275,13 +2273,12 @@ private fun InventoryAssetPickerList(
                 ) {
                     items.forEach { item ->
                         val selected = item.assetId == selectedAssetId
-                        Surface(
-                            shape = MaterialTheme.shapes.small,
+                        ThemedClickableSurface(
+                            onClick = { onSelect(item) },
+                            role = ThemedSurfaceRole.TILE,
                             color = if (selected) cs.primaryContainer else cs.surfaceContainerHigh.copy(alpha = 0.5f),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .defaultMinSize(minHeight = 48.dp)
-                                .audioClickable(role = Role.Button) { onSelect(item) }
                                 .testTag("gesture_step_picker_item_${item.id}"),
                         ) {
                             Column(

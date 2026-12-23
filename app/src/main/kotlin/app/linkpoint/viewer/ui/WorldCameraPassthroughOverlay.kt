@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -21,7 +20,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -41,7 +39,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.world.ArCoreTrackingStatus
 import app.linkpoint.viewer.world.CameraPassthroughLens
 import app.linkpoint.viewer.world.CameraPassthroughState
@@ -160,10 +161,10 @@ internal fun WorldCameraPassthroughOverlay(
 
             if (!notice.isNullOrBlank()) {
                 Spacer(modifier = Modifier.height(6.dp))
-                Surface(
-                    shape = CircleShape,
-                    color = ArViewfinderGlassFill,
-                    border = BorderStroke(1.dp, ArViewfinderGlassBorder),
+                ThemedSurface(
+                    role = ThemedSurfaceRole.BADGE,
+                    containerColor = ArViewfinderGlassFill,
+                    borderColor = ArViewfinderGlassBorder,
                     modifier = Modifier.testTag("ar_passthrough_notice"),
                 ) {
                     Text(
@@ -275,15 +276,14 @@ private fun ArViewfinderPillButton(
     val contentColor = if (active) ArViewfinderOnAccent else Color.White
     val borderColor = if (active) ArViewfinderAccentCyan else ArViewfinderGlassBorder
 
-    Surface(
-        shape = CircleShape,
+    ThemedClickableSurface(
+        onClick = onClick,
+        role = ThemedSurfaceRole.TILE,
         color = containerColor,
-        border = BorderStroke(1.dp, borderColor),
+        contentColor = contentColor,
+        borderColor = borderColor,
         modifier = modifier
-            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-            .clip(CircleShape)
-            .semantics { selected = active }
-            .clickable(role = Role.Button, onClick = onClick),
+            .semantics { selected = active },
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
@@ -322,10 +322,10 @@ private fun ArCaptureModeToggle(
     captureMode: PhototoolsCaptureMode,
     onSelectCaptureMode: (PhototoolsCaptureMode) -> Unit,
 ) {
-    Surface(
-        shape = CircleShape,
-        color = ArViewfinderGlassFill,
-        border = BorderStroke(1.dp, ArViewfinderGlassBorder),
+    ThemedSurface(
+        role = ThemedSurfaceRole.TILE,
+        containerColor = ArViewfinderGlassFill,
+        borderColor = ArViewfinderGlassBorder,
         modifier = Modifier.testTag("ar_passthrough_mode_switch"),
     ) {
         Row(

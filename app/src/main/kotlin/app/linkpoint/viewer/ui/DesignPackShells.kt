@@ -79,6 +79,8 @@ import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.resolveStargateChevronSegments
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
@@ -2008,9 +2010,12 @@ internal fun M3ExpressiveShell(
                 }
             },
             bodyWrapper = { pad, body ->
-                Surface(
+                ThemedSurface(
+                    role = ThemedSurfaceRole.PANEL,
                     shape = bodySheetShape,
-                    color = cs.background,
+                    containerColor = cs.background,
+                    useDefaultBorder = false,
+                    applySurfaceTreatment = false,
                     modifier = Modifier
                         .keyboardSafeScaffoldBody(pad)
                         .testTag("shell_m3_expressive_body_sheet"),

@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import android.content.ClipData
 import android.graphics.Bitmap
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -83,6 +82,8 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -617,10 +618,9 @@ fun InventoryTexturePreviewDialog(
 
             val zoomStateDescription = TexturePreviewAccessibility.formatZoomState(zoom, pan).asString()
 
-            Surface(
-                shape = MaterialTheme.shapes.medium,
-                color = cs.surfaceContainerHigh,
-                border = BorderStroke(layout.borderWidth, cs.outlineVariant.copy(alpha = 0.65f)),
+            ThemedSurface(
+                role = ThemedSurfaceRole.CARD,
+                containerColor = cs.surfaceContainerHigh,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(260.dp)
@@ -1488,10 +1488,10 @@ fun InventoryUnpackStatusBanner(
     val unconfirmedState = state as? UnpackProgressState.Unconfirmed
     var confirmDeleteUnpackedBox by remember(unconfirmedState?.boxLocalId) { mutableStateOf(false) }
 
-    Surface(
-        shape = MaterialTheme.shapes.medium,
-        color = container,
-        border = BorderStroke(layout.borderWidth, border.copy(alpha = 0.65f)),
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        containerColor = container,
+        borderColor = border.copy(alpha = 0.65f),
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 4.dp)

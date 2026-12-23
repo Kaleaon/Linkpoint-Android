@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -18,7 +17,6 @@ import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
@@ -46,6 +44,8 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.audioClickable
 
 /** Aggregated display snapshot for a simulator selected on the World Map. */
@@ -233,13 +233,12 @@ internal fun WorldMapSimInfoCard(
     }
     val statusTone = if (snapshot.isOnline) StatusBadgeTone.POSITIVE else StatusBadgeTone.ERROR
 
-    Surface(
+    ThemedSurface(
         modifier = modifier
             .fillMaxWidth()
             .testTag("world_map_sim_info_card"),
-        shape = MaterialTheme.shapes.small,
-        color = cs.surfaceContainer,
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.7f)),
+        role = ThemedSurfaceRole.CARD,
+        containerColor = cs.surfaceContainer,
     ) {
         Column(
             modifier = Modifier.padding(12.dp),
@@ -425,10 +424,11 @@ private fun SimInfoBadge(
     containerColor: androidx.compose.ui.graphics.Color,
     contentColor: androidx.compose.ui.graphics.Color,
 ) {
-    Surface(
-        shape = MaterialTheme.shapes.extraSmall,
-        color = containerColor,
+    ThemedSurface(
+        role = ThemedSurfaceRole.BADGE,
+        containerColor = containerColor,
         contentColor = contentColor,
+        useDefaultBorder = false,
     ) {
         Text(
             text = label,

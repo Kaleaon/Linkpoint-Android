@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -20,7 +19,6 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -62,6 +60,8 @@ import app.linkpoint.viewer.theme.family
 import app.linkpoint.viewer.theme.localizedName
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
 import app.linkpoint.viewer.ui.components.LcarsPillCap
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.macAquaGel
 import app.linkpoint.viewer.ui.logo.LinkpointLogo
@@ -209,13 +209,13 @@ fun SettingsAccentBadge(
     val shape = SettingsThemeStyle.badgeShape(layout)
     val bg = ColorContrast.blend(cs.surfaceContainerHigh, accent, 0.24f)
     val fg = ColorContrast.ensureMinContrast(accent, bg, ColorContrast.WCAG_AA_TEXT)
-    val border = if (layout.navChrome == NavChrome.TOP_PIVOT) null else BorderStroke(1.dp, accent.copy(alpha = 0.55f))
-
-    Surface(
+    ThemedSurface(
         modifier = modifier,
+        role = ThemedSurfaceRole.BADGE,
         shape = shape,
-        color = bg,
-        border = border,
+        containerColor = bg,
+        borderColor = if (layout.navChrome == NavChrome.TOP_PIVOT) null else accent.copy(alpha = 0.55f),
+        useDefaultBorder = false,
     ) {
         val baseStyle = MaterialTheme.typography.labelSmall
         Text(

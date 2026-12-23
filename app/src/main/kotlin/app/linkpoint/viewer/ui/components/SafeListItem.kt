@@ -7,13 +7,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.MeasurePolicy
@@ -186,10 +186,14 @@ fun SafeListItem(
         )
     }
 
-    Surface(
+    ThemedSurface(
         modifier = modifier.fillMaxWidth(),
-        color = containerColor,
+        role = ThemedSurfaceRole.PANEL,
+        shape = RectangleShape,
+        containerColor = containerColor,
         contentColor = contentColor,
+        useDefaultBorder = false,
+        applySurfaceTreatment = false,
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Layout(

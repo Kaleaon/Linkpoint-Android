@@ -57,7 +57,6 @@ import androidx.compose.material3.NavigationRailItemColors
 import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.ripple
@@ -157,6 +156,8 @@ import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import app.linkpoint.viewer.ui.components.SurfaceCornerRadii
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.chromeSurfaceUsesShaderBackdrop
@@ -1429,10 +1430,11 @@ internal fun ShellTabBadge(
     val containerColor = if (active) cs.primary else cs.primaryContainer
     val contentColor = if (active) cs.onPrimary else cs.onPrimaryContainer
 
-    Surface(
-        shape = look.badgeShape,
-        color = containerColor,
+    ThemedSurface(
+        role = ThemedSurfaceRole.BADGE,
+        containerColor = containerColor,
         contentColor = contentColor,
+        useDefaultBorder = false,
         modifier = modifier
             .defaultMinSize(minWidth = 16.dp, minHeight = 16.dp)
             .testTag(testTag)
@@ -1670,13 +1672,16 @@ private fun DecoratedChromeSurface(
             Modifier
         },
     )
-    Surface(
-        color = surfaceStyle.containerColor,
+    ThemedSurface(
+        role = ThemedSurfaceRole.PANEL,
+        containerColor = surfaceStyle.containerColor,
         contentColor = contentColor,
         shape = shape,
         border = border,
+        useDefaultBorder = false,
         tonalElevation = surfaceStyle.tonalElevation,
         shadowElevation = surfaceStyle.shadowElevation,
+        applySurfaceTreatment = false,
         modifier = decoratedModifier,
         content = content,
     )

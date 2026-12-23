@@ -22,7 +22,6 @@ import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -62,6 +61,8 @@ import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.themedEnabledState
@@ -330,9 +331,10 @@ fun MyEnvironmentsPickerSheet(
                             },
                             trailingContent = if (isActive) {
                                 {
-                                    Surface(
-                                        shape = MaterialTheme.shapes.small,
-                                        color = cs.subtleContainerTint(ContainerTone.PRIMARY),
+                                    ThemedSurface(
+                                        role = ThemedSurfaceRole.BADGE,
+                                        containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY),
+                                        useDefaultBorder = false,
                                     ) {
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,

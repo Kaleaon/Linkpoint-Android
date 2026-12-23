@@ -45,7 +45,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -155,11 +154,11 @@ internal fun ContactSetBadge(
 ) {
     val cs = MaterialTheme.colorScheme
     val swatch = Color(set.colorArgb)
-    Surface(
+    ThemedSurface(
         modifier = modifier,
-        shape = LocalLinkpointLook.current.badgeShape,
-        color = swatch.copy(alpha = 0.16f),
-        border = BorderStroke(1.dp, swatch.copy(alpha = 0.60f)),
+        role = ThemedSurfaceRole.BADGE,
+        containerColor = swatch.copy(alpha = 0.16f),
+        borderColor = swatch.copy(alpha = 0.60f),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
@@ -221,13 +220,10 @@ internal fun ContactSetFilterBar(
             }
             val selected = selectedSetId == set.id
             val swatch = Color(set.colorArgb)
-            Surface(
-                shape = LocalLinkpointLook.current.badgeShape,
-                color = if (selected) swatch.copy(alpha = 0.24f) else cs.surfaceContainerHigh,
-                border = BorderStroke(
-                    width = if (selected) 1.5.dp else 1.dp,
-                    color = if (selected) swatch else cs.outlineVariant,
-                ),
+            ThemedSurface(
+                role = ThemedSurfaceRole.BADGE,
+                containerColor = if (selected) swatch.copy(alpha = 0.24f) else cs.surfaceContainerHigh,
+                borderColor = if (selected) swatch else null,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .clip(LocalLinkpointLook.current.badgeShape)

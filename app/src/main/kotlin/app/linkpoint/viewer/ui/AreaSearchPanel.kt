@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -52,7 +51,6 @@ import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuAnchorType
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -126,6 +124,8 @@ import app.linkpoint.viewer.ui.components.ThemedExposedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -967,9 +967,10 @@ fun AreaSearchPanel(
                                 ) {
                                     Text(stringResource(R.string.commerce_grid_search_filters))
                                     if (activeFilterCount > 0) {
-                                        Surface(
-                                            shape = MaterialTheme.shapes.small,
-                                            color = cs.primary,
+                                        ThemedSurface(
+                                            role = ThemedSurfaceRole.BADGE,
+                                            containerColor = cs.primary,
+                                            useDefaultBorder = false,
                                             modifier = Modifier.testTag("area_search_filter_badge"),
                                         ) {
                                             Text(
@@ -2305,13 +2306,12 @@ private fun AreaSearchBulkActionBar(
 ) {
     val cs = MaterialTheme.colorScheme
     val singleForSale = selectedItems.singleOrNull()?.takeIf { it.isForSale }
-    Surface(
+    ThemedSurface(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("area_search_bulk_action_bar"),
-        shape = MaterialTheme.shapes.small,
-        color = cs.surfaceContainerHigh,
-        border = BorderStroke(1.dp, cs.outlineVariant),
+        role = ThemedSurfaceRole.TILE,
+        containerColor = cs.surfaceContainerHigh,
     ) {
         LazyRow(
             modifier = Modifier
@@ -2897,24 +2897,21 @@ private fun AreaSearchResultRow(
         else -> cs.onSurfaceVariant
     }
 
-    Surface(
+    ThemedSurface(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("area_search_row_${item.localId}"),
-        shape = MaterialTheme.shapes.small,
-        color = when {
+        role = ThemedSurfaceRole.CARD,
+        containerColor = when {
             isSelected -> cs.subtleContainerTint(ContainerTone.SECONDARY)
             isBeaconActive -> cs.subtleContainerTint(ContainerTone.PRIMARY)
             else -> cs.surfaceContainerLow
         },
-        border = BorderStroke(
-            1.dp,
-            when {
-                isSelected -> cs.secondary
-                isBeaconActive -> cs.primary
-                else -> cs.outlineVariant.copy(alpha = 0.5f)
-            },
-        ),
+        borderColor = when {
+            isSelected -> cs.secondary
+            isBeaconActive -> cs.primary
+            else -> null
+        },
     ) {
         Column(
             modifier = Modifier

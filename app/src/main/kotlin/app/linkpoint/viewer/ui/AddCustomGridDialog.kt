@@ -18,7 +18,6 @@ import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -51,6 +50,8 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointFieldError
@@ -67,12 +68,14 @@ import kotlinx.coroutines.launch
 internal fun AddCustomGridDialog(
     onDismiss: () -> Unit,
     onAddGrid: suspend (rawUri: String, nickname: String) -> Unit,
-    onAddGridWithTransport: (suspend (
-        rawUri: String,
-        nickname: String,
-        allowCleartextCaps: Boolean,
-        allowInsecureTls: Boolean,
-    ) -> Unit)? = null,
+    onAddGridWithTransport: (
+        suspend (
+            rawUri: String,
+            nickname: String,
+            allowCleartextCaps: Boolean,
+            allowInsecureTls: Boolean,
+        ) -> Unit
+    )? = null,
     initialUri: String = "",
     initialLabel: String = "",
     onApplyScannedInviteCode: (String) -> Unit = {},
@@ -228,10 +231,9 @@ internal fun AddCustomGridDialog(
             color = cs.onSurfaceVariant,
         )
         if (scanningNearby || discoveredGrids.isNotEmpty()) {
-            Surface(
-                shape = look.panelShape,
-                color = cs.surfaceContainer,
-                border = BorderStroke(1.dp, cs.outlineVariant),
+            ThemedSurface(
+                role = ThemedSurfaceRole.PANEL,
+                containerColor = cs.surfaceContainer,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("custom_grid_nearby_section"),

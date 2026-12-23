@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,7 +24,6 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -56,6 +54,8 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import java.util.Locale
 import java.util.UUID
@@ -154,13 +154,12 @@ internal fun WorldMapLandmarksPanel(
         WorldMapLandmarksLogic.filterLandmarks(landmarks, filterQuery, favoritesOnly)
     }
 
-    Surface(
+    ThemedSurface(
         modifier = modifier
             .fillMaxWidth()
             .testTag("world_map_landmarks_panel"),
-        shape = MaterialTheme.shapes.small,
-        color = cs.surfaceContainer,
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.7f)),
+        role = ThemedSurfaceRole.CARD,
+        containerColor = cs.surfaceContainer,
     ) {
         Column(
             modifier = Modifier.padding(10.dp),

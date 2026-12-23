@@ -28,7 +28,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SheetValue
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -77,6 +76,8 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
@@ -837,9 +838,9 @@ internal fun InventoryPropertiesSheet(
                     InventoryPropertiesReadOnlyReason.TRASH -> R.string.inventory_properties_readonly_trash_notice
                     InventoryPropertiesReadOnlyReason.CURRENT_OUTFIT -> R.string.inventory_properties_readonly_current_outfit_notice
                 }
-                Surface(
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    shape = MaterialTheme.shapes.small,
+                ThemedSurface(
+                    role = ThemedSurfaceRole.CARD,
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
                     modifier = Modifier.fillMaxWidth().testTag("inventory_properties_readonly_banner"),
                 ) {
                     Text(

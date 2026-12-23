@@ -55,7 +55,6 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -116,6 +115,8 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -238,9 +239,10 @@ internal fun WorldActionAccordionSection(
                     modifier = Modifier.weight(1f),
                 )
                 if (count != null && count > 0) {
-                    Surface(
-                        color = if (isDanger) cs.errorContainer else cs.surfaceContainerHighest,
-                        shape = MaterialTheme.shapes.extraSmall,
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.BADGE,
+                        containerColor = if (isDanger) cs.errorContainer else cs.surfaceContainerHighest,
+                        useDefaultBorder = false,
                     ) {
                         Text(
                             text = count.toString(),
@@ -1558,9 +1560,9 @@ fun WorldActionSheet(
             // Inline Delete confirmation drawer
             if (showDeleteConfirm && !hit.isAvatar && showWorldInventoryActions) {
                 ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-                Surface(
-                    color = cs.opaqueContainerColors(ContainerTone.ERROR).container,
-                    shape = MaterialTheme.shapes.small,
+                ThemedSurface(
+                    role = ThemedSurfaceRole.CARD,
+                    containerColor = cs.opaqueContainerColors(ContainerTone.ERROR).container,
                     modifier = Modifier.fillMaxWidth().testTag("world_delete_confirm_drawer"),
                 ) {
                     Column(

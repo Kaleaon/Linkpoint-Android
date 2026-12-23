@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -28,7 +27,6 @@ import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -83,6 +81,8 @@ import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -352,9 +352,10 @@ internal fun GroupRoleAbilityChips(
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         visibleAbilities.forEach { desc ->
-            Surface(
-                shape = MaterialTheme.shapes.small,
-                color = chipColors.container,
+            ThemedSurface(
+                role = ThemedSurfaceRole.BADGE,
+                containerColor = chipColors.container,
+                useDefaultBorder = false,
             ) {
                 Text(
                     text = stringResource(desc.labelRes),
@@ -407,10 +408,9 @@ private fun GroupRoleCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = cs.surfaceContainerHigh,
-                    border = BorderStroke(1.dp, cs.outlineVariant),
+                ThemedSurface(
+                    role = ThemedSurfaceRole.BADGE,
+                    containerColor = cs.surfaceContainerHigh,
                 ) {
                     Text(
                         text = pluralStringResource(R.plurals.group_member_count, role.memberCount, role.memberCount),
@@ -1547,10 +1547,9 @@ internal fun CreateGroupDialog(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             val feeNoticeColors = cs.opaqueContainerColors(ContainerTone.SECONDARY)
-            Surface(
-                shape = MaterialTheme.shapes.small,
-                color = feeNoticeColors.container,
-                border = BorderStroke(1.dp, cs.outlineVariant),
+            ThemedSurface(
+                role = ThemedSurfaceRole.CARD,
+                containerColor = feeNoticeColors.container,
             ) {
                 Text(
                     text = stringResource(R.string.group_create_fee_notice),

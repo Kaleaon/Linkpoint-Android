@@ -46,7 +46,6 @@ import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -102,6 +101,7 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
@@ -1997,10 +1997,10 @@ private fun UploadGridCapabilityPill(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
-    Surface(
-        shape = MaterialTheme.shapes.small,
-        color = if (hasUploadCap) lp.ok.copy(alpha = 0.14f) else cs.surfaceContainerHighest,
-        border = BorderStroke(1.dp, if (hasUploadCap) lp.ok.copy(alpha = 0.5f) else cs.outlineVariant),
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        containerColor = if (hasUploadCap) lp.ok.copy(alpha = 0.14f) else cs.surfaceContainerHighest,
+        borderColor = if (hasUploadCap) lp.ok.copy(alpha = 0.5f) else null,
         modifier = Modifier.fillMaxWidth().testTag("upload_grid_capability_pill"),
     ) {
         Row(
@@ -2283,10 +2283,10 @@ private fun UploadStudioSharedSourceBanner(
             stringResource(R.string.inbound_share_banner_from_app, appLabel)
         } ?: stringResource(R.string.inbound_share_banner_generic)
     }
-    Surface(
-        shape = MaterialTheme.shapes.small,
-        color = cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f),
-        border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.3f)),
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f),
+        borderColor = cs.primary.copy(alpha = 0.3f),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("upload_shared_source_banner"),

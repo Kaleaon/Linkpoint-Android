@@ -59,7 +59,6 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -118,6 +117,8 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.artDecoSteppedFrame
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.bevel3DFrame
@@ -759,12 +760,15 @@ fun MoreScreen(
 
                                             else -> Modifier
                                         }
-                                    Surface(
+                                    ThemedSurface(
+                                        role = ThemedSurfaceRole.CARD,
                                         shape = sectionShape,
-                                        color = sectionSurfaceColor,
+                                        containerColor = sectionSurfaceColor,
                                         border = cardBorder,
+                                        useDefaultBorder = false,
                                         tonalElevation = sectionElevation,
                                         shadowElevation = sectionElevation,
+                                        applySurfaceTreatment = false,
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .then(sectionDecor)
@@ -971,12 +975,15 @@ private fun MoreHubTile(
                 Modifier
             }
         }
-    Surface(
+    ThemedSurface(
+        role = ThemedSurfaceRole.TILE,
         shape = tileShape,
-        color = tileSurfaceColor,
+        containerColor = tileSurfaceColor,
         border = profileAndTileBorder,
+        useDefaultBorder = false,
         tonalElevation = tileElevation,
         shadowElevation = tileElevation,
+        applySurfaceTreatment = false,
         modifier =
         modifier
             .defaultMinSize(minHeight = 64.dp)
@@ -1314,10 +1321,12 @@ private fun MetroMoreLiveTile(
             val badgeTag = tile.badgeTag
             if (tile.badgeCount > 0 && badgeTag != null) {
                 val badgeLabel = if (tile.badgeCount > 99) "99+" else tile.badgeCount.toString()
-                Surface(
+                ThemedSurface(
+                    role = ThemedSurfaceRole.BADGE,
                     shape = RectangleShape,
-                    color = contentColor,
+                    containerColor = contentColor,
                     contentColor = backgroundColor,
+                    useDefaultBorder = false,
                     modifier = Modifier.testTag(badgeTag),
                 ) {
                     Text(
@@ -1656,12 +1665,15 @@ private fun MoreProfileCard(
         }
     val profileCardBorder = hubChrome.profileAndTileBorder
     val clipBackdropInsideSurface = previewCardAppliesBackdropInsideSurfaceClip(look.previewCardChrome)
-    Surface(
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
         shape = profileShape,
-        color = hubChrome.profileSurfaceColor,
+        containerColor = hubChrome.profileSurfaceColor,
         border = profileCardBorder,
+        useDefaultBorder = false,
         tonalElevation = profileElevation,
         shadowElevation = profileElevation,
+        applySurfaceTreatment = false,
         modifier =
         Modifier
             .fillMaxWidth()

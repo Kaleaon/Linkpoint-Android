@@ -53,7 +53,6 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -144,6 +143,8 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.applyThemedWebViewSurface
@@ -1905,10 +1906,9 @@ private fun SharedMediaAddressBar(
         }
     } else {
         val displayUrl = SharedMediaLogic.formatDisplayUrl(activeUrl)
-        Surface(
-            color = cs.surfaceContainerHigh,
-            shape = MaterialTheme.shapes.small,
-            border = BorderStroke(1.dp, cs.outlineVariant),
+        ThemedSurface(
+            role = ThemedSurfaceRole.TILE,
+            containerColor = cs.surfaceContainerHigh,
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 48.dp)
@@ -2018,10 +2018,11 @@ internal fun SharedMediaStatusBanner(
     } else {
         Modifier.linkpointPoliteStatus()
     }
-    Surface(
-        color = containerColor,
+    ThemedSurface(
+        role = ThemedSurfaceRole.TILE,
+        containerColor = containerColor,
         contentColor = contentColor,
-        shape = MaterialTheme.shapes.small,
+        useDefaultBorder = false,
         modifier = modifier
             .fillMaxWidth()
             .then(liveRegionModifier)

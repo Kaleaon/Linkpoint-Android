@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,7 +15,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -51,6 +49,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
@@ -531,14 +530,13 @@ private fun AvatarRenderSegmentButton(
     val borderColor = if (selected) accentColor else cs.outlineVariant.copy(alpha = 0.6f)
     val textColor = if (selected) accentColor else cs.onSurfaceVariant
 
-    Surface(
+    ThemedClickableSurface(
         onClick = onClick,
-        shape = MaterialTheme.shapes.small,
+        role = ThemedSurfaceRole.TILE,
         color = containerColor,
         contentColor = textColor,
-        border = BorderStroke(1.dp, borderColor),
+        borderColor = if (selected) borderColor else null,
         modifier = modifier
-            .defaultMinSize(minHeight = 48.dp)
             .semantics {
                 this.selected = selected
                 role = Role.RadioButton
