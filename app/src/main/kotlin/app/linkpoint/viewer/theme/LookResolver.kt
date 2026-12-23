@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.theme
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CutCornerShape
@@ -403,6 +404,21 @@ data class ResolvedDensityTokens(
     val sectionSpacing: Dp,
     val minTouchTarget: Dp = MIN_TOUCH_TARGET,
 ) {
+    val itemSpacing: Dp
+        get() = compactSpacing
+
+    val microArrangement: Arrangement.HorizontalOrVertical
+        get() = Arrangement.spacedBy(microSpacing)
+
+    val itemArrangement: Arrangement.HorizontalOrVertical
+        get() = Arrangement.spacedBy(itemSpacing)
+
+    val listArrangement: Arrangement.HorizontalOrVertical
+        get() = Arrangement.spacedBy(listSpacing)
+
+    val sectionArrangement: Arrangement.HorizontalOrVertical
+        get() = Arrangement.spacedBy(sectionSpacing)
+
     val buttonContentPadding: PaddingValues
         get() = PaddingValues(
             horizontal = controlHorizontalPadding,
@@ -492,6 +508,8 @@ data class LcarsChromeTokens(
     val loginEndCapWidth: Dp = 30.dp,
     val panelSpineGap: Dp = 3.dp,
     val panelSpineSweepBarHeight: Dp = 8.dp,
+    val panelSpineInnerRadius: Dp = 6.dp,
+    val panelSpineVerticalPadding: Dp = 4.dp,
     val headerHorizontalPadding: Dp = 4.dp,
     val headerVerticalPadding: Dp = 2.dp,
     val worldHeaderHorizontalPadding: Dp = 2.dp,
@@ -1141,6 +1159,8 @@ object LookResolver {
             loginEndCapWidth = 30.dp * scale,
             panelSpineGap = density.listSpacing * 0.4f,
             panelSpineSweepBarHeight = 8.dp * scale,
+            panelSpineInnerRadius = 6.dp * scale,
+            panelSpineVerticalPadding = 4.dp * scale,
             headerHorizontalPadding = density.screenPadding * 0.5f,
             headerVerticalPadding = density.screenPadding * 0.25f,
             worldHeaderHorizontalPadding = density.screenPadding * 0.25f,
