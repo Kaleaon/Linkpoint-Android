@@ -270,6 +270,7 @@
     <string name="commerce_linden_payment_modal_please_confirm_upload_fee">Подтвердите рассчитанную плату за загрузку в L$</string>
     <string name="commerce_linden_payment_modal_quick_amounts">Быстрые суммы</string>
     <string name="commerce_linden_payment_modal_recipient">Получатель</string>
+    <string name="commerce_linden_payment_modal_recipient_uuid">UUID получателя</string>
     <string name="commerce_linden_payment_modal_refresh">Обновить</string>
     <string name="commerce_linden_payment_modal_resident_transfer_subtitle">Перевод резиденту</string>
     <string name="commerce_linden_payment_modal_review_amount">Проверить %1$s</string>
@@ -280,6 +281,9 @@
     <string name="commerce_linden_payment_modal_transaction_history">История транзакций</string>
     <string name="commerce_linden_payment_modal_upload_fee">Плата за загрузку</string>
     <string name="commerce_linden_payment_modal_vendor_amounts">Суммы продавца</string>
+    <string name="commerce_linden_payment_modal_verifying_recipient">Проверка получателя…</string>
+    <string name="commerce_linden_payment_modal_verifying_recipient_hint">Ожидание проверки имени симулятором перед продолжением платежа.</string>
+    <string name="commerce_linden_payment_modal_verifying_recipient_timeout">Пока не удалось проверить имя получателя. Вы можете повторить попытку или отменить.</string>
     <string name="commerce_linden_placeholder">L$ —</string>
     <string name="commerce_mesh_pipeline_step_gltf_source">Исходник glTF</string>
     <string name="commerce_mesh_upload_description">Описание</string>

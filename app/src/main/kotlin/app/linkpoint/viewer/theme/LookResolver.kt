@@ -198,6 +198,156 @@ enum class PreviewCardChrome {
 }
 
 /**
+ * Exhaustive semantic leading indicator for [app.linkpoint.viewer.ui.PresetGroupHeaderStrip],
+ * resolved per [NavChrome] by [LookResolver.presetGroupHeaderIndicatorFor].
+ */
+enum class PresetGroupHeaderIndicator {
+    LCARS_PILL_CAP,
+    TERMINAL_COLONS,
+    PIP_BOY_BRACKETS,
+    STARGATE_CHEVRON,
+    VERTICAL_RULE,
+    METRO_BAR,
+    MAC_AQUA_GEL,
+    FRUTIGER_AERO_GLOSS,
+    CYBERPUNK_SLASH,
+    M3_EXPRESSIVE_PILL,
+    WINAMP_LED_BAR,
+    WIN95_BEVEL_SQUARE,
+    ORBITAL_BEACON,
+    BRUTALIST_BLOCK,
+    TACTILE_DOT,
+    SOFT_BADGE_DOT,
+}
+
+/**
+ * Exhaustive semantic leading header badge for `ThemedToolPanel`, resolved per [NavChrome]
+ * by [LookResolver.toolPanelChromeFor].
+ */
+enum class ToolPanelLeadingBadge {
+    NONE,
+    ORBITAL_DOT,
+    STARGATE_CHEVRON,
+    WINAMP_BAR,
+    MAC_AQUA_TRAFFIC_LIGHTS,
+    M3_PILL,
+    PSP_DOT,
+    CYBERPUNK_BRACKET,
+    ART_DECO_DIAMOND,
+}
+
+/**
+ * Exhaustive semantic corner-frame ornament applied on top of surface treatments in
+ * `themedChromeSurfaceDecoration`, resolved per [NavChrome] by [LookResolver.toolPanelChromeFor].
+ */
+enum class SurfaceCornerFrame {
+    NONE,
+    PIP_BOY_BRACKETS,
+    STARGATE_TACTICAL_FRAME,
+    CYBERPUNK_CORNER_TICKS,
+}
+
+/**
+ * Immutable shared tool panel chrome tokens resolved exhaustively for every [NavChrome] pack.
+ */
+@Immutable
+data class ToolPanelChromeTokens(
+    val leadingBadge: ToolPanelLeadingBadge,
+    val topStripHeight: Dp,
+    val surfaceCornerFrame: SurfaceCornerFrame,
+)
+
+/**
+ * Exhaustive semantic inactive foreground/background color pairing for `ThemedHudChip`,
+ * resolved per [NavChrome] by [LookResolver.hudChipChromeFor].
+ */
+enum class HudChipInactiveColorRole {
+    ACCENT_ON_BACKGROUND,
+    ON_SURFACE_ON_CONTAINER_LOW,
+    ACCENT_ON_CONTAINER_LOW,
+    ON_SURFACE_ON_CONTAINER_HIGH,
+    FROSTED_ON_SURFACE_ON_CONTAINER_HIGH,
+}
+
+/**
+ * Exhaustive semantic border color policy for `ThemedHudChip`, resolved per [NavChrome]
+ * by [LookResolver.hudChipChromeFor].
+ */
+enum class HudChipBorderColorRole {
+    ACCENT_ALWAYS,
+    OUTLINE_VARIANT_ALWAYS,
+    ACCENT_WHEN_ACTIVE,
+    FROSTED_ACCENT_WHEN_ACTIVE,
+}
+
+/**
+ * Immutable shared HUD chip chrome tokens resolved exhaustively for every [NavChrome] pack.
+ */
+@Immutable
+data class HudChipChromeTokens(
+    val inactiveColorRole: HudChipInactiveColorRole,
+    val activeCueThickness: Dp,
+    val borderColorRole: HudChipBorderColorRole,
+)
+
+/**
+ * Exhaustive semantic divider treatment under `ThemedSectionTitle`, resolved per [NavChrome]
+ * by [LookResolver.sectionTitleChromeFor].
+ */
+enum class SectionTitleDividerKind {
+    NONE,
+    SINGLE,
+    DOUBLE_EDITORIAL,
+    ART_DECO_RULE,
+}
+
+/**
+ * Exhaustive semantic typography & casing role for `ThemedSectionTitle`, resolved per [NavChrome]
+ * by [LookResolver.sectionTitleChromeFor].
+ */
+enum class SectionTitleTypographyRole {
+    LABEL_LARGE,
+    METRO_LIGHT_LOWERCASE,
+}
+
+/**
+ * Exhaustive semantic leading indicator for `ThemedSectionTitle`, resolved per [NavChrome]
+ * by [LookResolver.sectionTitleChromeFor].
+ */
+enum class SectionTitleLeadingIndicator {
+    NONE,
+    LCARS_PILL_CAP,
+    CIRCLE_DOT,
+    STARGATE_CHEVRON,
+    ART_DECO_DIAMOND,
+    TERMINAL_PROMPT,
+    WINAMP_LED_DOT,
+    M3_EXPRESSIVE_PILL,
+    CYBERPUNK_CHAMFER,
+    METRO_BAR,
+}
+
+/**
+ * Exhaustive semantic title color role for `ThemedSectionTitle`, resolved per [NavChrome]
+ * by [LookResolver.sectionTitleChromeFor].
+ */
+enum class SectionTitleColorRole {
+    PRIMARY,
+    SECONDARY,
+}
+
+/**
+ * Immutable shared section title chrome tokens resolved exhaustively for every [NavChrome] pack.
+ */
+@Immutable
+data class SectionTitleChromeTokens(
+    val dividerKind: SectionTitleDividerKind,
+    val typographyRole: SectionTitleTypographyRole,
+    val leadingIndicator: SectionTitleLeadingIndicator,
+    val titleColorRole: SectionTitleColorRole,
+)
+
+/**
  * Semantic surface treatment descriptor resolved from [NavChrome] per `skin-contracts.v1.json`.
  */
 enum class SurfaceTreatment {
@@ -631,10 +781,14 @@ data class ResolvedLook(
     val liquidGlassSecondaryForeground: Color,
     val liquidGlassRimBorder: Color,
     val liquidGlassActivePillBorder: Color,
-    // Profile, login, and preview card chrome tokens
+    // Profile, login, preview card, and shared chrome tokens
     val avatarClipShape: Shape,
     val loginHeaderStyle: LoginHeaderStyle,
     val previewCardChrome: PreviewCardChrome,
+    val presetGroupHeaderIndicator: PresetGroupHeaderIndicator,
+    val toolPanelChrome: ToolPanelChromeTokens,
+    val hudChipChrome: HudChipChromeTokens,
+    val sectionTitleChrome: SectionTitleChromeTokens,
     // Spacing, profiles & typography flags
     val spacingUnit: Dp,
     val listSpacing: Dp,
@@ -1736,6 +1890,335 @@ object LookResolver {
         NavChrome.COMPACT_DOCK,
         NavChrome.M3_EXPRESSIVE,
         -> PreviewCardChrome.STANDARD
+    }
+
+    /**
+     * Exhaustively resolves the [PresetGroupHeaderIndicator] for every [NavChrome] layout pack.
+     * Uses an exhaustive `when (layout.navChrome)` with no `else` branch so adding a new
+     * layout pack fails compilation until its preset group header indicator is explicitly configured.
+     */
+    fun presetGroupHeaderIndicatorFor(layout: LayoutPack): PresetGroupHeaderIndicator = presetGroupHeaderIndicatorFor(layout.navChrome)
+
+    /** Exhaustively resolves the [PresetGroupHeaderIndicator] for a [NavChrome] pack. */
+    fun presetGroupHeaderIndicatorFor(navChrome: NavChrome): PresetGroupHeaderIndicator = when (navChrome) {
+        NavChrome.LCARS_SPLIT_FRAME -> PresetGroupHeaderIndicator.LCARS_PILL_CAP
+
+        NavChrome.BOTTOM_TERMINAL -> PresetGroupHeaderIndicator.TERMINAL_COLONS
+
+        NavChrome.PIP_BOY -> PresetGroupHeaderIndicator.PIP_BOY_BRACKETS
+
+        NavChrome.STARGATE_COMMAND -> PresetGroupHeaderIndicator.STARGATE_CHEVRON
+
+        NavChrome.LEFT_RAIL,
+        NavChrome.BOTTOM_EDITORIAL,
+        NavChrome.SWISS_GRID,
+        -> PresetGroupHeaderIndicator.VERTICAL_RULE
+
+        NavChrome.TOP_PIVOT -> PresetGroupHeaderIndicator.METRO_BAR
+
+        NavChrome.MAC_AQUA -> PresetGroupHeaderIndicator.MAC_AQUA_GEL
+
+        NavChrome.FRUTIGER_AERO -> PresetGroupHeaderIndicator.FRUTIGER_AERO_GLOSS
+
+        NavChrome.CYBERPUNK -> PresetGroupHeaderIndicator.CYBERPUNK_SLASH
+
+        NavChrome.M3_EXPRESSIVE -> PresetGroupHeaderIndicator.M3_EXPRESSIVE_PILL
+
+        NavChrome.WINAMP_CLASSIC -> PresetGroupHeaderIndicator.WINAMP_LED_BAR
+
+        NavChrome.WIN95_CLASSIC -> PresetGroupHeaderIndicator.WIN95_BEVEL_SQUARE
+
+        NavChrome.ORBITAL_HUD,
+        NavChrome.PSP_XMB,
+        -> PresetGroupHeaderIndicator.ORBITAL_BEACON
+
+        NavChrome.BRUTALIST -> PresetGroupHeaderIndicator.BRUTALIST_BLOCK
+
+        NavChrome.SKEUOMORPH -> PresetGroupHeaderIndicator.TACTILE_DOT
+
+        NavChrome.BOTTOM_DOCK,
+        NavChrome.COMPACT_DOCK,
+        NavChrome.LIQUID_GLASS,
+        -> PresetGroupHeaderIndicator.SOFT_BADGE_DOT
+    }
+
+    /**
+     * Exhaustively resolves [ToolPanelChromeTokens] for every [NavChrome] layout pack.
+     * Uses an exhaustive `when (navChrome)` with no `else` branch so adding a new layout pack
+     * fails compilation until its tool panel chrome tokens are explicitly configured.
+     */
+    fun toolPanelChromeFor(layout: LayoutPack): ToolPanelChromeTokens = toolPanelChromeFor(layout.navChrome)
+
+    /** Exhaustively resolves [ToolPanelChromeTokens] for a [NavChrome] pack. */
+    fun toolPanelChromeFor(navChrome: NavChrome): ToolPanelChromeTokens = when (navChrome) {
+        NavChrome.ORBITAL_HUD -> ToolPanelChromeTokens(
+            leadingBadge = ToolPanelLeadingBadge.ORBITAL_DOT,
+            topStripHeight = 0.dp,
+            surfaceCornerFrame = SurfaceCornerFrame.NONE,
+        )
+
+        NavChrome.STARGATE_COMMAND -> ToolPanelChromeTokens(
+            leadingBadge = ToolPanelLeadingBadge.STARGATE_CHEVRON,
+            topStripHeight = 0.dp,
+            surfaceCornerFrame = SurfaceCornerFrame.STARGATE_TACTICAL_FRAME,
+        )
+
+        NavChrome.WINAMP_CLASSIC -> ToolPanelChromeTokens(
+            leadingBadge = ToolPanelLeadingBadge.WINAMP_BAR,
+            topStripHeight = 0.dp,
+            surfaceCornerFrame = SurfaceCornerFrame.NONE,
+        )
+
+        NavChrome.MAC_AQUA -> ToolPanelChromeTokens(
+            leadingBadge = ToolPanelLeadingBadge.MAC_AQUA_TRAFFIC_LIGHTS,
+            topStripHeight = 0.dp,
+            surfaceCornerFrame = SurfaceCornerFrame.NONE,
+        )
+
+        NavChrome.M3_EXPRESSIVE -> ToolPanelChromeTokens(
+            leadingBadge = ToolPanelLeadingBadge.M3_PILL,
+            topStripHeight = 0.dp,
+            surfaceCornerFrame = SurfaceCornerFrame.NONE,
+        )
+
+        NavChrome.PSP_XMB -> ToolPanelChromeTokens(
+            leadingBadge = ToolPanelLeadingBadge.PSP_DOT,
+            topStripHeight = 0.dp,
+            surfaceCornerFrame = SurfaceCornerFrame.NONE,
+        )
+
+        NavChrome.CYBERPUNK -> ToolPanelChromeTokens(
+            leadingBadge = ToolPanelLeadingBadge.CYBERPUNK_BRACKET,
+            topStripHeight = 0.dp,
+            surfaceCornerFrame = SurfaceCornerFrame.CYBERPUNK_CORNER_TICKS,
+        )
+
+        NavChrome.LEFT_RAIL -> ToolPanelChromeTokens(
+            leadingBadge = ToolPanelLeadingBadge.ART_DECO_DIAMOND,
+            topStripHeight = 0.dp,
+            surfaceCornerFrame = SurfaceCornerFrame.NONE,
+        )
+
+        NavChrome.TOP_PIVOT,
+        NavChrome.SWISS_GRID,
+        -> ToolPanelChromeTokens(
+            leadingBadge = ToolPanelLeadingBadge.NONE,
+            topStripHeight = 4.dp,
+            surfaceCornerFrame = SurfaceCornerFrame.NONE,
+        )
+
+        NavChrome.PIP_BOY -> ToolPanelChromeTokens(
+            leadingBadge = ToolPanelLeadingBadge.NONE,
+            topStripHeight = 2.dp,
+            surfaceCornerFrame = SurfaceCornerFrame.PIP_BOY_BRACKETS,
+        )
+
+        NavChrome.BOTTOM_DOCK,
+        NavChrome.BOTTOM_TERMINAL,
+        NavChrome.LCARS_SPLIT_FRAME,
+        NavChrome.BOTTOM_EDITORIAL,
+        NavChrome.COMPACT_DOCK,
+        NavChrome.LIQUID_GLASS,
+        NavChrome.WIN95_CLASSIC,
+        NavChrome.FRUTIGER_AERO,
+        NavChrome.BRUTALIST,
+        NavChrome.SKEUOMORPH,
+        -> ToolPanelChromeTokens(
+            leadingBadge = ToolPanelLeadingBadge.NONE,
+            topStripHeight = 0.dp,
+            surfaceCornerFrame = SurfaceCornerFrame.NONE,
+        )
+    }
+
+    /**
+     * Exhaustively resolves [HudChipChromeTokens] for every [NavChrome] layout pack.
+     * Uses an exhaustive `when (navChrome)` with no `else` branch so adding a new layout pack
+     * fails compilation until its HUD chip chrome tokens are explicitly configured.
+     */
+    fun hudChipChromeFor(layout: LayoutPack): HudChipChromeTokens = hudChipChromeFor(layout.navChrome)
+
+    /** Exhaustively resolves [HudChipChromeTokens] for a [NavChrome] pack. */
+    fun hudChipChromeFor(navChrome: NavChrome): HudChipChromeTokens = when (navChrome) {
+        NavChrome.LCARS_SPLIT_FRAME -> HudChipChromeTokens(
+            inactiveColorRole = HudChipInactiveColorRole.ACCENT_ON_BACKGROUND,
+            activeCueThickness = 2.dp,
+            borderColorRole = HudChipBorderColorRole.ACCENT_ALWAYS,
+        )
+
+        NavChrome.BOTTOM_TERMINAL -> HudChipChromeTokens(
+            inactiveColorRole = HudChipInactiveColorRole.ACCENT_ON_BACKGROUND,
+            activeCueThickness = 1.dp,
+            borderColorRole = HudChipBorderColorRole.ACCENT_WHEN_ACTIVE,
+        )
+
+        NavChrome.PIP_BOY -> HudChipChromeTokens(
+            inactiveColorRole = HudChipInactiveColorRole.ACCENT_ON_BACKGROUND,
+            activeCueThickness = 2.dp,
+            borderColorRole = HudChipBorderColorRole.ACCENT_WHEN_ACTIVE,
+        )
+
+        NavChrome.STARGATE_COMMAND -> HudChipChromeTokens(
+            inactiveColorRole = HudChipInactiveColorRole.ON_SURFACE_ON_CONTAINER_LOW,
+            activeCueThickness = 2.dp,
+            borderColorRole = HudChipBorderColorRole.ACCENT_WHEN_ACTIVE,
+        )
+
+        NavChrome.CYBERPUNK -> HudChipChromeTokens(
+            inactiveColorRole = HudChipInactiveColorRole.ACCENT_ON_CONTAINER_LOW,
+            activeCueThickness = 2.dp,
+            borderColorRole = HudChipBorderColorRole.ACCENT_WHEN_ACTIVE,
+        )
+
+        NavChrome.TOP_PIVOT -> HudChipChromeTokens(
+            inactiveColorRole = HudChipInactiveColorRole.ON_SURFACE_ON_CONTAINER_HIGH,
+            activeCueThickness = 3.dp,
+            borderColorRole = HudChipBorderColorRole.ACCENT_WHEN_ACTIVE,
+        )
+
+        NavChrome.BRUTALIST -> HudChipChromeTokens(
+            inactiveColorRole = HudChipInactiveColorRole.ON_SURFACE_ON_CONTAINER_HIGH,
+            activeCueThickness = 1.dp,
+            borderColorRole = HudChipBorderColorRole.ACCENT_WHEN_ACTIVE,
+        )
+
+        NavChrome.LEFT_RAIL,
+        NavChrome.BOTTOM_EDITORIAL,
+        -> HudChipChromeTokens(
+            inactiveColorRole = HudChipInactiveColorRole.ON_SURFACE_ON_CONTAINER_HIGH,
+            activeCueThickness = 2.dp,
+            borderColorRole = HudChipBorderColorRole.OUTLINE_VARIANT_ALWAYS,
+        )
+
+        NavChrome.BOTTOM_DOCK,
+        NavChrome.ORBITAL_HUD,
+        NavChrome.LIQUID_GLASS,
+        NavChrome.PSP_XMB,
+        -> HudChipChromeTokens(
+            inactiveColorRole = HudChipInactiveColorRole.FROSTED_ON_SURFACE_ON_CONTAINER_HIGH,
+            activeCueThickness = 2.dp,
+            borderColorRole = HudChipBorderColorRole.FROSTED_ACCENT_WHEN_ACTIVE,
+        )
+
+        NavChrome.COMPACT_DOCK,
+        NavChrome.M3_EXPRESSIVE,
+        NavChrome.WINAMP_CLASSIC,
+        NavChrome.WIN95_CLASSIC,
+        NavChrome.FRUTIGER_AERO,
+        NavChrome.MAC_AQUA,
+        NavChrome.SWISS_GRID,
+        NavChrome.SKEUOMORPH,
+        -> HudChipChromeTokens(
+            inactiveColorRole = HudChipInactiveColorRole.ON_SURFACE_ON_CONTAINER_HIGH,
+            activeCueThickness = 2.dp,
+            borderColorRole = HudChipBorderColorRole.ACCENT_WHEN_ACTIVE,
+        )
+    }
+
+    /**
+     * Exhaustively resolves [SectionTitleChromeTokens] for every [NavChrome] layout pack.
+     * Uses an exhaustive `when (navChrome)` with no `else` branch so adding a new layout pack
+     * fails compilation until its section title chrome tokens are explicitly configured.
+     */
+    fun sectionTitleChromeFor(layout: LayoutPack): SectionTitleChromeTokens = sectionTitleChromeFor(layout.navChrome)
+
+    /** Exhaustively resolves [SectionTitleChromeTokens] for a [NavChrome] pack. */
+    fun sectionTitleChromeFor(navChrome: NavChrome): SectionTitleChromeTokens = when (navChrome) {
+        NavChrome.LCARS_SPLIT_FRAME -> SectionTitleChromeTokens(
+            dividerKind = SectionTitleDividerKind.NONE,
+            typographyRole = SectionTitleTypographyRole.LABEL_LARGE,
+            leadingIndicator = SectionTitleLeadingIndicator.LCARS_PILL_CAP,
+            titleColorRole = SectionTitleColorRole.SECONDARY,
+        )
+
+        NavChrome.ORBITAL_HUD,
+        NavChrome.PSP_XMB,
+        -> SectionTitleChromeTokens(
+            dividerKind = SectionTitleDividerKind.NONE,
+            typographyRole = SectionTitleTypographyRole.LABEL_LARGE,
+            leadingIndicator = SectionTitleLeadingIndicator.CIRCLE_DOT,
+            titleColorRole = SectionTitleColorRole.PRIMARY,
+        )
+
+        NavChrome.STARGATE_COMMAND -> SectionTitleChromeTokens(
+            dividerKind = SectionTitleDividerKind.NONE,
+            typographyRole = SectionTitleTypographyRole.LABEL_LARGE,
+            leadingIndicator = SectionTitleLeadingIndicator.STARGATE_CHEVRON,
+            titleColorRole = SectionTitleColorRole.PRIMARY,
+        )
+
+        NavChrome.LEFT_RAIL -> SectionTitleChromeTokens(
+            dividerKind = SectionTitleDividerKind.ART_DECO_RULE,
+            typographyRole = SectionTitleTypographyRole.LABEL_LARGE,
+            leadingIndicator = SectionTitleLeadingIndicator.ART_DECO_DIAMOND,
+            titleColorRole = SectionTitleColorRole.PRIMARY,
+        )
+
+        NavChrome.BOTTOM_TERMINAL,
+        NavChrome.PIP_BOY,
+        -> SectionTitleChromeTokens(
+            dividerKind = SectionTitleDividerKind.NONE,
+            typographyRole = SectionTitleTypographyRole.LABEL_LARGE,
+            leadingIndicator = SectionTitleLeadingIndicator.TERMINAL_PROMPT,
+            titleColorRole = SectionTitleColorRole.PRIMARY,
+        )
+
+        NavChrome.WINAMP_CLASSIC -> SectionTitleChromeTokens(
+            dividerKind = SectionTitleDividerKind.NONE,
+            typographyRole = SectionTitleTypographyRole.LABEL_LARGE,
+            leadingIndicator = SectionTitleLeadingIndicator.WINAMP_LED_DOT,
+            titleColorRole = SectionTitleColorRole.PRIMARY,
+        )
+
+        NavChrome.M3_EXPRESSIVE -> SectionTitleChromeTokens(
+            dividerKind = SectionTitleDividerKind.NONE,
+            typographyRole = SectionTitleTypographyRole.LABEL_LARGE,
+            leadingIndicator = SectionTitleLeadingIndicator.M3_EXPRESSIVE_PILL,
+            titleColorRole = SectionTitleColorRole.PRIMARY,
+        )
+
+        NavChrome.CYBERPUNK -> SectionTitleChromeTokens(
+            dividerKind = SectionTitleDividerKind.NONE,
+            typographyRole = SectionTitleTypographyRole.LABEL_LARGE,
+            leadingIndicator = SectionTitleLeadingIndicator.CYBERPUNK_CHAMFER,
+            titleColorRole = SectionTitleColorRole.PRIMARY,
+        )
+
+        NavChrome.TOP_PIVOT -> SectionTitleChromeTokens(
+            dividerKind = SectionTitleDividerKind.NONE,
+            typographyRole = SectionTitleTypographyRole.METRO_LIGHT_LOWERCASE,
+            leadingIndicator = SectionTitleLeadingIndicator.METRO_BAR,
+            titleColorRole = SectionTitleColorRole.PRIMARY,
+        )
+
+        NavChrome.BOTTOM_EDITORIAL -> SectionTitleChromeTokens(
+            dividerKind = SectionTitleDividerKind.DOUBLE_EDITORIAL,
+            typographyRole = SectionTitleTypographyRole.LABEL_LARGE,
+            leadingIndicator = SectionTitleLeadingIndicator.NONE,
+            titleColorRole = SectionTitleColorRole.PRIMARY,
+        )
+
+        NavChrome.WIN95_CLASSIC,
+        NavChrome.SWISS_GRID,
+        -> SectionTitleChromeTokens(
+            dividerKind = SectionTitleDividerKind.SINGLE,
+            typographyRole = SectionTitleTypographyRole.LABEL_LARGE,
+            leadingIndicator = SectionTitleLeadingIndicator.NONE,
+            titleColorRole = SectionTitleColorRole.PRIMARY,
+        )
+
+        NavChrome.BOTTOM_DOCK,
+        NavChrome.COMPACT_DOCK,
+        NavChrome.LIQUID_GLASS,
+        NavChrome.FRUTIGER_AERO,
+        NavChrome.MAC_AQUA,
+        NavChrome.BRUTALIST,
+        NavChrome.SKEUOMORPH,
+        -> SectionTitleChromeTokens(
+            dividerKind = SectionTitleDividerKind.NONE,
+            typographyRole = SectionTitleTypographyRole.LABEL_LARGE,
+            leadingIndicator = SectionTitleLeadingIndicator.NONE,
+            titleColorRole = SectionTitleColorRole.PRIMARY,
+        )
     }
 
     /** Resolves card drop-shadow elevation for [layout] from its canonical card style and shadow policy. */
@@ -3267,6 +3750,10 @@ object LookResolver {
             avatarClipShape = avatarClipShapeFor(layout),
             loginHeaderStyle = loginHeaderStyleFor(layout),
             previewCardChrome = previewCardChromeFor(layout),
+            presetGroupHeaderIndicator = presetGroupHeaderIndicatorFor(layout),
+            toolPanelChrome = toolPanelChromeFor(layout),
+            hudChipChrome = hudChipChromeFor(layout),
+            sectionTitleChrome = sectionTitleChromeFor(layout),
             spacingUnit = layout.spacingUnit,
             listSpacing = densityTokens.listSpacing,
             densityTokens = densityTokens,
