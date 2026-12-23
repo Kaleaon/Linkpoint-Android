@@ -7,10 +7,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.RemoveCircleOutline
-import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -24,6 +20,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.scene.AttachmentComplexity
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
@@ -134,7 +131,7 @@ internal fun WornAttachmentRowCard(
                 if (!showInlineTouch) {
                     ThemedHudChip(
                         label = stringResource(R.string.social_info_detach),
-                        icon = Icons.Filled.RemoveCircleOutline,
+                        icon = LinkpointIcons.Action.Decrease,
                         enabled = canDetach,
                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                             stringResource(R.string.social_info_detach),
@@ -147,7 +144,7 @@ internal fun WornAttachmentRowCard(
                     )
                 }
                 ThemedEntityIconButton(
-                    icon = Icons.Filled.MoreVert,
+                    icon = LinkpointIcons.Action.MoreVertical,
                     actionLabel = attachmentActionsLabel,
                     entityName = entry.name,
                     iconSize = 20.dp,
@@ -165,7 +162,7 @@ internal fun WornAttachmentRowCard(
                 ) {
                     ThemedHudChip(
                         label = touchLabel,
-                        icon = Icons.Filled.TouchApp,
+                        icon = LinkpointIcons.Avatar.GestureHand,
                         active = true,
                         enabled = canTouch,
                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
@@ -179,7 +176,7 @@ internal fun WornAttachmentRowCard(
                     )
                     ThemedHudChip(
                         label = stringResource(R.string.social_info_detach),
-                        icon = Icons.Filled.RemoveCircleOutline,
+                        icon = LinkpointIcons.Action.Decrease,
                         enabled = canDetach,
                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                             stringResource(R.string.social_info_detach),

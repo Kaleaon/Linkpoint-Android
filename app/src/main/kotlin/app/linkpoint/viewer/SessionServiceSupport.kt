@@ -469,16 +469,18 @@ class PowerAndWifiLockManager(
         val cleanReason = reason.trim().ifBlank { "handshake" }
         val boundedTimeoutMs = timeoutMs.coerceIn(MIN_WAKE_LOCK_TIMEOUT_MS, MAX_WAKE_LOCK_TIMEOUT_MS)
         synchronized(lock) {
-            activeWakeReasons[cleanReason] = (activeWakeReasons[cleanReason] ?: 0) + 1
             val handle = wakeLock ?: runCatching { wakeLockFactory() }.getOrNull()?.also { wakeLock = it }
-            if (handle != null) {
-                val candidateDeadlineMs = clockMs() + boundedTimeoutMs
-                if (!handle.isHeld || candidateDeadlineMs > wakeLockDeadlineMs) {
-                    val acquired = runCatching { handle.acquire(boundedTimeoutMs) }.isSuccess
-                    if (acquired) {
-                        wakeLockDeadlineMs = candidateDeadlineMs
-                    }
+            if (handle == null) return
+            val candidateDeadlineMs = clockMs() + boundedTimeoutMs
+            var acquired = false
+            if (!handle.isHeld || candidateDeadlineMs > wakeLockDeadlineMs) {
+                acquired = runCatching { handle.acquire(boundedTimeoutMs) }.isSuccess
+                if (acquired) {
+                    wakeLockDeadlineMs = candidateDeadlineMs
                 }
+            }
+            if (acquired || handle.isHeld) {
+                activeWakeReasons[cleanReason] = (activeWakeReasons[cleanReason] ?: 0) + 1
             }
         }
     }
@@ -487,13 +489,26 @@ class PowerAndWifiLockManager(
     fun releaseHandshakeWakeLock(reason: String) {
         val cleanReason = reason.trim().ifBlank { "handshake" }
         synchronized(lock) {
-            val count = activeWakeReasons[cleanReason] ?: 0
+            val count = activeWakeReasons[cleanReason] ?: return
             if (count <= 1) {
                 activeWakeReasons.remove(cleanReason)
             } else {
                 activeWakeReasons[cleanReason] = count - 1
             }
             if (activeWakeReasons.isEmpty()) {
+                releaseWakeLockLocked()
+            }
+        }
+    }
+
+    /**
+     * Removes all tracked references for [reason] atomically; releases the underlying wake lock
+     * when no reasons remain.
+     */
+    fun clearWakeLockReason(reason: String) {
+        val cleanReason = reason.trim().ifBlank { "handshake" }
+        synchronized(lock) {
+            if (activeWakeReasons.remove(cleanReason) != null && activeWakeReasons.isEmpty()) {
                 releaseWakeLockLocked()
             }
         }
@@ -647,14 +662,15 @@ internal fun syncReconnectWakeLockForState(
 ): Boolean = when {
     state == ConnectionState.RECONNECTING && isOnline -> {
         if (!currentlyHeld) {
+            locks.clearWakeLockReason(SESSION_RECONNECTING_WAKE_LOCK_REASON)
             locks.acquireHandshakeWakeLock(SESSION_RECONNECTING_WAKE_LOCK_REASON)
         }
-        true
+        locks.isWakeLockReasonHeld(SESSION_RECONNECTING_WAKE_LOCK_REASON)
     }
 
     else -> {
-        if (currentlyHeld) {
-            locks.releaseHandshakeWakeLock(SESSION_RECONNECTING_WAKE_LOCK_REASON)
+        if (currentlyHeld || SESSION_RECONNECTING_WAKE_LOCK_REASON in locks.activeWakeLockReasons) {
+            locks.clearWakeLockReason(SESSION_RECONNECTING_WAKE_LOCK_REASON)
         }
         false
     }
