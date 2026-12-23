@@ -2083,4 +2083,249 @@ class RegionSwitchTest {
             }
         }
     }
+
+    private fun gatedChildCircuitFactory(
+        childPort: Int,
+        gateChildSends: java.util.concurrent.atomic.AtomicBoolean,
+        childSendBlocked: CompletableDeferred<Unit>,
+        allowChildSend: java.util.concurrent.CountDownLatch,
+        onChildCircuitCreated: (app.linkpoint.core.net.Circuit) -> Unit,
+    ): (CoroutineScope, String, Int) -> app.linkpoint.core.net.Circuit = { circuitScope, host, port ->
+        val socketFactory: () -> java.net.DatagramSocket = if (port == childPort) {
+            {
+                app.linkpoint.core.net.GatedSendUdpSocket(
+                    gate = gateChildSends,
+                    sendBlocked = childSendBlocked,
+                    allowSend = allowChildSend,
+                )
+            }
+        } else {
+            app.linkpoint.core.net.GatedSendUdpSocket.unblockedFactory()
+        }
+        app.linkpoint.core.net.Circuit(
+            scope = circuitScope,
+            remote = java.net.InetSocketAddress(host, port),
+            endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            socketFactory = socketFactory,
+        ).also { created ->
+            if (port == childPort) {
+                onChildCircuitCreated(created)
+            }
+        }
+    }
+
+    @Test fun cancellingEnterSimulatorDuringChildFlushStillClosesChildrenAndStartsCaps() = runBlocking {
+        FakeSim("RegionA", 1000, 1001).use { regionA ->
+            FakeSim("Neighbor", 1000, 1002).use { neighbor ->
+                FakeSim("RegionB", 1001, 1001).use { regionB ->
+                    val caps = Caps()
+                    val scope = CoroutineScope(coroutineContext + SupervisorJob())
+                    val gateChildSends = java.util.concurrent.atomic.AtomicBoolean(false)
+                    val childSendBlocked = CompletableDeferred<Unit>()
+                    val allowChildSend = java.util.concurrent.CountDownLatch(1)
+                    var neighborCircuit: app.linkpoint.core.net.Circuit? = null
+                    val s = ViewerSession(
+                        caps.http(),
+                        scope,
+                        eventQueueBaseBackoffMs = 20L,
+                        endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                        eventQueueMinHeldPollMs = 0L,
+                        circuitFactory = gatedChildCircuitFactory(
+                            childPort = neighbor.socket.localPort,
+                            gateChildSends = gateChildSends,
+                            childSendBlocked = childSendBlocked,
+                            allowChildSend = allowChildSend,
+                            onChildCircuitCreated = { neighborCircuit = it },
+                        ),
+                    )
+                    try {
+                        s.childCircuitFlushTimeoutMs = 5_000L
+                        s.connect(login(regionA, caps.seed("a")))
+                        val _ = s.region.awaitStateValue(what = "RegionA") { it?.takeIf { r -> r.name == "RegionA" } }
+                        val originCircuit = checkNotNull(s.currentCircuit)
+
+                        caps.queue("a").add(enableSimulator(neighbor))
+                        neighbor.awaitCondition(timeoutMs = 3_000, what = "neighbor child circuit") {
+                            it.circuitCodeCount >= 1 && s.hasChildCircuit("127.0.0.1", neighbor.socket.localPort)
+                        }
+                        val childCircuit = checkNotNull(neighborCircuit)
+
+                        // Block the child circuit's sendLoop on the arrival AgentUpdate so enterSimulator
+                        // suspends inside awaitSendQueueDrain after closing RegionA's circuit.
+                        gateChildSends.set(true)
+                        val entryJob = scope.launch {
+                            s.enterSimulator(
+                                ip = "127.0.0.1",
+                                port = regionB.socket.localPort,
+                                seedCapability = caps.seed("b"),
+                                clearFlight = false,
+                                isRegionCrossing = true,
+                                restorePreviousOnCancel = true,
+                            )
+                        }
+
+                        withTimeout(5_000) { childSendBlocked.await() }
+                        regionB.awaitCondition(timeoutMs = 5_000, what = "RegionA circuit closed before child flush") {
+                            originCircuit.isClosed
+                        }
+
+                        // Cancel while suspended in child flush, then unblock the child socket send.
+                        entryJob.cancel()
+                        allowChildSend.countDown()
+                        entryJob.join()
+
+                        assertTrue("enterSimulator must propagate cancellation after finalization", entryJob.isCancelled)
+                        assertEquals("departed child circuits must be closed", 0, s.childCircuitCount)
+                        assertTrue("neighbor child circuit must be closed", childCircuit.isClosed)
+                        val eq = s.capabilities.awaitStateValue(timeoutMs = 5_000, what = "RegionB EventQueueGet") {
+                            it["EventQueueGet"]?.takeIf { url -> url == caps.eq("b") }
+                        }
+                        assertEquals(caps.eq("b"), eq)
+                    } finally {
+                        allowChildSend.countDown()
+                        s.logout()
+                        scope.cancel()
+                    }
+                }
+            }
+        }
+    }
+
+    @Test fun supersededCrossingDuringChildFlushFollowedByTimeoutRestoresDestinationWithActiveCaps() = runBlocking {
+        FakeSim("RegionA", 1000, 1001).use { regionA ->
+            FakeSim("Neighbor", 1000, 1002).use { neighbor ->
+                FakeSim("RegionB", 1001, 1001).use { regionB ->
+                    FakeSim("RegionC", 1002, 1001).use { regionC ->
+                        // RegionC drops all handshakes so the superseding crossing times out and restores RegionB.
+                        regionC.ignoreFirstClients = 10
+                        val caps = Caps()
+                        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+                        val gateChildSends = java.util.concurrent.atomic.AtomicBoolean(false)
+                        val childSendBlocked = CompletableDeferred<Unit>()
+                        val allowChildSend = java.util.concurrent.CountDownLatch(1)
+                        var neighborCircuit: app.linkpoint.core.net.Circuit? = null
+                        val s = ViewerSession(
+                            caps.http(),
+                            scope,
+                            handshakeTimeoutMs = 250L,
+                            eventQueueBaseBackoffMs = 20L,
+                            endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                            eventQueueMinHeldPollMs = 0L,
+                            circuitFactory = gatedChildCircuitFactory(
+                                childPort = neighbor.socket.localPort,
+                                gateChildSends = gateChildSends,
+                                childSendBlocked = childSendBlocked,
+                                allowChildSend = allowChildSend,
+                                onChildCircuitCreated = { neighborCircuit = it },
+                            ),
+                        )
+                        val notices = s.notices.recordIn(scope)
+                        try {
+                            s.childCircuitFlushTimeoutMs = 5_000L
+                            s.connect(login(regionA, caps.seed("a")))
+                            val _ = s.region.awaitStateValue(what = "RegionA") { it?.takeIf { r -> r.name == "RegionA" } }
+                            val originCircuit = checkNotNull(s.currentCircuit)
+
+                            caps.queue("a").add(enableSimulator(neighbor))
+                            neighbor.awaitCondition(timeoutMs = 3_000, what = "neighbor child circuit") {
+                                it.circuitCodeCount >= 1 && s.hasChildCircuit("127.0.0.1", neighbor.socket.localPort)
+                            }
+                            val childCircuit = checkNotNull(neighborCircuit)
+
+                            gateChildSends.set(true)
+                            caps.queue("a").add(simEvent("CrossedRegion", "RegionData", regionB, caps.seed("b")))
+
+                            withTimeout(5_000) { childSendBlocked.await() }
+                            regionB.awaitCondition(timeoutMs = 5_000, what = "RegionA closed and RegionB active") {
+                                originCircuit.isClosed && s.region.value?.name == "RegionB"
+                            }
+
+                            // Supersede the A->B handoff while it is suspended in child flush; C will time out.
+                            regionB.inject(udpCrossedRegionPacket(regionA.agent, regionC, caps.seed("c")))
+                            regionB.awaitCondition(timeoutMs = 5_000, what = "RegionC handoff queued") {
+                                s.regionHandoffCoordinator.inFlightDestination()?.port == regionC.socket.localPort
+                            }
+
+                            allowChildSend.countDown()
+
+                            val err = notices.awaitStateValue(timeoutMs = 5_000, what = "RegionC crossing failure notice") { list ->
+                                list.filterIsInstance<ViewerNotice.Error>().firstOrNull()
+                            }
+                            assertTrue(err.text, err.text.contains("Crossing into the next region failed"))
+                            assertEquals("departed child circuits must be closed", 0, s.childCircuitCount)
+                            assertTrue("neighbor child circuit must be closed", childCircuit.isClosed)
+                            assertEquals("RegionB", s.region.value?.name)
+                            assertEquals(ConnectionState.CONNECTED, s.state.value)
+                            val eq = s.capabilities.awaitStateValue(timeoutMs = 5_000, what = "RegionB EventQueueGet") {
+                                it["EventQueueGet"]?.takeIf { url -> url == caps.eq("b") }
+                            }
+                            assertEquals(caps.eq("b"), eq)
+                            s.sendChat("still in B")
+                            val _ = regionB.awaitChat { it == "still in B" }
+                        } finally {
+                            allowChildSend.countDown()
+                            s.logout()
+                            scope.cancel()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test fun stalledChildSocketDuringFinalizationIsBoundedByFlushTimeout() = runBlocking {
+        FakeSim("RegionA", 1000, 1001).use { regionA ->
+            FakeSim("Neighbor", 1000, 1002).use { neighbor ->
+                FakeSim("RegionB", 1001, 1001).use { regionB ->
+                    val caps = Caps()
+                    val scope = CoroutineScope(coroutineContext + SupervisorJob())
+                    val gateChildSends = java.util.concurrent.atomic.AtomicBoolean(false)
+                    val childSendBlocked = CompletableDeferred<Unit>()
+                    val allowChildSend = java.util.concurrent.CountDownLatch(1)
+                    var neighborCircuit: app.linkpoint.core.net.Circuit? = null
+                    val s = ViewerSession(
+                        caps.http(),
+                        scope,
+                        eventQueueBaseBackoffMs = 20L,
+                        endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                        eventQueueMinHeldPollMs = 0L,
+                        circuitFactory = gatedChildCircuitFactory(
+                            childPort = neighbor.socket.localPort,
+                            gateChildSends = gateChildSends,
+                            childSendBlocked = childSendBlocked,
+                            allowChildSend = allowChildSend,
+                            onChildCircuitCreated = { neighborCircuit = it },
+                        ),
+                    )
+                    try {
+                        s.childCircuitFlushTimeoutMs = 100L
+                        s.connect(login(regionA, caps.seed("a")))
+                        val _ = s.region.awaitStateValue(what = "RegionA") { it?.takeIf { r -> r.name == "RegionA" } }
+
+                        caps.queue("a").add(enableSimulator(neighbor))
+                        neighbor.awaitCondition(timeoutMs = 3_000, what = "neighbor child circuit") {
+                            it.circuitCodeCount >= 1 && s.hasChildCircuit("127.0.0.1", neighbor.socket.localPort)
+                        }
+                        val childCircuit = checkNotNull(neighborCircuit)
+
+                        // Leave allowChildSend unreleased so the neighbor socket stays stalled past the flush timeout.
+                        gateChildSends.set(true)
+                        caps.queue("a").add(simEvent("CrossedRegion", "RegionData", regionB, caps.seed("b")))
+
+                        withTimeout(5_000) { childSendBlocked.await() }
+                        val eq = s.capabilities.awaitStateValue(timeoutMs = 5_000, what = "RegionB EventQueueGet despite stalled child") {
+                            it["EventQueueGet"]?.takeIf { url -> url == caps.eq("b") }
+                        }
+                        assertEquals(caps.eq("b"), eq)
+                        assertEquals("departed child circuits must be closed after flush timeout", 0, s.childCircuitCount)
+                        assertTrue("neighbor child circuit must be closed", childCircuit.isClosed)
+                    } finally {
+                        allowChildSend.countDown()
+                        s.logout()
+                        scope.cancel()
+                    }
+                }
+            }
+        }
+    }
 }

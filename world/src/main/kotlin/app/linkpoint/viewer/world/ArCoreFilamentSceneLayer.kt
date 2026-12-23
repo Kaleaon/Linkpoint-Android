@@ -18,6 +18,7 @@ import com.google.android.filament.VertexBuffer
 import com.google.android.filament.android.StreamHelper
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.nio.FloatBuffer
 import java.util.concurrent.Executor
 import kotlin.math.PI
 import kotlin.math.cos
@@ -45,6 +46,10 @@ internal class ArCoreFilamentSceneLayer(
     private var attachedToScene = false
     private var activeShadowOpacity = DEFAULT_SHADOW_OPACITY
 
+    /** True when ARCore camera quad, shadow catcher, and placement ring are attached to [scene]. */
+    val isVisible: Boolean
+        get() = attachedToScene
+
     private var cameraBgMaterial: Material? = null
     private var cameraBgInstance: MaterialInstance? = null
     private var cameraBgVertexBuffer: VertexBuffer? = null
@@ -68,6 +73,15 @@ internal class ArCoreFilamentSceneLayer(
     private var reticleEntity: Int = 0
 
     private val lastUvs = FloatArray(8)
+    private val videoUvsScratch = FloatArray(8)
+    private val displayUvBuffer: FloatBuffer = ByteBuffer
+        .allocateDirect(8 * 4)
+        .order(ByteOrder.nativeOrder())
+        .asFloatBuffer()
+    private val videoUvBuffer: FloatBuffer = ByteBuffer
+        .allocateDirect(8 * 4)
+        .order(ByteOrder.nativeOrder())
+        .asFloatBuffer()
     private var hasUploadedUvs = false
     private val transformBuf = FloatArray(16)
 
@@ -185,10 +199,45 @@ internal class ArCoreFilamentSceneLayer(
         if (hasUploadedUvs && uvs.contentEquals(lastUvs)) return
         uvs.copyInto(lastUvs, 0, 0, 8)
         hasUploadedUvs = true
-        val uvBuf = ByteBuffer.allocateDirect(8 * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
-        uvBuf.put(lastUvs)
-        uvBuf.position(0)
-        vb.setBufferAt(engine, 1, uvBuf)
+        displayUvBuffer.clear()
+        displayUvBuffer.put(lastUvs)
+        displayUvBuffer.position(0)
+        vb.setBufferAt(engine, 1, displayUvBuffer)
+    }
+
+    /**
+     * Temporarily apply aspect-adjusted camera quad UVs matching [videoAspect] while rendering
+     * an offscreen MP4 video frame, reusing pre-allocated buffers without allocating GPU buffers.
+     * Returns `true` if UVs were updated and must later be restored via [restoreDisplayAspectUvs].
+     */
+    fun applyVideoRecordingAspectUvs(
+        displayAspect: Double,
+        videoAspect: Double,
+    ): Boolean {
+        val vb = cameraBgVertexBuffer ?: return false
+        if (!initialized || !attachedToScene || !hasUploadedUvs) return false
+        val _ = ArCoreCoordinateBridge.adaptCameraQuadUvsForAspect(
+            displayUvs = lastUvs,
+            displayAspect = displayAspect,
+            targetAspect = videoAspect,
+            out = videoUvsScratch,
+        )
+        if (videoUvsScratch.contentEquals(lastUvs)) return false
+        videoUvBuffer.clear()
+        videoUvBuffer.put(videoUvsScratch)
+        videoUvBuffer.position(0)
+        vb.setBufferAt(engine, 1, videoUvBuffer)
+        return true
+    }
+
+    /** Restore display-aspect camera quad UVs after an offscreen MP4 video frame render. */
+    fun restoreDisplayAspectUvs() {
+        val vb = cameraBgVertexBuffer ?: return
+        if (!initialized || !hasUploadedUvs) return
+        displayUvBuffer.clear()
+        displayUvBuffer.put(lastUvs)
+        displayUvBuffer.position(0)
+        vb.setBufferAt(engine, 1, displayUvBuffer)
     }
 
     /**

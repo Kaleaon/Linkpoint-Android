@@ -1489,13 +1489,14 @@ class WorldRenderer(
     private val engineInitResult: FilamentEngineInitResult<Engine> = createFilamentEngineWithFallback(
         requestedApi = requestedFilamentApi,
         createEngine = { api ->
+            val isSoftwareGles = api == FilamentBackendApi.OPENGL_ES &&
+                !RenderBackendProbe.isPostProcessingSupportedOnOpenGlEs(context)
             FilamentEngineConfigFactory.createEngine(
                 api = api,
                 deviceTier = deviceTier,
                 memoryBudgetProfile = memoryBudgetProfile,
                 workload = FilamentEngineWorkload.WORLD,
-                isSoftwareOpenGlEs = api == FilamentBackendApi.OPENGL_ES &&
-                    !RenderBackendProbe.isPostProcessingSupportedOnOpenGlEs(context),
+                isSoftwareOpenGlEs = isSoftwareGles,
             )
         },
         onVulkanInitFailed = { t ->
@@ -4165,6 +4166,17 @@ class WorldRenderer(
     override val supportsCameraPassthrough: Boolean
         get() = postProcessingSupported
 
+    /**
+     * ARCore 6DoF in-Filament passthrough uses a dedicated offscreen OpenGL ES EGL bridge +
+     * Filament acquired-image stream, so it works on both Vulkan and hardware OpenGL ES backends
+     * whenever post-processing is supported.
+     */
+    private val arCorePassthroughSupported: Boolean
+        get() = postProcessingSupported
+
+    override val supportsArCorePassthrough: Boolean
+        get() = arCorePassthroughSupported
+
     @Volatile override var onCameraPassthroughRecenter: (() -> Unit)? = null
 
     @Volatile override var onArCoreTrackingStatusChanged: ((ArCoreTrackingStatus) -> Unit)? = null
@@ -4193,8 +4205,8 @@ class WorldRenderer(
         liveLightMatchEnabled: Boolean,
     ) {
         val wasEnabled = arCorePassthroughRequested
-        arCorePassthroughRequested = enabled && postProcessingSupported
-        arCoreLiveLightMatchRequested = enabled && liveLightMatchEnabled && postProcessingSupported
+        arCorePassthroughRequested = enabled && arCorePassthroughSupported
+        arCoreLiveLightMatchRequested = enabled && liveLightMatchEnabled && arCorePassthroughSupported
         if (!arCorePassthroughRequested && wasEnabled) {
             arCoreResetAnchorRequested = false
             pendingArCoreTapX = Float.NaN
@@ -4362,6 +4374,8 @@ class WorldRenderer(
             if (stopTrigger != null) {
                 activeRecorder.stop(stopTrigger.toVideoStopReason())
             } else if (cubemapPoseOverride == null && !stereoPreviewEnabled) {
+                val activeArLayer = if (arCoreSessionActive) arCoreSceneLayer else null
+                var videoUvsApplied = false
                 val _ = activeRecorder.renderFrameIfDue(
                     renderer = renderer,
                     view = view,
@@ -4374,6 +4388,22 @@ class WorldRenderer(
                     far = CAMERA_FAR,
                     frameTimeNanos = frameTimeNanos,
                     customProjectionMatrix = if (arCoreSessionActive) arCoreCustomProjection else null,
+                    onPrepareVideoAspect = activeArLayer?.let { layer ->
+                        { videoAspect ->
+                            videoUvsApplied = layer.applyVideoRecordingAspectUvs(
+                                displayAspect = displayAspect,
+                                videoAspect = videoAspect,
+                            )
+                        }
+                    },
+                    onRestoreDisplayAspect = activeArLayer?.let { layer ->
+                        {
+                            if (videoUvsApplied) {
+                                layer.restoreDisplayAspectUvs()
+                                videoUvsApplied = false
+                            }
+                        }
+                    },
                 )
             }
         } else if (activeRecorder != null && currentVideoState == VideoRecordingState.ERROR) {
@@ -5265,7 +5295,7 @@ class WorldRenderer(
         }
         activeTouchController?.cancelPendingSingleTap()
         hudControls.cancelActiveHudGrab()
-        if (arCoreSessionActive || arCoreSession != null || arCoreSceneLayer != null) {
+        if (arCoreSessionActive || arCoreSession != null || arCoreSceneLayer != null || arCoreCustomProjection != null) {
             releaseArCoreResources(clearRequest = false)
         }
         started = false
@@ -6146,7 +6176,8 @@ class WorldRenderer(
             pose.center.x.toDouble(), pose.center.y.toDouble(), pose.center.z.toDouble(),
             pose.up.x.toDouble(), pose.up.y.toDouble(), pose.up.z.toDouble(),
         )
-        syncArCorePassthroughFrame(dt = dt, avatarFootPos = avatarPos)
+        val avatarFootPos = ArCoreCoordinateBridge.resolveAvatarFootPosition(avatarPos)
+        syncArCorePassthroughFrame(dt = dt, avatarFootPos = avatarFootPos)
         val effectiveDrawDist = effectiveDrawDistanceMeters()
         val cullFovDegrees = (fovDegrees + 8f).coerceAtMost(165f)
         val activeCubemapPose = activeFrameCubemapToken.pose
@@ -13286,10 +13317,16 @@ class WorldRenderer(
      * with optional bloom, DoF, TAA/SSR, FXAA, dynamic resolution, and
      * temporal dithering disabled).
      */
+    private val shouldUseArCoreBackdrop: Boolean
+        get() = arCorePassthroughRequested &&
+            arCorePassthroughSupported &&
+            !stereoPreviewEnabled &&
+            cubemapPoseOverride == null
+
     private fun desiredWindowSwapChainFlags(): Long {
         val backend = when {
             !cinematicLook.studioBackdrop.isTransparentPassthrough -> CameraPassthroughBackend.NONE
-            arCorePassthroughRequested -> CameraPassthroughBackend.ARCORE_6DOF
+            shouldUseArCoreBackdrop -> CameraPassthroughBackend.ARCORE_6DOF
             else -> CameraPassthroughBackend.CAMERAX_2D
         }
         return CameraPassthroughPolicy.resolveSwapChainFlagsForBackend(
@@ -13299,7 +13336,7 @@ class WorldRenderer(
     }
 
     private fun syncStudioBackdrop(mode: StudioBackdropMode) {
-        val arCoreBackdropActive = mode.isTransparentPassthrough && arCorePassthroughRequested && postProcessingSupported
+        val arCoreBackdropActive = mode.isTransparentPassthrough && shouldUseArCoreBackdrop
         val transparentActive = mode.isTransparentPassthrough && !arCoreBackdropActive && postProcessingSupported
         val desiredFlags = desiredWindowSwapChainFlags()
         val swapChainFlagsChanged = appliedWindowSwapChainFlags != desiredFlags
@@ -13387,17 +13424,19 @@ class WorldRenderer(
         avatarFootPos: Vec3,
     ) {
         val shouldRunArCore =
-            arCorePassthroughRequested &&
-                cinematicLook.studioBackdrop.isTransparentPassthrough &&
-                postProcessingSupported &&
-                !stereoPreviewEnabled &&
-                cubemapPoseOverride == null
+            cinematicLook.studioBackdrop.isTransparentPassthrough &&
+                shouldUseArCoreBackdrop
 
         if (!shouldRunArCore) {
-            if (arCoreSessionActive || arCoreSession != null || arCoreSceneLayer != null) {
+            val needsCleanup =
+                arCoreSessionActive ||
+                    arCoreSession != null ||
+                    arCoreSceneLayer != null ||
+                    arCoreCustomProjection != null ||
+                    lastReportedArCoreTracking != ArCoreTrackingStatus.INACTIVE
+            if (needsCleanup) {
                 releaseArCoreResources(clearRequest = false)
-            }
-            if (arCoreLightingOverrideActive) {
+            } else if (arCoreLightingOverrideActive) {
                 restoreLightingAfterArCore()
             }
             return
@@ -13462,6 +13501,11 @@ class WorldRenderer(
                 if (updateResult.unrecoverable) {
                     failArCoreSession(updateResult.message)
                 }
+                return
+            }
+
+            is ArCoreFrameUpdateResult.Failed -> {
+                failArCoreSession(updateResult.message)
                 return
             }
 
@@ -13545,7 +13589,6 @@ class WorldRenderer(
         releaseArCoreResources(clearRequest = true)
         onArCoreSessionError?.invoke(errorMessage)
     }
-
     private fun applyArCoreHdrLightEstimate(estimate: ArCoreHdrLightEstimate) {
         val sunInst = lm.getInstance(sunEntity)
         if (sunInst != 0) {

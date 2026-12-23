@@ -90,6 +90,10 @@ internal sealed interface ArCoreFrameUpdateResult {
     data class Frame(val snapshot: ArCoreFrameSnapshot) : ArCoreFrameUpdateResult
     data object NotReady : ArCoreFrameUpdateResult
     data class Error(val message: String, val unrecoverable: Boolean) : ArCoreFrameUpdateResult
+    data class Failed(
+        val message: String,
+        val cause: Throwable? = null,
+    ) : ArCoreFrameUpdateResult
 }
 
 /**
@@ -458,5 +462,28 @@ internal class ArCorePassthroughSession(
 
     companion object {
         private const val TAG = "ArCorePassthrough"
+
+        /**
+         * Pure-JVM testable wrapper around an ARCore frame update step: rethrows
+         * [CancellationException], otherwise closes the session via [onFailureClose] and returns
+         * [ArCoreFrameUpdateResult.Failed] so callers can trigger CameraX fallback.
+         */
+        internal inline fun executeUpdateFrameStep(
+            onFailureClose: () -> Unit,
+            step: () -> ArCoreFrameSnapshot,
+        ): ArCoreFrameUpdateResult = try {
+            ArCoreFrameUpdateResult.Frame(step())
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (err: Throwable) {
+            val _ = runCatching {
+                Log.w(TAG, "ARCore updateFrame failed; closing session for CameraX fallback", err)
+            }
+            onFailureClose()
+            ArCoreFrameUpdateResult.Failed(
+                message = err.message?.takeIf { it.isNotBlank() } ?: "ARCore camera update failed",
+                cause = err,
+            )
+        }
     }
 }

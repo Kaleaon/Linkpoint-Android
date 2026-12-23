@@ -1,11 +1,14 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.model.ObjectInspectInfo
+import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.scene.AlignAxis
 import app.linkpoint.core.scene.AlignEdge
 import app.linkpoint.core.scene.AlignMode
 import app.linkpoint.core.scene.BuildCoordinateFrame
 import app.linkpoint.core.scene.BuildGridSettings
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.MaterialOverride
 import app.linkpoint.core.scene.ParcelBudgetPreset
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.TransformAxis
@@ -17,6 +20,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.UUID
 import kotlin.math.abs
 
 class OfflineBuildStudioStateTest {
@@ -519,5 +523,63 @@ class OfflineBuildStudioStateTest {
         val undoneRot = state.undo()
         assertEquals(OfflineSceneEditKind.ROTATION, undoneRot?.kind)
         assertEquals(Quat.IDENTITY, state.scene.get(prim.localId)!!.rotation)
+    }
+
+    @Test
+    fun deleteSelectedPrimsUndoAndRedoPreservesOverridesInspectInfoAndTaskInventory() {
+        val state = OfflineBuildStudioState()
+        val prim = state.createPrim(OfflinePrimShapePreset.BOX, position = Vec3(12f, 14f, 26f))
+        val objId = prim.fullId!!
+        val faceOverride = MaterialOverride(
+            metallicFactor = 0.8f,
+            roughnessFactor = 0.2f,
+        )
+        val inspectInfo = ObjectInspectInfo(
+            objectId = objId,
+            name = "Custom Crate",
+            description = "With PBR override and script",
+        )
+        val scriptItem = TaskInventoryItem(
+            itemId = UUID.randomUUID(),
+            parentId = objId,
+            assetId = UUID.randomUUID(),
+            name = "DoorController.lsl",
+            description = "Controls door",
+            assetType = 10,
+            invType = 10,
+        )
+        state.scene.setLocalFaceOverride(prim.localId, 0, faceOverride)
+        state.setInspectInfoInternal(prim.localId, inspectInfo)
+        state.setTaskInventoryInternal(prim.localId, listOf(scriptItem))
+
+        assertEquals(1, state.deleteSelectedPrims())
+        assertNull(state.scene.get(prim.localId))
+        assertNull(state.scene.overridesFor(prim.localId)?.get(0))
+        assertNull(state.inspectInfoFor(prim.localId))
+        assertTrue(state.taskInventoryFor(prim.localId).isEmpty())
+
+        // First undo restores prim, PBR override, inspect metadata, and task inventory.
+        assertEquals(OfflineSceneEditKind.DELETE, state.undo()?.kind)
+        assertNotNull(state.scene.get(prim.localId))
+        val restoredOverride = state.scene.overridesFor(prim.localId)?.get(0)
+        assertNotNull(restoredOverride)
+        assertEquals(0.8f, restoredOverride!!.metallicFactor!!, 1e-4f)
+        assertEquals(0.2f, restoredOverride.roughnessFactor!!, 1e-4f)
+        assertEquals("Custom Crate", state.inspectInfoFor(prim.localId)?.name)
+        assertEquals("With PBR override and script", state.inspectInfoFor(prim.localId)?.description)
+        assertEquals(listOf(scriptItem), state.taskInventoryFor(prim.localId))
+
+        // Redo deletes everything again.
+        assertEquals(OfflineSceneEditKind.DELETE, state.redo()?.kind)
+        assertNull(state.scene.get(prim.localId))
+        assertNull(state.scene.overridesFor(prim.localId)?.get(0))
+        assertNull(state.inspectInfoFor(prim.localId))
+        assertTrue(state.taskInventoryFor(prim.localId).isEmpty())
+
+        // Second undo after redo still restores overrides, inspect metadata, and task inventory.
+        assertEquals(OfflineSceneEditKind.DELETE, state.undo()?.kind)
+        assertEquals(0.8f, state.scene.overridesFor(prim.localId)?.get(0)?.metallicFactor!!, 1e-4f)
+        assertEquals("Custom Crate", state.inspectInfoFor(prim.localId)?.name)
+        assertEquals(listOf(scriptItem), state.taskInventoryFor(prim.localId))
     }
 }

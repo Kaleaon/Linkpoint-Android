@@ -9,6 +9,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ColorScheme
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
@@ -17,6 +18,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPack
+import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
@@ -204,3 +206,155 @@ internal fun resolveWorldChatBarCyberpunkTickColor(
     bg = surfaceBackground.copy(alpha = 1f),
     minRatio = ColorContrast.WCAG_AA_CHROME,
 )
+
+private const val WORLD_CHAT_BAR_GLASS_ALPHA = 0.80f
+private const val WORLD_CHAT_BAR_GLASS_REFRACTION = 0.9f
+private const val WORLD_CHAT_DISABLED_SEND_ALPHA = 0.45f
+internal const val WORLD_CHAT_NESTED_BADGE_APPLY_SURFACE_TREATMENT = false
+
+@Immutable
+internal data class WorldChatBarContentColors(
+    val inputText: Color,
+    val placeholder: Color,
+    val cursor: Color,
+    val activeIcon: Color,
+    val inactiveIcon: Color,
+    val listeningIcon: Color,
+    val disabledSendIcon: Color,
+)
+
+@Immutable
+internal data class NearbyChatToastColors(
+    val body: Color,
+    val sender: Color,
+)
+
+private fun resolveWorldChatBarFrostedEnvelope(
+    colorScheme: ColorScheme,
+    look: ResolvedLook,
+    extra: LinkpointColors,
+): List<Color> {
+    val pillBaseTint = colorScheme.surfaceContainerHigh
+    val pillTint = ColorContrast.resolveLiquidGlassTint(
+        baseTint = pillBaseTint,
+        alpha = WORLD_CHAT_BAR_GLASS_ALPHA,
+        highlight = extra.specularHighlight,
+        isLight = extra.isLight,
+        refractionStrength = WORLD_CHAT_BAR_GLASS_REFRACTION,
+    )
+    val cardHighlight = ColorContrast.defaultLiquidGlassHighlight(colorScheme.onSurface, extra.isLight)
+    val cardTint = ColorContrast.resolveLiquidGlassTint(
+        baseTint = look.panelSurface,
+        alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+        highlight = cardHighlight,
+        isLight = extra.isLight,
+        refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+    )
+    return buildList {
+        add(pillBaseTint.copy(alpha = 1f))
+        add(look.panelSurface.copy(alpha = 1f))
+        addAll(
+            ColorContrast.liquidGlassCompositeEnvelope(
+                tint = pillTint,
+                highlight = extra.specularHighlight,
+                isLight = extra.isLight,
+                refractionStrength = WORLD_CHAT_BAR_GLASS_REFRACTION,
+            ),
+        )
+        addAll(
+            ColorContrast.liquidGlassCompositeEnvelope(
+                tint = cardTint,
+                highlight = cardHighlight,
+                isLight = extra.isLight,
+                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+            ),
+        )
+    }
+}
+
+/**
+ * Resolves foreground colors for text, placeholder, cursor, and action icons inside [WorldChatBar].
+ * When frosted glass is active (`glassEnabled` with [SurfaceTreatment.FROSTED]), routes text and
+ * inactive icons through [ResolvedLook.liquidGlassForeground] / [ResolvedLook.liquidGlassSecondaryForeground]
+ * and enforces WCAG 2.2 AA contrast for accent/error icons and the text cursor against the frosted
+ * composite envelope. Non-frosted packs and `glassEnabled = false` preserve theme defaults unchanged.
+ */
+internal fun resolveWorldChatBarContentColors(
+    colorScheme: ColorScheme,
+    look: ResolvedLook,
+    extra: LinkpointColors,
+    glassEnabled: Boolean,
+): WorldChatBarContentColors {
+    val isFrostedActive = glassEnabled && look.surfaceTreatment == SurfaceTreatment.FROSTED
+    if (!isFrostedActive) {
+        return WorldChatBarContentColors(
+            inputText = colorScheme.onSurface,
+            placeholder = extra.mutedOnSurface,
+            cursor = colorScheme.primary,
+            activeIcon = colorScheme.primary,
+            inactiveIcon = colorScheme.onSurfaceVariant,
+            listeningIcon = colorScheme.error,
+            disabledSendIcon = colorScheme.onSurfaceVariant.copy(alpha = WORLD_CHAT_DISABLED_SEND_ALPHA),
+        )
+    }
+    val envelope = resolveWorldChatBarFrostedEnvelope(
+        colorScheme = colorScheme,
+        look = look,
+        extra = extra,
+    )
+    val resolvedPrimary = ColorContrast.ensureMinContrastAgainstAll(
+        fg = colorScheme.primary,
+        backgrounds = envelope,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    val resolvedError = ColorContrast.ensureMinContrastAgainstAll(
+        fg = colorScheme.error,
+        backgrounds = envelope,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    return WorldChatBarContentColors(
+        inputText = look.liquidGlassForeground,
+        placeholder = look.liquidGlassSecondaryForeground,
+        cursor = resolvedPrimary,
+        activeIcon = resolvedPrimary,
+        inactiveIcon = look.liquidGlassSecondaryForeground,
+        listeningIcon = resolvedError,
+        disabledSendIcon = look.liquidGlassSecondaryForeground.copy(alpha = WORLD_CHAT_DISABLED_SEND_ALPHA),
+    )
+}
+
+/**
+ * Resolves body and sender foreground colors for floating [NearbyChatOverlayStrip] toast pills.
+ * When frosted glass is active (`glassEnabled` with [SurfaceTreatment.FROSTED]), routes body text
+ * through [ResolvedLook.liquidGlassForeground] and enforces WCAG 2.2 AA text contrast (`4.5:1`) for
+ * sender labels against the frosted composite envelope. Non-frosted packs and `glassEnabled = false`
+ * preserve theme defaults unchanged.
+ */
+internal fun resolveNearbyChatToastColors(
+    colorScheme: ColorScheme,
+    look: ResolvedLook,
+    extra: LinkpointColors,
+    glassEnabled: Boolean,
+): NearbyChatToastColors {
+    val isFrostedActive = glassEnabled && look.surfaceTreatment == SurfaceTreatment.FROSTED
+    if (!isFrostedActive) {
+        return NearbyChatToastColors(
+            body = colorScheme.onSurface,
+            sender = colorScheme.secondary,
+        )
+    }
+    val envelope = resolveWorldChatBarFrostedEnvelope(
+        colorScheme = colorScheme,
+        look = look,
+        extra = extra,
+    )
+    val resolvedSender = ColorContrast.ensureMinContrastAgainstAll(
+        fg = colorScheme.secondary,
+        backgrounds = envelope,
+        minRatio = ColorContrast.WCAG_AA_TEXT,
+    )
+    return NearbyChatToastColors(
+        body = look.liquidGlassForeground,
+        sender = resolvedSender,
+    )
+}

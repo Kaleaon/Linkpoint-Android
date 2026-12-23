@@ -126,15 +126,16 @@ data class SegmentedMeterGeometry(
 fun resolveSegmentedMeterCornerRadiusDp(
     cornerProfile: CornerProfile,
     height: Dp,
+    sharpCornerRadius: Dp = 0.dp,
 ): Dp = when (cornerProfile) {
-    CornerProfile.SHARP -> 0.dp
+    CornerProfile.SHARP -> sharpCornerRadius.coerceIn(0.dp, height / 2f)
     CornerProfile.ROUNDED -> 2.dp
     CornerProfile.PILLED -> height / 2f
 }
 
 /**
  * Resolves segment corner geometry for [SegmentedMeter], prioritizing [CardStyle.CHAMFER]
- * before falling back to [CornerProfile].
+ * and [LayoutPack.collapsesToZeroCornerRadius] before falling back to [CornerProfile].
  */
 fun resolveSegmentedMeterGeometry(
     layout: LayoutPack,
@@ -146,10 +147,29 @@ fun resolveSegmentedMeterGeometry(
         cornerSizeDp = layout.cornerSmall.coerceIn(2.dp, 4.dp),
     )
 
-    cornerProfile == CornerProfile.SHARP -> SegmentedMeterGeometry(
+    layout.collapsesToZeroCornerRadius -> SegmentedMeterGeometry(
         cornerStyle = SegmentedMeterCornerStyle.SHARP,
         cornerSizeDp = 0.dp,
     )
+
+    cornerProfile == CornerProfile.SHARP -> {
+        val microRadius = resolveSegmentedMeterCornerRadiusDp(
+            cornerProfile = cornerProfile,
+            height = height,
+            sharpCornerRadius = layout.cornerSmall.coerceAtMost(2.dp),
+        )
+        if (microRadius <= 0.dp) {
+            SegmentedMeterGeometry(
+                cornerStyle = SegmentedMeterCornerStyle.SHARP,
+                cornerSizeDp = 0.dp,
+            )
+        } else {
+            SegmentedMeterGeometry(
+                cornerStyle = SegmentedMeterCornerStyle.ROUNDED,
+                cornerSizeDp = microRadius,
+            )
+        }
+    }
 
     else -> SegmentedMeterGeometry(
         cornerStyle = SegmentedMeterCornerStyle.ROUNDED,
