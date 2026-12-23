@@ -8,11 +8,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Brush
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material3.Icon
@@ -31,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.WearableCategory
 import app.linkpoint.core.model.WornWearable
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
@@ -123,7 +122,7 @@ internal fun BomChannelInspectorCard(
                     if (diag.hasLocalPreview && onClearLocalPreview != null) {
                         ThemedHudChip(
                             label = stringResource(R.string.bom_layer_channel_clear_local_preview),
-                            icon = Icons.Filled.Close,
+                            icon = LinkpointIcons.Action.Close,
                             onClick = onClearLocalPreview,
                             modifier = Modifier.testTag("bom_channel_clear_preview_button"),
                         )
@@ -229,7 +228,7 @@ internal fun WearableSlotStackCard(
                     label = stringResource(
                         if (stack.allowsStacking) R.string.bom_layer_action_layer else R.string.bom_layer_action_swap,
                     ),
-                    icon = Icons.Filled.Add,
+                    icon = LinkpointIcons.Action.Add,
                     enabled = actionsEnabled,
                     onClick = onAddLayer,
                     modifier = Modifier.testTag("bom_add_slot_${slot.rlvaName}"),
