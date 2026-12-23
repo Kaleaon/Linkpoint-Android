@@ -5419,7 +5419,7 @@ class ViewerSession(
     /** True when the most recent session disconnect was triggered by a simulator `KickUser` packet. */
     val lastDisconnectWasKick: Boolean get() = lastDisconnectWasKickBacking
 
-    suspend fun connect(result: LoginResult, grid: Grid? = null) {
+    suspend fun connect(result: LoginResult, grid: Grid? = null, isAutoReconnect: Boolean = false) {
         check(_state.value == ConnectionState.DISCONNECTED) { "Already connected" }
         lastDisconnectWasKickBacking = false
         _state.value = ConnectionState.CONNECTING
@@ -5619,7 +5619,11 @@ class ViewerSession(
                 }
             }
             syncSimulatorAlwaysRun()
-            val _ = resetAgentPauseState(rescheduleIfBackgrounded = true)
+            val _ = resetAgentPauseState(rescheduleIfBackgrounded = false)
+            syncAgentPauseOnConnected(
+                immediateBackgroundPause = isAutoReconnect || matchingSnapshot != null,
+                syncPresence = false,
+            )
             val rlvCh = Channel<RlvaEffect>(Channel.UNLIMITED)
             rlvaSharedEffectsChannel = rlvCh
             addSessionJob(scope.launch { processRlvaSharedEffectsLoop(rlvCh) })
@@ -24322,15 +24326,20 @@ class ViewerSession(
     )
 
     /**
-     * Attach an object/mesh inventory item to [attachmentPt] (0 = Default) via `RezSingleAttachmentFromInv`,
+     * Attach an object/mesh inventory item to [attachmentPt] via `RezSingleAttachmentFromInv`,
      * returning a typed [OutfitActionResult].
+     * Defaults to [Messages.ATTACHMENT_ADD_FLAG] (`0x80`), which stacks additively on the default
+     * point (`0`) without replacing existing attachments or stacked wearable layers, matching
+     * [attachInventoryItem] and [wearItemResult].
      * When [add] is true (or bit `0x80` is set in [attachmentPt]), sets bit `0x80` ([Messages.ATTACHMENT_ADD_FLAG])
      * to stack without replacing existing attachments on that point, and syncs a link into the Current Outfit Folder.
+     * Passing an explicit [attachmentPt] without bit `0x80` (for example `0` for Default Replace or `2` for Head Replace)
+     * or `add = false` runs in replace mode.
      * Clothing (`assetType == 5`) and body parts (`assetType == 13`) are automatically routed to [wearItemResult].
      */
     fun attachInventoryItemResult(
         item: InventoryItem,
-        attachmentPt: Int = 0,
+        attachmentPt: Int = Messages.ATTACHMENT_ADD_FLAG,
         add: Boolean = (attachmentPt and Messages.ATTACHMENT_ADD_FLAG) != 0,
     ): OutfitActionResult {
         if (!isConnectedForOutfitAction()) {
@@ -24345,7 +24354,7 @@ class ViewerSession(
 
     private fun attachInventoryItemResultInternal(
         item: InventoryItem,
-        attachmentPt: Int = 0,
+        attachmentPt: Int = Messages.ATTACHMENT_ADD_FLAG,
         add: Boolean = (attachmentPt and Messages.ATTACHMENT_ADD_FLAG) != 0,
     ): OutfitActionResult {
         if (!isConnectedForOutfitAction()) {
@@ -33371,6 +33380,21 @@ class ViewerSession(
     }
 
     /**
+     * Assign a new estate covenant notecard by asset UUID (or pass [Messages.NULL_UUID] to reset
+     * the covenant) via `EstateOwnerMessage("estatechangecovenantid", ...)`, then request a
+     * refreshed covenant reply.
+     */
+    fun changeEstateCovenant(assetId: UUID) {
+        sendEstateOwnerMessage("estatechangecovenantid", listOf(assetId.toString()))
+        requestEstateCovenant()
+    }
+
+    /** Send an estate-wide instant message to residents across all regions in the estate. */
+    fun sendEstateMessage(senderName: String, message: String) {
+        sendEstateOwnerMessage("instantmessage", listOf(senderName, message))
+    }
+
+    /**
      * Commit estate-level settings via the `EstateChangeInfo` HTTPS capability when available,
      * falling back to UDP `EstateOwnerMessage("estatechangeinfo", ...)` on OpenSim or if the
      * capability is unavailable.
@@ -39128,13 +39152,17 @@ class ViewerSession(
             }
         }
         if (shouldSendPause && !tearingDown && _state.value == ConnectionState.CONNECTED) {
-            val identity = snapshotSessionIdentity() ?: return@launch
-            val root = circuit ?: return@launch
-            val serial = pauseSerial.incrementAndGet()
-            root.send(Messages.agentPause(identity.agentId, identity.sessionId, serial))
-            sendActiveThrottleToAllCircuits()
-            sendAgentUpdate(includeChildrenWhenPaused = true)
+            sendAgentPauseToActiveCircuit()
         }
+    }
+
+    private fun sendAgentPauseToActiveCircuit() {
+        val identity = snapshotSessionIdentity() ?: return
+        val root = circuit ?: return
+        val serial = pauseSerial.incrementAndGet()
+        root.send(Messages.agentPause(identity.agentId, identity.sessionId, serial))
+        sendActiveThrottleToAllCircuits()
+        sendAgentUpdate(includeChildrenWhenPaused = true)
     }
 
     private fun resetAgentPauseState(rescheduleIfBackgrounded: Boolean = false): Job? {
@@ -39160,21 +39188,34 @@ class ViewerSession(
         return cancelledJob
     }
 
-    private fun syncAgentPauseOnConnected() {
-        val shouldResume = synchronized(pauseLock) {
-            if (tearingDown || _state.value != ConnectionState.CONNECTED) {
-                false
-            } else if (_inForeground.value) {
-                pauseTimerJob?.cancel()
-                pauseTimerJob = null
-                val wasPaused = _agentPaused.value
-                updateAgentPaused(false)
-                wasPaused
-            } else {
-                if (!_agentPaused.value && pauseTimerJob?.isActive != true) {
+    private fun syncAgentPauseOnConnected() = syncAgentPauseOnConnected(
+        immediateBackgroundPause = _reconnectSnapshotActive.value,
+        syncPresence = true,
+    )
+
+    private fun syncAgentPauseOnConnected(
+        immediateBackgroundPause: Boolean,
+        syncPresence: Boolean = true,
+    ) {
+        var shouldResume = false
+        var shouldPauseNow = false
+        synchronized(pauseLock) {
+            if (!tearingDown && _state.value == ConnectionState.CONNECTED) {
+                if (_inForeground.value) {
+                    pauseTimerJob?.cancel()
+                    pauseTimerJob = null
+                    shouldResume = _agentPaused.value
+                    updateAgentPaused(false)
+                } else if (immediateBackgroundPause) {
+                    pauseTimerJob?.cancel()
+                    pauseTimerJob = null
+                    if (!_agentPaused.value) {
+                        updateAgentPaused(true)
+                        shouldPauseNow = true
+                    }
+                } else if (!_agentPaused.value && pauseTimerJob?.isActive != true) {
                     pauseTimerJob = launchBackgroundPauseTimer()
                 }
-                false
             }
         }
         if (shouldResume && !tearingDown && _state.value == ConnectionState.CONNECTED) {
@@ -39186,8 +39227,10 @@ class ViewerSession(
                 sendActiveThrottleToAllCircuits()
                 sendAgentUpdate()
             }
+        } else if (shouldPauseNow && !tearingDown && _state.value == ConnectionState.CONNECTED) {
+            sendAgentPauseToActiveCircuit()
         }
-        if (!tearingDown && _state.value == ConnectionState.CONNECTED) {
+        if (syncPresence && !tearingDown && _state.value == ConnectionState.CONNECTED) {
             evaluateBackgroundAutoAwayIfConnected()
             syncPresenceInactivityMonitor(resetActivityClock = true)
         }

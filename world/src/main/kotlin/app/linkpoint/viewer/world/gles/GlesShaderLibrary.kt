@@ -110,6 +110,22 @@ object GlesShaderCatalog {
         val outAssign: String = if (isEs3) "fragColor" else "gl_FragColor"
         val highp: String = if (isEs3) "highp" else "HIGHP"
 
+        fun vertPrecisionPreamble(indent: String): String = if (isEs3) {
+            "precision highp float;"
+        } else {
+            indentBlock(
+                """
+                #ifdef GL_FRAGMENT_PRECISION_HIGH
+                #define HIGHP highp
+                #else
+                #define HIGHP mediump
+                #endif
+                precision highp float;
+                """,
+                indent,
+            )
+        }
+
         fun fragPrecisionPreamble(indent: String): String = if (isEs3) {
             "precision mediump float;"
         } else {
@@ -1792,7 +1808,7 @@ object GlesShaderCatalog {
             vertexSource =
             """
                 ${d.header}
-                precision highp float;
+                ${d.vertPrecisionPreamble("                ")}
                 ${d.attr} vec3 aPosition;
                 ${d.attr} vec3 aNormal;
                 ${d.attr} vec2 aUv;
@@ -1800,7 +1816,7 @@ object GlesShaderCatalog {
                 ${d.attr} vec4 aWeights;
                 $viewProjAndBoneDecls
                 uniform mat4 uModel;
-                uniform vec4 uRevealParams;
+                uniform ${d.highp} vec4 uRevealParams;
                 ${d.vOut} vec3 vWorldPos;
                 ${d.vOut} vec3 vNormal;
                 ${transformNormalSnippet("                ")}
@@ -2596,15 +2612,15 @@ object GlesShaderCatalog {
             vertexSource =
             """
                 ${d.header}
-                precision highp float;
+                ${d.vertPrecisionPreamble("                ")}
                 ${d.attr} vec3 aPosition;
                 ${d.attr} vec2 aUv;
                 ${d.attr} vec2 aSeed;
                 uniform mat4 uViewProj;
-                uniform vec3 uCameraPos;
+                uniform ${d.highp} vec3 uCameraPos;
                 uniform vec3 uVolumeSize;
                 uniform float uTime;
-                uniform float uDensity;
+                uniform ${d.highp} float uDensity;
                 uniform float uFallSpeed;
                 uniform vec2 uWindDrift;
                 uniform vec2 uDropSize;

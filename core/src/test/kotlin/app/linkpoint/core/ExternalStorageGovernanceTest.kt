@@ -1048,8 +1048,8 @@ class ExternalStorageGovernanceTest {
             initialGridKey = GridCacheKey.fromGrid(Grid.AGNI),
             externalStorageContributors = listOf(
                 ExternalStorageContributor(
-                    id = AssetCacheManager.CONTRIBUTOR_STUDIO_LOCAL_ASSETS,
-                    purgePriority = 14,
+                    id = AssetCacheManager.CONTRIBUTOR_STUDIO_LOCAL_TEXTURES,
+                    purgePriority = 15,
                     bytesUsedProvider = { studioStore.totalBytesOnDisk() },
                     reclaimer = { bytesToFree -> studioStore.reclaimBytes(bytesToFree) },
                     clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
@@ -1060,7 +1060,7 @@ class ExternalStorageGovernanceTest {
         val before = manager.overview()
         val expectedBytes = studioStore.totalBytesOnDisk()
         assertTrue(expectedBytes > 0L)
-        assertEquals(expectedBytes, before.externalContributorBytes[AssetCacheManager.CONTRIBUTOR_STUDIO_LOCAL_ASSETS])
+        assertEquals(expectedBytes, before.externalContributorBytes[AssetCacheManager.CONTRIBUTOR_STUDIO_LOCAL_TEXTURES])
         assertEquals(expectedBytes, before.sharedPreservedExternalBytes)
         assertEquals(0L, before.sharedReclaimableExternalBytes)
 

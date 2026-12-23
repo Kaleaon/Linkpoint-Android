@@ -842,6 +842,9 @@ class LiveDeviceTierPropagationTest {
         )
         val rgba = ByteArray(16 * 16 * 4) { idx -> (idx * 7 and 0xFF).toByte() }
         val (seeded, _) = seedStore.register("Persisted Cold Asset", 16, 16, rgba, false)
+        val orphanTmp = File(seedStore.assetsDir, "cold-orphan.png.tmp").apply {
+            writeBytes(ByteArray(2048) { 0x42 })
+        }
 
         val host = ViewerHost(app, Prefs(app))
         try {
@@ -851,12 +854,12 @@ class LiveDeviceTierPropagationTest {
                 host.studioLocalAssetStore.isLoaded,
             )
 
-            // AssetCacheManager overview reports studio_local_assets bytes without triggering manifest load.
+            // AssetCacheManager overview reports studio_local_textures bytes without triggering manifest load.
             val overviewBefore = host.caches.overview()
             val studioBytesBefore =
-                overviewBefore.externalContributorBytes[AssetCacheManager.CONTRIBUTOR_STUDIO_LOCAL_ASSETS] ?: 0L
+                overviewBefore.externalContributorBytes[AssetCacheManager.CONTRIBUTOR_STUDIO_LOCAL_TEXTURES] ?: 0L
             assertTrue(
-                "Expected studio_local_assets contributor to report persisted texture bytes",
+                "Expected studio_local_textures contributor to report persisted texture bytes",
                 studioBytesBefore >= seedStore.pngFileFor(seeded.id).length(),
             )
             assertFalse(
@@ -864,17 +867,11 @@ class LiveDeviceTierPropagationTest {
                 host.studioLocalAssetStore.isLoaded,
             )
 
-            // Manual cache clear preserves studio_local_assets (PRESERVED_ON_MANUAL_CLEAR).
+            // Manual cache clear preserves studio_local_textures (PRESERVED_ON_MANUAL_CLEAR).
             host.caches.clearAll()
             assertTrue(seedStore.pngFileFor(seeded.id).isFile)
 
-            // First synthetic UUID lookup lazily loads persisted entries once.
-            val resolvedEntry = host.resolveLocalTextureEntry(seeded.id)
-            assertNotNull(resolvedEntry)
-            assertEquals("Persisted Cold Asset", resolvedEntry!!.displayName)
-            assertTrue(host.studioLocalAssetStore.isLoaded)
-
-            // Under low-disk pressure, autoPurgeIfNeeded reclaims studio_local_assets PNGs and updates manifest/state.
+            // Under low-disk pressure, autoPurgeIfNeeded reclaims orphan .tmp files while preserving persisted PNGs.
             host.caches.setDiskSpacePolicy(
                 DiskSpacePolicy(
                     minFreeDiskBytes = Long.MAX_VALUE / 4L,
@@ -882,8 +879,14 @@ class LiveDeviceTierPropagationTest {
                 ),
             )
             val _ = host.caches.autoPurgeIfNeeded(forceSweep = true)
-            assertEquals(0, host.studioLocalAssetStore.size)
-            assertFalse(seedStore.pngFileFor(seeded.id).exists())
+            assertFalse(orphanTmp.exists())
+            assertTrue(seedStore.pngFileFor(seeded.id).isFile)
+
+            // First synthetic UUID lookup lazily loads persisted entries once.
+            val resolvedEntry = host.resolveLocalTextureEntry(seeded.id)
+            assertNotNull(resolvedEntry)
+            assertEquals("Persisted Cold Asset", resolvedEntry!!.displayName)
+            assertTrue(host.studioLocalAssetStore.isLoaded)
         } finally {
             host.close()
         }

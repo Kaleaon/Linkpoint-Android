@@ -569,4 +569,61 @@ class StudioLocalAssetStoreTest {
         lazyStore.ensureLoaded()
         assertTrue(lazyStore.isLoaded)
     }
+
+    @Test
+    fun `totalBytesOnDisk reports persisted PNG and manifest bytes and reclaimOrphanTempBytes removes only tmp files`() {
+        val projectDir = tempFolder.newFolder("disk_accounting_project")
+        val store = StudioLocalAssetStore.forDeviceTier(
+            projectDir = projectDir,
+            deviceTier = DeviceTier.STANDARD,
+        )
+        assertEquals(0L, store.totalBytesOnDisk())
+
+        val (entry, _) = store.register(
+            displayName = "Brick Wall",
+            width = 16,
+            height = 16,
+            rgbaBottomUp = patternedRgba(16, 16),
+            hasAlpha = false,
+        )
+        val pngFile = store.pngFileFor(entry.id)
+        val manifestFile = store.manifestFile
+        val expectedPersistedBytes = pngFile.length() + manifestFile.length()
+        assertTrue(expectedPersistedBytes > 0L)
+        assertEquals(expectedPersistedBytes, store.totalBytesOnDisk())
+
+        // Create two orphan .tmp files with distinct mtimes.
+        val olderTmp = File(store.assetsDir, "orphan-old.png.tmp").apply {
+            writeBytes(ByteArray(1024) { 0x11 })
+            val _ = setLastModified(1_000_000L)
+        }
+        val newerTmp = File(store.assetsDir, "orphan-new.png.tmp").apply {
+            writeBytes(ByteArray(2048) { 0x22 })
+            val _ = setLastModified(2_000_000L)
+        }
+        assertEquals(expectedPersistedBytes + 3072L, store.totalBytesOnDisk())
+
+        // Non-positive request is a no-op.
+        val noop = store.reclaimOrphanTempBytes(0L)
+        assertEquals(0, noop.filesRemoved)
+        assertEquals(0L, noop.bytesFreed)
+
+        // Requesting 512 bytes reclaims only the older .tmp file first.
+        val partial = store.reclaimOrphanTempBytes(512L)
+        assertEquals(1, partial.filesRemoved)
+        assertEquals(1024L, partial.bytesFreed)
+        assertFalse(olderTmp.exists())
+        assertTrue(newerTmp.isFile)
+        assertTrue(pngFile.isFile)
+        assertTrue(manifestFile.isFile)
+
+        // Requesting more than remaining bytes deletes the second .tmp file and leaves PNG + manifest intact.
+        val rest = store.reclaimOrphanTempBytes(1024L * 1024L)
+        assertEquals(1, rest.filesRemoved)
+        assertEquals(2048L, rest.bytesFreed)
+        assertFalse(newerTmp.exists())
+        assertTrue(pngFile.isFile)
+        assertTrue(manifestFile.isFile)
+        assertEquals(expectedPersistedBytes, store.totalBytesOnDisk())
+    }
 }
