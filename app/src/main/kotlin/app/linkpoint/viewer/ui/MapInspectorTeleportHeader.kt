@@ -334,10 +334,11 @@ internal fun MapInspectorTeleportHeader(
                 inputModifier = Modifier.worldTextInputFocus(host.worldInput),
             )
         }
-        Row(
+        val qrActionSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(qrActionSpacing),
+            verticalArrangement = Arrangement.spacedBy(qrActionSpacing),
         ) {
             ThemedButton(
                 onClick = { showSlurlQrSheet = true },

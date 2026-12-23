@@ -705,6 +705,7 @@ private fun Modifier.themedTextFieldChromeModifier(
             val recessedLighting = resolveSkeuomorphRecessedLighting(
                 isLight = lp.isLight,
                 scrim = colorScheme.scrim,
+                surfaceContainerLowest = colorScheme.surfaceContainerLowest,
                 specularHighlight = lp.specularHighlight,
             )
             val wellBrush = skeuomorphRecessedWellBrush(recessedLighting)
@@ -1565,19 +1566,19 @@ internal fun resolveThemedDividerStyle(
     surfaceColor: Color = look.cardSurface,
 ): ResolvedThemedDividerStyle {
     val bgRef = when {
-        surfaceColor == Color.Transparent -> null
-        surfaceColor.alpha < 1f -> ColorContrast.blend(look.panelSurface.copy(alpha = 1f), surfaceColor, surfaceColor.alpha)
+        surfaceColor == Color.Transparent || surfaceColor == Color.Unspecified || surfaceColor.alpha <= 0f ->
+            look.cardContrastSurface.copy(alpha = 1f)
+
+        surfaceColor.alpha < 1f ->
+            ColorContrast.blend(look.panelSurface.copy(alpha = 1f), surfaceColor, surfaceColor.alpha)
+
         else -> surfaceColor
     }
-    val verifiedColor = if (bgRef != null) {
-        ColorContrast.ensureMinContrast(
-            look.headerDividerColor,
-            bgRef,
-            ColorContrast.WCAG_AA_CHROME,
-        )
-    } else {
-        look.headerDividerColor
-    }
+    val verifiedColor = ColorContrast.ensureMinContrast(
+        look.headerDividerColor,
+        bgRef,
+        ColorContrast.WCAG_AA_CHROME,
+    )
     val baseThickness = look.controlBorderWidth
     return when (style) {
         ThemedDividerStyle.SINGLE -> ResolvedThemedDividerStyle(
@@ -1588,15 +1589,11 @@ internal fun resolveThemedDividerStyle(
         )
 
         ThemedDividerStyle.DOUBLE_EDITORIAL -> {
-            val primaryColor = if (bgRef != null) {
-                ColorContrast.ensureMinContrast(
-                    look.cardContentColor,
-                    bgRef,
-                    ColorContrast.WCAG_AA_CHROME,
-                )
-            } else {
-                look.cardContentColor
-            }
+            val primaryColor = ColorContrast.ensureMinContrast(
+                look.cardContentColor,
+                bgRef,
+                ColorContrast.WCAG_AA_CHROME,
+            )
             ResolvedThemedDividerStyle(
                 color = primaryColor,
                 thickness = (baseThickness * 1.5f).coerceAtLeast(1.5.dp),

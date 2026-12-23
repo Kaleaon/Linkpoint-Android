@@ -10,6 +10,7 @@ import com.google.ar.core.LightEstimate
 import com.google.ar.core.Plane
 import com.google.ar.core.Session
 import com.google.ar.core.TrackingState
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -75,6 +76,21 @@ internal data class ArCoreFrameSnapshot(
     val anchorYawOffsetRad: Float,
     val avatarScale: Float,
 )
+
+/** Typed result from [ArCorePassthroughSession.updateFrame]. */
+internal sealed interface ArCoreFrameUpdateResult {
+    /** Session is not created or currently paused; no frame update was attempted. */
+    data object NotReady : ArCoreFrameUpdateResult
+
+    /** Successful frame step with updated ARCore camera pose, projection, UVs, and tracking state. */
+    data class Frame(val snapshot: ArCoreFrameSnapshot) : ArCoreFrameUpdateResult
+
+    /** Fatal runtime error while updating ARCore; session has been closed and caller should fall back to CameraX. */
+    data class Failed(
+        val message: String,
+        val cause: Throwable? = null,
+    ) : ArCoreFrameUpdateResult
+}
 
 /**
  * Manages an optional ARCore [Session] for rear-camera 6DoF surface anchoring and Environmental
@@ -265,17 +281,21 @@ internal class ArCorePassthroughSession(
 
     /**
      * Step ARCore once per Filament render frame on the Filament/GL thread.
-     * Returns null if the session is paused or not yet ready.
+     * Returns [ArCoreFrameUpdateResult.NotReady] if the session is paused or not yet created,
+     * [ArCoreFrameUpdateResult.Frame] on success, or [ArCoreFrameUpdateResult.Failed] (after
+     * closing the session) when ARCore throws a runtime error.
      */
     fun updateFrame(
         near: Float,
         far: Float,
         dtSeconds: Float,
         extractLightEstimate: Boolean,
-    ): ArCoreFrameSnapshot? {
-        val activeSession = session ?: return null
-        if (!resumed) return null
-        return runCatching {
+    ): ArCoreFrameUpdateResult {
+        val activeSession = session ?: return ArCoreFrameUpdateResult.NotReady
+        if (!resumed) return ArCoreFrameUpdateResult.NotReady
+        return executeUpdateFrameStep(
+            onFailureClose = ::close,
+        ) {
             val frame = activeSession.update()
             lastFrame = frame
             val arCamera = frame.camera
@@ -354,13 +374,33 @@ internal class ArCorePassthroughSession(
                 anchorYawOffsetRad = anchorYawOffsetRad,
                 avatarScale = avatarScale,
             )
-        }.getOrElse { err ->
-            Log.w(TAG, "ARCore updateFrame failed", err)
-            null
         }
     }
 
     companion object {
         private const val TAG = "ArCorePassthrough"
+
+        /**
+         * Pure-JVM testable wrapper around an ARCore frame update step: rethrows
+         * [CancellationException], otherwise closes the session via [onFailureClose] and returns
+         * [ArCoreFrameUpdateResult.Failed] so callers can trigger CameraX fallback.
+         */
+        internal inline fun executeUpdateFrameStep(
+            onFailureClose: () -> Unit,
+            step: () -> ArCoreFrameSnapshot,
+        ): ArCoreFrameUpdateResult = try {
+            ArCoreFrameUpdateResult.Frame(step())
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (err: Throwable) {
+            val _ = runCatching {
+                Log.w(TAG, "ARCore updateFrame failed; closing session for CameraX fallback", err)
+            }
+            onFailureClose()
+            ArCoreFrameUpdateResult.Failed(
+                message = err.message?.takeIf { it.isNotBlank() } ?: "ARCore camera update failed",
+                cause = err,
+            )
+        }
     }
 }
