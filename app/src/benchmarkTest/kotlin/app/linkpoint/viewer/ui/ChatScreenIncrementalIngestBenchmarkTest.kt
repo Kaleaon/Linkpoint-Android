@@ -203,7 +203,8 @@ class ChatScreenIncrementalIngestBenchmarkTest {
             suite = "ChatScreenIncrementalIngestBenchmarkTest",
             metric = "group_chat_ingest_4000_incremental",
             samplesNanos = incrementalNanos,
-            unit = "ms",
+            unit = "us/pass",
+            scaleDivisor = 1_000.0,
         )
 
         assertTrue(
