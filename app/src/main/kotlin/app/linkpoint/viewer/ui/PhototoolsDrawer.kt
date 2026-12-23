@@ -2992,6 +2992,7 @@ private fun PhototoolsDofControls(
                 fontWeight = FontWeight.SemiBold,
                 color = cs.onSurface,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.testTag("phototools_dof_distance_readout"),
             )
             val lockStateDescription = stringResource(
@@ -3035,6 +3036,7 @@ private fun PhototoolsDofControls(
                         },
                     ),
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }

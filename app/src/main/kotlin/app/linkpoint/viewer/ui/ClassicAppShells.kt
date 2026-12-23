@@ -784,6 +784,7 @@ internal fun Win95ClassicShell(
                                             fontWeight = FontWeight.Bold,
                                             color = cs.onSurface,
                                             maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                         )
                                     }
                                 },
@@ -827,7 +828,7 @@ internal fun Win95ClassicShell(
                                             color = cs.onSurface,
                                             maxLines = 1,
                                             softWrap = false,
-                                            overflow = TextOverflow.Clip,
+                                            overflow = if (isScrollable) TextOverflow.Clip else TextOverflow.Ellipsis,
                                         )
                                     }
                                 } else {

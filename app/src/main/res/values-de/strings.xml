@@ -404,7 +404,6 @@
     <string name="desktop_camera_hud_orbit_up_cd">Kamera nach oben schwenken</string>
     <string name="desktop_camera_hud_reset_cd">Kamera auf Standardansicht zurücksetzen</string>
     <string name="desktop_camera_hud_title">Kamera-Steuerung</string>
-    <string name="desktop_floater_resize_handle_cd">Größe des schwebenden Fensters ändern</string>
     <string name="desktop_taskbar_cam_hud">KAMERA</string>
     <string name="desktop_taskbar_cam_hud_cd">Schwebendes Kamera-Steuerungs-HUD umschalten</string>
     <string name="diagnostics_active_agents_label">Aktive Avatare</string>
