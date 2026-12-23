@@ -211,6 +211,56 @@ class ReportPssSoakTest(unittest.TestCase):
             self.assertEqual(rc, 1)
             self.assertIn("deviceProfile", stderr_buf.getvalue())
 
+            # Placeholder or non-40-hex commitSha
+            for bad_sha in ("local", "unknown", "placeholder", "abcdef1234567890", "g" * 40):
+                with self.subTest(bad_sha=bad_sha):
+                    bad_sha_doc = _sample_baseline()
+                    bad_sha_doc["provenance"]["commitSha"] = bad_sha
+                    bad_sha_path = os.path.join(tmp, f"bad_sha_{len(bad_sha)}.json")
+                    _write_json(bad_sha_path, bad_sha_doc)
+                    stderr_buf = io.StringIO()
+                    with mock.patch.object(sys, "stderr", stderr_buf):
+                        rc = report_pss_soak.main(["--validate-baseline", bad_sha_path])
+                    self.assertEqual(rc, 1)
+                    self.assertIn("40-character hexadecimal", stderr_buf.getvalue())
+
+    def test_check_refresh_workflow_accepts_committed_and_rejects_drift(self) -> None:
+        baseline_path = os.path.join(os.path.dirname(__file__), "pss_soak_baseline.json")
+        workflow_path = os.path.join(
+            os.path.dirname(__file__),
+            "..",
+            "..",
+            ".github",
+            "workflows",
+            "pss-soak-baseline-refresh.yml",
+        )
+        stdout_buf = io.StringIO()
+        with mock.patch.object(sys, "stdout", stdout_buf):
+            rc = report_pss_soak.main([
+                "--validate-baseline",
+                baseline_path,
+                "--check-refresh-workflow",
+                workflow_path,
+            ])
+        self.assertEqual(rc, 0)
+        self.assertIn("aligned with", stdout_buf.getvalue())
+
+        with tempfile.TemporaryDirectory() as tmp:
+            drifted_doc = _sample_baseline()
+            drifted_doc["defaults"]["hardThresholdPct"] = 99.0
+            drifted_path = os.path.join(tmp, "drifted.json")
+            _write_json(drifted_path, drifted_doc)
+            stderr_buf = io.StringIO()
+            with mock.patch.object(sys, "stderr", stderr_buf):
+                rc_drifted = report_pss_soak.main([
+                    "--validate-baseline",
+                    drifted_path,
+                    "--check-refresh-workflow",
+                    workflow_path,
+                ])
+            self.assertEqual(rc_drifted, 1)
+            self.assertIn("drifted from", stderr_buf.getvalue())
+
     def test_validate_baseline_rejects_soft_above_hard_threshold(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             bad_path = os.path.join(tmp, "bad_baseline.json")

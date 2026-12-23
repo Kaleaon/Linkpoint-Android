@@ -1,5 +1,6 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.benchmark.BenchmarkBlackhole
 import app.linkpoint.core.benchmark.BenchmarkReporter
 import app.linkpoint.core.llsd.LlsdBinary
 import app.linkpoint.core.llsd.asLlsdMap
@@ -90,29 +91,40 @@ class LlsdBinaryBenchmarkTest {
         val encodeSamplesNs = LongArray(samples)
         val parseBinarySamplesNs = LongArray(samples)
         val parseNotationSamplesNs = LongArray(samples)
+        val blackhole = BenchmarkBlackhole()
+        val initialBlackholeState = blackhole.flush()
         var checksum = 0
 
         for (s in 0 until samples) {
             val t0 = System.nanoTime()
             repeat(opsPerSample) {
-                checksum += LlsdBinary.encode(payload, includeSentinel = true).size
+                val encodedSize = LlsdBinary.encode(payload, includeSentinel = true).size
+                blackhole.consume(encodedSize)
+                checksum += encodedSize
             }
             encodeSamplesNs[s] = System.nanoTime() - t0
 
             val t1 = System.nanoTime()
             repeat(opsPerSample) {
-                checksum += LlsdBinary.parse(binaryBytes).end
+                val end = LlsdBinary.parse(binaryBytes).end
+                blackhole.consume(end)
+                checksum += end
             }
             parseBinarySamplesNs[s] = System.nanoTime() - t1
 
             val t2 = System.nanoTime()
             repeat(opsPerSample) {
-                checksum += LlsdBinary.parse(notationBytes).end
+                val end = LlsdBinary.parse(notationBytes).end
+                blackhole.consume(end)
+                checksum += end
             }
             parseNotationSamplesNs[s] = System.nanoTime() - t2
         }
 
+        val flushedBlackhole = blackhole.flush()
         assertTrue("Expected positive checksum", checksum > 0)
+        assertTrue("Expected benchmark blackhole to consume results", blackhole.consumedCount > 0L)
+        assertTrue("Expected benchmark blackhole state to advance", flushedBlackhole != initialBlackholeState)
 
         BenchmarkReporter.recordNanos(
             suite = "LlsdBinaryBenchmarkTest",
