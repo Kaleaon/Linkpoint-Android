@@ -51,6 +51,7 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedUndoRedoHeaderActions
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointFieldLabel
 import app.linkpoint.viewer.ui.components.retroInputWell
@@ -85,6 +86,15 @@ internal fun InventoryHeaderAndBreadcrumbs(
     totalCount: Int,
     indexedCount: Int,
     isLoaded: Boolean,
+    isConnected: Boolean = true,
+    canGoBack: Boolean = false,
+    canGoForward: Boolean = false,
+    onNavigateBack: () -> Unit = {},
+    onNavigateForward: () -> Unit = {},
+    canUndo: Boolean = false,
+    canRedo: Boolean = false,
+    onUndo: () -> Unit = {},
+    onRedo: () -> Unit = {},
     triggerManualRefresh: (UUID) -> Unit,
 ) {
     with(uiState) {
@@ -200,6 +210,15 @@ internal fun InventoryHeaderAndBreadcrumbs(
                             InventoryHeaderToolbarActions(
                                 uiState = uiState,
                                 isLibraryTab = isLibraryTab,
+                                isConnected = isConnected,
+                                canGoBack = canGoBack,
+                                canGoForward = canGoForward,
+                                onNavigateBack = onNavigateBack,
+                                onNavigateForward = onNavigateForward,
+                                canUndo = canUndo,
+                                canRedo = canRedo,
+                                onUndo = onUndo,
+                                onRedo = onRedo,
                                 tabContext = tabContext,
                                 folders = folders,
                                 items = items,
@@ -216,6 +235,15 @@ internal fun InventoryHeaderAndBreadcrumbs(
                             InventoryHeaderToolbarActions(
                                 uiState = uiState,
                                 isLibraryTab = isLibraryTab,
+                                isConnected = isConnected,
+                                canGoBack = canGoBack,
+                                canGoForward = canGoForward,
+                                onNavigateBack = onNavigateBack,
+                                onNavigateForward = onNavigateForward,
+                                canUndo = canUndo,
+                                canRedo = canRedo,
+                                onUndo = onUndo,
+                                onRedo = onRedo,
                                 tabContext = tabContext,
                                 folders = folders,
                                 items = items,
@@ -311,13 +339,54 @@ internal fun InventoryHeaderAndBreadcrumbs(
 private fun InventoryHeaderToolbarActions(
     uiState: InventoryUiState,
     isLibraryTab: Boolean,
+    isConnected: Boolean,
+    canGoBack: Boolean,
+    canGoForward: Boolean,
+    onNavigateBack: () -> Unit,
+    onNavigateForward: () -> Unit,
+    canUndo: Boolean,
+    canRedo: Boolean,
+    onUndo: () -> Unit,
+    onRedo: () -> Unit,
     tabContext: InventoryTabFolderContext,
     folders: List<InventoryFolder>,
     items: List<InventoryItem>,
     triggerManualRefresh: (UUID) -> Unit,
 ) {
     with(uiState) {
+        ThemedIconButton(
+            onClick = onNavigateBack,
+            enabled = !mutationBusy && canGoBack,
+            modifier = Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .testTag("inventory_nav_back"),
+        ) {
+            Icon(
+                imageVector = LinkpointIcons.Nav.ChevronLeft,
+                contentDescription = stringResource(R.string.inventory_nav_back_cd),
+            )
+        }
+        ThemedIconButton(
+            onClick = onNavigateForward,
+            enabled = !mutationBusy && canGoForward,
+            modifier = Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .testTag("inventory_nav_forward"),
+        ) {
+            Icon(
+                imageVector = LinkpointIcons.Nav.ChevronRight,
+                contentDescription = stringResource(R.string.inventory_nav_forward_cd),
+            )
+        }
         if (!isLibraryTab) {
+            ThemedUndoRedoHeaderActions(
+                canUndo = !mutationBusy && isConnected && canUndo,
+                canRedo = !mutationBusy && isConnected && canRedo,
+                onUndo = onUndo,
+                onRedo = onRedo,
+                undoTestTag = "inventory_undo_button",
+                redoTestTag = "inventory_redo_button",
+            )
             ThemedIconButton(
                 onClick = { showProtectedFoldersSheet = true },
                 enabled = !mutationBusy,
@@ -702,6 +771,15 @@ internal fun ClassicInventoryStickyToolbar(
     tabContext: InventoryTabFolderContext,
     folders: List<InventoryFolder>,
     items: List<InventoryItem>,
+    isConnected: Boolean = true,
+    canGoBack: Boolean = false,
+    canGoForward: Boolean = false,
+    onNavigateBack: () -> Unit = {},
+    onNavigateForward: () -> Unit = {},
+    canUndo: Boolean = false,
+    canRedo: Boolean = false,
+    onUndo: () -> Unit = {},
+    onRedo: () -> Unit = {},
     triggerManualRefresh: (UUID) -> Unit,
 ) {
     with(uiState) {
@@ -862,6 +940,15 @@ internal fun ClassicInventoryStickyToolbar(
                     CompactStickyToolbarActions(
                         uiState = uiState,
                         isLibraryTab = isLibraryTab,
+                        isConnected = isConnected,
+                        canGoBack = canGoBack,
+                        canGoForward = canGoForward,
+                        onNavigateBack = onNavigateBack,
+                        onNavigateForward = onNavigateForward,
+                        canUndo = canUndo,
+                        canRedo = canRedo,
+                        onUndo = onUndo,
+                        onRedo = onRedo,
                         tabContext = tabContext,
                         folders = folders,
                         items = items,
@@ -871,6 +958,15 @@ internal fun ClassicInventoryStickyToolbar(
                     InventoryHeaderToolbarActions(
                         uiState = uiState,
                         isLibraryTab = isLibraryTab,
+                        isConnected = isConnected,
+                        canGoBack = canGoBack,
+                        canGoForward = canGoForward,
+                        onNavigateBack = onNavigateBack,
+                        onNavigateForward = onNavigateForward,
+                        canUndo = canUndo,
+                        canRedo = canRedo,
+                        onUndo = onUndo,
+                        onRedo = onRedo,
                         tabContext = tabContext,
                         folders = folders,
                         items = items,
@@ -886,6 +982,15 @@ internal fun ClassicInventoryStickyToolbar(
 private fun CompactStickyToolbarActions(
     uiState: InventoryUiState,
     isLibraryTab: Boolean,
+    isConnected: Boolean,
+    canGoBack: Boolean,
+    canGoForward: Boolean,
+    onNavigateBack: () -> Unit,
+    onNavigateForward: () -> Unit,
+    canUndo: Boolean,
+    canRedo: Boolean,
+    onUndo: () -> Unit,
+    onRedo: () -> Unit,
     tabContext: InventoryTabFolderContext,
     folders: List<InventoryFolder>,
     items: List<InventoryItem>,
@@ -1040,6 +1145,55 @@ private fun CompactStickyToolbarActions(
                         )
                         ThemedHorizontalDivider()
                     }
+                    ThemedDropdownMenuItem(
+                        text = { Text(stringResource(R.string.inventory_nav_back_cd)) },
+                        leadingIcon = { Icon(LinkpointIcons.Nav.ChevronLeft, contentDescription = null) },
+                        enabled = !mutationBusy && canGoBack,
+                        onClick = {
+                            folderActionsMenuExpanded = false
+                            onNavigateBack()
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("inventory_nav_back"),
+                    )
+                    ThemedDropdownMenuItem(
+                        text = { Text(stringResource(R.string.inventory_nav_forward_cd)) },
+                        leadingIcon = { Icon(LinkpointIcons.Nav.ChevronRight, contentDescription = null) },
+                        enabled = !mutationBusy && canGoForward,
+                        onClick = {
+                            folderActionsMenuExpanded = false
+                            onNavigateForward()
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("inventory_nav_forward"),
+                    )
+                    ThemedDropdownMenuItem(
+                        text = { Text(stringResource(R.string.shell_undo_action)) },
+                        leadingIcon = { Icon(LinkpointIcons.Action.Undo, contentDescription = null) },
+                        enabled = !mutationBusy && isConnected && canUndo,
+                        onClick = {
+                            folderActionsMenuExpanded = false
+                            onUndo()
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("inventory_undo_button"),
+                    )
+                    ThemedDropdownMenuItem(
+                        text = { Text(stringResource(R.string.shell_redo_action)) },
+                        leadingIcon = { Icon(LinkpointIcons.Nav.ChevronRight, contentDescription = null) },
+                        enabled = !mutationBusy && isConnected && canRedo,
+                        onClick = {
+                            folderActionsMenuExpanded = false
+                            onRedo()
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("inventory_redo_button"),
+                    )
+                    ThemedHorizontalDivider()
                     ThemedDropdownMenuItem(
                         text = { Text(stringResource(R.string.inventory_multi_select_toggle)) },
                         leadingIcon = { Icon(LinkpointIcons.Action.SelectChecked, contentDescription = null) },

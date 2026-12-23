@@ -2153,8 +2153,28 @@ class LookTokenAndControlContractTest {
         assertEquals(4.dp, compact.compactSpacing)
         assertEquals(6.dp, standard.compactSpacing)
         assertEquals(8.dp, comfortable.compactSpacing)
-        assertEquals(4.dp, LookResolver.densityTokensFor(LayoutPacks.SWISS).microSpacing)
-        assertEquals(8.dp, LookResolver.densityTokensFor(LayoutPacks.SWISS).compactSpacing)
+        assertEquals(4.dp, compact.itemSpacing)
+        assertEquals(6.dp, standard.itemSpacing)
+        assertEquals(8.dp, comfortable.itemSpacing)
+        for (tier in listOf(compact, standard, comfortable)) {
+            assertTrue(
+                "${tier.densityProfile} spacing must be strictly ordered: micro < item < list < section",
+                tier.microSpacing < tier.itemSpacing &&
+                    tier.itemSpacing < tier.listSpacing &&
+                    tier.listSpacing < tier.sectionSpacing,
+            )
+            assertEquals(tier.compactSpacing, tier.itemSpacing)
+            assertEquals(tier.microSpacing, tier.microArrangement.spacing)
+            assertEquals(tier.itemSpacing, tier.itemArrangement.spacing)
+            assertEquals(tier.listSpacing, tier.listArrangement.spacing)
+            assertEquals(tier.sectionSpacing, tier.sectionArrangement.spacing)
+        }
+        val swiss = LookResolver.densityTokensFor(LayoutPacks.SWISS)
+        assertEquals(4.dp, swiss.microSpacing)
+        assertEquals(8.dp, swiss.compactSpacing)
+        assertEquals(8.dp, swiss.itemSpacing)
+        assertEquals(16.dp, swiss.listSpacing)
+        assertEquals(24.dp, swiss.sectionSpacing)
         assertEquals(4.dp, LookResolver.densityTokensFor(LayoutPacks.FRUTIGER_AERO).microSpacing)
         assertEquals(8.dp, LookResolver.densityTokensFor(LayoutPacks.FRUTIGER_AERO).compactSpacing)
         assertEquals(3.dp, LookResolver.densityTokensFor(LayoutPacks.TERMINAL).microSpacing)
@@ -3232,7 +3252,11 @@ class LookTokenAndControlContractTest {
             assertEquals("${pack.key} active icon button must clip/fill with look.buttonShape", look.buttonShape, activeStyle.shape)
             assertEquals(scheme.secondaryContainer, activeStyle.containerColor)
             assertEquals(scheme.onSecondaryContainer, activeStyle.contentColor)
-            assertEquals(scheme.primary, activeStyle.borderColor)
+            if (pack.look.card == CardStyle.TONAL) {
+                assertNull("${pack.key} active icon button must omit border under CardStyle.TONAL", activeStyle.borderColor)
+            } else {
+                assertEquals(scheme.primary, activeStyle.borderColor)
+            }
         }
     }
 
