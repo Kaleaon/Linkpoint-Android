@@ -27,6 +27,7 @@ import app.linkpoint.core.model.LandRequestError
 import app.linkpoint.core.script.ScriptLintDiagnostic
 import app.linkpoint.core.script.ScriptLintReason
 import app.linkpoint.core.script.ScriptLintSeverity
+import app.linkpoint.viewer.ChatDraftKey
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -201,7 +202,7 @@ class LocalizedErrorModelsRobolectricTest {
             }
         }
 
-        val _ = composeRule.onNodeWithTag("chat_composer_input").performTextInput("/calc 1/0")
+        composeRule.onNodeWithTag("chat_composer_input").performTextInput("/calc 1/0")
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("chat_composer_send").performClick()
         composeRule.waitForIdle()
