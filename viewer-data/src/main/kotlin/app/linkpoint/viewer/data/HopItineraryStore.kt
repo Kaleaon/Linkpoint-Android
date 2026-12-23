@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.data
 
 import android.content.Context
+import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.tools.DecodedHopTour
 import app.linkpoint.core.tools.HopItinerary
 import app.linkpoint.core.tools.HopItineraryStop
@@ -11,6 +12,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
 import java.security.MessageDigest
+import java.util.Locale
 import java.util.UUID
 
 /** Persisted snapshot of all hop itineraries and active tour progress for one account+grid scope. */
@@ -303,7 +305,7 @@ object HopItineraryReducer {
 
 /**
  * File-backed JSON persistence store for multi-stop hop itineraries scoped by canonical
- * account + grid key.
+ * account + grid key under `<storageDir>/<gridCacheKey>/<accountHash>/itineraries.json`.
  */
 class HopItineraryStore(
     private val storageDir: File,
@@ -313,33 +315,224 @@ class HopItineraryStore(
     private val lock = Any()
 
     fun load(accountScope: String): HopItinerarySnapshot = synchronized(lock) {
-        val file = fileForScope(accountScope)
-        if (!file.isFile) return HopItinerarySnapshot()
-        val raw = runCatching { file.readText() }.getOrNull() ?: return HopItinerarySnapshot()
+        val resolved = resolveFiles(accountScope) ?: return HopItinerarySnapshot()
+        if (!resolved.primaryFile.isFile && resolved.legacyFile.isFile) {
+            migrateLegacyFileLocked(resolved.legacyFile, resolved.primaryFile)
+        }
+        val readable = when {
+            resolved.primaryFile.isFile -> resolved.primaryFile
+            resolved.legacyFile.isFile -> resolved.legacyFile
+            else -> return HopItinerarySnapshot()
+        }
+        val raw = runCatching { readable.readText(Charsets.UTF_8) }.getOrNull() ?: return HopItinerarySnapshot()
         return decode(raw) ?: HopItinerarySnapshot()
     }
 
-    fun save(accountScope: String, snapshot: HopItinerarySnapshot) = synchronized(lock) {
-        if (!storageDir.exists()) {
-            val _ = storageDir.mkdirs()
-        }
-        val target = fileForScope(accountScope)
-        val tmp = File(storageDir, "${target.name}.tmp")
-        val encoded = encode(snapshot)
-        val _ = runCatching {
-            tmp.writeText(encoded)
-            if (!tmp.renameTo(target)) {
-                target.writeText(encoded)
+    fun save(accountScope: String, snapshot: HopItinerarySnapshot) {
+        synchronized(lock) {
+            val resolved = resolveFiles(accountScope) ?: return
+            if (snapshot.itineraries.isEmpty() && snapshot.activeItineraryId == null) {
+                if (resolved.primaryFile.exists()) {
+                    val _ = resolved.primaryFile.delete()
+                    pruneEmptyParents(resolved.primaryFile.parentFile)
+                }
+                if (resolved.legacyFile.exists()) {
+                    val _ = resolved.legacyFile.delete()
+                }
+                return
+            }
+            val parentDir = resolved.primaryFile.parentFile ?: return
+            if (!parentDir.isDirectory && !parentDir.mkdirs()) return
+            val target = resolved.primaryFile
+            val tmp = File(parentDir, "${target.name}$TMP_SUFFIX")
+            val encoded = encode(snapshot)
+            val written = runCatching {
+                tmp.writeText(encoded, Charsets.UTF_8)
+                if (!tmp.renameTo(target)) {
+                    target.writeText(encoded, Charsets.UTF_8)
+                    val _ = tmp.delete()
+                }
+                true
+            }.getOrElse {
                 val _ = tmp.delete()
+                false
+            }
+            if (written && resolved.legacyFile.exists()) {
+                val _ = resolved.legacyFile.delete()
             }
         }
     }
 
-    private fun fileForScope(accountScope: String): File {
-        val normalized = accountScope.trim().lowercase().ifEmpty { "default" }
-        val digest = MessageDigest.getInstance("SHA-256").digest(normalized.toByteArray())
+    /** Delete canonical/flat itinerary files and any legacy flat file for [accountScope], pruning empty parents. */
+    fun clearAccount(accountScope: String) {
+        val resolved = resolveFiles(accountScope) ?: return
+        synchronized(lock) {
+            val accountDir = resolved.primaryFile.parentFile
+            if (accountDir != null && accountDir != storageDir && accountDir.exists()) {
+                val _ = accountDir.deleteRecursively()
+                pruneEmptyParents(accountDir.parentFile)
+            } else if (resolved.primaryFile.exists()) {
+                val _ = resolved.primaryFile.delete()
+            }
+            if (resolved.legacyFile.exists()) {
+                val _ = resolved.legacyFile.delete()
+            }
+        }
+    }
+
+    /**
+     * Delete all hop itineraries stored under `<storageDir>/<safeGrid>/`.
+     * Rejects blank grid keys so [GridCacheKey.DEFAULT] is never accidentally purged.
+     */
+    fun clearGrid(gridCacheKey: String) {
+        if (gridCacheKey.isBlank()) return
+        val safeGrid = GridCacheKey.sanitize(gridCacheKey)
+        synchronized(lock) {
+            val gridDir = File(storageDir, safeGrid)
+            if (gridDir.exists()) {
+                val _ = gridDir.deleteRecursively()
+            }
+        }
+    }
+
+    /** Delete all persisted hop itineraries across every grid and legacy location. */
+    fun clearAllGrids() {
+        synchronized(lock) {
+            if (!storageDir.isDirectory) return
+            val children = storageDir.listFiles() ?: return
+            for (child in children) {
+                val _ = child.deleteRecursively()
+            }
+        }
+    }
+
+    /** Per-grid itinerary bytes across canonical `<storageDir>/<gridCacheKey>/<accountHash>/itineraries.json` files. */
+    fun perGridBytesOnDisk(): Map<String, Long> = synchronized(lock) {
+        perGridBytesOnDiskLocked()
+    }
+
+    /**
+     * Total bytes occupied by unmigrated legacy flat `itineraries_<24hex>.json` files and
+     * non-canonical flat-subdirectory `<storageDir>/<accountDirName>/itineraries.json` files.
+     */
+    fun sharedLegacyBytesOnDisk(): Long = synchronized(lock) {
+        sharedLegacyBytesOnDiskLocked()
+    }
+
+    /** Total bytes occupied by all persisted hop itinerary files across canonical and legacy locations. */
+    fun totalBytesOnDisk(): Long = synchronized(lock) {
+        perGridBytesOnDiskLocked().values.sum() + sharedLegacyBytesOnDiskLocked()
+    }
+
+    internal fun dirForAccount(accountScope: String): File? {
+        val normalized = accountScope.trim()
+        if (normalized.isEmpty()) return null
+        val canonical = ChatLogStore.parseCanonicalAccountScope(normalized)
+        return if (canonical != null) {
+            File(File(storageDir, canonical.first), canonical.second)
+        } else {
+            File(storageDir, accountDirName(normalized))
+        }
+    }
+
+    internal fun fileForAccount(accountScope: String): File? = dirForAccount(accountScope)?.let { File(it, ITINERARIES_FILENAME) }
+
+    fun legacyFileForScope(accountScope: String): File {
+        val normalized = accountScope.trim().lowercase(Locale.US).ifEmpty { "default" }
+        val digest = MessageDigest.getInstance("SHA-256").digest(normalized.toByteArray(Charsets.UTF_8))
         val hex = digest.toHexString(0, 12)
-        return File(storageDir, "itineraries_$hex.json")
+        return File(storageDir, "$LEGACY_FILE_PREFIX$hex$LEGACY_FILE_SUFFIX")
+    }
+
+    private data class ResolvedItineraryFiles(
+        val primaryFile: File,
+        val legacyFile: File,
+    )
+
+    private fun resolveFiles(accountScope: String): ResolvedItineraryFiles? {
+        val primary = fileForAccount(accountScope) ?: return null
+        return ResolvedItineraryFiles(
+            primaryFile = primary,
+            legacyFile = legacyFileForScope(accountScope),
+        )
+    }
+
+    private fun migrateLegacyFileLocked(
+        legacyFile: File,
+        canonicalFile: File,
+    ) {
+        val canonicalDir = canonicalFile.parentFile ?: return
+        if (!canonicalDir.isDirectory && !canonicalDir.mkdirs()) return
+        var moved = runCatching { legacyFile.renameTo(canonicalFile) }.getOrDefault(false)
+        if (!moved) {
+            val tmp = File(canonicalDir, "${canonicalFile.name}$TMP_SUFFIX")
+            moved = runCatching {
+                val _ = legacyFile.copyTo(tmp, overwrite = true)
+                if (tmp.renameTo(canonicalFile)) {
+                    val _ = legacyFile.delete()
+                    true
+                } else {
+                    val _ = tmp.delete()
+                    false
+                }
+            }.getOrElse {
+                val _ = tmp.delete()
+                false
+            }
+        }
+        if (moved) {
+            pruneEmptyParents(legacyFile.parentFile)
+        }
+    }
+
+    private fun perGridBytesOnDiskLocked(): Map<String, Long> {
+        if (!storageDir.isDirectory) return emptyMap()
+        val children = storageDir.listFiles() ?: return emptyMap()
+        val byGrid = LinkedHashMap<String, Long>()
+        for (child in children) {
+            if (!child.isDirectory) continue
+            val grandChildren = child.listFiles() ?: continue
+            val gridKey = GridCacheKey.sanitize(child.name)
+            var gridBytes = 0L
+            for (grandChild in grandChildren) {
+                if (!grandChild.isDirectory) continue
+                val file = File(grandChild, ITINERARIES_FILENAME)
+                if (file.isFile) {
+                    gridBytes += file.length().coerceAtLeast(0L)
+                }
+            }
+            if (gridBytes > 0L) {
+                byGrid[gridKey] = (byGrid[gridKey] ?: 0L) + gridBytes
+            }
+        }
+        return byGrid
+    }
+
+    private fun sharedLegacyBytesOnDiskLocked(): Long {
+        if (!storageDir.isDirectory) return 0L
+        val children = storageDir.listFiles() ?: return 0L
+        var total = 0L
+        for (child in children) {
+            if (child.isFile && child.name.startsWith(LEGACY_FILE_PREFIX) && child.name.endsWith(LEGACY_FILE_SUFFIX)) {
+                total += child.length().coerceAtLeast(0L)
+            } else if (child.isDirectory) {
+                val flatFile = File(child, ITINERARIES_FILENAME)
+                if (flatFile.isFile) {
+                    total += flatFile.length().coerceAtLeast(0L)
+                }
+            }
+        }
+        return total
+    }
+
+    private fun pruneEmptyParents(dir: File?) {
+        var current = dir
+        while (current != null && current != storageDir) {
+            val children = current.listFiles()
+            if (children == null || children.isNotEmpty()) break
+            if (!current.delete()) break
+            current = current.parentFile
+        }
     }
 
     @Serializable
@@ -376,7 +569,31 @@ class HopItineraryStore(
 
     companion object {
         private const val DIRECTORY_NAME = "hop_itineraries"
+        const val ITINERARIES_FILENAME = "itineraries.json"
+        private const val LEGACY_FILE_PREFIX = "itineraries_"
+        private const val LEGACY_FILE_SUFFIX = ".json"
+        private const val TMP_SUFFIX = ".tmp"
         const val CURRENT_SCHEMA_VERSION: Int = 1
+
+        /** Truncated SHA-256 hex for non-canonical account scopes so raw names never reach disk. */
+        internal fun accountDirName(accountScope: String): String {
+            val digest = MessageDigest.getInstance("SHA-256")
+                .digest(accountScope.trim().lowercase(Locale.US).toByteArray(Charsets.UTF_8))
+            return digest.toHexString(0, 16)
+        }
+
+        /** Returns true if [accountScope] belongs to [gridCacheKey]. */
+        fun matchesGrid(accountScope: String, gridCacheKey: String): Boolean {
+            if (accountScope.isBlank() || gridCacheKey.isBlank()) return false
+            val safeGrid = GridCacheKey.sanitize(gridCacheKey)
+            val canonical = ChatLogStore.parseCanonicalAccountScope(accountScope)
+            if (canonical != null) {
+                return canonical.first == safeGrid
+            }
+            val trimmed = accountScope.trim()
+            return trimmed.startsWith("${safeGrid}_", ignoreCase = true) ||
+                trimmed.startsWith("$safeGrid:", ignoreCase = true)
+        }
 
         @OptIn(ExperimentalSerializationApi::class)
         private val json = Json {
@@ -386,7 +603,7 @@ class HopItineraryStore(
             prettyPrint = true
         }
 
-        internal fun encode(snapshot: HopItinerarySnapshot): String {
+        fun encode(snapshot: HopItinerarySnapshot): String {
             val dto = SnapshotDto(
                 schemaVersion = CURRENT_SCHEMA_VERSION,
                 itineraries = snapshot.itineraries.map { item ->
@@ -418,7 +635,7 @@ class HopItineraryStore(
             return json.encodeToString(SnapshotDto.serializer(), dto)
         }
 
-        internal fun decode(raw: String): HopItinerarySnapshot? {
+        fun decode(raw: String): HopItinerarySnapshot? {
             val dto = runCatching { json.decodeFromString(SnapshotDto.serializer(), raw) }.getOrNull()
                 ?: return null
             if (dto.schemaVersion != CURRENT_SCHEMA_VERSION) return null
