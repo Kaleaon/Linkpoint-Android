@@ -114,9 +114,7 @@ internal fun OfflineBuildStudioScreen(
         // Header card with summary and batch Undo/Redo actions
         ThemedCard(modifier = Modifier.fillMaxWidth()) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(density.cardPadding),
+                modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Row(
@@ -304,7 +302,6 @@ internal fun OfflineBuildStudioScreen(
                     text = stringResource(R.string.offline_build_studio_empty_scene),
                     style = MaterialTheme.typography.bodyMedium,
                     color = cs.onSurfaceVariant,
-                    modifier = Modifier.padding(density.cardPadding),
                 )
             }
         } else {
@@ -498,9 +495,7 @@ private fun OfflineBuildObjectPanel(
         // Basic shape parameters section
         ThemedCard(modifier = Modifier.fillMaxWidth()) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(density.cardPadding),
+                modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 ThemedSectionTitle(stringResource(R.string.world_build_studio_tab_shape))
@@ -591,10 +586,8 @@ private fun OfflineVec3TransformSection(
 
     ThemedCard(modifier = Modifier.fillMaxWidth()) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(density.cardPadding),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             ThemedSectionTitle(title)
             Row(
@@ -754,9 +747,7 @@ private fun OfflineBuildTexturePanel(
         // Tint RGBA + Glow + Fullbright
         ThemedCard(modifier = Modifier.fillMaxWidth()) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(density.cardPadding),
+                modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 ThemedLabeledSlider(
@@ -831,9 +822,7 @@ private fun OfflineBuildTexturePanel(
         // Repeat U/V, Offset U/V, Rotation
         ThemedCard(modifier = Modifier.fillMaxWidth()) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(density.cardPadding),
+                modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Row(
@@ -921,9 +910,7 @@ private fun OfflineBuildTexturePanel(
         // Mapping, Shininess, Bumpiness (reusing BuildStudioTextureLogic enums)
         ThemedCard(modifier = Modifier.fillMaxWidth()) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(density.cardPadding),
+                modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 ThemedSectionTitle(stringResource(R.string.world_build_studio_mapping))

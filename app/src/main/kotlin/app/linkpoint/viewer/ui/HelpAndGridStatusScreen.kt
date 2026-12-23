@@ -6,7 +6,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
@@ -46,6 +45,7 @@ import app.linkpoint.viewer.AppVersion
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -237,6 +237,7 @@ fun HelpAndGridStatusScreen(
     val noRegionLabel = stringResource(R.string.shell_help_no_region)
     val androidRelease = Build.VERSION.RELEASE?.takeIf { it.isNotBlank() } ?: "—"
     val androidSdkInt = Build.VERSION.SDK_INT
+    val density = LocalLinkpointLook.current.densityTokens
 
     Box(
         modifier = modifier.fillMaxSize(),
@@ -246,8 +247,6 @@ fun HelpAndGridStatusScreen(
             modifier = Modifier.fillMaxSize(),
             listModifier = Modifier.testTag("help_grid_status_screen"),
             maxWidth = 780.dp,
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item(key = "live_grid_status") {
                 ThemedToolPanel(
@@ -294,7 +293,7 @@ fun HelpAndGridStatusScreen(
                             modifier = Modifier.testTag("help_grid_links_empty"),
                         )
                     } else {
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2)) {
                             for (link in supportLinks) {
                                 InfoLinkRow(
                                     label = link.label,
@@ -324,8 +323,8 @@ fun HelpAndGridStatusScreen(
                             .testTag("help_system_info_card"),
                     ) {
                         Column(
-                            modifier = Modifier.padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.padding(density.cardPadding),
+                            verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
                         ) {
                             Text(
                                 text = stringResource(
@@ -382,7 +381,10 @@ fun HelpAndGridStatusScreen(
                                 text = notice,
                                 style = MaterialTheme.typography.labelMedium,
                                 color = noticeColors.content,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                modifier = Modifier.padding(
+                                    horizontal = density.cardPadding,
+                                    vertical = density.rowVerticalPadding,
+                                ),
                             )
                         }
                     }

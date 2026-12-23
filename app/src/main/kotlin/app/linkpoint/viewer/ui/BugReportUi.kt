@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -638,14 +637,13 @@ fun DiagnosticsAndBugReportsContent(
     val filteredReports = remember(profileReports, severityFilter) {
         if (severityFilter == null) profileReports else profileReports.filter { it.severity == severityFilter }
     }
+    val density = LocalLinkpointLook.current.densityTokens
 
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         ResponsiveLazyColumn(
             modifier = Modifier.fillMaxSize(),
             listModifier = Modifier.testTag("diagnostics_bug_list"),
             maxWidth = 780.dp,
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item(key = "live_sim_telemetry") {
                 val telemetryCopiedMsg = stringResource(R.string.diagnostics_telemetry_copied)
@@ -862,7 +860,7 @@ fun DiagnosticsAndBugReportsContent(
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                     ) {
                         ThemedButton(
                             onClick = {
@@ -1020,7 +1018,7 @@ fun DiagnosticsAndBugReportsContent(
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                     ) {
                         ThemedButton(
                             onClick = {
@@ -1072,8 +1070,8 @@ fun DiagnosticsAndBugReportsContent(
                                 .testTag("manual_bug_snapshot_preview"),
                         ) {
                             Column(
-                                modifier = Modifier.padding(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier.padding(density.cardPadding),
+                                verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
                             ) {
                                 val snapshotSourceLabel = stringResource(activeSnapshot.source.labelRes())
                                 val previewBmp = activePreviewBitmap
@@ -1226,7 +1224,7 @@ fun DiagnosticsAndBugReportsContent(
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                     ) {
                         ThemedButton(
                             enabled = !submittingManualReport,
@@ -1508,6 +1506,7 @@ private fun MobileFilamatStatusPanel(
     onClearCache: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
     ThemedToolPanel(
         title = stringResource(R.string.shell_bug_report_mobile_shaders_title),
         subtitle = stringResource(R.string.shell_bug_report_mobile_shaders_subtitle, MobileMaterialCompiler.FILAMENT_VERSION, cacheBytes / 1024),
@@ -1525,7 +1524,7 @@ private fun MobileFilamatStatusPanel(
                 color = cs.onSurfaceVariant,
             )
         } else {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing)) {
                 for (rec in materialRecords) {
                     val hasError = rec.error != null
                     val shaderState = if (hasError) {
@@ -1543,7 +1542,7 @@ private fun MobileFilamatStatusPanel(
                                     state = shaderState,
                                 ),
                             ),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         ThemedStatusBadge(
@@ -1969,6 +1968,7 @@ internal fun LiveSimulatorTelemetryPanel(
 ) {
     val cs = MaterialTheme.colorScheme
     val extra = LocalLinkpoint.current
+    val density = LocalLinkpointLook.current.densityTokens
     val fpsText = simTelemetry.simFps?.let { LocaleFormatters.formatDecimal(it, decimals = 1) } ?: "—"
     val dilationText = simTelemetry.timeDilation?.let { LocaleFormatters.formatDecimal(it, decimals = 2) } ?: "—"
     val liveRtt = simTelemetry.pingRttMs ?: circuitPingRttMs?.takeIf { it >= 0L }
@@ -2041,7 +2041,7 @@ internal fun LiveSimulatorTelemetryPanel(
 
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             TelemetryMetricTile(
                 label = stringResource(R.string.diagnostics_sim_fps_label),
@@ -2099,7 +2099,7 @@ internal fun LiveSimulatorTelemetryPanel(
         }
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             TelemetryMetricTile(
                 label = stringResource(R.string.diagnostics_ping_rtt_label),
@@ -2198,6 +2198,7 @@ private fun TelemetryMetricTile(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val density = look.densityTokens
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         shape = MaterialTheme.shapes.small,
@@ -2206,8 +2207,8 @@ private fun TelemetryMetricTile(
         modifier = modifier,
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.padding(horizontal = density.cardPadding, vertical = density.rowVerticalPadding),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
         ) {
             Text(
                 text = label,
@@ -2218,7 +2219,7 @@ private fun TelemetryMetricTile(
             )
             Row(
                 verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
             ) {
                 Text(
                     text = value,
