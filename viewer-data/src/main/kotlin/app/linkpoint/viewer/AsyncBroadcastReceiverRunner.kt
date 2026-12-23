@@ -18,7 +18,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * Each receiver class should own its own [AsyncBroadcastReceiverRunner] instance so
  * [awaitPendingWorkForTesting] remains isolated per receiver during tests.
  */
-internal class AsyncBroadcastReceiverRunner {
+class AsyncBroadcastReceiverRunner {
     private val exceptionHandler = CoroutineExceptionHandler { _, _ ->
         // Contain uncaught dispatcher/launch failures on scope so they never crash the process.
     }
@@ -133,6 +133,6 @@ internal class AsyncBroadcastReceiverRunner {
     }
 
     companion object {
-        internal const val DEFAULT_TIMEOUT_MS: Long = 8_000L
+        const val DEFAULT_TIMEOUT_MS: Long = 8_000L
     }
 }

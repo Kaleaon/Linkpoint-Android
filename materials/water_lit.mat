@@ -5,7 +5,7 @@
 // sun/moon glare cleanly. Unshadowed EEP refracted scene, sky reflection, and ambient-lit shoreline
 // foam are emitted via material.emissive (exposure weight 1.0) so Filament applies both view fog
 // and camera exposure to the full water surface.
-// Keeps user sampler count at 6 (<= 9 Feature Level 1 limit).
+// Keeps user sampler count at 7 (<= 9 Feature Level 1 limit).
 material {
     name : water_lit,
     shadingModel : lit,
@@ -88,7 +88,11 @@ material {
         { type : float,  name : uMeniscusFactor, default : 0.0 },
         { type : float,  name : uShoreFadeDepth, default : 0.35 },
         { type : float,  name : uShoreFoamDepth, default : 0.65 },
-        { type : float,  name : uShoreFoamStrength, default : 0.55 }
+        { type : float,  name : uShoreFoamStrength, default : 0.55 },
+        { type : sampler2d, name : uPlanarReflectionMap },
+        { type : float,  name : uUsePlanarReflection, default : 0.0 },
+        { type : float,  name : uPlanarReflectionMaxLod, default : 0.0 },
+        { type : mat4,   name : uPlanarReflectionMatrix, precision : high }
     ]
 }
 
@@ -217,6 +221,23 @@ fragment {
             skyReflection = textureLod(materialParams_uEnvironmentMap, reflectDir, materialParams.uReflectionLod).rgb;
         } else {
             skyReflection = atmosphereColor(reflectDir);
+        }
+        if (materialParams.uUsePlanarReflection > 0.5) {
+            highp vec4 planarClip = materialParams.uPlanarReflectionMatrix * vec4(vWorld, 1.0);
+            if (planarClip.w > 0.0) {
+                highp vec2 planarNdc = planarClip.xy / planarClip.w;
+                highp vec2 planarBaseUv = planarNdc * 0.5 + vec2(0.5);
+                if (planarBaseUv.x >= 0.0 && planarBaseUv.x <= 1.0 && planarBaseUv.y >= 0.0 && planarBaseUv.y <= 1.0) {
+                    vec2 planarOffset = (mat3(getViewFromWorldMatrix()) * vec3(normalIbl.xy, 0.0)).xy * 0.038;
+                    highp vec2 perturbedPlanarUv = clamp(planarBaseUv + planarOffset, vec2(0.002), vec2(0.998));
+                    highp vec2 planarRtUv = uvToRenderTargetUV(perturbedPlanarUv);
+                    float planarLod = clamp(materialParams.uRoughness, 0.0, 1.0) * max(materialParams.uPlanarReflectionMaxLod, 0.0);
+                    vec3 planarReflection = textureLod(materialParams_uPlanarReflectionMap, planarRtUv, planarLod).rgb;
+                    float edgeDist = min(min(planarBaseUv.x, 1.0 - planarBaseUv.x), min(planarBaseUv.y, 1.0 - planarBaseUv.y));
+                    float edgeFade = smoothstep(0.0, 0.06, edgeDist);
+                    skyReflection = mix(skyReflection, planarReflection, edgeFade);
+                }
+            }
         }
 
         // Unshadowed ambient water body tint; directional sun/moon diffuse contribution rides
