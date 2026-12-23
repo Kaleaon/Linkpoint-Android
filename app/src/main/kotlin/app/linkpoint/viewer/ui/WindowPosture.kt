@@ -20,6 +20,7 @@ import androidx.window.layout.WindowInfoTracker
 import androidx.window.layout.WindowLayoutInfo
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.effectiveFontScale
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flowOf
@@ -635,7 +636,7 @@ internal fun rememberLinkpointWindowClass(
     val containerSize = LocalWindowInfo.current.containerSize
     val widthDp = with(density) { containerSize.width.toDp().value }
     val heightDp = with(density) { containerSize.height.toDp().value }
-    val fontScale = density.fontScale
+    val fontScale = currentEffectiveFontScale(largeTypeEnabled)
     return remember(widthDp, heightDp, posture, fontScale, largeTypeEnabled) {
         classifyLinkpointWindowClass(
             widthDp = widthDp,

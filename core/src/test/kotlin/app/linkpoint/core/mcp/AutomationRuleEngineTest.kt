@@ -1,11 +1,13 @@
 package app.linkpoint.core.mcp
 
 import app.linkpoint.core.net.NetworkTransport
+import app.linkpoint.core.tools.RegionRatingKind
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -771,6 +773,411 @@ class AutomationRuleEngineTest {
         assertEquals(AutomationTriggerType.NETWORK_CELLULAR, parsed[0].triggerType)
         assertEquals(AutomationTriggerType.DEFAULT_NETWORK_DEBOUNCE_MS, parsed[0].debounceMs)
         assertEquals(AutomationTriggerType.DEFAULT_COOLDOWN_MS, parsed[0].cooldownMs)
+        assertTrue(parsed[0].conditions.isEmpty())
+        assertEquals(AutomationConditionMatchMode.ALL, parsed[0].conditionMatchMode)
+    }
+
+    @Test
+    fun `codec round-trips contextual triggers with guard conditions and match modes`() {
+        val rules = listOf(
+            AutomationRule(
+                id = "r_crowd_night",
+                name = "Night Club Crowd Guard",
+                routineId = BuiltInRoutines.BATTERY_SAVER.id,
+                triggerType = AutomationTriggerType.CROWD_COUNT_HIGH,
+                matchValue = "20",
+                conditions = listOf(
+                    AutomationCondition(AutomationConditionType.LOCAL_SCHEDULE, "20:00-02:00@5,6"),
+                    AutomationCondition(AutomationConditionType.REGION_MATURITY, "MODERATE,ADULT"),
+                ),
+                conditionMatchMode = AutomationConditionMatchMode.ALL,
+            ),
+            AutomationRule(
+                id = "r_vip_any",
+                name = "VIP Arrival",
+                routineId = BuiltInRoutines.PHOTO_STUDIO.id,
+                triggerType = AutomationTriggerType.FRIEND_NEARBY,
+                matchValue = AutomationContactSetMatch.forContactSet("close_friends"),
+                conditions = listOf(
+                    AutomationCondition(AutomationConditionType.NETWORK_WIFI),
+                    AutomationCondition(AutomationConditionType.CROWD_AT_MOST, "10"),
+                ),
+                conditionMatchMode = AutomationConditionMatchMode.ANY,
+            ),
+        )
+
+        val encoded = AutomationStorageCodec.encodeRules(rules)
+        val decoded = AutomationStorageCodec.decodeRules(encoded)
+        assertNotNull(decoded)
+        assertEquals(rules.map { it.sanitized() }, decoded)
+    }
+
+    @Test
+    fun `crowd high trigger enforces hysteresis against oscillating counts and respects schedule guard`() = runBlocking {
+        val policy = McpPolicyController()
+        val bridge = RecordingBridge()
+        val runner = QuickRoutineRunner(policy = policy, bridge = bridge)
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        val nowMs = AtomicLong(100_000L)
+        val fired = CopyOnWriteArrayList<String>()
+
+        val rule = AutomationRule(
+            id = "rule_crowd_high",
+            name = "Crowd Guard",
+            routineId = BuiltInRoutines.BATTERY_SAVER.id,
+            triggerType = AutomationTriggerType.CROWD_COUNT_HIGH,
+            matchValue = "20",
+            enabled = true,
+            debounceMs = 0L,
+            cooldownMs = 5_000L,
+            conditions = listOf(
+                AutomationCondition(AutomationConditionType.LOCAL_SCHEDULE, "20:00-02:00@5,6"),
+            ),
+        )
+        val engine = AutomationRuleEngine(
+            runner = runner,
+            policy = policy,
+            scope = scope,
+            rulesProvider = { listOf(rule) },
+            routinesProvider = { BuiltInRoutines.ALL },
+            onBeforeExecute = { _, _, reason -> fired += reason },
+            clockMs = { nowMs.get() },
+        )
+
+        // Baseline: Friday 15:00 (outside 20:00-02:00) with 10 avatars.
+        engine.onContextChanged(AutomationContextSnapshot(nearbyAvatarCount = 10, localMinuteOfDay = 15 * 60, localDayOfWeek = 5))
+        // Crowd reaches 22, but guard schedule is inactive -> must not fire.
+        engine.onContextChanged(AutomationContextSnapshot(nearbyAvatarCount = 22, localMinuteOfDay = 15 * 60, localDayOfWeek = 5))
+        assertTrue(fired.isEmpty())
+
+        // Saturday 01:00 (inside Friday evening's overnight 20:00-02:00 window), crowd drops to 15 then rises to 20 -> fires!
+        engine.onContextChanged(AutomationContextSnapshot(nearbyAvatarCount = 15, localMinuteOfDay = 60, localDayOfWeek = 6))
+        engine.onContextChanged(AutomationContextSnapshot(nearbyAvatarCount = 20, localMinuteOfDay = 60, localDayOfWeek = 6))
+        assertEquals(1, fired.size)
+
+        // Advance past cooldown, oscillate 20 -> 19 -> 20 (within hysteresis margin of 2) -> must NOT re-fire.
+        nowMs.addAndGet(10_000L)
+        engine.onContextChanged(AutomationContextSnapshot(nearbyAvatarCount = 19, localMinuteOfDay = 60, localDayOfWeek = 6))
+        engine.onContextChanged(AutomationContextSnapshot(nearbyAvatarCount = 20, localMinuteOfDay = 60, localDayOfWeek = 6))
+        assertEquals(1, fired.size)
+
+        // Drop to 18 (<= 20 - 2) to reset hysteresis latch, then rise to 21 -> fires again!
+        nowMs.addAndGet(10_000L)
+        engine.onContextChanged(AutomationContextSnapshot(nearbyAvatarCount = 18, localMinuteOfDay = 60, localDayOfWeek = 6))
+        engine.onContextChanged(AutomationContextSnapshot(nearbyAvatarCount = 21, localMinuteOfDay = 60, localDayOfWeek = 6))
+        assertEquals(2, fired.size)
+
+        scope.cancel()
+    }
+
+    @Test
+    fun `crowd low trigger enforces hysteresis and re-arms after count rises past margin`() = runBlocking {
+        val policy = McpPolicyController()
+        val bridge = RecordingBridge()
+        val runner = QuickRoutineRunner(policy = policy, bridge = bridge)
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        val nowMs = AtomicLong(100_000L)
+        val fired = CopyOnWriteArrayList<String>()
+
+        val rule = AutomationRule(
+            id = "rule_crowd_low",
+            name = "Quiet Boost",
+            routineId = BuiltInRoutines.PHOTO_STUDIO.id,
+            triggerType = AutomationTriggerType.CROWD_COUNT_LOW,
+            matchValue = "5",
+            enabled = true,
+            debounceMs = 0L,
+            cooldownMs = 5_000L,
+        )
+        val engine = AutomationRuleEngine(
+            runner = runner,
+            policy = policy,
+            scope = scope,
+            rulesProvider = { listOf(rule) },
+            routinesProvider = { BuiltInRoutines.ALL },
+            onBeforeExecute = { _, _, reason -> fired += reason },
+            clockMs = { nowMs.get() },
+        )
+
+        engine.onContextChanged(AutomationContextSnapshot(nearbyAvatarCount = 12))
+        engine.onContextChanged(AutomationContextSnapshot(nearbyAvatarCount = 5))
+        assertEquals(1, fired.size)
+
+        // Oscillate 5 -> 6 -> 5 (within margin 2) -> suppressed by hysteresis.
+        nowMs.addAndGet(10_000L)
+        engine.onContextChanged(AutomationContextSnapshot(nearbyAvatarCount = 6))
+        engine.onContextChanged(AutomationContextSnapshot(nearbyAvatarCount = 5))
+        assertEquals(1, fired.size)
+
+        // Rise to 7 (>= 5 + 2) to reset latch, then drop to 4 -> fires again.
+        nowMs.addAndGet(10_000L)
+        engine.onContextChanged(AutomationContextSnapshot(nearbyAvatarCount = 7))
+        engine.onContextChanged(AutomationContextSnapshot(nearbyAvatarCount = 4))
+        assertEquals(2, fired.size)
+
+        scope.cancel()
+    }
+
+    @Test
+    fun `friend nearby and friend online triggers support Contact Sets and guard conditions`() = runBlocking {
+        val policy = McpPolicyController()
+        val bridge = RecordingBridge()
+        val runner = QuickRoutineRunner(policy = policy, bridge = bridge)
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        val fired = CopyOnWriteArrayList<String>()
+
+        val nearbyRule = AutomationRule(
+            id = "rule_vip_nearby",
+            name = "VIP Arrival",
+            routineId = BuiltInRoutines.PHOTO_STUDIO.id,
+            triggerType = AutomationTriggerType.FRIEND_NEARBY,
+            matchValue = AutomationContactSetMatch.forContactSet("close_friends"),
+            enabled = true,
+            debounceMs = 0L,
+            conditions = listOf(
+                AutomationCondition(AutomationConditionType.REGION_MATURITY, "MODERATE,ADULT"),
+            ),
+        )
+        val onlineRule = AutomationRule(
+            id = "rule_friend_online",
+            name = "Friend Online",
+            routineId = BuiltInRoutines.BATTERY_SAVER.id,
+            triggerType = AutomationTriggerType.FRIEND_ONLINE,
+            matchValue = "Aria",
+            enabled = true,
+            debounceMs = 0L,
+        )
+        val engine = AutomationRuleEngine(
+            runner = runner,
+            policy = policy,
+            scope = scope,
+            rulesProvider = { listOf(nearbyRule, onlineRule) },
+            routinesProvider = { BuiltInRoutines.ALL },
+            onBeforeExecute = { _, _, reason -> fired += reason },
+        )
+
+        // Baseline: General region, no friends nearby/online.
+        engine.onContextChanged(AutomationContextSnapshot(regionMaturity = RegionRatingKind.GENERAL))
+
+        // VIP arrives in General region -> blocked by MODERATE,ADULT guard.
+        engine.onContextChanged(
+            AutomationContextSnapshot(
+                regionMaturity = RegionRatingKind.GENERAL,
+                nearbyContactSetIds = setOf("close_friends"),
+            ),
+        )
+        assertTrue(fired.isEmpty())
+
+        // Reset VIP nearby, move to Adult region, then VIP arrives -> fires!
+        engine.onContextChanged(AutomationContextSnapshot(regionMaturity = RegionRatingKind.ADULT))
+        engine.onContextChanged(
+            AutomationContextSnapshot(
+                regionMaturity = RegionRatingKind.ADULT,
+                nearbyContactSetIds = setOf("close_friends"),
+            ),
+        )
+        assertEquals(1, fired.size)
+        assertTrue(fired[0].contains("VIP Arrival"))
+
+        // Aria comes online -> fires onlineRule.
+        engine.onContextChanged(
+            AutomationContextSnapshot(
+                regionMaturity = RegionRatingKind.ADULT,
+                nearbyContactSetIds = setOf("close_friends"),
+                onlineFriendIds = setOf("11111111-1111-1111-1111-111111111111"),
+                onlineFriendNames = setOf("Aria Vance"),
+            ),
+        )
+        assertEquals(2, fired.size)
+        assertTrue(fired[1].contains("Friend Online"))
+
+        scope.cancel()
+    }
+
+    @Test
+    fun `schedule window start trigger fires on minute entry and cancels when guard reverts during debounce`() = runBlocking {
+        val policy = McpPolicyController()
+        val bridge = RecordingBridge()
+        val runner = QuickRoutineRunner(policy = policy, bridge = bridge)
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        val fired = CopyOnWriteArrayList<String>()
+
+        val rule = AutomationRule(
+            id = "rule_schedule_guard",
+            name = "Evening Wi-Fi Mode",
+            routineId = BuiltInRoutines.BATTERY_SAVER.id,
+            triggerType = AutomationTriggerType.SCHEDULE_WINDOW_START,
+            matchValue = "20:00-23:00",
+            enabled = true,
+            debounceMs = 80L,
+            cooldownMs = 5_000L,
+            conditions = listOf(AutomationCondition(AutomationConditionType.NETWORK_WIFI)),
+        )
+        val engine = AutomationRuleEngine(
+            runner = runner,
+            policy = policy,
+            scope = scope,
+            rulesProvider = { listOf(rule) },
+            routinesProvider = { BuiltInRoutines.ALL },
+            onBeforeExecute = { _, _, reason -> fired += reason },
+        )
+
+        // Baseline: 19:59 on Wi-Fi.
+        engine.onContextChanged(
+            AutomationContextSnapshot(
+                localMinuteOfDay = 19 * 60 + 59,
+                localDayOfWeek = 3,
+                networkTransport = NetworkTransport.WIFI,
+            ),
+        )
+        // Enter 20:00 on Wi-Fi -> scheduled with 80ms debounce.
+        engine.onContextChanged(
+            AutomationContextSnapshot(
+                localMinuteOfDay = 20 * 60,
+                localDayOfWeek = 3,
+                networkTransport = NetworkTransport.WIFI,
+            ),
+        )
+        // Drop Wi-Fi before debounce elapses -> guard reverts -> pending trigger cancelled!
+        delay(20L)
+        engine.onContextChanged(
+            AutomationContextSnapshot(
+                localMinuteOfDay = 20 * 60,
+                localDayOfWeek = 3,
+                networkTransport = NetworkTransport.CELLULAR,
+            ),
+        )
+        delay(120L)
+        assertTrue("Guard reverting during debounce must cancel scheduled trigger", fired.isEmpty())
+
+        // Back to 19:59 on Wi-Fi, then enter 20:00 and keep Wi-Fi active -> fires!
+        engine.onContextChanged(
+            AutomationContextSnapshot(
+                localMinuteOfDay = 19 * 60 + 59,
+                localDayOfWeek = 3,
+                networkTransport = NetworkTransport.WIFI,
+            ),
+        )
+        engine.onContextChanged(
+            AutomationContextSnapshot(
+                localMinuteOfDay = 20 * 60,
+                localDayOfWeek = 3,
+                networkTransport = NetworkTransport.WIFI,
+            ),
+        )
+        delay(140L)
+        assertEquals(1, fired.size)
+
+        scope.cancel()
+    }
+
+    @Test
+    fun `region maturity enter blocks teleport steps to prevent teleport loops`() = runBlocking {
+        val policy = McpPolicyController()
+        val bridge = RecordingBridge()
+        val runner = QuickRoutineRunner(policy = policy, bridge = bridge)
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        val blocked = CopyOnWriteArrayList<AutomationRuleEvent.Blocked>()
+
+        val loopRoutine = QuickRoutine(
+            id = "loop_maturity_tp",
+            name = "Teleport Away",
+            summary = "Teleports away from Adult",
+            icon = QuickRoutineIcon.PLACE,
+            steps = listOf(AutomationStepBuilders.landmarkStep("secondlife://Ahern/128/128/25")),
+            isBuiltIn = false,
+        )
+        val maturityRule = AutomationRule(
+            id = "rule_maturity_loop",
+            name = "Maturity Loop Check",
+            routineId = loopRoutine.id,
+            triggerType = AutomationTriggerType.REGION_MATURITY_ENTER,
+            matchValue = "ADULT",
+            enabled = true,
+            debounceMs = 0L,
+        )
+
+        assertFalse(AutomationStepBuilders.isRoutineSafeForTrigger(loopRoutine, AutomationTriggerType.REGION_MATURITY_ENTER))
+
+        val engine = AutomationRuleEngine(
+            runner = runner,
+            policy = policy,
+            scope = scope,
+            rulesProvider = { listOf(maturityRule) },
+            routinesProvider = { listOf(loopRoutine) },
+        )
+        val collector = launch {
+            engine.events.collect { event ->
+                if (event is AutomationRuleEvent.Blocked) blocked += event
+            }
+        }
+        delay(20L)
+
+        engine.onContextChanged(AutomationContextSnapshot(regionName = "Safe", regionHandle = 1L, regionMaturity = RegionRatingKind.GENERAL))
+        engine.onContextChanged(AutomationContextSnapshot(regionName = "Night", regionHandle = 2L, regionMaturity = RegionRatingKind.ADULT))
+        delay(40L)
+
+        assertTrue("Teleport routine must not execute on REGION_MATURITY_ENTER", bridge.calls.isEmpty())
+        assertEquals(1, blocked.size)
+        assertTrue(blocked[0].reason.contains("REGION_MATURITY_ENTER"))
+
+        collector.cancel()
+        scope.cancel()
+    }
+
+    @Test
+    fun `guard condition ANY match mode fires when at least one guard holds`() = runBlocking {
+        val policy = McpPolicyController()
+        val bridge = RecordingBridge()
+        val runner = QuickRoutineRunner(policy = policy, bridge = bridge)
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        val fired = CopyOnWriteArrayList<String>()
+
+        val rule = AutomationRule(
+            id = "rule_any_guard",
+            name = "Any Guard Rule",
+            routineId = BuiltInRoutines.BATTERY_SAVER.id,
+            triggerType = AutomationTriggerType.REGION_MATURITY_ENTER,
+            matchValue = "MODERATE,ADULT",
+            enabled = true,
+            debounceMs = 0L,
+            conditions = listOf(
+                AutomationCondition(AutomationConditionType.BATTERY_SAVER_ACTIVE),
+                AutomationCondition(AutomationConditionType.NETWORK_WIFI),
+            ),
+            conditionMatchMode = AutomationConditionMatchMode.ANY,
+        )
+        val engine = AutomationRuleEngine(
+            runner = runner,
+            policy = policy,
+            scope = scope,
+            rulesProvider = { listOf(rule) },
+            routinesProvider = { BuiltInRoutines.ALL },
+            onBeforeExecute = { _, _, reason -> fired += reason },
+        )
+
+        engine.onContextChanged(
+            AutomationContextSnapshot(
+                regionName = "Start",
+                regionHandle = 1L,
+                regionMaturity = RegionRatingKind.GENERAL,
+                batterySaverActive = false,
+                networkTransport = NetworkTransport.WIFI,
+            ),
+        )
+        // Only Wi-Fi guard is true (Battery Saver is false), but ANY mode allows firing!
+        engine.onContextChanged(
+            AutomationContextSnapshot(
+                regionName = "Lounge",
+                regionHandle = 2L,
+                regionMaturity = RegionRatingKind.MODERATE,
+                batterySaverActive = false,
+                networkTransport = NetworkTransport.WIFI,
+            ),
+        )
+        assertEquals(1, fired.size)
+
+        scope.cancel()
     }
 
     @Test
