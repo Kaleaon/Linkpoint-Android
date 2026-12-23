@@ -2377,6 +2377,7 @@ class ViewerHost(
         isAppInForeground = { appInForeground.value },
         isVoiceOrRingingActive = ::isVoiceOrRingingActive,
         weatherSettings = { weatherSettings.value },
+        maxBinauralSources = prefs.deviceTierDefaults.maxBinauralAudioSources,
     ).also { soundControllerRef = it }
 
     /** Non-blocking in-process 44.1 kHz stereo PCM tap provider for Phototools video recording. */
@@ -12926,6 +12927,7 @@ class ViewerHost(
         legacyMaterials.updateTierLimits(streamingTier)
         animations.updateTierLimits(streamingTier)
         sounds.updateTierLimits(streamingTier)
+        soundController.updateMaxBinauralSources(nextDefaults.maxBinauralAudioSources)
         val prevTextureMaxDim = textures.maxDimension
         textures.updateTierLimits(TextureMemoryTier.fromDeviceTier(newTier))
         if (!prefs.hasPersistedKey("max_texture_dimension")) {
@@ -12984,6 +12986,16 @@ class ViewerHost(
         }
         if (!prefs.hasPersistedKey("glass_effects_enabled")) {
             glassEffectsEnabled.value = prefs.glassEffectsEnabled
+        }
+        if (!prefs.hasPersistedKey("environment_acoustics_enabled")) {
+            val nextEnvAcoustics = prefs.environmentAcousticsEnabled
+            audioSettings.update { current ->
+                if (current.environmentAcousticsEnabled == nextEnvAcoustics) {
+                    current
+                } else {
+                    current.copy(environmentAcousticsEnabled = nextEnvAcoustics)
+                }
+            }
         }
         val previousSystemSearchEnabled = systemSearchIndexingEnabled.value
         if (!prefs.hasPersistedKey(Prefs.KEY_SYSTEM_SEARCH_INDEXING_ENABLED)) {
