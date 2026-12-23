@@ -607,6 +607,124 @@ class HudLoupeAndMacrosComposeRobolectricTest {
     }
 
     @Test
+    fun resolveHudLoupeMaxLongEdgePxCapsByDeviceTierAndBatterySaver() {
+        assertEquals(
+            HUD_LOUPE_MAX_LONG_EDGE_CONSTRAINED_PX,
+            resolveHudLoupeMaxLongEdgePx(DeviceTier.CONSTRAINED, batterySaver = false),
+        )
+        assertEquals(
+            HUD_LOUPE_MAX_LONG_EDGE_CONSTRAINED_PX,
+            resolveHudLoupeMaxLongEdgePx(DeviceTier.CONSTRAINED, batterySaver = true),
+        )
+        assertEquals(
+            HUD_LOUPE_MAX_LONG_EDGE_STANDARD_PX,
+            resolveHudLoupeMaxLongEdgePx(DeviceTier.STANDARD, batterySaver = false),
+        )
+        assertEquals(
+            HUD_LOUPE_MAX_LONG_EDGE_CONSTRAINED_PX,
+            resolveHudLoupeMaxLongEdgePx(DeviceTier.STANDARD, batterySaver = true),
+        )
+        assertEquals(
+            HUD_LOUPE_MAX_LONG_EDGE_STANDARD_PX,
+            resolveHudLoupeMaxLongEdgePx(DeviceTier.HIGH_END, batterySaver = false),
+        )
+        assertEquals(
+            HUD_LOUPE_MAX_LONG_EDGE_CONSTRAINED_PX,
+            resolveHudLoupeMaxLongEdgePx(DeviceTier.HIGH_END, batterySaver = true),
+        )
+    }
+
+    @Test
+    fun computeHudLoupeProjectionStaysAccurateOnDownscaledLoupeBitmaps() {
+        val configs = listOf(
+            Triple(1080f to 2400f, 288 to 640, 432f),
+            Triple(1080f to 2400f, 486 to 1080, 432f),
+            Triple(1440f to 3120f, 295 to 640, 576f),
+        )
+        for ((viewport, bitmap, lensSize) in configs) {
+            val (viewportW, viewportH) = viewport
+            val (bmpW, bmpH) = bitmap
+            val samplePoints = listOf(
+                viewportW * 0.5f to viewportH * 0.5f,
+                0f to 0f,
+                viewportW to 0f,
+                0f to viewportH,
+                viewportW to viewportH,
+                24f to viewportH * 0.5f,
+                (viewportW - 24f) to viewportH * 0.5f,
+                viewportW * 0.5f to 24f,
+                viewportW * 0.5f to (viewportH - 24f),
+            )
+            for ((rx, ry) in samplePoints) {
+                val proj = computeHudLoupeProjection(
+                    reticleX = rx,
+                    reticleY = ry,
+                    viewportWidthPx = viewportW,
+                    viewportHeightPx = viewportH,
+                    bitmapWidthPx = bmpW,
+                    bitmapHeightPx = bmpH,
+                    lensWidthPx = lensSize,
+                    lensHeightPx = lensSize,
+                )
+                assertTrue(proj.srcOffset.x >= 0)
+                assertTrue(proj.srcOffset.y >= 0)
+                assertTrue(proj.srcOffset.x + proj.srcSize.width <= bmpW)
+                assertTrue(proj.srcOffset.y + proj.srcSize.height <= bmpH)
+                val expectedBmpX = (rx / viewportW).coerceIn(0f, 1f) * bmpW
+                val expectedBmpY = (ry / viewportH).coerceIn(0f, 1f) * bmpH
+                val projectedBmpX = proj.srcOffset.x + (proj.crosshairOffset.x / lensSize) * proj.srcSize.width
+                val projectedBmpY = proj.srcOffset.y + (proj.crosshairOffset.y / lensSize) * proj.srcSize.height
+                assertEquals("X aiming drift on ${bmpW}x$bmpH for ($rx, $ry)", expectedBmpX, projectedBmpX, 0.01f)
+                assertEquals("Y aiming drift on ${bmpW}x$bmpH for ($rx, $ry)", expectedBmpY, projectedBmpY, 0.01f)
+            }
+        }
+    }
+
+    @Test
+    fun hudPrecisionLoupeOverlayContinuesRenderingCleanlyWhenBitmapRecycledOnTrim() {
+        val snapshot = Bitmap.createBitmap(288, 640, Bitmap.Config.ARGB_8888)
+        var activeBitmap by mutableStateOf<Bitmap?>(snapshot)
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.size(width = 400.dp, height = 800.dp)) {
+                        HudPrecisionLoupeOverlay(
+                            snapshotBitmap = activeBitmap,
+                            reticleX = 200f,
+                            reticleY = 400f,
+                            pinOnRelease = false,
+                            onTogglePinOnRelease = {},
+                        )
+                    }
+                }
+            }
+
+            composeRule.onNodeWithTag("world_hud_loupe_overlay").assertIsDisplayed()
+            composeRule.onNodeWithTag("world_hud_loupe_circle").assertIsDisplayed()
+            composeRule.onNodeWithTag("world_hud_loupe_zoom_badge").assertIsDisplayed()
+            composeRule.onNodeWithTag("world_hud_loupe_action_pill").assertIsDisplayed()
+
+            // Simulate trimMemory recycling the loupe bitmap mid-gesture.
+            composeRule.runOnIdle {
+                activeBitmap = null
+                if (!snapshot.isRecycled) {
+                    snapshot.recycle()
+                }
+            }
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("world_hud_loupe_overlay").assertIsDisplayed()
+            composeRule.onNodeWithTag("world_hud_loupe_circle").assertIsDisplayed()
+            composeRule.onNodeWithTag("world_hud_loupe_zoom_badge").assertIsDisplayed()
+            composeRule.onNodeWithTag("world_hud_loupe_action_pill").assertIsDisplayed()
+        } finally {
+            if (!snapshot.isRecycled) {
+                snapshot.recycle()
+            }
+        }
+    }
+
+    @Test
     fun hudMacroStripOverlayTriggersMacrosAndControls() {
         val triggered = mutableListOf<String>()
         var recordToggled = 0
@@ -807,54 +925,6 @@ class HudLoupeAndMacrosComposeRobolectricTest {
         assertEquals(listOf("m1"), triggered)
         assertEquals(listOf("m1"), deleted)
         assertFalse(deleted.isEmpty())
-    }
-
-    @Test
-    fun hudLoupeCaptureMaxDimensionPxMapsEachDeviceTier() {
-        assertEquals(HUD_LOUPE_MAX_DIMENSION_CONSTRAINED_PX, hudLoupeCaptureMaxDimensionPx(DeviceTier.CONSTRAINED))
-        assertEquals(HUD_LOUPE_MAX_DIMENSION_STANDARD_PX, hudLoupeCaptureMaxDimensionPx(DeviceTier.STANDARD))
-        assertEquals(HUD_LOUPE_MAX_DIMENSION_HIGH_END_PX, hudLoupeCaptureMaxDimensionPx(DeviceTier.HIGH_END))
-        assertTrue(hudLoupeCaptureMaxDimensionPx(DeviceTier.CONSTRAINED) < hudLoupeCaptureMaxDimensionPx(DeviceTier.STANDARD))
-        assertTrue(hudLoupeCaptureMaxDimensionPx(DeviceTier.STANDARD) < hudLoupeCaptureMaxDimensionPx(DeviceTier.HIGH_END))
-    }
-
-    @Test
-    fun computeHudLoupeProjectionMaintainsZeroAimingDriftOnTierCappedBitmaps() {
-        // Test 1080x2400 viewport capped to CONSTRAINED (324x720) and 1440x3200 capped to HIGH_END (648x1440).
-        val scenarios = listOf(
-            Triple(1080f to 2400f, 324 to 720, 432f),
-            Triple(1080f to 2400f, 486 to 1080, 432f),
-            Triple(1440f to 3200f, 648 to 1440, 576f),
-        )
-        for ((viewport, bmpSize, lensSize) in scenarios) {
-            val (viewportW, viewportH) = viewport
-            val (bmpW, bmpH) = bmpSize
-            val points = listOf(
-                0f to 0f,
-                24f to 36f,
-                (viewportW * 0.5f) to (viewportH * 0.5f),
-                (viewportW - 18f) to (viewportH - 22f),
-                viewportW to viewportH,
-            )
-            for ((rx, ry) in points) {
-                val proj = computeHudLoupeProjection(
-                    reticleX = rx,
-                    reticleY = ry,
-                    viewportWidthPx = viewportW,
-                    viewportHeightPx = viewportH,
-                    bitmapWidthPx = bmpW,
-                    bitmapHeightPx = bmpH,
-                    lensWidthPx = lensSize,
-                    lensHeightPx = lensSize,
-                )
-                val expectedBmpX = (rx / viewportW).coerceIn(0f, 1f) * bmpW
-                val expectedBmpY = (ry / viewportH).coerceIn(0f, 1f) * bmpH
-                val projectedBmpX = proj.srcOffset.x + (proj.crosshairOffset.x / lensSize) * proj.srcSize.width
-                val projectedBmpY = proj.srcOffset.y + (proj.crosshairOffset.y / lensSize) * proj.srcSize.height
-                assertEquals("X drift for ($rx,$ry) on ${bmpW}x$bmpH", expectedBmpX, projectedBmpX, 0.01f)
-                assertEquals("Y drift for ($rx,$ry) on ${bmpW}x$bmpH", expectedBmpY, projectedBmpY, 0.01f)
-            }
-        }
     }
 
     @Test

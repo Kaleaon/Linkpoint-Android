@@ -17,7 +17,6 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.linkpoint.core.DeviceTier
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.SnapshotCapture
@@ -113,20 +112,6 @@ internal const val STEP_NUDGE_MS = 350L
 internal const val STEP_TURN_RAD = 0.28f
 internal const val KEY_TAP_PULSE_MS = 160L
 internal const val KEY_TAP_TURN_RAD = 0.08f
-internal const val HUD_LOUPE_MAX_DIMENSION_CONSTRAINED_PX = 720
-internal const val HUD_LOUPE_MAX_DIMENSION_STANDARD_PX = 1080
-internal const val HUD_LOUPE_MAX_DIMENSION_HIGH_END_PX = 1440
-
-/**
- * Returns the maximum pixel dimension (longest edge) for HUD precision loupe viewport captures
- * based on the device's [DeviceTier], capping transient ARGB_8888 allocation size while
- * preserving crisp 4x crop fidelity.
- */
-internal fun hudLoupeCaptureMaxDimensionPx(deviceTier: DeviceTier): Int = when (deviceTier) {
-    DeviceTier.CONSTRAINED -> HUD_LOUPE_MAX_DIMENSION_CONSTRAINED_PX
-    DeviceTier.STANDARD -> HUD_LOUPE_MAX_DIMENSION_STANDARD_PX
-    DeviceTier.HIGH_END -> HUD_LOUPE_MAX_DIMENSION_HIGH_END_PX
-}
 
 @OptIn(ExperimentalMaterial3Api::class)
 internal suspend fun captureViewportSnapshotBitmap(
@@ -136,7 +121,7 @@ internal suspend fun captureViewportSnapshotBitmap(
     batterySaver: Boolean,
     passthroughCameraBackgroundProvider: (suspend () -> Bitmap?)? = null,
     thermalProtectionActive: Boolean = false,
-    maxDimensionPx: Int = 0,
+    maxLongEdgePx: Int = 0,
 ): Bitmap? {
     val preferredColorSpace = if (renderer.isDisplayP3OutputActive) {
         ColorSpace.get(ColorSpace.Named.DISPLAY_P3)
@@ -153,7 +138,7 @@ internal suspend fun captureViewportSnapshotBitmap(
         SnapshotCapture.captureSurfaceBitmap(
             surfaceView = sv,
             preferredColorSpace = preferredColorSpace,
-            maxDimensionPx = maxDimensionPx,
+            maxLongEdgePx = maxLongEdgePx,
         )
     } ?: return null
     if (requestHdr && renderer.isHdrSnapshotEligible(batterySaver, thermalProtectionActive)) {
