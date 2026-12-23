@@ -30,6 +30,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -326,6 +327,96 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     !showSnapshotPreview &&
                     !hud2dEditLayoutMode &&
                     !hudEditLayoutMode
+                val hudTapMacros by host.hudTapMacros.collectAsStateWithLifecycle()
+                val hudMacroStripVisible by host.hudMacroStripVisible.collectAsStateWithLifecycle()
+                val dockedBottomSheetActive = dockedViewportHostActive && !dockedTrailingDrawerActive
+                val showMacroStrip = shouldShowHudMacroStrip(
+                    zenMode = zenMode,
+                    anyOverlayOpen = anyOverlayOpen,
+                    hudLoupeActive = hudLoupeActive,
+                    hudMacroStripVisible = hudMacroStripVisible,
+                    hasMacros = hudTapMacros.isNotEmpty(),
+                    recordModeEnabled = hudMacroRecordModeEnabled,
+                    imeVisible = imeVisible,
+                    hud2dEditLayoutMode = hud2dEditLayoutMode,
+                    effectiveOneHandedMode = effectiveOneHandedMode,
+                    showArPassthroughHud = showArPassthroughHud,
+                    hasSelectedPick = pick != null,
+                    dockedBottomSheetActive = dockedBottomSheetActive,
+                )
+                if (!showMacroStrip) {
+                    LaunchedEffect(showMacroStrip) {
+                        macroStripWidthPx = 0
+                        macroStripHeightPx = 0
+                    }
+                }
+                val measuredMacroStripWidthDp = if (macroStripWidthPx > 0) {
+                    with(density) { macroStripWidthPx.toDp() }
+                } else {
+                    Dp.Unspecified
+                }
+                val measuredMacroStripHeightDp = if (macroStripHeightPx > 0) {
+                    with(density) { macroStripHeightPx.toDp() }
+                } else {
+                    Dp.Unspecified
+                }
+                val bottomCenterBandWidth = if (showMacroStrip) {
+                    val macroWidth = if (measuredMacroStripWidthDp != Dp.Unspecified) {
+                        measuredMacroStripWidthDp
+                    } else {
+                        HUD_MACRO_STRIP_MAX_WIDTH
+                    }
+                    maxOf(HUD_STAND_BUTTON_WIDTH, macroWidth)
+                } else {
+                    HUD_STAND_BUTTON_WIDTH
+                }
+                val bottomCenterBandBottomPadding = resolveDockedBottomCenterBandBottomPadding(
+                    showMovementPad = shouldShowWorldMovementPadOverlay(
+                        showMovementPadSetting = hudVisibility.showMovementPad,
+                        keypadActive = keypadActive,
+                        hud2dEditLayoutMode = hud2dEditLayoutMode,
+                    ),
+                    showActionCluster = hudVisibility.showActionCluster,
+                    hudOverlayLayout = hudOverlayLayout,
+                    isNarrowActionStack = isNarrowActionStack,
+                    useDpad = movementControlStyle == MovementControlStyle.DPAD,
+                    autoHideWhenIdle = bottomSlots.autoHideWhenIdle,
+                    movementPadRevealed = movementPadRevealed,
+                    joystickDiameter = joystickDiameter,
+                    viewportWidthDp = maxWidth,
+                    viewportHeightDp = maxHeight,
+                    isCompactPhone = isCompactPhone,
+                    imeVisible = imeVisible,
+                    isSeated = isSeated,
+                    isGroundSitting = isGroundSitting,
+                    isFlying = isFlying,
+                    hasWornHud = displayedHud != null && rlvaCanShowHud,
+                    hudAdjustActive = hudEditLayoutMode,
+                    actionChipMinHeight = actionChipMinHeight,
+                    hudBottomClearance = stackedHudBottomClearance,
+                    measuredMovementPadWidth = if (movementPadWidthPx > 0) with(density) { movementPadWidthPx.toDp() } else Dp.Unspecified,
+                    measuredMovementPadHeight = with(density) { movementPadHeightPx.toDp() },
+                    measuredActionClusterWidth = if (actionClusterWidthPx > 0) with(density) { actionClusterWidthPx.toDp() } else Dp.Unspecified,
+                    measuredActionClusterHeight = with(density) { actionClusterHeightPx.toDp() },
+                    extraHudPadH = extraHudPadH,
+                    trailingDrawerClearance = trailingDrawerClearance,
+                    centerBandWidth = bottomCenterBandWidth,
+                    isOneHandedActive = effectiveOneHandedMode.isActive,
+                    measuredUtilityRailHeight = with(density) { oneHandedUtilityRailHeightPx.toDp() },
+                )
+                val macroStripObstacleBounds = if (showMacroStrip) {
+                    computeHudMacroStripBounds(
+                        viewportWidthDp = maxWidth,
+                        viewportHeightDp = maxHeight,
+                        bottomPaddingDp = bottomCenterBandBottomPadding,
+                        extraHudPadH = extraHudPadH,
+                        trailingDrawerClearance = trailingDrawerClearance,
+                        measuredWidthDp = measuredMacroStripWidthDp,
+                        measuredHeightDp = measuredMacroStripHeightDp,
+                    )
+                } else {
+                    null
+                }
                 val effectiveCanShowHuds = SharedHudControlCoordinator.canShowHuds(
                     rlvaCanShowHud = rlvaCanShowHud,
                     cameraMode = camMode,
@@ -378,6 +469,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     trailingDrawerClearance = trailingDrawerClearance,
                     effectiveOneHandedMode = effectiveOneHandedMode,
                     imeBottomInsetDp = unconsumedHudImeBottomInsetDp,
+                    macroStripObstacleBounds = macroStripObstacleBounds,
                     extraFixedObstacles = desktopCameraHudObstacles,
                     keypadActive = keypadActive,
                 )
@@ -422,6 +514,9 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     imeBottomInsetDp = unconsumedHudImeBottomInsetDp,
                     resolved2dClusterPlacements = resolved2dClusterPlacements,
                     effectiveOneHandedMode = effectiveOneHandedMode,
+                    bottomCenterBandBottomPadding = bottomCenterBandBottomPadding,
+                    showMacroStrip = showMacroStrip,
+                    hudTapMacros = hudTapMacros,
                 )
                 if (!zenMode && hud2dEditLayoutMode) {
                     Hud2dSnapGridOverlay(
@@ -478,37 +573,6 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                         hudTopClearance = hudTopClearance,
                     )
                     WorldHudBottomControlsOverlay(boxScope = this, metrics = metrics)
-                    val hudTapMacros by host.hudTapMacros.collectAsStateWithLifecycle()
-                    val hudMacroStripVisible by host.hudMacroStripVisible.collectAsStateWithLifecycle()
-                    if (
-                        !zenMode &&
-                        !anyOverlayOpen &&
-                        !hudLoupeActive &&
-                        hudMacroStripVisible &&
-                        (hudTapMacros.isNotEmpty() || hudMacroRecordModeEnabled)
-                    ) {
-                        HudMacroStripOverlay(
-                            macros = hudTapMacros,
-                            canShowHuds = rlvaCanShowHud,
-                            recordModeEnabled = hudMacroRecordModeEnabled,
-                            onTriggerMacro = { macro -> triggerHudMacroWithFeedback(macro) },
-                            onToggleRecordMode = {
-                                performHaptic(HapticEffect.CHIP_TAP)
-                                hudMacroRecordModeEnabled = !hudMacroRecordModeEnabled
-                            },
-                            onCollapse = {
-                                performHaptic(HapticEffect.CHIP_TAP)
-                                host.setHudMacroStripVisible(false)
-                            },
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .padding(
-                                    bottom = stackedHudBottomClearance + 8.dp,
-                                    start = 12.dp,
-                                    end = 12.dp,
-                                ),
-                        )
-                    }
                     pendingMacroDraftHit?.let { draftHit ->
                         val hudOptionLabel = wornHuds.firstOrNull { it.localId == draftHit.hudRootId }?.label.orEmpty()
                         val defaultLabel = remember(draftHit, hudOptionLabel) {

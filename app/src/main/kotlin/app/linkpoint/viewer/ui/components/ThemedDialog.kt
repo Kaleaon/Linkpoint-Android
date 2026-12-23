@@ -264,6 +264,11 @@ internal fun modalChromeTokens(
  * via `rememberSaveable`) and [UiInteractionSound.DRAWER_CLOSE] once on user-initiated dismissal
  * (scrim tap, Back press, or invoking the `dismiss` lambda passed to [content]). Programmatic
  * removal from composition does not emit a close cue.
+ *
+ * By default ([hingeSafe] = `true`), wraps [content] in [HingeSafeModalFrame] so direct callers
+ * avoid foldable hinges in `BOOK` and `TABLETOP` postures while preserving `FLAT` layout geometry.
+ * Callers that manage their own [HingeSafeModalFrame] (such as [ThemedBottomSheet]) should pass
+ * `hingeSafe = false` to avoid nested frames.
  */
 @Composable
 fun ThemedModalDialog(
@@ -272,6 +277,9 @@ fun ThemedModalDialog(
     playTransitionSound: Boolean = true,
     canDismiss: Boolean = true,
     onDismissBlocked: (() -> Unit)? = null,
+    hingeSafe: Boolean = true,
+    paneContentAlignment: Alignment = Alignment.Center,
+    paneTestTag: String? = null,
     dimBehind: Boolean = true,
     softKeyLeft: SoftKeyAction? = null,
     softKeyCenter: SoftKeyAction? = null,
@@ -359,10 +367,42 @@ fun ThemedModalDialog(
                         false
                     }
                 }
+                val dialogBody: @Composable () -> Unit = {
+                    if (hingeSafe) {
+                        HingeSafeModalFrame(
+                            paneContentAlignment = paneContentAlignment,
+                            fillWindowWhenUnconstrained = false,
+                            onScrimClick = if (properties.dismissOnClickOutside) {
+                                {
+                                    if (currentCanDismiss || currentOnDismissBlocked != null) {
+                                        handleDismiss()
+                                    }
+                                }
+                            } else {
+                                null
+                            },
+                            paneTestTag = paneTestTag,
+                        ) { safePane ->
+                            Box(
+                                modifier = if (safePane.isConstrained && properties.dismissOnClickOutside) {
+                                    Modifier.pointerInput(Unit) {
+                                        detectTapGestures {}
+                                    }
+                                } else {
+                                    Modifier
+                                },
+                            ) {
+                                content(handleDismiss)
+                            }
+                        }
+                    } else {
+                        content(handleDismiss)
+                    }
+                }
                 if (renderSoftKeyBar) {
                     Column(modifier = keyDispatchModifier) {
                         Box(modifier = Modifier.weight(1f, fill = false)) {
-                            content(handleDismiss)
+                            dialogBody()
                         }
                         ModalSoftKeyBar(
                             applySystemBarPadding = !properties.decorFitsSystemWindows,
@@ -370,7 +410,7 @@ fun ThemedModalDialog(
                     }
                 } else {
                     Box(modifier = keyDispatchModifier) {
-                        content(handleDismiss)
+                        dialogBody()
                     }
                 }
             }

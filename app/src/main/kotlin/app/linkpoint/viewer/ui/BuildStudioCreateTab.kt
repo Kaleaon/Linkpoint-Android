@@ -5,8 +5,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddBox
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.Refresh
@@ -180,7 +178,7 @@ internal fun BuildStudioCreateTab(
         ) {
             ThemedHudChip(
                 label = stringResource(R.string.automation_duplicate_button),
-                icon = Icons.Filled.ContentCopy,
+                icon = LinkpointIcons.Action.Copy,
                 enabled = canRez,
                 onClick = {
                     if (backend.duplicateObject(selectedObject.localId, onError = { onStatus(it, true) })) {
@@ -202,7 +200,7 @@ internal fun BuildStudioCreateTab(
             )
             ThemedHudChip(
                 label = stringResource(R.string.world_places_action_delete),
-                icon = Icons.Filled.Delete,
+                icon = LinkpointIcons.Action.Trash,
                 accent = cs.error,
                 enabled = isConnected,
                 onClick = onRequestDelete,
