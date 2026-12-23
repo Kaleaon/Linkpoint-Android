@@ -363,6 +363,8 @@ fun McpApprovalOverlayCard(
     }
 
     val isWarningPhase = remainingSec <= McpHudAnnouncementDefaults.EXPIRY_WARNING_THRESHOLD_SEC
+    val look = LocalLinkpointLook.current
+    val approvalAccent = if (isWarningPhase) cs.error else cs.primary
 
     ThemedHudSurface(
         modifier = modifier
@@ -370,8 +372,8 @@ fun McpApprovalOverlayCard(
             .fillMaxWidth()
             .semantics { paneTitle = cardTitle }
             .testTag("mcp_approval_card"),
-        accentColor = if (isWarningPhase) cs.error else cs.primary,
-        borderOverride = BorderStroke(1.5.dp, if (isWarningPhase) cs.error else cs.primary),
+        accentColor = approvalAccent,
+        borderOverride = look.borderStroke(color = approvalAccent, width = look.hudOverlayBorderWidth),
         showTopStrip = true,
     ) {
         Column(

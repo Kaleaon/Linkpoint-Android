@@ -392,4 +392,56 @@ class StreamingCacheSqliteCleanupRobolectricTest {
         if (!dir.exists()) return false
         return dir.walkTopDown().any { it.isFile && it.name.endsWith(suffix) }
     }
+
+    @Test
+    fun purgeStreamingOlderThanRemovesOnlyStaleSimpleCacheKeys() {
+        val context: Context = ApplicationProvider.getApplicationContext()
+        val cacheRoot = File(tempRoot, "grid-age-purge").apply { val _ = mkdirs() }
+        val oldPayload = ByteArray(16 * 1024) { index -> (index % 239).toByte() }
+        val freshPayload = ByteArray(12 * 1024) { index -> ((index + 29) % 239).toByte() }
+
+        val server = startLoopbackServer(
+            mapOf(
+                "/old-track.mp3" to oldPayload,
+                "/fresh-track.mp3" to freshPayload,
+            ),
+        )
+        val httpClient = OkHttpClient()
+        val controller = newController(context, cacheRoot)
+        try {
+            val baseUrl = "http://127.0.0.1:${server.address.port}"
+
+            // Cache the first (soon-to-be-stale) key.
+            assertArrayEquals(oldPayload, fetchThroughStreamingCache(controller, httpClient, "$baseUrl/old-track.mp3"))
+            val afterOldMs = System.currentTimeMillis()
+            while (System.currentTimeMillis() <= afterOldMs + 15L) {
+                Thread.sleep(5L)
+            }
+            val cutoffMs = System.currentTimeMillis()
+            while (System.currentTimeMillis() <= cutoffMs + 15L) {
+                Thread.sleep(5L)
+            }
+
+            // Cache the second (fresh) key after cutoffMs.
+            assertArrayEquals(freshPayload, fetchThroughStreamingCache(controller, httpClient, "$baseUrl/fresh-track.mp3"))
+            assertTrue(
+                "Both payloads should be cached before age purge",
+                controller.streamingBytesUsed() >= (oldPayload.size + freshPayload.size).toLong(),
+            )
+
+            val purged = controller.purgeStreamingOlderThan(cutoffMs)
+            assertTrue("Expected at least one stale span removed", purged.filesRemoved >= 1)
+            assertEquals(oldPayload.size.toLong(), purged.bytesFreed)
+            assertEquals(
+                "Fresh key must remain cached after stale key is purged",
+                freshPayload.size.toLong(),
+                controller.streamingBytesUsed(),
+            )
+        } finally {
+            controller.release()
+            server.stop(0)
+            httpClient.dispatcher.executorService.shutdown()
+            httpClient.connectionPool.evictAll()
+        }
+    }
 }

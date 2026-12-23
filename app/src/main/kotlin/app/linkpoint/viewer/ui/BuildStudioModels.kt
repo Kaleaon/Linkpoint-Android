@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.annotation.StringRes
-import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.ObjectInspectInfo
@@ -122,84 +121,90 @@ internal data class BuildObjectSnapshot(
 )
 
 internal fun replayBuildSnapshotToSimulator(
-    session: ViewerSession,
+    backend: BuildMutationBackend,
     localId: Long,
     replayKind: BuildEditKind,
     from: BuildObjectSnapshot,
     target: BuildObjectSnapshot,
-    disconnectedMsg: String,
     onDisconnected: (String) -> Unit,
-): Boolean = runConnectedSessionAction(
-    session = session,
-    disconnectedMessage = disconnectedMsg,
-    onDisconnected = onDisconnected,
-) {
-    when (replayKind) {
+): Boolean {
+    if (!backend.canMutate) {
+        onDisconnected(backend.disconnectedMessage)
+        return false
+    }
+    return when (replayKind) {
         BuildEditKind.TRANSFORM -> {
-            val packedRot = Quat.fromEulerDegrees(
+            val rotQuat = Quat.fromEulerDegrees(
                 xDeg = target.rotationEulerDeg.x,
                 yDeg = target.rotationEulerDeg.y,
                 zDeg = target.rotationEulerDeg.z,
-            ).toPackedXyz()
-            session.editObjectTransform(
+            )
+            val sent = backend.editObjectTransform(
                 localId = localId,
                 position = target.position,
-                rotationXyz = packedRot,
+                rotation = rotQuat,
                 scale = target.scale,
+                onError = onDisconnected,
             )
-            if (from.texture != target.texture) {
-                session.updateObjectTextureEntry(localId, target.texture.toTextureEntry())
+            if (sent && from.texture != target.texture) {
+                backend.updateObjectTextureEntry(localId, target.texture.toTextureEntry(), onError = onDisconnected)
             }
+            sent
         }
 
         BuildEditKind.SHAPE -> {
-            session.updateObjectShape(localId, target.params)
+            backend.updateObjectShape(localId, target.params, onError = onDisconnected)
         }
 
         BuildEditKind.TEXTURE -> {
-            session.updateObjectTextureEntry(localId, target.texture.toTextureEntry())
+            backend.updateObjectTextureEntry(localId, target.texture.toTextureEntry(), onError = onDisconnected)
         }
 
         BuildEditKind.OBJECT_FLAGS -> {
-            session.updateObjectFlags(
+            backend.updateObjectFlags(
                 localId = localId,
                 usePhysics = target.flags.physics,
                 isTemporary = target.flags.temporary,
                 isPhantom = target.flags.phantom,
                 castShadows = target.flags.castShadows,
+                onError = onDisconnected,
             )
         }
 
         BuildEditKind.OBJECT_SALE -> {
-            session.updateObjectSale(
+            backend.updateObjectSale(
                 localId = localId,
                 saleType = target.sale.saleType,
                 salePrice = target.sale.salePrice,
+                onError = onDisconnected,
             )
         }
 
         BuildEditKind.FEATURES -> {
+            var ok = true
             if (from.features.light != target.features.light) {
-                session.updateObjectLight(localId, target.features.light)
+                ok = ok && backend.updateObjectLight(localId, target.features.light, onError = onDisconnected)
             }
             if (from.features.lightImage != target.features.lightImage) {
-                session.updateObjectLightImage(localId, target.features.lightImage)
+                ok = ok && backend.updateObjectLightImage(localId, target.features.lightImage, onError = onDisconnected)
             }
             if (from.features.flexible != target.features.flexible) {
-                session.updateObjectFlexible(localId, target.features.flexible)
+                ok = ok && backend.updateObjectFlexible(localId, target.features.flexible, onError = onDisconnected)
             }
             if (from.features.physicsData != target.features.physicsData) {
-                session.updateObjectPhysics(
+                ok = ok && backend.updateObjectPhysics(
                     localId,
                     target.features.physicsData ?: ObjectPhysicsData(),
+                    onError = onDisconnected,
                 )
             }
             if (from.features.reflectionProbe != target.features.reflectionProbe) {
-                session.updateObjectReflectionProbe(localId, target.features.reflectionProbe)
+                ok = ok && backend.updateObjectReflectionProbe(localId, target.features.reflectionProbe, onError = onDisconnected)
             }
             if (from.features.isAnimesh != target.features.isAnimesh) {
-                session.updateObjectAnimesh(localId, target.features.isAnimesh)
+                ok = ok && backend.updateObjectAnimesh(localId, target.features.isAnimesh, onError = onDisconnected)
             }
+            ok
         }
     }
 }
