@@ -15375,6 +15375,17 @@ class ViewerSession(
             _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.LibraryFolderCannotEmpty(existing.name)))
             throw IllegalArgumentException(msg)
         }
+        if (state.isCurrentOutfitFolder(folderId)) {
+            val msg = "Folders inside Current Outfit cannot be emptied."
+            val typedReason = SessionNoticeReason.CurrentOutfitFoldersProtected
+            val _ = _notices.tryEmit(
+                ViewerNotice.Error(
+                    text = msg,
+                    typedReason = typedReason,
+                ),
+            )
+            throw InventoryGuardException(typedReason, msg)
+        }
         val isPurgeableSystemFolder = existing.typeDefault == 14 || existing.typeDefault == 16
         if (state.isSystemProtectedFolder(folderId) && !isPurgeableSystemFolder) {
             val msg = "System folder \"${existing.name}\" is protected and cannot be emptied."

@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -121,6 +120,7 @@ import app.linkpoint.viewer.ui.components.macAquaPorcelainSurface
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.roundedTactileBevel
 import app.linkpoint.viewer.ui.components.stargateTacticalFrameForSurface
+import app.linkpoint.viewer.ui.components.themedBorder
 import kotlin.math.roundToInt
 
 private const val KEYBOARD_STEP_DP = 16
@@ -1034,7 +1034,7 @@ private fun MacAquaTrafficLightButton(
                     highlight = lp.specularHighlight,
                     cornerRadius = 6.dp,
                 )
-                .border(width = 0.5.dp, color = rimColor, shape = CircleShape)
+                .themedBorder(color = rimColor, width = 0.5.dp, shape = CircleShape)
                 .then(
                     if (chromeTestTag != null) {
                         Modifier.testTag(chromeTestTag)
