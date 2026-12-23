@@ -4244,6 +4244,7 @@ class ViewerHost(
             previous.onSelfComplexityUpdated = null
             previous.onNearbyComplexityUpdated = null
         }
+        engine?.pocketModeEnabled = _pocketModeEnabled.value
         _activeWorldRenderEngine.value = engine
         if (engine != null) {
             engine.onSelfComplexityUpdated = ::updateSelfAvatarComplexity
@@ -11923,8 +11924,8 @@ class ViewerHost(
     fun setPocketModeEnabled(enabled: Boolean) {
         prefs.pocketModeEnabled = enabled
         val changed = _pocketModeEnabled.value != enabled
-        _pocketModeEnabled.value = enabled
         applyPocketModeRuntime(enabled)
+        _pocketModeEnabled.value = enabled
         if (enabled) {
             cancelBackgroundWorldTeardown()
         } else if (!appInForeground.value && !keepWorldSceneInBackground.value) {
@@ -11945,8 +11946,8 @@ class ViewerHost(
     internal fun syncPocketModeFromPrefs() {
         val persisted = prefs.pocketModeEnabled
         if (_pocketModeEnabled.value != persisted) {
-            _pocketModeEnabled.value = persisted
             applyPocketModeRuntime(persisted)
+            _pocketModeEnabled.value = persisted
             if (persisted) {
                 cancelBackgroundWorldTeardown()
             }
@@ -11955,6 +11956,9 @@ class ViewerHost(
     }
 
     private fun applyPocketModeRuntime(enabled: Boolean) {
+        // Update the mounted engine before publishing the host state that unmounts WorldScreen.
+        // A composable effect can otherwise be disposed before it suppresses headless warmup.
+        currentActiveWorldRenderEngine()?.pocketModeEnabled = enabled
         textures.setSceneFetchPaused(enabled)
         meshes.setSceneFetchPaused(enabled)
         session.setPocketModeEnabled(enabled)
