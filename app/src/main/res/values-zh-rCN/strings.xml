@@ -5010,6 +5010,7 @@
     <string name="settings_cache_shared_bug_reports_label">诊断错误报告</string>
     <string name="settings_cache_shared_build_studio_projects_label">构建工作室项目</string>
     <string name="settings_cache_shared_chat_logs_label">旧版聊天记录</string>
+    <string name="settings_cache_shared_exports_label">共享导出文件</string>
     <string name="settings_cache_shared_filamat_cache_label">已编译着色器材质</string>
     <string name="settings_cache_shared_hop_itineraries_label">跳转行程</string>
     <string name="settings_cache_shared_inventory_snapshots_label">离线库存快照</string>
@@ -5026,7 +5027,9 @@
     <string name="settings_cache_shared_studio_local_textures_label">构建工作室本地纹理</string>
     <string name="settings_cache_shared_track_journal_label">曲目日志</string>
     <string name="settings_cache_shared_translation_models_label">离线翻译语言包 (ML Kit)</string>
+    <string name="settings_cache_shared_ui_sounds_label">界面音效缓存</string>
     <string name="settings_cache_shared_unknown_contributor_label">其他应用存储</string>
+    <string name="settings_cache_shared_update_apks_label">应用更新安装包</string>
     <string name="settings_cache_shared_webview_overhead_label">共享 WebView 开销</string>
     <string name="settings_cache_size_gb">%1$d GB</string>
     <string name="settings_cache_size_mb">%1$d MB</string>
@@ -7825,6 +7828,7 @@
     <plurals name="shell_update_download_detail_incomplete">
         <item quantity="other">下载不完整：已获取 %2$d 字节中的 %1$d 字节</item>
     </plurals>
+    <string name="shell_update_download_detail_insufficient_storage">可用存储空间不足（需要 %1$s，可用 %2$s）</string>
     <string name="shell_update_downloading_indeterminate">正在下载 Linkpoint %1$s…</string>
     <string name="shell_update_downloading_progress">%1$d%%, Linkpoint %2$s 中标</string>
     <string name="shell_update_downloading_title">正在下载更新</string>

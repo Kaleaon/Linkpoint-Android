@@ -5314,6 +5314,7 @@
     <string name="settings_cache_shared_bug_reports_label">Segnalazioni diagnostiche di bug</string>
     <string name="settings_cache_shared_build_studio_projects_label">Progetti di Build Studio</string>
     <string name="settings_cache_shared_chat_logs_label">Trascrizioni chat precedenti</string>
+    <string name="settings_cache_shared_exports_label">Esportazioni condivise</string>
     <string name="settings_cache_shared_filamat_cache_label">Materiali shader compilati</string>
     <string name="settings_cache_shared_hop_itineraries_label">Itinerari di salto</string>
     <string name="settings_cache_shared_inventory_snapshots_label">Istantanee inventario offline</string>
@@ -5330,7 +5331,9 @@
     <string name="settings_cache_shared_studio_local_textures_label">Texture locali di Build Studio</string>
     <string name="settings_cache_shared_track_journal_label">Registro delle tracce</string>
     <string name="settings_cache_shared_translation_models_label">Pacchetti lingua di traduzione offline (ML Kit)</string>
+    <string name="settings_cache_shared_ui_sounds_label">Cache suoni interfaccia</string>
     <string name="settings_cache_shared_unknown_contributor_label">Altro spazio dell\'app</string>
+    <string name="settings_cache_shared_update_apks_label">Pacchetti di aggiornamento dell\'app</string>
     <string name="settings_cache_shared_webview_overhead_label">Spazio WebView condiviso</string>
     <string name="settings_cache_size_gb">%1$d GB</string>
     <string name="settings_cache_size_mb">%1$d MB</string>
@@ -8279,6 +8282,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="many">Download incompleto: ricevuti %1$d di %2$d byte</item>
         <item quantity="other">Download incompleto: ricevuti %1$d di %2$d byte</item>
     </plurals>
+    <string name="shell_update_download_detail_insufficient_storage">Spazio di archiviazione libero insufficiente (richiesti %1$s, disponibili %2$s)</string>
     <string name="shell_update_downloading_indeterminate">Download di Linkpoint %1$s…</string>
     <string name="shell_update_downloading_progress">%1$d%% di Linkpoint %2$s</string>
     <string name="shell_update_downloading_title">Download aggiornamento</string>

@@ -5186,6 +5186,7 @@
     <string name="settings_cache_shared_bug_reports_label">Diagnostic Bug Reports</string>
     <string name="settings_cache_shared_build_studio_projects_label">Build Studio Projects</string>
     <string name="settings_cache_shared_chat_logs_label">Legacy Chat Transcripts</string>
+    <string name="settings_cache_shared_exports_label">Shared Exports</string>
     <string name="settings_cache_shared_filamat_cache_label">Compiled Shader Materials</string>
     <string name="settings_cache_shared_hop_itineraries_label">Hop Itineraries</string>
     <string name="settings_cache_shared_inventory_snapshots_label">Offline inventory snapshots</string>
@@ -5202,7 +5203,9 @@
     <string name="settings_cache_shared_studio_local_textures_label">Build Studio Local Textures</string>
     <string name="settings_cache_shared_track_journal_label">Track Journal</string>
     <string name="settings_cache_shared_translation_models_label">Offline Translation Language Packs (ML Kit)</string>
+    <string name="settings_cache_shared_ui_sounds_label">UI Sound Cache</string>
     <string name="settings_cache_shared_unknown_contributor_label">Other App Storage</string>
+    <string name="settings_cache_shared_update_apks_label">App Update Packages</string>
     <string name="settings_cache_shared_webview_overhead_label">Shared WebView Overhead</string>
     <string name="settings_cache_size_gb">%1$d GB</string>
     <string name="settings_cache_size_mb">%1$d MB</string>
@@ -8084,6 +8087,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="one">Download incomplete: got %1$d of %2$d byte</item>
         <item quantity="other">Download incomplete: got %1$d of %2$d bytes</item>
     </plurals>
+    <string name="shell_update_download_detail_insufficient_storage">Not enough free storage (need %1$s, %2$s available)</string>
     <string name="shell_update_downloading_indeterminate">Downloading Linkpoint %1$s…</string>
     <string name="shell_update_downloading_progress">%1$d%% of Linkpoint %2$s</string>
     <string name="shell_update_downloading_title">Downloading update</string>

@@ -5770,6 +5770,7 @@
     <string name="settings_cache_shared_bug_reports_label">تقارير الأخطاء التشخيصية</string>
     <string name="settings_cache_shared_build_studio_projects_label">مشاريع استوديو البناء</string>
     <string name="settings_cache_shared_chat_logs_label">سجلات الدردشة القديمة</string>
+    <string name="settings_cache_shared_exports_label">عمليات التصدير المشتركة</string>
     <string name="settings_cache_shared_filamat_cache_label">مواد التظليل المُجمَّعة</string>
     <string name="settings_cache_shared_hop_itineraries_label">مسارات التنقل</string>
     <string name="settings_cache_shared_inventory_snapshots_label">لقطات المخزون دون اتصال</string>
@@ -5786,7 +5787,9 @@
     <string name="settings_cache_shared_studio_local_textures_label">خامات استوديو البناء المحلية</string>
     <string name="settings_cache_shared_track_journal_label">سجل المقاطع الصوتية</string>
     <string name="settings_cache_shared_translation_models_label">حزم لغات الترجمة دون اتصال (ML Kit)</string>
+    <string name="settings_cache_shared_ui_sounds_label">ذاكرة أصوات الواجهة المؤقتة</string>
     <string name="settings_cache_shared_unknown_contributor_label">تخزين تطبيق آخر</string>
+    <string name="settings_cache_shared_update_apks_label">حزم تحديث التطبيق</string>
     <string name="settings_cache_shared_webview_overhead_label">بيانات WebView المشتركة</string>
     <string name="settings_cache_size_gb">%1$d جيجابايت</string>
     <string name="settings_cache_size_mb">%1$d ميجابايت</string>
@@ -8960,6 +8963,7 @@
         <item quantity="many">التنزيل غير مكتمل: تم الحصول على %1$d من %2$d بايتًا</item>
         <item quantity="other">التنزيل غير مكتمل: تم الحصول على %1$d من %2$d بايت</item>
     </plurals>
+    <string name="shell_update_download_detail_insufficient_storage">مساحة التخزين الحرة غير كافية (المطلوب %1$s، المتوفر %2$s)</string>
     <string name="shell_update_downloading_indeterminate">تحميل Linkpoint %1$s…</string>
     <string name="shell_update_downloading_progress">%1$d%% من Linkpoint %2$s</string>
     <string name="shell_update_downloading_title">تحديث المعلومات</string>

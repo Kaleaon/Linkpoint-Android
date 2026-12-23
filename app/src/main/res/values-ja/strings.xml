@@ -5010,6 +5010,7 @@
     <string name="settings_cache_shared_bug_reports_label">診断バグレポート</string>
     <string name="settings_cache_shared_build_studio_projects_label">ビルドスタジオプロジェクト</string>
     <string name="settings_cache_shared_chat_logs_label">レガシーチャット履歴</string>
+    <string name="settings_cache_shared_exports_label">共有エクスポート</string>
     <string name="settings_cache_shared_filamat_cache_label">コンパイル済みシェーダーマテリアル</string>
     <string name="settings_cache_shared_hop_itineraries_label">ホップ旅程</string>
     <string name="settings_cache_shared_inventory_snapshots_label">オフラインインベントリスナップショット</string>
@@ -5026,7 +5027,9 @@
     <string name="settings_cache_shared_studio_local_textures_label">ビルドスタジオローカルテクスチャ</string>
     <string name="settings_cache_shared_track_journal_label">トラックジャーナル</string>
     <string name="settings_cache_shared_translation_models_label">オフライン翻訳言語パック (ML Kit)</string>
+    <string name="settings_cache_shared_ui_sounds_label">UI サウンドキャッシュ</string>
     <string name="settings_cache_shared_unknown_contributor_label">その他のアプリストレージ</string>
+    <string name="settings_cache_shared_update_apks_label">アプリ更新パッケージ</string>
     <string name="settings_cache_shared_webview_overhead_label">共有 WebView オーバーヘッド</string>
     <string name="settings_cache_size_gb">%1$d GB</string>
     <string name="settings_cache_size_mb">%1$d MB</string>
@@ -7825,6 +7828,7 @@
     <plurals name="shell_update_download_detail_incomplete">
         <item quantity="other">ダウンロードが不完全です: %2$d バイト中 %1$d バイトを取得</item>
     </plurals>
+    <string name="shell_update_download_detail_insufficient_storage">空きストレージ容量が不足しています (必要: %1$s、利用可能: %2$s)</string>
     <string name="shell_update_downloading_indeterminate">Linkpoint %1$sをダウンロード…</string>
     <string name="shell_update_downloading_progress">Linkpoint %2$s の %1$d%%</string>
     <string name="shell_update_downloading_title">アップデートのダウンロード</string>
