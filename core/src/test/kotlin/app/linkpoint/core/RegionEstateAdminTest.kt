@@ -462,20 +462,27 @@ class RegionEstateAdminTest {
             assertEquals("estateaccessdelta", deltaMsg.method)
             assertEquals(listOf(sim.agent.toString(), EstateAccessDeltaFlags.BANNED_AGENT_ADD.toString(), bannedId.toString()), deltaMsg.params)
 
-            // 5. updateEstateInfo uses EstateChangeInfo capability when present
+            // 5. updateEstateInfo uses EstateChangeInfo capability when present (including block_bots and override_public_access)
             session.setCapabilitiesForTest(mapOf("EstateChangeInfo" to "https://cap.test/estate-change-info"))
-            val capFlags = RegionFlags.EXTERNALLY_VISIBLE or RegionFlags.ALLOW_VOICE
+            val capFlags = RegionFlags.EXTERNALLY_VISIBLE or
+                RegionFlags.ALLOW_VOICE or
+                RegionFlags.ALLOW_ACCESS_OVERRIDE or
+                RegionFlags.DENY_BOTS
             assertTrue(session.updateEstateInfo("Aurelia Private Estate", capFlags))
             assertEquals(1, postedCapBodies.size)
             val capMap = Llsd.parseXml(postedCapBodies.first().second.toByteArray()).asLlsdMap()!!
             assertEquals("Aurelia Private Estate", capMap["estate_name"])
             assertEquals(true, capMap["is_externally_visible"])
             assertEquals(true, capMap["allow_voice_chat"])
+            assertEquals(true, capMap["override_public_access"])
+            assertEquals(true, capMap["block_bots"])
+            assertTrue(session.estateSettings.value.allowAccessOverride)
+            assertTrue(session.estateSettings.value.denyBots)
 
             // 6. updateEstateInfo falls back to UDP estatechangeinfo when capability is missing
             sim.packets.clear()
             session.setCapabilitiesForTest(emptyMap())
-            val fallbackFlags = RegionFlags.ALLOW_DIRECT_TELEPORT
+            val fallbackFlags = RegionFlags.ALLOW_DIRECT_TELEPORT or RegionFlags.DENY_BOTS
             assertTrue(session.updateEstateInfo("OpenSim Estate", fallbackFlags, sunHour = 12f))
             val (_, fallbackBody) = sim.awaitPacketMatching(what = "EstateOwnerMessage estatechangeinfo") { (id, body) ->
                 id == Msg.EstateOwnerMessage &&
@@ -484,6 +491,38 @@ class RegionEstateAdminTest {
             val fallbackMsg = Messages.parse(Msg.EstateOwnerMessage, fallbackBody) as Incoming.EstateOwnerMessage
             assertEquals("estatechangeinfo", fallbackMsg.method)
             assertEquals(listOf("OpenSim Estate", fallbackFlags.toString(), "12288"), fallbackMsg.params)
+
+            // 6a. changeEstateCovenant sends estatechangecovenantid and requests covenant refresh (assign + reset)
+            val covenantAssetId = UUID.randomUUID()
+            sim.packets.clear()
+            session.changeEstateCovenant(covenantAssetId)
+            val (_, assignCovBody) = sim.awaitPacketMatching(what = "EstateOwnerMessage estatechangecovenantid assign") { (id, body) ->
+                id == Msg.EstateOwnerMessage &&
+                    (Messages.parse(Msg.EstateOwnerMessage, body) as? Incoming.EstateOwnerMessage)?.method == "estatechangecovenantid"
+            }
+            val assignCovMsg = Messages.parse(Msg.EstateOwnerMessage, assignCovBody) as Incoming.EstateOwnerMessage
+            assertEquals(listOf(covenantAssetId.toString()), assignCovMsg.params)
+            val _ = sim.awaitPacket(Msg.EstateCovenantRequest)
+
+            sim.packets.clear()
+            session.changeEstateCovenant(Messages.NULL_UUID)
+            val (_, resetCovBody) = sim.awaitPacketMatching(what = "EstateOwnerMessage estatechangecovenantid reset") { (id, body) ->
+                id == Msg.EstateOwnerMessage &&
+                    (Messages.parse(Msg.EstateOwnerMessage, body) as? Incoming.EstateOwnerMessage)?.method == "estatechangecovenantid"
+            }
+            val resetCovMsg = Messages.parse(Msg.EstateOwnerMessage, resetCovBody) as Incoming.EstateOwnerMessage
+            assertEquals(listOf(Messages.NULL_UUID.toString()), resetCovMsg.params)
+            val _ = sim.awaitPacket(Msg.EstateCovenantRequest)
+
+            // 6aa. sendEstateMessage sends estate-wide EstateOwnerMessage("instantmessage", [sender, message])
+            sim.packets.clear()
+            session.sendEstateMessage("Aria Vance", "Scheduled restart in 10 minutes")
+            val (_, estateImBody) = sim.awaitPacketMatching(what = "EstateOwnerMessage instantmessage") { (id, body) ->
+                id == Msg.EstateOwnerMessage &&
+                    (Messages.parse(Msg.EstateOwnerMessage, body) as? Incoming.EstateOwnerMessage)?.method == "instantmessage"
+            }
+            val estateImMsg = Messages.parse(Msg.EstateOwnerMessage, estateImBody) as Incoming.EstateOwnerMessage
+            assertEquals(listOf("Aria Vance", "Scheduled restart in 10 minutes"), estateImMsg.params)
 
             // 6b. returnEstateObjects dispatches SimWideDeletes for current region and estateobjectreturn for all estate regions
             val returnTargetId = UUID.randomUUID()

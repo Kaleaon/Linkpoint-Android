@@ -1,6 +1,7 @@
 import java.io.File
 
 plugins {
+    id("linkpoint.lint-limiter")
     alias(libs.plugins.android.test)
     // AGP 9 has built-in Kotlin support: do NOT apply org.jetbrains.kotlin.android.
 }
@@ -78,18 +79,6 @@ android {
         informational += "ObsoleteLintCustomCheck"
         error += "LintBaselineFixed"
     }
-}
-
-abstract class LintAnalysisLimiter : BuildService<BuildServiceParameters.None>
-
-val lintAnalysisLimiter =
-    gradle.sharedServices.registrations.findByName("appLintAnalysisLimiter")?.service
-        ?: gradle.sharedServices.registerIfAbsent("appLintAnalysisLimiter", LintAnalysisLimiter::class.java) {
-            maxParallelUsages.set(1)
-        }
-
-tasks.matching { it.name.startsWith("lintAnalyze") || it.name.startsWith("lintReport") }.configureEach {
-    usesService(lintAnalysisLimiter)
 }
 
 androidComponents {

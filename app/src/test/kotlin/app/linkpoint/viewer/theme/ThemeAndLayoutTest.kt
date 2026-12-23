@@ -627,7 +627,11 @@ class ThemeAndLayoutTest {
                         accentColor,
                         ColorContrast.WCAG_AA_CHROME,
                     )
-                    val expectedCueThickness = if (layout.navChrome == NavChrome.TOP_PIVOT) 3.dp else 2.dp
+                    val expectedCueThickness = when (layout.navChrome) {
+                        NavChrome.TOP_PIVOT -> 3.dp
+                        NavChrome.BRUTALIST -> 1.dp
+                        else -> 2.dp
+                    }
                     assertEquals(
                         "$tag active ThemedHudChip cue thickness",
                         expectedCueThickness,
@@ -1240,7 +1244,10 @@ class ThemeAndLayoutTest {
                 LookResolver.densityTokensFor(pack),
                 tokens,
             )
-            if (pack.navChrome != NavChrome.SWISS_GRID && pack.navChrome != NavChrome.FRUTIGER_AERO) {
+            if (pack.navChrome != NavChrome.SWISS_GRID &&
+                pack.navChrome != NavChrome.FRUTIGER_AERO &&
+                pack.navChrome != NavChrome.BOTTOM_TERMINAL
+            ) {
                 assertEquals(
                     "${pack.key} densityTokens match profile defaults",
                     LookResolver.densityTokensFor(pack.densityProfile),
@@ -1257,6 +1264,10 @@ class ThemeAndLayoutTest {
         assertEquals(6.dp, compact.listSpacing)
         assertEquals(4.dp, LookResolver.listSpacingFor(LayoutPacks.BRUTALIST))
         assertEquals(4.dp, LookResolver.densityTokensFor(LayoutPacks.BRUTALIST).listSpacing)
+        assertEquals(9.dp, LookResolver.listSpacingFor(LayoutPacks.TERMINAL))
+        assertEquals(9.dp, LookResolver.densityTokensFor(LayoutPacks.TERMINAL).listSpacing)
+        assertEquals(10.dp, LookResolver.listSpacingFor(LayoutPacks.PIP_BOY))
+        assertEquals(10.dp, LookResolver.densityTokensFor(LayoutPacks.PIP_BOY).listSpacing)
 
         assertEquals(9, byProfile[DensityProfile.COMPACT])
         assertEquals(7, byProfile[DensityProfile.STANDARD])

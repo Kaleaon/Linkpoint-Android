@@ -20,6 +20,8 @@ import app.linkpoint.core.model.InventoryCrawlProgress
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.WearableType
+import app.linkpoint.core.model.WornWearable
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -66,6 +68,8 @@ internal fun InventorySearchAndStatusSection(
     onClearClipboard: () -> Unit,
     triggerManualRefresh: (UUID) -> Unit,
     triggerUnloadedFoldersRefresh: (List<UUID>) -> Unit,
+    wornWearables: Map<WearableType, List<WornWearable>> = emptyMap(),
+    wornAttachmentIds: Set<UUID> = emptySet(),
     showSearchAndUtility: Boolean = true,
 ) {
     with(uiState) {
@@ -82,6 +86,8 @@ internal fun InventorySearchAndStatusSection(
                 clearActiveSelection = clearActiveSelection,
                 clearSearchAndFilters = clearSearchAndFilters,
                 visible = visible,
+                wornWearables = wornWearables,
+                wornAttachmentIds = wornAttachmentIds,
             )
         }
         val sectionLabelRes = when (filterState.tab) {
@@ -295,43 +301,21 @@ internal fun InventorySearchAndStatusSection(
         }
         val activeGridCacheKey by host.activeGridCacheKey.collectAsStateWithLifecycle()
         val activeAgentId = host.session.selfId
-        val scopedClipboard = inventoryClipboard.filter {
-            InventoryClipboardPolicy.matchesSessionScope(
-                it,
-                activeGridCacheKey = activeGridCacheKey,
-                activeAgentId = activeAgentId,
-            )
+        val isWornBrowseView = filterState.tab == InventoryTab.WORN && filterQuery.isBlank()
+        val clipboardTargetFolderId = tabContext.actionFolderId?.takeIf {
+            isWornBrowseView || (!visible.isGlobalSearch && !visible.isRecentView)
         }
-        if (scopedClipboard.isNotEmpty()) {
-            val clipboardTargetFolderId = tabContext.actionFolderId?.takeIf {
-                !visible.isGlobalSearch && !visible.isRecentView
-            }
-            val clipboardTargetFolder = clipboardTargetFolderId?.let { inv.folders[it] }
-            val canReceivePaste = clipboardTargetFolderId != null &&
-                clipboardTargetFolder != null &&
-                InventoryClipboardPolicy.canReceivePaste(inv, clipboardTargetFolderId)
-            val canPaste = canReceivePaste &&
-                InventoryClipboardPolicy.canPasteAny(
-                    inv,
-                    clipboardTargetFolderId,
-                    scopedClipboard,
-                    activeGridCacheKey = activeGridCacheKey,
-                    activeAgentId = activeAgentId,
-                )
-            val canPasteAsLink = canReceivePaste &&
-                InventoryClipboardPolicy.canPasteAsLinkAny(
-                    inv,
-                    clipboardTargetFolderId,
-                    scopedClipboard,
-                    activeGridCacheKey = activeGridCacheKey,
-                    activeAgentId = activeAgentId,
-                )
+        val clipboardProjection = InventoryClipboardPolicy.project(
+            state = inv,
+            clipboard = inventoryClipboard,
+            targetFolderId = clipboardTargetFolderId,
+            activeGridCacheKey = activeGridCacheKey,
+            activeAgentId = activeAgentId,
+        )
+        if (clipboardProjection.isVisible) {
+            val clipboardTargetFolder = clipboardProjection.targetFolder
             InventoryClipboardBar(
-                clipboard = scopedClipboard,
-                targetFolderName = clipboardTargetFolder?.name,
-                canReceivePaste = canReceivePaste,
-                canPaste = canPaste,
-                canPasteAsLink = canPasteAsLink,
+                projection = clipboardProjection,
                 pasteEnabled = isConnected && !mutationBusy,
                 clearEnabled = !mutationBusy,
                 onPaste = {

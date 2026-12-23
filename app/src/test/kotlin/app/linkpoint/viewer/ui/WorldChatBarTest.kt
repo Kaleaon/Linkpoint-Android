@@ -1291,6 +1291,78 @@ class WorldChatBarTest {
     }
 
     @Test
+    fun stargateCommandChatBarAndToastBordersAreSuppressedAcrossFocusAndGlassStates() {
+        val stargatePack = LayoutPacks.STARGATE
+        val lightPalette = Palettes.ALL.first { it.light }
+        val darkPalette = Palettes.ALL.first { !it.light }
+
+        for (palette in listOf(lightPalette, darkPalette)) {
+            val colorScheme = buildLinkpointColorScheme(palette, stargatePack)
+            val stargateLook = LookResolver.resolve(
+                stargatePack,
+                colorScheme,
+                buildLinkpointExtraColors(palette, stargatePack),
+            )
+
+            for (glassEnabled in listOf(true, false)) {
+                for (inputFocused in listOf(false, true)) {
+                    val config = resolveWorldChatBarSurfaceConfig(
+                        navChrome = NavChrome.STARGATE_COMMAND,
+                        look = stargateLook,
+                        inputFocused = inputFocused,
+                        glassEnabled = glassEnabled,
+                    )
+                    assertEquals(stargateLook.inputShape, config.shape)
+                    assertEquals(stargateLook.panelSurface, config.containerColor)
+                    assertNull(
+                        "STARGATE_COMMAND WorldChatBar must suppress ThemedSurface border (focused=$inputFocused, glass=$glassEnabled)",
+                        config.border,
+                    )
+
+                    val policy = resolveThemedSurfaceBackdropPolicy(
+                        surfaceTreatment = stargateLook.surfaceTreatment,
+                        colorScheme = colorScheme,
+                        glassEnabled = glassEnabled,
+                        resolvedContainerColor = config.containerColor,
+                        defaultBorder = stargateLook.panelBorder,
+                        callerBorder = config.border,
+                        useDefaultBorder = false,
+                    )
+                    assertNull(
+                        "STARGATE_COMMAND WorldChatBar must not fall back to default panel border",
+                        policy.surfaceBorder,
+                    )
+                }
+            }
+
+            assertNull(
+                "STARGATE_COMMAND nearby chat toast must suppress ThemedSurface border",
+                resolveNearbyChatToastBorder(
+                    pack = LayoutPacks.STARGATE,
+                    look = stargateLook,
+                    borderAlpha = 0.55f,
+                ),
+            )
+            assertNotNull(
+                "Non-Stargate nearby chat toast must retain its border",
+                resolveNearbyChatToastBorder(
+                    pack = LayoutPacks.DEFAULT,
+                    look = stargateLook,
+                    borderAlpha = 0.55f,
+                ),
+            )
+            assertNotNull(
+                "Skeuomorph nearby chat toast must retain its border",
+                resolveNearbyChatToastBorder(
+                    pack = LayoutPacks.SKEUOMORPH,
+                    look = stargateLook,
+                    borderAlpha = 0.55f,
+                ),
+            )
+        }
+    }
+
+    @Test
     fun cyberpunkChatBarResolvesContrastVerifiedCornerTickColorsAcrossFocusStates() {
         val pack = LayoutPacks.CYBERPUNK
         val lightPalette = Palettes.ALL.first { it.light }
@@ -1316,7 +1388,7 @@ class WorldChatBarTest {
                 glassEnabled = false,
             )
             assertEquals(look.inputShape, focusedSurface.shape)
-            assertEquals(look.panelSurface.copy(alpha = 0.90f), focusedSurface.containerColor)
+            assertEquals(look.panelSurface, focusedSurface.containerColor)
             assertEquals(look.borderStroke(color = look.inputFocusedBorder), focusedSurface.border)
             assertEquals(look.borderStroke(color = look.inputUnfocusedBorder), unfocusedSurface.border)
 

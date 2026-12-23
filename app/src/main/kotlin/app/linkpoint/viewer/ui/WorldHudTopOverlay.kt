@@ -24,7 +24,6 @@ import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.KeyOff
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
-import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.SwapHoriz
@@ -92,7 +91,7 @@ private fun Modifier.hudFloatingButtonBorder(
     val look = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
     return border(
-        1.5.dp,
+        look.hudOverlayBorderWidth,
         resolveHudFloatingButtonBorderColor(
             active = active,
             accent = accent,
@@ -118,7 +117,7 @@ internal fun WorldHudRestoreControls(
         onClick = onToggleQuickPrefs,
         shape = look.buttonShape,
         colors = IconButtonDefaults.filledTonalIconButtonColors(
-            containerColor = cs.surface.copy(alpha = 0.94f),
+            containerColor = cs.surface.copy(alpha = look.hudOverlaySurfaceAlpha),
             contentColor = cs.onSurface,
         ),
         modifier = Modifier
@@ -753,7 +752,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                         },
                         shape = look.buttonShape,
                         colors = IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = cs.surface.copy(alpha = 0.94f),
+                            containerColor = cs.surface.copy(alpha = look.hudOverlaySurfaceAlpha),
                             contentColor = cs.onSurface,
                         ),
                         modifier = Modifier
