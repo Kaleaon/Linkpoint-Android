@@ -77,11 +77,10 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
-import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
-import app.linkpoint.viewer.theme.effectiveFontScale
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
@@ -367,10 +366,7 @@ internal fun PipBoyConsoleShell(
                                             onToggle = { worldTelemetryExpanded = !worldTelemetryExpanded },
                                         )
                                     }
-                                    val headerScale = effectiveFontScale(
-                                        fontScale = density.fontScale,
-                                        largeTypeEnabled = LocalLargeTypeEnabled.current,
-                                    )
+                                    val headerScale = currentEffectiveFontScale()
                                     val headerActionState = if (
                                         isCompactWorldMode &&
                                         headerScale >= PIPBOY_TELEMETRY_TWO_ROW_FONT_SCALE_THRESHOLD &&
@@ -695,10 +691,7 @@ private fun PipBoyTelemetryStrip(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(0.dp),
 ) {
-    val scale = effectiveFontScale(
-        fontScale = LocalDensity.current.fontScale,
-        largeTypeEnabled = LocalLargeTypeEnabled.current,
-    )
+    val scale = currentEffectiveFontScale()
     val posLabel = stringResource(R.string.shell_pipboy_telemetry_pos)
     val posValue = formatPipBoyCoordinates(agentPosition)
     val balanceValue = formatPipBoyBalanceValue(balance)
