@@ -50,17 +50,17 @@ data class Grid(
     val destinationsUrl: String = "",
     val gridInfoUrl: String = "",
     val statusApiUrl: String = "",
-    /** Where this grid's Terms of Service can be read, shown on the login screen before acceptance. */
+    /** HTTPS or loopback URL where this grid's Terms of Service can be read, shown on the login screen before acceptance. */
     val termsUrl: String = "",
     /** HTTPS web portal URL for purchasing grid currency (L$), or empty when unsupported. */
     val buyCurrencyUrl: String = "",
     /** HTTPS web portal URL for viewing account L$ transaction history, or empty when unsupported. */
     val transactionHistoryUrl: String = "",
-    /** HTTP(S) URL for creating a new account on this grid, or empty when unpublished. */
+    /** HTTPS or loopback URL for creating a new account on this grid, or empty when unpublished. */
     val registerUrl: String = "",
-    /** HTTP(S) URL for resetting a forgotten password on this grid, or empty when unpublished. */
+    /** HTTPS or loopback URL for resetting a forgotten password on this grid, or empty when unpublished. */
     val passwordUrl: String = "",
-    /** HTTP(S) URL for login support or help documentation on this grid, or empty when unpublished. */
+    /** HTTPS or loopback URL for login support or help documentation on this grid, or empty when unpublished. */
     val helpUrl: String = "",
     /** Destination discriminator; defaults keep every stored custom grid decoding as a Linden grid. */
     val kind: DestinationKind = DestinationKind.LINDEN_GRID,
@@ -193,12 +193,12 @@ data class Grid(
                     destinationsUrl = LoginClient.sanitizeOptionalHttpUrl(g.destinationsUrl),
                     gridInfoUrl = LoginClient.sanitizeOptionalHttpUrl(g.gridInfoUrl),
                     statusApiUrl = LoginClient.sanitizeOptionalHttpUrl(g.statusApiUrl),
-                    termsUrl = LoginClient.sanitizeOptionalHttpUrl(g.termsUrl),
+                    termsUrl = LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(g.termsUrl),
                     buyCurrencyUrl = LoginClient.sanitizeOptionalHttpsUrl(g.buyCurrencyUrl),
                     transactionHistoryUrl = LoginClient.sanitizeOptionalHttpsUrl(g.transactionHistoryUrl),
-                    registerUrl = LoginClient.sanitizeOptionalHttpUrl(g.registerUrl),
-                    passwordUrl = LoginClient.sanitizeOptionalHttpUrl(g.passwordUrl),
-                    helpUrl = LoginClient.sanitizeOptionalHttpUrl(g.helpUrl),
+                    registerUrl = LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(g.registerUrl),
+                    passwordUrl = LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(g.passwordUrl),
+                    helpUrl = LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(g.helpUrl),
                 )
             }.take(MAX_CUSTOM_GRIDS)
         }

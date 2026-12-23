@@ -628,15 +628,12 @@ internal fun GridInfoDetails(
 
         if (showEndpoints) {
             ThemedSectionTitle(stringResource(R.string.shell_grid_splash_endpoints))
-            val splashUrl = LoginClient.sanitizeOptionalHttpUrl(info?.welcomeUrl.orEmpty())
-                .ifBlank { LoginClient.sanitizeOptionalHttpUrl(grid.splashUrl) }
-            val destinationsUrl = LoginClient.sanitizeOptionalHttpUrl(grid.destinationsUrl)
-            val helpUrl = LoginClient.sanitizeOptionalHttpUrl(info?.helpUrl.orEmpty())
-                .ifBlank { LoginClient.sanitizeOptionalHttpUrl(grid.helpUrl) }
-            val registerUrl = LoginClient.sanitizeOptionalHttpUrl(info?.registerUrl.orEmpty())
-                .ifBlank { LoginClient.sanitizeOptionalHttpUrl(grid.registerUrl) }
-            val passwordUrl = LoginClient.sanitizeOptionalHttpUrl(info?.passwordUrl.orEmpty())
-                .ifBlank { LoginClient.sanitizeOptionalHttpUrl(grid.passwordUrl) }
+            val endpointLinks = resolveGridSplashEndpointLinks(grid = grid, info = info)
+            val splashUrl = endpointLinks.splashUrl
+            val destinationsUrl = endpointLinks.destinationsUrl
+            val helpUrl = endpointLinks.helpUrl
+            val registerUrl = endpointLinks.registerUrl
+            val passwordUrl = endpointLinks.passwordUrl
 
             InfoKeyValue(stringResource(R.string.shell_grid_splash_endpoint_login_uri), grid.loginUrl)
             if (splashUrl.isNotEmpty()) {
@@ -686,6 +683,29 @@ internal fun GridInfoDetails(
         }
     }
 }
+
+internal data class GridSplashEndpointLinks(
+    val splashUrl: String,
+    val destinationsUrl: String,
+    val helpUrl: String,
+    val registerUrl: String,
+    val passwordUrl: String,
+)
+
+internal fun resolveGridSplashEndpointLinks(
+    grid: Grid,
+    info: GridLiveInfo? = null,
+): GridSplashEndpointLinks = GridSplashEndpointLinks(
+    splashUrl = LoginClient.sanitizeOptionalHttpUrl(info?.welcomeUrl.orEmpty())
+        .ifBlank { LoginClient.sanitizeOptionalHttpUrl(grid.splashUrl) },
+    destinationsUrl = LoginClient.sanitizeOptionalHttpUrl(grid.destinationsUrl),
+    helpUrl = LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(info?.helpUrl.orEmpty())
+        .ifBlank { LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(grid.helpUrl) },
+    registerUrl = LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(info?.registerUrl.orEmpty())
+        .ifBlank { LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(grid.registerUrl) },
+    passwordUrl = LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(info?.passwordUrl.orEmpty())
+        .ifBlank { LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(grid.passwordUrl) },
+)
 
 @Composable
 private fun InfoKeyValue(label: String, value: String) {
