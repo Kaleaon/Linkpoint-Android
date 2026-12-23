@@ -6,6 +6,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.UUID
 
 class OfflineLandImpactEstimatorTest {
 
@@ -74,8 +75,22 @@ class OfflineLandImpactEstimatorTest {
         assertTrue(plainTorus.physicsWeight > plainBox.physicsWeight)
         assertTrue(plainTorus.downloadWeight > plainBox.downloadWeight)
         assertTrue(twistedHollowTorus.physicsWeight > plainTorus.physicsWeight)
-        assertTrue(twistedHollowTorus.landImpact > 1)
+        assertFalse(twistedHollowTorus.usesMeshAccounting)
+        assertEquals(1, twistedHollowTorus.landImpact)
         assertTrue(plainTorus.physicsWeight < twistedHollowTorus.physicsWeight)
+
+        val meshAccountedTorus = OfflineLandImpactEstimator.estimatePrim(
+            params = PrimParams(
+                pathCurve = 0x20,
+                profileCurve = 0,
+                profileHollow = 0.5f,
+                twist = 0.8f,
+            ),
+            scale = Vec3(1f, 1f, 1f),
+            hasPbrMaterial = true,
+        )
+        assertTrue(meshAccountedTorus.usesMeshAccounting)
+        assertTrue(meshAccountedTorus.landImpact > 1)
     }
 
     @Test
@@ -83,10 +98,12 @@ class OfflineLandImpactEstimatorTest {
         val smallBox = OfflineLandImpactEstimator.estimatePrim(
             params = PrimParams(),
             scale = Vec3(0.5f, 0.5f, 0.5f),
+            hasPbrMaterial = true,
         )
         val largeBox = OfflineLandImpactEstimator.estimatePrim(
             params = PrimParams(),
             scale = Vec3(12f, 12f, 12f),
+            hasPbrMaterial = true,
         )
 
         assertTrue(largeBox.downloadWeight > smallBox.downloadWeight)
@@ -236,6 +253,179 @@ class OfflineLandImpactEstimatorTest {
         assertTrue(first.downloadWeight.isFinite() && first.downloadWeight > 0.0)
         assertTrue(first.physicsWeight.isFinite() && first.physicsWeight > 0.0)
         assertEquals(128.0, first.serverWeight, 1e-4)
-        assertTrue(first.landImpact >= 256)
+        assertEquals(256, first.landImpact)
+        assertFalse(first.usesMeshAccounting)
+    }
+
+    @Test
+    fun physicsShapeTypesAdjustPhysicsWeightAndMeshAccounting() {
+        val complexParams = PrimParams(
+            pathCurve = 0x20,
+            profileCurve = 0,
+            profileHollow = 0.6f,
+            twist = 0.85f,
+            pathBegin = 0.1f,
+            pathEnd = 0.8f,
+        )
+        val primShape = SimObject(
+            localId = 10L,
+            scale = Vec3(2f, 2f, 2f),
+            params = complexParams,
+            physicsData = ObjectPhysicsData(physicsShapeType = ObjectPhysicsData.PHYSICS_SHAPE_PRIM),
+        )
+        val convexHullShape = primShape.copy(
+            localId = 11L,
+            physicsData = ObjectPhysicsData(physicsShapeType = ObjectPhysicsData.PHYSICS_SHAPE_CONVEX_HULL),
+        )
+        val noneShape = primShape.copy(
+            localId = 12L,
+            physicsData = ObjectPhysicsData(physicsShapeType = ObjectPhysicsData.PHYSICS_SHAPE_NONE),
+        )
+        val unknownShape = primShape.copy(
+            localId = 13L,
+            physicsData = ObjectPhysicsData(physicsShapeType = 99),
+        )
+
+        val primEstimate = OfflineLandImpactEstimator.estimatePrim(primShape)
+        val convexEstimate = OfflineLandImpactEstimator.estimatePrim(convexHullShape)
+        val noneEstimate = OfflineLandImpactEstimator.estimatePrim(noneShape)
+        val unknownEstimate = OfflineLandImpactEstimator.estimatePrim(unknownShape)
+
+        assertEquals(0.0, noneEstimate.physicsWeight, 1e-6)
+        assertTrue(noneEstimate.usesMeshAccounting)
+
+        assertTrue(convexEstimate.physicsWeight > 0.0)
+        assertTrue(convexEstimate.physicsWeight < primEstimate.physicsWeight)
+        assertTrue(convexEstimate.usesMeshAccounting)
+
+        // Convex hull ignores hollow, cut, and twist triangle penalties.
+        val plainConvexBox = OfflineLandImpactEstimator.estimatePrim(
+            params = PrimParams(pathCurve = 0x10, profileCurve = 1),
+            scale = Vec3(1f, 1f, 1f),
+            physicsShapeType = ObjectPhysicsData.PHYSICS_SHAPE_CONVEX_HULL,
+        )
+        val hollowedTwistedCutConvexBox = OfflineLandImpactEstimator.estimatePrim(
+            params = PrimParams(
+                pathCurve = 0x10,
+                profileCurve = 1,
+                profileHollow = 0.7f,
+                twist = 0.9f,
+                pathBegin = 0.2f,
+                pathEnd = 0.8f,
+            ),
+            scale = Vec3(4f, 4f, 4f),
+            physicsShapeType = ObjectPhysicsData.PHYSICS_SHAPE_CONVEX_HULL,
+        )
+        assertEquals(plainConvexBox.physicsWeight, hollowedTwistedCutConvexBox.physicsWeight, 1e-6)
+
+        // Unknown physics shape types fall back to PHYSICS_SHAPE_PRIM.
+        assertEquals(primEstimate, unknownEstimate)
+        assertFalse(primEstimate.usesMeshAccounting)
+    }
+
+    @Test
+    fun scriptCountsRaiseServerWeightAndClampNegatives() {
+        val box = SimObject(
+            localId = 20L,
+            scale = Vec3(0.5f, 0.5f, 0.5f),
+            params = PrimParams(),
+        )
+        val unscripted = OfflineLandImpactEstimator.estimatePrim(box, scriptCount = 0)
+        val negativeScripts = OfflineLandImpactEstimator.estimatePrim(box, scriptCount = -4)
+        val oneScript = OfflineLandImpactEstimator.estimatePrim(box, scriptCount = 1)
+        val threeScripts = OfflineLandImpactEstimator.estimatePrim(box, scriptCount = 3)
+        val physicalWithTwoScripts = OfflineLandImpactEstimator.estimatePrim(
+            box.copy(updateFlags = 0x00000001L),
+            scriptCount = 2,
+        )
+
+        assertEquals(0.5, unscripted.serverWeight, 1e-6)
+        assertEquals(unscripted.serverWeight, negativeScripts.serverWeight, 1e-6)
+        assertEquals(1.0, oneScript.serverWeight, 1e-6)
+        assertEquals(2.0, threeScripts.serverWeight, 1e-6)
+        assertEquals(2.0, physicalWithTwoScripts.serverWeight, 1e-6)
+
+        val secondBox = box.copy(
+            localId = 21L,
+            physicsData = ObjectPhysicsData(physicsShapeType = ObjectPhysicsData.PHYSICS_SHAPE_CONVEX_HULL),
+        )
+        val linkset = OfflineLandImpactEstimator.estimateLinkset(
+            objects = listOf(box, secondBox),
+            scriptCountsByLocalId = mapOf(20L to 4, 21L to 2),
+        )
+        assertEquals(4.0, linkset.serverWeight, 1e-6)
+        assertTrue(linkset.usesMeshAccounting)
+        assertEquals(4, linkset.landImpact)
+    }
+
+    @Test
+    fun legacyVsMeshAccountingOptsEntireLinksetInOnAnyMeshFeature() {
+        val legacyTorus = SimObject(
+            localId = 30L,
+            scale = Vec3(2f, 2f, 2f),
+            params = PrimParams(
+                pathCurve = 0x20,
+                profileCurve = 0,
+                profileHollow = 0.6f,
+                twist = 0.9f,
+            ),
+            materialIds = listOf(UUID(0L, 0L)),
+        )
+        val legacyBox = SimObject(
+            localId = 31L,
+            scale = Vec3(0.5f, 0.5f, 0.5f),
+            params = PrimParams(),
+        )
+        val pureLegacy = OfflineLandImpactEstimator.estimateLinkset(listOf(legacyTorus, legacyBox))
+        assertFalse(pureLegacy.usesMeshAccounting)
+        assertEquals(2.0, pureLegacy.effectiveWeight, 1e-6)
+        assertEquals(2, pureLegacy.landImpact)
+        assertTrue(pureLegacy.physicsWeight > 2.0)
+
+        // Any single prim with CONVEX_HULL, NONE, sculpt, mesh, or non-zero PBR material opts in the whole linkset.
+        val withConvexChild = OfflineLandImpactEstimator.estimateLinkset(
+            listOf(
+                legacyTorus,
+                legacyBox.copy(physicsData = ObjectPhysicsData(physicsShapeType = ObjectPhysicsData.PHYSICS_SHAPE_CONVEX_HULL)),
+            ),
+        )
+        assertTrue(withConvexChild.usesMeshAccounting)
+        assertTrue(withConvexChild.landImpact > 2)
+
+        val withNoneChild = OfflineLandImpactEstimator.estimateLinkset(
+            listOf(
+                legacyTorus,
+                legacyBox.copy(physicsData = ObjectPhysicsData(physicsShapeType = ObjectPhysicsData.PHYSICS_SHAPE_NONE)),
+            ),
+        )
+        assertTrue(withNoneChild.usesMeshAccounting)
+        assertTrue(withNoneChild.landImpact > 2)
+
+        val withSculptChild = OfflineLandImpactEstimator.estimateLinkset(
+            listOf(
+                legacyTorus,
+                legacyBox.copy(sculpt = SculptInfo(assetId = UUID.randomUUID(), type = 1)),
+            ),
+        )
+        assertTrue(withSculptChild.usesMeshAccounting)
+        assertTrue(withSculptChild.landImpact > 2)
+
+        val withMeshChild = OfflineLandImpactEstimator.estimateLinkset(
+            listOf(
+                legacyTorus,
+                legacyBox.copy(sculpt = SculptInfo(assetId = UUID.randomUUID(), type = 5)),
+            ),
+        )
+        assertTrue(withMeshChild.usesMeshAccounting)
+        assertTrue(withMeshChild.landImpact > 2)
+
+        val withPbrChild = OfflineLandImpactEstimator.estimateLinkset(
+            listOf(
+                legacyTorus,
+                legacyBox.copy(materialIds = listOf(UUID(0L, 0L), UUID.randomUUID())),
+            ),
+        )
+        assertTrue(withPbrChild.usesMeshAccounting)
+        assertTrue(withPbrChild.landImpact > 2)
     }
 }

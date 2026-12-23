@@ -65,6 +65,7 @@ class PressQuietReadingScreensTest {
     val composeRule = createComposeRule()
 
     private val pressPack by lazy { LayoutPacks.byKey("press") }
+    private val metroPack by lazy { LayoutPacks.byKey("metro") }
     private val boxPack by lazy { LayoutPacks.ALL.first { it.look.card == CardStyle.BOX } }
 
     @Suppress("UNCHECKED_CAST")
@@ -210,6 +211,204 @@ class PressQuietReadingScreensTest {
         assertTrue(activeSearch.border!!.width >= 2.dp)
         assertEquals(0.dp, activeSearch.bottomRuleWidth)
         assertEquals(0.dp, activeSearch.startAccentBarWidth)
+    }
+
+    @Test
+    fun metroFlatChatRowUsesBorderlessTonalTilesAndContrastSafeStartAccentBars() {
+        val metroLightPack = metroPack.copy(useVoidBackground = false)
+        val cases = Palettes.ALL.map { it to metroPack } +
+            Palettes.ALL.filter { it.light }.map { it to metroLightPack }
+
+        for ((palette, pack) in cases) {
+            val label = "${palette.key}/${if (pack.useVoidBackground) "void" else "light"}"
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val look = LookResolver.resolve(pack, cs, extra)
+            val alertStyle = KeywordAlertStyleResolver.resolveFromAccent(
+                rawAccent = extra.warn,
+                baseSurface = cs.surfaceContainer,
+                onSurface = cs.onSurface,
+            )
+
+            assertEquals("$label: expected CardStyle.FLAT", CardStyle.FLAT, look.look.card)
+            assertNull("$label: expected null default cardBorder", look.cardBorder)
+
+            val incoming = resolveChatTranscriptRowVisuals(
+                look = look,
+                colorScheme = cs,
+                resolvedAlertStyle = alertStyle,
+                isKeywordMatch = false,
+                isHistorical = false,
+                isOutgoing = false,
+                isActiveSearchMessage = false,
+            ).surfaceStyle
+            assertEquals("$label: incoming should use surfaceContainer fill", cs.surfaceContainer, incoming.containerColor)
+            assertNotEquals("$label: incoming fill should not be transparent", Color.Transparent, incoming.containerColor)
+            assertNull("$label: incoming should omit four-sided border", incoming.border)
+            assertEquals(0.dp, incoming.bottomRuleWidth)
+            assertEquals(Color.Transparent, incoming.bottomRuleColor)
+            assertEquals(0.dp, incoming.startAccentBarWidth)
+            assertEquals(Color.Transparent, incoming.startAccentBarColor)
+            assertTrue("$label: incoming should defer to null cardBorder default", incoming.useDefaultBorder)
+
+            val outgoing = resolveChatTranscriptRowVisuals(
+                look = look,
+                colorScheme = cs,
+                resolvedAlertStyle = alertStyle,
+                isKeywordMatch = false,
+                isHistorical = false,
+                isOutgoing = true,
+                isActiveSearchMessage = false,
+            ).surfaceStyle
+            assertNotEquals("$label: outgoing should use distinct tonal fill from incoming", incoming.containerColor, outgoing.containerColor)
+            assertNotEquals(Color.Transparent, outgoing.containerColor)
+            assertNull("$label: outgoing should omit four-sided border", outgoing.border)
+            assertEquals(0.dp, outgoing.bottomRuleWidth)
+            assertEquals(Color.Transparent, outgoing.bottomRuleColor)
+            assertEquals(4.dp, outgoing.startAccentBarWidth)
+            assertTrue(
+                "$label: outgoing accent bar must meet WCAG AA chrome contrast against background",
+                ColorContrast.contrastRatio(outgoing.startAccentBarColor, cs.background) >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "$label: outgoing accent bar must meet WCAG AA chrome contrast against bubble fill",
+                ColorContrast.contrastRatio(
+                    outgoing.startAccentBarColor,
+                    ColorContrast.compositeOver(outgoing.containerColor, cs.background),
+                ) >= ColorContrast.WCAG_AA_CHROME,
+            )
+
+            val keyword = resolveChatTranscriptRowVisuals(
+                look = look,
+                colorScheme = cs,
+                resolvedAlertStyle = alertStyle,
+                isKeywordMatch = true,
+                isHistorical = false,
+                isOutgoing = false,
+                isActiveSearchMessage = false,
+            ).surfaceStyle
+            assertEquals(alertStyle.bubbleSurface, keyword.containerColor)
+            assertNull("$label: keyword match should omit four-sided border", keyword.border)
+            assertEquals(0.dp, keyword.bottomRuleWidth)
+            assertEquals(4.dp, keyword.startAccentBarWidth)
+            assertTrue(
+                "$label: keyword accent bar must meet WCAG AA chrome contrast against background",
+                ColorContrast.contrastRatio(keyword.startAccentBarColor, cs.background) >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "$label: keyword accent bar must meet WCAG AA chrome contrast against bubble fill",
+                ColorContrast.contrastRatio(
+                    keyword.startAccentBarColor,
+                    ColorContrast.compositeOver(keyword.containerColor, cs.background),
+                ) >= ColorContrast.WCAG_AA_CHROME,
+            )
+
+            val historicalKeyword = resolveChatTranscriptRowVisuals(
+                look = look,
+                colorScheme = cs,
+                resolvedAlertStyle = alertStyle,
+                isKeywordMatch = true,
+                isHistorical = true,
+                isOutgoing = true,
+                isActiveSearchMessage = false,
+            ).surfaceStyle
+            assertEquals(alertStyle.historicalBubbleSurface, historicalKeyword.containerColor)
+            assertNull("$label: historical keyword match should omit four-sided border", historicalKeyword.border)
+            assertEquals(0.dp, historicalKeyword.bottomRuleWidth)
+            assertEquals(4.dp, historicalKeyword.startAccentBarWidth)
+            assertTrue(
+                "$label: historical keyword accent bar must meet WCAG AA chrome contrast against background",
+                ColorContrast.contrastRatio(historicalKeyword.startAccentBarColor, cs.background) >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "$label: historical keyword accent bar must meet WCAG AA chrome contrast against bubble fill",
+                ColorContrast.contrastRatio(
+                    historicalKeyword.startAccentBarColor,
+                    ColorContrast.compositeOver(historicalKeyword.containerColor, cs.background),
+                ) >= ColorContrast.WCAG_AA_CHROME,
+            )
+
+            val activeSearch = resolveChatTranscriptRowVisuals(
+                look = look,
+                colorScheme = cs,
+                resolvedAlertStyle = alertStyle,
+                isKeywordMatch = true,
+                isHistorical = false,
+                isOutgoing = true,
+                isActiveSearchMessage = true,
+            ).surfaceStyle
+            val activeSearchEffectiveBg = ColorContrast.compositeOver(activeSearch.containerColor, cs.background)
+            val expectedActiveSearchColor = ColorContrast.ensureMinContrastAgainstBoth(
+                fg = cs.secondary,
+                bg1 = cs.background,
+                bg2 = activeSearchEffectiveBg,
+                minRatio = ColorContrast.WCAG_AA_CHROME,
+            )
+            assertNull("$label: active search should omit four-sided border", activeSearch.border)
+            assertEquals(0.dp, activeSearch.bottomRuleWidth)
+            assertEquals(4.dp, activeSearch.startAccentBarWidth)
+            assertEquals(
+                "$label: active search accent bar must take priority over keyword match and outgoing",
+                expectedActiveSearchColor,
+                activeSearch.startAccentBarColor,
+            )
+            assertTrue(
+                "$label: active search accent bar must meet WCAG AA chrome contrast against background",
+                ColorContrast.contrastRatio(activeSearch.startAccentBarColor, cs.background) >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "$label: active search accent bar must meet WCAG AA chrome contrast against bubble fill",
+                ColorContrast.contrastRatio(activeSearch.startAccentBarColor, activeSearchEffectiveBg) >= ColorContrast.WCAG_AA_CHROME,
+            )
+        }
+    }
+
+    @Test
+    fun metroChatScreenRendersFlatIncomingAndOutgoingRows() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        setSessionSelfId(host.session, SELF_ID)
+        host.setChatLogsEnabled(false)
+        setSessionFlow(
+            host.session,
+            "_chat",
+            listOf(
+                ChatEntry(
+                    id = 301L,
+                    kind = ChatKind.LOCAL,
+                    fromId = PEER_ID,
+                    fromName = "Elena Vance",
+                    text = "Incoming Metro flat tonal message.",
+                    timestampMs = 1_700_000_000_000L,
+                ),
+                ChatEntry(
+                    id = 302L,
+                    kind = ChatKind.LOCAL,
+                    fromId = SELF_ID,
+                    fromName = "You",
+                    text = "Outgoing Metro message with accent bar.",
+                    timestampMs = 1_700_000_060_000L,
+                    outgoing = true,
+                ),
+            ),
+        )
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "local")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = metroPack) {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.background,
+                ) {
+                    ChatScreen(host = host)
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("chat_message_row_301").assertIsDisplayed()
+        composeRule.onNodeWithTag("chat_message_row_302").assertIsDisplayed()
+        composeRule.onNodeWithText("Incoming Metro flat tonal message.").assertIsDisplayed()
+        composeRule.onNodeWithText("Outgoing Metro message with accent bar.").assertIsDisplayed()
     }
 
     @Test

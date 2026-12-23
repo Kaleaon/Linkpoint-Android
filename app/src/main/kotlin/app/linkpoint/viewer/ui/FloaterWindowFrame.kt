@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -88,6 +89,7 @@ import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedFloaterChrome
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.ArtDecoRuleHeaderDivider
 import app.linkpoint.viewer.ui.components.DesktopWindowGeometryPopover
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
@@ -146,6 +148,22 @@ internal fun handleFloaterKeyEvent(
         onRectChange(clamped)
     }
     return true
+}
+
+/**
+ * Resolves the outer `ThemedSurface` border for [FloaterWindowFrame], omitting [ResolvedFloaterChrome.border]
+ * for glossy chrome (which draws its own specular rim), Stargate tactical frames (which draw
+ * chamfered corner brackets and chevron notches via `stargateTacticalFrameForSurface`), and
+ * Art Deco geometric stepped frames (which draw their own double-rule frame via `artDecoSteppedFrame`).
+ */
+internal fun resolveFloaterSurfaceBorder(
+    chrome: ResolvedFloaterChrome,
+    isGlossChrome: Boolean,
+    isGeometricSteppedChrome: Boolean = false,
+): BorderStroke? = if (isGlossChrome || chrome.isStargateTacticalFrame || isGeometricSteppedChrome) {
+    null
+} else {
+    chrome.border
 }
 
 /**
@@ -323,7 +341,11 @@ internal fun FloaterWindowFrame(
             shape = chrome.shape,
             containerColor = chrome.windowSurface,
             contentColor = cs.onSurface,
-            border = if (isGlossChrome || isGeometricSteppedChrome) null else chrome.border,
+            border = resolveFloaterSurfaceBorder(
+                chrome = chrome,
+                isGlossChrome = isGlossChrome,
+                isGeometricSteppedChrome = isGeometricSteppedChrome,
+            ),
             borderColor = null,
             useDefaultBorder = false,
             shadowElevation = chrome.elevation,
@@ -334,7 +356,8 @@ internal fun FloaterWindowFrame(
                         chrome.isStargateTacticalFrame -> {
                             Modifier.stargateTacticalFrameForSurface(
                                 accentColor = stargateAccentColor,
-                                containerColor = chrome.windowSurface,
+                                containerColor = if (shaded) titleBarBackground else chrome.windowSurface,
+                                topSurfaceColor = titleBarBackground,
                                 colorScheme = cs,
                                 chamferSize = if (shaded) 4.dp else 6.dp,
                                 showChevronNotches = !shaded && clampedRect.widthDp >= 240,
@@ -830,8 +853,7 @@ private fun FloaterCaptionButton(
         14.dp
     }
 
-    val density = LocalDensity.current
-    val enforceFullTouchHeight = density.fontScale > 1.0f
+    val enforceFullTouchHeight = currentEffectiveFontScale() > 1.0f
 
     Box(
         modifier = modifier

@@ -422,4 +422,89 @@ class LocalTextureHotReloadBomTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun `clearFaceBindings clears bomBindings updates activeBomBindings and returns BoM UUIDs`() {
+        val registry = LocalTextureRegistry()
+        val (bomEntry, _) = registry.register(
+            displayName = "BoM Only Skin",
+            width = 32,
+            height = 32,
+            rgbaBottomUp = solidRgba(32, 32),
+            hasAlpha = true,
+            pngBytes = byteArrayOf(1, 2, 3),
+        )
+        val (faceEntry, _) = registry.register(
+            displayName = "Prim Face Wood",
+            width = 32,
+            height = 32,
+            rgbaBottomUp = solidRgba(32, 32),
+            hasAlpha = false,
+            pngBytes = byteArrayOf(4, 5, 6),
+        )
+
+        // 1. Only BoM binding active (no prim-face or PBR face bindings).
+        assertTrue(registry.bindBomChannel(AvatarTextureSlots.HEAD_BAKED, bomEntry.id))
+        assertEquals(1, registry.activeBomBindings.value.size)
+        assertEquals(bomEntry.id, registry.resolveBomOverride(AvatarTextureSlots.HEAD_BAKED))
+
+        val bomOnlyBoundIds = registry.clearFaceBindings()
+        assertEquals(setOf(bomEntry.id), bomOnlyBoundIds)
+        assertTrue(registry.activeBomBindings.value.isEmpty())
+        assertNull(registry.resolveBomOverride(AvatarTextureSlots.HEAD_BAKED))
+        // Registered entries remain intact across clearFaceBindings().
+        assertNotNull(registry.get(bomEntry.id))
+        assertNotNull(registry.get(faceEntry.id))
+
+        // 2. Both prim-face and BoM bindings active simultaneously.
+        assertTrue(registry.bindFace(202L, 0, faceEntry.id, UUID.randomUUID()))
+        assertTrue(registry.bindBomChannel(AvatarTextureSlots.UPPER_BAKED, bomEntry.id))
+        val combinedBoundIds = registry.clearFaceBindings()
+        assertEquals(setOf(faceEntry.id, bomEntry.id), combinedBoundIds)
+        assertTrue(registry.activeBindings.value.isEmpty())
+        assertTrue(registry.activeBomBindings.value.isEmpty())
+        assertNull(registry.bindingForFace(202L, 0))
+        assertNull(registry.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED))
+    }
+
+    @Test
+    fun `ViewerSession clearLocalTextureBindings clears BoM overrides and bumps appearanceRevision only when BoM was active`() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val session = createTestViewerSession(http = noopHttp(), scope = scope)
+            val (bomEntry, _) = session.localTextures.register(
+                displayName = "Region Change Tattoo",
+                width = 32,
+                height = 32,
+                rgbaBottomUp = solidRgba(32, 32),
+                hasAlpha = true,
+                pngBytes = byteArrayOf(1, 2),
+            )
+
+            // Active BoM override -> clearLocalTextureBindings clears it, returns its UUID, and bumps appearanceRevision.
+            assertTrue(session.applyLocalBomOverride(AvatarTextureSlots.UPPER_BAKED, bomEntry.id))
+            assertEquals(bomEntry.id, session.localTextures.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED))
+
+            val revBefore = session.scene.appearanceRevision.value
+            val structBefore = session.scene.structuralVersion
+            val verBefore = session.scene.version
+            val evicted = session.clearLocalTextureBindings()
+            assertEquals(setOf(bomEntry.id), evicted)
+            assertNull(session.localTextures.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED))
+            assertTrue(session.localTextures.activeBomBindings.value.isEmpty())
+            assertEquals(revBefore + 1L, session.scene.appearanceRevision.value)
+            assertEquals(structBefore + 1L, session.scene.structuralVersion)
+            assertEquals(verBefore + 1L, session.scene.version)
+
+            // Subsequent call with no BoM bindings active must be a no-op on appearanceRevision and structuralVersion.
+            val revIdle = session.scene.appearanceRevision.value
+            val structIdle = session.scene.structuralVersion
+            val secondEvicted = session.clearLocalTextureBindings()
+            assertTrue(secondEvicted.isEmpty())
+            assertEquals(revIdle, session.scene.appearanceRevision.value)
+            assertEquals(structIdle, session.scene.structuralVersion)
+        } finally {
+            scope.cancel()
+        }
+    }
 }

@@ -22,11 +22,16 @@ import app.linkpoint.core.wear.WearCommand
 import app.linkpoint.core.wear.WearImPreview
 import app.linkpoint.core.wear.WearImUnreadSnapshot
 import app.linkpoint.core.wear.WearNearbyAvatar
+import app.linkpoint.core.wear.WearOfferKind
+import app.linkpoint.core.wear.WearOffersSnapshot
+import app.linkpoint.core.wear.WearOutfitsSnapshot
+import app.linkpoint.core.wear.WearPendingOfferItem
 import app.linkpoint.core.wear.WearPresenceSnapshot
 import app.linkpoint.core.wear.WearQuickRoutineItem
 import app.linkpoint.core.wear.WearRadarSnapshot
 import app.linkpoint.core.wear.WearRoutineRunState
 import app.linkpoint.core.wear.WearRoutinesSnapshot
+import app.linkpoint.core.wear.WearSavedOutfitItem
 import app.linkpoint.wear.data.WearCommandResult
 import app.linkpoint.wear.ui.WearCompanionScreen
 import app.linkpoint.wear.ui.WearCompanionTestTags
@@ -480,5 +485,163 @@ class WearCompanionScreenComposeTest {
         } finally {
             Locale.setDefault(previous)
         }
+    }
+
+    @Test
+    @Config(qualifiers = "w227dp-h227dp-round")
+    fun `offers screen requires confirmation dialog for lures and paid group invites and allows direct decline`() {
+        val commands = mutableListOf<WearCommand>()
+        val lureId = "11111111-1111-1111-1111-111111111111"
+        val paidGroupId = "22222222-2222-2222-2222-222222222222"
+        val invId = "33333333-3333-3333-3333-333333333333"
+
+        val offers = WearOffersSnapshot(
+            connected = true,
+            offers = listOf(
+                WearPendingOfferItem(
+                    id = lureId,
+                    kind = WearOfferKind.LURE,
+                    fromName = "Alice",
+                    messagePreview = "Meet at Ahern!",
+                ),
+                WearPendingOfferItem(
+                    id = paidGroupId,
+                    kind = WearOfferKind.GROUP_INVITE,
+                    fromName = "VIP Club",
+                    messagePreview = "Join our group",
+                    membershipFee = 250,
+                ),
+                WearPendingOfferItem(
+                    id = invId,
+                    kind = WearOfferKind.INVENTORY,
+                    fromName = "Vendor Bot",
+                    messagePreview = "Gift Box",
+                    detailLabel = "Object",
+                ),
+            ),
+            totalCount = 3,
+        )
+
+        composeRule.setContent {
+            WearCompanionScreen(
+                snapshot = WearPresenceSnapshot(connected = true, regionName = "Ahern"),
+                pendingOffers = offers,
+                initialDestination = WearDestination.OFFERS,
+                onCommand = { command ->
+                    commands += command
+                    WearCommandResult.Sent
+                },
+            )
+        }
+
+        // Accepting a Lure opens confirmation dialog before sending RespondToOffer.
+        composeRule.onNode(hasScrollAction())
+            .performScrollToNode(hasTestTag("${WearCompanionTestTags.OFFER_ACCEPT_PREFIX}$lureId"))
+        composeRule.onNodeWithTag("${WearCompanionTestTags.OFFER_ACCEPT_PREFIX}$lureId").performClick()
+        assertTrue(commands.isEmpty())
+        composeRule.onNodeWithTag(WearCompanionTestTags.OFFER_CONFIRM_DIALOG).assertIsDisplayed()
+        composeRule.onNodeWithTag(WearCompanionTestTags.OFFER_CONFIRM_YES).performClick()
+        composeRule.waitForIdle()
+        assertEquals(WearCommand.RespondToOffer(offerId = lureId, accept = true), commands.last())
+
+        // Accepting a paid Group Invitation opens confirmation dialog showing fee before sending.
+        composeRule.onNode(hasScrollAction())
+            .performScrollToNode(hasTestTag("${WearCompanionTestTags.OFFER_ACCEPT_PREFIX}$paidGroupId"))
+        composeRule.onNodeWithTag("${WearCompanionTestTags.OFFER_ACCEPT_PREFIX}$paidGroupId").performClick()
+        assertEquals(1, commands.size)
+        composeRule.onNodeWithTag(WearCompanionTestTags.OFFER_CONFIRM_DIALOG).assertIsDisplayed()
+        composeRule.onNodeWithTag(WearCompanionTestTags.OFFER_CONFIRM_CANCEL).performClick()
+        assertEquals(1, commands.size)
+
+        // Declining an inventory offer dispatches directly without confirmation dialog.
+        composeRule.onNode(hasScrollAction())
+            .performScrollToNode(hasTestTag("${WearCompanionTestTags.OFFER_DECLINE_PREFIX}$invId"))
+        composeRule.onNodeWithTag("${WearCompanionTestTags.OFFER_DECLINE_PREFIX}$invId").performClick()
+        composeRule.waitForIdle()
+        assertEquals(WearCommand.RespondToOffer(offerId = invId, accept = false), commands.last())
+    }
+
+    @Test
+    @Config(qualifiers = "w227dp-h227dp-round")
+    fun `outfits screen highlights active outfit and dispatches WearSavedOutfit on non-active tap`() {
+        val commands = mutableListOf<WearCommand>()
+        val activeId = "44444444-4444-4444-4444-444444444444"
+        val formalId = "55555555-5555-5555-5555-555555555555"
+
+        val outfits = WearOutfitsSnapshot(
+            connected = true,
+            activeOutfitId = activeId,
+            activeOutfitTitle = "Casual Denim",
+            outfits = listOf(
+                WearSavedOutfitItem(folderId = activeId, name = "Casual Denim"),
+                WearSavedOutfitItem(folderId = formalId, name = "Formal Suit"),
+            ),
+        )
+
+        composeRule.setContent {
+            WearCompanionScreen(
+                snapshot = WearPresenceSnapshot(connected = true, regionName = "Ahern"),
+                savedOutfits = outfits,
+                initialDestination = WearDestination.OUTFITS,
+                onCommand = { command ->
+                    commands += command
+                    WearCommandResult.Sent
+                },
+            )
+        }
+
+        composeRule.onNode(hasScrollAction())
+            .performScrollToNode(hasTestTag(WearCompanionTestTags.OUTFITS_ACTIVE_CARD))
+        composeRule.onNodeWithTag(WearCompanionTestTags.OUTFITS_ACTIVE_CARD).assertIsDisplayed()
+
+        // Active outfit chip is disabled so tapping does not re-equip.
+        composeRule.onNode(hasScrollAction())
+            .performScrollToNode(hasTestTag("${WearCompanionTestTags.OUTFIT_ITEM_PREFIX}$activeId"))
+        composeRule.onNodeWithTag("${WearCompanionTestTags.OUTFIT_ITEM_PREFIX}$activeId").assertIsNotEnabled()
+
+        // Non-active outfit chip is enabled and dispatches WearSavedOutfit.
+        composeRule.onNode(hasScrollAction())
+            .performScrollToNode(hasTestTag("${WearCompanionTestTags.OUTFIT_ITEM_PREFIX}$formalId"))
+        composeRule.onNodeWithTag("${WearCompanionTestTags.OUTFIT_ITEM_PREFIX}$formalId")
+            .assertIsEnabled()
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(WearCommand.WearSavedOutfit(folderId = formalId, replace = true), commands.last())
+    }
+
+    @Test
+    @Config(qualifiers = "w227dp-h227dp-round")
+    fun `offline state disables offer and outfit mutation chips and shows fallback guidance`() {
+        val offerId = "66666666-6666-6666-6666-666666666666"
+        val offers = WearOffersSnapshot(
+            connected = true,
+            offers = listOf(
+                WearPendingOfferItem(
+                    id = offerId,
+                    kind = WearOfferKind.FRIEND,
+                    fromName = "Alice",
+                    messagePreview = "Be friends?",
+                ),
+            ),
+            totalCount = 1,
+        )
+
+        composeRule.setContent {
+            WearCompanionScreen(
+                snapshot = WearPresenceSnapshot.OFFLINE,
+                pendingOffers = offers,
+                initialDestination = WearDestination.OFFERS,
+                onCommand = { WearCommandResult.NoConnectedPhone },
+            )
+        }
+
+        composeRule.onNode(hasScrollAction())
+            .performScrollToNode(hasTestTag(WearCompanionTestTags.OFFERS_OFFLINE_TEXT))
+        composeRule.onNodeWithTag(WearCompanionTestTags.OFFERS_OFFLINE_TEXT).assertIsDisplayed()
+
+        composeRule.onNode(hasScrollAction())
+            .performScrollToNode(hasTestTag("${WearCompanionTestTags.OFFER_ACCEPT_PREFIX}$offerId"))
+        composeRule.onNodeWithTag("${WearCompanionTestTags.OFFER_ACCEPT_PREFIX}$offerId").assertIsNotEnabled()
+        composeRule.onNodeWithTag("${WearCompanionTestTags.OFFER_DECLINE_PREFIX}$offerId").assertIsNotEnabled()
     }
 }
