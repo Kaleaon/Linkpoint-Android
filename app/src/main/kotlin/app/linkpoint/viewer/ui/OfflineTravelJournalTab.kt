@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Login
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material3.Icon
@@ -514,7 +513,7 @@ private fun OfflineJournalEntryCard(
                             .testTag("offline_hub_journal_connect_teleport_${entry.id}"),
                     ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.Login,
+                            imageVector = LinkpointIcons.System.Login,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                         )

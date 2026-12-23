@@ -19,17 +19,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Nfc
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -423,7 +415,7 @@ fun RoutinesAndRulesContent(
                                 .testTag("routines_rules_back_button"),
                         ) {
                             Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                imageVector = LinkpointIcons.Nav.Back,
                                 contentDescription = stringResource(R.string.automation_back_cd),
                             )
                         }
@@ -469,7 +461,7 @@ fun RoutinesAndRulesContent(
                         .testTag("routines_rules_new_button"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Add,
+                        imageVector = LinkpointIcons.Action.Add,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
@@ -972,7 +964,7 @@ private fun AutomationRuleCard(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("automation_rule_edit_${rule.id}"),
                 ) {
-                    Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(LinkpointIcons.Action.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
                     Text(stringResource(R.string.automation_edit_button))
                 }
                 ThemedButton(
@@ -983,7 +975,7 @@ private fun AutomationRuleCard(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("automation_rule_delete_${rule.id}"),
                 ) {
-                    Icon(Icons.Filled.Delete, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(LinkpointIcons.Action.Trash, contentDescription = null, modifier = Modifier.size(16.dp))
                     Text(stringResource(R.string.automation_delete_button))
                 }
             }
@@ -1061,7 +1053,7 @@ private fun RoutineManageCard(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("automation_routine_run_${routine.id}"),
                 ) {
-                    Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(LinkpointIcons.Media.Play, contentDescription = null, modifier = Modifier.size(16.dp))
                     Text(stringResource(R.string.automation_run_button))
                 }
             }
@@ -1092,7 +1084,7 @@ private fun RoutineManageCard(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("automation_routine_pin_${routine.id}"),
                     ) {
-                        Icon(Icons.Filled.PushPin, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(LinkpointIcons.Action.Pin, contentDescription = null, modifier = Modifier.size(16.dp))
                         Text(stringResource(R.string.automation_pin_shortcut_button))
                     }
                 }
@@ -1516,7 +1508,7 @@ private fun RoutineBuilderSheet(
                             },
                             leadingIcon = {
                                 Icon(
-                                    imageVector = Icons.Filled.Home,
+                                    imageVector = LinkpointIcons.Nav.Home,
                                     contentDescription = null,
                                     modifier = Modifier.size(18.dp),
                                 )
@@ -1794,7 +1786,7 @@ private fun RoutineBuilderSheet(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("routine_builder_update_step_button"),
                     ) {
-                        Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(LinkpointIcons.Status.Confirm, contentDescription = null, modifier = Modifier.size(18.dp))
                         Text(stringResource(R.string.automation_update_step_button))
                     }
                 }
@@ -1808,7 +1800,7 @@ private fun RoutineBuilderSheet(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("routine_builder_add_step_button"),
                 ) {
-                    Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(LinkpointIcons.Action.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                     Text(stringResource(R.string.automation_add_step_button))
                 }
             }
@@ -1844,7 +1836,7 @@ private fun RoutineBuilderSheet(
                                         .testTag("routine_step_edit_$idx"),
                                 ) {
                                     Icon(
-                                        Icons.Filled.Edit,
+                                        LinkpointIcons.Action.Edit,
                                         contentDescription = stringResource(R.string.automation_edit_step_cd),
                                     )
                                 }
@@ -1906,7 +1898,7 @@ private fun RoutineBuilderSheet(
                                     modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                                 ) {
                                     Icon(
-                                        Icons.Filled.Delete,
+                                        LinkpointIcons.Action.Trash,
                                         contentDescription = stringResource(R.string.automation_delete_button),
                                         tint = cs.error,
                                     )

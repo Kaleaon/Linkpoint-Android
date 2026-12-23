@@ -13,8 +13,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Restore
-import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Water
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -290,7 +288,7 @@ fun MyEnvironmentsPickerSheet(
                         val kindIcon = when (kind) {
                             EnvironmentSettingsKind.SKY -> LinkpointIcons.World.EnvironmentSun
                             EnvironmentSettingsKind.WATER -> Icons.Filled.Water
-                            EnvironmentSettingsKind.DAY_CYCLE -> Icons.Filled.Schedule
+                            EnvironmentSettingsKind.DAY_CYCLE -> LinkpointIcons.Status.PresenceAway
                         }
                         val kindLabel = when (kind) {
                             EnvironmentSettingsKind.SKY -> stringResource(R.string.my_environments_filter_sky)
@@ -409,7 +407,7 @@ fun MyEnvironmentsPickerSheet(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("my_environments_use_shared"),
                 ) {
-                    Icon(Icons.Filled.Restore, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(LinkpointIcons.Action.ResetUndo, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.my_environments_use_shared))
                 }
