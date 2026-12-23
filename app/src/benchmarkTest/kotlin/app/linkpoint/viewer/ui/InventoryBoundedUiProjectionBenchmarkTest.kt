@@ -86,7 +86,7 @@ class InventoryBoundedUiProjectionBenchmarkTest {
 
         val blackhole = BenchmarkBlackhole()
         val initialBlackholeState = blackhole.flush()
-        val timingsNs = LongArray(15)
+        val timingsNs = LongArray(30)
         for (run in timingsNs.indices) {
             val startNs = System.nanoTime()
             val result = InventoryActionLogic.selectTopAttachableItems(items, limit = 100)
@@ -131,7 +131,7 @@ class InventoryBoundedUiProjectionBenchmarkTest {
 
         val blackhole = BenchmarkBlackhole()
         val initialBlackholeState = blackhole.flush()
-        val timingsNs = LongArray(15)
+        val timingsNs = LongArray(30)
         for (run in timingsNs.indices) {
             val startNs = System.nanoTime()
             val result = filterAddToTaskInventoryCandidates(state, "")
@@ -174,7 +174,7 @@ class InventoryBoundedUiProjectionBenchmarkTest {
         }
         val blackhole = BenchmarkBlackhole()
         val initialBlackholeState = blackhole.flush()
-        val pickerTimingsNs = LongArray(15)
+        val pickerTimingsNs = LongArray(30)
         for (run in pickerTimingsNs.indices) {
             val startNs = System.nanoTime()
             val res = BuildStudioTextureLogic.filterPickerEntries(
@@ -234,7 +234,8 @@ class InventoryBoundedUiProjectionBenchmarkTest {
             suite = "InventoryBoundedUiProjectionBenchmarkTest",
             metric = "asset_display_name_100_lookups_50k",
             samplesNanos = mapLookupTimingsNs,
-            unit = "ms",
+            unit = "us/pass",
+            scaleDivisor = 1_000.0,
         )
         assertTrue(
             "Expected 100 O(1) assetId map lookups at 50k items to run in < 0.25 ms, measured median ${"%.4f".format(mapLookupMedianMs)} ms",
@@ -311,7 +312,7 @@ class InventoryBoundedUiProjectionBenchmarkTest {
         val emptyVisible = InventoryVisibleEntries(isGlobalSearch = false, folders = emptyList(), items = emptyList())
 
         // Warm up indexed state and JIT.
-        repeat(5) {
+        repeat(10) {
             val children = InventoryActionLogic.directChildren(state, visibleFolderId, locale)
             assertEquals(visibleChildCount, children.size)
             val _ = InventoryActionLogic.unloadedLibraryFolderCount(state)
@@ -319,7 +320,7 @@ class InventoryBoundedUiProjectionBenchmarkTest {
             val _ = InventoryActionLogic.resolveSelectedTargets(state, selectedIds)
         }
 
-        val waveCount = 20
+        val waveCount = 30
         val blackhole = BenchmarkBlackhole()
 
         // Baseline: simulate pre-fix unindexed full-folder scans + fresh Collator.getInstance + reset lazy caches per wave.

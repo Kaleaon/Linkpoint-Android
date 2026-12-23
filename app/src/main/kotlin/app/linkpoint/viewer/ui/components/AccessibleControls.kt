@@ -40,6 +40,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardActions
@@ -65,6 +67,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -92,6 +95,7 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalContext
@@ -155,6 +159,7 @@ import app.linkpoint.viewer.ui.ModalSoftKeyBar
 import app.linkpoint.viewer.ui.RegisterSoftKeys
 import app.linkpoint.viewer.ui.SoftKeyAction
 import app.linkpoint.viewer.ui.rememberImeVisible
+import kotlinx.coroutines.launch
 import java.text.DecimalFormatSymbols
 import java.util.Locale
 import java.util.UUID
@@ -1500,6 +1505,37 @@ fun Modifier.linkpointFocusable(
 }
 
 /**
+ * Automatically scrolls this control into view within any enclosing scroll container (such as a
+ * `horizontalScroll` strip) whenever keyboard or D-pad focus enters it. Guards `bringIntoView()`
+ * on placement and catches [IllegalStateException] if the outer scroll parent is not yet placed.
+ */
+@Composable
+fun Modifier.linkpointBringIntoViewOnFocus(
+    enabled: Boolean = true,
+): Modifier {
+    if (!enabled) return this
+    val bringIntoViewRequester = remember { BringIntoViewRequester() }
+    val scope = rememberCoroutineScope()
+    var isPlaced by remember { mutableStateOf(false) }
+    return this
+        .onGloballyPositioned { coords ->
+            isPlaced = coords.isAttached && coords.size.width > 0 && coords.size.height > 0
+        }
+        .bringIntoViewRequester(bringIntoViewRequester)
+        .onFocusChanged { focusState ->
+            if (focusState.hasFocus && isPlaced) {
+                val _ = scope.launch {
+                    try {
+                        bringIntoViewRequester.bringIntoView()
+                    } catch (_: IllegalStateException) {
+                        // Outer scroll parent not yet placed in compact viewports.
+                    }
+                }
+            }
+        }
+}
+
+/**
  * Semantics property exposing whether a 2D interactive control is currently in D-pad capture mode
  * (arrows manipulate the control) versus navigation mode (arrows move focus past the control).
  */
@@ -1509,7 +1545,7 @@ var SemanticsPropertyReceiver.dpadCaptureActive: Boolean by DpadCaptureActiveKey
 
 /**
  * Pure key-event predicate for entering D-pad capture mode on an unmodified center/activate key
- * (`Key.DirectionCenter`, `Key.Enter`, `Key.NumPadEnter`, or `Key.Spacebar`).
+ * (`Key.DirectionCenter`, `Key.Enter`, `Key.NumPadEnter`, `Key.Spacebar`, or `Key.ButtonA`).
  */
 internal fun isDpadCaptureEnterKey(
     key: Key,
@@ -1517,15 +1553,15 @@ internal fun isDpadCaptureEnterKey(
     isShiftPressed: Boolean = false,
 ): Boolean = !isShiftPressed &&
     type == KeyEventType.KeyDown &&
-    (key == Key.DirectionCenter || key == Key.Enter || key == Key.NumPadEnter || key == Key.Spacebar)
+    (key == Key.DirectionCenter || key == Key.Enter || key == Key.NumPadEnter || key == Key.Spacebar || key == Key.ButtonA)
 
 /**
- * Pure key-event predicate for exiting D-pad capture mode (`Key.Back` or `Key.Escape`).
+ * Pure key-event predicate for exiting D-pad capture mode (`Key.Back`, `Key.Escape`, or `Key.ButtonB`).
  */
 internal fun isDpadCaptureExitKey(
     key: Key,
     type: KeyEventType,
-): Boolean = type == KeyEventType.KeyDown && (key == Key.Back || key == Key.Escape)
+): Boolean = type == KeyEventType.KeyDown && (key == Key.Back || key == Key.Escape || key == Key.ButtonB)
 
 /**
  * Coordinator provided by modal overlay hosts so a captured 2D child control exits capture mode
@@ -1877,6 +1913,8 @@ internal fun shouldRouteOverlayEscapeToDismissHandler(
  * - Moves initial focus to the panel heading bound via [Modifier.linkpointFocusableHeader] using
  *   [NonModalPanelFocusEffect] and marks the container with [Modifier.accessibleOverlayPane].
  * - Handles hardware `Key.Escape` and Android Back when [canDismiss] is `true`.
+ * - Wraps [content] in [HingeSafeModalFrame] with `fillWindowWhenUnconstrained = true` so overlays
+ *   stay inside one hinge-safe half-pane on foldables while keeping the scrim full-window.
  */
 @Composable
 fun AccessibleModalOverlayHost(
@@ -1994,12 +2032,22 @@ fun AccessibleModalOverlayHost(
                                     .fillMaxWidth(),
                                 contentAlignment = contentAlignment,
                             ) {
-                                content(headerFocusRequester, handleDismiss)
+                                HingeSafeModalFrame(
+                                    paneContentAlignment = contentAlignment,
+                                    fillWindowWhenUnconstrained = true,
+                                ) { _ ->
+                                    content(headerFocusRequester, handleDismiss)
+                                }
                             }
                             ModalSoftKeyBar(applySystemBarPadding = true)
                         }
                     } else {
-                        content(headerFocusRequester, handleDismiss)
+                        HingeSafeModalFrame(
+                            paneContentAlignment = contentAlignment,
+                            fillWindowWhenUnconstrained = true,
+                        ) { _ ->
+                            content(headerFocusRequester, handleDismiss)
+                        }
                     }
                 }
             }

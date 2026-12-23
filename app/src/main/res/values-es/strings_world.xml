@@ -522,6 +522,7 @@
     <string name="my_land_parcels_heading">Parcelas propias</string>
     <string name="my_land_parcels_loading">Cargando tus parcelas propias…</string>
     <string name="my_land_parcels_search_placeholder">Buscar parcelas por nombre o región…</string>
+    <string name="my_land_parcels_timeout_error">Se agotó el tiempo de espera al recibir datos de tus terrenos del simulador.</string>
     <string name="my_land_refresh_cd">Actualizar Mi terreno</string>
     <string name="my_land_sqm_format">%1$s m²</string>
     <string name="my_land_teleport_failed">No se pudo teletransportar a la parcela</string>
@@ -2740,6 +2741,23 @@
         <item quantity="many">%1$d problemas</item>
         <item quantity="other">%1$d problemas</item>
     </plurals>
+    <string name="world_lsl_script_editor_lint_mismatched_closing_delimiter">Cierre \'%1$s\' no coincidente (se esperaba \'%2$s\' para \'%3$s\' en la línea %4$d)</string>
+    <string name="world_lsl_script_editor_lint_missing_semicolon">Falta \';\' al final de la instrucción</string>
+    <string name="world_lsl_script_editor_lint_severity_error">ERROR</string>
+    <string name="world_lsl_script_editor_lint_severity_warning">ADVERTENCIA</string>
+    <string name="world_lsl_script_editor_lint_slua_repeat_closed_with_end">El bloque \'repeat\' de la línea %1$d debe cerrarse con \'until\', no con \'end\'</string>
+    <string name="world_lsl_script_editor_lint_slua_unclosed_block">Bloque \'%1$s\' sin cerrar (falta \'%2$s\')</string>
+    <string name="world_lsl_script_editor_lint_slua_unexpected_end">\'end\' inesperado sin un inicio de bloque coincidente</string>
+    <string name="world_lsl_script_editor_lint_slua_unexpected_until">\'until\' inesperado sin un \'repeat\' coincidente</string>
+    <string name="world_lsl_script_editor_lint_unclosed_delimiter">\'%1$s\' sin cerrar (falta \'%2$s\')</string>
+    <string name="world_lsl_script_editor_lint_unexpected_closing_delimiter">Cierre inesperado \'%1$s\' sin \'%2$s\' coincidente</string>
+    <string name="world_lsl_script_editor_lint_unknown_lsl_function">Función LSL desconocida \'%1$s\'</string>
+    <string name="world_lsl_script_editor_lint_unknown_slua_function">Función SLua desconocida \'%1$s\'</string>
+    <string name="world_lsl_script_editor_lint_unterminated_lsl_comment">Comentario de bloque \'/*\' sin cerrar</string>
+    <string name="world_lsl_script_editor_lint_unterminated_multiline_string">Cadena multilínea sin cerrar</string>
+    <string name="world_lsl_script_editor_lint_unterminated_slua_comment">Comentario de bloque SLua sin cerrar</string>
+    <string name="world_lsl_script_editor_lint_unterminated_string">Cadena literal sin cerrar</string>
+    <string name="world_lsl_script_editor_lint_wrong_arg_count">\'%1$s\' espera %2$d argumento(s), pero recibió %3$d: %4$s</string>
     <string name="world_lsl_script_editor_load_error_body">%1$s. Su script en vivo en el servidor es invariable.</string>
     <string name="world_lsl_script_editor_load_error_fallback">Descarga de activos Simulator falló</string>
     <string name="world_lsl_script_editor_load_error_title">No podía cargar la fuente del script</string>
@@ -3301,8 +3319,10 @@
     <string name="world_perf_overlay_thermal">Térmico: %1$s · %2$s (margen %3$s) · GM %4$s · GPU OL %5$s</string>
     <string name="world_phototools_aperture_label">Apertura (f-stop)</string>
     <string name="world_phototools_arcore_exit_cd">Salir de cámara passthrough</string>
+    <string name="world_phototools_arcore_fallback_constrained_tier">Usando passthrough 2D para preservar el rendimiento del dispositivo.</string>
     <string name="world_phototools_arcore_fallback_front_camera">Usando passthrough 2D en cámara frontal.</string>
     <string name="world_phototools_arcore_fallback_install_required">Instala Servicios de Google Play para RA para seguimiento 6DoF; usando passthrough 2D.</string>
+    <string name="world_phototools_arcore_fallback_performance_budget">Usando passthrough 2D mientras se conserva el presupuesto de fotogramas.</string>
     <string name="world_phototools_arcore_fallback_session_failed">Seguimiento ARCore no disponible; usando passthrough 2D.</string>
     <string name="world_phototools_arcore_fallback_unsupported">ARCore no es compatible con este dispositivo; usando passthrough 2D.</string>
     <string name="world_phototools_arcore_hint">Toca una superficie para anclar, arrastra para girar, pellizca para escalar.</string>
