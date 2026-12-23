@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="camera_permission_recovery_color_eyedropper_body">カメラの権限がオフになっています。カメラのスポイトでライブカラーをサンプリングするには、Android の設定を開いてカメラへのアクセスを許可してください。</string>
+    <string name="camera_permission_recovery_color_eyedropper_title">カラースポイト用のカメラアクセス</string>
     <string name="camera_permission_recovery_eep_lighting_body">カメラの権限がオフになっています。Android の設定を開いてカメラへのアクセスを許可すると、現実の照明から EEP スカイを作成できます。</string>
     <string name="camera_permission_recovery_eep_lighting_title">EEP 照明一致のためのカメラアクセス</string>
     <string name="camera_permission_recovery_live_face_body">カメラの権限がオフになっています。アバターにライブで表情をストリーミングするには、Androidの設定を開いてカメラへのアクセスを許可してください。</string>
@@ -236,6 +238,9 @@
         <item quantity="other">%1$d 件のデモ項目をゴミ箱に移動しますか？現在のアウトフィット、ライブラリ、保護されたシステムフォルダは除外されます。完全削除は行われません。</item>
     </plurals>
     <string name="inventory_demo_trash_dialog_confirm">ゴミ箱へ移動</string>
+    <plurals name="inventory_demo_trash_dialog_skipped_worn">
+        <item quantity="other">装着中のアイテムまたは装着中アイテムを含むフォルダー %1$d 件はスキップされます。</item>
+    </plurals>
     <string name="inventory_demo_trash_dialog_title">デモをゴミ箱へ移動しますか？</string>
     <string name="inventory_filter_more_types_helper">追加の種類を選択するとカテゴリフィルターが解除されます。</string>
     <string name="inventory_filter_section_category">カテゴリ（単一選択）</string>

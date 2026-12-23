@@ -41,6 +41,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -325,9 +326,14 @@ fun ThemedSegmentedSubViewBar(
                     val selected = entry.id == selectedId
                     val enabled = enabledProvider(entry)
                     val bringIntoViewRequester = remember { BringIntoViewRequester() }
-                    LaunchedEffect(selected, useScroll) {
-                        if (useScroll && selected) {
-                            bringIntoViewRequester.bringIntoView()
+                    var isPlaced by remember { mutableStateOf(false) }
+                    LaunchedEffect(selected, useScroll, isPlaced) {
+                        if (useScroll && selected && isPlaced) {
+                            try {
+                                bringIntoViewRequester.bringIntoView()
+                            } catch (_: IllegalStateException) {
+                                // Outer scroll parent not yet placed in compact-height viewports.
+                            }
                         }
                     }
                     val currentLocale = LocalConfiguration.current.locales.get(0) ?: Locale.getDefault()
@@ -350,10 +356,21 @@ fun ThemedSegmentedSubViewBar(
                     val itemBaseModifier = if (useScroll) {
                         Modifier
                             .defaultMinSize(minWidth = 64.dp, minHeight = densityTokens.minTouchTarget)
+                            .onGloballyPositioned { coords ->
+                                if (coords.size.width > 0 && coords.size.height > 0) {
+                                    isPlaced = true
+                                }
+                            }
                             .bringIntoViewRequester(bringIntoViewRequester)
                             .onFocusChanged { focusState ->
-                                if (focusState.isFocused) {
-                                    scope.launch { bringIntoViewRequester.bringIntoView() }
+                                if (focusState.isFocused && isPlaced) {
+                                    scope.launch {
+                                        try {
+                                            bringIntoViewRequester.bringIntoView()
+                                        } catch (_: IllegalStateException) {
+                                            // Outer scroll parent not yet placed.
+                                        }
+                                    }
                                 }
                             }
                     } else {

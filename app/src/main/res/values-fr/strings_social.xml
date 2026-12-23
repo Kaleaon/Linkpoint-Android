@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="camera_permission_recovery_color_eyedropper_body">L\'autorisation de la caméra est désactivée. Ouvrez les paramètres Android pour autoriser l\'accès à la caméra afin d\'échantillonner des couleurs en direct avec la pipette caméra.</string>
+    <string name="camera_permission_recovery_color_eyedropper_title">Accès à la caméra pour la pipette de couleur</string>
     <string name="camera_permission_recovery_eep_lighting_body">L\'autorisation de la caméra est désactivée. Ouvrez les paramètres Android pour autoriser l\'accès à la caméra afin d\'échantillonner l\'éclairage réel pour votre ciel EEP.</string>
     <string name="camera_permission_recovery_eep_lighting_title">Accès caméra pour correspondance EEP</string>
     <string name="camera_permission_recovery_live_face_body">L\'autorisation de la caméra est désactivée. Ouvrez les paramètres Android pour autoriser l\'accès à la caméra afin de diffuser vos expressions faciales en direct sur votre avatar.</string>
@@ -262,6 +264,11 @@
         <item quantity="other">Mettre %1$d éléments démo à la corbeille ? La tenue actuelle, la bibliothèque et les dossiers système sont ignorés. Rien n\'est supprimé définitivement.</item>
     </plurals>
     <string name="inventory_demo_trash_dialog_confirm">Mettre à la corbeille</string>
+    <plurals name="inventory_demo_trash_dialog_skipped_worn">
+        <item quantity="one">%1$d élément porté ou dossier contenant un élément porté sera ignoré.</item>
+        <item quantity="many">%1$d éléments portés ou dossiers contenant des éléments portés seront ignorés.</item>
+        <item quantity="other">%1$d éléments portés ou dossiers contenant des éléments portés seront ignorés.</item>
+    </plurals>
     <string name="inventory_demo_trash_dialog_title">Mettre les démos à la corbeille ?</string>
     <string name="inventory_filter_more_types_helper">La sélection d\'un type supplémentaire efface le filtre de catégorie.</string>
     <string name="inventory_filter_section_category">Catégorie (sélection unique)</string>
