@@ -2816,8 +2816,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
     def test_fails_when_pre_commit_or_agents_md_omits_required_local_checks(self) -> None:
         required_checks = (
-            "python3 -m unittest discover -s tools/ci",
-            "python3 -m unittest discover -s tools/opensim",
+            "python3 tools/ci/run_helper_tests.py",
         )
         for rel_path in (".githooks/pre-commit", "AGENTS.md"):
             for check in required_checks:
@@ -4837,6 +4836,22 @@ class _SynchronizedTestResult:
         return attr
 
 
+def _resolve_parallel_test_workers(case_count: int) -> int:
+    default_workers = min(os.cpu_count() or 4, 8)
+    raw = os.environ.get("LINKPOINT_HELPER_TEST_INNER_WORKERS", "").strip()
+    if raw:
+        try:
+            parsed = int(raw)
+        except ValueError:
+            parsed = default_workers
+        else:
+            if parsed < 1:
+                parsed = 1
+    else:
+        parsed = default_workers
+    return max(1, min(parsed, case_count))
+
+
 class _ParallelTestSuite(unittest.TestSuite):
     """Run independent CheckRepoGuardrailsTest cases concurrently."""
 
@@ -4857,12 +4872,16 @@ class _ParallelTestSuite(unittest.TestSuite):
 
         lock = threading.RLock()
         sync_result = _SynchronizedTestResult(result, lock)
-        max_workers = min(os.cpu_count() or 4, 8, len(cases))
+        max_workers = _resolve_parallel_test_workers(len(cases))
         try:
-            with ThreadPoolExecutor(max_workers=max_workers) as executor:
-                futures = [executor.submit(case.run, sync_result) for case in cases]
-                for future in futures:
-                    future.result()
+            if max_workers <= 1:
+                for case in cases:
+                    case.run(sync_result)
+            else:
+                with ThreadPoolExecutor(max_workers=max_workers) as executor:
+                    futures = [executor.submit(case.run, sync_result) for case in cases]
+                    for future in futures:
+                        future.result()
         finally:
             test_cls.tearDownClass()
         return result

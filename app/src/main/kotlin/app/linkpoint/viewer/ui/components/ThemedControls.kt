@@ -2424,7 +2424,7 @@ internal data class ThemedDropdownContainerStyle(
 )
 
 internal fun resolveThemedDropdownContainerStyle(look: ResolvedLook): ThemedDropdownContainerStyle {
-    val shadowElevation = if (look.elevatedChrome) {
+    val shadowElevation = if (look.overlayShadowPolicy == ShadowPolicy.ELEVATED) {
         if (look.cardElevation > 0.dp) look.cardElevation else DEFAULT_ELEVATED_DROPDOWN_SHADOW
     } else {
         0.dp
