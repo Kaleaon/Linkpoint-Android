@@ -568,7 +568,11 @@ internal fun CameraTextureCaptureDialog(
                 },
                 { err ->
                     captureHandle = null
-                    cameraError = err.message ?: ctx.getString(R.string.upload_camera_unavailable)
+                    cameraError = err.toUserFacingError(
+                        context = ctx,
+                        fallbackResId = R.string.upload_camera_unavailable,
+                        logTag = "CameraTextureCapture",
+                    )
                 },
             )
             onDispose {
@@ -718,7 +722,11 @@ internal fun CameraTextureCaptureDialog(
                             onError = { err ->
                                 if (dialogDisposed.get()) return@takePicture
                                 captureBusy = false
-                                cameraError = err.message ?: ctx.getString(R.string.upload_camera_unavailable)
+                                cameraError = err.toUserFacingError(
+                                    context = ctx,
+                                    fallbackResId = R.string.upload_camera_unavailable,
+                                    logTag = "CameraTextureCapture",
+                                )
                             },
                         )
                     },
@@ -1267,7 +1275,11 @@ internal fun CameraColorEyedropperDialog(
                 },
                 { err ->
                     sessionHandle = null
-                    cameraError = err.message ?: ctx.getString(R.string.upload_camera_unavailable)
+                    cameraError = err.toUserFacingError(
+                        context = ctx,
+                        fallbackResId = R.string.upload_camera_unavailable,
+                        logTag = "CameraTextureCapture",
+                    )
                 },
             )
             onDispose {
