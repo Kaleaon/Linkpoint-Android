@@ -1267,6 +1267,7 @@
     <string name="world_build_rez_studio_plan_blocker_create_denied">この区画ではオブジェクトを作成できません。</string>
     <string name="world_build_rez_studio_plan_blocker_disconnected">スタジオプランをRezする前にリージョンへ再接続してください。</string>
     <string name="world_build_rez_studio_plan_blocker_empty">このスタジオプランにはRezするプリムが含まれていません。</string>
+    <string name="world_build_rez_studio_plan_blocker_linkset_limit">リンクセットのプリム数（%1$d）が許容上限（%2$d）を超えています。</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">シミュレーターから現在の区画情報を待機しています。</string>
     <string name="world_build_rez_studio_plan_blocker_rlva">現在RLVaによってオブジェクトのRezが制限されています。</string>
     <string name="world_build_rez_studio_plan_budget_label">目標予算: %1$d LI (残り %2$d)</string>
@@ -2500,6 +2501,7 @@
     <string name="world_live_face_camera_denied">ライブ表情トラッキングにはカメラ権限が必要です。音声リップシンクは継続します。</string>
     <string name="world_live_face_camera_error">カメラエラーによりライブ表情カメラを一時停止しました。音声リップシンクは継続します。</string>
     <string name="world_live_face_paused_battery">バッテリーセーバー有効中はライブ表情カメラを一時停止します。音声リップシンクは継続します。</string>
+    <string name="world_live_face_paused_low_memory">端末のメモリ不足によりライブ表情カメラを一時停止しました。音声リップシンクは継続します。</string>
     <string name="world_live_face_paused_privacy">プライバシー保護の有効中はライブ表情カメラを一時停止します。音声リップシンクは継続します。</string>
     <string name="world_live_face_paused_thermal">端末の温度上昇によりライブ表情カメラを一時停止しました。音声リップシンクは継続します。</string>
     <string name="world_lsl_preproc_button">プリプロセッサ</string>
@@ -3334,6 +3336,7 @@
     <string name="world_poser_capture_mode_face">フェイス</string>
     <string name="world_poser_capture_no_face">表情が検出されませんでした。明るい場所でカメラを正面から見てください。</string>
     <string name="world_poser_capture_no_pose">明確な体のポーズが検出されませんでした。照明を明るくするか、被写体がより広く映るようにしてください。</string>
+    <string name="world_poser_capture_paused_low_memory">端末のメモリ不足によりライブカメラ撮影を一時停止しました。</string>
     <string name="world_poser_capture_pick_photo">写真を選択</string>
     <string name="world_poser_capture_pose_action">ポーズを取得</string>
     <string name="world_poser_capture_processing">3Dポーズのランドマークを検出中…</string>

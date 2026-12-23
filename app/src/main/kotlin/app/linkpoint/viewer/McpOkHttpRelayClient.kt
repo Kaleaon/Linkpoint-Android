@@ -60,6 +60,10 @@ sealed interface McpRelayStatus {
         override fun englishText(): String = "Disconnected"
     }
 
+    data object WaitingForNetwork : McpRelayStatus {
+        override fun englishText(): String = "Offline \u00b7 waiting for network"
+    }
+
     data class ClosedRetry(val code: Int, val delaySec: Long) : McpRelayStatus {
         override fun englishText(): String = "Relay closed ($code) \u00b7 retry in ${delaySec}s"
     }
@@ -118,6 +122,7 @@ class McpOkHttpRelayClient(
     private val endpointPolicy: EndpointPolicy = EndpointPolicy.PUBLIC_ONLY,
     webSocketFactory: WebSocket.Factory? = null,
     reconnectScheduler: ScheduledExecutorService? = null,
+    private val isOnlineProvider: () -> Boolean = { true },
 ) : Closeable {
     internal val ownedHttpClient: OkHttpClient? = if (webSocketFactory == null) defaultClient(endpointPolicy) else null
     private val effectiveWebSocketFactory: WebSocket.Factory = webSocketFactory ?: checkNotNull(ownedHttpClient)
@@ -246,7 +251,96 @@ class McpOkHttpRelayClient(
         true
     }
 
+    private fun isOnlineNow(): Boolean = runCatching { isOnlineProvider() }.getOrDefault(true)
+
+    private fun emitWaitingForNetwork() {
+        if (closed.get()) return
+        onStateChanged(
+            McpRelayConnectionState(
+                active = true,
+                connected = false,
+                relayUrl = validatedUrl,
+                statusText = McpRelayStatus.WaitingForNetwork.englishText(),
+                status = McpRelayStatus.WaitingForNetwork,
+            ),
+        )
+    }
+
+    /**
+     * Recovers the outbound relay after a validated network handover or Android Doze exit.
+     * Cancels any pending retry timer, resets reconnect backoff to zero, evicts idle connections
+     * from [ownedHttpClient], cancels any stalled socket without sending `mcp_revoke`, and
+     * dials immediately when online.
+     */
+    fun onConnectivityRecovered() {
+        if (closed.get() || validatedUrl.isBlank() || !isOnlineNow()) return
+        val stalledSocket: WebSocket?
+        val cancelledReconnect: ScheduledFuture<*>?
+        synchronized(stateLock) {
+            if (closed.get() || validatedUrl.isBlank()) return
+            dialGeneration++
+            activeGeneration = 0L
+            reconnectGeneration++
+            reconnectScheduled = false
+            cancelledReconnect = pendingReconnect
+            pendingReconnect = null
+            stalledSocket = activeSocket
+            activeSocket = null
+            reconnectAttempt.set(0)
+        }
+        val _ = runCatching { cancelledReconnect?.cancel(false) }
+        // Cancel rather than graceful close so a half-open socket after handover/Doze
+        // aborts immediately without sending mcp_revoke.
+        if (stalledSocket != null) {
+            val _ = runCatching { stalledSocket.cancel() }
+        }
+        ownedHttpClient?.let { client ->
+            val _ = runCatching { client.connectionPool.evictAll() }
+        }
+        if (closed.get() || !isOnlineNow()) return
+        dial()
+    }
+
+    /**
+     * Pauses relay retries when internet connectivity is lost. Cancels any pending retry timer
+     * and aborts any half-open socket without sending `mcp_revoke`.
+     */
+    fun onConnectivityLost() {
+        if (closed.get() || validatedUrl.isBlank()) return
+        val stalledSocket: WebSocket?
+        val cancelledReconnect: ScheduledFuture<*>?
+        synchronized(stateLock) {
+            if (closed.get() || validatedUrl.isBlank()) return
+            dialGeneration++
+            activeGeneration = 0L
+            reconnectGeneration++
+            reconnectScheduled = false
+            cancelledReconnect = pendingReconnect
+            pendingReconnect = null
+            stalledSocket = activeSocket
+            activeSocket = null
+        }
+        val _ = runCatching { cancelledReconnect?.cancel(false) }
+        if (stalledSocket != null) {
+            val _ = runCatching { stalledSocket.cancel() }
+        }
+        emitWaitingForNetwork()
+    }
+
     private fun dial() {
+        if (!isOnlineNow()) {
+            val cancelledReconnect: ScheduledFuture<*>?
+            synchronized(stateLock) {
+                if (closed.get()) return
+                reconnectGeneration++
+                reconnectScheduled = false
+                cancelledReconnect = pendingReconnect
+                pendingReconnect = null
+            }
+            val _ = runCatching { cancelledReconnect?.cancel(false) }
+            emitWaitingForNetwork()
+            return
+        }
         val generation: Long
         val previousSocket: WebSocket?
         val cancelledReconnect: ScheduledFuture<*>?
@@ -391,6 +485,19 @@ class McpOkHttpRelayClient(
     }
 
     private fun scheduleReconnect(statusForDelay: (Long) -> McpRelayStatus) {
+        if (!isOnlineNow()) {
+            val cancelledReconnect: ScheduledFuture<*>?
+            synchronized(stateLock) {
+                if (closed.get()) return
+                reconnectGeneration++
+                reconnectScheduled = false
+                cancelledReconnect = pendingReconnect
+                pendingReconnect = null
+            }
+            val _ = runCatching { cancelledReconnect?.cancel(false) }
+            emitWaitingForNetwork()
+            return
+        }
         val delaySec: Long
         val status: McpRelayStatus
         val scheduledGen: Long
