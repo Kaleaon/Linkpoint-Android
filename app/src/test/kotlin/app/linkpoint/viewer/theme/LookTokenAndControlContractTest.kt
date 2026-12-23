@@ -50,6 +50,7 @@ import app.linkpoint.viewer.ui.components.resolveThemedIconButtonContainerStyle
 import app.linkpoint.viewer.ui.components.resolveThemedOutlinedButtonBorderPolicy
 import app.linkpoint.viewer.ui.components.resolveThemedSurfacePolicy
 import app.linkpoint.viewer.ui.components.resolveThemedSurfaceRuleStyle
+import app.linkpoint.viewer.ui.components.resolveThemedSurfaceStyle
 import app.linkpoint.viewer.ui.components.resolveThemedTabRowStyle
 import app.linkpoint.viewer.ui.components.resolveXmbCheckboxColors
 import app.linkpoint.viewer.ui.components.resolveXmbRadioColors
@@ -3019,6 +3020,64 @@ class LookTokenAndControlContractTest {
                 assertEquals(0.dp, withoutDefaultBorder.topRuleWidth)
                 assertEquals(0.dp, withoutDefaultBorder.bottomRuleWidth)
 
+                // 1b. borderColor routing on ThemedSurface & ThemedCard surface policies
+                val isRuleCard = expectedTop > 0.dp || expectedBottom > 0.dp
+                val expectedTintedStroke = look.borderStroke(scheme.error)
+                val (tintedCardStyle, tintedCardSurfacePolicy) = resolveThemedSurfacePolicy(
+                    look = look,
+                    colorScheme = scheme,
+                    glassEnabled = false,
+                    role = ThemedSurfaceRole.CARD,
+                    borderColor = scheme.error,
+                    useDefaultBorder = true,
+                )
+                val directTintedCardStyle = resolveThemedSurfaceStyle(
+                    look = look,
+                    colorScheme = scheme,
+                    role = ThemedSurfaceRole.CARD,
+                    borderColor = scheme.error,
+                    useDefaultBorder = true,
+                )
+                val tintedThemedCardPolicy = resolveThemedCardSurfacePolicy(
+                    look = look,
+                    colorScheme = scheme,
+                    glassEnabled = false,
+                    borderColor = scheme.error,
+                    useDefaultBorder = true,
+                )
+                if (isRuleCard) {
+                    assertNull("$tag ThemedSurface(CARD) with borderColor must omit 4-sided style border", tintedCardStyle.border)
+                    assertNull("$tag ThemedSurface(CARD) with borderColor must omit 4-sided surfaceBorder", tintedCardSurfacePolicy.surfaceBorder)
+                    assertNull("$tag resolveThemedSurfaceStyle(CARD) with borderColor must omit 4-sided border", directTintedCardStyle.border)
+                    assertNull("$tag ThemedCard with borderColor must omit 4-sided surfaceBorder", tintedThemedCardPolicy.surfaceBorder)
+                } else {
+                    assertEquals("$tag non-rule ThemedSurface(CARD) must preserve borderColor stroke", expectedTintedStroke, tintedCardStyle.border)
+                    assertEquals("$tag non-rule ThemedSurface(CARD) must preserve surfaceBorder", expectedTintedStroke, tintedCardSurfacePolicy.surfaceBorder)
+                    assertEquals("$tag non-rule resolveThemedSurfaceStyle(CARD) must preserve borderColor stroke", expectedTintedStroke, directTintedCardStyle.border)
+                    assertEquals("$tag non-rule ThemedCard must preserve borderColor stroke", expectedTintedStroke, tintedThemedCardPolicy.surfaceBorder)
+                }
+
+                // Explicit border is always preserved on both ThemedSurface(CARD) and ThemedCard
+                val (_, explicitCardSurfacePolicy) = resolveThemedSurfacePolicy(
+                    look = look,
+                    colorScheme = scheme,
+                    glassEnabled = false,
+                    role = ThemedSurfaceRole.CARD,
+                    border = explicitBorder,
+                    borderColor = scheme.error,
+                    useDefaultBorder = true,
+                )
+                val explicitThemedCardPolicy = resolveThemedCardSurfacePolicy(
+                    look = look,
+                    colorScheme = scheme,
+                    glassEnabled = false,
+                    border = explicitBorder,
+                    borderColor = scheme.error,
+                    useDefaultBorder = true,
+                )
+                assertEquals("$tag ThemedSurface(CARD) must preserve explicit border", explicitBorder, explicitCardSurfacePolicy.surfaceBorder)
+                assertEquals("$tag ThemedCard must preserve explicit border", explicitBorder, explicitThemedCardPolicy.surfaceBorder)
+
                 for (nonCardRole in listOf(ThemedSurfaceRole.TILE, ThemedSurfaceRole.BADGE, ThemedSurfaceRole.PANEL)) {
                     val nonCardRule = resolveThemedSurfaceRuleStyle(
                         look = look,
@@ -3030,9 +3089,20 @@ class LookTokenAndControlContractTest {
                     )
                     assertEquals("$tag $nonCardRole must not draw top rule", 0.dp, nonCardRule.topRuleWidth)
                     assertEquals("$tag $nonCardRole must not draw bottom rule", 0.dp, nonCardRule.bottomRuleWidth)
+
+                    val (nonCardStyle, nonCardPolicy) = resolveThemedSurfacePolicy(
+                        look = look,
+                        colorScheme = scheme,
+                        glassEnabled = false,
+                        role = nonCardRole,
+                        borderColor = scheme.error,
+                        useDefaultBorder = true,
+                    )
+                    assertEquals("$tag $nonCardRole must preserve 4-sided borderColor stroke", expectedTintedStroke, nonCardStyle.border)
+                    assertEquals("$tag $nonCardRole must preserve 4-sided surfaceBorder", expectedTintedStroke, nonCardPolicy.surfaceBorder)
                 }
 
-                // 2. ThemedCard accentBarColor tint & WCAG AA chrome contrast
+                // 2. ThemedCard accentBarColor / borderColor tint, WCAG AA chrome contrast & suppression
                 val defaultThemedCardRule = resolveThemedCardRuleStyle(
                     look = look,
                     accentBarColor = null,
@@ -3040,25 +3110,87 @@ class LookTokenAndControlContractTest {
                 )
                 assertEquals("$tag ThemedCard default topRuleWidth", expectedTop, defaultThemedCardRule.topRuleWidth)
                 assertEquals("$tag ThemedCard default bottomRuleWidth", expectedBottom, defaultThemedCardRule.bottomRuleWidth)
-                assertEquals("$tag ThemedCard default ruleColor", look.headerDividerColor, defaultThemedCardRule.ruleColor)
 
                 val accentedCardRule = resolveThemedCardRuleStyle(
                     look = look,
                     accentBarColor = scheme.error,
                     colorScheme = scheme,
                 )
-                assertMinContrast(
-                    "$tag ThemedCard accented ruleColor vs cardContrastSurface",
-                    accentedCardRule.ruleColor,
-                    look.cardContrastSurface,
-                    ColorContrast.WCAG_AA_CHROME,
+                val borderTintedCardRule = resolveThemedCardRuleStyle(
+                    look = look,
+                    accentBarColor = null,
+                    colorScheme = scheme,
+                    borderColor = scheme.error,
                 )
-                val expectedAccentedColor = ColorContrast.ensureMinContrast(
-                    scheme.error,
-                    look.cardContrastSurface,
-                    ColorContrast.WCAG_AA_CHROME,
+                val accentOverridesBorderRule = resolveThemedCardRuleStyle(
+                    look = look,
+                    accentBarColor = scheme.primary,
+                    colorScheme = scheme,
+                    borderColor = scheme.error,
                 )
-                assertEquals("$tag ThemedCard accented ruleColor", expectedAccentedColor, accentedCardRule.ruleColor)
+                val transparentBorderCardRule = resolveThemedCardRuleStyle(
+                    look = look,
+                    accentBarColor = null,
+                    colorScheme = scheme,
+                    borderColor = Color.Transparent,
+                )
+                if (isRuleCard) {
+                    assertEquals("$tag ThemedCard default ruleColor", look.headerDividerColor, defaultThemedCardRule.ruleColor)
+                    assertEquals("$tag ThemedCard transparent borderColor falls back to headerDividerColor", look.headerDividerColor, transparentBorderCardRule.ruleColor)
+                    assertMinContrast(
+                        "$tag ThemedCard accented ruleColor vs cardContrastSurface",
+                        accentedCardRule.ruleColor,
+                        look.cardContrastSurface,
+                        ColorContrast.WCAG_AA_CHROME,
+                    )
+                    val expectedAccentedColor = ColorContrast.ensureMinContrast(
+                        scheme.error,
+                        look.cardContrastSurface,
+                        ColorContrast.WCAG_AA_CHROME,
+                    )
+                    assertEquals("$tag ThemedCard accented ruleColor", expectedAccentedColor, accentedCardRule.ruleColor)
+                    assertEquals("$tag ThemedCard borderColor-tinted ruleColor", expectedAccentedColor, borderTintedCardRule.ruleColor)
+                    assertMinContrast(
+                        "$tag ThemedCard borderColor-tinted ruleColor vs cardContrastSurface",
+                        borderTintedCardRule.ruleColor,
+                        look.cardContrastSurface,
+                        ColorContrast.WCAG_AA_CHROME,
+                    )
+                    val expectedPrimaryTint = ColorContrast.ensureMinContrast(
+                        scheme.primary,
+                        look.cardContrastSurface,
+                        ColorContrast.WCAG_AA_CHROME,
+                    )
+                    assertEquals("$tag ThemedCard accentBarColor takes precedence over borderColor", expectedPrimaryTint, accentOverridesBorderRule.ruleColor)
+                } else {
+                    assertEquals("$tag non-rule ThemedCard default ruleColor must be transparent", Color.Transparent, defaultThemedCardRule.ruleColor)
+                    assertEquals("$tag non-rule ThemedCard accented ruleColor must be transparent", Color.Transparent, accentedCardRule.ruleColor)
+                    assertEquals("$tag non-rule ThemedCard borderColor ruleColor must be transparent", Color.Transparent, borderTintedCardRule.ruleColor)
+                }
+
+                val themedCardWithExplicitBorder = resolveThemedCardRuleStyle(
+                    look = look,
+                    accentBarColor = scheme.error,
+                    colorScheme = scheme,
+                    useDefaultBorder = true,
+                    border = explicitBorder,
+                    borderColor = scheme.error,
+                )
+                assertEquals("$tag ThemedCard with explicit border suppresses top rule", 0.dp, themedCardWithExplicitBorder.topRuleWidth)
+                assertEquals("$tag ThemedCard with explicit border suppresses bottom rule", 0.dp, themedCardWithExplicitBorder.bottomRuleWidth)
+                assertEquals("$tag ThemedCard with explicit border clears ruleColor", Color.Transparent, themedCardWithExplicitBorder.ruleColor)
+
+                val themedCardWithoutDefaultBorder = resolveThemedCardRuleStyle(
+                    look = look,
+                    accentBarColor = scheme.error,
+                    colorScheme = scheme,
+                    useDefaultBorder = false,
+                    border = null,
+                    borderColor = scheme.error,
+                )
+                assertEquals("$tag ThemedCard with useDefaultBorder=false suppresses top rule", 0.dp, themedCardWithoutDefaultBorder.topRuleWidth)
+                assertEquals("$tag ThemedCard with useDefaultBorder=false suppresses bottom rule", 0.dp, themedCardWithoutDefaultBorder.bottomRuleWidth)
+                assertEquals("$tag ThemedCard with useDefaultBorder=false clears ruleColor", Color.Transparent, themedCardWithoutDefaultBorder.ruleColor)
 
                 // 3. ThemedCard default contentPadding in CardStyle.RULE vs non-RULE
                 val resolvedPadding = resolveThemedCardContentPadding(look = look, contentPadding = null)

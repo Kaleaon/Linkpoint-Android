@@ -1568,7 +1568,11 @@ internal fun resolveThemedSurfaceStyle(
         ThemedSurfaceRole.PANEL -> look.panelBorder
         ThemedSurfaceRole.CARD, ThemedSurfaceRole.TILE, ThemedSurfaceRole.BADGE -> look.cardBorder
     }
-    val resolvedBorder = border ?: borderColor?.let { look.borderStroke(it) } ?: if (useDefaultBorder) defaultBorder else null
+    val routeBorderColorToRule = role == ThemedSurfaceRole.CARD &&
+        shouldRouteCardBorderColorToRule(look, useDefaultBorder, border)
+    val resolvedBorder = border
+        ?: (if (routeBorderColorToRule) null else borderColor?.let { look.borderStroke(it) })
+        ?: if (useDefaultBorder) defaultBorder else null
     val resolvedTonalElevation = if (look.shadowPolicy == ShadowPolicy.NONE) {
         0.dp
     } else {
@@ -1696,16 +1700,34 @@ internal fun resolveThemedCardRuleStyle(
     accentBarColor: Color?,
     containerColor: Color? = null,
     colorScheme: ColorScheme? = null,
+    useDefaultBorder: Boolean = true,
+    border: BorderStroke? = null,
+    borderColor: Color? = null,
 ): ThemedCardRuleStyle {
+    if (!useDefaultBorder || border != null) {
+        return ThemedCardRuleStyle(
+            topRuleWidth = 0.dp,
+            bottomRuleWidth = 0.dp,
+            ruleColor = Color.Transparent,
+        )
+    }
     val topWidth = look.cardTopRuleWidth
     val bottomWidth = look.cardBottomRuleWidth
+    if (topWidth <= 0.dp && bottomWidth <= 0.dp) {
+        return ThemedCardRuleStyle(
+            topRuleWidth = 0.dp,
+            bottomRuleWidth = 0.dp,
+            ruleColor = Color.Transparent,
+        )
+    }
     val contrastBg = when {
         containerColor == null || containerColor == Color.Transparent -> look.cardContrastSurface
         containerColor.alpha < 1f && colorScheme != null -> containerColor.compositeOver(colorScheme.surface)
         else -> containerColor
     }
-    val resolvedRuleColor = accentBarColor
-        ?.takeIf { it != Color.Transparent }
+    val tintColor = accentBarColor?.takeIf { it != Color.Transparent && it != Color.Unspecified }
+        ?: borderColor?.takeIf { it != Color.Transparent && it != Color.Unspecified }
+    val resolvedRuleColor = tintColor
         ?.let { ColorContrast.ensureMinContrast(it, contrastBg, ColorContrast.WCAG_AA_CHROME) }
         ?: look.headerDividerColor
     return ThemedCardRuleStyle(
@@ -1916,6 +1938,9 @@ fun ThemedCard(
         accentBarColor = accentBarColor,
         containerColor = resolvedContainer,
         colorScheme = cs,
+        useDefaultBorder = useDefaultBorder,
+        border = border,
+        borderColor = borderColor,
     )
     val topRuleWidth = ruleStyle.topRuleWidth
     val bottomRuleWidth = ruleStyle.bottomRuleWidth
