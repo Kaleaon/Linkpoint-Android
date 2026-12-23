@@ -29241,7 +29241,14 @@ class ViewerSession(
      * Respects RLVa `@rez=n` restrictions; emits [SessionNoticeReason.RlvaRezRestricted] and
      * returns `false` without transmitting a packet when restricted.
      */
-    fun rezPrim(preset: PrimPreset): Boolean {
+    fun rezPrim(preset: PrimPreset): Boolean = rezPrim(preset = preset, addFlags = 0L) != null
+
+    /**
+     * Rez a prim of [preset] 2 meters ahead of the avatar with [addFlags] (for example
+     * [SimObject.FLAGS_CREATE_SELECTED]) and return the computed world-space rez target,
+     * or `null` without transmitting a packet when RLVa `@rez=n` blocks rezzing.
+     */
+    fun rezPrim(preset: PrimPreset, addFlags: Long): Vec3? {
         requireConnected()
         if (!rlva.canRez()) {
             _notices.tryEmit(
@@ -29250,7 +29257,7 @@ class ViewerSession(
                     typedReason = SessionNoticeReason.RlvaRezRestricted,
                 ),
             )
-            return false
+            return null
         }
         val p = _agentPosition.value
         val ox = p?.x ?: 128f
@@ -29258,12 +29265,14 @@ class ViewerSession(
         val oz = p?.z ?: 30f
         val dx = kotlin.math.cos(bodyYaw) * 2.0f
         val dy = kotlin.math.sin(bodyYaw) * 2.0f
+        val rezTarget = Vec3(ox + dx, oy + dy, oz)
         val activeGroup = _activeGroupId.value ?: UUID(0, 0)
         circuit!!.send(
             Messages.objectAdd(
                 agentId = agentId,
                 sessionId = sessionId,
                 groupId = activeGroup,
+                addFlags = addFlags,
                 pathCurve = preset.pathCurve,
                 profileCurve = preset.profileCurve,
                 pathScaleX = preset.pathScaleX,
@@ -29272,13 +29281,13 @@ class ViewerSession(
                 rayStartX = ox,
                 rayStartY = oy,
                 rayStartZ = oz + 0.5f,
-                rayEndX = ox + dx,
-                rayEndY = oy + dy,
-                rayEndZ = oz,
+                rayEndX = rezTarget.x,
+                rayEndY = rezTarget.y,
+                rayEndZ = rezTarget.z,
             ),
         )
         system("Rezzed ${preset.label}")
-        return true
+        return rezTarget
     }
 
     fun duplicateObject(localId: Long, offset: Vec3 = Vec3(0.5f, 0f, 0f)): Boolean {
