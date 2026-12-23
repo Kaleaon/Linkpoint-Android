@@ -205,6 +205,46 @@ class KeypadModeTest {
     }
 
     @Test
+    fun softKeyActionLegendOnlyRendersFullContrastWithoutConsumingKeyEvents() {
+        var invoked = 0
+        val host = SoftKeyHost()
+        val legendAction = SoftKeyAction(label = "Select", legendOnly = true) { invoked++ }
+        val disabledAction = SoftKeyAction(label = "Disabled", enabled = false) { invoked++ }
+        val enabledAction = SoftKeyAction(label = "Options", enabled = true) { invoked++ }
+        host.pushOrUpdate(
+            SoftKeyEntry(
+                id = "screen",
+                left = legendAction,
+                center = legendAction,
+                right = disabledAction,
+            ),
+        )
+
+        // Legend-only actions do not consume hardware soft-key events or invoke callbacks
+        assertFalse(host.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_LEFT, KeyEvent.ACTION_DOWN))
+        assertFalse(host.dispatchKeyEvent(KeyEvent.KEYCODE_MENU, KeyEvent.ACTION_DOWN))
+        assertEquals(0, invoked)
+
+        val fg = androidx.compose.ui.graphics.Color.White
+        val disabled = fg.copy(alpha = 0.5f)
+        assertEquals(
+            "Legend-only soft-key slot must use full foreground contrast (alpha = 1.0f)",
+            fg,
+            softKeySlotColor(legendAction, fg, disabled),
+        )
+        assertEquals(
+            "Enabled soft-key slot must use full foreground contrast",
+            fg,
+            softKeySlotColor(enabledAction, fg, disabled),
+        )
+        assertEquals(
+            "Disabled non-legend soft-key slot must use dimmed disabled color",
+            disabled,
+            softKeySlotColor(disabledAction, fg, disabled),
+        )
+    }
+
+    @Test
     fun shouldInterceptSoftKeyEventGuardsTextFieldsAndKeyRebindCapture() {
         assertTrue(
             shouldInterceptSoftKeyEvent(

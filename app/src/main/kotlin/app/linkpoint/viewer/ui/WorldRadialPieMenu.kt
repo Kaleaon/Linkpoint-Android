@@ -30,7 +30,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -74,6 +73,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.WorldBeacon
@@ -397,13 +397,13 @@ fun WorldRadialPieMenu(
     modifier: Modifier = Modifier,
 ) {
     val session = host.session
-    val sessionState by session.state.collectAsState()
+    val sessionState by session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
-    val propsMap by session.objectProperties.collectAsState()
-    val knownNames by session.knownNames.collectAsState()
-    val mutedIds by session.mutedIds.collectAsState()
-    val rlvaEnabled by host.rlvaEnabled.collectAsState()
-    val rlvaRestrictions by session.rlvaRestrictions.collectAsState()
+    val propsMap by session.objectProperties.collectAsStateWithLifecycle()
+    val knownNames by session.knownNames.collectAsStateWithLifecycle()
+    val mutedIds by session.mutedIds.collectAsStateWithLifecycle()
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by session.rlvaRestrictions.collectAsStateWithLifecycle()
     val quantizedAgentPos by rememberRlvaReachAgentPosition(session.agentPosition)
     val performHaptic = rememberHapticPerformer()
     val performUiAudio = rememberUiAudioPerformer()
@@ -645,11 +645,29 @@ internal fun WorldRadialPieMenuContent(
     val reducedMotion = rememberReducedMotionEnabled()
     val containerFocusRequester = remember { FocusRequester() }
     val currentOnDismiss by rememberUpdatedState(onDismiss)
+    val currentOnMoreActions by rememberUpdatedState(onMoreActions)
     val transitionAudio = rememberModalTransitionAudioController()
     val handleDismiss: () -> Unit = {
         transitionAudio.emitCloseOnce()
         currentOnDismiss()
     }
+    val optionsSoftKeyLabel = stringResource(R.string.shell_soft_key_options)
+    val selectSoftKeyLabel = stringResource(R.string.shell_soft_key_select)
+    val closeSoftKeyLabel = stringResource(R.string.shell_soft_key_close)
+    RegisterSoftKeys(
+        left = SoftKeyAction(
+            label = optionsSoftKeyLabel,
+            onInvoke = { currentOnMoreActions() },
+        ),
+        center = SoftKeyAction(
+            label = selectSoftKeyLabel,
+            legendOnly = true,
+        ),
+        right = SoftKeyAction(
+            label = closeSoftKeyLabel,
+            onInvoke = handleDismiss,
+        ),
+    )
 
     val initialFocused = remember(slices) {
         slices.indexOfFirst { it.enabled }.coerceAtLeast(0)

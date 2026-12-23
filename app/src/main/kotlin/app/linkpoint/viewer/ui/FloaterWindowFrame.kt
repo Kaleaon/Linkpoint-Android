@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DragHandle
@@ -44,9 +45,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
@@ -79,8 +82,10 @@ import app.linkpoint.viewer.layout.LayoutPackStateController
 import app.linkpoint.viewer.layout.LpRect
 import app.linkpoint.viewer.layout.LpViewport
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.DesktopHeaderStyle
 import app.linkpoint.viewer.theme.FloaterActionButtonStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedFloaterChrome
 import app.linkpoint.viewer.theme.SurfaceTreatment
@@ -96,8 +101,11 @@ import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.buildFloaterMoveCustomActions
 import app.linkpoint.viewer.ui.components.buildFloaterResizeCustomActions
+import app.linkpoint.viewer.ui.components.desktopShadow
+import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.linkpointHeading
+import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.stargateTacticalFrameForSurface
 import kotlin.math.roundToInt
 
@@ -114,14 +122,16 @@ internal fun handleFloaterKeyEvent(
     viewport: LpViewport,
     canClose: Boolean,
     resizeOnly: Boolean = false,
+    isCaptured: Boolean = true,
     onRectChange: (LpRect) -> Unit,
     onClose: () -> Unit,
 ): Boolean {
     if (event.type != KeyEventType.KeyDown) return false
-    if (event.key == Key.Escape && canClose) {
+    if (event.key == Key.Escape && canClose && !isCaptured) {
         onClose()
         return true
     }
+    if (!isCaptured) return false
     val step = if (event.isAltPressed) KEYBOARD_FAST_STEP_DP else KEYBOARD_STEP_DP
     val isResize = resizeOnly || event.isShiftPressed
     val next = when (event.key) {
@@ -243,6 +253,7 @@ internal fun FloaterWindowFrame(
 
     val offsetXPx = with(density) { clampedRect.xDp.dp.roundToPx() }
     val offsetYPx = with(density) { clampedRect.yDp.dp.roundToPx() }
+    val performUiAudio = rememberUiAudioPerformer()
 
     Box(
         modifier = modifier
@@ -267,6 +278,7 @@ internal fun FloaterWindowFrame(
                     rect = currentRect,
                     viewport = currentViewport,
                     canClose = canClose,
+                    isCaptured = false,
                     onRectChange = currentOnRectChange,
                     onClose = currentOnClose,
                 )
@@ -289,7 +301,14 @@ internal fun FloaterWindowFrame(
             }
             .testTag("desktop_floater_$panelId"),
     ) {
+        val glassEnabled = LocalGlassEffectsEnabled.current
         val isBevelChrome = look.surfaceTreatment == SurfaceTreatment.BEVEL || chrome.isBevelFrame
+        val isGlossChrome = look.surfaceTreatment == SurfaceTreatment.GLOSS && glassEnabled
+        val titleBarBackground = if (chrome.isGlassChrome && !glassEnabled) {
+            chrome.titleBarBackground.copy(alpha = 1f)
+        } else {
+            chrome.titleBarBackground
+        }
         val isGeometricSteppedChrome = chrome.isGeometricStepped && !isBevelChrome && !chrome.isStargateTacticalFrame
         val stargateAccentColor = if (isFocused) cs.primary else cs.outlineVariant
         ThemedSurface(
@@ -297,11 +316,12 @@ internal fun FloaterWindowFrame(
             shape = chrome.shape,
             containerColor = chrome.windowSurface,
             contentColor = cs.onSurface,
-            border = chrome.border,
+            border = if (isGlossChrome) null else chrome.border,
             borderColor = null,
             useDefaultBorder = false,
             shadowElevation = chrome.elevation,
             modifier = containerSizeModifier
+                .desktopShadow(spec = chrome.shadow, shape = chrome.shape)
                 .then(
                     when {
                         chrome.isStargateTacticalFrame -> {
@@ -329,34 +349,120 @@ internal fun FloaterWindowFrame(
             Column(modifier = containerSizeModifier) {
                 var lastTitlebarTapUptimeMs by remember(panelId) { mutableLongStateOf(0L) }
                 val titlebarFocusShape = if (shaded) chrome.shape else RectangleShape
+                val headerDecorationModifier = if (isBevelChrome) {
+                    Modifier.bevel3DFrame(sunken = false, doubleBevel = false)
+                } else {
+                    when (chrome.headerStyle) {
+                        DesktopHeaderStyle.GLASS -> Modifier.drawBehind {
+                            drawLine(
+                                color = chrome.titleBarForeground.copy(alpha = 0.24f),
+                                start = Offset(0f, 0.5.dp.toPx()),
+                                end = Offset(size.width, 0.5.dp.toPx()),
+                                strokeWidth = 1.dp.toPx(),
+                            )
+                        }
+
+                        DesktopHeaderStyle.RULE -> Modifier.drawBehind {
+                            val stroke = (if (chrome.isActive) 2.dp else 1.dp).toPx()
+                            drawLine(
+                                color = chrome.headerAccentRuleColor,
+                                start = Offset(0f, size.height - stroke / 2f),
+                                end = Offset(size.width, size.height - stroke / 2f),
+                                strokeWidth = stroke,
+                            )
+                        }
+
+                        DesktopHeaderStyle.EDITORIAL -> Modifier.drawBehind {
+                            val stroke = 1.dp.toPx()
+                            val inset = 8.dp.toPx()
+                            drawLine(
+                                color = chrome.headerAccentRuleColor,
+                                start = Offset(inset, size.height - stroke * 2.5f),
+                                end = Offset((size.width - inset).coerceAtLeast(inset), size.height - stroke * 2.5f),
+                                strokeWidth = stroke,
+                            )
+                            drawLine(
+                                color = chrome.headerAccentRuleColor.copy(alpha = 0.6f),
+                                start = Offset(inset, size.height - stroke * 0.5f),
+                                end = Offset((size.width - inset).coerceAtLeast(inset), size.height - stroke * 0.5f),
+                                strokeWidth = stroke,
+                            )
+                        }
+
+                        DesktopHeaderStyle.GEOMETRIC_STEPPED -> Modifier.drawBehind {
+                            val stepWidth = 6.dp.toPx()
+                            val stroke = 2.dp.toPx()
+                            drawLine(
+                                color = chrome.headerAccentRuleColor,
+                                start = Offset(0f, stroke / 2f),
+                                end = Offset(stepWidth, stroke / 2f),
+                                strokeWidth = stroke,
+                            )
+                            drawLine(
+                                color = chrome.headerAccentRuleColor,
+                                start = Offset(size.width - stepWidth, stroke / 2f),
+                                end = Offset(size.width, stroke / 2f),
+                                strokeWidth = stroke,
+                            )
+                            drawLine(
+                                color = chrome.headerAccentRuleColor,
+                                start = Offset(0f, size.height - stroke / 2f),
+                                end = Offset(size.width, size.height - stroke / 2f),
+                                strokeWidth = stroke,
+                            )
+                        }
+
+                        DesktopHeaderStyle.TERMINAL_BAR -> Modifier.drawBehind {
+                            val stroke = 1.dp.toPx()
+                            drawLine(
+                                color = chrome.headerAccentRuleColor,
+                                start = Offset(0f, size.height - stroke / 2f),
+                                end = Offset(size.width, size.height - stroke / 2f),
+                                strokeWidth = stroke,
+                            )
+                        }
+
+                        DesktopHeaderStyle.LCARS_ELBOW,
+                        DesktopHeaderStyle.FLAT,
+                        DesktopHeaderStyle.STANDARD,
+                        -> Modifier
+                    }
+                }
+                val titleTextStyle = if (chrome.useMonospaceTitle) {
+                    MaterialTheme.typography.titleSmall.copy(fontFamily = look.monoFontFamily)
+                } else {
+                    MaterialTheme.typography.titleSmall
+                }
+                val renderedTitle = if (chrome.headerStyle == DesktopHeaderStyle.TERMINAL_BAR) {
+                    "> $displayTitle"
+                } else {
+                    displayTitle
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = headerHeightDp)
                         .height(IntrinsicSize.Min)
-                        .background(chrome.titleBarBackground)
-                        .then(
-                            if (isBevelChrome) {
-                                Modifier.bevel3DFrame(sunken = false, doubleBevel = false)
-                            } else {
-                                Modifier
+                        .background(titleBarBackground)
+                        .then(headerDecorationModifier)
+                        .padding(chrome.titleBarPadding)
+                        .linkpointDpadCapture(
+                            shape = titlebarFocusShape,
+                            onCapturedKeyEvent = { event ->
+                                handleFloaterKeyEvent(
+                                    event = event,
+                                    rect = currentRect,
+                                    viewport = currentViewport,
+                                    canClose = canClose,
+                                    isCaptured = true,
+                                    onRectChange = currentOnRectChange,
+                                    onClose = currentOnClose,
+                                )
                             },
                         )
-                        .padding(chrome.titleBarPadding)
-                        .linkpointFocusable(shape = titlebarFocusShape)
                         .semantics {
                             contentDescription = titlebarCd
                             customActions = moveCustomActions
-                        }
-                        .onKeyEvent { event ->
-                            handleFloaterKeyEvent(
-                                event = event,
-                                rect = currentRect,
-                                viewport = currentViewport,
-                                canClose = canClose,
-                                onRectChange = currentOnRectChange,
-                                onClose = currentOnClose,
-                            )
                         }
                         .pointerInput(panelId) {
                             awaitEachGesture {
@@ -421,6 +527,7 @@ internal fun FloaterWindowFrame(
                         Box(
                             modifier = Modifier
                                 .fillMaxHeight()
+                                .widthIn(min = chrome.elbowBadge.elbowWidth)
                                 .clip(chrome.elbowBadge.shape)
                                 .background(chrome.elbowBadge.background, chrome.elbowBadge.shape)
                                 .padding(horizontal = 10.dp)
@@ -440,9 +547,13 @@ internal fun FloaterWindowFrame(
                         }
                     }
                     Text(
-                        text = displayTitle,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
+                        text = renderedTitle,
+                        style = titleTextStyle,
+                        fontWeight = if (chrome.headerStyle == DesktopHeaderStyle.EDITORIAL) {
+                            FontWeight.Medium
+                        } else {
+                            FontWeight.SemiBold
+                        },
                         color = chrome.titleBarForeground,
                         letterSpacing = chrome.titleLetterSpacingEm.em,
                         maxLines = 1,
@@ -545,74 +656,95 @@ internal fun FloaterWindowFrame(
                         ArtDecoRuleHeaderDivider(
                             modifier = Modifier.testTag("floater_art_deco_divider_$panelId"),
                         )
-                    } else {
+                    } else if (chrome.headerStyle != DesktopHeaderStyle.FLAT &&
+                        chrome.headerStyle != DesktopHeaderStyle.RULE &&
+                        chrome.headerStyle != DesktopHeaderStyle.EDITORIAL
+                    ) {
                         ThemedHorizontalDivider()
                     }
-                    Box(
+                    Row(
                         modifier = Modifier
                             .weight(1f)
-                            .fillMaxWidth()
-                            .testTag("floater_body_$panelId"),
+                            .fillMaxWidth(),
                     ) {
-                        content()
+                        if (chrome.showElbowBar) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .width((chrome.elbowWidth / 4f).coerceAtLeast(4.dp))
+                                    .background(chrome.elbowBadge.background)
+                                    .testTag("floater_elbow_bar_$panelId"),
+                            )
+                        }
                         Box(
                             modifier = Modifier
-                                .align(Alignment.BottomEnd)
-                                .defaultMinSize(minWidth = minTouchTarget, minHeight = minTouchTarget)
-                                .linkpointFocusable(shape = chrome.actionButtonShape)
-                                .semantics {
-                                    contentDescription = resizeCd
-                                    customActions = resizeCustomActions
-                                }
-                                .onKeyEvent { event ->
-                                    handleFloaterKeyEvent(
-                                        event = event,
-                                        rect = currentRect,
-                                        viewport = currentViewport,
-                                        canClose = canClose,
-                                        resizeOnly = true,
-                                        onRectChange = currentOnRectChange,
-                                        onClose = currentOnClose,
-                                    )
-                                }
-                                .pointerInput(panelId) {
-                                    detectDragGestures(
-                                        onDragStart = {
-                                            currentOnFocus()
-                                            resizeAccumW = 0f
-                                            resizeAccumH = 0f
-                                        },
-                                        onDrag = { change, dragAmount ->
-                                            change.consume()
-                                            resizeAccumW += with(density) { dragAmount.x.toDp().value }
-                                            resizeAccumH += with(density) { dragAmount.y.toDp().value }
-                                            val dw = resizeAccumW.roundToInt()
-                                            val dh = resizeAccumH.roundToInt()
-                                            if (dw != 0 || dh != 0) {
-                                                resizeAccumW -= dw
-                                                resizeAccumH -= dh
-                                                val next = currentRect.copy(
-                                                    widthDp = currentRect.widthDp + dw,
-                                                    heightDp = currentRect.heightDp + dh,
-                                                )
-                                                currentOnRectChange(
-                                                    LayoutPackStateController.enforceFloaterRect(next, currentViewport),
-                                                )
-                                            }
-                                        },
-                                    )
-                                }
-                                .testTag("floater_resize_$panelId"),
-                            contentAlignment = Alignment.BottomEnd,
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .testTag("floater_body_$panelId"),
                         ) {
-                            Icon(
-                                imageVector = Icons.Filled.DragHandle,
-                                contentDescription = null,
-                                tint = cs.onSurfaceVariant,
+                            content()
+                            Box(
                                 modifier = Modifier
-                                    .padding(4.dp)
-                                    .size(16.dp),
-                            )
+                                    .align(Alignment.BottomEnd)
+                                    .defaultMinSize(minWidth = minTouchTarget, minHeight = minTouchTarget)
+                                    .linkpointDpadCapture(
+                                        shape = chrome.actionButtonShape,
+                                        onCapturedKeyEvent = { event ->
+                                            handleFloaterKeyEvent(
+                                                event = event,
+                                                rect = currentRect,
+                                                viewport = currentViewport,
+                                                canClose = canClose,
+                                                resizeOnly = true,
+                                                isCaptured = true,
+                                                onRectChange = currentOnRectChange,
+                                                onClose = currentOnClose,
+                                            )
+                                        },
+                                    )
+                                    .semantics {
+                                        contentDescription = resizeCd
+                                        customActions = resizeCustomActions
+                                    }
+                                    .pointerInput(panelId) {
+                                        detectDragGestures(
+                                            onDragStart = {
+                                                currentOnFocus()
+                                                resizeAccumW = 0f
+                                                resizeAccumH = 0f
+                                            },
+                                            onDrag = { change, dragAmount ->
+                                                change.consume()
+                                                resizeAccumW += with(density) { dragAmount.x.toDp().value }
+                                                resizeAccumH += with(density) { dragAmount.y.toDp().value }
+                                                val dw = resizeAccumW.roundToInt()
+                                                val dh = resizeAccumH.roundToInt()
+                                                if (dw != 0 || dh != 0) {
+                                                    resizeAccumW -= dw
+                                                    resizeAccumH -= dh
+                                                    val next = currentRect.copy(
+                                                        widthDp = currentRect.widthDp + dw,
+                                                        heightDp = currentRect.heightDp + dh,
+                                                    )
+                                                    currentOnRectChange(
+                                                        LayoutPackStateController.enforceFloaterRect(next, currentViewport),
+                                                    )
+                                                }
+                                            },
+                                        )
+                                    }
+                                    .testTag("floater_resize_$panelId"),
+                                contentAlignment = Alignment.BottomEnd,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.DragHandle,
+                                    contentDescription = null,
+                                    tint = cs.onSurfaceVariant,
+                                    modifier = Modifier
+                                        .padding(4.dp)
+                                        .size(16.dp),
+                                )
+                            }
                         }
                     }
                 }

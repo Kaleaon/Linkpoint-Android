@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.content.res.Configuration
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
@@ -25,6 +26,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
@@ -56,6 +58,7 @@ import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.CameraMode
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.buildDesktopKeyboardShortcutGroups
 import app.linkpoint.viewer.layout.LpRect
@@ -64,6 +67,7 @@ import app.linkpoint.viewer.theme.DesktopCornerStyle
 import app.linkpoint.viewer.theme.DesktopHeaderStyle
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
@@ -166,8 +170,15 @@ class DesktopChromeComposeRobolectricTest {
 
         val menuBounds = composeRule.onNodeWithTag("desktop_menu_bar").getUnclippedBoundsInRoot()
         val taskbarBounds = composeRule.onNodeWithTag("desktop_taskbar").getUnclippedBoundsInRoot()
-        assertEquals(32f, menuBounds.height.value, 1f)
-        assertEquals(40f, taskbarBounds.height.value, 1f)
+        val expectedAdaptation = requireNotNull(Palettes.ALL.first().desktopAdaptation)
+        assertTrue(
+            "Menu bar height (${menuBounds.height}) must be >= adaptation height (${expectedAdaptation.menuBar.height})",
+            menuBounds.height >= expectedAdaptation.menuBar.height - 1.dp,
+        )
+        assertTrue(
+            "Taskbar height (${taskbarBounds.height}) must be >= adaptation height (${expectedAdaptation.taskbar.height})",
+            taskbarBounds.height >= expectedAdaptation.taskbar.height - 1.dp,
+        )
 
         // All 6 menus exist
         DesktopMenuId.entries.forEach { menu ->
@@ -308,9 +319,12 @@ class DesktopChromeComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").performClick()
         assertTrue(camHudActive)
 
-        // All 8 default dock buttons exist and fire callbacks
+        // All 8 default dock buttons exist, expose localized contentDescription, and fire callbacks
+        val appContext = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         DesktopDockButtonId.DEFAULT_DOCK_IDS.forEach { id ->
-            val _ = composeRule.onNodeWithTag("desktop_dock_btn_${id.id}").performClick()
+            val _ = composeRule.onNodeWithTag("desktop_dock_btn_${id.id}")
+                .assertContentDescriptionEquals(appContext.getString(id.contentDescriptionRes))
+                .performClick()
         }
         assertEquals(DesktopDockButtonId.DEFAULT_DOCK_IDS, clickedDockButtons)
     }
@@ -417,10 +431,10 @@ class DesktopChromeComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        // German menu headers loaded from values-de/strings_shell.xml
-        val _ = composeRule.onNodeWithTag("desktop_menu_header_file").assertTextContains("Datei")
-        val _ = composeRule.onNodeWithTag("desktop_menu_header_edit").assertTextContains("Bearbeiten")
-        val _ = composeRule.onNodeWithTag("desktop_menu_header_build").assertTextContains("Bauen")
+        // German menu headers loaded from values-de/strings_shell.xml (case-insensitive to respect DesktopAdaptation.menuBar.textTransform)
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_file").assertTextContains("Datei", ignoreCase = true)
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_edit").assertTextContains("Bearbeiten", ignoreCase = true)
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_build").assertTextContains("Bauen", ignoreCase = true)
 
         // German dock button labels loaded from values-de/strings_shell.xml
         val _ = composeRule.onNodeWithTag("desktop_dock_btn_fly").assertTextContains("FLUG")
@@ -504,6 +518,24 @@ class DesktopChromeComposeRobolectricTest {
         )
         assertEquals(android.view.KeyEvent.KEYCODE_F, allItems["Search"]?.keycode)
         assertEquals(android.view.KeyEvent.META_CTRL_ON, allItems["Search"]?.modifiers)
+    }
+
+    @Test
+    fun buildDesktopKeyboardShortcutGroups_localizesHeadersAndLabelsForNonEnglishLocale() {
+        val baseContext = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val germanConfig = Configuration(baseContext.resources.configuration).apply {
+            setLocale(java.util.Locale.GERMAN)
+        }
+        val germanContext = baseContext.createConfigurationContext(germanConfig)
+        val groups = buildDesktopKeyboardShortcutGroups(germanContext)
+        assertEquals(
+            listOf("Desktop-Menü", "Baumodus", "Floater & Fenster"),
+            groups.map { it.label.toString() },
+        )
+        val allItems = groups.flatMap { it.items }.associateBy { it.label.toString() }
+        assertEquals(android.view.KeyEvent.KEYCODE_S, allItems["Schnappschuss aufnehmen"]?.keycode)
+        assertEquals(android.view.KeyEvent.KEYCODE_B, allItems["Build-Tools umschalten"]?.keycode)
+        assertEquals(android.view.KeyEvent.KEYCODE_S, allItems["Sitzen / Stehen"]?.keycode)
     }
 
     @Test
@@ -811,7 +843,7 @@ class DesktopChromeComposeRobolectricTest {
         assertEquals(ToggleableState.On, camHudNode.fetchSemanticsNode().config.getOrNull(SemanticsProperties.ToggleableState))
         val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_active_indicator", useUnmergedTree = true).assertExists()
 
-        // 4. All 8 default dock buttons expose their localized content description, ToggleableState, and non-color cues.
+        // 4. All 8 default dock buttons expose their localized contentDescriptionRes, ToggleableState, and non-color cues.
         val appContext = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         DesktopDockButtonId.DEFAULT_DOCK_IDS.forEach { dockId ->
             val btnNode = composeRule.onNodeWithTag("desktop_dock_btn_${dockId.id}")
@@ -1916,6 +1948,60 @@ class DesktopChromeComposeRobolectricTest {
     }
 
     @Test
+    fun frutigerAeroDesktopShell_rendersStartOrbAndGlossWithCleanOpaqueFallback() {
+        var glassEnabled by mutableStateOf(true)
+        var selectedDestinations = mutableListOf<NavDestination>()
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("aero"),
+                    layout = LayoutPacks.FRUTIGER_AERO,
+                ) {
+                    Box(Modifier.size(width = 1280.dp, height = 800.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.FRUTIGER_AERO,
+                            state = makeDesktopState(
+                                isWide = true,
+                                desktopChrome = DesktopChromeState(enabled = true, clockText = "14:25"),
+                            ).copy(
+                                onSelectDestination = { selectedDestinations += it },
+                            ),
+                        ) {
+                            Text("Aero Desktop 3D World")
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Desktop menu bar, taskbar, and shared Start orb are displayed under FRUTIGER_AERO
+        val _ = composeRule.onNodeWithTag("desktop_menu_bar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("aero_start_orb_button").assertIsDisplayed()
+
+        // All 6 WAI-ARIA menus and inline nearby chat remain intact
+        DesktopMenuId.entries.forEach { menu ->
+            val _ = composeRule.onNodeWithTag("desktop_menu_header_${menu.testTagKey}").assertIsDisplayed()
+        }
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_chat_form").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").assertIsDisplayed()
+
+        // Clicking Start orb routes to NavDestination.MORE
+        val _ = composeRule.onNodeWithTag("aero_start_orb_button").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(NavDestination.MORE), selectedDestinations)
+
+        // Disabling glass effects cleanly falls back to opaque surfaces without losing chrome or Start orb
+        composeRule.runOnIdle { glassEnabled = false }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_menu_bar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("aero_start_orb_button").assertIsDisplayed()
+    }
+
+    @Test
     fun brutalistDesktopChrome_resolvesPanelBorderOneDpActiveControlsAndSquareFocusIndicator() {
         val palette = Palettes.byKey("ink")
 
@@ -1997,8 +2083,8 @@ class DesktopChromeComposeRobolectricTest {
         )
 
         val floaters = listOf(
-            DesktopFloaterEntry(id = "inventory", title = "Inventory", isOpen = true, isFocused = true),
-            DesktopFloaterEntry(id = "chat", title = "Chat", isOpen = true, isMinimized = true),
+            DesktopFloaterEntry(id = "inventory", titleRes = R.string.tab_inventory, isOpen = true, isFocused = true),
+            DesktopFloaterEntry(id = "chat", titleRes = R.string.tab_chat, isOpen = true, isMinimized = true),
         )
         val dockButtons = defaultDesktopDockButtons().map { btn ->
             if (btn.id == DesktopDockButtonId.FLY) btn.copy(active = true) else btn
@@ -2058,6 +2144,126 @@ class DesktopChromeComposeRobolectricTest {
         composeRule.waitForIdle()
         assertEquals(1, pillClicks)
         assertEquals(1, camHudClicks)
+    }
+
+    @Test
+    fun skeuomorphDesktopShell_renders32dpMenuBar40dpTaskbarNoWin95StartAndInteractiveControls() {
+        val palette = Palettes.byKey("skeuomorph")
+        val skeuoCs = buildLinkpointColorScheme(palette, LayoutPacks.SKEUOMORPH)
+        val skeuoExtra = buildLinkpointExtraColors(palette, LayoutPacks.SKEUOMORPH, skeuoCs)
+        val skeuoLook = LookResolver.resolve(
+            LayoutPacks.SKEUOMORPH,
+            skeuoCs,
+            skeuoExtra,
+            palette.effects,
+            palette.desktopAdaptation,
+        )
+
+        assertEquals(SurfaceTreatment.BEVEL, skeuoLook.surfaceTreatment)
+        assertFalse(
+            "SKEUOMORPH must not resolve as a sharp retro bevel pack",
+            LookResolver.isSharpBevel(LayoutPacks.SKEUOMORPH),
+        )
+        assertTrue(
+            "WIN95 must resolve as a sharp retro bevel pack",
+            LookResolver.isSharpBevel(LayoutPacks.WIN95),
+        )
+        assertTrue(
+            "WINAMP must resolve as a sharp retro bevel pack",
+            LookResolver.isSharpBevel(LayoutPacks.WINAMP),
+        )
+        assertEquals(
+            "SKEUOMORPH desktop bar border must retain its panel/control border",
+            skeuoLook.panelBorder ?: skeuoLook.borderStroke(skeuoCs.outlineVariant),
+            resolveDesktopBarBorder(skeuoLook, skeuoCs.outlineVariant),
+        )
+        assertNotNull(
+            "SKEUOMORPH desktop bar border must not be omitted like sharp retro bevel packs",
+            resolveDesktopBarBorder(skeuoLook, skeuoCs.outlineVariant),
+        )
+
+        val toggledFloaters = mutableListOf<String>()
+        val sentMessages = mutableListOf<String>()
+        val clickedPills = mutableListOf<String>()
+        val clickedDockButtons = mutableListOf<DesktopDockButtonId>()
+        var camHudActive by mutableStateOf(false)
+
+        val floaters = defaultDesktopFloaters().map { floater ->
+            when (floater.id) {
+                "inventory" -> floater.copy(isOpen = true, isMinimized = false, isFocused = true)
+                "radar" -> floater.copy(isOpen = true, isMinimized = true, isFocused = false)
+                else -> floater.copy(isOpen = false, isMinimized = false, isFocused = false)
+            }
+        }
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = palette,
+                layout = LayoutPacks.SKEUOMORPH,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.SKEUOMORPH,
+                        state = makeDesktopState(
+                            isWide = true,
+                            desktopChrome = DesktopChromeState(
+                                enabled = true,
+                                clockText = "14:25",
+                                floaters = floaters,
+                                camHudActive = camHudActive,
+                                onToggleFloater = { toggledFloaters += it },
+                                onSendNearbyChat = { sentMessages += it },
+                                onFloaterPillClick = { clickedPills += it },
+                                onToggleCamHud = { camHudActive = !camHudActive },
+                                onDockButtonClick = { clickedDockButtons += it },
+                            ),
+                        ),
+                    ) {
+                        Text("Skeuomorph Desktop 3D World")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val menuBounds = composeRule.onNodeWithTag("desktop_menu_bar").getUnclippedBoundsInRoot()
+        val taskbarBounds = composeRule.onNodeWithTag("desktop_taskbar").getUnclippedBoundsInRoot()
+        assertEquals(32f, menuBounds.height.value, 1f)
+        assertEquals(40f, taskbarBounds.height.value, 1f)
+
+        // Skeuomorph must NOT render the sharp Win95 Start button
+        composeRule.onNodeWithTag("win95_start_button").assertDoesNotExist()
+
+        // All 6 menu headers render and open rounded dropdown menus cleanly
+        DesktopMenuId.entries.forEach { menu ->
+            val _ = composeRule.onNodeWithTag("desktop_menu_header_${menu.testTagKey}").assertIsDisplayed()
+        }
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_view").performClick()
+        composeRule.waitForIdle()
+        val dropdownBounds = composeRule.onNodeWithTag("desktop_menu_dropdown_view").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Skeuomorph dropdown width must be at least 216.dp, got ${dropdownBounds.width}",
+            dropdownBounds.width >= 216.dp,
+        )
+        val _ = composeRule.onNodeWithTag("desktop_menu_item_view_floater_inventory").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf("inventory"), toggledFloaters)
+
+        // Interactive taskbar controls (inline chat, floater pills, CAM HUD, dock buttons)
+        composeRule.onNodeWithTag("desktop_taskbar_chat_input").performTextInput("Hello Skeuomorph")
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_chat_say").performClick()
+        assertEquals(listOf("Hello Skeuomorph"), sentMessages)
+
+        val _ = composeRule.onNodeWithTag("desktop_floater_pill_inventory_active").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("desktop_floater_pill_radar_minimized").performScrollTo().performClick()
+        assertEquals(listOf("inventory", "radar"), clickedPills)
+
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").performClick()
+        composeRule.waitForIdle()
+        assertTrue(camHudActive)
+
+        val _ = composeRule.onNodeWithTag("desktop_dock_btn_fly").performClick()
+        assertEquals(listOf(DesktopDockButtonId.FLY), clickedDockButtons)
     }
 
     private fun readTextStyle(

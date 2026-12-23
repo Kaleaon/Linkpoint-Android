@@ -70,7 +70,7 @@ class EepMyEnvironmentsUiTest {
         assertTrue("MyEnvironmentsPickerSheet must use ThemedButton", picker.contains("ThemedButton("))
         assertTrue("MyEnvironmentsPickerSheet must enforce 48dp minimum touch targets", picker.contains("defaultMinSize(minHeight = 48.dp)"))
         assertTrue("MyEnvironmentsPickerSheet must respect RLVa environment locks", picker.contains("canSetEnvironment()"))
-        assertTrue("MyEnvironmentsPickerSheet must recompose on rlvaRestrictions", picker.contains("host.session.rlvaRestrictions.collectAsState()"))
+        assertTrue("MyEnvironmentsPickerSheet must recompose on rlvaRestrictions", picker.contains("host.session.rlvaRestrictions.collectAsStateWithLifecycle()"))
     }
 
     @Test

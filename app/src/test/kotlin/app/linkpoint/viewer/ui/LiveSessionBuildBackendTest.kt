@@ -38,7 +38,7 @@ import java.util.UUID
 class LiveSessionBuildBackendTest {
 
     private fun createDisconnectedSession(): Pair<ViewerSession, CoroutineScope> {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val session = ViewerSession(
             http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL),
             scope = scope,

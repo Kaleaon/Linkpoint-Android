@@ -413,6 +413,15 @@ class VoiceLiveCaptionUiRobolectricTest {
         positionButton.performSemanticsAction(SemanticsActions.RequestFocus)
         composeRule.waitForIdle()
 
+        // While not captured, Up/Down arrows must not trap focus or move captions.
+        val _ = positionButton.performKeyInput { pressKey(Key.DirectionUp) }
+        composeRule.waitForIdle()
+        assertEquals(initialY, overlay.fetchSemanticsNode().positionInRoot.y, 2f)
+
+        // Enter capture mode on position button with DirectionCenter, then move with Up/Down.
+        val _ = positionButton.performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.waitForIdle()
+
         val _ = positionButton.performKeyInput { pressKey(Key.DirectionUp) }
         composeRule.waitForIdle()
         assertEquals(initialY - 48f * density, overlay.fetchSemanticsNode().positionInRoot.y, 2f)
@@ -440,6 +449,13 @@ class VoiceLiveCaptionUiRobolectricTest {
             context.getString(R.string.social_voice_captions_position_bottom),
             overlay.fetchSemanticsNode().config[SemanticsProperties.StateDescription],
         )
+
+        // Back exits capture mode; MoveHome still resets position while uncaptured.
+        val _ = positionButton.performKeyInput { pressKey(Key.Back) }
+        composeRule.waitForIdle()
+        val _ = positionButton.performKeyInput { pressKey(Key.DirectionUp) }
+        composeRule.waitForIdle()
+        assertEquals(initialY + 24f * density, overlay.fetchSemanticsNode().positionInRoot.y, 2f)
 
         val _ = overlay.performKeyInput { pressKey(Key.MoveHome) }
         composeRule.waitForIdle()
