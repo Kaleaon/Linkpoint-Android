@@ -22,10 +22,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bolt
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -62,6 +59,7 @@ import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.SnapshotJournalEntry
 import app.linkpoint.viewer.data.SnapshotJournalStore
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -311,7 +309,7 @@ internal fun WorldMapPhotoMemorySheet(
                     )
                 } else {
                     Icon(
-                        imageVector = Icons.Filled.PhotoCamera,
+                        imageVector = LinkpointIcons.Media.Camera,
                         contentDescription = null,
                         tint = cs.onSurfaceVariant,
                         modifier = Modifier
@@ -385,7 +383,7 @@ internal fun WorldMapPhotoMemorySheet(
                             .testTag("world_map_photo_memory_copy_slurl"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.ContentCopy,
+                            imageVector = LinkpointIcons.Action.Copy,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                         )
@@ -407,7 +405,7 @@ internal fun WorldMapPhotoMemorySheet(
                         .testTag("world_map_photo_memory_teleport"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Bolt,
+                        imageVector = LinkpointIcons.World.TeleportZap,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                     )
