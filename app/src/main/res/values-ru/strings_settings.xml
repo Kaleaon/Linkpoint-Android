@@ -1361,7 +1361,10 @@
     <string name="settings_graphics_max_objects_summary">Ограничивает число видимых объектов рядом с камерой для защиты от подвисаний CPU/GPU</string>
     <string name="settings_graphics_openxr_stereo">Режим OpenXR / стерео (два глаза)</string>
     <string name="settings_graphics_openxr_stereo_summary_active">Среда: %1$s · Активно (%2$s мм IPD)</string>
+    <string name="settings_graphics_openxr_stereo_summary_battery_saver">Приостановлено при активной экономии заряда для снижения двойной нагрузки на ГП</string>
+    <string name="settings_graphics_openxr_stereo_summary_constrained">Отключено на устройствах с ограниченными ресурсами во избежание двойной нагрузки на ГП</string>
     <string name="settings_graphics_openxr_stereo_summary_off">Среда: %1$s · Выкл.</string>
+    <string name="settings_graphics_openxr_stereo_summary_thermal">Приостановлено при активной термозащите для снижения нагрева ГП</string>
     <plurals name="settings_graphics_panel_subtitle">
         <item quantity="one">%1$s · %2$d м обзор · %3$d об. · %4$sx LOD%5$s</item>
         <item quantity="few">%1$s · %2$d м обзор · %3$d об. · %4$sx LOD%5$s</item>

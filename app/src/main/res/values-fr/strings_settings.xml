@@ -1331,7 +1331,10 @@
     <string name="settings_graphics_max_objects_summary">Limite les objets visibles simultanés les plus proches de la caméra pour éviter les blocages CPU/GPU</string>
     <string name="settings_graphics_openxr_stereo">Mode OpenXR / stéréo binoculaire</string>
     <string name="settings_graphics_openxr_stereo_summary_active">Moteur : %1$s · Actif (%2$s mm IPD)</string>
+    <string name="settings_graphics_openxr_stereo_summary_battery_saver">En pause pendant l’économie d’énergie pour éviter la double charge GPU</string>
+    <string name="settings_graphics_openxr_stereo_summary_constrained">Désactivé sur les appareils limités pour éviter la double charge GPU</string>
     <string name="settings_graphics_openxr_stereo_summary_off">Moteur : %1$s · Désactivé</string>
+    <string name="settings_graphics_openxr_stereo_summary_thermal">En pause lorsque la protection thermique est active pour réduire la chaleur du GPU</string>
     <plurals name="settings_graphics_panel_subtitle">
         <item quantity="one">%1$s · %2$dm vue · %3$d obj · %4$sx LOD%5$s</item>
         <item quantity="many">%1$s · %2$dm vue · %3$d objs · %4$sx LOD%5$s</item>

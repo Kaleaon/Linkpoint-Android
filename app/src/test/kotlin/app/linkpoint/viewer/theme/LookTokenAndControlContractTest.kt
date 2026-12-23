@@ -77,6 +77,7 @@ import app.linkpoint.viewer.ui.previewCardTopRuleWidth
 import app.linkpoint.viewer.ui.previewCardUsesEditorialInkRules
 import app.linkpoint.viewer.ui.previewCardUsesShaderBackdrop
 import app.linkpoint.viewer.ui.resolveDesktopCameraHudShadowElevation
+import app.linkpoint.viewer.ui.resolveMoreHubChromeConfig
 import app.linkpoint.viewer.ui.resolveOrbitalCanopySubtitleColor
 import app.linkpoint.viewer.ui.wireframeOuterCornerRadius
 import app.linkpoint.viewer.ui.worldDockedViewportHostShapeFor
@@ -1917,12 +1918,25 @@ class LookTokenAndControlContractTest {
                 val resolved = LookResolver.resolve(layout, scheme, extra)
                 val tabRowStyle = resolveThemedTabRowStyle(resolved)
 
-                assertEquals("$tag tab containerColor must use sectionSurface", resolved.sectionSurface, tabRowStyle.containerColor)
-                assertEquals("$tag tab indicatorShape must use navIndicatorShape", resolved.navIndicatorShape, tabRowStyle.indicatorShape)
-                assertEquals("$tag tab dividerThickness must use controlBorderWidth", resolved.controlBorderWidth, tabRowStyle.dividerThickness)
-                assertMinContrast("$tag tab selected content", tabRowStyle.contentColor, tabRowStyle.containerColor, ColorContrast.WCAG_AA_TEXT)
-                assertMinContrast("$tag tab unselected content", tabRowStyle.unselectedContentColor, tabRowStyle.containerColor, ColorContrast.WCAG_AA_TEXT)
-                assertMinContrast("$tag tab divider", tabRowStyle.dividerColor, tabRowStyle.containerColor, ColorContrast.WCAG_AA_CHROME)
+                if (layout.look.seg == SegStyle.PIVOT) {
+                    assertEquals("$tag pivot tab containerColor must be transparent", Color.Transparent, tabRowStyle.containerColor)
+                    assertFalse("$tag pivot tab showDivider must be false", tabRowStyle.showDivider)
+                    assertEquals("$tag pivot tab dividerColor must be transparent", Color.Transparent, tabRowStyle.dividerColor)
+                    assertEquals("$tag pivot tab dividerThickness must be 0.dp", 0.dp, tabRowStyle.dividerThickness)
+                    assertEquals("$tag pivot tab indicatorShape must be RectangleShape", RectangleShape, tabRowStyle.indicatorShape)
+                    assertEquals("$tag pivot tab contentColor must use segActiveContent", resolved.segActiveContent, tabRowStyle.contentColor)
+                    assertEquals("$tag pivot tab unselectedContentColor must use segInactiveContent", resolved.segInactiveContent, tabRowStyle.unselectedContentColor)
+                    assertMinContrast("$tag pivot tab selected content", tabRowStyle.contentColor, scheme.surface, ColorContrast.WCAG_AA_TEXT)
+                    assertMinContrast("$tag pivot tab unselected content", tabRowStyle.unselectedContentColor, scheme.surface, ColorContrast.WCAG_AA_TEXT)
+                } else {
+                    assertTrue("$tag tab showDivider must be true", tabRowStyle.showDivider)
+                    assertEquals("$tag tab containerColor must use sectionSurface", resolved.sectionSurface, tabRowStyle.containerColor)
+                    assertEquals("$tag tab indicatorShape must use navIndicatorShape", resolved.navIndicatorShape, tabRowStyle.indicatorShape)
+                    assertEquals("$tag tab dividerThickness must use controlBorderWidth", resolved.controlBorderWidth, tabRowStyle.dividerThickness)
+                    assertMinContrast("$tag tab selected content", tabRowStyle.contentColor, tabRowStyle.containerColor, ColorContrast.WCAG_AA_TEXT)
+                    assertMinContrast("$tag tab unselected content", tabRowStyle.unselectedContentColor, tabRowStyle.containerColor, ColorContrast.WCAG_AA_TEXT)
+                    assertMinContrast("$tag tab divider", tabRowStyle.dividerColor, tabRowStyle.containerColor, ColorContrast.WCAG_AA_CHROME)
+                }
             }
         }
     }
@@ -1951,6 +1965,8 @@ class LookTokenAndControlContractTest {
                 val single = resolveThemedDividerStyle(resolved, style = ThemedDividerStyle.SINGLE)
                 assertEquals("$tag SINGLE thickness must match controlBorderWidth", resolved.controlBorderWidth, single.thickness)
                 assertMinContrast("$tag SINGLE divider color", single.color, cardBgRef, ColorContrast.WCAG_AA_CHROME)
+                val expectEtchedBevel = layout.key == LayoutPacks.WIN95.key || layout.key == LayoutPacks.WINAMP.key
+                assertEquals("$tag SINGLE isEtchedBevel must match retro bevel chrome", expectEtchedBevel, single.isEtchedBevel)
 
                 when (layout.key) {
                     in heavyBorderPacks -> assertEquals("$tag heavy pack SINGLE thickness must be 1.5.dp", 1.5.dp, single.thickness)
@@ -1962,12 +1978,14 @@ class LookTokenAndControlContractTest {
                 assertTrue("$tag DOUBLE_EDITORIAL primary thickness must be >= 1.5.dp", editorial.thickness >= 1.5.dp)
                 assertEquals("$tag DOUBLE_EDITORIAL secondary thickness must be 0.5.dp", 0.5.dp, editorial.secondaryThickness)
                 assertEquals("$tag DOUBLE_EDITORIAL gap must be 2.dp", 2.dp, editorial.doubleRuleGap)
+                assertFalse("$tag DOUBLE_EDITORIAL must not use etched bevel groove", editorial.isEtchedBevel)
                 assertMinContrast("$tag DOUBLE_EDITORIAL primary color", editorial.color, cardBgRef, ColorContrast.WCAG_AA_CHROME)
                 assertMinContrast("$tag DOUBLE_EDITORIAL secondary color", editorial.secondaryColor, cardBgRef, ColorContrast.WCAG_AA_CHROME)
 
                 val subtle = resolveThemedDividerStyle(resolved, style = ThemedDividerStyle.SUBTLE)
                 assertTrue("$tag SUBTLE thickness must be >= 0.5.dp", subtle.thickness >= 0.5.dp)
                 assertTrue("$tag SUBTLE thickness must be <= controlBorderWidth", subtle.thickness <= resolved.controlBorderWidth)
+                assertFalse("$tag SUBTLE must not use etched bevel groove", subtle.isEtchedBevel)
                 assertMinContrast("$tag SUBTLE divider color", subtle.color, cardBgRef, ColorContrast.WCAG_AA_CHROME)
             }
         }
@@ -3649,6 +3667,58 @@ class LookTokenAndControlContractTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun moreHubChromeConfigResolvesSwissTopHairlineRuleAndOmitsRulesForNonRulePacks() {
+        val samplePalettes = listOf(Palettes.byKey("ink"), Palettes.ALL.first(), Palettes.ALL.last()).distinctBy { it.key }
+        for (palette in samplePalettes) {
+            for (pack in LayoutPacks.ALL) {
+                val scheme = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack)
+                val look = LookResolver.resolve(pack, scheme, extra)
+                val tag = "${palette.key}/${pack.key}"
+
+                for (glassEnabled in listOf(true, false)) {
+                    val config = resolveMoreHubChromeConfig(
+                        layout = pack,
+                        look = look,
+                        glassEnabled = glassEnabled,
+                    )
+                    if (pack.look.card == CardStyle.RULE) {
+                        assertNull("$tag (glass=$glassEnabled) CardStyle.RULE must not draw 4-sided section border", config.sectionCardBorder)
+                        assertNull("$tag (glass=$glassEnabled) CardStyle.RULE must not draw 4-sided profile/tile border", config.profileAndTileBorder)
+                        assertEquals("$tag (glass=$glassEnabled) CardStyle.RULE must resolve 1dp top rule", 1.dp, config.topRuleWidth)
+                        assertEquals("$tag (glass=$glassEnabled) CardStyle.RULE top rule must use headerDividerColor", look.headerDividerColor, config.topRuleColor)
+                        assertTrue(
+                            "$tag (glass=$glassEnabled) top rule color must meet WCAG AA chrome contrast",
+                            ColorContrast.contrastRatio(config.topRuleColor, look.cardContrastSurface) >= ColorContrast.WCAG_AA_CHROME,
+                        )
+                    } else {
+                        assertEquals("$tag (glass=$glassEnabled) non-RULE pack must have 0dp top rule", 0.dp, config.topRuleWidth)
+                        assertEquals("$tag (glass=$glassEnabled) non-RULE pack must have transparent top rule color", Color.Transparent, config.topRuleColor)
+                    }
+                }
+            }
+        }
+
+        val swissPalette = Palettes.byKey("ink")
+        val swissLook = LookResolver.resolve(
+            LayoutPacks.SWISS,
+            buildLinkpointColorScheme(swissPalette, LayoutPacks.SWISS),
+            buildLinkpointExtraColors(swissPalette, LayoutPacks.SWISS),
+        )
+        assertEquals(RectangleShape, swissLook.cardShape)
+        assertEquals(0.dp, LayoutPacks.SWISS.cornerMedium)
+        val swissConfig = resolveMoreHubChromeConfig(
+            layout = LayoutPacks.SWISS,
+            look = swissLook,
+            glassEnabled = true,
+        )
+        assertEquals(1.dp, swissConfig.topRuleWidth)
+        assertEquals(swissLook.headerDividerColor, swissConfig.topRuleColor)
+        assertNull(swissConfig.sectionCardBorder)
+        assertNull(swissConfig.profileAndTileBorder)
     }
 
     @Test

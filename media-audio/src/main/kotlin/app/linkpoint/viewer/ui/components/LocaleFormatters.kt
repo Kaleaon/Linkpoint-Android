@@ -242,6 +242,53 @@ object LocaleFormatters {
         }
     }
 
+    /**
+     * Format a non-negative elapsed duration in seconds into a compact relative age label
+     * (e.g. `"Just now"`, `"15m ago"`, `"2h ago"`, `"3d ago"`, `"2mo ago"`).
+     *
+     * Numeric counts are formatted with [formatInteger] for [locale] and wrapped with
+     * [isolateLtr] in RTL locales so digits and localized units render cleanly. Pass
+     * [monthsTemplate] = `null` to cap buckets at days.
+     */
+    fun formatRelativeAgeSeconds(
+        elapsedSeconds: Long,
+        justNowLabel: String = "Just now",
+        minutesTemplate: String = "%1\$sm ago",
+        hoursTemplate: String = "%1\$sh ago",
+        daysTemplate: String = "%1\$sd ago",
+        monthsTemplate: String? = "%1\$smo ago",
+        locale: Locale = Locale.getDefault(),
+    ): String {
+        val diff = elapsedSeconds.coerceAtLeast(0L)
+        return when {
+            diff < 60L -> justNowLabel
+
+            diff < 3_600L -> applyTemplate(
+                isolateLtr(formatInteger(diff / 60L, locale), locale),
+                minutesTemplate,
+                locale,
+            )
+
+            diff < 86_400L -> applyTemplate(
+                isolateLtr(formatInteger(diff / 3_600L, locale), locale),
+                hoursTemplate,
+                locale,
+            )
+
+            monthsTemplate == null || diff < 30L * 86_400L -> applyTemplate(
+                isolateLtr(formatInteger(diff / 86_400L, locale), locale),
+                daysTemplate,
+                locale,
+            )
+
+            else -> applyTemplate(
+                isolateLtr(formatInteger(diff / (30L * 86_400L), locale), locale),
+                monthsTemplate,
+                locale,
+            )
+        }
+    }
+
     /** Format an epoch-millisecond timestamp using the locale's [FormatStyle.MEDIUM] time style. */
     fun formatLocalizedTime(
         timestampMs: Long,

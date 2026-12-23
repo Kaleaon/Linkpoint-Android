@@ -1148,6 +1148,7 @@ class OfflineBuildStudioRenderer(
         view = engine.createView()
         cameraEntity = EntityManager.get().create()
         camera = engine.createCamera(cameraEntity)
+        applyStudioCameraExposure(camera)
         materials = Materials(
             engine = engine,
             context = context,
@@ -1318,7 +1319,16 @@ class OfflineBuildStudioRenderer(
         val evictedTextures = textureBudgetController.enforceTierCap(
             deviceTier = nextTier,
             flushAndWait = {
-                val _ = engine.flushAndWait(SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS)
+                flushFilamentEngineBounded(
+                    timeoutNanos = SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS,
+                    flushAndWait = { ns -> engine.flushAndWait(ns) },
+                    onTimeout = { waitedNanos ->
+                        Log.w(
+                            TAG,
+                            "Filament engine.flushAndWait($waitedNanos ns) timed out during build studio tier-cap eviction ($nextTier); deferring texture teardown",
+                        )
+                    },
+                )
             },
             onBeforeDestroyTexture = { tex ->
                 materials?.onBeforeDestroyTexture(tex, null)
@@ -1896,7 +1906,16 @@ class OfflineBuildStudioRenderer(
         val evictedUnreferenced = textureBudgetController.evictUnreferenced(
             activeTextureIds = activeTextureIds,
             flushAndWait = {
-                val _ = engine.flushAndWait(SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS)
+                flushFilamentEngineBounded(
+                    timeoutNanos = SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS,
+                    flushAndWait = { ns -> engine.flushAndWait(ns) },
+                    onTimeout = { waitedNanos ->
+                        Log.w(
+                            TAG,
+                            "Filament engine.flushAndWait($waitedNanos ns) timed out during build studio unreferenced texture eviction; deferring texture teardown",
+                        )
+                    },
+                )
             },
             onBeforeDestroyTexture = { tex ->
                 materials?.onBeforeDestroyTexture(tex, null)

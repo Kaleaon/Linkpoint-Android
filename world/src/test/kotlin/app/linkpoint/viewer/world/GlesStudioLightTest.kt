@@ -1,9 +1,11 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.scene.LightParams
 import app.linkpoint.core.scene.ResolvedStudioLight
 import app.linkpoint.core.scene.StudioLightState
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.gles.GlesLightUniform
+import app.linkpoint.viewer.world.gles.GlesShaderCatalog
 import app.linkpoint.viewer.world.gles.glesStudioLightUniform
 import app.linkpoint.viewer.world.gles.mergeGlesStudioLight
 import org.junit.Assert.assertEquals
@@ -40,6 +42,7 @@ class GlesStudioLightTest {
             resolved(StudioLightState.DEFAULT_INTENSITY_CANDELA),
         )
         assertEquals(1f, uniform.intensity, 0.0001f)
+        assertEquals(LightParams.DEFAULT.falloff, uniform.falloff, 0.0001f)
         assertEquals(StudioLightState.FALLOFF_METERS, uniform.radius, 0.0001f)
         assertEquals(1f, uniform.x, 0.0001f)
         assertEquals(2f, uniform.y, 0.0001f)
@@ -70,6 +73,22 @@ class GlesStudioLightTest {
         val selected = listOf(prim(1f), prim(2f), prim(3f))
         val merged = mergeGlesStudioLight(selected, studio, maxLights = 2)
         assertEquals(listOf(studio, selected[0]), merged)
+    }
+
+    @Test
+    fun studioLightLeaves23PrimSlotsOnEs3And7OnEs2() {
+        val studio = prim(99f)
+        val prims = (1..30).map { prim(it.toFloat()) }
+
+        val mergedEs3 = mergeGlesStudioLight(prims, studio, maxLights = GlesShaderCatalog.MAX_POINT_LIGHTS_ES3)
+        assertEquals(24, mergedEs3.size)
+        assertEquals(studio, mergedEs3.first())
+        assertEquals(prims.take(23), mergedEs3.drop(1))
+
+        val mergedEs2 = mergeGlesStudioLight(prims, studio, maxLights = GlesShaderCatalog.MAX_POINT_LIGHTS_ES2)
+        assertEquals(8, mergedEs2.size)
+        assertEquals(studio, mergedEs2.first())
+        assertEquals(prims.take(7), mergedEs2.drop(1))
     }
 
     @Test
