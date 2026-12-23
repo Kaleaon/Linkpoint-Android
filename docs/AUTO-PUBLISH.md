@@ -103,6 +103,19 @@ Live ruleset updates are never applied automatically on `push` to `main` or on a
 
 `tools/ci/check_repo_guardrails.sh` remains completely offline so pull requests from forks and local developer runs never depend on GitHub API access, and `.github/workflows/publish.yml` does not call live ruleset APIs so transient GitHub API outages cannot block release builds.
 
+### Automated PR conflict & stale-branch audit (`.github/workflows/pr-audit.yml`)
+
+`.github/workflows/pr-audit.yml` audits open non-draft pull requests every 15 minutes (`*/15 * * * *`), on completed required-check `workflow_run` events, on `pull_request_review` submissions, and on manual `workflow_dispatch` (`dry_run`, `pr_number`, `recover_stalled`). It applies/removes `merge-conflict`, `stale-branch`, and `auto-merge-excluded` labels, maintains one triage comment per PR, enables Merge Queue auto-merge or guarded direct merges when eligible, and refreshes eligible non-conflicting stale same-repo branches via GitHub's `update-branch` API (`--max-branch-updates 2`, `--branch-update-cooldown-hours 6`).
+
+- **Fail-closed `BRANCH_UPDATE_TOKEN` guardrail (never falls back to `GITHUB_TOKEN`):** Commits pushed with the default `GITHUB_TOKEN` do not trigger required `pull_request` CI workflows, which can deadlock open PRs with zero checks. When `secrets.BRANCH_UPDATE_TOKEN` is unset, `tools/ci/audit_open_prs.py` short-circuits `update-branch` planning for all stale PRs, emits a single summary warning instead of per-PR skip warnings, and leaves conflict/label/triage/auto-merge auditing active. Manual `workflow_dispatch` with `recover_stalled=true` fails closed with exit code `1` until `BRANCH_UPDATE_TOKEN` is configured.
+- **Repository-admin provisioning of `BRANCH_UPDATE_TOKEN`:**
+  1. Issue a fine-grained personal access token (or mint a GitHub App installation token) scoped solely to `Kaleaon/Linkpoint-Android` with Repository permissions:
+     - **Contents: Read and write** (`contents: write`) — required to merge `main` into PR branches via `PUT /repos/{owner}/{repo}/pulls/{pull_number}/update-branch`
+     - **Pull requests: Read and write** (`pull_requests: write`) — required by the `update-branch` pull request endpoint
+     - **Workflows: Read-only** (`workflows: read`) — read visibility for workflow metadata without granting workflow-file write escalation
+  2. Store the token as repository secret `BRANCH_UPDATE_TOKEN` (**Settings → Secrets and variables → Actions → Repository secrets**).
+  3. Set a **90-day expiration** and rotate quarterly (or immediately on maintainer offboarding/exposure). After configuring or rotating `BRANCH_UPDATE_TOKEN`, run **Actions → PR Conflict & Merge Queue Audit → Run workflow** (with `recover_stalled: true` if any open PRs are stalled with zero check contexts) to confirm automated branch refreshes resume.
+
 ### Automated remote branch hygiene (`.github/workflows/branch-hygiene.yml`)
 
 `.github/workflows/branch-hygiene.yml` automates remote branch cleanup using `tools/ci/prune_merged_branches.py` with top-level `permissions: contents: read`, job-scoped `contents: write` and `pull-requests: read`, and `concurrency: cancel-in-progress: false` so active deletion loops are never interrupted mid-run:

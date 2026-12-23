@@ -404,6 +404,10 @@
     <plurals name="notif_unread_notifications_count">
         <item quantity="other">%1$d 条未读通知</item>
     </plurals>
+    <string name="notif_vip_dnd_override_active">已在 Android 通知渠道设置中启用勿扰模式例外。</string>
+    <string name="notif_vip_dnd_override_open_settings">打开渠道设置</string>
+    <string name="notif_vip_dnd_override_required_body">VIP 好友私聊可绕过世界内忙碌状态，但 Android 需要在系统渠道设置中启用“忽略勿扰模式”才能在设备勿扰时提醒。</string>
+    <string name="notif_vip_dnd_override_required_title">Android 勿扰模式例外已关闭</string>
     <string name="notif_world_alert_fallback">世界提醒</string>
     <string name="outfits_attachment_actions_cd">附件选项</string>
     <string name="outfits_worn_attachment_attach_to">附加到…</string>
