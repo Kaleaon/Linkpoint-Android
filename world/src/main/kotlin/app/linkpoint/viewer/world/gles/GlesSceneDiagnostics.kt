@@ -73,6 +73,7 @@ internal class GlesDrawnObject(
     val appliedEmissiveIds = arrayOfNulls<UUID>(faces.size)
     val appliedOcclusionIds = arrayOfNulls<UUID>(faces.size)
     val appliedSpecularIds = arrayOfNulls<UUID>(faces.size)
+    val appliedSpecularColorIds = arrayOfNulls<UUID>(faces.size)
     val appliedPbrAlphaMode = arrayOfNulls<String>(faces.size)
     var hasTransparentFace: Boolean = false
 
