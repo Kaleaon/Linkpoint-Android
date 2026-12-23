@@ -573,7 +573,7 @@ class SharedReportJunitTest(unittest.TestCase):
                     '  "defaults": {"softThresholdPct": 50, "hardThresholdPct": 150, "minDeltaMs": 0},\n'
                     '  "metrics": {\n'
                     '    "Suite.test::op_a": {"elapsedMs": 0},\n'
-                    '    "Suite.test::op_b": {"elapsedMs": 125.5, "softThresholdPct": 25.0, "hardThresholdPct": 75.0, "minDeltaMs": 100.0}\n'
+                    '    "Suite.test::op_b": {"elapsedMs": 125.5, "softThresholdPct": 25.0, "hardThresholdPct": 75.0, "minDeltaMs": 20.0}\n'
                     '  }\n'
                     '}\n'
                 )
@@ -719,7 +719,7 @@ class SharedReportJunitTest(unittest.TestCase):
                     self.assertEqual(rc, 1)
                     self.assertIn("Latency baseline validation failed", err.getvalue())
 
-    def test_min_delta_rel_cap_caps_large_min_delta_overrides_and_flags_fast_op_regressions(self):
+    def test_min_delta_rel_cap_caps_default_noise_floor_and_flags_fast_op_regressions(self):
         baseline_doc = {
             "schemaVersion": 1,
             "defaults": {
@@ -731,15 +731,12 @@ class SharedReportJunitTest(unittest.TestCase):
             "metrics": {
                 "OpenSimLiveTest.logsInAndStreamsTheRegion::login": {
                     "elapsedMs": 78.0,
-                    "minDeltaMs": 1000.0,
                 },
                 "OpenSimLiveTest.logsInAndStreamsTheRegion::chat_echo": {
                     "elapsedMs": 4.0,
-                    "minDeltaMs": 1000.0,
                 },
                 "OpenSimLiveSessionTest.canLogOutAndInAgain::relogin": {
                     "elapsedMs": 82.0,
-                    "minDeltaMs": 3500.0,
                 },
                 "OpenSimLiveTest.logsInAndStreamsTheRegion::region_handshake": {
                     "elapsedMs": 0.0,
@@ -792,6 +789,104 @@ class SharedReportJunitTest(unittest.TestCase):
         }
         with self.assertRaisesRegex(ValueError, "blinding effective noise floor"):
             report_junit.validate_latency_baseline_document(blinding_doc)
+
+    def test_resolve_latency_noise_floor_caps_non_zero_and_respects_opt_out(self):
+        # Non-zero metric capped by minDeltaRelCap
+        self.assertAlmostEqual(
+            report_junit.resolve_latency_noise_floor(
+                100.0, default_min_delta=250.0, min_delta_rel_cap=0.15
+            ),
+            15.0,
+        )
+        # Metric override smaller than cap is preserved
+        self.assertAlmostEqual(
+            report_junit.resolve_latency_noise_floor(
+                100.0, metric_override=5.0, default_min_delta=250.0, min_delta_rel_cap=0.15
+            ),
+            5.0,
+        )
+        # minDeltaRelCap == 0 disables relative cap
+        self.assertAlmostEqual(
+            report_junit.resolve_latency_noise_floor(
+                100.0, default_min_delta=250.0, min_delta_rel_cap=0.0
+            ),
+            250.0,
+        )
+        # allow_uncapped respects MAX_UNCAPPED_LATENCY_NOISE_FLOOR_REL_CAP (3.0x)
+        self.assertAlmostEqual(
+            report_junit.resolve_latency_noise_floor(
+                100.0, metric_override=1000.0, allow_uncapped=True
+            ),
+            300.0,
+        )
+        # Zero-elapsed metric retains absolute floor
+        self.assertAlmostEqual(
+            report_junit.resolve_latency_noise_floor(
+                0.0, default_min_delta=250.0, min_delta_rel_cap=0.15
+            ),
+            250.0,
+        )
+
+    def test_validate_latency_baseline_rejects_blinding_floors_and_oversized_zero_elapsed_floors(self):
+        # Old oversized minDeltaMs (1000ms on 1.0ms metric) must fail validation
+        blinding_override = {
+            "schemaVersion": 1,
+            "defaults": {"softThresholdPct": 50.0, "hardThresholdPct": 150.0, "minDeltaMs": 250.0, "minDeltaRelCap": 0.15},
+            "metrics": {
+                "OpenSimLiveSessionTest.eventQueueGetDeliversAndRecoversFromTransientError::event_queue_get": {
+                    "elapsedMs": 1.0,
+                    "minDeltaMs": 1000.0,
+                }
+            },
+        }
+        with self.assertRaisesRegex(ValueError, "blinding minDeltaMs"):
+            report_junit.validate_latency_baseline_document(blinding_override)
+
+        # Effective noise floor >= softThresholdPct of elapsedMs must fail when minDeltaRelCap is too high
+        blinding_effective = {
+            "schemaVersion": 1,
+            "defaults": {"softThresholdPct": 50.0, "hardThresholdPct": 150.0, "minDeltaMs": 250.0, "minDeltaRelCap": 0.6},
+            "metrics": {
+                "Suite.test::op": {"elapsedMs": 100.0},
+            },
+        }
+        with self.assertRaisesRegex(ValueError, "blinding effective noise floor"):
+            report_junit.validate_latency_baseline_document(blinding_effective)
+
+        # Oversized minDeltaMs on zero-elapsed metric must fail validation
+        oversized_zero = {
+            "schemaVersion": 1,
+            "defaults": {"softThresholdPct": 50.0, "hardThresholdPct": 150.0, "minDeltaMs": 250.0, "minDeltaRelCap": 0.15},
+            "metrics": {
+                "OpenSimLiveTest.logsInAndStreamsTheRegion::region_handshake": {
+                    "elapsedMs": 0.0,
+                    "minDeltaMs": 1000.0,
+                }
+            },
+        }
+        with self.assertRaisesRegex(ValueError, "elapsedMs=0 has oversized minDeltaMs"):
+            report_junit.validate_latency_baseline_document(oversized_zero)
+
+        # Explicit allowUncappedNoiseFloor: true opt-out passes validation
+        opted_out = {
+            "schemaVersion": 1,
+            "defaults": {"softThresholdPct": 50.0, "hardThresholdPct": 150.0, "minDeltaMs": 250.0, "minDeltaRelCap": 0.15},
+            "metrics": {
+                "Suite.test::op": {"elapsedMs": 10.0, "minDeltaMs": 50.0, "allowUncappedNoiseFloor": True},
+            },
+        }
+        report_junit.validate_latency_baseline_document(opted_out)
+
+        # Non-boolean allowUncappedNoiseFloor is rejected
+        bad_opt_out = {
+            "schemaVersion": 1,
+            "defaults": {"softThresholdPct": 50.0, "hardThresholdPct": 150.0, "minDeltaMs": 250.0},
+            "metrics": {
+                "Suite.test::op": {"elapsedMs": 10.0, "allowUncappedNoiseFloor": "yes"},
+            },
+        }
+        with self.assertRaisesRegex(ValueError, "allowUncappedNoiseFloor must be a boolean"):
+            report_junit.validate_latency_baseline_document(bad_opt_out)
 
     def test_percentiles_ping_packet_loss_and_asset_completion_emit_warn_and_fail_annotations(self):
         baseline_doc = {
@@ -892,20 +987,23 @@ class SharedReportJunitTest(unittest.TestCase):
         self.assertIn("minDeltaRelCap", baseline["defaults"])
         self.assertIn("telemetry", baseline)
 
+        login_base = baseline["metrics"]["OpenSimLiveTest.logsInAndStreamsTheRegion::login"]["elapsedMs"]
+        chat_base = baseline["metrics"]["OpenSimLiveTest.logsInAndStreamsTheRegion::chat_echo"]["elapsedMs"]
+        relogin_base = baseline["metrics"]["OpenSimLiveSessionTest.canLogOutAndInAgain::relogin"]["elapsedMs"]
         reports = [
             {
                 "suite": "OpenSimLiveTest",
                 "testName": "logsInAndStreamsTheRegion",
                 "operations": [
-                    {"name": "login", "elapsedMs": 156.0},
-                    {"name": "chat_echo", "elapsedMs": 8.0},
+                    {"name": "login", "elapsedMs": login_base * 2.0},
+                    {"name": "chat_echo", "elapsedMs": chat_base * 2.0},
                 ],
             },
             {
                 "suite": "OpenSimLiveSessionTest",
                 "testName": "canLogOutAndInAgain",
                 "operations": [
-                    {"name": "relogin", "elapsedMs": 164.0},
+                    {"name": "relogin", "elapsedMs": relogin_base * 2.0},
                 ],
             },
         ]
@@ -913,6 +1011,329 @@ class SharedReportJunitTest(unittest.TestCase):
         self.assertIn(by_key["OpenSimLiveTest.logsInAndStreamsTheRegion::login"]["status"], ("WARN", "FAIL"))
         self.assertIn(by_key["OpenSimLiveTest.logsInAndStreamsTheRegion::chat_echo"]["status"], ("WARN", "FAIL"))
         self.assertIn(by_key["OpenSimLiveSessionTest.canLogOutAndInAgain::relogin"]["status"], ("WARN", "FAIL"))
+
+    def test_compare_applies_capped_noise_floor_and_classifies_unsupported_operations(self):
+        baseline_doc = {
+            "schemaVersion": 1,
+            "defaults": {
+                "softThresholdPct": 50.0,
+                "hardThresholdPct": 150.0,
+                "minDeltaMs": 250.0,
+                "minDeltaRelCap": 0.15,
+            },
+            "metrics": {
+                "OpenSimLiveTest.streamsAndDecodesRegionContent::chat_echo": {"elapsedMs": 4.0},
+            },
+        }
+        reports = [
+            {
+                "suite": "OpenSimLiveTest",
+                "testName": "streamsAndDecodesRegionContent",
+                "operations": [
+                    # 12ms vs 4ms baseline is +8ms (+200%) -> must FAIL because effective floor is capped at 0.6ms, not 250ms
+                    {"name": "chat_echo", "elapsedMs": 12},
+                    # UNSUPPORTED capability must be classified as UNSUPPORTED, not NEW
+                    {"name": "ais3_cof", "elapsedMs": 0, "status": "UNSUPPORTED", "note": "InventoryAPIv3 not advertised"},
+                ],
+            }
+        ]
+        rows = report_junit.compare_latency_against_baseline(reports, baseline_doc)
+        by_key = {row["key"]: row for row in rows}
+        self.assertEqual(by_key["OpenSimLiveTest.streamsAndDecodesRegionContent::chat_echo"]["status"], "FAIL")
+        self.assertAlmostEqual(
+            by_key["OpenSimLiveTest.streamsAndDecodesRegionContent::chat_echo"]["minDeltaMs"], 0.6
+        )
+        self.assertEqual(by_key["OpenSimLiveTest.streamsAndDecodesRegionContent::ais3_cof"]["status"], "UNSUPPORTED")
+        self.assertIsNone(by_key["OpenSimLiveTest.streamsAndDecodesRegionContent::ais3_cof"]["currentMs"])
+
+    def test_fail_on_new_fails_on_unbaselined_metric_and_passes_on_unsupported_ais3_cof(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            results_dir = os.path.join(tmp, "results")
+            latency_dir = os.path.join(tmp, "latency")
+            os.makedirs(results_dir)
+            os.makedirs(latency_dir)
+            with open(os.path.join(results_dir, "TEST-live.xml"), "w", encoding="utf-8") as f:
+                f.write('<testsuite tests="1" failures="0"><testcase classname="OpenSimLiveTest" name="streamsAndDecodesRegionContent"/></testsuite>')
+
+            baseline_path = os.path.join(tmp, "baseline.json")
+            with open(baseline_path, "w", encoding="utf-8") as f:
+                f.write(
+                    '{\n'
+                    '  "schemaVersion": 1,\n'
+                    '  "defaults": {"softThresholdPct": 50.0, "hardThresholdPct": 150.0, "minDeltaMs": 250.0, "minDeltaRelCap": 0.15},\n'
+                    '  "metrics": {\n'
+                    '    "OpenSimLiveTest.streamsAndDecodesRegionContent::login": {"elapsedMs": 80.0}\n'
+                    '  }\n'
+                    '}\n'
+                )
+
+            # 1) Supported baselined metric + UNSUPPORTED ais3_cof -> passes with --fail-on-new
+            report_path = os.path.join(latency_dir, "live.json")
+            with open(report_path, "w", encoding="utf-8") as f:
+                f.write(
+                    '{\n'
+                    '  "suite": "OpenSimLiveTest",\n'
+                    '  "testName": "streamsAndDecodesRegionContent",\n'
+                    '  "operations": [\n'
+                    '    {"name": "login", "elapsedMs": 85},\n'
+                    '    {"name": "ais3_cof", "elapsedMs": 0, "status": "UNSUPPORTED"}\n'
+                    '  ]\n'
+                    '}\n'
+                )
+            summary_ok = os.path.join(tmp, "summary_ok.md")
+            out_ok = io.StringIO()
+            with contextlib.redirect_stdout(out_ok):
+                rc_ok = report_junit.main([
+                    "--results-dir", results_dir,
+                    "--latency-dir", latency_dir,
+                    "--latency-baseline", baseline_path,
+                    "--fail-on-latency-regression",
+                    "--fail-on-new",
+                    "--summary-file", summary_ok,
+                ])
+            self.assertEqual(rc_ok, 0)
+            self.assertEqual(out_ok.getvalue(), "")
+            with open(summary_ok, encoding="utf-8") as f:
+                self.assertIn("`UNSUPPORTED`", f.read())
+
+            # 2) Adding an unbaselined supported operation -> fails with --fail-on-new and emits error annotation
+            with open(report_path, "w", encoding="utf-8") as f:
+                f.write(
+                    '{\n'
+                    '  "suite": "OpenSimLiveTest",\n'
+                    '  "testName": "streamsAndDecodesRegionContent",\n'
+                    '  "operations": [\n'
+                    '    {"name": "login", "elapsedMs": 85},\n'
+                    '    {"name": "unbaselined_op", "elapsedMs": 42},\n'
+                    '    {"name": "ais3_cof", "elapsedMs": 0, "status": "UNSUPPORTED"}\n'
+                    '  ]\n'
+                    '}\n'
+                )
+            summary_fail = os.path.join(tmp, "summary_fail.md")
+            out_fail = io.StringIO()
+            with contextlib.redirect_stdout(out_fail):
+                rc_fail = report_junit.main([
+                    "--results-dir", results_dir,
+                    "--latency-dir", latency_dir,
+                    "--latency-baseline", baseline_path,
+                    "--fail-on-latency-regression",
+                    "--fail-on-new",
+                    "--summary-file", summary_fail,
+                ])
+            self.assertEqual(rc_fail, 1)
+            self.assertIn(
+                "::error title=Unbaselined Live Latency Metric%3A OpenSimLiveTest.streamsAndDecodesRegionContent%3A%3Aunbaselined_op::",
+                out_fail.getvalue(),
+            )
+
+    def test_write_latency_baseline_emits_validated_candidate_and_skips_unsupported(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            latency_dir = os.path.join(tmp, "latency")
+            os.makedirs(latency_dir)
+            with open(os.path.join(latency_dir, "r1.json"), "w", encoding="utf-8") as f:
+                f.write(
+                    '{\n'
+                    '  "suite": "OpenSimLiveTest",\n'
+                    '  "testName": "streamsAndDecodesRegionContent",\n'
+                    '  "operations": [\n'
+                    '    {"name": "login", "elapsedMs": 80},\n'
+                    '    {"name": "ais3_cof", "elapsedMs": 0, "status": "UNSUPPORTED"}\n'
+                    '  ]\n'
+                    '}\n'
+                )
+            candidate_path = os.path.join(tmp, "out", "candidate.json")
+            summary_path = os.path.join(tmp, "summary.md")
+            rc = report_junit.main([
+                "--latency-dir", latency_dir,
+                "--write-latency-baseline", candidate_path,
+                "--soft-threshold-pct", "50",
+                "--hard-threshold-pct", "150",
+                "--min-delta-ms", "250",
+                "--min-delta-rel-cap", "0.15",
+                "--commit-sha", "a" * 40,
+                "--commit-branch", "main",
+                "--summary-file", summary_path,
+            ])
+            self.assertEqual(rc, 0)
+            self.assertTrue(os.path.isfile(candidate_path))
+
+            # Validate candidate via CLI
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                rc_val = report_junit.main(["--validate-latency-baseline", candidate_path])
+            self.assertEqual(rc_val, 0)
+            doc = report_junit.load_latency_baseline(candidate_path)
+            assert doc is not None
+            self.assertIn("OpenSimLiveTest.streamsAndDecodesRegionContent::login", doc["metrics"])
+            self.assertNotIn("OpenSimLiveTest.streamsAndDecodesRegionContent::ais3_cof", doc["metrics"])
+            self.assertEqual(doc["commit"]["sha"], "a" * 40)
+            self.assertEqual(doc["defaults"]["minDeltaRelCap"], 0.15)
+
+    def test_committed_baseline_covers_83_operations_and_aligns_with_refresh_workflow(self):
+        repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+        committed_path = os.path.join(repo_root, "tools", "ci", "opensim_live_latency_baseline.json")
+        workflow_path = os.path.join(
+            repo_root, ".github", "workflows", "opensim-live-latency-baseline-refresh.yml"
+        )
+        out = io.StringIO()
+        err = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            rc = report_junit.main([
+                "--validate-latency-baseline", committed_path,
+                "--check-refresh-workflow", workflow_path,
+            ])
+        self.assertEqual(rc, 0, err.getvalue())
+        self.assertIn("83 metric(s)", out.getvalue())
+        self.assertIn("aligned with", out.getvalue())
+
+        doc = report_junit.load_latency_baseline(committed_path)
+        assert doc is not None
+        self.assertEqual(len(doc["metrics"]), 83)
+        self.assertTrue(all("realWorldContentSummary" not in k for k in doc["metrics"]))
+        self.assertTrue(all(not k.endswith("::ais3_cof") for k in doc["metrics"]))
+
+        # Verify drifted workflow defaults or write permissions are rejected
+        with tempfile.TemporaryDirectory() as tmp:
+            drifted_wf = os.path.join(tmp, "drifted.yml")
+            with open(workflow_path, encoding="utf-8") as src:
+                wf_text = src.read()
+            with open(drifted_wf, "w", encoding="utf-8") as dst:
+                dst.write(wf_text.replace("default: '50'", "default: '99'", 1))
+            with self.assertRaisesRegex(ValueError, "drifted"):
+                report_junit.validate_latency_baseline_workflow_alignment(doc, drifted_wf)
+
+            write_wf = os.path.join(tmp, "write_perms.yml")
+            with open(write_wf, "w", encoding="utf-8") as dst:
+                dst.write(wf_text.replace("contents: read", "contents: write", 1))
+            with self.assertRaisesRegex(ValueError, "read-only permissions"):
+                report_junit.validate_latency_baseline_workflow_alignment(doc, write_wf)
+
+    def test_empty_failed_run_skips_missing_latency_annotations_and_keeps_baseline_validation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            results_dir = os.path.join(tmp, "results")
+            latency_dir = os.path.join(tmp, "latency")
+            os.makedirs(results_dir)
+            os.makedirs(latency_dir)
+
+            baseline_path = os.path.join(tmp, "latency_baseline.json")
+            with open(baseline_path, "w", encoding="utf-8") as f:
+                f.write(
+                    '{\n'
+                    '  "schemaVersion": 1,\n'
+                    '  "defaults": {"softThresholdPct": 50.0, "hardThresholdPct": 150.0, "minDeltaMs": 200.0},\n'
+                    '  "metrics": {\n'
+                    '    "OpenSimLiveSocialTest.instantMessagesTravelBothWays::im_send_a_to_b": {"elapsedMs": 100.0},\n'
+                    '    "OpenSimLiveSocialTest.instantMessagesTravelBothWays::im_reply_b_to_a": {"elapsedMs": 300.0}\n'
+                    '  }\n'
+                    '}\n'
+                )
+
+            summary_path = os.path.join(tmp, "summary_failed_empty.md")
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                rc = report_junit.main([
+                    "--title", "OpenSim Live Protocol Tests",
+                    "--results-dir", results_dir,
+                    "--latency-dir", latency_dir,
+                    "--latency-baseline", baseline_path,
+                    "--fail-on-latency-regression",
+                    "--step-outcome", "failure",
+                    "--summary-file", summary_path,
+                ])
+            self.assertEqual(rc, 0)
+            self.assertNotIn("Missing Live Latency Metric", out.getvalue())
+            self.assertNotIn("::error", out.getvalue())
+            with open(summary_path, encoding="utf-8") as f:
+                summary = f.read()
+            self.assertIn("No JUnit XML reports were found in the test results directory.", summary)
+            self.assertIn("Live latency baseline comparison was skipped", summary)
+            self.assertNotIn("`MISSING`", summary)
+
+            # Invalid baseline must still fail closed even on an empty failed run.
+            malformed_path = os.path.join(tmp, "malformed.json")
+            with open(malformed_path, "w", encoding="utf-8") as f:
+                f.write("{broken")
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                rc = report_junit.main([
+                    "--results-dir", results_dir,
+                    "--latency-dir", latency_dir,
+                    "--latency-baseline", malformed_path,
+                    "--fail-on-latency-regression",
+                    "--step-outcome", "failure",
+                    "--summary-file", os.path.join(tmp, "summary_invalid.md"),
+                ])
+            self.assertEqual(rc, 1)
+            self.assertIn("Latency baseline validation failed", err.getvalue())
+
+    def test_empty_success_unspecified_or_partial_failed_runs_still_fail_on_missing_latency_metrics(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            baseline_path = os.path.join(tmp, "latency_baseline.json")
+            with open(baseline_path, "w", encoding="utf-8") as f:
+                f.write(
+                    '{\n'
+                    '  "schemaVersion": 1,\n'
+                    '  "defaults": {"softThresholdPct": 50.0, "hardThresholdPct": 150.0, "minDeltaMs": 200.0},\n'
+                    '  "metrics": {\n'
+                    '    "OpenSimLiveSocialTest.instantMessagesTravelBothWays::im_send_a_to_b": {"elapsedMs": 100.0},\n'
+                    '    "OpenSimLiveSocialTest.instantMessagesTravelBothWays::im_reply_b_to_a": {"elapsedMs": 300.0}\n'
+                    '  }\n'
+                    '}\n'
+                )
+
+            # 1. Empty run with step_outcome="success" and empty run with omitted step_outcome
+            for label, outcome_args in (
+                ("empty_success", ["--step-outcome", "success"]),
+                ("empty_unspecified", []),
+            ):
+                with self.subTest(case=label):
+                    results_dir = os.path.join(tmp, f"results_{label}")
+                    latency_dir = os.path.join(tmp, f"latency_{label}")
+                    os.makedirs(results_dir)
+                    os.makedirs(latency_dir)
+                    summary_path = os.path.join(tmp, f"summary_{label}.md")
+                    out = io.StringIO()
+                    with contextlib.redirect_stdout(out):
+                        rc = report_junit.main([
+                            "--results-dir", results_dir,
+                            "--latency-dir", latency_dir,
+                            "--latency-baseline", baseline_path,
+                            "--fail-on-latency-regression",
+                            "--summary-file", summary_path,
+                            *outcome_args,
+                        ])
+                    self.assertEqual(rc, 1)
+                    self.assertIn("Missing Live Latency Metric", out.getvalue())
+
+            # 2. Partial failed run (JUnit XML exists, latency metrics missing)
+            partial_results = os.path.join(tmp, "results_partial")
+            partial_latency = os.path.join(tmp, "latency_partial")
+            os.makedirs(partial_results)
+            os.makedirs(partial_latency)
+            with open(os.path.join(partial_results, "TEST-social.xml"), "w", encoding="utf-8") as f:
+                f.write(
+                    '<testsuite tests="1" failures="1">'
+                    '<testcase classname="OpenSimLiveSocialTest" name="instantMessagesTravelBothWays">'
+                    '<failure message="boom"/>'
+                    '</testcase></testsuite>'
+                )
+            summary_path = os.path.join(tmp, "summary_partial.md")
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                rc = report_junit.main([
+                    "--results-dir", partial_results,
+                    "--latency-dir", partial_latency,
+                    "--latency-baseline", baseline_path,
+                    "--fail-on-latency-regression",
+                    "--step-outcome", "failure",
+                    "--summary-file", summary_path,
+                ])
+            self.assertEqual(rc, 1)
+            self.assertIn("Missing Live Latency Metric", out.getvalue())
+            with open(summary_path, encoding="utf-8") as f:
+                summary = f.read()
+            self.assertNotIn("Live latency baseline comparison was skipped", summary)
+            self.assertIn("`MISSING`", summary)
 
 
 if __name__ == "__main__":
