@@ -14081,6 +14081,113 @@ class ViewerSession(
     }
 
     /**
+     * Update Next Owner, Group, and/or Everyone permission masks across multiple inventory items.
+     *
+     * Runs up to [AIS_BULK_CONCURRENCY] AISv3 `PATCH /item/{itemId}` mutations concurrently with
+     * sequential [UDP_BULK_THROTTLE_MS] UDP fallback, skips read-only targets (Library, links,
+     * Trash, and Current Outfit) without sending grid requests, clamps requested masks per item
+     * against [InventoryItem.effectiveAllowedMask], and preserves Second Life's Next-Owner
+     * Copy-or-Transfer invariant whenever the item allows Copy or Transfer.
+     */
+    suspend fun updateInventoryPermissionsBulkAsync(
+        itemIds: List<UUID>,
+        nextOwnerMask: Long? = null,
+        groupMask: Long? = null,
+        everyoneMask: Long? = null,
+        onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
+        onItemUpdated: (UUID) -> Unit = {},
+    ): BulkInventoryResult {
+        requireConnected()
+        if (nextOwnerMask == null && groupMask == null && everyoneMask == null) {
+            return BulkInventoryResult(succeeded = 0, failed = 0)
+        }
+        val initialState = _inventory.value
+        val eligibleItemIds = itemIds.distinct().filter { id ->
+            val item = initialState.findItem(id) ?: return@filter true
+            !isReadOnlyForBulkPermissions(initialState, item)
+        }
+        if (eligibleItemIds.isEmpty()) {
+            return BulkInventoryResult(succeeded = 0, failed = 0)
+        }
+        return runBulkInventoryTargetsAsync(
+            folderIds = emptyList(),
+            itemIds = eligibleItemIds,
+            onProgress = onProgress,
+            folderErrorFallback = "Could not update folder permissions",
+            itemErrorFallback = "Could not update item permissions",
+            folderAction = {},
+            itemAction = { itemId ->
+                val state = _inventory.value
+                val current = state.findItem(itemId)
+                    ?: throw IllegalArgumentException("Item not found: $itemId")
+                if (isReadOnlyForBulkPermissions(state, current)) {
+                    return@runBulkInventoryTargetsAsync
+                }
+                val update = clampBulkPermissionsUpdateForItem(
+                    item = current,
+                    nextOwnerMask = nextOwnerMask,
+                    groupMask = groupMask,
+                    everyoneMask = everyoneMask,
+                )
+                val _ = updateInventoryItemPropertiesAsync(itemId, update)
+                onItemUpdated(itemId)
+            },
+        )
+    }
+
+    private fun isReadOnlyForBulkPermissions(
+        state: InventoryState,
+        item: InventoryItem,
+    ): Boolean = state.isLibraryItem(item) ||
+        item.isLink ||
+        state.isItemInTrash(item) ||
+        state.isItemInCurrentOutfit(item)
+
+    internal fun clampBulkPermissionsUpdateForItem(
+        item: InventoryItem,
+        nextOwnerMask: Long?,
+        groupMask: Long?,
+        everyoneMask: Long?,
+    ): InventoryItemPropertiesUpdate {
+        val allowed = item.effectiveAllowedMask()
+        val copyOrTransfer = InventoryPermissions.PERM_COPY or InventoryPermissions.PERM_TRANSFER
+        val clampedNextOwner = nextOwnerMask?.let { requested ->
+            var clampedCmt = (requested and InventoryPermissions.PERM_CMT) and allowed
+            if ((allowed and copyOrTransfer) != 0L && (clampedCmt and copyOrTransfer) == 0L) {
+                clampedCmt = when {
+                    (allowed and InventoryPermissions.PERM_COPY) != 0L &&
+                        (item.nextOwnerMask and InventoryPermissions.PERM_COPY) != 0L ->
+                        clampedCmt or InventoryPermissions.PERM_COPY
+
+                    (allowed and InventoryPermissions.PERM_TRANSFER) != 0L &&
+                        (item.nextOwnerMask and InventoryPermissions.PERM_TRANSFER) != 0L ->
+                        clampedCmt or InventoryPermissions.PERM_TRANSFER
+
+                    (allowed and InventoryPermissions.PERM_TRANSFER) != 0L ->
+                        clampedCmt or InventoryPermissions.PERM_TRANSFER
+
+                    else ->
+                        clampedCmt or InventoryPermissions.PERM_COPY
+                }
+            }
+            (item.nextOwnerMask and InventoryPermissions.PERM_CMT.inv()) or clampedCmt
+        }
+        val clampedGroup = groupMask?.let { requested ->
+            ((requested and InventoryPermissions.PERM_CMT) and allowed) or
+                (item.groupMask and InventoryPermissions.PERM_CMT.inv())
+        }
+        val clampedEveryone = everyoneMask?.let { requested ->
+            ((requested and InventoryPermissions.PERM_CMT) and allowed) or
+                (item.everyoneMask and InventoryPermissions.PERM_CMT.inv())
+        }
+        return InventoryItemPropertiesUpdate(
+            nextOwnerMask = clampedNextOwner,
+            groupMask = clampedGroup,
+            everyoneMask = clampedEveryone,
+        )
+    }
+
+    /**
      * Offer [item] from local inventory to [toAgentId] using `ImprovedInstantMessage`
      * with `ImDialog.INVENTORY_OFFERED` and the `[assetType][itemId]` binary bucket.
      *
@@ -17546,16 +17653,20 @@ class ViewerSession(
         val viewerAssetCap = _capabilities.value["ViewerAsset"]?.takeIf { it.isNotBlank() }
         val wearableFetchSemaphore = Semaphore(LEGACY_BAKE_HTTP_FETCH_CONCURRENCY)
         val preResolvedWearables = LinkedHashMap<UUID, LLWearable?>(parsedWearablesSeed)
-        if (visualParamsOverride == null || visualParamsOverride.isEmpty()) {
-            val paramOwningTypes = WearableType.entries.filter { wType ->
-                VisualParams.wireIndicesFor(wType).isNotEmpty() &&
-                    !wearablesSnapshot[wType].isNullOrEmpty()
+        if ((visualParamsOverride == null || visualParamsOverride.isEmpty()) &&
+            wearablesSnapshot.values.any { it.isNotEmpty() }
+        ) {
+            val allParamOwningTypes = WearableType.entries.filter { wType ->
+                VisualParams.wireIndicesFor(wType).isNotEmpty()
             }
-            if (paramOwningTypes.isNotEmpty()) {
+            val wornParamOwningTypes = allParamOwningTypes.filter { wType ->
+                !wearablesSnapshot[wType].isNullOrEmpty()
+            }
+            if (wornParamOwningTypes.isNotEmpty()) {
                 coroutineScope {
                     val fetchScope = this
                     val pendingFetches = LinkedHashMap<UUID, Deferred<LLWearable?>>()
-                    for (wType in paramOwningTypes) {
+                    for (wType in wornParamOwningTypes) {
                         for (worn in wearablesSnapshot[wType].orEmpty()) {
                             if (worn.assetId == Messages.NULL_UUID) continue
                             if (!preResolvedWearables.containsKey(worn.assetId) &&
@@ -17572,39 +17683,56 @@ class ViewerSession(
                         preResolvedWearables[assetId] = deferred.await()
                     }
                 }
+            }
 
-                val hasExistingParams = existingParams != null && existingParams.isNotEmpty()
-                if (!hasExistingParams) {
-                    val failedShape = wearablesSnapshot[WearableType.SHAPE].orEmpty().any { worn ->
-                        worn.assetId != Messages.NULL_UUID && preResolvedWearables[worn.assetId] == null
-                    }
-                    if (failedShape) {
-                        throw java.io.IOException("Failed to fetch worn shape wearable parameters before legacy bake.")
-                    }
+            val hasExistingParams = existingParams != null && existingParams.isNotEmpty()
+            if (!hasExistingParams) {
+                val failedShape = wearablesSnapshot[WearableType.SHAPE].orEmpty().any { worn ->
+                    worn.assetId != Messages.NULL_UUID && preResolvedWearables[worn.assetId] == null
                 }
+                if (failedShape) {
+                    throw java.io.IOException("Failed to fetch worn shape wearable parameters before legacy bake.")
+                }
+            }
 
-                var appliedAnyWearable = false
-                for (wType in paramOwningTypes) {
-                    for (worn in wearablesSnapshot[wType].orEmpty()) {
-                        if (worn.assetId == Messages.NULL_UUID) continue
+            var updatedParams = false
+            for (wType in allParamOwningTypes) {
+                val nonNullWorn = wearablesSnapshot[wType].orEmpty().filter { it.assetId != Messages.NULL_UUID }
+                if (nonNullWorn.isEmpty()) {
+                    if (!wType.isMandatoryBodyPart) {
+                        params = VisualParams.resetWearableSlotToDefaults(params, wType)
+                        updatedParams = true
+                    }
+                    continue
+                }
+                val allResolved = nonNullWorn.all { preResolvedWearables[it.assetId] != null }
+                if (allResolved) {
+                    params = VisualParams.resetWearableSlotToDefaults(params, wType)
+                    updatedParams = true
+                    for (worn in nonNullWorn) {
                         val wearable = preResolvedWearables[worn.assetId] ?: continue
                         params = wearable.applyToVisualParams(params)
-                        appliedAnyWearable = true
+                    }
+                } else if (!hasExistingParams) {
+                    for (worn in nonNullWorn) {
+                        val wearable = preResolvedWearables[worn.assetId] ?: continue
+                        params = wearable.applyToVisualParams(params)
+                        updatedParams = true
                     }
                 }
+            }
 
-                if (appliedAnyWearable) {
-                    val myId = selfId
-                    if (myId != null) {
-                        scene.commitPersistedVisualParams(
+            if (updatedParams) {
+                val myId = selfId
+                if (myId != null) {
+                    scene.commitPersistedVisualParams(
+                        avatarId = myId,
+                        persistedVisualParams = params,
+                        previewVisualParams = resolveSelfPreviewVisualParams(
                             avatarId = myId,
-                            persistedVisualParams = params,
-                            previewVisualParams = resolveSelfPreviewVisualParams(
-                                avatarId = myId,
-                                incoming = params,
-                            ),
-                        )
-                    }
+                            incoming = params,
+                        ),
+                    )
                 }
             }
         }

@@ -75,6 +75,8 @@ internal fun SavedOutfitLookbookCard(
     onFindOriginalItem: (InventoryItem) -> Unit = {},
     onEditWearableItem: ((WornWearable) -> Unit)? = null,
     compactMode: Boolean = false,
+    isFailedContents: Boolean = false,
+    onRetryLoadContents: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val itemCount =
@@ -164,6 +166,8 @@ internal fun SavedOutfitLookbookCard(
                         onWearItem = onWearItem,
                         onTakeOffOrDetachItem = onTakeOffOrDetachItem,
                         onRemoveItemFromOutfit = onRemoveItemFromOutfit,
+                        isFailedContents = isFailedContents,
+                        onRetryLoadContents = onRetryLoadContents,
                         testTagPrefix = "outfit",
                         onFindOriginalItem = onFindOriginalItem,
                         onEditWearableItem = onEditWearableItem,

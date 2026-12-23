@@ -515,7 +515,7 @@ internal fun DesktopTaskbar(
                         else -> "unfocused"
                     }
                     DesktopTaskbarWindowPill(
-                        title = floater.title,
+                        title = if (floater.titleRes != 0) stringResource(floater.titleRes) else floater.title,
                         isFocused = floater.isFocused,
                         isMinimized = floater.isMinimized,
                         onClick = { desktop.onFloaterPillClick(floater.id) },
