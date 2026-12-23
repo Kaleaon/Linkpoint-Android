@@ -31,6 +31,11 @@ import app.linkpoint.core.QueuedChatMessage
 import app.linkpoint.core.QueuedChatStatus
 import app.linkpoint.core.TransportRecoveryTrigger
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.audio.MediaDomainDecision
+import app.linkpoint.core.audio.MediaDomainEvaluation
+import app.linkpoint.core.audio.MediaDomainFilterStore
+import app.linkpoint.core.audio.MediaFilterSnapshot
+import app.linkpoint.core.audio.MediaFilterSource
 import app.linkpoint.core.audio.SoundFetcher
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.AvatarPrefetchHooks
@@ -2330,6 +2335,12 @@ class ViewerHost(
         TrackJournalStore.defaultRootDir(app),
     ).also { trackJournalStoreRef = it }
 
+    /** Per-account media domain filter store for parcel audio and Shared Media privacy gating. */
+    val mediaDomainFilterStore = MediaDomainFilterStore()
+
+    /** Reactive media domain filter snapshot observed by SoundScreen, SharedMediaSheet, and Root. */
+    val mediaDomainFilter: StateFlow<MediaFilterSnapshot> = mediaDomainFilterStore.state
+
     /** The parcel's music stream and audio-only media (Jetpack Media3). */
     val parcelAudio = ParcelAudioPlayer(
         context = app,
@@ -2346,6 +2357,7 @@ class ViewerHost(
         autoReconnectActive = parcelAudioAutoReconnectActive,
         musicBeatProcessor = hapticsController.parcelAudioBeatProcessor,
         onMusicPlaybackInactive = hapticsController::onMusicPlaybackInactive,
+        mediaDomainFilter = mediaDomainFilterStore,
     ).also { parcelAudioRef = it }
 
     /** Local procedural UI & viewer feedback sounds (IM, chat, teleport, shutter). */
@@ -3167,7 +3179,13 @@ class ViewerHost(
      */
     val assetBlacklistStore = AssetBlacklistStore(
         initialPermanent = prefs.loadAssetBlacklist(activeAccountKey(), legacyActiveAccountKey()),
-    ).also { assetBlacklistStoreRef = it }
+    ).also {
+        assetBlacklistStoreRef = it
+        mediaDomainFilterStore.loadPermanent(
+            rules = prefs.loadMediaFilterRules(activeAccountKey(), legacyActiveAccountKey()),
+            clearSession = false,
+        )
+    }
 
     /** Reactive Asset Blacklist snapshot observed by Filament/GLES renderers and AssetBlacklistScreen. */
     val assetBlacklist: StateFlow<AssetBlacklistSnapshot> = assetBlacklistStore.state
@@ -4314,6 +4332,10 @@ class ViewerHost(
             entries = prefs.loadAssetBlacklist(accountKey, legacyAccount),
             clearTemporary = false,
             selfAvatarId = session.selfId,
+        )
+        mediaDomainFilterStore.loadPermanent(
+            rules = prefs.loadMediaFilterRules(accountKey, legacyAccount),
+            clearSession = false,
         )
         lindenLedger.reloadGuardrails(accountKey)
     }
@@ -5715,6 +5737,10 @@ class ViewerHost(
                             entries = prefs.loadAssetBlacklist(accountKey, legacyAccount),
                             clearTemporary = true,
                             selfAvatarId = session.selfId,
+                        )
+                        mediaDomainFilterStore.loadPermanent(
+                            rules = prefs.loadMediaFilterRules(accountKey, legacyAccount),
+                            clearSession = true,
                         )
                         griefGuard.onSessionOrRegionReset()
                         griefPanicShieldController.reset()
@@ -10007,6 +10033,7 @@ class ViewerHost(
         prefs.musicVolume = n.musicVolume
         prefs.mediaOn = n.mediaOn
         prefs.mediaVolume = n.mediaVolume
+        prefs.mediaFilterEnabled = n.mediaFilterEnabled
         prefs.uiSoundsOn = n.uiSoundsOn
         prefs.uiSoundsVolume = n.uiSoundsVolume
         prefs.uiSoundsChatOn = n.chatSoundsOn
@@ -10631,6 +10658,60 @@ class ViewerHost(
         val cleared = assetBlacklistStore.clearTemporary()
         griefGuard.onSessionOrRegionReset()
         return cleared
+    }
+
+    /** Record the resident's decision for a pending media domain prompt, persisting permanent choices. */
+    fun respondToMediaFilterPrompt(domain: String, decision: MediaDomainDecision) {
+        val updatedRules = mediaDomainFilterStore.resolvePrompt(domain, decision)
+        if (updatedRules != null) {
+            prefs.saveMediaFilterRules(activeAccountKey(), updatedRules, legacyActiveAccountKey())
+        }
+    }
+
+    /** Add a domain to the active account's persistent media allowlist. */
+    fun addAllowedMediaDomain(rawDomain: String): Boolean {
+        val updatedRules = mediaDomainFilterStore.addAllowedDomain(rawDomain) ?: return false
+        prefs.saveMediaFilterRules(activeAccountKey(), updatedRules, legacyActiveAccountKey())
+        return true
+    }
+
+    /** Add a domain to the active account's persistent media blocklist. */
+    fun addBlockedMediaDomain(rawDomain: String): Boolean {
+        val updatedRules = mediaDomainFilterStore.addBlockedDomain(rawDomain) ?: return false
+        prefs.saveMediaFilterRules(activeAccountKey(), updatedRules, legacyActiveAccountKey())
+        return true
+    }
+
+    /** Remove a domain from the active account's persistent media allowlist. */
+    fun removeAllowedMediaDomain(domain: String): Boolean {
+        val updatedRules = mediaDomainFilterStore.removeAllowedDomain(domain) ?: return false
+        prefs.saveMediaFilterRules(activeAccountKey(), updatedRules, legacyActiveAccountKey())
+        return true
+    }
+
+    /** Remove a domain from the active account's persistent media blocklist. */
+    fun removeBlockedMediaDomain(domain: String): Boolean {
+        val updatedRules = mediaDomainFilterStore.removeBlockedDomain(domain) ?: return false
+        prefs.saveMediaFilterRules(activeAccountKey(), updatedRules, legacyActiveAccountKey())
+        return true
+    }
+
+    /** Clear all session-only Allow Once / Deny Once media filter decisions. */
+    fun clearMediaFilterSessionDecisions() {
+        mediaDomainFilterStore.clearSessionDecisions()
+    }
+
+    /** Evaluate [url] against the active account's media domain filter, optionally queueing a prompt. */
+    fun evaluateMediaDomain(
+        url: String,
+        source: MediaFilterSource,
+        promptIfUnknown: Boolean = true,
+    ): MediaDomainEvaluation {
+        val evaluation = mediaDomainFilterStore.evaluateUrl(url, filterEnabled = audioSettings.value.mediaFilterEnabled)
+        if (evaluation == MediaDomainEvaluation.PROMPT_REQUIRED && promptIfUnknown) {
+            val _ = mediaDomainFilterStore.requestPrompt(url, source, parcelKey = null)
+        }
+        return evaluation
     }
 
     /** Toggle the strictly in-memory Grief Panic Shield without mutating saved user preferences. */
