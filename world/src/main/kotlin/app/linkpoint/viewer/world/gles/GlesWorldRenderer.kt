@@ -1781,7 +1781,12 @@ class GlesWorldRenderer(
         handleContextLost(attachedSurface?.holder?.surface)
     }
 
-    private fun handleContextLost(recoverySurface: Surface?) {
+    /**
+     * Release all GL-backed caches, callbacks, and subsystem state without issuing any `glDelete*`
+     * calls against an invalidated or unavailable EGL context. Shared by [handleContextLost] and
+     * [destroy] when EGL context activation fails so both paths cannot drift.
+     */
+    private fun releaseGlBackedStateWithoutContext() {
         pendingGpuCacheFlush.clear()
         drawn.clear()
         ownedDrawnGeometryTracker.clear()
@@ -1846,6 +1851,10 @@ class GlesWorldRenderer(
         lastAppliedMaxBonesSupported = -1
         forceSync = true
         gpuTimerRing.releaseQueries(contextValid = false)
+    }
+
+    private fun handleContextLost(recoverySurface: Surface?) {
+        releaseGlBackedStateWithoutContext()
 
         glContext.destroy()
         val surface =
@@ -8612,8 +8621,6 @@ class GlesWorldRenderer(
 
         if (glContext.makeCurrentOffscreen() || glContext.makeCurrentWindow()) {
             gpuTimerRing.releaseQueries(contextValid = true)
-            avatarRevealCoordinator.clear()
-            pendingRiggedAttachmentOwners.clear()
             pendingTextureIndex.clear()
             for (d in drawn.values) d.destroy()
             drawn.clear()
@@ -8630,7 +8637,6 @@ class GlesWorldRenderer(
             riggedMeshCache.destroyAll { it.destroy() }
             sculptCache.destroyAll { it.destroy() }
             waterPrimRenderer.destroy()
-            waterPrimSyncCache.clear()
             parcelOverlayRenderer.destroy()
             hudPass?.destroy()
             hudPass = null
@@ -8664,8 +8670,11 @@ class GlesWorldRenderer(
             shaders?.destroy()
             shaders = null
         } else {
-            gpuTimerRing.releaseQueries(contextValid = false)
+            releaseGlBackedStateWithoutContext()
         }
+        avatarRevealCoordinator.clear()
+        pendingRiggedAttachmentOwners.clear()
+        waterPrimSyncCache.clear()
         particleStepCoordinator.clear()
         avatarTracker.clear()
         ownerTransformCache.clear()
