@@ -3253,7 +3253,11 @@ class LookTokenAndControlContractTest {
             assertEquals("${pack.key} active icon button must clip/fill with look.buttonShape", look.buttonShape, activeStyle.shape)
             assertEquals(scheme.secondaryContainer, activeStyle.containerColor)
             assertEquals(scheme.onSecondaryContainer, activeStyle.contentColor)
-            assertEquals(scheme.primary, activeStyle.borderColor)
+            if (pack.look.card == CardStyle.TONAL) {
+                assertNull("${pack.key} active icon button must omit border under CardStyle.TONAL", activeStyle.borderColor)
+            } else {
+                assertEquals(scheme.primary, activeStyle.borderColor)
+            }
         }
     }
 
