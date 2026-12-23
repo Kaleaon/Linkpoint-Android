@@ -894,56 +894,41 @@ internal fun Main(
         }
     }
 
-    var focusedDesktopFloaterId by rememberSaveable { mutableStateOf<String?>(null) }
     var desktopCamHudActive by rememberSaveable { mutableStateOf(false) }
 
+    val isDesktopFloatersMode: () -> Boolean = {
+        resolveSplitCockpitMode(
+            windowClass = windowClass,
+            desktopFloatersEnabled = desktopFloatersEnabled,
+        ) == SplitCockpitMode.DESKTOP_FLOATERS
+    }
+
+    val openDesktopFloater: (String) -> Unit = { floaterId ->
+        openDesktopFloaterInWorkspace(
+            floaterId = floaterId,
+            host = host,
+            onPinWorldDestination = { destination = NavDestination.WORLD },
+        )
+    }
+
     val toggleDesktopFloater: (String) -> Unit = { floaterId ->
-        val updated = host.layoutPackController.updateState { current ->
-            val panel = current.panels[floaterId]
-            when {
-                panel == null || !panel.open -> LpLayoutModel.openPanel(current, floaterId)
-                panel.minimised -> LpLayoutModel.openPanel(current, floaterId)
-                else -> LpLayoutModel.closePanel(current, floaterId)
-            }
-        }
-        val nextPanel = updated.panels[floaterId]
-        focusedDesktopFloaterId = if (nextPanel != null && nextPanel.open && !nextPanel.minimised) {
-            floaterId
-        } else if (focusedDesktopFloaterId == floaterId) {
-            null
-        } else {
-            focusedDesktopFloaterId
-        }
-        if (nextPanel != null && nextPanel.open && !nextPanel.minimised) {
-            navigateForDesktopFloater(
-                floaterId = floaterId,
-                host = host,
-                onSelectDestination = handleSelectDestination,
-            )
-        }
+        toggleDesktopFloaterInWorkspace(
+            floaterId = floaterId,
+            host = host,
+            isDesktopFloatersMode = isDesktopFloatersMode(),
+            onPinWorldDestination = { destination = NavDestination.WORLD },
+            onSelectDestination = handleSelectDestination,
+        )
     }
 
     val clickDesktopFloaterPill: (String) -> Unit = { floaterId ->
-        val updated = host.layoutPackController.updateState { current ->
-            val panel = current.panels[floaterId]
-            when {
-                panel == null || !panel.open -> LpLayoutModel.openPanel(current, floaterId)
-                panel.minimised -> LpLayoutModel.openPanel(current, floaterId)
-                focusedDesktopFloaterId == floaterId -> LpLayoutModel.minimisePanel(current, floaterId)
-                else -> current
-            }
-        }
-        val nextPanel = updated.panels[floaterId]
-        if (nextPanel != null && nextPanel.open && !nextPanel.minimised) {
-            focusedDesktopFloaterId = floaterId
-            navigateForDesktopFloater(
-                floaterId = floaterId,
-                host = host,
-                onSelectDestination = handleSelectDestination,
-            )
-        } else if (focusedDesktopFloaterId == floaterId) {
-            focusedDesktopFloaterId = null
-        }
+        clickDesktopFloaterPillInWorkspace(
+            floaterId = floaterId,
+            host = host,
+            isDesktopFloatersMode = isDesktopFloatersMode(),
+            onPinWorldDestination = { destination = NavDestination.WORLD },
+            onSelectDestination = handleSelectDestination,
+        )
     }
 
     val dispatchDesktopMenuAction: (DesktopMenuAction) -> Unit = { action ->
@@ -954,6 +939,8 @@ internal fun Main(
             onOpenAppearance = { showAppearanceSheet = true },
             onSelectDestination = handleSelectDestination,
             onToggleFloater = toggleDesktopFloater,
+            isDesktopFloatersMode = isDesktopFloatersMode(),
+            onOpenFloater = openDesktopFloater,
         )
     }
 
@@ -1115,6 +1102,7 @@ internal fun Main(
                                     mountWorldViewport = mountWorldViewport,
                                     toggleZen = toggleZen,
                                     worldViewport = worldViewport,
+                                    showMinimisedTray = false,
                                 )
                             } else if (useSplitCockpit) {
                                 RootSplitCockpitContent(
@@ -1373,18 +1361,30 @@ internal fun Main(
                         remember(layoutState.packKey, activeLayout.key) {
                             LpLayoutModel.geometryFor(layoutState.packKey.ifBlank { activeLayout.key })
                         }
+                    val keypadActive = LocalKeypadMode.current.isKeypadActive
+                    val compactPolicy = resolveShellCompactHeightPolicy(
+                        isWide = isWide,
+                        isCompactHeight = isCompactHeight,
+                        windowWidthDp = maxWidth,
+                        keypadActive = keypadActive,
+                    )
+                    val desktopModeEnabled = shellSplitMode == SplitCockpitMode.DESKTOP_FLOATERS
                     val shellTelemetry =
                         rememberShellTelemetrySummary(
                             host = host,
                             session = session,
                             hideLocation = hideLocation,
-                            enabled = isWide,
+                            enabled = shouldCollectShellTelemetry(
+                                navChrome = layout.navChrome,
+                                compactPolicy = compactPolicy,
+                                desktopModeEnabled = desktopModeEnabled,
+                                keypadActive = keypadActive,
+                            ),
                         )
                     val isFlyingNow by session.isFlying.collectAsStateWithLifecycle()
                     val isSeatedNow by session.isSeated.collectAsStateWithLifecycle()
                     val isGroundSittingNow by session.isGroundSitting.collectAsStateWithLifecycle()
                     val aoProfileNow by host.aoProfile.collectAsStateWithLifecycle()
-                    val desktopModeEnabled = shellSplitMode == SplitCockpitMode.DESKTOP_FLOATERS
                     var desktopClockText by remember {
                         mutableStateOf(formatDesktopClockTime())
                     }
@@ -1395,10 +1395,9 @@ internal fun Main(
                             delay(30_000L)
                         }
                     }
-                    val desktopFloaters = remember(layoutState, focusedDesktopFloaterId) {
+                    val desktopFloaters = remember(layoutState) {
                         buildDesktopFloatersFromLayout(
                             layoutState = layoutState,
-                            focusedFloaterId = focusedDesktopFloaterId,
                         )
                     }
                     val desktopDockButtons = remember(
@@ -3620,6 +3619,44 @@ private fun PolishedGlassShell(
     }
 }
 
+private val TERMINAL_RAIL_NAV_HEADER_HEIGHT = 24.dp
+
+/**
+ * Fixed vertical chrome budget passed from [TerminalWireframeShell] to [ScrollableShellRail] so
+ * [computeFitRailMetrics] accounts for the `// NAV` header label and, when compact landscape mode
+ * merges the top bar into the rail, the 48dp [ShellCompactRailHeaderSection], horizontal divider,
+ * and two extra `Column` gaps.
+ */
+@Immutable
+internal data class TerminalRailChromeBudget(
+    val baseHeaderHeight: Dp,
+    val minHeaderHeight: Dp,
+    val extraFixedHeight: Dp,
+)
+
+internal fun resolveTerminalRailChromeBudget(
+    baseGap: Dp,
+    mergeHeaderIntoRail: Boolean,
+    dividerThickness: Dp,
+): TerminalRailChromeBudget {
+    val safeGap = baseGap.coerceAtLeast(0.dp)
+    val safeDivider = dividerThickness.coerceAtLeast(0.dp)
+    return if (mergeHeaderIntoRail) {
+        val mergedHeaderHeight = TERMINAL_RAIL_NAV_HEADER_HEIGHT + SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT
+        TerminalRailChromeBudget(
+            baseHeaderHeight = mergedHeaderHeight,
+            minHeaderHeight = mergedHeaderHeight,
+            extraFixedHeight = safeDivider + safeGap * 2,
+        )
+    } else {
+        TerminalRailChromeBudget(
+            baseHeaderHeight = TERMINAL_RAIL_NAV_HEADER_HEIGHT,
+            minHeaderHeight = TERMINAL_RAIL_NAV_HEADER_HEIGHT,
+            extraFixedHeight = 0.dp,
+        )
+    }
+}
+
 /** 2. Terminal: crisp 1dp wireframe chrome, monospace status readout, `>` active command tabs. */
 @Composable
 private fun TerminalWireframeShell(
@@ -3636,10 +3673,17 @@ private fun TerminalWireframeShell(
     val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth)
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
     val compactPolicy = rememberShellCompactHeightPolicy(state)
+    val railBaseGap = (panelGap * 0.5f).coerceIn(2.dp, 8.dp)
+    val railBudget = resolveTerminalRailChromeBudget(
+        baseGap = railBaseGap,
+        mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
+        dividerThickness = chromeRuleWidth,
+    )
     Row(Modifier.fillMaxSize().background(cs.background)) {
         if (compactPolicy.useStartRail) {
             ScrollableShellRail(
-                baseWidth = resolvePackRailBaseWidth(packGeometry),
+                baseWidth = resolveTextOnlyPackRailBaseWidth(packGeometry),
+                maxWidth = SHELL_TEXT_RAIL_MAX_WIDTH,
                 modifier =
                 Modifier
                     .fillMaxHeight()
@@ -3647,9 +3691,11 @@ private fun TerminalWireframeShell(
                     .shadow(chromeElevation, RectangleShape)
                     .testTag("shell_terminal_rail"),
                 contentPadding = PaddingValues((spacingUnit * 0.5f).coerceIn(4.dp, 8.dp)),
-                baseGap = (panelGap * 0.5f).coerceIn(2.dp, 8.dp),
+                baseGap = railBaseGap,
                 baseItemHeight = 48.dp,
-                baseHeaderHeight = 24.dp,
+                baseHeaderHeight = railBudget.baseHeaderHeight,
+                minHeaderHeight = railBudget.minHeaderHeight,
+                extraFixedHeight = railBudget.extraFixedHeight,
                 overflowFadeColor = cs.surface,
             ) {
                 if (compactPolicy.mergeHeaderIntoRail) {
@@ -4796,6 +4842,10 @@ private fun MetroPivotShell(
                     }
                 } else {
                     // Authentic WP7 minimalist application bar strip with interactive ellipsis menu for secondary destinations
+                    val windowClass = currentLinkpointWindowClass()
+                    val balanceFoldedIntoHeaderOverflow =
+                        state.isUltraCompactWidth ||
+                            shouldFoldBalanceIntoOverflow(windowClass.widthDp.toInt())
                     val overflowActions = metroOverflowMenuActions(
                         state = state,
                         includeHeaderActions = compactWorldMode,
@@ -4808,10 +4858,15 @@ private fun MetroPivotShell(
                         modifier = Modifier.testTag("shell_metro_appbar"),
                     ) {
                         MetroCompactAppBarRow(
-                            statusText = "${localizedTabLabel(
-                                state.selectedDestination,
-                                ShellTabLabelCasing.LOWERCASE,
-                            )}  ·  ${state.balance}",
+                            statusText = formatMetroCompactAppBarStatusText(
+                                destinationLabel = localizedTabLabel(
+                                    state.selectedDestination,
+                                    ShellTabLabelCasing.LOWERCASE,
+                                ),
+                                balance = state.balance,
+                                compactWorldMode = compactWorldMode,
+                                balanceFoldedIntoHeaderOverflow = balanceFoldedIntoHeaderOverflow,
+                            ),
                             actions = overflowActions,
                         )
                     }

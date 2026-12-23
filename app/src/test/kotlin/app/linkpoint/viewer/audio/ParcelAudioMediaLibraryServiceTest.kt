@@ -1331,11 +1331,12 @@ class ParcelAudioMediaLibraryServiceTest {
                 onPauseCommand = {},
                 onStopCommand = {},
             )
-            sessionController.attachExternalSession(librarySession) { active, isPlaying, metadata ->
+            sessionController.attachExternalSession(librarySession) { active, isPlaying, metadata, standby ->
                 bridgePlayer.updatePlaybackState(
                     isActive = active,
                     isPlaying = isPlaying,
                     metadata = metadata,
+                    standby = standby,
                 )
             }
 
@@ -1762,6 +1763,194 @@ class ParcelAudioMediaLibraryServiceTest {
             currentBinding = HardwarePttBinding.OFF
             assertFalse(handler(hookDown))
             assertFalse(voice.pttActive.value)
+        } finally {
+            voiceScope.cancel()
+            val _ = libraryController.destroy()
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+    }
+
+    @Test
+    fun onStartCommandRoutesHeadsetHookMediaButtonsToPttAndFallsBackForUnboundOrNonHookKeys() {
+        val libraryController = Robolectric.buildService(ParcelAudioMediaLibraryService::class.java)
+            .create()
+        val libraryService = libraryController.get()
+        val pttRouter = HardwarePttKeyRouter()
+        val voiceScope = CoroutineScope(SupervisorJob())
+        val voice = VoiceController(UrlConnectionHttp(), voiceScope) { emptyMap() }
+        voice.setPttEnabled(true)
+        voice.setPttToggleMode(false)
+        val stateField = VoiceController::class.java.getDeclaredField("_state")
+        stateField.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        val stateFlow = stateField.get(voice) as kotlinx.coroutines.flow.MutableStateFlow<VoiceSessionState>
+        stateFlow.value = VoiceSessionState.CONNECTED
+        val spatialField = VoiceController::class.java.getDeclaredField("_isSpatialChannel")
+        spatialField.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        val spatialFlow = spatialField.get(voice) as kotlinx.coroutines.flow.MutableStateFlow<Boolean>
+        spatialFlow.value = true
+
+        val playbackEvents = mutableListOf<String>()
+        val testCommandRouter = ParcelAudioAutoCommandRouter(
+            isMasterMuted = { false },
+            isMeteredBlocked = { false },
+            onPlayDefault = { playbackEvents += "play" },
+            onPlayParcelMusic = {
+                playbackEvents += "play_music"
+                true
+            },
+            onPlayParcelMedia = {
+                playbackEvents += "play_media"
+                true
+            },
+            onPlayCustomStream = {
+                playbackEvents += "play_custom"
+                true
+            },
+            onPause = { playbackEvents += "pause" },
+            onStop = { playbackEvents += "stop" },
+        )
+        val routerField = ParcelAudioMediaLibraryService::class.java.getDeclaredField("commandRouter")
+        routerField.isAccessible = true
+        routerField.set(libraryService, testCommandRouter)
+
+        var currentBinding = HardwarePttBinding.HEADSET_HOOK
+        libraryService.mediaButtonHandler = { intent ->
+            dispatchHardwarePttMediaButtonEvent(
+                mediaButtonIntent = intent,
+                router = pttRouter,
+                binding = currentBinding,
+                voice = voice,
+            )
+        }
+        val bridgePlayer = libraryService.bridgePlayer!!
+        bridgePlayer.updatePlaybackState(
+            isActive = true,
+            isPlaying = true,
+            metadata = MediaMetadata.Builder().setTitle("Club Neon").build(),
+        )
+        shadowOf(Looper.getMainLooper()).idle()
+
+        try {
+            fun mediaButtonIntent(action: Int, keyCode: Int): Intent = Intent(Intent.ACTION_MEDIA_BUTTON).putExtra(
+                Intent.EXTRA_KEY_EVENT,
+                KeyEvent(action, keyCode),
+            )
+
+            // 1. Hold mode: ACTION_DOWN opens mic, ACTION_UP closes mic without toggling parcel playback.
+            assertEquals(
+                Service.START_NOT_STICKY,
+                libraryService.onStartCommand(
+                    mediaButtonIntent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_HEADSETHOOK),
+                    0,
+                    1,
+                ),
+            )
+            assertTrue(voice.pttActive.value)
+            assertEquals(
+                Service.START_NOT_STICKY,
+                libraryService.onStartCommand(
+                    mediaButtonIntent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_HEADSETHOOK),
+                    0,
+                    2,
+                ),
+            )
+            assertFalse(voice.pttActive.value)
+            assertTrue(
+                "Bound KEYCODE_HEADSETHOOK must not toggle parcel playback",
+                playbackEvents.isEmpty(),
+            )
+
+            // 2. Toggle mode with ACTION_UP-only Bluetooth headset taps.
+            voice.setPttToggleMode(true)
+            assertEquals(
+                Service.START_NOT_STICKY,
+                libraryService.onStartCommand(
+                    mediaButtonIntent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_HEADSETHOOK),
+                    0,
+                    3,
+                ),
+            )
+            assertTrue(voice.pttActive.value)
+            assertEquals(
+                Service.START_NOT_STICKY,
+                libraryService.onStartCommand(
+                    mediaButtonIntent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_HEADSETHOOK),
+                    0,
+                    4,
+                ),
+            )
+            assertFalse(voice.pttActive.value)
+            assertTrue(
+                "ACTION_UP-only Bluetooth headset PTT taps must not toggle parcel playback",
+                playbackEvents.isEmpty(),
+            )
+
+            // 3. Non-hook playback keys pass through to parcel audio router without triggering PTT.
+            assertEquals(
+                Service.START_NOT_STICKY,
+                libraryService.onStartCommand(
+                    mediaButtonIntent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE),
+                    0,
+                    5,
+                ),
+            )
+            assertEquals(
+                Service.START_NOT_STICKY,
+                libraryService.onStartCommand(
+                    mediaButtonIntent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY),
+                    0,
+                    6,
+                ),
+            )
+            assertEquals(
+                Service.START_NOT_STICKY,
+                libraryService.onStartCommand(
+                    mediaButtonIntent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_STOP),
+                    0,
+                    7,
+                ),
+            )
+            assertFalse(voice.pttActive.value)
+            assertEquals(listOf("pause", "play", "stop"), playbackEvents)
+
+            // 4. Unbound (OFF): KEYCODE_HEADSETHOOK ACTION_UP is ignored and ACTION_DOWN falls back to parcel playback.
+            playbackEvents.clear()
+            currentBinding = HardwarePttBinding.OFF
+            assertEquals(
+                Service.START_NOT_STICKY,
+                libraryService.onStartCommand(
+                    mediaButtonIntent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_HEADSETHOOK),
+                    0,
+                    8,
+                ),
+            )
+            assertTrue(playbackEvents.isEmpty())
+            assertEquals(
+                Service.START_NOT_STICKY,
+                libraryService.onStartCommand(
+                    mediaButtonIntent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_HEADSETHOOK),
+                    0,
+                    9,
+                ),
+            )
+            bridgePlayer.updatePlaybackState(
+                isActive = true,
+                isPlaying = false,
+                metadata = MediaMetadata.Builder().setTitle("Club Neon").build(),
+            )
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(
+                Service.START_NOT_STICKY,
+                libraryService.onStartCommand(
+                    mediaButtonIntent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_HEADSETHOOK),
+                    0,
+                    10,
+                ),
+            )
+            assertFalse(voice.pttActive.value)
+            assertEquals(listOf("pause", "play"), playbackEvents)
         } finally {
             voiceScope.cancel()
             val _ = libraryController.destroy()
