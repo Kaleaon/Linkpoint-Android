@@ -58,6 +58,8 @@ class ImportBuildManifestUnitTest(unittest.TestCase):
                 "app/src/debug/",
                 "core/src/main/",
                 "world/src/main/",
+                "viewer-data/src/main/",
+                "media-audio/src/main/",
                 "gradle/",
                 "materials/",
             ),
@@ -74,6 +76,8 @@ class ImportBuildManifestUnitTest(unittest.TestCase):
         self.assertIn("LICENSE", manifest.IMPORT_BUILD_EXACT_FILES)
         self.assertIn(".gitignore", manifest.IMPORT_BUILD_EXACT_FILES)
         self.assertIn("world/build.gradle.kts", manifest.IMPORT_BUILD_EXACT_FILES)
+        self.assertIn("viewer-data/build.gradle.kts", manifest.IMPORT_BUILD_EXACT_FILES)
+        self.assertIn("media-audio/build.gradle.kts", manifest.IMPORT_BUILD_EXACT_FILES)
         self.assertIn("compose_stability.conf", manifest.IMPORT_BUILD_EXACT_FILES)
         self.assertIn("tools/compile_materials.sh", manifest.IMPORT_BUILD_EXACT_FILES)
         self.assertIn("tools/ci/filament_matc.sha256", manifest.IMPORT_BUILD_EXACT_FILES)

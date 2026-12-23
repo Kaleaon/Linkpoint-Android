@@ -165,13 +165,19 @@ PRECOMMIT_GRADLE_TASKS=(
     :app:testNativeJ2k
     :app:testNativeVorbis
     :world:testDebugUnitTest
+    :viewer-data:testDebugUnitTest
+    :media-audio:testDebugUnitTest
     :app:testDebugUnitTest
     :app:compileDebugAndroidTestKotlin
     :app:checkDebugAarMetadata
     :app:checkReleaseAarMetadata
     :world:lintDebug
+    :viewer-data:lintDebug
+    :media-audio:lintDebug
     :app:lintDebug
     :world:lintRelease
+    :viewer-data:lintRelease
+    :media-audio:lintRelease
     :app:lintRelease
 )
 if [ -z "$ALL_STAGED" ] || printf '%s\n' "$ALL_STAGED" | grep -Eq '^(app/src/main/kotlin/app/linkpoint/viewer/(ui|theme|layout)/|app/src/main/res/|app/src/test/|app/build\.gradle\.kts$|gradle/libs\.versions\.toml$)'; then

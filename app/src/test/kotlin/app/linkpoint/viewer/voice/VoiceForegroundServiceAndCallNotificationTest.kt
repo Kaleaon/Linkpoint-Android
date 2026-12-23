@@ -366,7 +366,7 @@ class VoiceForegroundServiceAndCallNotificationTest {
     fun `incoming call Accept action targets non-exported VoiceCallAcceptActivity and MainActivity ignores ACTION_ACCEPT_INCOMING_CALL`() {
         val notifSrc = File(
             repoRoot(),
-            "app/src/main/kotlin/app/linkpoint/viewer/voice/VoiceCallNotifications.kt",
+            "media-audio/src/main/kotlin/app/linkpoint/viewer/voice/VoiceCallNotifications.kt",
         ).readText()
         val mainActivitySrc = File(
             repoRoot(),
@@ -505,7 +505,7 @@ class VoiceForegroundServiceAndCallNotificationTest {
 
         val notifSrc = File(
             repoRoot(),
-            "app/src/main/kotlin/app/linkpoint/viewer/voice/VoiceCallNotifications.kt",
+            "media-audio/src/main/kotlin/app/linkpoint/viewer/voice/VoiceCallNotifications.kt",
         ).readText()
         val ensureFn = notifSrc.substringAfter("fun ensureChannels(")
             .substringBefore("fun canPostNotifications(")
@@ -900,7 +900,7 @@ class VoiceForegroundServiceAndCallNotificationTest {
         // Verify fallback builder, dismissal order, and ViewerHost failure logging contracts.
         val notifSrc = File(
             repoRoot(),
-            "app/src/main/kotlin/app/linkpoint/viewer/voice/VoiceCallNotifications.kt",
+            "media-audio/src/main/kotlin/app/linkpoint/viewer/voice/VoiceCallNotifications.kt",
         ).readText()
         val fallbackFn = notifSrc.substringAfter("fun buildIncomingCallFallbackNotification(")
             .substringBefore("internal fun routeIncomingCallNotification(")

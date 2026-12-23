@@ -90,7 +90,7 @@ fun VisualLensHost(
     scannerOverride: VisualLensScanner? = null,
     uriRouterOverride: ViewerUriRouter? = null,
     captureSnapshot: (suspend () -> Bitmap?)? = null,
-    translateAdHoc: (suspend (String, Boolean) -> ChatTranslationController.AdHocTranslationOutcome)? = null,
+    translateAdHoc: (suspend (String, Boolean) -> app.linkpoint.viewer.chat.AdHocTranslationOutcome)? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
