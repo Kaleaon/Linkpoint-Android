@@ -153,7 +153,7 @@ class SoundScene(
     private val backend: SoundBackend,
     private val assets: SoundAssets,
     private val clock: () -> Long = System::currentTimeMillis,
-    var maxChannels: Int = 16,
+    @Volatile var maxChannels: Int = 16,
     private val mutedIds: () -> Set<UUID> = { emptySet() },
     private val blacklistedSoundIds: () -> Set<UUID> = { emptySet() },
     private val maxHistoryEntries: Int = DEFAULT_MAX_HISTORY_ENTRIES,

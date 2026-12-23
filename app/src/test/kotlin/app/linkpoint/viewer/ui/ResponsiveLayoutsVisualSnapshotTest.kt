@@ -1,7 +1,11 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
@@ -19,10 +23,16 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import androidx.window.layout.FoldingFeature
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.layout.LpLayoutModel
+import app.linkpoint.viewer.layout.LpRect
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -713,6 +723,119 @@ class ResponsiveLayoutsVisualSnapshotTest {
             viewportHeightDp = 800f,
             fontScale = 2.0f,
         )
+    }
+
+    @Test
+    @Config(qualifiers = "w1440dp-h900dp-land")
+    fun desktop1440dpWorkspaceWithCanonicalFloaters() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val desktopHost = ViewerHost(app)
+        try {
+            desktopHost.updateLayoutViewport(1440, 828)
+            for (def in LpLayoutModel.REGISTRY) {
+                if (!def.bridgeExtra && def.id != "world_3d") {
+                    desktopHost.closeLayoutPanel(def.id)
+                }
+            }
+            desktopHost.floatLayoutPanel("friends", LpRect(xDp = 16, yDp = 16, widthDp = 340, heightDp = 380))
+            desktopHost.floatLayoutPanel("chat", LpRect(xDp = 16, yDp = 420, widthDp = 460, heightDp = 320))
+            desktopHost.floatLayoutPanel("radar", LpRect(xDp = 520, yDp = 16, widthDp = 340, heightDp = 340))
+            desktopHost.floatLayoutPanel("inventory", LpRect(xDp = 1056, yDp = 16, widthDp = 346, heightDp = 400))
+            desktopHost.floatLayoutPanel("diagnostics", LpRect(xDp = 1056, yDp = 432, widthDp = 346, heightDp = 360))
+
+            composeRule.mainClock.autoAdvance = false
+            composeRule.setContent {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.byKey("polished"),
+                ) {
+                    val layoutState by desktopHost.layoutState.collectAsStateWithLifecycle()
+                    val floaters = remember(layoutState) {
+                        buildDesktopFloatersFromLayout(layoutState = layoutState)
+                    }
+                    val chromeState = ShellChromeState(
+                        title = "Ahern",
+                        subtitle = "Resident",
+                        balance = "L$ 2,500",
+                        isWide = true,
+                        isCompactHeight = false,
+                        snack = remember { SnackbarHostState() },
+                        host = desktopHost,
+                        onOpenBalance = {},
+                        onOpenMyProfile = {},
+                        onOpenAppearance = {},
+                        onLogout = {},
+                        selectedDestination = NavDestination.WORLD,
+                        onSelectDestination = {},
+                        layout = LocalLinkpointLayout.current,
+                        look = LocalLinkpointLook.current,
+                        telemetry = ShellTelemetrySummary(
+                            fps = 60,
+                            simStatus = "SIM OK",
+                            regionName = "Ahern",
+                            regionMaturity = "G",
+                            connectionState = ConnectionState.CONNECTED,
+                        ),
+                        desktopChrome = DesktopChromeState(
+                            enabled = true,
+                            floaters = floaters,
+                            clockText = "14:25",
+                        ),
+                        splitMode = SplitCockpitMode.DESKTOP_FLOATERS,
+                    )
+                    DesktopWorkspaceShell(state = chromeState) {
+                        DesktopFloatersHost(
+                            host = desktopHost,
+                            mountWorldViewport = true,
+                            toggleZen = {},
+                            worldViewport = { _, _, _, _ ->
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(MaterialTheme.colorScheme.background),
+                                )
+                            },
+                            showMinimisedTray = false,
+                            panelContentOverride = { panelId ->
+                                Text(
+                                    text = "Desktop Floater: $panelId",
+                                    modifier = Modifier.padding(12.dp),
+                                )
+                            },
+                        )
+                    }
+                }
+            }
+            captureRootSnapshot()
+        } finally {
+            desktopHost.close()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1440dp-h900dp-land")
+    fun desktop1440dpWideSplitHostSettingsScreen() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                NonWorldSplitHost(
+                    host = app.host,
+                    destination = NavDestination.MORE,
+                    splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+                    posture = WindowPostureState.FLAT,
+                    containerOriginInWindow = Offset.Zero,
+                    containerWidthPx = 1440f,
+                    containerHeightPx = 900f,
+                    paneMode = PersistentSidePaneMode.BOTH,
+                    onCyclePaneMode = {},
+                    onSelectPaneMode = {},
+                ) {
+                    SettingsScreen(host = app.host)
+                }
+            }
+        }
+        captureRootSnapshot()
     }
 
     private companion object {
