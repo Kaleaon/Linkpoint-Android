@@ -671,6 +671,7 @@
     <string name="group_land_parcels_panel_title">أراضي المجموعة</string>
     <string name="group_land_parcels_panel_title_count">أراضي المجموعة (%1$d)</string>
     <string name="group_land_refresh_button">تحديث</string>
+    <string name="group_land_request_timeout_error">انتهت مهلة الطلب.</string>
     <string name="group_land_teleport_button">انتقال فوري</string>
     <string name="group_land_teleport_failed">تعذر الانتقال الفوري إلى هذه القطعة.</string>
     <string name="group_land_tier_panel_title">مساهمة الأراضي والمستوى</string>
@@ -1183,6 +1184,9 @@
         <item quantity="many">%1$d عنصرًا</item>
         <item quantity="other">%1$d عنصر</item>
     </plurals>
+    <string name="inventory_folder_meta_folder">مجلد · %1$s</string>
+    <string name="inventory_folder_meta_library_readonly">المكتبة (للقراءة فقط) · %1$s</string>
+    <string name="inventory_folder_meta_system">مجلد النظام · %1$s</string>
     <plurals name="inventory_indexed_count">
         <item quantity="zero">لم تتم فهرسة أي عناصر (%1$d)</item>
         <item quantity="one">تمت فهرسة عنصر واحد (%1$d)</item>
@@ -1192,6 +1196,8 @@
         <item quantity="other">تمت فهرسة %1$d عنصر</item>
     </plurals>
     <string name="inventory_indexing_progress">جارٍ فهرسة المجلدات (%1$d/%2$d)…</string>
+    <string name="inventory_item_subtitle_attached">مرفق · %1$s</string>
+    <string name="inventory_item_subtitle_worn_layer">مُرتدى · طبقة %1$s</string>
     <string name="inventory_layout_switch_to_grid">التبديل إلى عرض الشبكة</string>
     <string name="inventory_layout_switch_to_list">التبديل إلى عرض القائمة</string>
     <string name="inventory_load_failed">لا يمكن تحميل هذا الملف</string>
@@ -2072,6 +2078,11 @@
     <string name="radar_alerts_section_delivery">التوصيل</string>
     <string name="radar_alerts_section_zones">مناطق التنبيه</string>
     <string name="radar_alerts_sheet_title">تنبيهات حضور الرادار</string>
+    <string name="relative_age_days_ago">منذ %1$s ي</string>
+    <string name="relative_age_hours_ago">منذ %1$s س</string>
+    <string name="relative_age_just_now">الآن</string>
+    <string name="relative_age_minutes_ago">منذ %1$s د</string>
+    <string name="relative_age_months_ago">منذ %1$s ش</string>
     <string name="render_engine_status_gpu">وحدة الرسوميات المكتشفة: %1$s · النشط: %2$s</string>
     <string name="render_fallback_dismiss_cd">إشعار بفقدان الصلاحية</string>
     <string name="render_fallback_settings_action">إعدادات الرسوميات</string>

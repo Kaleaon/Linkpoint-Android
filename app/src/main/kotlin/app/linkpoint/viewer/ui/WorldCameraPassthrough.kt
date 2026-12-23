@@ -1,6 +1,9 @@
 package app.linkpoint.viewer.ui
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.view.SurfaceView
+import android.view.ViewGroup
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
@@ -17,6 +20,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.LifecycleOwner
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.world.CameraPassthroughLens
+import app.linkpoint.viewer.world.SnapshotCapture
 import kotlinx.coroutines.CancellationException
 import java.util.concurrent.Executor
 import java.util.concurrent.atomic.AtomicBoolean
@@ -193,7 +197,7 @@ internal fun CameraPassthroughPreviewLayer(
     AndroidView(
         factory = { viewCtx ->
             PreviewView(viewCtx).apply {
-                implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+                implementationMode = PreviewView.ImplementationMode.PERFORMANCE
                 scaleType = PreviewView.ScaleType.FILL_CENTER
             }.also { pv ->
                 previewView = pv
@@ -205,4 +209,37 @@ internal fun CameraPassthroughPreviewLayer(
         },
         modifier = modifier,
     )
+}
+
+internal fun findDescendantSurfaceView(viewGroup: ViewGroup): SurfaceView? {
+    for (index in 0 until viewGroup.childCount) {
+        val child = viewGroup.getChildAt(index)
+        if (child is SurfaceView) return child
+        if (child is ViewGroup) {
+            val nested = findDescendantSurfaceView(child)
+            if (nested != null) return nested
+        }
+    }
+    return null
+}
+
+/**
+ * Capture a passthrough camera frame asynchronously without blocking the main thread.
+ * When [previewView] is backed by a child [SurfaceView] (CameraX `PERFORMANCE` mode), copies it
+ * via [SnapshotCapture.captureSurfaceBitmap]; only falls back to [PreviewView.getBitmap] when no
+ * child [SurfaceView] exists (e.g. quirked devices where CameraX selects `TextureView`).
+ */
+internal suspend fun capturePassthroughPreviewBitmap(
+    previewView: PreviewView,
+    captureSurface: suspend (SurfaceView) -> Bitmap? = { surfaceView ->
+        SnapshotCapture.captureSurfaceBitmap(surfaceView)
+    },
+    fallbackTextureBitmap: (PreviewView) -> Bitmap? = { it.bitmap },
+): Bitmap? {
+    val surfaceView = findDescendantSurfaceView(previewView)
+    return if (surfaceView != null) {
+        captureSurface(surfaceView)
+    } else {
+        fallbackTextureBitmap(previewView)
+    }
 }

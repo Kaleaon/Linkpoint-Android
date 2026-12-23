@@ -1271,7 +1271,10 @@
     <string name="settings_graphics_max_objects_summary">カメラに近い同時表示オブジェクト数を制限し、CPU/GPUの引っかかりを防ぎます</string>
     <string name="settings_graphics_openxr_stereo">OpenXR / ステレオ両眼モード</string>
     <string name="settings_graphics_openxr_stereo_summary_active">ランタイム: %1$s · 有効 (%2$s mm IPD)</string>
+    <string name="settings_graphics_openxr_stereo_summary_battery_saver">両眼描画による GPU 負荷を抑えるため、バッテリーセーバー有効中は一時停止しています</string>
+    <string name="settings_graphics_openxr_stereo_summary_constrained">両眼描画による GPU 負荷を避けるため、制約のあるデバイスでは無効です</string>
     <string name="settings_graphics_openxr_stereo_summary_off">ランタイム: %1$s · オフ</string>
+    <string name="settings_graphics_openxr_stereo_summary_thermal">GPU の発熱を抑えるため、熱保護が有効な間は一時停止しています</string>
     <plurals name="settings_graphics_panel_subtitle">
         <item quantity="other">%1$s · 描画%2$dm · %3$d体 · LOD %4$sx%5$s</item>
     </plurals>
