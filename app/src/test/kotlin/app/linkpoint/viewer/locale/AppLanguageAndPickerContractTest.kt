@@ -319,7 +319,7 @@ class AppLanguageAndPickerContractTest {
         assertTrue(viewerHostSrc.contains("private var loginFormDraft: LoginFormDraft? = null"))
         assertTrue(viewerHostSrc.contains("fun currentLoginFormDraft(accountKey: String)"))
         assertTrue(viewerHostSrc.contains("fun clearLoginFormDraft()"))
-        val connectIdx = viewerHostSrc.indexOf("session.connect(result, grid)")
+        val connectIdx = viewerHostSrc.indexOf("session.connect(result, grid")
         val clearAfterConnectIdx = viewerHostSrc.indexOf("clearLoginFormDraft()", startIndex = connectIdx)
         assertTrue(
             "ViewerHost.login must clear LoginFormDraft after session.connect succeeds",

@@ -152,7 +152,7 @@ internal fun WorldScreenState.WorldEngineLifecycleEffects() {
         }
     }
 
-    // Back button closes diagnostic pick mode, 2D HUD layout edit mode, 3D HUD Adjust mode, snapshot preview, HUD menu, Cam sheet, shared media sheet, buy sheet, pick sheet, active bottom sheet, or expanded chat mini-feed first, then resets a decoupled camera, then releases 3D viewport focus to the HUD in non-touch mode.
+    // Back button closes diagnostic pick mode, 2D HUD layout edit mode, 3D HUD Adjust mode, snapshot preview, HUD menu, Cam sheet, shared media sheet, buy sheet, pick sheet, active bottom sheet, camera passthrough, or expanded chat mini-feed first, then resets a decoupled camera, then releases 3D viewport focus to the HUD in non-touch mode.
     val releaseViewportFocusOnBack = shouldReleaseViewportFocusOnBack(
         isActive = isActive,
         isInPip = isInPip,
@@ -164,7 +164,7 @@ internal fun WorldScreenState.WorldEngineLifecycleEffects() {
         textInputFocused = textInputFocused,
         imeVisible = imeVisible,
     )
-    PredictiveBackHandler(enabled = isActive && (diagnosticPickMode || hud2dEditLayoutMode || hudEditLayoutMode || showSnapshotPreview || hudMenuOpen || camControlsExpanded || visualLensTarget != null || sharedMediaTarget != null || quickBuyTarget != null || selectedPick != null || activeTool != ActiveWorldTool.NONE || chatMiniFeedExpanded || isCameraDecoupled || releaseViewportFocusOnBack)) { progressFlow ->
+    PredictiveBackHandler(enabled = isActive && (diagnosticPickMode || hud2dEditLayoutMode || hudEditLayoutMode || showSnapshotPreview || hudMenuOpen || camControlsExpanded || visualLensTarget != null || sharedMediaTarget != null || quickBuyTarget != null || selectedPick != null || activeTool != ActiveWorldTool.NONE || cameraPassthroughState.active || chatMiniFeedExpanded || isCameraDecoupled || releaseViewportFocusOnBack)) { progressFlow ->
         try {
             progressFlow.collect { event ->
                 worldBackPreviewState.onEvent(
@@ -197,6 +197,8 @@ internal fun WorldScreenState.WorldEngineLifecycleEffects() {
                 selectedPick != null -> selectedPick = null
 
                 activeTool != ActiveWorldTool.NONE -> activeTool = ActiveWorldTool.NONE
+
+                cameraPassthroughState.active -> exitCameraPassthrough()
 
                 chatMiniFeedExpanded -> chatMiniFeedExpanded = false
 
