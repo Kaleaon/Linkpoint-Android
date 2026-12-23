@@ -1,8 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -25,6 +23,7 @@ import app.linkpoint.core.tools.Contact
 import app.linkpoint.viewer.ChatDraftKey
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.ui.components.ChatAnnouncementCoalescer
 import app.linkpoint.viewer.ui.components.ChatAnnouncementLabels
 import app.linkpoint.viewer.ui.components.LinkpointBadge
@@ -108,7 +107,7 @@ internal fun GroupThreadSwitcherStrip(
                 }
                 ThemedHudChip(
                     label = g.name.ifBlank { "—" },
-                    icon = if (g.id in activeSessions) Icons.Filled.Groups else null,
+                    icon = if (g.id in activeSessions) LinkpointIcons.Avatar.NearbyGroup else null,
                     selected = g.id == openGroupId,
                     role = Role.Tab,
                     onClick = { onSelectGroup(g) },
@@ -141,7 +140,7 @@ internal fun GroupThreadSwitcherStrip(
                     }
                     OverflowMenuAction(
                         label = overflowLabel,
-                        icon = if (g.id in activeSessions) Icons.Filled.Groups else null,
+                        icon = if (g.id in activeSessions) LinkpointIcons.Avatar.NearbyGroup else null,
                         testTag = "group_thread_overflow_${g.id}",
                         onClick = { onSelectGroup(g) },
                     )
@@ -186,7 +185,7 @@ internal fun GroupHeaderRosterToggle(
     )
     ThemedHudChip(
         label = stringResource(R.string.social_chat_roster),
-        icon = Icons.Filled.Groups,
+        icon = LinkpointIcons.Avatar.NearbyGroup,
         selected = isOpen,
         role = Role.Button,
         contentDescription = toggleContentDescription,
