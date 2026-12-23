@@ -14,12 +14,16 @@ import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.PacketCodec
 import app.linkpoint.core.net.PacketFlags
+import app.linkpoint.core.net.Received
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.AvatarAnimations
 import app.linkpoint.core.scene.ObjectChange
 import app.linkpoint.core.scene.ObjectDecoder
+import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.sim.LocalGridOarCodec
 import app.linkpoint.core.sim.LocalGridServer
 import app.linkpoint.core.sim.LocalScenePrim
@@ -53,8 +57,11 @@ import java.nio.file.Files
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.ThreadPoolExecutor
+import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.sin
 
 class LocalGridServerTest {
     @Test
@@ -4387,6 +4394,446 @@ class LocalGridServerTest {
             assertEquals(1L, server.currentHttpKeepAliveMs)
             assertEquals("LocalGridServer.trimMemory must not disconnect active peers", 1, server.connectedPeerCount)
         } finally {
+            server.close()
+            val _ = dir.deleteRecursively()
+        }
+    }
+
+    private fun assertQuatRotationEquals(expected: Quat, actual: Quat, tol: Float = 1e-3f) {
+        val e = expected.normalized()
+        val a = actual.normalized()
+        val dot = abs(e.dot(a))
+        assertTrue("Expected rotation $e to match $a (|dot|=$dot)", dot >= 1f - tol)
+    }
+
+    @Test
+    fun sitOnPrimRotatesSitOffsetAndComputesParentLocalRotationForYawPitchAndRoll() {
+        val yaw90 = Quat.aroundZ((PI / 2.0).toFloat())
+        val yawPrim = LocalSimPhysics.PrimCollider(
+            localId = 101L,
+            x = 130f,
+            y = 120f,
+            z = 26f,
+            sx = 2f,
+            sy = 1f,
+            sz = 1f,
+            rotation = yaw90,
+        )
+        val avatarYaw = 0.4f
+        val start = LocalSimPhysics.AvatarPhysicsState(
+            x = LocalGridServer.SPAWN_X,
+            y = LocalGridServer.SPAWN_Y,
+            z = LocalGridServer.SPAWN_Z,
+            yaw = avatarYaw,
+        )
+        val sitLocal = Vec3(1.5f, -0.5f, 0.8f)
+        val seatedYaw = LocalSimPhysics.sitOnPrim(start, yawPrim, sitLocal.x, sitLocal.y, sitLocal.z)
+        val expectedYawWorld = Vec3(yawPrim.x, yawPrim.y, yawPrim.z) + yaw90.rotate(sitLocal)
+        assertEquals(expectedYawWorld.x, seatedYaw.x, 1e-4f)
+        assertEquals(expectedYawWorld.y, seatedYaw.y, 1e-4f)
+        assertEquals(expectedYawWorld.z, seatedYaw.z, 1e-4f)
+        assertQuatRotationEquals(Quat.aroundZ(avatarYaw), yaw90 * seatedYaw.sitLocalRotation)
+
+        val pitchedRot = Quat.fromAxisAngle(Vec3(0f, 1f, 0f), (PI / 4.0).toFloat())
+        val pitchedPrim = LocalSimPhysics.PrimCollider(
+            localId = 102L,
+            x = 140f,
+            y = 125f,
+            z = 28f,
+            sx = 2f,
+            sy = 2f,
+            sz = 1f,
+            rotation = pitchedRot,
+        )
+        val seatedPitch = LocalSimPhysics.sitOnPrim(start, pitchedPrim, sitLocal.x, sitLocal.y, sitLocal.z)
+        val expectedPitchWorld = Vec3(pitchedPrim.x, pitchedPrim.y, pitchedPrim.z) + pitchedRot.rotate(sitLocal)
+        assertEquals(expectedPitchWorld.x, seatedPitch.x, 1e-4f)
+        assertEquals(expectedPitchWorld.y, seatedPitch.y, 1e-4f)
+        assertEquals(expectedPitchWorld.z, seatedPitch.z, 1e-4f)
+        assertQuatRotationEquals(Quat.aroundZ(avatarYaw), pitchedRot * seatedPitch.sitLocalRotation)
+
+        val rolledRot = Quat.fromAxisAngle(Vec3(1f, 0f, 0f), (-PI / 3.0).toFloat())
+        val rolledPrim = LocalSimPhysics.PrimCollider(
+            localId = 103L,
+            x = 135f,
+            y = 135f,
+            z = 27f,
+            sx = 1f,
+            sy = 2f,
+            sz = 1f,
+            rotation = rolledRot,
+        )
+        val seatedRoll = LocalSimPhysics.sitOnPrim(start, rolledPrim, sitLocal.x, sitLocal.y, sitLocal.z)
+        val expectedRollWorld = Vec3(rolledPrim.x, rolledPrim.y, rolledPrim.z) + rolledRot.rotate(sitLocal)
+        assertEquals(expectedRollWorld.x, seatedRoll.x, 1e-4f)
+        assertEquals(expectedRollWorld.y, seatedRoll.y, 1e-4f)
+        assertEquals(expectedRollWorld.z, seatedRoll.z, 1e-4f)
+        assertQuatRotationEquals(Quat.aroundZ(avatarYaw), rolledRot * seatedRoll.sitLocalRotation)
+
+        // STAND_UP resets sitLocalRotation to IDENTITY.
+        val stood = LocalSimPhysics.step(
+            seatedRoll,
+            LocalSimPhysics.AvatarControlInput(app.linkpoint.core.net.AgentControl.STAND_UP),
+            listOf(rolledPrim),
+            LocalGridServer.TERRAIN_HEIGHT,
+        )
+        assertEquals(0L, stood.seatedOnLocalId)
+        assertEquals(Quat.IDENTITY, stood.sitLocalRotation)
+
+        // SIT_ON_GROUND resets sitLocalRotation to IDENTITY.
+        val groundSat = LocalSimPhysics.step(
+            stood.copy(sitLocalRotation = seatedRoll.sitLocalRotation),
+            LocalSimPhysics.AvatarControlInput(app.linkpoint.core.net.AgentControl.SIT_ON_GROUND),
+            listOf(rolledPrim),
+            LocalGridServer.TERRAIN_HEIGHT,
+        )
+        assertTrue(groundSat.sittingOnGround)
+        assertEquals(Quat.IDENTITY, groundSat.sitLocalRotation)
+    }
+
+    @Test
+    fun sittingOnRotatedPrimEncodesParentLocalQuaternionMatchesWorldTransformChatMapAndStandUp() = runBlocking {
+        val dir = Files.createTempDirectory("linkpoint-local-rotated-sit").toFile()
+        val server = LocalGridServer(dir.resolve("residents.properties"), "127.0.0.1", httpPort = 0, udpPort = 0).start()
+        try {
+            val yawPrimRot = Quat.aroundZ((PI / 2.0).toFloat())
+            val yawPrimId = UUID(0x7777, 10L)
+            val yawPrim = LocalScenePrim(
+                localId = 10L,
+                name = "Rotated Chair",
+                x = 132f,
+                y = 124f,
+                z = LocalGridServer.TERRAIN_HEIGHT + 1f,
+                sx = 2f,
+                sy = 2f,
+                sz = 2f,
+                fullId = yawPrimId,
+                rotation = yawPrimRot,
+            )
+            val pitchedPrimRot = (
+                Quat.fromAxisAngle(Vec3(0f, 1f, 0f), (PI / 3.0).toFloat()) *
+                    Quat.fromAxisAngle(Vec3(1f, 0f, 0f), (PI / 6.0).toFloat())
+                ).normalized()
+            val pitchedPrimId = UUID(0x7777, 11L)
+            val pitchedPrim = LocalScenePrim(
+                localId = 11L,
+                name = "Tilted Bench",
+                x = 140f,
+                y = 132f,
+                z = LocalGridServer.TERRAIN_HEIGHT + 2f,
+                sx = 2f,
+                sy = 2f,
+                sz = 1f,
+                fullId = pitchedPrimId,
+                rotation = pitchedPrimRot,
+            )
+            server.replaceSceneObjects(listOf(yawPrim, pitchedPrim))
+
+            val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val grid = Grid("local", "Local Region", server.endpoint.loginUrl)
+            val login = LoginClient.login(http, LoginRequest(grid, "Ada Resident", "local", deviceId = "rot-sit"))
+            val aid = UUID.fromString(login.agentId)
+            val sid = UUID.fromString(login.sessionId)
+            val addr = InetAddress.getByName("127.0.0.1")
+            val port = server.endpoint.udpPort
+            val scene = SceneStore()
+
+            DatagramSocket().use { socket ->
+                socket.soTimeout = 150
+                var seq = 1
+                fun sendMsg(msg: Outgoing) {
+                    val bytes = PacketCodec.encode(seq++, if (msg.reliable) PacketFlags.RELIABLE else 0, msg.id, msg.body)
+                    socket.send(DatagramPacket(bytes, bytes.size, addr, port))
+                }
+                sendMsg(Messages.useCircuitCode(login.circuitCode, sid, aid))
+                sendMsg(Messages.completeAgentMovement(aid, sid, login.circuitCode))
+
+                val buf = ByteArray(8192)
+                val initDeadline = System.currentTimeMillis() + 2_000
+                while (System.currentTimeMillis() < initDeadline &&
+                    (scene.findByFullId(aid) == null || scene.findByFullId(yawPrimId) == null || scene.findByFullId(pitchedPrimId) == null)
+                ) {
+                    val dp = DatagramPacket(buf, buf.size)
+                    try {
+                        socket.receive(dp)
+                        val p = PacketCodec.decode(buf, dp.length)
+                        if (p.messageId == Msg.ObjectUpdate) {
+                            val _ = scene.process(Received(p.messageId, p.body))
+                        }
+                    } catch (_: java.net.SocketTimeoutException) { }
+                }
+                assertTrue("Expected initial scene objects and avatar", scene.findByFullId(yawPrimId) != null && scene.findByFullId(aid) != null)
+
+                // Set initial avatar world yaw to 0.6 rad before sitting.
+                val initialYaw = 0.6f
+                sendMsg(
+                    Messages.agentUpdate(
+                        agentId = aid,
+                        sessionId = sid,
+                        cameraX = 128f,
+                        cameraY = 128f,
+                        cameraZ = 25f,
+                        controlFlags = 0L,
+                        bodyYaw = initialYaw,
+                    ),
+                )
+                val yawDeadline = System.currentTimeMillis() + 2_000
+                while (System.currentTimeMillis() < yawDeadline) {
+                    val me = scene.findByFullId(aid)
+                    if (me != null && abs(me.rotation.dot(Quat.aroundZ(initialYaw))) > 0.999f) break
+                    val dp = DatagramPacket(buf, buf.size)
+                    try {
+                        socket.receive(dp)
+                        val p = PacketCodec.decode(buf, dp.length)
+                        if (p.messageId == Msg.ObjectUpdate) {
+                            val _ = scene.process(Received(p.messageId, p.body))
+                        }
+                    } catch (_: java.net.SocketTimeoutException) { }
+                }
+
+                // 1. Sit on the 90-degree yaw prim with custom non-zero offset (2.0, -1.0, 0.8).
+                val sitOffset = Vec3(2.0f, -1.0f, 0.8f)
+                sendMsg(Messages.agentRequestSit(aid, sid, yawPrimId, sitOffset.x, sitOffset.y, sitOffset.z))
+                sendMsg(Messages.agentSit(aid, sid))
+
+                var sitResponse: Incoming.AvatarSitResponse? = null
+                val sitDeadline = System.currentTimeMillis() + 2_000
+                while (System.currentTimeMillis() < sitDeadline &&
+                    (sitResponse == null || scene.findByFullId(aid)?.parentId != 10L)
+                ) {
+                    val dp = DatagramPacket(buf, buf.size)
+                    try {
+                        socket.receive(dp)
+                        val p = PacketCodec.decode(buf, dp.length)
+                        when (p.messageId) {
+                            Msg.AvatarSitResponse -> {
+                                val parsed = Messages.parse(p.messageId, p.body) as? Incoming.AvatarSitResponse
+                                if (parsed?.targetId == yawPrimId) sitResponse = parsed
+                            }
+
+                            Msg.ObjectUpdate -> {
+                                val _ = scene.process(Received(p.messageId, p.body))
+                            }
+                        }
+                    } catch (_: java.net.SocketTimeoutException) { }
+                }
+                val resp = requireNotNull(sitResponse) { "Expected AvatarSitResponse for rotated chair" }
+                val expectedLocalRot = LocalSimPhysics.sitLocalRotationFor(yawPrimRot, initialYaw)
+                assertQuatRotationEquals(expectedLocalRot, resp.sitRotation)
+
+                val seatedAvatar = requireNotNull(scene.findByFullId(aid))
+                assertEquals(10L, seatedAvatar.parentId)
+                assertQuatRotationEquals(expectedLocalRot, seatedAvatar.rotation)
+                val (worldPos, worldRot) = requireNotNull(scene.worldTransform(seatedAvatar))
+                val expectedWorldPos = Vec3(yawPrim.x, yawPrim.y, yawPrim.z) + yawPrimRot.rotate(sitOffset)
+                assertEquals(expectedWorldPos.x, worldPos.x, 0.01f)
+                assertEquals(expectedWorldPos.y, worldPos.y, 0.01f)
+                assertEquals(expectedWorldPos.z, worldPos.z, 0.01f)
+                assertQuatRotationEquals(Quat.aroundZ(initialYaw), worldRot)
+
+                // 2. ChatFromSimulator and MapItemReply must report rotated world coordinates.
+                sendMsg(Messages.chatFromViewer(aid, sid, "Rotated seat chat", 1, 0))
+                val regionHandle = ((LocalGridServer.REGION_X.toLong() * 256L) shl 32) or
+                    ((LocalGridServer.REGION_Y.toLong() * 256L) and 0xFFFFFFFFL)
+                sendMsg(Messages.mapItemRequest(aid, sid, app.linkpoint.core.net.MapItemType.AGENT_LOCATIONS, regionHandle))
+
+                var chatPos: FloatArray? = null
+                var mapItem: app.linkpoint.core.net.MapItemInfo? = null
+                val queryDeadline = System.currentTimeMillis() + 2_000
+                while (System.currentTimeMillis() < queryDeadline && (chatPos == null || mapItem == null)) {
+                    val dp = DatagramPacket(buf, buf.size)
+                    try {
+                        socket.receive(dp)
+                        val p = PacketCodec.decode(buf, dp.length)
+                        when (p.messageId) {
+                            Msg.ChatFromSimulator -> {
+                                val parsed = Messages.parse(p.messageId, p.body) as? Incoming.ChatFromSimulator
+                                if (parsed?.message == "Rotated seat chat") chatPos = parsed.position
+                            }
+
+                            Msg.MapItemReply -> {
+                                val parsed = Messages.parse(p.messageId, p.body) as? Incoming.MapItems
+                                if (parsed?.itemType == app.linkpoint.core.net.MapItemType.AGENT_LOCATIONS) {
+                                    mapItem = parsed.items.firstOrNull { it.id == aid }
+                                }
+                            }
+                        }
+                    } catch (_: java.net.SocketTimeoutException) { }
+                }
+                val reportedChat = requireNotNull(chatPos) { "Expected ChatFromSimulator while seated on rotated prim" }
+                assertEquals(expectedWorldPos.x, reportedChat[0], 0.01f)
+                assertEquals(expectedWorldPos.y, reportedChat[1], 0.01f)
+                assertEquals(expectedWorldPos.z, reportedChat[2], 0.01f)
+                val reportedMap = requireNotNull(mapItem) { "Expected MapItemReply for seated avatar" }
+                assertEquals(LocalGridServer.REGION_X.toLong() * 256L + expectedWorldPos.x.toLong(), reportedMap.globalX)
+                assertEquals(LocalGridServer.REGION_Y.toLong() * 256L + expectedWorldPos.y.toLong(), reportedMap.globalY)
+
+                // 3. Yaw update while seated keeps parent-local rotation synchronized so world facing matches new yaw.
+                val turnedYaw = -1.1f
+                sendMsg(
+                    Messages.agentUpdate(
+                        agentId = aid,
+                        sessionId = sid,
+                        cameraX = 128f,
+                        cameraY = 128f,
+                        cameraZ = 25f,
+                        controlFlags = 0L,
+                        bodyYaw = turnedYaw,
+                    ),
+                )
+                val turnDeadline = System.currentTimeMillis() + 2_000
+                var syncedAfterTurn = false
+                while (System.currentTimeMillis() < turnDeadline && !syncedAfterTurn) {
+                    val dp = DatagramPacket(buf, buf.size)
+                    try {
+                        socket.receive(dp)
+                        val p = PacketCodec.decode(buf, dp.length)
+                        if (p.messageId == Msg.ObjectUpdate) {
+                            val _ = scene.process(Received(p.messageId, p.body))
+                            val cur = scene.findByFullId(aid)
+                            val wt = cur?.let { scene.worldTransform(it) }
+                            if (cur?.parentId == 10L && wt != null && abs(wt.second.dot(Quat.aroundZ(turnedYaw))) > 0.998f) {
+                                syncedAfterTurn = true
+                            }
+                        }
+                    } catch (_: java.net.SocketTimeoutException) { }
+                }
+                assertTrue("Expected seated world facing to stay synchronized with updated yaw", syncedAfterTurn)
+
+                // 4. Sit on the pitched+rolled prim and verify all 3 quaternion components round-trip through ObjectUpdate.
+                sendMsg(Messages.agentRequestSit(aid, sid, pitchedPrimId, 0.5f, 0.25f, 1.0f))
+                sendMsg(Messages.agentSit(aid, sid))
+                val pitchSitDeadline = System.currentTimeMillis() + 2_000
+                while (System.currentTimeMillis() < pitchSitDeadline && scene.findByFullId(aid)?.parentId != 11L) {
+                    val dp = DatagramPacket(buf, buf.size)
+                    try {
+                        socket.receive(dp)
+                        val p = PacketCodec.decode(buf, dp.length)
+                        if (p.messageId == Msg.ObjectUpdate) {
+                            val _ = scene.process(Received(p.messageId, p.body))
+                        }
+                    } catch (_: java.net.SocketTimeoutException) { }
+                }
+                val pitchedAvatar = requireNotNull(scene.findByFullId(aid))
+                assertEquals(11L, pitchedAvatar.parentId)
+                assertTrue("Expected non-zero packed qx/qy on pitched+rolled prim", abs(pitchedAvatar.rotation.x) > 0.05f && abs(pitchedAvatar.rotation.y) > 0.05f)
+                val (pitchedWorldPos, pitchedWorldRot) = requireNotNull(scene.worldTransform(pitchedAvatar))
+                val expectedPitchedPos = Vec3(pitchedPrim.x, pitchedPrim.y, pitchedPrim.z) + pitchedPrimRot.rotate(Vec3(0.5f, 0.25f, 1.0f))
+                assertEquals(expectedPitchedPos.x, pitchedWorldPos.x, 0.01f)
+                assertEquals(expectedPitchedPos.y, pitchedWorldPos.y, 0.01f)
+                assertEquals(expectedPitchedPos.z, pitchedWorldPos.z, 0.01f)
+                assertQuatRotationEquals(Quat.aroundZ(turnedYaw), pitchedWorldRot)
+
+                // 5. Stand up resets parentId to 0 and resumes normal world yaw encoding.
+                sendMsg(
+                    Messages.agentUpdate(
+                        agentId = aid,
+                        sessionId = sid,
+                        cameraX = 128f,
+                        cameraY = 128f,
+                        cameraZ = 25f,
+                        controlFlags = app.linkpoint.core.net.AgentControl.STAND_UP,
+                        bodyYaw = turnedYaw,
+                    ),
+                )
+                val standDeadline = System.currentTimeMillis() + 2_000
+                while (System.currentTimeMillis() < standDeadline && scene.findByFullId(aid)?.parentId != 0L) {
+                    val dp = DatagramPacket(buf, buf.size)
+                    try {
+                        socket.receive(dp)
+                        val p = PacketCodec.decode(buf, dp.length)
+                        if (p.messageId == Msg.ObjectUpdate) {
+                            val _ = scene.process(Received(p.messageId, p.body))
+                        }
+                    } catch (_: java.net.SocketTimeoutException) { }
+                }
+                val stoodAvatar = requireNotNull(scene.findByFullId(aid))
+                assertEquals(0L, stoodAvatar.parentId)
+                assertEquals(0f, stoodAvatar.rotation.x, 1e-4f)
+                assertEquals(0f, stoodAvatar.rotation.y, 1e-4f)
+                assertQuatRotationEquals(Quat.aroundZ(turnedYaw), stoodAvatar.rotation)
+            }
+        } finally {
+            server.close()
+            val _ = dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun viewerSessionSittingOnRotatedLinkedPrimMatchesWorldTransform(): Unit = runBlocking {
+        val dir = Files.createTempDirectory("linkpoint-local-linked-rot-sit").toFile()
+        val server = LocalGridServer(dir.resolve("residents.properties"), "127.0.0.1", httpPort = 0, udpPort = 0).start()
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        try {
+            val rootRot = Quat.aroundZ((PI / 2.0).toFloat())
+            val childRot = Quat.fromAxisAngle(Vec3(0f, 1f, 0f), (PI / 6.0).toFloat())
+            val rootPrim = LocalScenePrim(
+                localId = 80L,
+                name = "Rotated Root",
+                x = 130f,
+                y = 130f,
+                z = LocalGridServer.TERRAIN_HEIGHT + 1f,
+                sx = 2f,
+                sy = 2f,
+                sz = 1f,
+                fullId = UUID(0x8888, 80L),
+                rotation = rootRot,
+            )
+            val childPrimId = UUID(0x8888, 81L)
+            val childPrim = LocalScenePrim(
+                localId = 81L,
+                name = "Rotated Child Seat",
+                x = 1.5f,
+                y = 0f,
+                z = 0.5f,
+                sx = 1f,
+                sy = 1f,
+                sz = 1f,
+                fullId = childPrimId,
+                parentId = 80L,
+                rotation = childRot,
+            )
+            server.replaceSceneObjects(listOf(rootPrim, childPrim))
+
+            val grid = Grid("local", "Local Region", server.endpoint.loginUrl)
+            val login = LoginClient.login(http, LoginRequest(grid, "Ada Resident", "local", deviceId = "linked-rot-sit"))
+            val agentId = UUID.fromString(login.agentId)
+            session.connect(login)
+            assertEquals(ConnectionState.CONNECTED, session.state.value)
+
+            val _ = session.scene.awaitSceneValue(what = "avatar and linked rotated prims in scene") { scene ->
+                if (scene.findByFullId(agentId) != null && scene.findByFullId(rootPrim.fullId) != null && scene.findByFullId(childPrimId) != null) {
+                    true
+                } else {
+                    null
+                }
+            }
+
+            val sitOffset = Vec3(0.4f, -0.3f, 1.0f)
+            assertTrue(session.sitOn(childPrimId, sitOffset))
+            session.awaitSitAndScene(timeoutMs = 3_000L, what = "seated on rotated linked child prim") {
+                val me = session.scene.findByFullId(agentId)
+                session.isSeated.value && me?.parentId == 81L
+            }
+
+            val me = requireNotNull(session.scene.findByFullId(agentId))
+            val (worldPos, worldRot) = requireNotNull(session.scene.worldTransform(me))
+            val childWorldPos = Vec3(rootPrim.x, rootPrim.y, rootPrim.z) + rootRot.rotate(Vec3(childPrim.x, childPrim.y, childPrim.z))
+            val childWorldRot = (rootRot * childRot).normalized()
+            val expectedWorldPos = childWorldPos + childWorldRot.rotate(sitOffset)
+            assertEquals(expectedWorldPos.x, worldPos.x, 0.01f)
+            assertEquals(expectedWorldPos.y, worldPos.y, 0.01f)
+            assertEquals(expectedWorldPos.z, worldPos.z, 0.01f)
+            val forward = worldRot.rotate(Vec3(1f, 0f, 0f))
+            val up = worldRot.rotate(Vec3(0f, 0f, 1f))
+            assertEquals(1f, cos(atan2(forward.y, forward.x)) * forward.x + sin(atan2(forward.y, forward.x)) * forward.y, 1e-3f)
+            assertEquals(0f, forward.z, 1e-3f)
+            assertEquals(1f, up.z, 1e-3f)
+        } finally {
+            val _ = runCatching { session.logout() }
+            scope.cancel()
             server.close()
             val _ = dir.deleteRecursively()
         }

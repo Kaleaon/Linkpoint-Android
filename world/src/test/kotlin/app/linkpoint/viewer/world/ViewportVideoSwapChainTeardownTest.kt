@@ -107,6 +107,7 @@ class ViewportVideoSwapChainTeardownTest {
             customProjectionMatrix: DoubleArray?,
             onPrepareVideoAspect: ((videoAspect: Double) -> Unit)?,
             onRestoreDisplayAspect: (() -> Unit)?,
+            onRenderBackgroundPass: ((Renderer, Int, Int) -> Unit)?,
         ): Boolean = onRenderFrame?.invoke() ?: false
 
         override fun destroy(flushAfter: Boolean): Boolean {
