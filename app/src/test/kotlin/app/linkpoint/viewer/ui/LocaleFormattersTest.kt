@@ -1,18 +1,29 @@
 package app.linkpoint.viewer.ui
 
 import android.content.res.Configuration
+import android.net.Uri
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.EventDirectoryInfo
+import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.ParcelPurchaseValidationResult
 import app.linkpoint.core.model.PaymentDirection
 import app.linkpoint.core.model.PaymentNotice
@@ -23,6 +34,7 @@ import app.linkpoint.viewer.PrivacyShieldState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.calendar.EventCalendarIntents
+import app.linkpoint.viewer.data.SnapshotJournalStore
 import app.linkpoint.viewer.data.SpendGuardrailEvaluation
 import app.linkpoint.viewer.data.SpendGuardrailMode
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -30,6 +42,12 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.CommerceConfirmationDialogDefaults
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ThemedDateTimePickerRow
+import app.linkpoint.viewer.ui.components.formatPickerDateLabel
+import app.linkpoint.viewer.ui.components.formatPickerTimeLabel
+import app.linkpoint.viewer.world.SavedMediaStoreSnapshot
+import app.linkpoint.viewer.world.SnapshotFormat
+import app.linkpoint.viewer.world.SnapshotMetadata
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -40,13 +58,17 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.text.DateFormat
 import java.text.DecimalFormatSymbols
 import java.time.Instant
+import java.time.LocalDateTime
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import java.util.Date
 import java.util.Locale
 import java.util.UUID
+import android.text.format.DateFormat as AndroidDateFormat
 
 class LocaleFormattersTest {
 
@@ -1054,5 +1076,270 @@ class LocaleFormattersRtlRobolectricTest {
         } finally {
             Locale.setDefault(previous)
         }
+    }
+
+    @Test
+    fun themedDateTimePickerRowRefreshesDateAndTimeLabelsOnRuntimeLocaleChange() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val dateTime = LocalDateTime.of(2026, 6, 15, 15, 30)
+        val is24Hour = AndroidDateFormat.is24HourFormat(app)
+        val enUs = Locale.US
+        val deDe = Locale.GERMANY
+        val expectedEnDate = formatPickerDateLabel(dateTime.toLocalDate(), locale = enUs)
+        val expectedDeDate = formatPickerDateLabel(dateTime.toLocalDate(), locale = deDe)
+        val expectedEnTime = formatPickerTimeLabel(dateTime.toLocalTime(), is24Hour = is24Hour, locale = enUs)
+        val expectedDeTime = formatPickerTimeLabel(dateTime.toLocalTime(), is24Hour = is24Hour, locale = deDe)
+        assertNotEquals(expectedEnDate, expectedDeDate)
+
+        var activeConfig by mutableStateOf(Configuration(app.resources.configuration).apply { setLocale(enUs) })
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalConfiguration provides activeConfig) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    ThemedDateTimePickerRow(
+                        dateTime = dateTime,
+                        onDateTimeChange = {},
+                        dateLabel = "Date",
+                        timeLabel = "Time",
+                        dateTestTag = "locale_switch_date_trigger",
+                        timeTestTag = "locale_switch_time_trigger",
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("locale_switch_date_trigger")
+            .assertIsDisplayed()
+            .assertTextContains(expectedEnDate, substring = true)
+        val _ = composeRule.onNodeWithTag("locale_switch_time_trigger")
+            .assertIsDisplayed()
+            .assertTextContains(expectedEnTime, substring = true)
+
+        activeConfig = Configuration(app.resources.configuration).apply { setLocale(deDe) }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("locale_switch_date_trigger")
+            .assertIsDisplayed()
+            .assertTextContains(expectedDeDate, substring = true)
+        val _ = composeRule.onNodeWithTag("locale_switch_time_trigger")
+            .assertIsDisplayed()
+            .assertTextContains(expectedDeTime, substring = true)
+    }
+
+    @Test
+    fun worldMapPhotoMemorySheetRefreshesDateAndChipTimestampsOnRuntimeLocaleChange() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val store = SnapshotJournalStore(app.filesDir.resolve("test_locale_switch_photo_memory"))
+        val _ = store.clearAllGrids()
+        val scope = "agni_locale_photo_memory"
+        val ts1 = Instant.parse("2026-06-15T15:30:00Z").toEpochMilli()
+        val ts2 = Instant.parse("2026-06-18T10:15:00Z").toEpochMilli()
+        val entry1 = store.recordSnapshotWithThumbnailBytes(
+            accountScope = scope,
+            saved = SavedMediaStoreSnapshot("snap1.jpg", Uri.parse("content://media/external/images/media/901")),
+            format = SnapshotFormat.JPEG,
+            is360Panorama = false,
+            metadata = SnapshotMetadata(
+                regionName = "Ahern",
+                x = 128,
+                y = 128,
+                z = 25,
+                gridX = 1000,
+                gridY = 1000,
+                includeLocation = true,
+                capturedAt = Instant.ofEpochMilli(ts1),
+            ),
+            thumbnailWebpBytes = null,
+        )
+        val entry2 = store.recordSnapshotWithThumbnailBytes(
+            accountScope = scope,
+            saved = SavedMediaStoreSnapshot("snap2.jpg", Uri.parse("content://media/external/images/media/902")),
+            format = SnapshotFormat.JPEG,
+            is360Panorama = false,
+            metadata = SnapshotMetadata(
+                regionName = "Ahern",
+                x = 130,
+                y = 130,
+                z = 25,
+                gridX = 1000,
+                gridY = 1000,
+                includeLocation = true,
+                capturedAt = Instant.ofEpochMilli(ts2),
+            ),
+            thumbnailWebpBytes = null,
+        )
+        val pin = WorldMapPhotoMemoryLogic.groupByRegion(listOf(entry1, entry2)).single()
+        val activeTs = pin.entries.first().capturedAtEpochMs
+        val allCapturedAt = pin.entries.map { it.capturedAtEpochMs }
+
+        val enUs = Locale.US
+        val deDe = Locale.GERMANY
+        val expectedEnDate = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, enUs).format(Date(activeTs))
+        val expectedDeDate = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, deDe).format(Date(activeTs))
+        val expectedEnChip = WorldMapPhotoMemoryLogic.formatChipTimestamp(activeTs, allCapturedAt, locale = enUs)
+        val expectedDeChip = WorldMapPhotoMemoryLogic.formatChipTimestamp(activeTs, allCapturedAt, locale = deDe)
+        assertNotEquals(expectedEnDate, expectedDeDate)
+        assertNotEquals(expectedEnChip, expectedDeChip)
+
+        var activeConfig by mutableStateOf(Configuration(app.resources.configuration).apply { setLocale(enUs) })
+
+        try {
+            composeRule.setContent {
+                CompositionLocalProvider(LocalConfiguration provides activeConfig) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        WorldMapPhotoMemorySheet(
+                            pin = pin,
+                            accountScope = scope,
+                            journalStore = store,
+                            onTeleport = {},
+                            onCopySlurl = {},
+                            onRemoveEntry = {},
+                            onDismiss = {},
+                        )
+                    }
+                }
+            }
+
+            val _ = composeRule.onNodeWithTag("world_map_photo_memory_date")
+                .assertIsDisplayed()
+                .assertTextContains(expectedEnDate, substring = true)
+            val _ = composeRule.onNodeWithTag("world_map_photo_memory_chip_${pin.entries.first().id}")
+                .assertIsDisplayed()
+                .assertTextContains(expectedEnChip, substring = true)
+
+            activeConfig = Configuration(app.resources.configuration).apply { setLocale(deDe) }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("world_map_photo_memory_date")
+                .assertIsDisplayed()
+                .assertTextContains(expectedDeDate, substring = true)
+            val _ = composeRule.onNodeWithTag("world_map_photo_memory_chip_${pin.entries.first().id}")
+                .assertIsDisplayed()
+                .assertTextContains(expectedDeChip, substring = true)
+        } finally {
+            val _ = store.clearAllGrids()
+        }
+    }
+
+    @Test
+    fun offlineTravelJournalTabRefreshesDateLabelOnRuntimeLocaleChange() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val _ = host.snapshotJournalStore.clearAllGrids()
+        val scope = host.prefs.canonicalAccountScope("agni", "Locale Test")
+        val account = OfflineHubAccountOption(
+            canonicalScope = scope,
+            legacyAccountKey = scope,
+            gridKey = "agni",
+            gridLabel = "Second Life",
+            residentName = "Locale Test",
+        )
+        val capturedAtMs = Instant.parse("2026-06-15T15:30:00Z").toEpochMilli()
+        val entry = host.snapshotJournalStore.recordSnapshotWithThumbnailBytes(
+            accountScope = scope,
+            saved = SavedMediaStoreSnapshot("journal_locale.jpg", Uri.parse("content://media/external/images/media/903")),
+            format = SnapshotFormat.JPEG,
+            is360Panorama = false,
+            metadata = SnapshotMetadata(
+                regionName = "Ahern",
+                x = 128,
+                y = 128,
+                z = 25,
+                gridX = 1000,
+                gridY = 1000,
+                includeLocation = true,
+                capturedAt = Instant.ofEpochMilli(capturedAtMs),
+            ),
+            thumbnailWebpBytes = null,
+        )
+
+        val enUs = Locale.US
+        val deDe = Locale.GERMANY
+        val expectedEnDate = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, enUs).format(Date(capturedAtMs))
+        val expectedDeDate = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, deDe).format(Date(capturedAtMs))
+        assertNotEquals(expectedEnDate, expectedDeDate)
+
+        var activeConfig by mutableStateOf(Configuration(app.resources.configuration).apply { setLocale(enUs) })
+
+        try {
+            composeRule.setContent {
+                CompositionLocalProvider(LocalConfiguration provides activeConfig) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        OfflineTravelJournalTab(
+                            host = host,
+                            account = account,
+                            onConnectAndTeleport = {},
+                        )
+                    }
+                }
+            }
+
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                runCatching {
+                    val _ = composeRule.onNodeWithTag("offline_hub_journal_card_${entry.id}").assertIsDisplayed()
+                }.isSuccess
+            }
+            val _ = composeRule.onNodeWithText(expectedEnDate, substring = true).assertIsDisplayed()
+
+            activeConfig = Configuration(app.resources.configuration).apply { setLocale(deDe) }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithText(expectedDeDate, substring = true).assertIsDisplayed()
+        } finally {
+            val _ = host.snapshotJournalStore.clearAllGrids()
+        }
+    }
+
+    @Test
+    fun protectedFoldersSheetRefreshesCollationOrderOnRuntimeLocaleChange() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val rootId = UUID.fromString("00000000-0000-4000-8000-000000000001")
+        val aepfelId = UUID.fromString("00000000-0000-4000-8000-0000000000b1")
+        val zebraId = UUID.fromString("00000000-0000-4000-8000-0000000000b2")
+        val inv = InventoryState(
+            rootId = rootId,
+            folders = linkedMapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                zebraId to InventoryFolder(zebraId, rootId, "Zebra", -1, 1),
+                aepfelId to InventoryFolder(aepfelId, rootId, "Äpfel", -1, 1),
+            ),
+            loaded = setOf(rootId, zebraId, aepfelId),
+            userProtectedFolderIds = setOf(zebraId, aepfelId),
+        )
+
+        // In German ("de"), "Äpfel" sorts before "Zebra". In Swedish ("sv"), "Zebra" sorts before "Äpfel".
+        val deLocale = Locale.forLanguageTag("de")
+        val svLocale = Locale.forLanguageTag("sv")
+        var activeConfig by mutableStateOf(Configuration(app.resources.configuration).apply { setLocale(deLocale) })
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalConfiguration provides activeConfig) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    ProtectedFoldersSheet(
+                        inv = inv,
+                        onOpenFolder = {},
+                        onUnprotectFolder = {},
+                        onDismiss = {},
+                    )
+                }
+            }
+        }
+
+        val deAepfelTop = composeRule.onNodeWithTag("protected_folder_row_$aepfelId").assertIsDisplayed().getBoundsInRoot().top
+        val deZebraTop = composeRule.onNodeWithTag("protected_folder_row_$zebraId").assertIsDisplayed().getBoundsInRoot().top
+        assertTrue(
+            "Expected Äpfel ($deAepfelTop) above Zebra ($deZebraTop) in German locale",
+            deAepfelTop < deZebraTop,
+        )
+
+        activeConfig = Configuration(app.resources.configuration).apply { setLocale(svLocale) }
+        composeRule.waitForIdle()
+
+        val svAepfelTop = composeRule.onNodeWithTag("protected_folder_row_$aepfelId").assertIsDisplayed().getBoundsInRoot().top
+        val svZebraTop = composeRule.onNodeWithTag("protected_folder_row_$zebraId").assertIsDisplayed().getBoundsInRoot().top
+        assertTrue(
+            "Expected Zebra ($svZebraTop) above Äpfel ($svAepfelTop) in Swedish locale",
+            svZebraTop < svAepfelTop,
+        )
     }
 }
