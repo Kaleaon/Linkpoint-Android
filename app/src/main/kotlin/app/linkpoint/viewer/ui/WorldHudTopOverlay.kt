@@ -68,6 +68,7 @@ private val SECONDARY_WORLD_TOOLS: Set<ActiveWorldTool> = setOf(
     ActiveWorldTool.AO,
     ActiveWorldTool.RLVA_AUDIT,
     ActiveWorldTool.LOVENSE_CONTROL,
+    ActiveWorldTool.LSL_BRIDGE,
     ActiveWorldTool.AVATAR_HEALTH,
     ActiveWorldTool.GESTURES,
     ActiveWorldTool.ANIMATION_EXPLORER,

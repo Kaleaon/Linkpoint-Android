@@ -1337,6 +1337,33 @@ class Prefs(
 
     fun loadLovenseConfig(gridScope: String = activeGridCacheKey): app.linkpoint.core.tools.LovenseConfig = readLovenseConfig(gridScope)
 
+    /** Enable Firestorm/Linkpoint LSL Client Bridge auto-connect (default true). */
+    var lslBridgeEnabled: Boolean
+        get() = sp.getBoolean("lsl_bridge_enabled", true)
+        set(v) = sp.edit { putBoolean("lsl_bridge_enabled", v) }
+
+    /** Enable high-altitude Flight Assist boost above 200m up to 4096m (default false). */
+    var lslBridgeFlightAssistEnabled: Boolean
+        get() = sp.getBoolean("lsl_bridge_flight_assist_enabled", false)
+        set(v) = sp.edit { putBoolean("lsl_bridge_flight_assist_enabled", v) }
+
+    /** Enable anti-push MoveLock anchoring over the LSL bridge (default false). */
+    var lslBridgeMoveLockEnabled: Boolean
+        get() = sp.getBoolean("lsl_bridge_movelock_enabled", false)
+        set(v) = sp.edit { putBoolean("lsl_bridge_movelock_enabled", v) }
+
+    /** Temporarily release MoveLock while intentional directional movement occurs (default true). */
+    var lslBridgeMoveLockAutoRelease: Boolean
+        get() = sp.getBoolean("lsl_bridge_movelock_auto_release", true)
+        set(v) = sp.edit { putBoolean("lsl_bridge_movelock_auto_release", v) }
+
+    fun loadLslBridgeConfig(): app.linkpoint.core.tools.LslBridgeConfig = app.linkpoint.core.tools.LslBridgeConfig(
+        enabled = lslBridgeEnabled,
+        flightAssistEnabled = lslBridgeFlightAssistEnabled,
+        moveLockEnabled = lslBridgeMoveLockEnabled,
+        moveLockAutoRelease = lslBridgeMoveLockAutoRelease,
+    ).normalized()
+
     /** Configurable GPU texture VRAM budget in megabytes (64..1024 MB, default 256 MB). */
     var vramBudgetMb: Int
         get() = sp.getInt("vram_budget_mb", deviceTierDefaults.vramBudgetMb).coerceIn(64, 1024)

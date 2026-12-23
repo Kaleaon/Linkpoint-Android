@@ -217,6 +217,7 @@ import app.linkpoint.core.tools.ContactSets
 import app.linkpoint.core.tools.LovenseApiResult
 import app.linkpoint.core.tools.LovenseConfig
 import app.linkpoint.core.tools.LovenseStatusSnapshot
+import app.linkpoint.core.tools.LslBridgeStatusSnapshot
 import app.linkpoint.core.tools.PairingPayload
 import app.linkpoint.core.tools.PairingPayloadCodec
 import app.linkpoint.core.tools.PoseStandController
@@ -3536,6 +3537,10 @@ class ViewerHost(
     val lovenseConfig = MutableStateFlow(prefs.loadLovenseConfig())
     val lovenseStatus: StateFlow<LovenseStatusSnapshot> get() = session.lovenseStatus
 
+    /** Firestorm-compatible LSL Client Bridge configuration and live connection status. */
+    val lslBridgeConfig = MutableStateFlow(prefs.loadLslBridgeConfig())
+    val lslBridgeStatus: StateFlow<LslBridgeStatusSnapshot> get() = session.lslBridgeStatus
+
     /** Policy controlling which object owners may issue RLVa `@commands` — defaults to [RlvaOwnerVerificationMode.OWNER_ONLY]. */
     val rlvaOwnerVerificationMode = MutableStateFlow(prefs.rlvaOwnerVerificationMode)
 
@@ -5889,6 +5894,7 @@ class ViewerHost(
         session.updateVoiceProcessingSettings(prefs.loadVoiceProcessingSettings())
         session.setRlvaEnabled(prefs.rlvaEnabled)
         session.configureLovense(lovenseConfig.value)
+        session.configureLslBridge(lslBridgeConfig.value)
         session.setRlvaOwnerVerificationMode(prefs.rlvaOwnerVerificationMode)
         session.setRlvaTrustedOwners(rlvaTrustedOwners.value)
         ReactivePreloadingPolicy.bindPredictivePreloader(scope, effectivePredictivePreloading, predictivePreloader)
@@ -11805,6 +11811,36 @@ class ViewerHost(
         lovenseConfig.value = updated
         session.configureLovense(updated)
     }
+
+    fun setLslBridgeEnabled(enabled: Boolean) {
+        prefs.lslBridgeEnabled = enabled
+        val updated = lslBridgeConfig.value.copy(enabled = enabled).normalized()
+        lslBridgeConfig.value = updated
+        session.configureLslBridge(updated)
+    }
+
+    fun setLslBridgeFlightAssist(enabled: Boolean) {
+        prefs.lslBridgeFlightAssistEnabled = enabled
+        val updated = lslBridgeConfig.value.copy(flightAssistEnabled = enabled).normalized()
+        lslBridgeConfig.value = updated
+        session.configureLslBridge(updated)
+    }
+
+    fun setLslBridgeMoveLock(enabled: Boolean) {
+        prefs.lslBridgeMoveLockEnabled = enabled
+        val updated = lslBridgeConfig.value.copy(moveLockEnabled = enabled).normalized()
+        lslBridgeConfig.value = updated
+        session.configureLslBridge(updated)
+    }
+
+    fun setLslBridgeMoveLockAutoRelease(enabled: Boolean) {
+        prefs.lslBridgeMoveLockAutoRelease = enabled
+        val updated = lslBridgeConfig.value.copy(moveLockAutoRelease = enabled).normalized()
+        lslBridgeConfig.value = updated
+        session.configureLslBridge(updated)
+    }
+
+    fun reconnectLslBridge(): Boolean = session.reconnectLslBridge()
 
     fun updateLovenseEndpoint(
         host: String,
