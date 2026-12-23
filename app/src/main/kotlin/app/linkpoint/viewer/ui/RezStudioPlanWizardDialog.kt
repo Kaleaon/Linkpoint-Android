@@ -38,6 +38,8 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.OxpArchive
 import app.linkpoint.core.scene.OxpArchiveCodec
 import app.linkpoint.core.scene.OxpCodecException
+import app.linkpoint.core.scene.StudioBuildConflictResolution
+import app.linkpoint.core.scene.StudioBuildSyncManifestStore
 import app.linkpoint.core.scene.StudioPlan
 import app.linkpoint.core.scene.StudioPlanCodec
 import app.linkpoint.core.scene.StudioPlanParseException
@@ -50,7 +52,12 @@ import app.linkpoint.core.scene.StudioPlanRezProgress
 import app.linkpoint.core.scene.StudioPlanRezSession
 import app.linkpoint.core.scene.StudioPlanTextureQuoteSummary
 import app.linkpoint.core.scene.ViewerSessionStudioPlanAdapter
-import app.linkpoint.core.scene.evaluateStudioPlanPreflight
+import app.linkpoint.core.scene.evaluateStudioProjectPreflight
+import app.linkpoint.core.scene.referencedUploadableMaterialIds
+import app.linkpoint.core.scene.referencedUploadableTextureIds
+import app.linkpoint.core.sim.PrimforgeProject
+import app.linkpoint.core.sim.PrimforgeProjectCodec
+import app.linkpoint.viewer.LocalGridRuntime
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.SafDocumentReadResult
 import app.linkpoint.viewer.data.SafDocumentReader
@@ -73,6 +80,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileOutputStream
+import java.util.zip.ZipInputStream
 
 /**
  * Interactive foreground modal wizard that streams a local `.pfs` PrimForge Studio plan directly
@@ -85,6 +95,10 @@ fun RezStudioPlanWizardDialog(
     onDismiss: () -> Unit,
     onStatus: (String, Boolean) -> Unit = { _, _ -> },
     initialPlan: StudioPlan? = null,
+    initialProject: PrimforgeProject? = null,
+    manifestStore: StudioBuildSyncManifestStore? = null,
+    accountScope: String = "",
+    onQueueOfflineBuild: ((project: PrimforgeProject, pfsFilePath: String, uploadBundledAssets: Boolean, approvedUploadFeeLinden: Int?) -> Boolean)? = null,
     initialTargetParcelBudget: Int? = null,
 ) {
     val adapter = remember(session) { ViewerSessionStudioPlanAdapter(session) }
@@ -109,6 +123,10 @@ fun RezStudioPlanWizardDialog(
             onDismiss = onDismiss,
             onStatus = onStatus,
             initialPlan = initialPlan,
+            initialProject = initialProject,
+            manifestStore = manifestStore,
+            accountScope = accountScope,
+            onQueueOfflineBuild = onQueueOfflineBuild,
             initialTargetParcelBudget = initialTargetParcelBudget,
             onOpenOxpArchive = { archive, fileName ->
                 routedOxpArchive = archive to fileName
@@ -124,6 +142,10 @@ internal fun RezStudioPlanWizardDialog(
     onDismiss: () -> Unit,
     onStatus: (String, Boolean) -> Unit = { _, _ -> },
     initialPlan: StudioPlan? = null,
+    initialProject: PrimforgeProject? = null,
+    manifestStore: StudioBuildSyncManifestStore? = null,
+    accountScope: String = "",
+    onQueueOfflineBuild: ((project: PrimforgeProject, pfsFilePath: String, uploadBundledAssets: Boolean, approvedUploadFeeLinden: Int?) -> Boolean)? = null,
     initialTargetParcelBudget: Int? = null,
     rezObjectTimeoutMs: Long = StudioPlanRezCoordinator.DEFAULT_REZ_OBJECT_TIMEOUT_MS,
     onOpenOxpArchive: ((OxpArchive, String?) -> Unit)? = null,
@@ -132,8 +154,14 @@ internal fun RezStudioPlanWizardDialog(
     val resources = context.resources
     val scope = rememberCoroutineScope()
     val density = LocalLinkpointLook.current.densityTokens
-    val coordinator = remember(rezSession, rezObjectTimeoutMs) {
-        StudioPlanRezCoordinator(rezSession, rezObjectTimeoutMs = rezObjectTimeoutMs)
+    val pfsReadLimits = remember(context) { LocalGridRuntime.resolveDeviceTierDefaults(context).pfsReadLimits }
+    val coordinator = remember(rezSession, rezObjectTimeoutMs, manifestStore, accountScope) {
+        StudioPlanRezCoordinator(
+            session = rezSession,
+            rezObjectTimeoutMs = rezObjectTimeoutMs,
+            manifestStore = manifestStore,
+            accountScope = accountScope,
+        )
     }
 
     val connectionState by rezSession.state.collectAsStateWithLifecycle()
@@ -141,7 +169,10 @@ internal fun RezStudioPlanWizardDialog(
     val activeGroupId by rezSession.activeGroupId.collectAsStateWithLifecycle()
     val groups by rezSession.groups.collectAsStateWithLifecycle()
 
-    var selectedPlan by remember(initialPlan) { mutableStateOf(initialPlan) }
+    val resolvedInitialProject = remember(initialProject, initialPlan) {
+        initialProject ?: initialPlan?.toPrimforgeProject()
+    }
+    var selectedProject by remember(resolvedInitialProject) { mutableStateOf(resolvedInitialProject) }
     val targetParcelBudget = remember(initialTargetParcelBudget) { initialTargetParcelBudget?.takeIf { it > 0 } }
     var loadError by remember { mutableStateOf<String?>(null) }
     var uploadLocalTextures by remember { mutableStateOf(true) }
@@ -155,7 +186,7 @@ internal fun RezStudioPlanWizardDialog(
     var outcome by remember { mutableStateOf<StudioPlanRezOutcome?>(null) }
 
     val preflight = remember(
-        selectedPlan,
+        selectedProject,
         connectionState,
         parcel,
         activeGroupId,
@@ -163,21 +194,21 @@ internal fun RezStudioPlanWizardDialog(
         rlvaAllowsRez,
         targetParcelBudget,
     ) {
-        selectedPlan?.let { plan ->
-            evaluateStudioPlanPreflight(
+        selectedProject?.let { project ->
+            evaluateStudioProjectPreflight(
                 connectionState = connectionState,
                 parcel = parcel,
                 selfId = rezSession.selfId,
                 activeGroupId = activeGroupId,
                 groups = groups,
                 rlvaAllowsRez = rlvaAllowsRez && rezSession.rlvaAllowsRez,
-                plan = plan,
+                project = project,
                 targetParcelBudget = targetParcelBudget,
             )
         }
     }
 
-    LaunchedEffect(selectedPlan) {
+    LaunchedEffect(selectedProject) {
         quoteSummary = null
         quoteError = null
     }
@@ -205,7 +236,15 @@ internal fun RezStudioPlanWizardDialog(
                 }
                 when (readResult) {
                     is SafDocumentReadResult.Success -> {
-                        if (OxpArchiveCodec.looksLikeZipArchive(readResult.bytes) && onOpenOxpArchive != null) {
+                        val routeToOxp = withContext(Dispatchers.IO) {
+                            OxpArchiveCodec.looksLikeZipArchive(readResult.bytes) &&
+                                onOpenOxpArchive != null &&
+                                (
+                                    readResult.displayName.endsWith(".oxp", ignoreCase = true) ||
+                                        !looksLikePfsZipArchive(readResult.bytes)
+                                    )
+                        }
+                        if (routeToOxp && onOpenOxpArchive != null) {
                             val archive = withContext(Dispatchers.IO) {
                                 OxpArchiveCodec.readBytes(readResult.bytes)
                             }
@@ -214,20 +253,23 @@ internal fun RezStudioPlanWizardDialog(
                                 resolveOxpDisplayName(readResult.displayName, archive.name),
                             )
                         } else if (readResult.bytes.size.toLong() > StudioPlanCodec.MAX_PLAN_BYTES) {
-                            selectedPlan = null
+                            selectedProject = null
                             val maxMb = (StudioPlanCodec.MAX_PLAN_BYTES / (1024L * 1024L)).coerceAtLeast(1L)
                             loadError = resources.getString(
                                 R.string.world_build_rez_studio_plan_load_error,
                                 resources.getString(R.string.world_build_rez_studio_plan_error_too_large, maxMb),
                             )
                         } else {
-                            val raw = readResult.bytes.toString(Charsets.UTF_8)
-                            selectedPlan = StudioPlanCodec.parse(raw)
+                            selectedProject = withContext(Dispatchers.IO) {
+                                readResult.bytes.inputStream().use { stream ->
+                                    StudioPlanCodec.readProject(stream, limits = pfsReadLimits)
+                                }
+                            }
                         }
                     }
 
                     is SafDocumentReadResult.TooLarge -> {
-                        selectedPlan = null
+                        selectedProject = null
                         val maxMb = (readResult.maxBytes / (1024L * 1024L)).coerceAtLeast(1L)
                         loadError = resources.getString(
                             R.string.world_build_rez_studio_plan_load_error,
@@ -236,7 +278,7 @@ internal fun RezStudioPlanWizardDialog(
                     }
 
                     is SafDocumentReadResult.Unreadable -> {
-                        selectedPlan = null
+                        selectedProject = null
                         val detail = readResult.message.ifBlank {
                             resources.getString(R.string.world_build_rez_studio_plan_error_open_file)
                         }
@@ -249,7 +291,7 @@ internal fun RezStudioPlanWizardDialog(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                selectedPlan = null
+                selectedProject = null
                 val detail = when (e) {
                     is StudioPlanParseException -> e.formatLocalized(context)
                     is OxpCodecException -> e.formatLocalized(context)
@@ -267,30 +309,42 @@ internal fun RezStudioPlanWizardDialog(
         activeJob?.cancel()
     }
 
-    val startRez: () -> Unit = {
-        val plan = selectedPlan
-        if (plan != null && !isRunning) {
+    val startRez: (StudioBuildConflictResolution) -> Unit = { conflictResolution ->
+        val project = selectedProject
+        if (project != null && !isRunning) {
             isRunning = true
             outcome = null
+            val projectTitle = project.manifest.projectName.ifBlank { project.regionName }
             progress = StudioPlanRezProgress(
                 phase = StudioPlanRezPhase.PREFLIGHT,
                 currentStep = 0,
-                totalSteps = plan.prims.size.coerceAtLeast(1),
+                totalSteps = project.prims.size.coerceAtLeast(1),
                 rezzedPrimsCount = 0,
-                totalPrimsCount = plan.prims.size,
-                activeLabel = plan.name,
+                totalPrimsCount = project.prims.size,
+                activeLabel = projectTitle,
             )
             activeJob = scope.launch {
                 try {
-                    val result = coordinator.rezPlan(
-                        plan = plan,
-                        uploadLocalTextures = uploadLocalTextures,
-                        prequotedUploads = quoteSummary?.quotesByLocalId.orEmpty(),
+                    val result = coordinator.rezOrReconcileProject(
+                        project = project,
+                        uploadBundledAssets = uploadLocalTextures,
+                        prequotedTextureUploads = quoteSummary?.quotesByLocalId.orEmpty(),
+                        prequotedMaterialUploads = quoteSummary?.materialQuotesByLocalId.orEmpty(),
+                        conflictResolution = conflictResolution,
                         onProgress = { snapshot -> progress = snapshot },
                     )
                     outcome = result
                     if (result is StudioPlanRezOutcome.Completed) {
-                        val summaryMsg = if (result.linked) {
+                        val summaryMsg = if (result.updatedCount > 0 || result.skippedCount > 0) {
+                            val totalSynced = result.rezzedCount + result.updatedCount + result.skippedCount
+                            resources.getQuantityString(
+                                R.plurals.world_build_rez_studio_plan_reconciled_summary,
+                                totalSynced,
+                                totalSynced,
+                                result.updatedCount,
+                                result.skippedCount,
+                            )
+                        } else if (result.linked) {
                             resources.getQuantityString(
                                 R.plurals.world_build_rez_studio_plan_completed_linked,
                                 result.rezzedCount,
@@ -309,6 +363,42 @@ internal fun RezStudioPlanWizardDialog(
                     progress = null
                     activeJob = null
                     isRunning = false
+                }
+            }
+        }
+    }
+
+    val queueOffline: () -> Unit = {
+        val project = selectedProject
+        val callback = onQueueOfflineBuild
+        if (project != null && callback != null && !isRunning) {
+            scope.launch {
+                val stagedPath = withContext(Dispatchers.IO) {
+                    val dir = File(context.filesDir, "offline_outbox_builds")
+                    val _ = dir.mkdirs()
+                    val safeId = project.manifest.projectId
+                        .replace(Regex("[^A-Za-z0-9._-]"), "_")
+                        .ifBlank { "studio_build" }
+                    val target = File(dir, "$safeId.pfs")
+                    FileOutputStream(target).use { out ->
+                        val _ = PrimforgeProjectCodec.write(project, out)
+                        out.fd.sync()
+                    }
+                    target.absolutePath
+                }
+                val queued = callback(
+                    project,
+                    stagedPath,
+                    uploadLocalTextures,
+                    quoteSummary?.totalUploadPrice,
+                )
+                if (queued) {
+                    val label = project.manifest.projectName.ifBlank { project.regionName }
+                    onStatus(
+                        resources.getString(R.string.world_build_rez_studio_plan_queued_offline_status, label),
+                        false,
+                    )
+                    onDismiss()
                 }
             }
         }
@@ -350,16 +440,31 @@ internal fun RezStudioPlanWizardDialog(
             }
         },
         confirmButton = if (!isRunning && outcome == null) {
-            {
-                ThemedButton(
-                    onClick = startRez,
-                    variant = ThemedButtonVariant.PRIMARY,
-                    enabled = selectedPlan != null && preflight?.canRez == true && !isQuoting,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("rez_studio_plan_rez_button"),
-                ) {
-                    Text(stringResource(R.string.world_build_rez_studio_plan_rez_button))
+            if (connectionState != ConnectionState.CONNECTED && onQueueOfflineBuild != null && selectedProject != null) {
+                {
+                    ThemedButton(
+                        onClick = queueOffline,
+                        variant = ThemedButtonVariant.PRIMARY,
+                        enabled = selectedProject?.prims?.isNotEmpty() == true,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("rez_studio_plan_queue_offline_button"),
+                    ) {
+                        Text(stringResource(R.string.world_build_rez_studio_plan_queue_offline_button))
+                    }
+                }
+            } else {
+                {
+                    ThemedButton(
+                        onClick = { startRez(StudioBuildConflictResolution.PAUSE_ON_CONFLICT) },
+                        variant = ThemedButtonVariant.PRIMARY,
+                        enabled = selectedProject != null && preflight?.canRez == true && !isQuoting,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("rez_studio_plan_rez_button"),
+                    ) {
+                        Text(stringResource(R.string.world_build_rez_studio_plan_rez_button))
+                    }
                 }
             }
         } else {
@@ -372,7 +477,7 @@ internal fun RezStudioPlanWizardDialog(
         ) {
             if (!isRunning) {
                 RezStudioPlanPickerSection(
-                    plan = selectedPlan,
+                    project = selectedProject,
                     loadError = loadError,
                     onPickPlan = {
                         val _ = filePicker.safeLaunch(arrayOf("*/*")) {
@@ -385,18 +490,25 @@ internal fun RezStudioPlanWizardDialog(
             if (isRunning && progress != null) {
                 RezStudioPlanProgressSection(progress = progress!!)
             } else if (outcome != null) {
-                RezStudioPlanOutcomeSection(outcome = outcome!!)
-            } else if (selectedPlan != null && preflight != null) {
+                RezStudioPlanOutcomeSection(
+                    outcome = outcome!!,
+                    onResolveConflict = { resolution -> startRez(resolution) },
+                )
+            } else if (selectedProject != null && preflight != null) {
                 ThemedHorizontalDivider()
                 RezStudioPlanPreflightSection(preflight = preflight)
 
-                val referencedLocalIds = remember(selectedPlan) {
-                    selectedPlan?.referencedLocalTextureIds().orEmpty()
+                val referencedLocalIds = remember(selectedProject) {
+                    selectedProject?.referencedUploadableTextureIds().orEmpty()
                 }
-                if (referencedLocalIds.isNotEmpty()) {
+                val referencedMaterialIds = remember(selectedProject) {
+                    selectedProject?.referencedUploadableMaterialIds().orEmpty()
+                }
+                val totalUploadableAssets = referencedLocalIds.size + referencedMaterialIds.size
+                if (totalUploadableAssets > 0) {
                     ThemedHorizontalDivider()
                     RezStudioPlanTexturesSection(
-                        referencedCount = referencedLocalIds.size,
+                        referencedCount = totalUploadableAssets,
                         uploadEnabled = uploadLocalTextures,
                         onUploadEnabledChange = { uploadLocalTextures = it },
                         isQuoting = isQuoting,
@@ -404,12 +516,12 @@ internal fun RezStudioPlanWizardDialog(
                         quoteError = quoteError,
                         canQuote = connectionState == ConnectionState.CONNECTED && !isQuoting,
                         onRequestQuote = {
-                            val plan = selectedPlan ?: return@RezStudioPlanTexturesSection
+                            val project = selectedProject ?: return@RezStudioPlanTexturesSection
                             isQuoting = true
                             quoteError = null
                             scope.launch {
                                 try {
-                                    quoteSummary = coordinator.quoteLocalTextureUploads(plan)
+                                    quoteSummary = coordinator.quoteAssetUploads(project)
                                 } catch (e: CancellationException) {
                                     throw e
                                 } catch (e: Exception) {
@@ -431,7 +543,7 @@ internal fun RezStudioPlanWizardDialog(
 
 @Composable
 private fun RezStudioPlanPickerSection(
-    plan: StudioPlan?,
+    project: PrimforgeProject?,
     loadError: String?,
     onPickPlan: () -> Unit,
 ) {
@@ -443,7 +555,7 @@ private fun RezStudioPlanPickerSection(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
-            if (plan == null) {
+            if (project == null) {
                 Text(
                     text = stringResource(R.string.world_build_rez_studio_plan_empty_hint),
                     style = MaterialTheme.typography.bodyMedium,
@@ -451,7 +563,7 @@ private fun RezStudioPlanPickerSection(
                 )
             } else {
                 Text(
-                    text = plan.name,
+                    text = project.manifest.projectName.ifBlank { project.regionName },
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = cs.onSurface,
@@ -460,13 +572,25 @@ private fun RezStudioPlanPickerSection(
                 Text(
                     text = pluralStringResource(
                         R.plurals.world_build_rez_studio_plan_prim_count,
-                        plan.prims.size,
-                        plan.prims.size,
+                        project.prims.size,
+                        project.prims.size,
                     ),
                     style = MaterialTheme.typography.bodyMedium,
                     color = cs.onSurfaceVariant,
                     modifier = Modifier.testTag("rez_studio_plan_prim_count"),
                 )
+                if (project.pbrMaterials.isNotEmpty()) {
+                    Text(
+                        text = pluralStringResource(
+                            R.plurals.world_build_rez_studio_plan_pbr_material_count,
+                            project.pbrMaterials.size,
+                            project.pbrMaterials.size,
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                        modifier = Modifier.testTag("rez_studio_plan_pbr_count"),
+                    )
+                }
             }
             ThemedButton(
                 onClick = onPickPlan,
@@ -482,7 +606,7 @@ private fun RezStudioPlanPickerSection(
                 )
                 Text(
                     text = stringResource(
-                        if (plan == null) {
+                        if (project == null) {
                             R.string.world_build_rez_studio_plan_pick_file
                         } else {
                             R.string.world_build_rez_studio_plan_change_file
@@ -619,6 +743,13 @@ private fun RezStudioPlanPreflightSection(
             message = preflightBlockerMessage(blocker),
             tone = StatusBadgeTone.ERROR,
             modifier = Modifier.testTag("rez_studio_plan_blocker_$idx"),
+        )
+    }
+    for ((idx, warning) in preflight.compatibility.warnings.withIndex()) {
+        ThemedInlineStatusBanner(
+            message = warning.formatLocalized(),
+            tone = StatusBadgeTone.WARNING,
+            modifier = Modifier.testTag("rez_studio_plan_compat_warning_$idx"),
         )
     }
 }
@@ -758,9 +889,25 @@ private fun RezStudioPlanProgressSection(
                 progress.activeLabel,
             )
 
+        StudioPlanRezPhase.UPLOADING_MATERIALS ->
+            stringResource(
+                R.string.world_build_rez_studio_plan_phase_uploading_materials,
+                (progress.uploadedTexturesCount + 1).coerceAtMost(progress.totalTexturesCount.coerceAtLeast(1)),
+                progress.totalTexturesCount.coerceAtLeast(1),
+                progress.activeLabel,
+            )
+
         StudioPlanRezPhase.REZZING_PRIMS ->
             stringResource(
                 R.string.world_build_rez_studio_plan_phase_rezzing,
+                (progress.rezzedPrimsCount + 1).coerceAtMost(progress.totalPrimsCount.coerceAtLeast(1)),
+                progress.totalPrimsCount.coerceAtLeast(1),
+                progress.activeLabel,
+            )
+
+        StudioPlanRezPhase.UPDATING_PRIMS ->
+            stringResource(
+                R.string.world_build_rez_studio_plan_phase_updating,
                 (progress.rezzedPrimsCount + 1).coerceAtMost(progress.totalPrimsCount.coerceAtLeast(1)),
                 progress.totalPrimsCount.coerceAtLeast(1),
                 progress.activeLabel,
@@ -830,6 +977,7 @@ private fun RezStudioPlanProgressSection(
 @Composable
 private fun RezStudioPlanOutcomeSection(
     outcome: StudioPlanRezOutcome,
+    onResolveConflict: (StudioBuildConflictResolution) -> Unit = {},
 ) {
     val density = LocalLinkpointLook.current.densityTokens
     Column(
@@ -840,7 +988,16 @@ private fun RezStudioPlanOutcomeSection(
     ) {
         when (outcome) {
             is StudioPlanRezOutcome.Completed -> {
-                val primaryMsg = if (outcome.linked) {
+                val primaryMsg = if (outcome.updatedCount > 0 || outcome.skippedCount > 0) {
+                    val totalSynced = outcome.rezzedCount + outcome.updatedCount + outcome.skippedCount
+                    pluralStringResource(
+                        R.plurals.world_build_rez_studio_plan_reconciled_summary,
+                        totalSynced,
+                        totalSynced,
+                        outcome.updatedCount,
+                        outcome.skippedCount,
+                    )
+                } else if (outcome.linked) {
                     pluralStringResource(
                         R.plurals.world_build_rez_studio_plan_completed_linked,
                         outcome.rezzedCount,
@@ -867,6 +1024,44 @@ private fun RezStudioPlanOutcomeSection(
                         ),
                         tone = StatusBadgeTone.PRIMARY,
                     )
+                }
+            }
+
+            is StudioPlanRezOutcome.ConflictDetected -> {
+                val conflictCount = outcome.conflicts.size
+                ThemedInlineStatusBanner(
+                    message = pluralStringResource(
+                        R.plurals.world_build_rez_studio_plan_conflict_summary,
+                        conflictCount,
+                        conflictCount,
+                    ),
+                    tone = StatusBadgeTone.WARNING,
+                    modifier = Modifier.testTag("rez_studio_plan_outcome_banner"),
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                ) {
+                    ThemedButton(
+                        onClick = { onResolveConflict(StudioBuildConflictResolution.SKIP_CONFLICTS) },
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("rez_studio_plan_conflict_skip_button"),
+                    ) {
+                        Text(stringResource(R.string.world_build_rez_studio_plan_conflict_skip_button))
+                    }
+                    ThemedButton(
+                        onClick = { onResolveConflict(StudioBuildConflictResolution.OVERWRITE_REMOTE) },
+                        variant = ThemedButtonVariant.PRIMARY,
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("rez_studio_plan_conflict_overwrite_button"),
+                    ) {
+                        Text(stringResource(R.string.world_build_rez_studio_plan_conflict_overwrite_button))
+                    }
                 }
             }
 
@@ -923,4 +1118,22 @@ private fun RezStudioPlanOutcomeSection(
             }
         }
     }
+}
+
+private fun looksLikePfsZipArchive(bytes: ByteArray): Boolean {
+    return runCatching {
+        ZipInputStream(bytes.inputStream()).use { zis ->
+            var scanned = 0
+            while (scanned < 64) {
+                val entry = zis.nextEntry ?: break
+                scanned++
+                val normalized = entry.name.trimStart('/').lowercase()
+                if (normalized == "manifest.json" || normalized.endsWith("/manifest.json")) {
+                    return@use true
+                }
+                zis.closeEntry()
+            }
+            false
+        }
+    }.getOrDefault(false)
 }

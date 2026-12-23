@@ -32,6 +32,19 @@
     <string name="async_state_empty_default">暂无可显示内容。</string>
     <string name="async_state_error_default">发生错误，请重试。</string>
     <string name="async_state_timeout_default">此请求已超时，请重试。</string>
+    <string name="auto_media_commute_briefing">语音简报</string>
+    <string name="auto_media_commute_briefing_empty">没有未读摘要</string>
+    <string name="auto_media_commute_briefing_no_updates">已全部查看。目前没有未读聊天摘要。</string>
+    <string name="auto_media_commute_briefing_paused">简报已暂停</string>
+    <string name="auto_media_commute_briefing_privacy_hidden">隐私护盾已开启。私聊消息已隐藏。</string>
+    <string name="auto_media_commute_briefing_privacy_off">隐私护盾已关闭</string>
+    <string name="auto_media_commute_briefing_privacy_on">隐私护盾已开启</string>
+    <string name="auto_media_commute_briefing_reading_group">正在朗读未读群聊摘要</string>
+    <string name="auto_media_commute_briefing_reading_im">正在朗读未读私聊摘要</string>
+    <string name="auto_media_commute_briefing_reading_local">正在朗读未读本地聊天摘要</string>
+    <string name="auto_media_commute_briefing_reading_redacted">隐私护盾已开启 · 已隐藏敏感内容</string>
+    <string name="auto_media_commute_briefing_ready_many">%1$d 条未读摘要就绪</string>
+    <string name="auto_media_commute_briefing_ready_one">1 条未读摘要就绪</string>
     <string name="auto_media_current_parcel">当前地块</string>
     <string name="auto_media_custom_stream">自定义音频流</string>
     <string name="auto_media_custom_stream_empty">未设置自定义音频流</string>
@@ -193,6 +206,8 @@
     <string name="automation_trigger_battery_thermal">省电 / 温控</string>
     <string name="automation_trigger_bt_connected">蓝牙已连接</string>
     <string name="automation_trigger_bt_disconnected">蓝牙已断开</string>
+    <string name="automation_trigger_car_connected">Android Auto 已连接</string>
+    <string name="automation_trigger_car_disconnected">Android Auto 已断开</string>
     <string name="automation_trigger_cat_device">设备</string>
     <string name="automation_trigger_cat_location">位置</string>
     <string name="automation_trigger_cat_schedule">时间</string>
@@ -208,6 +223,8 @@
     <string name="automation_trigger_desc_bt_connected_device">触发器：当蓝牙音频连接时（%1$s）</string>
     <string name="automation_trigger_desc_bt_disconnected">触发器：当蓝牙音频断开时</string>
     <string name="automation_trigger_desc_bt_disconnected_device">触发器：当蓝牙音频断开时（%1$s）</string>
+    <string name="automation_trigger_desc_car_connected">连接 Android Auto 时</string>
+    <string name="automation_trigger_desc_car_disconnected">断开 Android Auto 时</string>
     <string name="automation_trigger_desc_crowd_high" tools:ignore="PluralsCandidate">触发器：附近人数达到 %1$d 人以上</string>
     <string name="automation_trigger_desc_crowd_low" tools:ignore="PluralsCandidate">触发器：附近人数降至 %1$d 人及以下</string>
     <string name="automation_trigger_desc_friend_nearby_any">触发器：任意好友到达附近时</string>
@@ -3776,6 +3793,10 @@
         <item quantity="other">%1$d 项排队操作待查看</item>
     </plurals>
     <string name="offline_outbox_banner_title">发件箱已就绪</string>
+    <string name="offline_outbox_build_dialog_edit_title">编辑待同步工作室建筑</string>
+    <string name="offline_outbox_build_fee_cap_label">已批准的上传费用上限 (L$)</string>
+    <string name="offline_outbox_build_overwrite_conflicts_label">发生冲突时覆盖远程世界内修改</string>
+    <string name="offline_outbox_build_upload_assets_label">上传内嵌纹理和 PBR 材质</string>
     <string name="offline_outbox_compose_notecard">新建记事卡草稿</string>
     <string name="offline_outbox_discard_confirm_body">此排队项目将从离线发件箱中永久移除。</string>
     <string name="offline_outbox_discard_confirm_title">丢弃排队项目？</string>
@@ -3789,6 +3810,10 @@
     <string name="offline_outbox_im_dialog_recipient">收件人：%1$s</string>
     <string name="offline_outbox_im_dialog_title">排队私信回复</string>
     <string name="offline_outbox_im_queued_status">已将发往 %1$s 的私信回复加入队列。</string>
+    <string name="offline_outbox_item_build_any_region">当前区域</string>
+    <string name="offline_outbox_item_build_subtitle">区域：%1$s · 费用上限：L$%2$d</string>
+    <string name="offline_outbox_item_build_subtitle_no_fee_cap">区域：%1$s · 仅免费上传</string>
+    <string name="offline_outbox_item_build_title">建筑 · %1$s</string>
     <string name="offline_outbox_item_im_title">发往 %1$s 的私信</string>
     <string name="offline_outbox_item_notecard_title">记事卡 · %1$s</string>
     <string name="offline_outbox_item_outfit_add">穿戴服装（添加）</string>
@@ -3819,6 +3844,12 @@
     <string name="offline_outbox_status_failed">失败</string>
     <string name="offline_outbox_status_pending">待处理</string>
     <string name="offline_outbox_status_syncing">正在同步…</string>
+    <string name="offline_outbox_sync_error_build_conflict">远程世界内修改与此建筑冲突。</string>
+    <string name="offline_outbox_sync_error_build_fee_approval_required">上传费用超过已批准的 L$ 上限。请编辑条目以批准。</string>
+    <string name="offline_outbox_sync_error_build_file_unavailable">无法读取队列中的 .pfs 建筑文件。</string>
+    <string name="offline_outbox_sync_error_build_interrupted">建筑同步已中断。重试可继续而不会重复创建图元。</string>
+    <string name="offline_outbox_sync_error_build_preflight_blocked">地块权限、土地影响或 RLVa 阻止了此建筑。</string>
+    <string name="offline_outbox_sync_error_build_region_mismatch">您当前不在该待同步建筑的目标区域。</string>
     <string name="offline_outbox_sync_error_generic">同步失败。请在网络稳定后重试。</string>
     <string name="offline_outbox_sync_error_invalid_outfit_folder">此服装文件夹已失效。</string>
     <string name="offline_outbox_sync_error_invalid_recipient">此排队消息的收件人无效。</string>
@@ -4309,6 +4340,11 @@
     <string name="quick_routine_club_arrival_step_1">场馆画质</string>
     <string name="quick_routine_club_arrival_step_2">赛博霓虹风格</string>
     <string name="quick_routine_club_arrival_summary">在线状态、均衡场馆画质与霓虹风格</string>
+    <string name="quick_routine_commute_mode_name">通勤模式</string>
+    <string name="quick_routine_commute_mode_step_0">离开状态</string>
+    <string name="quick_routine_commute_mode_step_1">低画质预设</string>
+    <string name="quick_routine_commute_mode_step_2">启用语音朗读</string>
+    <string name="quick_routine_commute_mode_summary">驾驶时切换为离开状态、低画质预设并开启语音朗读</string>
     <string name="quick_routine_photo_studio_name">摄影棚</string>
     <string name="quick_routine_photo_studio_step_0">前置相机</string>
     <string name="quick_routine_photo_studio_step_1">人像风格</string>
@@ -6894,19 +6930,19 @@
     <string name="shell_desktop_dock_fly_cd">切换飞行</string>
     <string name="shell_desktop_dock_home">回家</string>
     <string name="shell_desktop_dock_home_cd">传送回家</string>
-    <string name="shell_desktop_dock_inv">物品</string>
-    <string name="shell_desktop_dock_inv_cd">切换物品栏</string>
+    <string name="shell_desktop_dock_inv">库存</string>
+    <string name="shell_desktop_dock_inv_cd">切换库存</string>
     <string name="shell_desktop_dock_map">地图</string>
     <string name="shell_desktop_dock_map_cd">切换世界地图</string>
-    <string name="shell_desktop_dock_mini">小地图</string>
+    <string name="shell_desktop_dock_mini">小图</string>
     <string name="shell_desktop_dock_mini_cd">切换小地图</string>
     <string name="shell_desktop_dock_radar">雷达</string>
     <string name="shell_desktop_dock_radar_cd">切换雷达</string>
     <string name="shell_desktop_dock_sit">坐下</string>
-    <string name="shell_desktop_dock_sit_cd">切换坐下或站立</string>
+    <string name="shell_desktop_dock_sit_cd">切换坐下或站起</string>
     <string name="shell_desktop_dock_snap">快照</string>
     <string name="shell_desktop_dock_snap_cd">拍摄快照</string>
-    <string name="shell_desktop_dock_sun">太阳</string>
+    <string name="shell_desktop_dock_sun">环境</string>
     <string name="shell_desktop_dock_sun_cd">打开环境设置</string>
     <string name="shell_desktop_dock_voice">语音</string>
     <string name="shell_desktop_dock_voice_cd">切换语音控制</string>
@@ -6969,6 +7005,19 @@
     <string name="shell_desktop_menu_world">世界</string>
     <string name="shell_desktop_nearby_chat_label">附近聊天消息</string>
     <string name="shell_desktop_nearby_chat_placeholder">附近聊天…</string>
+    <string name="shell_desktop_panel_animation_override">动画覆盖</string>
+    <string name="shell_desktop_panel_area_search">区域搜索</string>
+    <string name="shell_desktop_panel_automation">自动化</string>
+    <string name="shell_desktop_panel_blacklist">黑名单</string>
+    <string name="shell_desktop_panel_camera">相机</string>
+    <string name="shell_desktop_panel_diagnostics">诊断</string>
+    <string name="shell_desktop_panel_material_editor">材质编辑器</string>
+    <string name="shell_desktop_panel_offers">邀约</string>
+    <string name="shell_desktop_panel_offline_grid">离线网格</string>
+    <string name="shell_desktop_panel_photo_tools">摄影工具</string>
+    <string name="shell_desktop_panel_poser">姿势编辑器</string>
+    <string name="shell_desktop_panel_profile">个人资料</string>
+    <string name="shell_desktop_panel_text_mode">文本模式</string>
     <string name="shell_desktop_say_button">发送</string>
     <string name="shell_desktop_send_nearby_chat_cd">发送附近聊天</string>
     <string name="shell_desktop_shortcut_build_focus">聚焦 / 选择</string>
@@ -10241,6 +10290,18 @@
     <string name="world_build_rez_studio_plan_capacity_unknown">图元容量：需要 %1$d / 剩余 —</string>
     <string name="world_build_rez_studio_plan_change_file">更换方案</string>
     <string name="world_build_rez_studio_plan_close_button">关闭</string>
+    <plurals name="world_build_rez_studio_plan_compat_hover_text">
+        <item quantity="other">%1$d 个图元包含无法通过协议同步的悬浮文本，将被忽略。</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_particles">
+        <item quantity="other">%1$d 个图元包含无法通过协议同步的粒子系统，将被忽略。</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_sculpt">
+        <item quantity="other">%1$d 个图元使用无法通过协议同步的雕刻几何体，将被忽略。</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_texture_anim">
+        <item quantity="other">%1$d 个图元包含无法通过协议同步的纹理动画，将被忽略。</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_completed_linked">
         <item quantity="other">已生成并链接 %1$d 个图元。</item>
     </plurals>
@@ -10249,6 +10310,11 @@
     </plurals>
     <plurals name="world_build_rez_studio_plan_completed_unlinked">
         <item quantity="other">已生成 %1$d 个图元。</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_conflict_overwrite_button">覆盖远程更改</string>
+    <string name="world_build_rez_studio_plan_conflict_skip_button">跳过冲突</string>
+    <plurals name="world_build_rez_studio_plan_conflict_summary">
+        <item quantity="other">自上次同步以来，有 %1$d 个图元在世界内被修改。请选择处理方式。</item>
     </plurals>
     <string name="world_build_rez_studio_plan_connected_li_warning">参考估算（~%1$d LI）超出地块剩余容量（%2$d）。释放后请以模拟器 GetObjectCost 为准。</string>
     <string name="world_build_rez_studio_plan_empty_hint">选择已保存的 PrimForge Studio（.pfs）文件，在生成前检查地块权限和上传费用。</string>
@@ -10269,6 +10335,7 @@
     <plurals name="world_build_rez_studio_plan_interrupted_before_linking">
         <item quantity="other">在链接 %1$d 个已生成图元前断开连接。</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_interrupted_before_material_upload">在上传第 %1$d/%2$d 个 PBR 材质前已断开连接。</string>
     <string name="world_build_rez_studio_plan_interrupted_before_texture_upload">在上传第 %1$d/%2$d 张纹理前已断开连接。</string>
     <string name="world_build_rez_studio_plan_interrupted_connection_lost">生成期间连接丢失。</string>
     <plurals name="world_build_rez_studio_plan_interrupted_summary">
@@ -10280,26 +10347,37 @@
     </plurals>
     <string name="world_build_rez_studio_plan_parcel_label">地块：%1$s</string>
     <string name="world_build_rez_studio_plan_parse_empty_file">工作室方案文件为空。</string>
+    <string name="world_build_rez_studio_plan_parse_invalid_archive">无效或无法读取的 .pfs 工作室项目归档。</string>
     <string name="world_build_rez_studio_plan_parse_invalid_json">无效的 .pfs 工作室方案 JSON。</string>
     <string name="world_build_rez_studio_plan_parse_invalid_local_texture_id">本地纹理条目缺少有效的 localTextureId UUID。</string>
     <plurals name="world_build_rez_studio_plan_parse_root_index_out_of_range">
         <item quantity="other">根图元索引 %1$d 超出了 %2$d 个图元的范围。</item>
     </plurals>
     <string name="world_build_rez_studio_plan_parse_unsupported_version">不支持的 .pfs 架构版本 %1$d（应为 %2$d）。</string>
+    <plurals name="world_build_rez_studio_plan_pbr_material_count">
+        <item quantity="other">%1$d 个 PBR 材质</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_permission_allowed">创建对象：允许</string>
     <string name="world_build_rez_studio_plan_permission_denied">创建对象：禁止</string>
     <string name="world_build_rez_studio_plan_phase_linking">正在链接组合：%1$s</string>
     <string name="world_build_rez_studio_plan_phase_rezzing">正在生成图元 %1$d / %2$d：%3$s</string>
+    <string name="world_build_rez_studio_plan_phase_updating">正在更新图元 %1$d/%2$d：%3$s</string>
     <string name="world_build_rez_studio_plan_phase_uploading">正在上传纹理 %1$d / %2$d：%3$s</string>
+    <string name="world_build_rez_studio_plan_phase_uploading_materials">正在上传 PBR 材质 %1$d/%2$d：%3$s</string>
     <string name="world_build_rez_studio_plan_pick_file">选择 .pfs 方案</string>
     <plurals name="world_build_rez_studio_plan_prim_count">
         <item quantity="other">%1$d 个图元</item>
     </plurals>
     <string name="world_build_rez_studio_plan_progress_step">第 %1$d 步，共 %2$d 步</string>
+    <string name="world_build_rez_studio_plan_queue_offline_button">加入同步队列</string>
+    <string name="world_build_rez_studio_plan_queued_offline_status">已将“%1$s”加入离线发件箱，重连后同步。</string>
     <string name="world_build_rez_studio_plan_quote_button">估算上传费用</string>
     <string name="world_build_rez_studio_plan_quote_error">无法估算上传费用：%1$s</string>
     <string name="world_build_rez_studio_plan_quote_total">预计上传费用：L$%1$d</string>
     <string name="world_build_rez_studio_plan_quoting">正在估算纹理上传费用…</string>
+    <plurals name="world_build_rez_studio_plan_reconciled_summary">
+        <item quantity="other">已同步 %1$d 个图元（更新 %2$d，跳过 %3$d）。</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_rez_button">生成方案</string>
     <string name="world_build_rez_studio_plan_section_plan">已选方案</string>
     <string name="world_build_rez_studio_plan_section_preflight">地块预检</string>

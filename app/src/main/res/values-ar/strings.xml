@@ -37,6 +37,19 @@
     <string name="async_state_empty_default">لا يوجد شيء لعرضه بعد.</string>
     <string name="async_state_error_default">حدث خطأ ما. يرجى المحاولة مرة أخرى.</string>
     <string name="async_state_timeout_default">انتهت مهلة هذا الطلب. يرجى المحاولة مرة أخرى.</string>
+    <string name="auto_media_commute_briefing">الموجز الصوتي</string>
+    <string name="auto_media_commute_briefing_empty">لا توجد ملخصات غير مقروءة</string>
+    <string name="auto_media_commute_briefing_no_updates">لقد اطلعت على كل شيء. لا توجد ملخصات محادثات غير مقروءة الآن.</string>
+    <string name="auto_media_commute_briefing_paused">تم إيقاف الموجز مؤقتاً</string>
+    <string name="auto_media_commute_briefing_privacy_hidden">درع الخصوصية نشط. الرسائل الخاصة مخفية.</string>
+    <string name="auto_media_commute_briefing_privacy_off">درع الخصوصية متوقف</string>
+    <string name="auto_media_commute_briefing_privacy_on">درع الخصوصية نشط</string>
+    <string name="auto_media_commute_briefing_reading_group">قراءة ملخص المجموعة غير المقروء</string>
+    <string name="auto_media_commute_briefing_reading_im">قراءة ملخص الرسائل الفورية غير المقروءة</string>
+    <string name="auto_media_commute_briefing_reading_local">قراءة ملخص المحادثة المحلية غير المقروءة</string>
+    <string name="auto_media_commute_briefing_reading_redacted">درع الخصوصية نشط · موجز منقّح</string>
+    <string name="auto_media_commute_briefing_ready_many">%1$d ملخصات غير مقروءة جاهزة</string>
+    <string name="auto_media_commute_briefing_ready_one">ملخص واحد غير مقروء جاهز</string>
     <string name="auto_media_current_parcel">القطعة الحالية</string>
     <string name="auto_media_custom_stream">بث مخصص</string>
     <string name="auto_media_custom_stream_empty">لم يتم تعيين بث مخصص</string>
@@ -203,6 +216,8 @@
     <string name="automation_trigger_battery_thermal">البطارية / الحرارة</string>
     <string name="automation_trigger_bt_connected">اتصال Bluetooth</string>
     <string name="automation_trigger_bt_disconnected">انفصال Bluetooth</string>
+    <string name="automation_trigger_car_connected">اتصال Android Auto</string>
+    <string name="automation_trigger_car_disconnected">انفصال Android Auto</string>
     <string name="automation_trigger_cat_device">الجهاز</string>
     <string name="automation_trigger_cat_location">الموقع</string>
     <string name="automation_trigger_cat_schedule">الجدول</string>
@@ -218,6 +233,8 @@
     <string name="automation_trigger_desc_bt_connected_device">المشغل: عند اتصال صوت Bluetooth (%1$s)</string>
     <string name="automation_trigger_desc_bt_disconnected">المشغل: عند انفصال صوت Bluetooth</string>
     <string name="automation_trigger_desc_bt_disconnected_device">المشغل: عند انفصال صوت Bluetooth (%1$s)</string>
+    <string name="automation_trigger_desc_car_connected">عند اتصال Android Auto</string>
+    <string name="automation_trigger_desc_car_disconnected">عند انفصال Android Auto</string>
     <string name="automation_trigger_desc_crowd_high" tools:ignore="PluralsCandidate">المشغّل: وصول الحشد إلى %1$d+ أفاتار</string>
     <string name="automation_trigger_desc_crowd_low" tools:ignore="PluralsCandidate">المشغّل: انخفاض الحشد إلى %1$d أفاتار أو أقل</string>
     <string name="automation_trigger_desc_friend_nearby_any">المشغّل: عند وصول أي صديق بالقرب</string>
@@ -4371,6 +4388,10 @@
         <item quantity="other">%1$d عنصر جاهز للمراجعة</item>
     </plurals>
     <string name="offline_outbox_banner_title">صندوق الصادر جاهز</string>
+    <string name="offline_outbox_build_dialog_edit_title">تعديل البناء المؤجل</string>
+    <string name="offline_outbox_build_fee_cap_label">حد رسوم الرفع المعتمد (L$)</string>
+    <string name="offline_outbox_build_overwrite_conflicts_label">الكتابة فوق التعديلات البعيدة عند التعارض</string>
+    <string name="offline_outbox_build_upload_assets_label">رفع الخامات ومواد PBR المضمنة</string>
     <string name="offline_outbox_compose_notecard">مسودة ملاحظة جديدة</string>
     <string name="offline_outbox_discard_confirm_body">سيتم حذف هذا العنصر من صندوق الصادر دون اتصال نهائياً.</string>
     <string name="offline_outbox_discard_confirm_title">حذف العنصر المدرج؟</string>
@@ -4384,6 +4405,10 @@
     <string name="offline_outbox_im_dialog_recipient">المستلم: %1$s</string>
     <string name="offline_outbox_im_dialog_title">إضافة رد فوري للقائمة</string>
     <string name="offline_outbox_im_queued_status">تمت إضافة رد فوري إلى %1$s في القائمة.</string>
+    <string name="offline_outbox_item_build_any_region">المنطقة الحالية</string>
+    <string name="offline_outbox_item_build_subtitle">المنطقة: %1$s · حد الرسوم: L$%2$d</string>
+    <string name="offline_outbox_item_build_subtitle_no_fee_cap">المنطقة: %1$s · الرفع المجاني فقط</string>
+    <string name="offline_outbox_item_build_title">بناء · %1$s</string>
     <string name="offline_outbox_item_im_title">رسالة فورية إلى %1$s</string>
     <string name="offline_outbox_item_notecard_title">ملاحظة · %1$s</string>
     <string name="offline_outbox_item_outfit_add">ارتداء الزي (إضافة)</string>
@@ -4419,6 +4444,12 @@
     <string name="offline_outbox_status_failed">فشل</string>
     <string name="offline_outbox_status_pending">قيد الانتظار</string>
     <string name="offline_outbox_status_syncing">جارٍ المزامنة…</string>
+    <string name="offline_outbox_sync_error_build_conflict">تعارضت التعديلات البعيدة داخل العالم مع هذا البناء.</string>
+    <string name="offline_outbox_sync_error_build_fee_approval_required">تتجاوز رسوم الرفع الحد المعتمد. عدّل العنصر للموافقة.</string>
+    <string name="offline_outbox_sync_error_build_file_unavailable">تعذرت قراءة ملف البناء ‎.pfs المؤجل.</string>
+    <string name="offline_outbox_sync_error_build_interrupted">توقفت مزامنة البناء. أعد المحاولة للاستئناف دون تكرار الكائنات.</string>
+    <string name="offline_outbox_sync_error_build_preflight_blocked">منعت أذونات القطعة أو حد العناصر أو RLVa هذا البناء.</string>
+    <string name="offline_outbox_sync_error_build_region_mismatch">أنت لست في المنطقة المستهدفة لهذا البناء المؤجل.</string>
     <string name="offline_outbox_sync_error_generic">فشلت المزامنة. حاول مجدداً عند استقرار الاتصال.</string>
     <string name="offline_outbox_sync_error_invalid_outfit_folder">مجلد الزي لم يعد صالحاً.</string>
     <string name="offline_outbox_sync_error_invalid_recipient">المستلم في هذه الرسالة غير صالح.</string>
@@ -4949,6 +4980,11 @@
     <string name="quick_routine_club_arrival_step_1">رسوميات المكان</string>
     <string name="quick_routine_club_arrival_step_2">مظهر نيون سيبراني</string>
     <string name="quick_routine_club_arrival_summary">حالة متصل، رسوميات متوازنة للمكان، ومظهر نيون</string>
+    <string name="quick_routine_commute_mode_name">وضع التنقل</string>
+    <string name="quick_routine_commute_mode_step_0">حالة غير متواجد</string>
+    <string name="quick_routine_commute_mode_step_1">رسومات منخفضة</string>
+    <string name="quick_routine_commute_mode_step_2">تفعيل القراءة الصوتية</string>
+    <string name="quick_routine_commute_mode_summary">حالة غير متواجد وإعداد رسومات منخفض وقراءة صوتية أثناء القيادة</string>
     <string name="quick_routine_photo_studio_name">استوديو التصوير</string>
     <string name="quick_routine_photo_studio_step_0">الكاميرا الأمامية</string>
     <string name="quick_routine_photo_studio_step_1">مظهر بورتريه</string>
@@ -7927,12 +7963,12 @@
     <string name="shell_desktop_cam_hud">كاميرا HUD</string>
     <string name="shell_desktop_cam_hud_cd">عناصر تحكم HUD للكاميرا</string>
     <string name="shell_desktop_dock_ao">AO</string>
-    <string name="shell_desktop_dock_ao_cd">تبديل تجاوز الرسوم المتحركة</string>
+    <string name="shell_desktop_dock_ao_cd">تبديل تجاوز الحركة</string>
     <string name="shell_desktop_dock_build">بناء</string>
     <string name="shell_desktop_dock_build_cd">فتح أدوات البناء</string>
     <string name="shell_desktop_dock_fly">طيران</string>
     <string name="shell_desktop_dock_fly_cd">تبديل الطيران</string>
-    <string name="shell_desktop_dock_home">منزل</string>
+    <string name="shell_desktop_dock_home">المنزل</string>
     <string name="shell_desktop_dock_home_cd">الانتقال إلى المنزل</string>
     <string name="shell_desktop_dock_inv">مخزون</string>
     <string name="shell_desktop_dock_inv_cd">تبديل المخزون</string>
@@ -8009,6 +8045,19 @@
     <string name="shell_desktop_menu_world">العالم</string>
     <string name="shell_desktop_nearby_chat_label">رسالة الدردشة القريبة</string>
     <string name="shell_desktop_nearby_chat_placeholder">الدردشة القريبة…</string>
+    <string name="shell_desktop_panel_animation_override">تجاوز الحركة</string>
+    <string name="shell_desktop_panel_area_search">بحث المنطقة</string>
+    <string name="shell_desktop_panel_automation">الأتمتة</string>
+    <string name="shell_desktop_panel_blacklist">القائمة السوداء</string>
+    <string name="shell_desktop_panel_camera">الكاميرا</string>
+    <string name="shell_desktop_panel_diagnostics">التشخيص</string>
+    <string name="shell_desktop_panel_material_editor">محرر المواد</string>
+    <string name="shell_desktop_panel_offers">العروض</string>
+    <string name="shell_desktop_panel_offline_grid">الشبكة دون اتصال</string>
+    <string name="shell_desktop_panel_photo_tools">أدوات التصوير</string>
+    <string name="shell_desktop_panel_poser">الوضعيات</string>
+    <string name="shell_desktop_panel_profile">الملف الشخصي</string>
+    <string name="shell_desktop_panel_text_mode">الوضع النصي</string>
     <string name="shell_desktop_say_button">قل</string>
     <string name="shell_desktop_send_nearby_chat_cd">إرسال إلى الدردشة القريبة</string>
     <string name="shell_desktop_shortcut_build_focus">التركيز / التحديد</string>
@@ -11876,6 +11925,38 @@
     <string name="world_build_rez_studio_plan_capacity_unknown">سعة الكائنات: المطلوب %1$d / المتبقي —</string>
     <string name="world_build_rez_studio_plan_change_file">تغيير الخطة</string>
     <string name="world_build_rez_studio_plan_close_button">إغلاق</string>
+    <plurals name="world_build_rez_studio_plan_compat_hover_text">
+        <item quantity="zero">%1$d كائن يحتوي على نص عائم لا يمكن مزامنته عبر البروتوكول وسيتم تجاهله.</item>
+        <item quantity="one">%1$d كائن يحتوي على نص عائم لا يمكن مزامنته عبر البروتوكول وسيتم تجاهله.</item>
+        <item quantity="two">%1$d كائن يحتوي على نص عائم لا يمكن مزامنته عبر البروتوكول وسيتم تجاهله.</item>
+        <item quantity="few">%1$d كائن يحتوي على نص عائم لا يمكن مزامنته عبر البروتوكول وسيتم تجاهله.</item>
+        <item quantity="many">%1$d كائن يحتوي على نص عائم لا يمكن مزامنته عبر البروتوكول وسيتم تجاهله.</item>
+        <item quantity="other">%1$d كائن يحتوي على نص عائم لا يمكن مزامنته عبر البروتوكول وسيتم تجاهله.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_particles">
+        <item quantity="zero">%1$d كائن يحتوي على نظام جسيمات لا يمكن مزامنته عبر البروتوكول وسيتم تجاهله.</item>
+        <item quantity="one">%1$d كائن يحتوي على نظام جسيمات لا يمكن مزامنته عبر البروتوكول وسيتم تجاهله.</item>
+        <item quantity="two">%1$d كائن يحتوي على نظام جسيمات لا يمكن مزامنته عبر البروتوكول وسيتم تجاهله.</item>
+        <item quantity="few">%1$d كائن يحتوي على نظام جسيمات لا يمكن مزامنته عبر البروتوكول وسيتم تجاهله.</item>
+        <item quantity="many">%1$d كائن يحتوي على نظام جسيمات لا يمكن مزامنته عبر البروتوكول وسيتم تجاهله.</item>
+        <item quantity="other">%1$d كائن يحتوي على نظام جسيمات لا يمكن مزامنته عبر البروتوكول وسيتم تجاهله.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_sculpt">
+        <item quantity="zero">%1$d كائن يستخدم هندسة منحوتة لا يمكن مزامنتها عبر البروتوكول وسيتم تجاهلها.</item>
+        <item quantity="one">%1$d كائن يستخدم هندسة منحوتة لا يمكن مزامنتها عبر البروتوكول وسيتم تجاهلها.</item>
+        <item quantity="two">%1$d كائن يستخدم هندسة منحوتة لا يمكن مزامنتها عبر البروتوكول وسيتم تجاهلها.</item>
+        <item quantity="few">%1$d كائن يستخدم هندسة منحوتة لا يمكن مزامنتها عبر البروتوكول وسيتم تجاهلها.</item>
+        <item quantity="many">%1$d كائن يستخدم هندسة منحوتة لا يمكن مزامنتها عبر البروتوكول وسيتم تجاهلها.</item>
+        <item quantity="other">%1$d كائن يستخدم هندسة منحوتة لا يمكن مزامنتها عبر البروتوكول وسيتم تجاهلها.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_texture_anim">
+        <item quantity="zero">%1$d كائن يحتوي على حركة خامات لا يمكن مزامنتها عبر البروتوكول وسيتم تجاهلها.</item>
+        <item quantity="one">%1$d كائن يحتوي على حركة خامات لا يمكن مزامنتها عبر البروتوكول وسيتم تجاهلها.</item>
+        <item quantity="two">%1$d كائن يحتوي على حركة خامات لا يمكن مزامنتها عبر البروتوكول وسيتم تجاهلها.</item>
+        <item quantity="few">%1$d كائن يحتوي على حركة خامات لا يمكن مزامنتها عبر البروتوكول وسيتم تجاهلها.</item>
+        <item quantity="many">%1$d كائن يحتوي على حركة خامات لا يمكن مزامنتها عبر البروتوكول وسيتم تجاهلها.</item>
+        <item quantity="other">%1$d كائن يحتوي على حركة خامات لا يمكن مزامنتها عبر البروتوكول وسيتم تجاهلها.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_completed_linked">
         <item quantity="zero">تم إنشاء وربط %1$d كائن.</item>
         <item quantity="one">تم إنشاء وربط كائن واحد (%1$d).</item>
@@ -11899,6 +11980,16 @@
         <item quantity="few">تم إنشاء %1$d كائنات.</item>
         <item quantity="many">تم إنشاء %1$d كائنًا.</item>
         <item quantity="other">تم إنشاء %1$d كائن.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_conflict_overwrite_button">الكتابة فوق التعديلات البعيدة</string>
+    <string name="world_build_rez_studio_plan_conflict_skip_button">تخطي التعارضات</string>
+    <plurals name="world_build_rez_studio_plan_conflict_summary">
+        <item quantity="zero">تم تعديل %1$d كائن داخل العالم منذ آخر مزامنة. اختر كيفية المتابعة.</item>
+        <item quantity="one">تم تعديل %1$d كائن داخل العالم منذ آخر مزامنة. اختر كيفية المتابعة.</item>
+        <item quantity="two">تم تعديل %1$d كائن داخل العالم منذ آخر مزامنة. اختر كيفية المتابعة.</item>
+        <item quantity="few">تم تعديل %1$d كائن داخل العالم منذ آخر مزامنة. اختر كيفية المتابعة.</item>
+        <item quantity="many">تم تعديل %1$d كائن داخل العالم منذ آخر مزامنة. اختر كيفية المتابعة.</item>
+        <item quantity="other">تم تعديل %1$d كائن داخل العالم منذ آخر مزامنة. اختر كيفية المتابعة.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_connected_li_warning">التقدير الإرشادي (~%1$d LI) يتجاوز السعة المتبقية للقطعة (%2$d). تحقق من GetObjectCost المعتمد بعد الإنشاء.</string>
     <string name="world_build_rez_studio_plan_empty_hint">اختر ملف PrimForge Studio (.pfs) محفوظًا لفحص أهلية القطعة ورسوم الرفع قبل الإنشاء.</string>
@@ -11934,6 +12025,7 @@
         <item quantity="many">انقطع الاتصال قبل ربط %1$d كائنًا منشأً.</item>
         <item quantity="other">انقطع الاتصال قبل ربط %1$d كائن منشأ.</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_interrupted_before_material_upload">انقطع الاتصال قبل رفع مادة PBR رقم %1$d من %2$d.</string>
     <string name="world_build_rez_studio_plan_interrupted_before_texture_upload">انقطع الاتصال قبل رفع الخامة %1$d من %2$d.</string>
     <string name="world_build_rez_studio_plan_interrupted_connection_lost">فُقد الاتصال أثناء الإنشاء.</string>
     <plurals name="world_build_rez_studio_plan_interrupted_summary">
@@ -11955,6 +12047,7 @@
     </plurals>
     <string name="world_build_rez_studio_plan_parcel_label">القطعة: %1$s</string>
     <string name="world_build_rez_studio_plan_parse_empty_file">ملف خطة الاستوديو فارغ.</string>
+    <string name="world_build_rez_studio_plan_parse_invalid_archive">أرشيف مشروع الاستوديو ‎.pfs غير صالح أو غير قابل للقراءة.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_json">بيانات JSON لخطة الاستوديو .pfs غير صالحة.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_local_texture_id">أحد مدخلات الخامات المحلية يفتقد معرف UUID صالحًا في localTextureId.</string>
     <plurals name="world_build_rez_studio_plan_parse_root_index_out_of_range">
@@ -11966,11 +12059,21 @@
         <item quantity="other">فهرس الكائن الجذر %1$d خارج النطاق لـ %2$d كائن.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_parse_unsupported_version">إصدار مخطط .pfs غير مدعوم %1$d (المتوقع %2$d).</string>
+    <plurals name="world_build_rez_studio_plan_pbr_material_count">
+        <item quantity="zero">%1$d مادة PBR</item>
+        <item quantity="one">%1$d مادة PBR</item>
+        <item quantity="two">%1$d مادة PBR</item>
+        <item quantity="few">%1$d مادة PBR</item>
+        <item quantity="many">%1$d مادة PBR</item>
+        <item quantity="other">%1$d مادة PBR</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_permission_allowed">إنشاء الكائنات: مسموح</string>
     <string name="world_build_rez_studio_plan_permission_denied">إنشاء الكائنات: مرفوض</string>
     <string name="world_build_rez_studio_plan_phase_linking">جارٍ ربط المجموعة: %1$s</string>
     <string name="world_build_rez_studio_plan_phase_rezzing">جارٍ إنشاء الكائن %1$d من %2$d: %3$s</string>
+    <string name="world_build_rez_studio_plan_phase_updating">جارٍ تحديث الكائن %1$d من %2$d: %3$s</string>
     <string name="world_build_rez_studio_plan_phase_uploading">جارٍ رفع النسيج %1$d من %2$d: %3$s</string>
+    <string name="world_build_rez_studio_plan_phase_uploading_materials">جارٍ رفع مادة PBR %1$d من %2$d: %3$s</string>
     <string name="world_build_rez_studio_plan_pick_file">اختيار خطة .pfs</string>
     <plurals name="world_build_rez_studio_plan_prim_count">
         <item quantity="zero">%1$d كائن</item>
@@ -11981,10 +12084,20 @@
         <item quantity="other">%1$d كائن</item>
     </plurals>
     <string name="world_build_rez_studio_plan_progress_step">الخطوة %1$d من %2$d</string>
+    <string name="world_build_rez_studio_plan_queue_offline_button">إضافة لقائمة المزامنة</string>
+    <string name="world_build_rez_studio_plan_queued_offline_status">تمت إضافة \"%1$s\" إلى صندوق الصادر للمزامنة عند إعادة الاتصال.</string>
     <string name="world_build_rez_studio_plan_quote_button">تقدير رسوم الرفع</string>
     <string name="world_build_rez_studio_plan_quote_error">تعذر تقدير رسوم الرفع: %1$s</string>
     <string name="world_build_rez_studio_plan_quote_total">رسوم الرفع المقدرة: ⁦L$%1$d⁩</string>
     <string name="world_build_rez_studio_plan_quoting">جارٍ تقدير رسوم رفع الأنسجة…</string>
+    <plurals name="world_build_rez_studio_plan_reconciled_summary">
+        <item quantity="zero">تمت مزامنة %1$d كائن (%2$d تم تحديثها، %3$d تم تخطيها).</item>
+        <item quantity="one">تمت مزامنة %1$d كائن (%2$d تم تحديثها، %3$d تم تخطيها).</item>
+        <item quantity="two">تمت مزامنة %1$d كائن (%2$d تم تحديثها، %3$d تم تخطيها).</item>
+        <item quantity="few">تمت مزامنة %1$d كائن (%2$d تم تحديثها، %3$d تم تخطيها).</item>
+        <item quantity="many">تمت مزامنة %1$d كائن (%2$d تم تحديثها، %3$d تم تخطيها).</item>
+        <item quantity="other">تمت مزامنة %1$d كائن (%2$d تم تحديثها، %3$d تم تخطيها).</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_rez_button">إنشاء الخطة</string>
     <string name="world_build_rez_studio_plan_section_plan">الخطة المحددة</string>
     <string name="world_build_rez_studio_plan_section_preflight">فحص القطعة</string>

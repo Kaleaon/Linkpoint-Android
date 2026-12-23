@@ -35,6 +35,19 @@
     <string name="async_state_empty_default">Nothing to display yet.</string>
     <string name="async_state_error_default">Something went wrong. Please try again.</string>
     <string name="async_state_timeout_default">This request timed out. Please try again.</string>
+    <string name="auto_media_commute_briefing">Spoken Briefing</string>
+    <string name="auto_media_commute_briefing_empty">No unread summaries</string>
+    <string name="auto_media_commute_briefing_no_updates">You are all caught up. No unread chat summaries right now.</string>
+    <string name="auto_media_commute_briefing_paused">Briefing paused</string>
+    <string name="auto_media_commute_briefing_privacy_hidden">Privacy Shield is active. Private messages are hidden.</string>
+    <string name="auto_media_commute_briefing_privacy_off">Privacy Shield off</string>
+    <string name="auto_media_commute_briefing_privacy_on">Privacy Shield on</string>
+    <string name="auto_media_commute_briefing_reading_group">Reading unread group digest</string>
+    <string name="auto_media_commute_briefing_reading_im">Reading unread IM digest</string>
+    <string name="auto_media_commute_briefing_reading_local">Reading unread local chat digest</string>
+    <string name="auto_media_commute_briefing_reading_redacted">Privacy Shield active · Redacted briefing</string>
+    <string name="auto_media_commute_briefing_ready_many">%1$d unread summaries ready</string>
+    <string name="auto_media_commute_briefing_ready_one">1 unread summary ready</string>
     <string name="auto_media_current_parcel">Current Parcel</string>
     <string name="auto_media_custom_stream">Custom Stream</string>
     <string name="auto_media_custom_stream_empty">No custom stream set</string>
@@ -197,6 +210,8 @@
     <string name="automation_trigger_battery_thermal">Battery / Thermal</string>
     <string name="automation_trigger_bt_connected">Bluetooth Connected</string>
     <string name="automation_trigger_bt_disconnected">Bluetooth Disconnected</string>
+    <string name="automation_trigger_car_connected">Android Auto Connected</string>
+    <string name="automation_trigger_car_disconnected">Android Auto Disconnected</string>
     <string name="automation_trigger_cat_device">Device</string>
     <string name="automation_trigger_cat_location">Location</string>
     <string name="automation_trigger_cat_schedule">Schedule</string>
@@ -212,6 +227,8 @@
     <string name="automation_trigger_desc_bt_connected_device">Trigger: When Bluetooth audio connects (%1$s)</string>
     <string name="automation_trigger_desc_bt_disconnected">Trigger: When Bluetooth audio disconnects</string>
     <string name="automation_trigger_desc_bt_disconnected_device">Trigger: When Bluetooth audio disconnects (%1$s)</string>
+    <string name="automation_trigger_desc_car_connected">When Android Auto connects</string>
+    <string name="automation_trigger_desc_car_disconnected">When Android Auto disconnects</string>
     <string name="automation_trigger_desc_crowd_high" tools:ignore="PluralsCandidate">Trigger: Crowd reaches %1$d+ avatars</string>
     <string name="automation_trigger_desc_crowd_low" tools:ignore="PluralsCandidate">Trigger: Crowd drops to %1$d or fewer avatars</string>
     <string name="automation_trigger_desc_friend_nearby_any">Trigger: When any friend arrives nearby</string>
@@ -3911,6 +3928,10 @@
         <item quantity="other">%1$d queued items ready to review</item>
     </plurals>
     <string name="offline_outbox_banner_title">Outbox Ready</string>
+    <string name="offline_outbox_build_dialog_edit_title">Edit queued studio build</string>
+    <string name="offline_outbox_build_fee_cap_label">Approved upload fee cap (L$)</string>
+    <string name="offline_outbox_build_overwrite_conflicts_label">Overwrite remote in-world edits on conflict</string>
+    <string name="offline_outbox_build_upload_assets_label">Upload bundled textures and PBR materials</string>
     <string name="offline_outbox_compose_notecard">New Notecard Draft</string>
     <string name="offline_outbox_discard_confirm_body">This queued item will be permanently removed from your offline outbox.</string>
     <string name="offline_outbox_discard_confirm_title">Discard queued item?</string>
@@ -3924,6 +3945,10 @@
     <string name="offline_outbox_im_dialog_recipient">Recipient: %1$s</string>
     <string name="offline_outbox_im_dialog_title">Queue IM Reply</string>
     <string name="offline_outbox_im_queued_status">Queued IM reply to %1$s.</string>
+    <string name="offline_outbox_item_build_any_region">Current region</string>
+    <string name="offline_outbox_item_build_subtitle">Region: %1$s · Fee cap: L$%2$d</string>
+    <string name="offline_outbox_item_build_subtitle_no_fee_cap">Region: %1$s · Free uploads only</string>
+    <string name="offline_outbox_item_build_title">Build · %1$s</string>
     <string name="offline_outbox_item_im_title">IM to %1$s</string>
     <string name="offline_outbox_item_notecard_title">Notecard · %1$s</string>
     <string name="offline_outbox_item_outfit_add">Wear outfit (add)</string>
@@ -3955,6 +3980,12 @@
     <string name="offline_outbox_status_failed">Failed</string>
     <string name="offline_outbox_status_pending">Pending</string>
     <string name="offline_outbox_status_syncing">Syncing…</string>
+    <string name="offline_outbox_sync_error_build_conflict">Remote in-world edits conflicted with this build. Edit the item or reconcile manually.</string>
+    <string name="offline_outbox_sync_error_build_fee_approval_required">Upload fees exceed your approved L$ cap. Edit the queued item to approve.</string>
+    <string name="offline_outbox_sync_error_build_file_unavailable">The queued .pfs build file could not be read.</string>
+    <string name="offline_outbox_sync_error_build_interrupted">Build sync was interrupted. Retry to resume without duplicating prims.</string>
+    <string name="offline_outbox_sync_error_build_preflight_blocked">Parcel permissions, land impact, or RLVa blocked this build.</string>
+    <string name="offline_outbox_sync_error_build_region_mismatch">You are not in the target region for this queued build.</string>
     <string name="offline_outbox_sync_error_generic">Sync failed. Try again when your connection stabilizes.</string>
     <string name="offline_outbox_sync_error_invalid_outfit_folder">This outfit folder is no longer valid.</string>
     <string name="offline_outbox_sync_error_invalid_recipient">This queued message has an invalid recipient.</string>
@@ -4454,6 +4485,11 @@
     <string name="quick_routine_club_arrival_step_1">Venue Graphics</string>
     <string name="quick_routine_club_arrival_step_2">Cyber Neon Look</string>
     <string name="quick_routine_club_arrival_summary">Online presence, balanced venue graphics, and neon look</string>
+    <string name="quick_routine_commute_mode_name">Commute Mode</string>
+    <string name="quick_routine_commute_mode_step_0">Away Presence</string>
+    <string name="quick_routine_commute_mode_step_1">Low Graphics</string>
+    <string name="quick_routine_commute_mode_step_2">Enable Spoken Readout</string>
+    <string name="quick_routine_commute_mode_summary">Away presence, low graphics preset, and spoken readout for driving</string>
     <string name="quick_routine_photo_studio_name">Photo Studio</string>
     <string name="quick_routine_photo_studio_step_0">Front Camera</string>
     <string name="quick_routine_photo_studio_step_1">Portrait Look</string>
@@ -7200,6 +7236,19 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_menu_world">World</string>
     <string name="shell_desktop_nearby_chat_label">Nearby chat message</string>
     <string name="shell_desktop_nearby_chat_placeholder">Nearby Chat…</string>
+    <string name="shell_desktop_panel_animation_override">Animation Override</string>
+    <string name="shell_desktop_panel_area_search">Area Search</string>
+    <string name="shell_desktop_panel_automation">Automation</string>
+    <string name="shell_desktop_panel_blacklist">Blacklist</string>
+    <string name="shell_desktop_panel_camera">Camera</string>
+    <string name="shell_desktop_panel_diagnostics">Diagnostics</string>
+    <string name="shell_desktop_panel_material_editor">Material Editor</string>
+    <string name="shell_desktop_panel_offers">Offers</string>
+    <string name="shell_desktop_panel_offline_grid">Offline Grid</string>
+    <string name="shell_desktop_panel_photo_tools">Photo Tools</string>
+    <string name="shell_desktop_panel_poser">Poser</string>
+    <string name="shell_desktop_panel_profile">Profile</string>
+    <string name="shell_desktop_panel_text_mode">Text Mode</string>
     <string name="shell_desktop_say_button">SAY</string>
     <string name="shell_desktop_send_nearby_chat_cd">Send nearby chat</string>
     <string name="shell_desktop_shortcut_build_focus">Focus / Select</string>
@@ -10604,6 +10653,22 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_rez_studio_plan_capacity_unknown" tools:ignore="PluralsCandidate">Prim capacity: %1$d required / — remaining</string>
     <string name="world_build_rez_studio_plan_change_file">Change Plan</string>
     <string name="world_build_rez_studio_plan_close_button">Close</string>
+    <plurals name="world_build_rez_studio_plan_compat_hover_text">
+        <item quantity="one">%1$d prim has hover text, which cannot be synced via wire editing and will be omitted.</item>
+        <item quantity="other">%1$d prims have hover text, which cannot be synced via wire editing and will be omitted.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_particles">
+        <item quantity="one">%1$d prim has a particle system, which cannot be synced via wire editing and will be omitted.</item>
+        <item quantity="other">%1$d prims have particle systems, which cannot be synced via wire editing and will be omitted.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_sculpt">
+        <item quantity="one">%1$d prim uses sculpt geometry, which cannot be synced via wire editing and will be omitted.</item>
+        <item quantity="other">%1$d prims use sculpt geometry, which cannot be synced via wire editing and will be omitted.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_texture_anim">
+        <item quantity="one">%1$d prim has texture animation, which cannot be synced via wire editing and will be omitted.</item>
+        <item quantity="other">%1$d prims have texture animations, which cannot be synced via wire editing and will be omitted.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_completed_linked">
         <item quantity="one">Rezzed and linked %1$d prim.</item>
         <item quantity="other">Rezzed and linked %1$d prims.</item>
@@ -10615,6 +10680,12 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <plurals name="world_build_rez_studio_plan_completed_unlinked">
         <item quantity="one">Rezzed %1$d prim.</item>
         <item quantity="other">Rezzed %1$d prims.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_conflict_overwrite_button">Overwrite Remote</string>
+    <string name="world_build_rez_studio_plan_conflict_skip_button">Skip Conflicts</string>
+    <plurals name="world_build_rez_studio_plan_conflict_summary">
+        <item quantity="one">%1$d prim was edited in-world since the last sync. Choose how to proceed.</item>
+        <item quantity="other">%1$d prims were edited in-world since the last sync. Choose how to proceed.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_connected_li_warning">Advisory estimate (~%1$d LI) exceeds remaining parcel capacity (%2$d). Verify authoritative GetObjectCost after rezzing.</string>
     <string name="world_build_rez_studio_plan_empty_hint">Select a saved PrimForge Studio (.pfs) file to inspect parcel eligibility and upload fees before rezzing.</string>
@@ -10638,6 +10709,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="one">Disconnected before linking %1$d rezzed prim.</item>
         <item quantity="other">Disconnected before linking %1$d rezzed prims.</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_interrupted_before_material_upload">Disconnected before PBR material upload %1$d of %2$d.</string>
     <string name="world_build_rez_studio_plan_interrupted_before_texture_upload">Disconnected before texture upload %1$d of %2$d.</string>
     <string name="world_build_rez_studio_plan_interrupted_connection_lost">Connection lost during rez.</string>
     <plurals name="world_build_rez_studio_plan_interrupted_summary">
@@ -10651,6 +10723,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     </plurals>
     <string name="world_build_rez_studio_plan_parcel_label">Parcel: %1$s</string>
     <string name="world_build_rez_studio_plan_parse_empty_file">Studio plan file is empty.</string>
+    <string name="world_build_rez_studio_plan_parse_invalid_archive">Invalid or unreadable .pfs studio project archive.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_json">Invalid .pfs studio plan JSON.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_local_texture_id">A local texture entry is missing a valid localTextureId UUID.</string>
     <plurals name="world_build_rez_studio_plan_parse_root_index_out_of_range">
@@ -10658,21 +10731,33 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="other">Root prim index %1$d is out of range for %2$d prims.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_parse_unsupported_version">Unsupported .pfs schema version %1$d (expected %2$d).</string>
+    <plurals name="world_build_rez_studio_plan_pbr_material_count">
+        <item quantity="one">%1$d PBR material</item>
+        <item quantity="other">%1$d PBR materials</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_permission_allowed">Object creation: Allowed</string>
     <string name="world_build_rez_studio_plan_permission_denied">Object creation: Denied</string>
     <string name="world_build_rez_studio_plan_phase_linking">Linking linkset: %1$s</string>
     <string name="world_build_rez_studio_plan_phase_rezzing">Rezzing prim %1$d of %2$d: %3$s</string>
+    <string name="world_build_rez_studio_plan_phase_updating">Updating prim %1$d of %2$d: %3$s</string>
     <string name="world_build_rez_studio_plan_phase_uploading">Uploading texture %1$d of %2$d: %3$s</string>
+    <string name="world_build_rez_studio_plan_phase_uploading_materials">Uploading PBR material %1$d of %2$d: %3$s</string>
     <string name="world_build_rez_studio_plan_pick_file">Choose .pfs Plan</string>
     <plurals name="world_build_rez_studio_plan_prim_count">
         <item quantity="one">%1$d prim</item>
         <item quantity="other">%1$d prims</item>
     </plurals>
     <string name="world_build_rez_studio_plan_progress_step">Step %1$d of %2$d</string>
+    <string name="world_build_rez_studio_plan_queue_offline_button">Queue for Sync</string>
+    <string name="world_build_rez_studio_plan_queued_offline_status">Queued \"%1$s\" in Offline Outbox for sync on reconnect.</string>
     <string name="world_build_rez_studio_plan_quote_button">Quote Upload Fees</string>
     <string name="world_build_rez_studio_plan_quote_error">Could not quote upload fees: %1$s</string>
     <string name="world_build_rez_studio_plan_quote_total">Estimated upload fee: L$%1$d</string>
     <string name="world_build_rez_studio_plan_quoting">Quoting texture upload fees…</string>
+    <plurals name="world_build_rez_studio_plan_reconciled_summary">
+        <item quantity="one">Synced %1$d prim (%2$d updated, %3$d skipped).</item>
+        <item quantity="other">Synced %1$d prims (%2$d updated, %3$d skipped).</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_rez_button">Rez Plan</string>
     <string name="world_build_rez_studio_plan_section_plan">Selected Plan</string>
     <string name="world_build_rez_studio_plan_section_preflight">Parcel Preflight</string>

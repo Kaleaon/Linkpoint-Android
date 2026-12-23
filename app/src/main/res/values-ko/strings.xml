@@ -32,6 +32,19 @@
     <string name="async_state_empty_default">아직 표시할 항목이 없습니다.</string>
     <string name="async_state_error_default">문제가 발생했습니다. 다시 시도해 주세요.</string>
     <string name="async_state_timeout_default">요청 시간이 초과되었습니다. 다시 시도해 주세요.</string>
+    <string name="auto_media_commute_briefing">음성 브리핑</string>
+    <string name="auto_media_commute_briefing_empty">읽지 않은 요약 없음</string>
+    <string name="auto_media_commute_briefing_no_updates">모두 확인했습니다. 현재 읽지 않은 채팅 요약이 없습니다.</string>
+    <string name="auto_media_commute_briefing_paused">브리핑 일시정지됨</string>
+    <string name="auto_media_commute_briefing_privacy_hidden">개인정보 보호 실드가 활성화되었습니다. 비공개 메시지가 숨겨집니다.</string>
+    <string name="auto_media_commute_briefing_privacy_off">개인정보 보호 실드 꺼짐</string>
+    <string name="auto_media_commute_briefing_privacy_on">개인정보 보호 실드 켜짐</string>
+    <string name="auto_media_commute_briefing_reading_group">읽지 않은 그룹 요약 읽는 중</string>
+    <string name="auto_media_commute_briefing_reading_im">읽지 않은 IM 요약 읽는 중</string>
+    <string name="auto_media_commute_briefing_reading_local">읽지 않은 로컬 채팅 요약 읽는 중</string>
+    <string name="auto_media_commute_briefing_reading_redacted">개인정보 보호 실드 활성 · 요약 가림</string>
+    <string name="auto_media_commute_briefing_ready_many">읽지 않은 요약 %1$d개 준비됨</string>
+    <string name="auto_media_commute_briefing_ready_one">읽지 않은 요약 1개 준비됨</string>
     <string name="auto_media_current_parcel">현재 구획</string>
     <string name="auto_media_custom_stream">사용자 지정 스트림</string>
     <string name="auto_media_custom_stream_empty">사용자 지정 스트림이 설정되지 않음</string>
@@ -193,6 +206,8 @@
     <string name="automation_trigger_battery_thermal">배터리 / 발열</string>
     <string name="automation_trigger_bt_connected">Bluetooth 연결됨</string>
     <string name="automation_trigger_bt_disconnected">Bluetooth 연결 해제됨</string>
+    <string name="automation_trigger_car_connected">Android Auto 연결됨</string>
+    <string name="automation_trigger_car_disconnected">Android Auto 연결 해제됨</string>
     <string name="automation_trigger_cat_device">기기</string>
     <string name="automation_trigger_cat_location">위치</string>
     <string name="automation_trigger_cat_schedule">일정</string>
@@ -208,6 +223,8 @@
     <string name="automation_trigger_desc_bt_connected_device">트리거: Bluetooth 오디오 연결 시(%1$s)</string>
     <string name="automation_trigger_desc_bt_disconnected">트리거: Bluetooth 오디오 연결 해제 시</string>
     <string name="automation_trigger_desc_bt_disconnected_device">트리거: Bluetooth 오디오 연결 해제 시(%1$s)</string>
+    <string name="automation_trigger_desc_car_connected">Android Auto가 연결될 때</string>
+    <string name="automation_trigger_desc_car_disconnected">Android Auto 연결이 해제될 때</string>
     <string name="automation_trigger_desc_crowd_high" tools:ignore="PluralsCandidate">트리거: 주변 아바타 %1$d명 이상</string>
     <string name="automation_trigger_desc_crowd_low" tools:ignore="PluralsCandidate">트리거: 주변 아바타 %1$d명 이하</string>
     <string name="automation_trigger_desc_friend_nearby_any">트리거: 친구가 근처에 도착했을 때</string>
@@ -3776,6 +3793,10 @@
         <item quantity="other">검토할 예약 항목 %1$d개 준비됨</item>
     </plurals>
     <string name="offline_outbox_banner_title">보낼 편지함 준비됨</string>
+    <string name="offline_outbox_build_dialog_edit_title">대기 중인 스튜디오 빌드 편집</string>
+    <string name="offline_outbox_build_fee_cap_label">승인된 업로드 요금 한도 (L$)</string>
+    <string name="offline_outbox_build_overwrite_conflicts_label">충돌 시 원격 인월드 편집 내용 덮어쓰기</string>
+    <string name="offline_outbox_build_upload_assets_label">포함된 텍스처 및 PBR 재질 업로드</string>
     <string name="offline_outbox_compose_notecard">새 노트카드 초안</string>
     <string name="offline_outbox_discard_confirm_body">이 예약 항목은 오프라인 보낼 편지함에서 영구적으로 삭제됩니다.</string>
     <string name="offline_outbox_discard_confirm_title">예약 항목을 삭제할까요?</string>
@@ -3789,6 +3810,10 @@
     <string name="offline_outbox_im_dialog_recipient">받는 사람: %1$s</string>
     <string name="offline_outbox_im_dialog_title">IM 답장 예약</string>
     <string name="offline_outbox_im_queued_status">%1$s님에게 보낼 IM 답장이 예약되었습니다.</string>
+    <string name="offline_outbox_item_build_any_region">현재 지역</string>
+    <string name="offline_outbox_item_build_subtitle">지역: %1$s · 요금 한도: L$%2$d</string>
+    <string name="offline_outbox_item_build_subtitle_no_fee_cap">지역: %1$s · 무료 업로드만</string>
+    <string name="offline_outbox_item_build_title">빌드 · %1$s</string>
     <string name="offline_outbox_item_im_title">%1$s님에게 IM</string>
     <string name="offline_outbox_item_notecard_title">노트카드 · %1$s</string>
     <string name="offline_outbox_item_outfit_add">의상 착용 (추가)</string>
@@ -3819,6 +3844,12 @@
     <string name="offline_outbox_status_failed">실패</string>
     <string name="offline_outbox_status_pending">대기 중</string>
     <string name="offline_outbox_status_syncing">동기화 중…</string>
+    <string name="offline_outbox_sync_error_build_conflict">원격 인월드 편집 내용과 이 빌드가 충돌했습니다.</string>
+    <string name="offline_outbox_sync_error_build_fee_approval_required">업로드 요금이 승인된 L$ 한도를 초과합니다. 항목을 편집하여 승인하세요.</string>
+    <string name="offline_outbox_sync_error_build_file_unavailable">대기 중인 .pfs 빌드 파일을 읽을 수 없습니다.</string>
+    <string name="offline_outbox_sync_error_build_interrupted">빌드 동기화가 중단되었습니다. 프림 중복 없이 재개하려면 다시 시도하세요.</string>
+    <string name="offline_outbox_sync_error_build_preflight_blocked">구획 권한, 랜드 임팩트 또는 RLVa가 이 빌드를 차단했습니다.</string>
+    <string name="offline_outbox_sync_error_build_region_mismatch">이 대기 빌드의 대상 지역에 있지 않습니다.</string>
     <string name="offline_outbox_sync_error_generic">동기화에 실패했습니다. 연결이 안정되면 다시 시도하세요.</string>
     <string name="offline_outbox_sync_error_invalid_outfit_folder">이 의상 폴더가 더 이상 유효하지 않습니다.</string>
     <string name="offline_outbox_sync_error_invalid_recipient">이 예약 메시지의 받는 사람이 올바르지 않습니다.</string>
@@ -4309,6 +4340,11 @@
     <string name="quick_routine_club_arrival_step_1">공연장 그래픽</string>
     <string name="quick_routine_club_arrival_step_2">사이버 네온 룩</string>
     <string name="quick_routine_club_arrival_summary">온라인 상태, 균형 잡힌 공연장 그래픽 및 네온 룩</string>
+    <string name="quick_routine_commute_mode_name">통근 모드</string>
+    <string name="quick_routine_commute_mode_step_0">자리 비움 상태</string>
+    <string name="quick_routine_commute_mode_step_1">낮은 그래픽</string>
+    <string name="quick_routine_commute_mode_step_2">음성 읽기 활성화</string>
+    <string name="quick_routine_commute_mode_summary">운전 중 자리 비움 상태, 낮은 그래픽 프리셋 및 음성 읽기를 사용합니다</string>
     <string name="quick_routine_photo_studio_name">포토 스튜디오</string>
     <string name="quick_routine_photo_studio_step_0">전면 카메라</string>
     <string name="quick_routine_photo_studio_step_1">인물 룩</string>
@@ -6887,29 +6923,29 @@
     <string name="shell_desktop_cam_hud">카메라 HUD</string>
     <string name="shell_desktop_cam_hud_cd">카메라 HUD 컨트롤</string>
     <string name="shell_desktop_dock_ao">AO</string>
-    <string name="shell_desktop_dock_ao_cd">애니메이션 오버라이드 토글</string>
+    <string name="shell_desktop_dock_ao_cd">애니메이션 오버라이드 전환</string>
     <string name="shell_desktop_dock_build">빌드</string>
     <string name="shell_desktop_dock_build_cd">빌드 도구 열기</string>
     <string name="shell_desktop_dock_fly">비행</string>
-    <string name="shell_desktop_dock_fly_cd">비행 토글</string>
+    <string name="shell_desktop_dock_fly_cd">비행 전환</string>
     <string name="shell_desktop_dock_home">홈</string>
     <string name="shell_desktop_dock_home_cd">홈으로 텔레포트</string>
     <string name="shell_desktop_dock_inv">인벤</string>
-    <string name="shell_desktop_dock_inv_cd">인벤토리 토글</string>
+    <string name="shell_desktop_dock_inv_cd">인벤토리 전환</string>
     <string name="shell_desktop_dock_map">지도</string>
-    <string name="shell_desktop_dock_map_cd">월드맵 토글</string>
+    <string name="shell_desktop_dock_map_cd">월드 맵 전환</string>
     <string name="shell_desktop_dock_mini">미니</string>
-    <string name="shell_desktop_dock_mini_cd">미니맵 토글</string>
+    <string name="shell_desktop_dock_mini_cd">미니맵 전환</string>
     <string name="shell_desktop_dock_radar">레이더</string>
-    <string name="shell_desktop_dock_radar_cd">레이더 토글</string>
+    <string name="shell_desktop_dock_radar_cd">레이더 전환</string>
     <string name="shell_desktop_dock_sit">앉기</string>
-    <string name="shell_desktop_dock_sit_cd">앉기/서기 토글</string>
+    <string name="shell_desktop_dock_sit_cd">앉기 또는 일어나기 전환</string>
     <string name="shell_desktop_dock_snap">촬영</string>
     <string name="shell_desktop_dock_snap_cd">스냅샷 찍기</string>
-    <string name="shell_desktop_dock_sun">태양</string>
+    <string name="shell_desktop_dock_sun">환경</string>
     <string name="shell_desktop_dock_sun_cd">환경 설정 열기</string>
     <string name="shell_desktop_dock_voice">음성</string>
-    <string name="shell_desktop_dock_voice_cd">음성 컨트롤 토글</string>
+    <string name="shell_desktop_dock_voice_cd">음성 제어 전환</string>
     <string name="shell_desktop_floater_cache">캐시</string>
     <string name="shell_desktop_floater_chat">채팅</string>
     <string name="shell_desktop_floater_diagnostics">진단</string>
@@ -6969,6 +7005,19 @@
     <string name="shell_desktop_menu_world">월드</string>
     <string name="shell_desktop_nearby_chat_label">근처 채팅 메시지</string>
     <string name="shell_desktop_nearby_chat_placeholder">근처 채팅…</string>
+    <string name="shell_desktop_panel_animation_override">애니메이션 오버라이드</string>
+    <string name="shell_desktop_panel_area_search">영역 검색</string>
+    <string name="shell_desktop_panel_automation">자동화</string>
+    <string name="shell_desktop_panel_blacklist">블랙리스트</string>
+    <string name="shell_desktop_panel_camera">카메라</string>
+    <string name="shell_desktop_panel_diagnostics">진단</string>
+    <string name="shell_desktop_panel_material_editor">재질 편집기</string>
+    <string name="shell_desktop_panel_offers">제안</string>
+    <string name="shell_desktop_panel_offline_grid">오프라인 그리드</string>
+    <string name="shell_desktop_panel_photo_tools">포토 도구</string>
+    <string name="shell_desktop_panel_poser">포저</string>
+    <string name="shell_desktop_panel_profile">프로필</string>
+    <string name="shell_desktop_panel_text_mode">텍스트 모드</string>
     <string name="shell_desktop_say_button">말하기</string>
     <string name="shell_desktop_send_nearby_chat_cd">근처 채팅 보내기</string>
     <string name="shell_desktop_shortcut_build_focus">포커스 / 선택</string>
@@ -10241,6 +10290,18 @@
     <string name="world_build_rez_studio_plan_capacity_unknown">프림 용량: %1$d 필요 / — 남음</string>
     <string name="world_build_rez_studio_plan_change_file">플랜 변경</string>
     <string name="world_build_rez_studio_plan_close_button">닫기</string>
+    <plurals name="world_build_rez_studio_plan_compat_hover_text">
+        <item quantity="other">프림 %1$d개에 프로토콜로 동기화할 수 없는 호버 텍스트가 있어 생략됩니다.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_particles">
+        <item quantity="other">프림 %1$d개에 프로토콜로 동기화할 수 없는 파티클 시스템이 있어 생략됩니다.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_sculpt">
+        <item quantity="other">프림 %1$d개에 프로토콜로 동기화할 수 없는 스컬프트 지오메트리가 있어 생략됩니다.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_texture_anim">
+        <item quantity="other">프림 %1$d개에 프로토콜로 동기화할 수 없는 텍스처 애니메이션이 있어 생략됩니다.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_completed_linked">
         <item quantity="other">프림 %1$d개를 레즈하고 연결했습니다.</item>
     </plurals>
@@ -10249,6 +10310,11 @@
     </plurals>
     <plurals name="world_build_rez_studio_plan_completed_unlinked">
         <item quantity="other">프림 %1$d개를 레즈했습니다.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_conflict_overwrite_button">원격 덮어쓰기</string>
+    <string name="world_build_rez_studio_plan_conflict_skip_button">충돌 건너뛰기</string>
+    <plurals name="world_build_rez_studio_plan_conflict_summary">
+        <item quantity="other">마지막 동기화 이후 인월드에서 프림 %1$d개가 편집되었습니다. 진행 방법을 선택하세요.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_connected_li_warning">참고 추정치(~%1$d LI)가 남은 구획 용량(%2$d)을 초과합니다. 레즈 후 공식 GetObjectCost를 확인하세요.</string>
     <string name="world_build_rez_studio_plan_empty_hint">저장된 PrimForge Studio(.pfs) 파일을 선택해 레즈 전에 구획 권한과 업로드 비용을 확인하세요.</string>
@@ -10269,6 +10335,7 @@
     <plurals name="world_build_rez_studio_plan_interrupted_before_linking">
         <item quantity="other">레즈된 프림 %1$d개를 링크하기 전에 연결이 끊어졌습니다.</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_interrupted_before_material_upload">PBR 재질 업로드(%1$d / %2$d) 전에 연결이 끊어졌습니다.</string>
     <string name="world_build_rez_studio_plan_interrupted_before_texture_upload">텍스처 업로드 %1$d/%2$d 전에 연결이 끊어졌습니다.</string>
     <string name="world_build_rez_studio_plan_interrupted_connection_lost">레즈 중 연결이 끊어졌습니다.</string>
     <plurals name="world_build_rez_studio_plan_interrupted_summary">
@@ -10280,26 +10347,37 @@
     </plurals>
     <string name="world_build_rez_studio_plan_parcel_label">구획: %1$s</string>
     <string name="world_build_rez_studio_plan_parse_empty_file">스튜디오 플랜 파일이 비어 있습니다.</string>
+    <string name="world_build_rez_studio_plan_parse_invalid_archive">.pfs 스튜디오 프로젝트 아카이브가 잘못되었거나 읽을 수 없습니다.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_json">잘못된 .pfs 스튜디오 플랜 JSON입니다.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_local_texture_id">로컬 텍스처 항목에 유효한 localTextureId UUID가 없습니다.</string>
     <plurals name="world_build_rez_studio_plan_parse_root_index_out_of_range">
         <item quantity="other">루트 프림 인덱스 %1$d이(가) %2$d개 프림 범위를 벗어났습니다.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_parse_unsupported_version">지원되지 않는 .pfs 스키마 버전 %1$d입니다(필요 버전: %2$d).</string>
+    <plurals name="world_build_rez_studio_plan_pbr_material_count">
+        <item quantity="other">PBR 재질 %1$d개</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_permission_allowed">오브젝트 생성: 허용됨</string>
     <string name="world_build_rez_studio_plan_permission_denied">오브젝트 생성: 거부됨</string>
     <string name="world_build_rez_studio_plan_phase_linking">링크셋 연결 중: %1$s</string>
     <string name="world_build_rez_studio_plan_phase_rezzing">프림 %1$d/%2$d 레즈 중: %3$s</string>
+    <string name="world_build_rez_studio_plan_phase_updating">프림 업데이트 중 (%1$d / %2$d): %3$s</string>
     <string name="world_build_rez_studio_plan_phase_uploading">텍스처 %1$d/%2$d 업로드 중: %3$s</string>
+    <string name="world_build_rez_studio_plan_phase_uploading_materials">PBR 재질 업로드 중 (%1$d / %2$d): %3$s</string>
     <string name="world_build_rez_studio_plan_pick_file">.pfs 플랜 선택</string>
     <plurals name="world_build_rez_studio_plan_prim_count">
         <item quantity="other">프림 %1$d개</item>
     </plurals>
     <string name="world_build_rez_studio_plan_progress_step">단계 %1$d / %2$d</string>
+    <string name="world_build_rez_studio_plan_queue_offline_button">동기화 대기열에 추가</string>
+    <string name="world_build_rez_studio_plan_queued_offline_status">재연결 시 동기화하도록 \"%1$s\"을(를) 오프라인 보낼 편지함에 추가했습니다.</string>
     <string name="world_build_rez_studio_plan_quote_button">업로드 비용 견적</string>
     <string name="world_build_rez_studio_plan_quote_error">업로드 비용을 조회할 수 없습니다: %1$s</string>
     <string name="world_build_rez_studio_plan_quote_total">예상 업로드 비용: L$%1$d</string>
     <string name="world_build_rez_studio_plan_quoting">텍스처 업로드 비용 조회 중…</string>
+    <plurals name="world_build_rez_studio_plan_reconciled_summary">
+        <item quantity="other">프림 %1$d개 동기화됨 (업데이트 %2$d, 건너뜀 %3$d).</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_rez_button">플랜 레즈</string>
     <string name="world_build_rez_studio_plan_section_plan">선택한 플랜</string>
     <string name="world_build_rez_studio_plan_section_preflight">구획 사전 점검</string>

@@ -34,6 +34,19 @@
     <string name="async_state_empty_default">Ancora nulla da mostrare.</string>
     <string name="async_state_error_default">Si è verificato un errore. Riprova.</string>
     <string name="async_state_timeout_default">Richiesta scaduta. Riprova.</string>
+    <string name="auto_media_commute_briefing">Riepilogo vocale</string>
+    <string name="auto_media_commute_briefing_empty">Nessun riepilogo non letto</string>
+    <string name="auto_media_commute_briefing_no_updates">Sei aggiornato. Nessun riepilogo chat non letto al momento.</string>
+    <string name="auto_media_commute_briefing_paused">Riepilogo in pausa</string>
+    <string name="auto_media_commute_briefing_privacy_hidden">Scudo privacy attivo. I messaggi privati sono nascosti.</string>
+    <string name="auto_media_commute_briefing_privacy_off">Scudo privacy disattivo</string>
+    <string name="auto_media_commute_briefing_privacy_on">Scudo privacy attivo</string>
+    <string name="auto_media_commute_briefing_reading_group">Lettura riepilogo gruppo non letto</string>
+    <string name="auto_media_commute_briefing_reading_im">Lettura riepilogo IM non letto</string>
+    <string name="auto_media_commute_briefing_reading_local">Lettura riepilogo chat locale non letto</string>
+    <string name="auto_media_commute_briefing_reading_redacted">Scudo privacy attivo · Riepilogo oscurato</string>
+    <string name="auto_media_commute_briefing_ready_many">%1$d riepiloghi non letti pronti</string>
+    <string name="auto_media_commute_briefing_ready_one">1 riepilogo non letto pronto</string>
     <string name="auto_media_current_parcel">Lotto attuale</string>
     <string name="auto_media_custom_stream">Flusso personalizzato</string>
     <string name="auto_media_custom_stream_empty">Nessun flusso personalizzato impostato</string>
@@ -197,6 +210,8 @@
     <string name="automation_trigger_battery_thermal">Batteria / Termico</string>
     <string name="automation_trigger_bt_connected">Bluetooth connesso</string>
     <string name="automation_trigger_bt_disconnected">Bluetooth disconnesso</string>
+    <string name="automation_trigger_car_connected">Android Auto connesso</string>
+    <string name="automation_trigger_car_disconnected">Android Auto disconnesso</string>
     <string name="automation_trigger_cat_device">Dispositivo</string>
     <string name="automation_trigger_cat_location">Posizione</string>
     <string name="automation_trigger_cat_schedule">Orario</string>
@@ -212,6 +227,8 @@
     <string name="automation_trigger_desc_bt_connected_device">Attivazione: Alla connessione dell\’audio Bluetooth (%1$s)</string>
     <string name="automation_trigger_desc_bt_disconnected">Attivazione: Alla disconnessione dell\’audio Bluetooth</string>
     <string name="automation_trigger_desc_bt_disconnected_device">Attivazione: Alla disconnessione dell\’audio Bluetooth (%1$s)</string>
+    <string name="automation_trigger_desc_car_connected">Quando Android Auto si connette</string>
+    <string name="automation_trigger_desc_car_disconnected">Quando Android Auto si disconnette</string>
     <string name="automation_trigger_desc_crowd_high" tools:ignore="PluralsCandidate">Trigger: Folla raggiunge %1$d+ avatar</string>
     <string name="automation_trigger_desc_crowd_low" tools:ignore="PluralsCandidate">Trigger: Folla scende a %1$d avatar o meno</string>
     <string name="automation_trigger_desc_friend_nearby_any">Trigger: Quando un amico arriva nelle vicinanze</string>
@@ -4014,6 +4031,10 @@
         <item quantity="other">%1$d elementi in coda pronti per la revisione</item>
     </plurals>
     <string name="offline_outbox_banner_title">Posta in uscita pronta</string>
+    <string name="offline_outbox_build_dialog_edit_title">Modifica costruzione in coda</string>
+    <string name="offline_outbox_build_fee_cap_label">Limite tariffa approvato (L$)</string>
+    <string name="offline_outbox_build_overwrite_conflicts_label">Sovrascrivi le modifiche remote in caso di conflitto</string>
+    <string name="offline_outbox_build_upload_assets_label">Carica texture e materiali PBR inclusi</string>
     <string name="offline_outbox_compose_notecard">Nuova bozza nota</string>
     <string name="offline_outbox_discard_confirm_body">Questo elemento in coda verrà rimosso definitivamente dalla posta in uscita offline.</string>
     <string name="offline_outbox_discard_confirm_title">Scartare l\'elemento in coda?</string>
@@ -4027,6 +4048,10 @@
     <string name="offline_outbox_im_dialog_recipient">Destinatario: %1$s</string>
     <string name="offline_outbox_im_dialog_title">Accoda risposta IM</string>
     <string name="offline_outbox_im_queued_status">Risposta IM per %1$s messa in coda.</string>
+    <string name="offline_outbox_item_build_any_region">Regione corrente</string>
+    <string name="offline_outbox_item_build_subtitle">Regione: %1$s · Limite: L$%2$d</string>
+    <string name="offline_outbox_item_build_subtitle_no_fee_cap">Regione: %1$s · Solo caricamenti gratuiti</string>
+    <string name="offline_outbox_item_build_title">Costruzione · %1$s</string>
     <string name="offline_outbox_item_im_title">IM a %1$s</string>
     <string name="offline_outbox_item_notecard_title">Nota · %1$s</string>
     <string name="offline_outbox_item_outfit_add">Indossa completo (aggiungi)</string>
@@ -4059,6 +4084,12 @@
     <string name="offline_outbox_status_failed">Non riuscito</string>
     <string name="offline_outbox_status_pending">In attesa</string>
     <string name="offline_outbox_status_syncing">Sincronizzazione…</string>
+    <string name="offline_outbox_sync_error_build_conflict">Le modifiche remote nel mondo sono in conflitto con questa costruzione.</string>
+    <string name="offline_outbox_sync_error_build_fee_approval_required">Le tariffe superano il limite L$ approvato. Modifica l\'elemento per approvare.</string>
+    <string name="offline_outbox_sync_error_build_file_unavailable">Impossibile leggere il file .pfs in coda.</string>
+    <string name="offline_outbox_sync_error_build_interrupted">Sincronizzazione interrotta. Riprova per riprendere senza duplicare i prim.</string>
+    <string name="offline_outbox_sync_error_build_preflight_blocked">Permessi parcella, Land Impact o RLVa hanno bloccato questa costruzione.</string>
+    <string name="offline_outbox_sync_error_build_region_mismatch">Non ti trovi nella regione di destinazione di questa costruzione.</string>
     <string name="offline_outbox_sync_error_generic">Sincronizzazione non riuscita. Riprova quando la connessione è stabile.</string>
     <string name="offline_outbox_sync_error_invalid_outfit_folder">Questa cartella del completo non è più valida.</string>
     <string name="offline_outbox_sync_error_invalid_recipient">Questo messaggio in coda ha un destinatario non valido.</string>
@@ -4565,6 +4596,11 @@
     <string name="quick_routine_club_arrival_step_1">Grafica locale</string>
     <string name="quick_routine_club_arrival_step_2">Look neon cyber</string>
     <string name="quick_routine_club_arrival_summary">Stato online, grafica bilanciata per locali e look neon</string>
+    <string name="quick_routine_commute_mode_name">Modalità viaggio</string>
+    <string name="quick_routine_commute_mode_step_0">Stato Assente</string>
+    <string name="quick_routine_commute_mode_step_1">Grafica bassa</string>
+    <string name="quick_routine_commute_mode_step_2">Attiva lettura vocale</string>
+    <string name="quick_routine_commute_mode_summary">Stato Assente, grafica bassa e lettura vocale alla guida</string>
     <string name="quick_routine_photo_studio_name">Studio fotografico</string>
     <string name="quick_routine_photo_studio_step_0">Fotocamera frontale</string>
     <string name="quick_routine_photo_studio_step_1">Look ritratto</string>
@@ -7303,29 +7339,29 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_cam_hud">HUD CAM</string>
     <string name="shell_desktop_cam_hud_cd">Controlli HUD fotocamera</string>
     <string name="shell_desktop_dock_ao">AO</string>
-    <string name="shell_desktop_dock_ao_cd">Attiva o disattiva override animazione</string>
-    <string name="shell_desktop_dock_build">COSTRUISCI</string>
+    <string name="shell_desktop_dock_ao_cd">Attiva o disattiva sostituzione animazioni</string>
+    <string name="shell_desktop_dock_build">COSTR.</string>
     <string name="shell_desktop_dock_build_cd">Apri strumenti di costruzione</string>
     <string name="shell_desktop_dock_fly">VOLO</string>
     <string name="shell_desktop_dock_fly_cd">Attiva o disattiva volo</string>
     <string name="shell_desktop_dock_home">CASA</string>
-    <string name="shell_desktop_dock_home_cd">Teletrasportati a casa</string>
+    <string name="shell_desktop_dock_home_cd">Teletrasporta a casa</string>
     <string name="shell_desktop_dock_inv">INV</string>
-    <string name="shell_desktop_dock_inv_cd">Attiva o disattiva inventario</string>
+    <string name="shell_desktop_dock_inv_cd">Mostra o nascondi inventario</string>
     <string name="shell_desktop_dock_map">MAPPA</string>
-    <string name="shell_desktop_dock_map_cd">Attiva o disattiva mappa del mondo</string>
+    <string name="shell_desktop_dock_map_cd">Mostra o nascondi mappa del mondo</string>
     <string name="shell_desktop_dock_mini">MINI</string>
-    <string name="shell_desktop_dock_mini_cd">Attiva o disattiva minimappa</string>
+    <string name="shell_desktop_dock_mini_cd">Mostra o nascondi minimappa</string>
     <string name="shell_desktop_dock_radar">RADAR</string>
-    <string name="shell_desktop_dock_radar_cd">Attiva o disattiva radar</string>
-    <string name="shell_desktop_dock_sit">SEDI</string>
+    <string name="shell_desktop_dock_radar_cd">Mostra o nascondi radar</string>
+    <string name="shell_desktop_dock_sit">SIEDI</string>
     <string name="shell_desktop_dock_sit_cd">Siediti o alzati</string>
     <string name="shell_desktop_dock_snap">FOTO</string>
     <string name="shell_desktop_dock_snap_cd">Scatta istantanea</string>
     <string name="shell_desktop_dock_sun">SOLE</string>
     <string name="shell_desktop_dock_sun_cd">Apri impostazioni ambiente</string>
     <string name="shell_desktop_dock_voice">VOCE</string>
-    <string name="shell_desktop_dock_voice_cd">Attiva o disattiva controlli vocali</string>
+    <string name="shell_desktop_dock_voice_cd">Mostra o nascondi controlli vocali</string>
     <string name="shell_desktop_floater_cache">Memoria cache</string>
     <string name="shell_desktop_floater_chat">Chat</string>
     <string name="shell_desktop_floater_diagnostics">Diagnostica</string>
@@ -7385,6 +7421,19 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_menu_world">Mondo</string>
     <string name="shell_desktop_nearby_chat_label">Messaggio chat locale</string>
     <string name="shell_desktop_nearby_chat_placeholder">Chat nelle vicinanze…</string>
+    <string name="shell_desktop_panel_animation_override">Sostituzione animazioni</string>
+    <string name="shell_desktop_panel_area_search">Ricerca area</string>
+    <string name="shell_desktop_panel_automation">Automazione</string>
+    <string name="shell_desktop_panel_blacklist">Lista nera</string>
+    <string name="shell_desktop_panel_camera">Fotocamera</string>
+    <string name="shell_desktop_panel_diagnostics">Diagnostica</string>
+    <string name="shell_desktop_panel_material_editor">Editor materiali</string>
+    <string name="shell_desktop_panel_offers">Offerte</string>
+    <string name="shell_desktop_panel_offline_grid">Grid offline</string>
+    <string name="shell_desktop_panel_photo_tools">Strumenti foto</string>
+    <string name="shell_desktop_panel_poser">Posa</string>
+    <string name="shell_desktop_panel_profile">Profilo</string>
+    <string name="shell_desktop_panel_text_mode">Modalità testo</string>
     <string name="shell_desktop_say_button">PARLA</string>
     <string name="shell_desktop_send_nearby_chat_cd">Invia nella chat locale</string>
     <string name="shell_desktop_shortcut_build_focus">Metti a fuoco / Seleziona</string>
@@ -10895,6 +10944,22 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_rez_studio_plan_capacity_unknown">Capacità prim: %1$d richiesti / — disponibili</string>
     <string name="world_build_rez_studio_plan_change_file">Cambia piano</string>
     <string name="world_build_rez_studio_plan_close_button">Chiudi</string>
+    <plurals name="world_build_rez_studio_plan_compat_hover_text">
+        <item quantity="one">%1$d prim ha testo fluttuante non sincronizzabile via protocollo e verrà omesso.</item>
+        <item quantity="other">%1$d prim hanno testo fluttuante non sincronizzabile via protocollo e verrà omesso.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_particles">
+        <item quantity="one">%1$d prim ha un sistema particellare non sincronizzabile via protocollo e verrà omesso.</item>
+        <item quantity="other">%1$d prim hanno sistemi particellari non sincronizzabili via protocollo e verranno omessi.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_sculpt">
+        <item quantity="one">%1$d prim usa geometria sculpt non sincronizzabile via protocollo e verrà omessa.</item>
+        <item quantity="other">%1$d prim usano geometria sculpt non sincronizzabile via protocollo e verrà omessa.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_texture_anim">
+        <item quantity="one">%1$d prim ha animazione texture non sincronizzabile via protocollo e verrà omessa.</item>
+        <item quantity="other">%1$d prim hanno animazioni texture non sincronizzabili via protocollo e verranno omesse.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_completed_linked">
         <item quantity="one">%1$d prim rezzato e collegato.</item>
         <item quantity="many">%1$d prim rezzati e collegati.</item>
@@ -10909,6 +10974,12 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="one">%1$d prim rezzato.</item>
         <item quantity="many">%1$d prim rezzati.</item>
         <item quantity="other">%1$d prim rezzati.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_conflict_overwrite_button">Sovrascrivi remoto</string>
+    <string name="world_build_rez_studio_plan_conflict_skip_button">Salta conflitti</string>
+    <plurals name="world_build_rez_studio_plan_conflict_summary">
+        <item quantity="one">%1$d prim è stato modificato nel mondo dall\'ultima sincronizzazione. Scegli come procedere.</item>
+        <item quantity="other">%1$d prim sono stati modificati nel mondo dall\'ultima sincronizzazione. Scegli come procedere.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_connected_li_warning">La stima indicativa (~%1$d LI) supera la capacità residua della parcella (%2$d). Verifica GetObjectCost dopo il rez.</string>
     <string name="world_build_rez_studio_plan_empty_hint">Seleziona un file PrimForge Studio (.pfs) salvato per verificare la parcella e i costi di caricamento.</string>
@@ -10935,6 +11006,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="many">Disconnesso prima di collegare %1$d prim creati.</item>
         <item quantity="other">Disconnesso prima di collegare %1$d prim creati.</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_interrupted_before_material_upload">Disconnesso prima del caricamento del materiale PBR %1$d di %2$d.</string>
     <string name="world_build_rez_studio_plan_interrupted_before_texture_upload">Disconnesso prima del caricamento della texture %1$d di %2$d.</string>
     <string name="world_build_rez_studio_plan_interrupted_connection_lost">Connessione persa durante il rezzing.</string>
     <plurals name="world_build_rez_studio_plan_interrupted_summary">
@@ -10950,6 +11022,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     </plurals>
     <string name="world_build_rez_studio_plan_parcel_label">Parcella: %1$s</string>
     <string name="world_build_rez_studio_plan_parse_empty_file">Il file del piano di studio è vuoto.</string>
+    <string name="world_build_rez_studio_plan_parse_invalid_archive">Archivio di progetto studio .pfs non valido o illeggibile.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_json">JSON del piano di studio .pfs non valido.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_local_texture_id">Una voce di texture locale non dispone di un UUID localTextureId valido.</string>
     <plurals name="world_build_rez_studio_plan_parse_root_index_out_of_range">
@@ -10958,11 +11031,17 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="other">L\'indice del prim radice %1$d è fuori intervallo per %2$d prim.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_parse_unsupported_version">Versione dello schema .pfs non supportata %1$d (attesa %2$d).</string>
+    <plurals name="world_build_rez_studio_plan_pbr_material_count">
+        <item quantity="one">%1$d materiale PBR</item>
+        <item quantity="other">%1$d materiali PBR</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_permission_allowed">Creazione oggetti: Consentita</string>
     <string name="world_build_rez_studio_plan_permission_denied">Creazione oggetti: Negata</string>
     <string name="world_build_rez_studio_plan_phase_linking">Collegamento linkset: %1$s</string>
     <string name="world_build_rez_studio_plan_phase_rezzing">Rezzing prim %1$d di %2$d: %3$s</string>
+    <string name="world_build_rez_studio_plan_phase_updating">Aggiornamento prim %1$d di %2$d: %3$s</string>
     <string name="world_build_rez_studio_plan_phase_uploading">Caricamento texture %1$d di %2$d: %3$s</string>
+    <string name="world_build_rez_studio_plan_phase_uploading_materials">Caricamento materiale PBR %1$d di %2$d: %3$s</string>
     <string name="world_build_rez_studio_plan_pick_file">Scegli piano .pfs</string>
     <plurals name="world_build_rez_studio_plan_prim_count">
         <item quantity="one">%1$d prim</item>
@@ -10970,10 +11049,16 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="other">%1$d prim</item>
     </plurals>
     <string name="world_build_rez_studio_plan_progress_step">Passaggio %1$d di %2$d</string>
+    <string name="world_build_rez_studio_plan_queue_offline_button">Metti in coda</string>
+    <string name="world_build_rez_studio_plan_queued_offline_status">\"%1$s\" messo in coda nella posta in uscita per la sincronizzazione alla riconnessione.</string>
     <string name="world_build_rez_studio_plan_quote_button">Calcola costi di caricamento</string>
     <string name="world_build_rez_studio_plan_quote_error">Impossibile calcolare i costi di caricamento: %1$s</string>
     <string name="world_build_rez_studio_plan_quote_total">Costo di caricamento stimato: L$%1$d</string>
     <string name="world_build_rez_studio_plan_quoting">Calcolo costi di caricamento texture…</string>
+    <plurals name="world_build_rez_studio_plan_reconciled_summary">
+        <item quantity="one">Sincronizzato %1$d prim (%2$d aggiornati, %3$d saltati).</item>
+        <item quantity="other">Sincronizzati %1$d prim (%2$d aggiornati, %3$d saltati).</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_rez_button">Rezza piano</string>
     <string name="world_build_rez_studio_plan_section_plan">Piano selezionato</string>
     <string name="world_build_rez_studio_plan_section_preflight">Verifica parcella</string>

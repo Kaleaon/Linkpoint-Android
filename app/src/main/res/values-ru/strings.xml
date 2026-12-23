@@ -35,6 +35,19 @@
     <string name="async_state_empty_default">Пока нечего показать.</string>
     <string name="async_state_error_default">Что-то пошло не так. Попробуйте снова.</string>
     <string name="async_state_timeout_default">Время ожидания запроса истекло. Попробуйте снова.</string>
+    <string name="auto_media_commute_briefing">Голосовая сводка</string>
+    <string name="auto_media_commute_briefing_empty">Нет непрочитанных сводок</string>
+    <string name="auto_media_commute_briefing_no_updates">Вы всё прочитали. Сейчас нет непрочитанных сводок чата.</string>
+    <string name="auto_media_commute_briefing_paused">Сводка на паузе</string>
+    <string name="auto_media_commute_briefing_privacy_hidden">Щит приватности активен. Личные сообщения скрыты.</string>
+    <string name="auto_media_commute_briefing_privacy_off">Щит приватности выкл.</string>
+    <string name="auto_media_commute_briefing_privacy_on">Щит приватности вкл.</string>
+    <string name="auto_media_commute_briefing_reading_group">Чтение сводки группового чата</string>
+    <string name="auto_media_commute_briefing_reading_im">Чтение сводки личных сообщений</string>
+    <string name="auto_media_commute_briefing_reading_local">Чтение сводки локального чата</string>
+    <string name="auto_media_commute_briefing_reading_redacted">Щит приватности активен · Скрытая сводка</string>
+    <string name="auto_media_commute_briefing_ready_many">Готово непрочитанных сводок: %1$d</string>
+    <string name="auto_media_commute_briefing_ready_one">Готова 1 непрочитанная сводка</string>
     <string name="auto_media_current_parcel">Текущий участок</string>
     <string name="auto_media_custom_stream">Пользовательский поток</string>
     <string name="auto_media_custom_stream_empty">Пользовательский поток не задан</string>
@@ -199,6 +212,8 @@
     <string name="automation_trigger_battery_thermal">Батарея / Нагрев</string>
     <string name="automation_trigger_bt_connected">Bluetooth подключен</string>
     <string name="automation_trigger_bt_disconnected">Bluetooth отключен</string>
+    <string name="automation_trigger_car_connected">Android Auto подключен</string>
+    <string name="automation_trigger_car_disconnected">Android Auto отключен</string>
     <string name="automation_trigger_cat_device">Устройство</string>
     <string name="automation_trigger_cat_location">Локация</string>
     <string name="automation_trigger_cat_schedule">Расписание</string>
@@ -214,6 +229,8 @@
     <string name="automation_trigger_desc_bt_connected_device">Триггер: При подключении Bluetooth-аудио (%1$s)</string>
     <string name="automation_trigger_desc_bt_disconnected">Триггер: При отключении Bluetooth-аудио</string>
     <string name="automation_trigger_desc_bt_disconnected_device">Триггер: При отключении Bluetooth-аудио (%1$s)</string>
+    <string name="automation_trigger_desc_car_connected">При подключении Android Auto</string>
+    <string name="automation_trigger_desc_car_disconnected">При отключении Android Auto</string>
     <string name="automation_trigger_desc_crowd_high" tools:ignore="PluralsCandidate">Триггер: Рядом не менее %1$d аватаров</string>
     <string name="automation_trigger_desc_crowd_low" tools:ignore="PluralsCandidate">Триггер: Рядом не более %1$d аватаров</string>
     <string name="automation_trigger_desc_friend_nearby_any">Триггер: Когда любой друг появляется рядом</string>
@@ -4133,6 +4150,10 @@
         <item quantity="other">%1$d элементов в очереди готовы к проверке</item>
     </plurals>
     <string name="offline_outbox_banner_title">Исходящие готовы</string>
+    <string name="offline_outbox_build_dialog_edit_title">Изменить отложенную постройку</string>
+    <string name="offline_outbox_build_fee_cap_label">Одобренный лимит платы за загрузку (L$)</string>
+    <string name="offline_outbox_build_overwrite_conflicts_label">Перезаписывать удалённые правки при конфликте</string>
+    <string name="offline_outbox_build_upload_assets_label">Загружать встроенные текстуры и PBR-материалы</string>
     <string name="offline_outbox_compose_notecard">Новый черновик заметки</string>
     <string name="offline_outbox_discard_confirm_body">Этот элемент очереди будет безвозвратно удалён из исходящих.</string>
     <string name="offline_outbox_discard_confirm_title">Удалить элемент из очереди?</string>
@@ -4146,6 +4167,10 @@
     <string name="offline_outbox_im_dialog_recipient">Получатель: %1$s</string>
     <string name="offline_outbox_im_dialog_title">Отложить ответ ЛС</string>
     <string name="offline_outbox_im_queued_status">Ответ ЛС для %1$s добавлен в очередь.</string>
+    <string name="offline_outbox_item_build_any_region">Текущий регион</string>
+    <string name="offline_outbox_item_build_subtitle">Регион: %1$s · Лимит: L$%2$d</string>
+    <string name="offline_outbox_item_build_subtitle_no_fee_cap">Регион: %1$s · Только бесплатные загрузки</string>
+    <string name="offline_outbox_item_build_title">Постройка · %1$s</string>
     <string name="offline_outbox_item_im_title">ЛС для %1$s</string>
     <string name="offline_outbox_item_notecard_title">Заметка · %1$s</string>
     <string name="offline_outbox_item_outfit_add">Надеть наряд (добавить)</string>
@@ -4179,6 +4204,12 @@
     <string name="offline_outbox_status_failed">Ошибка</string>
     <string name="offline_outbox_status_pending">Ожидает</string>
     <string name="offline_outbox_status_syncing">Синхронизация…</string>
+    <string name="offline_outbox_sync_error_build_conflict">Удалённые правки в мире конфликтуют с этой постройкой.</string>
+    <string name="offline_outbox_sync_error_build_fee_approval_required">Плата за загрузку превышает одобренный лимит L$. Измените запись для подтверждения.</string>
+    <string name="offline_outbox_sync_error_build_file_unavailable">Не удалось прочитать отложенный файл .pfs.</string>
+    <string name="offline_outbox_sync_error_build_interrupted">Синхронизация прервана. Повторите для продолжения без дублирования примов.</string>
+    <string name="offline_outbox_sync_error_build_preflight_blocked">Права участка, лимит примов или RLVa заблокировали постройку.</string>
+    <string name="offline_outbox_sync_error_build_region_mismatch">Вы находитесь не в целевом регионе для этой постройки.</string>
     <string name="offline_outbox_sync_error_generic">Ошибка синхронизации. Повторите попытку, когда соединение стабилизируется.</string>
     <string name="offline_outbox_sync_error_invalid_outfit_folder">Эта папка наряда больше недоступна.</string>
     <string name="offline_outbox_sync_error_invalid_recipient">У этого сообщения указан некорректный получатель.</string>
@@ -4693,6 +4724,11 @@
     <string name="quick_routine_club_arrival_step_1">Графика площадки</string>
     <string name="quick_routine_club_arrival_step_2">Стиль «Кибернеон»</string>
     <string name="quick_routine_club_arrival_summary">Статус «В сети», сбалансированная графика и неоновый стиль</string>
+    <string name="quick_routine_commute_mode_name">Режим в пути</string>
+    <string name="quick_routine_commute_mode_step_0">Статус «Нет на месте»</string>
+    <string name="quick_routine_commute_mode_step_1">Низкая графика</string>
+    <string name="quick_routine_commute_mode_step_2">Включить голосовое чтение</string>
+    <string name="quick_routine_commute_mode_summary">Статус «Нет на месте», низкая графика и голосовое чтение в дороге</string>
     <string name="quick_routine_photo_studio_name">Фотостудия</string>
     <string name="quick_routine_photo_studio_step_0">Фронтальная камера</string>
     <string name="quick_routine_photo_studio_step_1">Портретный стиль</string>
@@ -7511,8 +7547,8 @@
     <string name="shell_desktop_cam_hud">HUD КАМ</string>
     <string name="shell_desktop_cam_hud_cd">Управление HUD камеры</string>
     <string name="shell_desktop_dock_ao">AO</string>
-    <string name="shell_desktop_dock_ao_cd">Переключить переопределение анимации</string>
-    <string name="shell_desktop_dock_build">СТРОЙКА</string>
+    <string name="shell_desktop_dock_ao_cd">Переключить замену анимаций</string>
+    <string name="shell_desktop_dock_build">СТРОЙ</string>
     <string name="shell_desktop_dock_build_cd">Открыть инструменты строительства</string>
     <string name="shell_desktop_dock_fly">ПОЛЁТ</string>
     <string name="shell_desktop_dock_fly_cd">Переключить полёт</string>
@@ -7523,17 +7559,17 @@
     <string name="shell_desktop_dock_map">КАРТА</string>
     <string name="shell_desktop_dock_map_cd">Переключить карту мира</string>
     <string name="shell_desktop_dock_mini">МИНИ</string>
-    <string name="shell_desktop_dock_mini_cd">Переключить миникарту</string>
+    <string name="shell_desktop_dock_mini_cd">Переключить мини-карту</string>
     <string name="shell_desktop_dock_radar">РАДАР</string>
     <string name="shell_desktop_dock_radar_cd">Переключить радар</string>
     <string name="shell_desktop_dock_sit">СЕСТЬ</string>
     <string name="shell_desktop_dock_sit_cd">Сесть или встать</string>
-    <string name="shell_desktop_dock_snap">ФОТО</string>
+    <string name="shell_desktop_dock_snap">СНИМ.</string>
     <string name="shell_desktop_dock_snap_cd">Сделать снимок</string>
-    <string name="shell_desktop_dock_sun">СОЛНЦЕ</string>
+    <string name="shell_desktop_dock_sun">НЕБО</string>
     <string name="shell_desktop_dock_sun_cd">Открыть настройки окружения</string>
     <string name="shell_desktop_dock_voice">ГОЛОС</string>
-    <string name="shell_desktop_dock_voice_cd">Переключить голосовое управление</string>
+    <string name="shell_desktop_dock_voice_cd">Переключить управление голосом</string>
     <string name="shell_desktop_floater_cache">Кэш</string>
     <string name="shell_desktop_floater_chat">Чат</string>
     <string name="shell_desktop_floater_diagnostics">Диагностика</string>
@@ -7593,6 +7629,19 @@
     <string name="shell_desktop_menu_world">Мир</string>
     <string name="shell_desktop_nearby_chat_label">Сообщение в ближайший чат</string>
     <string name="shell_desktop_nearby_chat_placeholder">Чат рядом…</string>
+    <string name="shell_desktop_panel_animation_override">Замена анимаций</string>
+    <string name="shell_desktop_panel_area_search">Поиск по области</string>
+    <string name="shell_desktop_panel_automation">Автоматизация</string>
+    <string name="shell_desktop_panel_blacklist">Чёрный список</string>
+    <string name="shell_desktop_panel_camera">Камера</string>
+    <string name="shell_desktop_panel_diagnostics">Диагностика</string>
+    <string name="shell_desktop_panel_material_editor">Редактор материалов</string>
+    <string name="shell_desktop_panel_offers">Предложения</string>
+    <string name="shell_desktop_panel_offline_grid">Автономный грид</string>
+    <string name="shell_desktop_panel_photo_tools">Фотоинструменты</string>
+    <string name="shell_desktop_panel_poser">Позер</string>
+    <string name="shell_desktop_panel_profile">Профиль</string>
+    <string name="shell_desktop_panel_text_mode">Текстовый режим</string>
     <string name="shell_desktop_say_button">СКАЗАТЬ</string>
     <string name="shell_desktop_send_nearby_chat_cd">Отправить в ближайший чат</string>
     <string name="shell_desktop_shortcut_build_focus">Фокус / Выбрать</string>
@@ -11222,6 +11271,30 @@
     <string name="world_build_rez_studio_plan_capacity_unknown">Ёмкость примов: требуется %1$d / свободно —</string>
     <string name="world_build_rez_studio_plan_change_file">Сменить план</string>
     <string name="world_build_rez_studio_plan_close_button">Закрыть</string>
+    <plurals name="world_build_rez_studio_plan_compat_hover_text">
+        <item quantity="one">У %1$d примов есть всплывающий текст, который нельзя синхронизировать по протоколу; он будет пропущен.</item>
+        <item quantity="few">У %1$d примов есть всплывающий текст, который нельзя синхронизировать по протоколу; он будет пропущен.</item>
+        <item quantity="many">У %1$d примов есть всплывающий текст, который нельзя синхронизировать по протоколу; он будет пропущен.</item>
+        <item quantity="other">У %1$d примов есть всплывающий текст, который нельзя синхронизировать по протоколу; он будет пропущен.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_particles">
+        <item quantity="one">У %1$d примов есть система частиц, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
+        <item quantity="few">У %1$d примов есть система частиц, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
+        <item quantity="many">У %1$d примов есть система частиц, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
+        <item quantity="other">У %1$d примов есть система частиц, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_sculpt">
+        <item quantity="one">У %1$d примов используется скульпт-геометрия, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
+        <item quantity="few">У %1$d примов используется скульпт-геометрия, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
+        <item quantity="many">У %1$d примов используется скульпт-геометрия, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
+        <item quantity="other">У %1$d примов используется скульпт-геометрия, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_texture_anim">
+        <item quantity="one">У %1$d примов есть анимация текстур, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
+        <item quantity="few">У %1$d примов есть анимация текстур, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
+        <item quantity="many">У %1$d примов есть анимация текстур, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
+        <item quantity="other">У %1$d примов есть анимация текстур, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_completed_linked">
         <item quantity="one">Создан и связан %1$d прим.</item>
         <item quantity="few">Создано и связано %1$d прима.</item>
@@ -11239,6 +11312,14 @@
         <item quantity="few">Создано %1$d прима.</item>
         <item quantity="many">Создано %1$d примов.</item>
         <item quantity="other">Создано %1$d примов.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_conflict_overwrite_button">Перезаписать удалённые</string>
+    <string name="world_build_rez_studio_plan_conflict_skip_button">Пропустить конфликты</string>
+    <plurals name="world_build_rez_studio_plan_conflict_summary">
+        <item quantity="one">После последней синхронизации в мире изменено примов: %1$d. Выберите действие.</item>
+        <item quantity="few">После последней синхронизации в мире изменено примов: %1$d. Выберите действие.</item>
+        <item quantity="many">После последней синхронизации в мире изменено примов: %1$d. Выберите действие.</item>
+        <item quantity="other">После последней синхронизации в мире изменено примов: %1$d. Выберите действие.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_connected_li_warning">Справочная оценка (~%1$d LI) превышает свободную ёмкость участка (%2$d). Проверьте GetObjectCost после создания.</string>
     <string name="world_build_rez_studio_plan_empty_hint">Выберите сохранённый файл PrimForge Studio (.pfs), чтобы проверить права участка и стоимость загрузки.</string>
@@ -11268,6 +11349,7 @@
         <item quantity="many">Отключено перед связыванием %1$d созданных примов.</item>
         <item quantity="other">Отключено перед связыванием %1$d созданных примов.</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_interrupted_before_material_upload">Соединение разорвано перед загрузкой PBR-материала %1$d из %2$d.</string>
     <string name="world_build_rez_studio_plan_interrupted_before_texture_upload">Отключено перед загрузкой текстуры %1$d из %2$d.</string>
     <string name="world_build_rez_studio_plan_interrupted_connection_lost">Соединение потеряно во время создания.</string>
     <plurals name="world_build_rez_studio_plan_interrupted_summary">
@@ -11285,6 +11367,7 @@
     </plurals>
     <string name="world_build_rez_studio_plan_parcel_label">Участок: %1$s</string>
     <string name="world_build_rez_studio_plan_parse_empty_file">Файл плана студии пуст.</string>
+    <string name="world_build_rez_studio_plan_parse_invalid_archive">Недопустимый или нечитаемый архив проекта студии .pfs.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_json">Некорректный JSON в плане студии .pfs.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_local_texture_id">В записи локальной текстуры отсутствует корректный UUID localTextureId.</string>
     <plurals name="world_build_rez_studio_plan_parse_root_index_out_of_range">
@@ -11294,11 +11377,19 @@
         <item quantity="other">Индекс корневого прима %1$d вне диапазона для %2$d примов.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_parse_unsupported_version">Неподдерживаемая версия схемы .pfs: %1$d (ожидается %2$d).</string>
+    <plurals name="world_build_rez_studio_plan_pbr_material_count">
+        <item quantity="one">PBR-материалов: %1$d</item>
+        <item quantity="few">PBR-материалов: %1$d</item>
+        <item quantity="many">PBR-материалов: %1$d</item>
+        <item quantity="other">PBR-материалов: %1$d</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_permission_allowed">Создание объектов: Разрешено</string>
     <string name="world_build_rez_studio_plan_permission_denied">Создание объектов: Запрещено</string>
     <string name="world_build_rez_studio_plan_phase_linking">Связывание набора: %1$s</string>
     <string name="world_build_rez_studio_plan_phase_rezzing">Создание прима %1$d из %2$d: %3$s</string>
+    <string name="world_build_rez_studio_plan_phase_updating">Обновление прима %1$d из %2$d: %3$s</string>
     <string name="world_build_rez_studio_plan_phase_uploading">Загрузка текстуры %1$d из %2$d: %3$s</string>
+    <string name="world_build_rez_studio_plan_phase_uploading_materials">Загрузка PBR-материала %1$d из %2$d: %3$s</string>
     <string name="world_build_rez_studio_plan_pick_file">Выбрать план .pfs</string>
     <plurals name="world_build_rez_studio_plan_prim_count">
         <item quantity="one">%1$d прим</item>
@@ -11307,10 +11398,18 @@
         <item quantity="other">%1$d примов</item>
     </plurals>
     <string name="world_build_rez_studio_plan_progress_step">Шаг %1$d из %2$d</string>
+    <string name="world_build_rez_studio_plan_queue_offline_button">В очередь синхронизации</string>
+    <string name="world_build_rez_studio_plan_queued_offline_status">«%1$s» добавлен в исходящие для синхронизации при переподключении.</string>
     <string name="world_build_rez_studio_plan_quote_button">Оценить стоимость загрузки</string>
     <string name="world_build_rez_studio_plan_quote_error">Не удалось оценить стоимость загрузки: %1$s</string>
     <string name="world_build_rez_studio_plan_quote_total">Ориентировочная стоимость загрузки: L$%1$d</string>
     <string name="world_build_rez_studio_plan_quoting">Оценка стоимости загрузки текстур…</string>
+    <plurals name="world_build_rez_studio_plan_reconciled_summary">
+        <item quantity="one">Синхронизировано примов: %1$d (обновлено: %2$d, пропущено: %3$d).</item>
+        <item quantity="few">Синхронизировано примов: %1$d (обновлено: %2$d, пропущено: %3$d).</item>
+        <item quantity="many">Синхронизировано примов: %1$d (обновлено: %2$d, пропущено: %3$d).</item>
+        <item quantity="other">Синхронизировано примов: %1$d (обновлено: %2$d, пропущено: %3$d).</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_rez_button">Создать план</string>
     <string name="world_build_rez_studio_plan_section_plan">Выбранный план</string>
     <string name="world_build_rez_studio_plan_section_preflight">Проверка участка</string>
