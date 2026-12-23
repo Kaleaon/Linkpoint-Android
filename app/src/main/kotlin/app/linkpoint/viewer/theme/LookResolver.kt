@@ -12,7 +12,10 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.ui.components.applyLiquidGlassOverlayTint
 
 /**
@@ -406,6 +409,7 @@ data class ResolvedFloaterChrome(
     val isTitlebarChrome: Boolean,
     val isBevelFrame: Boolean,
     val headerStyle: DesktopHeaderStyle = DesktopHeaderStyle.STANDARD,
+    val isStargateTacticalFrame: Boolean = false,
     val shadowPolicy: ShadowPolicy,
     val shape: Shape,
     val border: BorderStroke?,
@@ -433,7 +437,8 @@ data class ResolvedFloaterChrome(
         get() = headerStyle == DesktopHeaderStyle.GEOMETRIC_STEPPED &&
             !isBevelFrame &&
             !isTitlebarChrome &&
-            !isSweepDesk
+            !isSweepDesk &&
+            !isStargateTacticalFrame
 }
 
 /**
@@ -570,6 +575,18 @@ data class ResolvedLook(
     val densityProfile: DensityProfile,
     val motionProfile: MotionProfile,
     val controlBorderWidth: Dp,
+    // HUD chip and 3D viewport overlay tokens
+    val hudChipActiveBorderWidth: Dp,
+    val hudChipInactiveAlpha: Float,
+    val hudChipLabelFontFamily: FontFamily,
+    val hudChipLabelLetterSpacing: TextUnit,
+    val hudOverlayBorderWidth: Dp,
+    val hudOverlaySurfaceAlpha: Float,
+    val hudBannerSurfaceAlpha: Float,
+    val hudMacroStripSurfaceAlpha: Float,
+    val hudBannerBorderAlpha: Float,
+    val hudOverlayBorderAlpha: Float,
+    val hudStatusIndicatorShape: Shape,
     val uppercaseLabels: Boolean,
     val headerLetterSpacing: Float,
     val segmentedDividerAlpha: Float = 0.45f,
@@ -591,6 +608,13 @@ data class ResolvedLook(
      */
     val cardElevation: Dp
         get() = cardShadowElevation
+
+    /**
+     * Whether this look uses command-prompt terminal chrome (`>` prefixes, wireframe log rows,
+     * and monospace chat inputs), shared by `NavChrome.BOTTOM_TERMINAL` and `NavChrome.PIP_BOY`.
+     */
+    val isCommandPromptChrome: Boolean
+        get() = chromeProfile == ChromeProfile.TERMINAL_CRT
 
     /**
      * Effective [ShadowPolicy] for modal and floating overlay chrome. Flat wireframe
@@ -1663,11 +1687,14 @@ object LookResolver {
         val effectiveOverlayShadowPolicy = overlayShadowPolicyFor(layout)
         val windowSurface = colorScheme.surface
         val isBevelFrame = shadowPolicy == ShadowPolicy.BEVEL
+        val isChamferFrame = layout.look.card == CardStyle.CHAMFER
+        val isStargateTacticalFrame = layout.navChrome == NavChrome.STARGATE_COMMAND
         val headerStyle = desktopAdaptation.windowChrome.headerStyle
         val isGeometricStepped = headerStyle == DesktopHeaderStyle.GEOMETRIC_STEPPED &&
             !isBevelFrame &&
             !isTitlebarChrome &&
-            !isSweepDesk
+            !isSweepDesk &&
+            !isStargateTacticalFrame
 
         val shape: Shape = when {
             isBevelFrame -> RectangleShape
@@ -1687,7 +1714,11 @@ object LookResolver {
 
             else -> {
                 val radius = if (isShaded) layout.cornerSmall else layout.cornerMedium
-                if (radius == 0.dp) RectangleShape else RoundedCornerShape(radius)
+                when {
+                    radius == 0.dp -> RectangleShape
+                    isChamferFrame -> CutCornerShape(radius)
+                    else -> RoundedCornerShape(radius)
+                }
             }
         }
 
@@ -1833,6 +1864,7 @@ object LookResolver {
             isSweepDesk -> RoundedCornerShape(999.dp)
             isGeometricStepped -> RectangleShape
             layout.cornerSmall == 0.dp -> RectangleShape
+            isChamferFrame -> CutCornerShape(layout.cornerSmall)
             else -> RoundedCornerShape(layout.cornerSmall)
         }
         val actionButtonBackground = if (isTitlebarChrome) windowSurface else Color.Transparent
@@ -1866,6 +1898,7 @@ object LookResolver {
             isTitlebarChrome = isTitlebarChrome,
             isBevelFrame = isBevelFrame,
             headerStyle = headerStyle,
+            isStargateTacticalFrame = isStargateTacticalFrame,
             shadowPolicy = shadowPolicy,
             shape = shape,
             border = border,
@@ -2488,6 +2521,33 @@ object LookResolver {
         val paletteBlurEnabled = rawBlur != null && rawBlur.enabled && rawBlur.radius > 0f
         val paletteBlurRadius = if (paletteBlurEnabled) rawBlur.radius.coerceAtLeast(0f) else 0f
 
+        val controlBorderWidth = layout.borderWidth.coerceAtLeast(1.dp)
+        val lcarsTokens = lcarsTokensFor(layout)
+        val isBrutalist = chromeProfile == ChromeProfile.BRUTALIST
+        val hudChipActiveBorderWidth = when {
+            layout.navChrome == NavChrome.TOP_PIVOT -> 3.dp
+            isBrutalist -> controlBorderWidth
+            else -> 2.dp
+        }
+        val hudChipInactiveAlpha = when {
+            isBrutalist -> 1.0f
+            look.card == CardStyle.CAP -> lcarsTokens.hudChipInactiveAlpha
+            else -> 0.88f
+        }
+        val hudChipLabelFontFamily = if (isBrutalist) layout.monoFontFamily else layout.bodyFontFamily
+        val hudChipLabelLetterSpacing = when {
+            isBrutalist -> layout.headerLetterSpacing.em
+            layout.uppercaseHeaders -> 0.9.sp
+            else -> 0.sp
+        }
+        val hudOverlayBorderWidth = if (isBrutalist) controlBorderWidth else 1.5.dp
+        val hudOverlaySurfaceAlpha = if (isBrutalist) 1.0f else 0.94f
+        val hudBannerSurfaceAlpha = if (isBrutalist) 1.0f else HUD_OVERLAY_SURFACE_ALPHA
+        val hudMacroStripSurfaceAlpha = if (isBrutalist) 1.0f else 0.82f
+        val hudBannerBorderAlpha = if (isBrutalist) 1.0f else 0.85f
+        val hudOverlayBorderAlpha = if (isBrutalist) 1.0f else 0.55f
+        val hudStatusIndicatorShape = if (isBrutalist) badgeShape else CircleShape
+
         return ResolvedLook(
             look = look,
             layoutKey = layout.key,
@@ -2582,7 +2642,18 @@ object LookResolver {
             cornerProfile = layout.cornerProfile,
             densityProfile = layout.densityProfile,
             motionProfile = layout.motionProfile,
-            controlBorderWidth = layout.borderWidth.coerceAtLeast(1.dp),
+            controlBorderWidth = controlBorderWidth,
+            hudChipActiveBorderWidth = hudChipActiveBorderWidth,
+            hudChipInactiveAlpha = hudChipInactiveAlpha,
+            hudChipLabelFontFamily = hudChipLabelFontFamily,
+            hudChipLabelLetterSpacing = hudChipLabelLetterSpacing,
+            hudOverlayBorderWidth = hudOverlayBorderWidth,
+            hudOverlaySurfaceAlpha = hudOverlaySurfaceAlpha,
+            hudBannerSurfaceAlpha = hudBannerSurfaceAlpha,
+            hudMacroStripSurfaceAlpha = hudMacroStripSurfaceAlpha,
+            hudBannerBorderAlpha = hudBannerBorderAlpha,
+            hudOverlayBorderAlpha = hudOverlayBorderAlpha,
+            hudStatusIndicatorShape = hudStatusIndicatorShape,
             uppercaseLabels = layout.uppercaseHeaders,
             headerLetterSpacing = layout.headerLetterSpacing,
             segmentedDividerAlpha = segmentedDividerAlphaFor(layout),
@@ -2594,7 +2665,7 @@ object LookResolver {
             paletteOverlayColor = paletteOverlayColor,
             paletteOverlayOpacity = paletteOverlayOpacity,
             paletteOverlayBlendMode = paletteOverlayBlendMode,
-            lcars = lcarsTokensFor(layout),
+            lcars = lcarsTokens,
             desktopAdaptation = resolvedDesktopAdaptation,
             floaterChromeStates = floaterChromeStates,
         )

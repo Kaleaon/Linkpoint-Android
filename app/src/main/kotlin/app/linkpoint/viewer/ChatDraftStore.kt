@@ -1,6 +1,8 @@
 package app.linkpoint.viewer
 
 import app.linkpoint.core.chat.ChatInputHistoryBuffer
+import kotlinx.coroutines.ExperimentalForInheritanceCoroutinesApi
+import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -30,46 +32,107 @@ class ChatDraftStore(
         require(maxEntries > 0) { "maxEntries must be positive, was $maxEntries" }
     }
 
-    private val accountLock = Any()
+    private val lock = Any()
     private var boundAccountKey: String? = null
+    private val lru = LinkedHashMap<ChatDraftKey, String>(16, 0.75f, false)
+    private val keyFlows = HashMap<ChatDraftKey, KeyEntry>()
+    private var draftsCollectorCount = 0
 
     private val _drafts = MutableStateFlow<Map<ChatDraftKey, String>>(emptyMap())
-    val drafts: StateFlow<Map<ChatDraftKey, String>> = _drafts.asStateFlow()
 
-    fun draftFor(key: ChatDraftKey): String = _drafts.value[key].orEmpty()
+    @OptIn(ExperimentalForInheritanceCoroutinesApi::class)
+    val drafts: StateFlow<Map<ChatDraftKey, String>> = object : StateFlow<Map<ChatDraftKey, String>> {
+        override val value: Map<ChatDraftKey, String>
+            get() = synchronized(lock) {
+                if (lru.isEmpty()) emptyMap() else LinkedHashMap(lru)
+            }
+
+        override val replayCache: List<Map<ChatDraftKey, String>>
+            get() = listOf(value)
+
+        override suspend fun collect(collector: FlowCollector<Map<ChatDraftKey, String>>): Nothing {
+            synchronized(lock) {
+                draftsCollectorCount++
+                if (draftsCollectorCount == 1) {
+                    _drafts.value = if (lru.isEmpty()) emptyMap() else LinkedHashMap(lru)
+                }
+            }
+            try {
+                _drafts.collect(collector)
+            } finally {
+                synchronized(lock) {
+                    draftsCollectorCount--
+                }
+            }
+        }
+    }
+
+    /**
+     * Returns a per-key [StateFlow] that emits only when [key] changes, clears, or evicts.
+     *
+     * The returned flow implements structural equality per `(store, key)` so Compose callers can
+     * safely observe it without restarting collection across recompositions. Backing per-key
+     * [MutableStateFlow] entries are pruned automatically once their active collector count drops
+     * to zero.
+     */
+    fun draftFlow(key: ChatDraftKey): StateFlow<String> = KeyDraftStateFlow(this, key)
+
+    internal fun activeKeyFlowCountForTesting(): Int = synchronized(lock) { keyFlows.size }
+
+    internal fun hasActiveAggregateDraftsCollectorsForTesting(): Boolean = synchronized(lock) { draftsCollectorCount > 0 }
+
+    fun draftFor(key: ChatDraftKey): String = synchronized(lock) { lru[key].orEmpty() }
 
     fun setDraft(key: ChatDraftKey, text: String) {
         if (text.isBlank()) {
             clear(key)
             return
         }
-        _drafts.update { current ->
-            if (current[key] == text) return@update current
-            val updated = LinkedHashMap<ChatDraftKey, String>(current.size + 1)
-            for ((existingKey, existingValue) in current) {
-                if (existingKey != key) {
-                    updated[existingKey] = existingValue
+        synchronized(lock) {
+            val previous = lru[key]
+            if (previous == text) return
+            if (previous != null) {
+                val _ = lru.remove(key)
+            }
+            lru[key] = text
+            keyFlows[key]?.flow?.value = text
+            while (lru.size > maxEntries) {
+                val iterator = lru.entries.iterator()
+                if (!iterator.hasNext()) break
+                val oldestKey = iterator.next().key
+                iterator.remove()
+                keyFlows[oldestKey]?.let { entry ->
+                    entry.flow.value = ""
+                    if (entry.activeCollectors == 0) {
+                        val _ = keyFlows.remove(oldestKey)
+                    }
                 }
             }
-            updated[key] = text
-            while (updated.size > maxEntries) {
-                val oldestKey = updated.keys.firstOrNull() ?: break
-                val _ = updated.remove(oldestKey)
+            if (draftsCollectorCount > 0) {
+                _drafts.value = LinkedHashMap(lru)
             }
-            updated
         }
     }
 
     fun clear(key: ChatDraftKey) {
-        _drafts.update { current ->
-            if (key !in current) current else current - key
+        synchronized(lock) {
+            val removed = lru.remove(key)
+            keyFlows[key]?.let { entry ->
+                entry.flow.value = ""
+                if (entry.activeCollectors == 0) {
+                    val _ = keyFlows.remove(key)
+                }
+            }
+            if (removed != null && draftsCollectorCount > 0) {
+                _drafts.value = if (lru.isEmpty()) emptyMap() else LinkedHashMap(lru)
+            }
         }
     }
 
     fun clearAll() {
-        synchronized(accountLock) {
+        synchronized(lock) {
             boundAccountKey = null
-            _drafts.value = emptyMap()
+            clearAllEntriesLocked()
         }
     }
 
@@ -82,13 +145,81 @@ class ChatDraftStore(
     fun bindAccount(accountKey: String) {
         val normalized = accountKey.trim()
         if (normalized.isEmpty()) return
-        synchronized(accountLock) {
+        synchronized(lock) {
             val previous = boundAccountKey
             if (previous != null && previous != normalized) {
-                _drafts.value = emptyMap()
+                clearAllEntriesLocked()
             }
             boundAccountKey = normalized
         }
+    }
+
+    private fun clearAllEntriesLocked() {
+        if (lru.isEmpty() && keyFlows.isEmpty()) return
+        lru.clear()
+        val iterator = keyFlows.entries.iterator()
+        while (iterator.hasNext()) {
+            val entry = iterator.next().value
+            entry.flow.value = ""
+            if (entry.activeCollectors == 0) {
+                iterator.remove()
+            }
+        }
+        if (draftsCollectorCount > 0) {
+            _drafts.value = emptyMap()
+        }
+    }
+
+    private suspend fun collectKeyFlow(
+        key: ChatDraftKey,
+        collector: FlowCollector<String>,
+    ): Nothing {
+        val entry = synchronized(lock) {
+            val currentValue = lru[key].orEmpty()
+            val existing = keyFlows[key]
+            if (existing != null) {
+                existing.activeCollectors++
+                existing.flow.value = currentValue
+                existing
+            } else {
+                KeyEntry(MutableStateFlow(currentValue), activeCollectors = 1).also {
+                    keyFlows[key] = it
+                }
+            }
+        }
+        try {
+            entry.flow.collect(collector)
+        } finally {
+            synchronized(lock) {
+                entry.activeCollectors--
+                if (entry.activeCollectors == 0) {
+                    val _ = keyFlows.remove(key)
+                }
+            }
+        }
+    }
+
+    private class KeyEntry(
+        val flow: MutableStateFlow<String>,
+        var activeCollectors: Int = 0,
+    )
+
+    @OptIn(ExperimentalForInheritanceCoroutinesApi::class)
+    private class KeyDraftStateFlow(
+        private val store: ChatDraftStore,
+        private val key: ChatDraftKey,
+    ) : StateFlow<String> {
+        override val value: String
+            get() = store.draftFor(key)
+
+        override val replayCache: List<String>
+            get() = listOf(value)
+
+        override suspend fun collect(collector: FlowCollector<String>): Nothing = store.collectKeyFlow(key, collector)
+
+        override fun equals(other: Any?): Boolean = other is KeyDraftStateFlow && other.store === store && other.key == key
+
+        override fun hashCode(): Int = 31 * System.identityHashCode(store) + key.hashCode()
     }
 
     companion object {

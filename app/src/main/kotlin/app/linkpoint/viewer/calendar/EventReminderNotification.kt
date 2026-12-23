@@ -140,7 +140,6 @@ object EventReminderNotification {
                 enableLights(sourceChannel.shouldShowLights())
                 lockscreenVisibility = sourceChannel.lockscreenVisibility
                 setShowBadge(sourceChannel.canShowBadge())
-                setBypassDnd(sourceChannel.canBypassDnd())
                 setAllowBubbles(sourceChannel.canBubble())
             } else {
                 setShowBadge(BackgroundNotificationChannel.EVENT_REMINDERS.showBadge)
