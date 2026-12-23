@@ -281,6 +281,26 @@ class PruneActionsCachesTest(unittest.TestCase):
         )
         self.assertEqual(reasons[207], "superseded-pr-gradle-config-cache-v3:app-lint-debug")
 
+    def test_prunes_superseded_v2_instrumentation_and_baseline_scopes_independently(self) -> None:
+        caches = [
+            # app-instrumentation: keep newest (202), prune older (201).
+            _cache(201, "gradle-config-cache-v2-Linux-app-instrumentation-oldhash", created_at="2026-12-20T00:00:00Z"),
+            _cache(202, "gradle-config-cache-v2-Linux-app-instrumentation-newhash", created_at="2026-12-22T00:00:00Z"),
+            # pss-soak: keep newest (204), prune older (203).
+            _cache(203, "gradle-config-cache-v2-Linux-pss-soak-oldhash", created_at="2026-12-20T01:00:00Z"),
+            _cache(204, "gradle-config-cache-v2-Linux-pss-soak-newhash", created_at="2026-12-22T01:00:00Z"),
+            # thermal-stability: keep newest (206), prune older (205).
+            _cache(205, "gradle-config-cache-v2-Linux-thermal-stability-oldhash", created_at="2026-12-20T02:00:00Z"),
+            _cache(206, "gradle-config-cache-v2-Linux-thermal-stability-newhash", created_at="2026-12-22T02:00:00Z"),
+        ]
+
+        candidates = select_caches_to_delete(caches)
+        self.assertEqual({c.cache_id for c in candidates}, {201, 203, 205})
+        reasons = {c.cache_id: c.reason for c in candidates}
+        self.assertEqual(reasons[201], "superseded-gradle-config-cache-v2:app-instrumentation")
+        self.assertEqual(reasons[203], "superseded-gradle-config-cache-v2:pss-soak")
+        self.assertEqual(reasons[205], "superseded-gradle-config-cache-v2:thermal-stability")
+
     def test_cli_deletes_candidates_and_tolerates_already_deleted_entries(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             tmpdir = Path(tmp)
