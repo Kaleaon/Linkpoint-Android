@@ -23,13 +23,11 @@ class ShaderExposureContractTest {
     private companion object {
         /**
          * Explicit allowlist of canonical `.mat` shaders exempt from main-view `getExposure()`:
-         * - `ar_camera_bg.mat`: Fullscreen ARCore external camera feed already tone-mapped/exposed by the Android camera ISP.
          * - `ar_shadow_catcher.mat`: Transparent `shadowMultiplier` ground plane outputting pure black alpha-modulated shadow occlusion.
          * - `particle_multiply.mat`: Multiply-blend particle transmittance operates on the already pre-exposed HDR framebuffer and must remain dimensionless in `[0, 1]`.
          * - `probe_ggx_prefilter.mat`: Offscreen cubemap-to-cubemap GGX prefilter pass operating on already-captured linear radiance.
          */
         val NON_WORLD_EXPOSURE_ALLOWLIST = setOf(
-            "ar_camera_bg.mat",
             "ar_shadow_catcher.mat",
             "particle_multiply.mat",
             "probe_ggx_prefilter.mat",
@@ -164,6 +162,20 @@ class ShaderExposureContractTest {
             water.contains("float cameraExposure = getExposure();") &&
                 water.contains("sampled /= max(cameraExposure, 1e-4);") &&
                 water.contains("color *= cameraExposure;"),
+        )
+    }
+
+    @Test
+    fun `ar camera background decodes sRGB camera samples to linear and scales by getExposure`() {
+        val materials = loadAllCanonicalMaterials()
+        val arCamBg = stripComments(materials.getValue("ar_camera_bg.mat").fragmentCode)
+        assertTrue(
+            "ar_camera_bg.mat must decode sRGB camera samples via srgbToLinear",
+            arCamBg.contains("srgbToLinear(cam.rgb)"),
+        )
+        assertTrue(
+            "ar_camera_bg.mat must scale decoded linear camera color by getExposure()",
+            arCamBg.contains("linearCam * getExposure()"),
         )
     }
 }
