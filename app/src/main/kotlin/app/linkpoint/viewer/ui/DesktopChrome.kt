@@ -1358,6 +1358,10 @@ internal fun executeDesktopMenuAction(
             }
         }
 
+        DesktopMenuAction.OpenCommandPalette -> {
+            val _ = host.requestAppNavigation(tab = "WORLD", worldTool = "COMMAND_PALETTE")
+        }
+
         DesktopMenuAction.OpenAbout -> {
             val _ = host.requestAppNavigation(tab = "MORE", moreScreen = "HELP_GRID_STATUS")
         }
