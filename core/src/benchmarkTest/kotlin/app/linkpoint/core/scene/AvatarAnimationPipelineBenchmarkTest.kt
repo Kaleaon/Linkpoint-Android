@@ -1,5 +1,6 @@
 package app.linkpoint.core.scene
 
+import app.linkpoint.core.benchmark.BenchmarkBlackhole
 import app.linkpoint.core.benchmark.BenchmarkReporter
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -132,6 +133,8 @@ class AvatarAnimationPipelineBenchmarkTest {
 
         val sampleCount = 40
         val decodeSamplesNs = LongArray(sampleCount)
+        val blackhole = BenchmarkBlackhole()
+        val initialBlackholeState = blackhole.flush()
         var checksum = 0.0
 
         for (s in 0 until sampleCount) {
@@ -139,12 +142,17 @@ class AvatarAnimationPipelineBenchmarkTest {
             for (clip in encodedClips) {
                 val decoded = AnimDecoder.decode(clip)
                 val firstRot = decoded.joints[0].rotations[0].rotation
-                checksum += decoded.joints.size + firstRot.w + firstRot.x
+                val sample = decoded.joints.size + firstRot.w + firstRot.x
+                blackhole.consume(sample)
+                checksum += sample
             }
             decodeSamplesNs[s] = System.nanoTime() - t0
         }
 
+        val flushedBlackhole = blackhole.flush()
         assertTrue("Expected finite .anim decode checksum", checksum.isFinite() && checksum > 0.0)
+        assertTrue("Expected benchmark blackhole to consume results", blackhole.consumedCount > 0L)
+        assertTrue("Expected benchmark blackhole state to advance", flushedBlackhole != initialBlackholeState)
 
         BenchmarkReporter.recordNanos(
             suite = SUITE,
@@ -225,6 +233,8 @@ class AvatarAnimationPipelineBenchmarkTest {
         val sampleCount = 40
         val evaluateIntoSamplesNs = LongArray(sampleCount)
         val evaluateMapSamplesNs = LongArray(sampleCount)
+        val blackhole = BenchmarkBlackhole()
+        val initialBlackholeState = blackhole.flush()
         var intoChecksum = 0.0
         var mapChecksum = 0.0
 
@@ -236,7 +246,9 @@ class AvatarAnimationPipelineBenchmarkTest {
                 AvatarRig.writeProceduralLocalRotationsInto(ws, motions[i % motions.size], nowSec)
                 val applied = players[i].evaluateInto(nowSec = nowSec, workspace = ws, resolve = resolve)
                 if (applied) {
-                    intoChecksum += ws.localRot[0] + ws.localRot[3]
+                    val sample = ws.localRot[0] + ws.localRot[3]
+                    blackhole.consume(sample)
+                    intoChecksum += sample
                 }
             }
             evaluateIntoSamplesNs[s] = System.nanoTime() - t0
@@ -249,14 +261,19 @@ class AvatarAnimationPipelineBenchmarkTest {
                 val pose = players[i].evaluate(nowSec = nowSec, baseRotations = baseRotations, resolve = resolve)
                 val head = pose.rotations["mHead"]
                 if (head != null) {
-                    mapChecksum += head.w + head.x
+                    val sample = head.w + head.x
+                    blackhole.consume(sample)
+                    mapChecksum += sample
                 }
             }
             evaluateMapSamplesNs[s] = System.nanoTime() - t1
         }
 
+        val flushedBlackhole = blackhole.flush()
         assertTrue("Expected finite evaluateInto checksum", intoChecksum.isFinite())
         assertTrue("Expected finite evaluate checksum", mapChecksum.isFinite())
+        assertTrue("Expected benchmark blackhole to consume results", blackhole.consumedCount > 0L)
+        assertTrue("Expected benchmark blackhole state to advance", flushedBlackhole != initialBlackholeState)
 
         BenchmarkReporter.recordNanos(
             suite = SUITE,

@@ -283,13 +283,13 @@ class ThemedModalChromeContractTest {
                         assertTrue("${pack.key} (rounded ${pack.look.card}) must use RoundedCornerShape", shape is RoundedCornerShape)
                         assertTrue("${pack.key} (rounded ${pack.look.card}) leading edge must use RoundedCornerShape", leadingShape is RoundedCornerShape)
                     }
-                    val expectedHandle = if (pack.isSharpCorners) {
+                    val expectedHandle = if (pack.cornerSmall == 0.dp) {
                         SheetDragHandleStyle.SHARP_BAR
                     } else {
                         SheetDragHandleStyle.ROUNDED_PILL
                     }
                     assertEquals(
-                        "${pack.key} drag handle must match sharp/rounded corner profile",
+                        "${pack.key} drag handle must match zero-radius vs micro-radius cornerSmall",
                         expectedHandle,
                         handle,
                     )

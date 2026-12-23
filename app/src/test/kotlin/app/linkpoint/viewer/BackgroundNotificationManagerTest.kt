@@ -104,6 +104,8 @@ class BackgroundNotificationManagerTest {
         mutedIdsProvider: (() -> Set<UUID>)? = null,
         isGroupMuted: (UUID) -> Boolean = { false },
         ioDispatcher: CoroutineDispatcher = Dispatchers.Unconfined,
+        notifyVipFriendIm: MutableStateFlow<Boolean> = MutableStateFlow(true),
+        isVipFriend: (UUID) -> Boolean = { false },
     ): Triple<BackgroundNotificationManager, RecordingPoster, ViewerSession> {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val session = ViewerSession(UrlConnectionHttp(), scope)
@@ -132,6 +134,8 @@ class BackgroundNotificationManagerTest {
             ioDispatcher = ioDispatcher,
             chatFlow = chatFlow ?: session.chat,
             reconnectRestoreWatermarkFlow = reconnectRestoreWatermarkFlow ?: session.reconnectRestoreWatermark,
+            notifyVipFriendIm = notifyVipFriendIm,
+            isVipFriend = isVipFriend,
         )
         return Triple(manager, poster, session)
     }
@@ -143,12 +147,13 @@ class BackgroundNotificationManagerTest {
     }
 
     @Test
-    fun `channel definitions expose nine distinct channels separate from connection`() {
+    fun `channel definitions expose ten distinct channels separate from connection`() {
         val channels = BackgroundNotificationChannel.entries
-        assertEquals(9, channels.size)
+        assertEquals(10, channels.size)
         assertEquals(
             setOf(
                 "private_im",
+                "vip_friend_im",
                 "group_chat",
                 "local_chat",
                 "inventory_offers",
@@ -161,12 +166,15 @@ class BackgroundNotificationManagerTest {
             channels.map { it.channelId }.toSet(),
         )
         assertFalse(channels.any { it.channelId == "connection" || it.channelId == "messages" })
-        assertEquals(9, channels.map { it.displayName }.toSet().size)
-        assertEquals(9, channels.map { it.description }.toSet().size)
+        assertEquals(10, channels.map { it.displayName }.toSet().size)
+        assertEquals(10, channels.map { it.description }.toSet().size)
         assertTrue(channels.filterNot { it == BackgroundNotificationChannel.RADAR_ALERTS }.all { it.showBadge })
         assertFalse(BackgroundNotificationChannel.RADAR_ALERTS.showBadge)
+        assertTrue(BackgroundNotificationChannel.VIP_FRIEND_IM.bypassDnd)
+        assertTrue(channels.filterNot { it == BackgroundNotificationChannel.VIP_FRIEND_IM }.none { it.bypassDnd })
 
         assertEquals(NotificationManager.IMPORTANCE_HIGH, BackgroundNotificationChannel.PRIVATE_IM.importance)
+        assertEquals(NotificationManager.IMPORTANCE_HIGH, BackgroundNotificationChannel.VIP_FRIEND_IM.importance)
         assertEquals(NotificationManager.IMPORTANCE_DEFAULT, BackgroundNotificationChannel.GROUP_CHAT.importance)
         assertEquals(NotificationManager.IMPORTANCE_DEFAULT, BackgroundNotificationChannel.LOCAL_CHAT.importance)
         assertEquals(NotificationManager.IMPORTANCE_HIGH, BackgroundNotificationChannel.INVENTORY_OFFERS.importance)
@@ -178,6 +186,7 @@ class BackgroundNotificationManagerTest {
 
         assertEquals("private_im_v1", BackgroundNotificationChannel.PRIVATE_IM.versionedChannelId(0))
         assertEquals("private_im_v1", BackgroundNotificationChannel.PRIVATE_IM.versionedChannelId(1))
+        assertEquals("vip_friend_im_v1", BackgroundNotificationChannel.VIP_FRIEND_IM.versionedChannelId(1))
         assertEquals("inventory_offers_v3", BackgroundNotificationChannel.INVENTORY_OFFERS.versionedChannelId(3))
         assertEquals("keyword_alerts_v2", BackgroundNotificationChannel.KEYWORD_ALERTS.versionedChannelId(2))
         assertEquals("mcp_approvals_v1", BackgroundNotificationChannel.MCP_APPROVALS.versionedChannelId(1))
@@ -638,6 +647,7 @@ class BackgroundNotificationManagerTest {
         assertEquals(
             listOf(
                 "private_im",
+                "vip_friend_im",
                 "group_chat",
                 "local_chat",
                 "inventory_offers",
@@ -911,7 +921,8 @@ class BackgroundNotificationManagerTest {
         val root = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt").readText()
         assertTrue(root.contains("host.chatTabTarget.collectAsState"))
 
-        val chatScreen = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt").readText()
+        val chatScreen = listOf("src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt", "src/main/kotlin/app/linkpoint/viewer/ui/GroupsChat.kt")
+            .joinToString("\n") { resolveAppFile(it).readText() }
         assertTrue(chatScreen.contains("host.backgroundNotifications.clearLocalChat()"))
         assertTrue(chatScreen.contains("host.backgroundNotifications.clearPrivateIm("))
         assertTrue(chatScreen.contains("host.backgroundNotifications.clearGroupChat(it)"))
@@ -1059,6 +1070,7 @@ class BackgroundNotificationManagerTest {
                 "delete:inventory_offers",
                 "delete:world_alerts",
                 "create:private_im_v2:content://media/internal/audio/media/42",
+                "create:vip_friend_im_v1:default",
                 "create:group_chat_v1:default",
                 "create:local_chat_v1:default",
                 "create:inventory_offers_v1:default",
@@ -3325,5 +3337,83 @@ class BackgroundNotificationManagerTest {
         assertTrue(poster.conversationPostRecords.last().onlyAlertOnce)
 
         manager.unregisterOpenBubbleConversation(bubbleToken)
+    }
+
+    @Test
+    fun `VIP friend IMs route to VIP_FRIEND_IM channel and break through DND while non-VIP IMs stay silenced`() {
+        val vipId = UUID.randomUUID()
+        val regularId = UUID.randomUUID()
+        val mutedVipId = UUID.randomUUID()
+        val vipIds = setOf(vipId, mutedVipId)
+        val (manager, poster, session) = createTestFixture(
+            mutedIdsProvider = { setOf(mutedVipId) },
+            isVipFriend = { it in vipIds },
+        )
+
+        // Enable DND (e.g. via OS DND -> Busy sync)
+        session.setPresenceFromOsDnd(app.linkpoint.core.tools.PresenceStatus.BUSY)
+        assertTrue(session.doNotDisturb.value)
+
+        // Non-VIP IM is silenced under DND
+        manager.onIncomingChatEntry(
+            ChatEntry(
+                id = 1L,
+                kind = ChatKind.IM,
+                fromId = regularId,
+                fromName = "Regular Friend",
+                text = "Hey there",
+                timestampMs = 1_000L,
+            ),
+        )
+        assertTrue(poster.postedConversations.isEmpty())
+
+        // Muted VIP IM remains silenced
+        manager.onIncomingChatEntry(
+            ChatEntry(
+                id = 2L,
+                kind = ChatKind.IM,
+                fromId = mutedVipId,
+                fromName = "Muted VIP",
+                text = "Ignored",
+                timestampMs = 2_000L,
+            ),
+        )
+        assertTrue(poster.postedConversations.isEmpty())
+
+        // Starred VIP IM breaks through DND and delivers on VIP_FRIEND_IM channel
+        manager.onIncomingChatEntry(
+            ChatEntry(
+                id = 3L,
+                kind = ChatKind.IM,
+                fromId = vipId,
+                fromName = "Partner VIP",
+                text = "Urgent check-in!",
+                timestampMs = 3_000L,
+            ),
+        )
+        assertEquals(1, poster.postedConversations.size)
+        val vipPosted = poster.postedConversations.values.single()
+        assertEquals(BackgroundNotificationChannel.VIP_FRIEND_IM, vipPosted.deliveryChannel)
+        assertEquals(BackgroundNotificationChannel.PRIVATE_IM, vipPosted.baseChannel)
+        assertEquals("Partner VIP", vipPosted.title)
+        assertEquals(listOf("Urgent check-in!"), vipPosted.inboxLines)
+
+        // Once DND clears, non-VIP IMs deliver on PRIVATE_IM channel
+        session.setPresenceFromOsDnd(app.linkpoint.core.tools.PresenceStatus.ONLINE)
+        assertFalse(session.doNotDisturb.value)
+
+        manager.onIncomingChatEntry(
+            ChatEntry(
+                id = 4L,
+                kind = ChatKind.IM,
+                fromId = regularId,
+                fromName = "Regular Friend",
+                text = "Now online!",
+                timestampMs = 4_000L,
+            ),
+        )
+        val regularPosted = poster.postedConversations.values.first { it.title == "Regular Friend" }
+        assertEquals(BackgroundNotificationChannel.PRIVATE_IM, regularPosted.deliveryChannel)
+        assertEquals(BackgroundNotificationChannel.PRIVATE_IM, regularPosted.baseChannel)
     }
 }
