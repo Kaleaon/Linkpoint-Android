@@ -6586,12 +6586,12 @@ class ViewerSession(
         if (children.isNotEmpty()) settleDelay(500) // the neighbour answered; let its presence finish setting up
     }
 
-    private fun closeChildren() {
+    private fun closeChildren(skipCloseCircuitFor: Set<Circuit> = emptySet()) {
         pendingChildren.clear()
         for (k in children.keys.toList()) {
             children.remove(k)?.let {
                 it.job?.cancel()
-                it.circuit.close()
+                it.circuit.close(sendCloseCircuit = it.circuit !in skipCloseCircuitFor)
             }
         }
     }
@@ -6865,7 +6865,7 @@ class ViewerSession(
                         previousSeedCapabilityConsumed = previousSeedCapabilityConsumed,
                     )
                 } else {
-                    previous?.close()
+                    previous?.close(sendCloseCircuit = true)
                     if (circuit === fresh) circuit = null
                 }
             }
@@ -6874,7 +6874,7 @@ class ViewerSession(
             movementRetryJob?.cancel()
         }
         withContext(NonCancellable) {
-            previous?.close()
+            previous?.close(sendCloseCircuit = true)
             if (previous != null) {
                 pruneDepartedRegionScriptPrompts(survivingPromptObjectIds)
             }
@@ -6883,11 +6883,14 @@ class ViewerSession(
             scheduleRegionTransitionAttachmentReconcile(attachmentTransitionEpoch)
             val _ = resetAgentPauseState(rescheduleIfBackgrounded = true)
             // Ensure arrival child updates queued above transmit before tearing down departed child circuits.
+            val stalledChildren = mutableSetOf<Circuit>()
             for ((child, _) in initialChildUpdates) {
-                val _ = child.circuit.awaitSendQueueDrain(childCircuitFlushTimeoutMs)
+                if (!child.circuit.awaitSendQueueDrain(childCircuitFlushTimeoutMs)) {
+                    stalledChildren += child.circuit
+                }
             }
             // The grid announces the new neighbours (including the region we just left) once we are in.
-            closeChildren()
+            closeChildren(skipCloseCircuitFor = stalledChildren)
             processPendingChildren()
             if (_state.value == ConnectionState.CONNECTED && !muteListSyncedFromServer) {
                 requestMuteListFromServer()
@@ -18889,6 +18892,25 @@ class ViewerSession(
         val uploadedId: UUID? = null,
     )
 
+    private class ActiveBakeTextureEntry(
+        val deferred: Deferred<ByteArray?>,
+        var activeConsumers: Int = 1,
+    )
+
+    private sealed interface StreamedLayerCompositeOutcome {
+        data class Baked(val j2kBytes: ByteArray) : StreamedLayerCompositeOutcome
+        data object Empty : StreamedLayerCompositeOutcome
+        data object Failed : StreamedLayerCompositeOutcome
+    }
+
+    @Volatile
+    internal var legacyBakeCompositeHookForTest: (suspend (BakedTextureLayer) -> Unit)? = null
+
+    private val legacyBakeRetainedTextureCountBacking = java.util.concurrent.atomic.AtomicInteger(0)
+
+    internal val legacyBakeRetainedTextureCountForTest: Int
+        get() = legacyBakeRetainedTextureCountBacking.get()
+
     private suspend fun performLegacyBake(
         forcedRebakeIndices: Set<Int>,
         visualParamsOverride: ByteArray? = null,
@@ -18914,8 +18936,10 @@ class ViewerSession(
             return
         }
 
+        val bakeDefaults = tierDefaults
+        val fetchConcurrency = bakeDefaults.legacyBakeFetchConcurrency.coerceAtLeast(1)
         val viewerAssetCap = _capabilities.value["ViewerAsset"]?.takeIf { it.isNotBlank() }
-        val wearableFetchSemaphore = Semaphore(LEGACY_BAKE_HTTP_FETCH_CONCURRENCY)
+        val wearableFetchSemaphore = Semaphore(fetchConcurrency)
         val preResolvedWearables = LinkedHashMap<UUID, LLWearable?>(parsedWearablesSeed)
         if ((visualParamsOverride == null || visualParamsOverride.isEmpty()) &&
             wearablesSnapshot.values.any { it.isNotEmpty() }
@@ -19029,15 +19053,21 @@ class ViewerSession(
         val textureCap = (_capabilities.value["GetTexture"] ?: viewerAssetCap)?.takeIf { it.isNotBlank() }
         val universalWearables = wearablesSnapshot[WearableType.UNIVERSAL].orEmpty()
         val hasUniversal = universalWearables.isNotEmpty()
-        val textureFetchSemaphore = Semaphore(LEGACY_BAKE_HTTP_FETCH_CONCURRENCY)
-        val cpuCompositeSemaphore = Semaphore(
-            Runtime.getRuntime().availableProcessors().coerceIn(LEGACY_BAKE_CPU_COMPOSITE_CONCURRENCY, 4),
-        )
-        val httpUploadSemaphore = Semaphore(LEGACY_BAKE_HTTP_UPLOAD_CONCURRENCY)
+        val textureFetchSemaphore = Semaphore(fetchConcurrency)
+        val maxCompositePermits = bakeDefaults.legacyBakeCompositeConcurrency.coerceAtLeast(1)
+        val compositePermits = if (maxCompositePermits == 1) {
+            1
+        } else {
+            Runtime.getRuntime().availableProcessors().coerceIn(1, maxCompositePermits)
+        }
+        val cpuCompositeSemaphore = Semaphore(compositePermits)
+        val httpUploadSemaphore = Semaphore(bakeDefaults.legacyBakeUploadConcurrency.coerceAtLeast(1))
+        val decodeTargetPx = bakeDefaults.legacyBakeDecodeTargetPx.coerceAtLeast(1)
+        val strictDecodeBound = bakeDefaults.legacyBakeStrictDecodeBound
 
         // Stage 1-3: deduplicated bounded-parallel pipeline inside a single coroutineScope so
-        // wearable fetches, texture fetches, CPU compositing, and uploads overlap cleanly without
-        // inter-stage barrier stalls while strictly honoring the 6/2..4/4 semaphore bounds and
+        // wearable fetches, texture fetches, CPU compositing, and uploads overlap cleanly while
+        // strictly honoring tier-scaled semaphore bounds, early raw texture release, and
         // structured cancellation.
         val hasSkirt: Boolean
         val preResolvedByIndex = HashMap<Int, UUID>()
@@ -19134,113 +19164,147 @@ class ViewerSession(
             if (missingLayers.isEmpty()) {
                 emptyMap()
             } else {
-                val textureDeferreds = java.util.concurrent.ConcurrentHashMap<UUID, Deferred<ByteArray?>>()
-                fun getOrFetchTexture(texId: UUID): Deferred<ByteArray?> = textureDeferreds.computeIfAbsent(texId) {
-                    async(Dispatchers.IO, start = CoroutineStart.LAZY) {
-                        currentCoroutineContext().ensureActive()
-                        fetchRawTextureBytes(textureCap, texId, textureFetchSemaphore, bakeScope)
+                val textureEntries = java.util.concurrent.ConcurrentHashMap<UUID, ActiveBakeTextureEntry>()
+                legacyBakeRetainedTextureCountBacking.set(0)
+                fun acquireTexture(texId: UUID): ActiveBakeTextureEntry {
+                    val entry = textureEntries.compute(texId) { _, existing ->
+                        if (existing != null) {
+                            existing.activeConsumers++
+                            existing
+                        } else {
+                            ActiveBakeTextureEntry(
+                                deferred = async(Dispatchers.IO, start = CoroutineStart.LAZY) {
+                                    currentCoroutineContext().ensureActive()
+                                    fetchRawTextureBytes(textureCap, texId, textureFetchSemaphore, bakeScope)
+                                },
+                                activeConsumers = 1,
+                            )
+                        }
+                    }!!
+                    legacyBakeRetainedTextureCountBacking.set(textureEntries.size)
+                    val _ = entry.deferred.start()
+                    return entry
+                }
+                fun releaseTexture(texId: UUID, entry: ActiveBakeTextureEntry) {
+                    val _ = textureEntries.computeIfPresent(texId) { _, current ->
+                        if (current !== entry) {
+                            current
+                        } else {
+                            current.activeConsumers--
+                            if (current.activeConsumers <= 0) null else current
+                        }
                     }
-                }.also {
-                    val _ = it.start()
+                    legacyBakeRetainedTextureCountBacking.set(textureEntries.size)
                 }
 
-                missingLayers.map { pending ->
-                    async(Dispatchers.Default) {
-                        currentCoroutineContext().ensureActive()
-                        val layer = pending.layer
-                        val layerParsedWearables = java.util.concurrent.ConcurrentHashMap<UUID, LLWearable>()
-                        val layerTextureDeferreds = java.util.concurrent.ConcurrentHashMap<UUID, Deferred<ByteArray?>>()
-                        val wearableSlots = LinkedHashMap<UUID, MutableList<AvatarTextureSlots.WearableSlotEntry>>()
-                        for (wType in layer.contributingWearables) {
-                            val slotsForWearable = layer.textureSlotsFor(wType)
-                            if (slotsForWearable.isEmpty()) continue
-                            for (worn in wearablesSnapshot[wType].orEmpty()) {
-                                val cacheKey = if (worn.assetId != Messages.NULL_UUID) worn.assetId else worn.itemId
-                                wearableSlots.getOrPut(cacheKey) { ArrayList() }.addAll(slotsForWearable)
+                try {
+                    missingLayers.map { pending ->
+                        async(Dispatchers.Default) {
+                            currentCoroutineContext().ensureActive()
+                            val layer = pending.layer
+                            val layerParsedWearables = java.util.concurrent.ConcurrentHashMap<UUID, LLWearable>()
+                            val layerTextureEntries = java.util.concurrent.ConcurrentHashMap<UUID, ActiveBakeTextureEntry>()
+                            val wearableSlots = LinkedHashMap<UUID, MutableList<AvatarTextureSlots.WearableSlotEntry>>()
+                            for (wType in layer.contributingWearables) {
+                                val slotsForWearable = layer.textureSlotsFor(wType)
+                                if (slotsForWearable.isEmpty()) continue
+                                for (worn in wearablesSnapshot[wType].orEmpty()) {
+                                    val cacheKey = if (worn.assetId != Messages.NULL_UUID) worn.assetId else worn.itemId
+                                    wearableSlots.getOrPut(cacheKey) { ArrayList() }.addAll(slotsForWearable)
+                                }
                             }
-                        }
-                        coroutineScope {
-                            for ((cacheKey, slotsForWearable) in wearableSlots) {
-                                val wearableDeferred = wearableDeferreds[cacheKey] ?: continue
-                                val _ = launch {
-                                    val resolved = wearableDeferred.await() ?: return@launch
-                                    layerParsedWearables[cacheKey] = resolved
-                                    val textures = resolved.textures
-                                    if (textures.isEmpty()) return@launch
-                                    for (slotEntry in slotsForWearable) {
-                                        val texId = textures[slotEntry.teIndex] ?: continue
-                                        if (!AvatarTextureSlots.isUnsetTexture(texId) &&
-                                            !AvatarTextureSlots.isInvisibleTexture(texId)
-                                        ) {
-                                            layerTextureDeferreds.putIfAbsent(texId, getOrFetchTexture(texId))
+
+                            var emptyBom = false
+                            var clearToDefault = false
+                            val j2kBytes: ByteArray? = try {
+                                coroutineScope {
+                                    for ((cacheKey, slotsForWearable) in wearableSlots) {
+                                        val wearableDeferred = wearableDeferreds[cacheKey] ?: continue
+                                        val _ = launch {
+                                            val resolved = wearableDeferred.await() ?: return@launch
+                                            layerParsedWearables[cacheKey] = resolved
+                                            val textures = resolved.textures
+                                            if (textures.isEmpty()) return@launch
+                                            for (slotEntry in slotsForWearable) {
+                                                val texId = textures[slotEntry.teIndex] ?: continue
+                                                if (!AvatarTextureSlots.isUnsetTexture(texId) &&
+                                                    !AvatarTextureSlots.isInvisibleTexture(texId)
+                                                ) {
+                                                    val _ = layerTextureEntries.computeIfAbsent(texId) {
+                                                        acquireTexture(texId)
+                                                    }
+                                                }
+                                            }
                                         }
                                     }
                                 }
-                            }
-                        }
 
-                        val layerRawTextures = HashMap<UUID, ByteArray?>(layerTextureDeferreds.size)
-                        for ((texId, deferred) in layerTextureDeferreds) {
-                            layerRawTextures[texId] = deferred.await()
-                        }
-
-                        var emptyBom = false
-                        var clearToDefault = false
-                        val j2kBytes: ByteArray? = cpuCompositeSemaphore.withPermit {
-                            currentCoroutineContext().ensureActive()
-                            val collection = assembleWearableLayerInputs(
-                                layer = layer,
-                                wearables = wearablesSnapshot,
-                                parsedCache = layerParsedWearables,
-                                rawTextures = layerRawTextures,
-                            )
-                            if (layer.isBomOnly) {
-                                when {
-                                    collection.hasFailures -> null
-
-                                    collection.inputs.isEmpty() -> {
-                                        emptyBom = true
-                                        null
-                                    }
-
-                                    else -> AvatarLayerCompositor.compositeToJ2k(layer, collection.inputs)
+                                val layerRawTextures = HashMap<UUID, ByteArray?>(layerTextureEntries.size)
+                                for ((texId, entry) in layerTextureEntries) {
+                                    layerRawTextures[texId] = entry.deferred.await()
                                 }
+
+                                cpuCompositeSemaphore.withPermit {
+                                    currentCoroutineContext().ensureActive()
+                                    legacyBakeCompositeHookForTest?.invoke(layer)
+                                    when (
+                                        val compositeOutcome = streamCompositeWearableLayer(
+                                            layer = layer,
+                                            wearables = wearablesSnapshot,
+                                            parsedCache = layerParsedWearables,
+                                            rawTextures = layerRawTextures,
+                                            decodeTargetPx = decodeTargetPx,
+                                            strictDecodeBound = strictDecodeBound,
+                                        )
+                                    ) {
+                                        StreamedLayerCompositeOutcome.Failed -> null
+
+                                        StreamedLayerCompositeOutcome.Empty -> {
+                                            if (layer.isBomOnly) {
+                                                emptyBom = true
+                                            } else {
+                                                // Never composite or upload flat 256x256 baseRgba placeholders when no textures contributed.
+                                                clearToDefault = true
+                                            }
+                                            null
+                                        }
+
+                                        is StreamedLayerCompositeOutcome.Baked -> compositeOutcome.j2kBytes
+                                    }
+                                }
+                            } finally {
+                                for ((texId, entry) in layerTextureEntries) {
+                                    releaseTexture(texId, entry)
+                                }
+                                layerTextureEntries.clear()
+                            }
+
+                            if (j2kBytes == null) {
+                                LegacyBakeLayerOutcome(
+                                    bakeIdx = pending.bakeIdx,
+                                    hashId = pending.hashId,
+                                    layer = layer,
+                                    emptyBom = emptyBom,
+                                    clearToDefault = clearToDefault,
+                                    uploadedId = null,
+                                )
                             } else {
-                                when {
-                                    collection.hasFailures -> null
-
-                                    collection.inputs.isEmpty() -> {
-                                        // Never composite or upload flat 256x256 baseRgba placeholders when no textures contributed.
-                                        clearToDefault = true
-                                        null
-                                    }
-
-                                    else -> AvatarLayerCompositor.compositeToJ2k(layer, collection.inputs)
+                                val uploadedId = withContext(Dispatchers.IO) {
+                                    uploadLegacyBakedTexture(j2kBytes, httpUploadSemaphore)
                                 }
+                                LegacyBakeLayerOutcome(
+                                    bakeIdx = pending.bakeIdx,
+                                    hashId = pending.hashId,
+                                    layer = layer,
+                                    uploadedId = uploadedId,
+                                )
                             }
                         }
-                        if (j2kBytes == null) {
-                            LegacyBakeLayerOutcome(
-                                bakeIdx = pending.bakeIdx,
-                                hashId = pending.hashId,
-                                layer = layer,
-                                emptyBom = emptyBom,
-                                clearToDefault = clearToDefault,
-                                uploadedId = null,
-                            )
-                        } else {
-                            val uploadedId = withContext(Dispatchers.IO) {
-                                uploadLegacyBakedTexture(j2kBytes, httpUploadSemaphore)
-                            }
-                            LegacyBakeLayerOutcome(
-                                bakeIdx = pending.bakeIdx,
-                                hashId = pending.hashId,
-                                layer = layer,
-                                uploadedId = uploadedId,
-                            )
-                        }
-                    }
-                }.awaitAll().associateBy { it.bakeIdx }
+                    }.awaitAll().associateBy { it.bakeIdx }
+                } finally {
+                    textureEntries.clear()
+                    legacyBakeRetainedTextureCountBacking.set(0)
+                }
             }
         }
 
@@ -19319,17 +19383,6 @@ class ViewerSession(
         }
     }
 
-    private data class LayerInputCollection(
-        val inputs: List<AvatarLayerCompositor.LayerInput>,
-        val wornPrimaryWearables: Int,
-        val missingWearables: Int,
-        val failedTextureFetches: Int,
-        val decodeFailures: Int,
-    ) {
-        val hasFailures: Boolean
-            get() = missingWearables > 0 || failedTextureFetches > 0 || decodeFailures > 0
-    }
-
     private enum class LayerTexturePresence {
         HAS_TEXTURE,
         NO_TEXTURE,
@@ -19367,30 +19420,22 @@ class ViewerSession(
         return if (hasFetchFailure) LayerTexturePresence.FETCH_FAILED else LayerTexturePresence.NO_TEXTURE
     }
 
-    private fun assembleWearableLayerInputs(
+    private suspend fun streamCompositeWearableLayer(
         layer: BakedTextureLayer,
         wearables: Map<WearableType, List<WornWearable>>,
         parsedCache: Map<UUID, LLWearable?>,
         rawTextures: Map<UUID, ByteArray?>,
-    ): LayerInputCollection {
-        val inputs = ArrayList<AvatarLayerCompositor.LayerInput>()
-        var wornPrimaryWearables = 0
-        var missingWearables = 0
-        var failedTextureFetches = 0
-        var decodeFailures = 0
+        decodeTargetPx: Int,
+        strictDecodeBound: Boolean,
+    ): StreamedLayerCompositeOutcome {
+        var compositor: AvatarLayerCompositor.StreamingCompositor? = null
 
         for (wType in layer.contributingWearables) {
             val slotsForWearable = layer.textureSlotsFor(wType)
             if (slotsForWearable.isEmpty()) continue
-            val isOptionalOverlay = wType == WearableType.UNIVERSAL || wType == WearableType.ALPHA || wType == WearableType.TATTOO
             for (worn in wearables[wType].orEmpty()) {
-                if (!isOptionalOverlay) wornPrimaryWearables++
                 val cacheKey = if (worn.assetId != Messages.NULL_UUID) worn.assetId else worn.itemId
-                val parsed = parsedCache[cacheKey]
-                if (parsed == null) {
-                    missingWearables++
-                    continue
-                }
+                val parsed = parsedCache[cacheKey] ?: return StreamedLayerCompositeOutcome.Failed
                 val textures = parsed.textures
                 if (textures.isEmpty()) continue
                 val (tintR, tintG, tintB) = AvatarLayerCompositor.extractWearableTint(wType, parsed.parameters)
@@ -19399,24 +19444,25 @@ class ViewerSession(
                     if (AvatarTextureSlots.isUnsetTexture(texId)) continue
                     if (AvatarTextureSlots.isInvisibleTexture(texId)) {
                         if (slotEntry.isAlphaMask) {
-                            inputs += AvatarLayerCompositor.LayerInput(
+                            val activeCompositor = compositor
+                                ?: AvatarLayerCompositor.startStreaming(layer).also { compositor = it }
+                            activeCompositor.blend(
                                 image = ZERO_ALPHA_MASK_IMAGE,
                                 isAlphaMask = true,
                             )
                         }
                         continue
                     }
-                    val j2k = rawTextures[texId]
-                    if (j2k == null) {
-                        failedTextureFetches++
-                        continue
-                    }
-                    val decoded = AvatarLayerCompositor.decodeBounded(j2k)
-                    if (decoded == null) {
-                        decodeFailures++
-                        continue
-                    }
-                    inputs += AvatarLayerCompositor.LayerInput(
+                    val j2k = rawTextures[texId] ?: return StreamedLayerCompositeOutcome.Failed
+                    currentCoroutineContext().ensureActive()
+                    val decoded = AvatarLayerCompositor.decodeBounded(
+                        j2kBytes = j2k,
+                        targetSize = decodeTargetPx,
+                        strictBound = strictDecodeBound,
+                    ) ?: return StreamedLayerCompositeOutcome.Failed
+                    val activeCompositor = compositor
+                        ?: AvatarLayerCompositor.startStreaming(layer).also { compositor = it }
+                    activeCompositor.blend(
                         image = decoded,
                         isAlphaMask = slotEntry.isAlphaMask,
                         tintR = tintR,
@@ -19426,13 +19472,9 @@ class ViewerSession(
                 }
             }
         }
-        return LayerInputCollection(
-            inputs = inputs,
-            wornPrimaryWearables = wornPrimaryWearables,
-            missingWearables = missingWearables,
-            failedTextureFetches = failedTextureFetches,
-            decodeFailures = decodeFailures,
-        )
+        val activeCompositor = compositor ?: return StreamedLayerCompositeOutcome.Empty
+        currentCoroutineContext().ensureActive()
+        return StreamedLayerCompositeOutcome.Baked(activeCompositor.encodeToJ2k())
     }
 
     private sealed interface WearableAssetFetchOutcome {
@@ -39197,7 +39239,7 @@ class ViewerSession(
             drainedCircuitJobs.forEach { it.cancel() }
             movementDone?.cancel()
             movementDone = null
-            circuit?.close()
+            circuit?.close(sendCloseCircuit = true)
             circuit = null
             closeChildren()
             val currentJob = currentCoroutineContext()[Job]
@@ -40253,16 +40295,28 @@ class ViewerSession(
                 AgentControl.YAW_NEG or
                 AgentControl.TURN_LEFT or
                 AgentControl.TURN_RIGHT
-            synchronized(autoPilotLock) {
-                val baseFlags = controlFlags and yawFlagsMask.inv()
-                controlFlags = if (mouselook) {
+            val scriptCtrl = _scriptControls.value
+            val changed = synchronized(autoPilotLock) {
+                val seated = _isSeated.value
+                val groundSitting = _isGroundSitting.value
+                val prevFlags = controlFlags
+                val prevBodyYaw = bodyYaw
+                val baseFlags = prevFlags and yawFlagsMask.inv()
+                val nextFlags = if (mouselook) {
                     baseFlags or AgentControl.MOUSELOOK
                 } else {
                     baseFlags and AgentControl.MOUSELOOK.inv()
                 }
-                bodyYaw = yaw
+                controlFlags = nextFlags
+                val yawDelta = Messages.wrapAngle(yaw - prevBodyYaw)
+                val yawBlocked = (yawDelta > 0f && scriptCtrl.isBlocked(AgentControl.YAW_POS)) ||
+                    (yawDelta < 0f && scriptCtrl.isBlocked(AgentControl.YAW_NEG))
+                if (!seated && !groundSitting && !yawBlocked) {
+                    bodyYaw = yaw
+                }
+                nextFlags != prevFlags || bodyYaw != prevBodyYaw
             }
-            if (_state.value == ConnectionState.CONNECTED) {
+            if (changed && _state.value == ConnectionState.CONNECTED) {
                 sendAgentUpdate()
             }
             return
@@ -40987,9 +41041,6 @@ class ViewerSession(
             components = 1,
             data = byteArrayOf(0),
         )
-        private const val LEGACY_BAKE_HTTP_FETCH_CONCURRENCY = 6
-        private const val LEGACY_BAKE_CPU_COMPOSITE_CONCURRENCY = 2
-        private const val LEGACY_BAKE_HTTP_UPLOAD_CONCURRENCY = 4
         private const val MAX_INCOMING_OFFER_IDS = 512
         private const val MAX_PENDING_DECLINED_OFFER_IDS = 512
         internal const val PENDING_DECLINED_OFFER_TTL_MS = 60_000L
