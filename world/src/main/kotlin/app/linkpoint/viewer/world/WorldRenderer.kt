@@ -1977,6 +1977,7 @@ class WorldRenderer(
     private val lightCandidatesScratch = ArrayList<LightCandidate>()
     private val budgetedLightCandidatesScratch = ArrayList<LightCandidate>()
     private val lightBudgetScratch = LocalLightBudgeter.Scratch()
+    private val sceneCullerScratch = SharedSceneCuller.Scratch()
     private val fadedLightsScratch = ArrayList<FadedNearbyLight>()
     private val nearbyLightsScratch = ArrayList<NearbyLight>()
     private val lightSpecsScratch = ArrayList<FilamentLightSpec>()
@@ -6997,6 +6998,7 @@ class WorldRenderer(
             isHeadRiggedMesh = meshes::peekIsHeadRigged,
             cullWorldAnimeshByScreenSize = crowdBudget.cullWorldAnimeshByScreenSize,
             mouselookSelfVisibility = mouselookSelfVisibilitySnapshot,
+            scratch = sceneCullerScratch,
         )
         cubemapCapture.markSceneSynced(activeFrameCubemapToken)
         val candidates = culling.candidates
