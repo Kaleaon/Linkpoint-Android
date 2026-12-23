@@ -50,6 +50,7 @@ import app.linkpoint.viewer.lens.VisualLensStatusNotice
 import app.linkpoint.viewer.lens.VisualLensTranslationErrorReason
 import app.linkpoint.viewer.lens.VisualLensTranslationState
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -486,43 +487,43 @@ private fun VisualLensActionChip(
 
                 is ViewerUriAction.Region -> Triple(
                     stringResource(R.string.visual_lens_action_open_map, action.destination.toDisplayLabel()),
-                    Icons.Filled.Map,
+                    LinkpointIcons.Nav.WorldMap,
                     cs.primary,
                 )
 
                 is ViewerUriAction.ObjectIm -> Triple(
                     action.name.ifBlank { stringResource(R.string.uri_label_object_info) },
-                    Icons.Filled.LocationOn,
+                    LinkpointIcons.World.LandmarkPin,
                     cs.primary,
                 )
 
                 is ViewerUriAction.Inventory -> Triple(
                     stringResource(R.string.uri_label_inventory_item),
-                    Icons.Filled.QrCode2,
+                    LinkpointIcons.Inventory.Object,
                     cs.primary,
                 )
 
                 is ViewerUriAction.Experience -> Triple(
                     stringResource(R.string.uri_label_experience_profile),
-                    Icons.Filled.Public,
+                    LinkpointIcons.World.Compass,
                     cs.primary,
                 )
 
                 is ViewerUriAction.Classified -> Triple(
                     stringResource(R.string.uri_label_classified_info),
-                    Icons.Filled.Public,
+                    LinkpointIcons.Inventory.Tag,
                     cs.primary,
                 )
 
                 is ViewerUriAction.Event -> Triple(
                     stringResource(R.string.uri_label_event_info),
-                    Icons.Filled.Public,
+                    LinkpointIcons.Status.PresenceAway,
                     cs.primary,
                 )
 
                 is ViewerUriAction.UnsupportedAppCommand -> Triple(
                     stringResource(R.string.uri_unsupported_command_title),
-                    Icons.Filled.Language,
+                    LinkpointIcons.Status.Info,
                     cs.onSurfaceVariant,
                 )
             }
