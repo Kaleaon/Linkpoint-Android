@@ -7,6 +7,8 @@ import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.lifecycle.LifecycleOwner
+import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.scene.BonePositionOffset
 import app.linkpoint.core.scene.BoneRotationDeg
 import app.linkpoint.core.scene.FaceBlendshapeRetargeter
@@ -33,6 +35,7 @@ enum class LiveFacePauseReason {
     DISCONNECTED,
     CAMERA_PERMISSION_DENIED,
     CAMERA_ERROR,
+    LOW_MEMORY,
 }
 
 /** UI-facing status snapshot for [LiveFacePuppeteerController]. */
@@ -59,6 +62,7 @@ data class LiveFaceGuardrailConditions(
     val freezeFrameEnabled: Boolean = false,
     val inForeground: Boolean = true,
     val sessionConnected: Boolean = true,
+    val deviceTier: DeviceTier = DeviceTier.STANDARD,
 ) {
     /** Non-[LiveFacePauseReason.NONE] reason requiring immediate camera shutdown, if any. */
     fun hardStopReason(): LiveFacePauseReason = when {
@@ -71,9 +75,11 @@ data class LiveFaceGuardrailConditions(
         else -> LiveFacePauseReason.NONE
     }
 
-    /** True when moderate thermal pressure warrants throttling inference cadence. */
+    /** True when moderate thermal pressure or a constrained device tier warrants throttling inference cadence. */
     val shouldThrottleCadence: Boolean
-        get() = powerState.thermalThrottling || powerState.isThermalPreThrottle
+        get() = LiveCaptureBudget.forTier(deviceTier).throttleCadenceByDefault ||
+            powerState.thermalThrottling ||
+            powerState.isThermalPreThrottle
 }
 
 /** Handle representing an active on-device CameraX + [FaceLandmarker] streaming session. */
@@ -98,8 +104,15 @@ fun interface LiveFaceCameraSessionFactory {
 class CameraXLiveFaceSessionFactory(
     context: Context,
     private val lifecycleOwner: LifecycleOwner,
+    private val deviceTierProvider: () -> DeviceTier = { DeviceTier.STANDARD },
 ) : LiveFaceCameraSessionFactory {
     private val appContext = context.applicationContext
+
+    internal fun buildImageAnalysis(
+        deviceTier: DeviceTier = deviceTierProvider(),
+    ): ImageAnalysis = createLiveCaptureImageAnalysis(
+        targetSize = LiveCaptureBudget.forTier(deviceTier).analysisTargetSize,
+    )
 
     override fun start(
         useFrontCamera: Boolean,
@@ -122,6 +135,7 @@ class CameraXLiveFaceSessionFactory(
             }
         }
 
+        val frameBuffer = FaceCaptureBridge.ReusableFrameBitmapBuffer()
         val lock = Any()
         var boundProvider: ProcessCameraProvider? = null
         var boundAnalysis: ImageAnalysis? = null
@@ -133,9 +147,7 @@ class CameraXLiveFaceSessionFactory(
                 runCatching {
                     val cameraProvider = providerFuture.get()
                     if (closed.get()) return@runCatching
-                    val analysis = ImageAnalysis.Builder()
-                        .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-                        .build()
+                    val analysis = buildImageAnalysis()
                         .apply {
                             setAnalyzer(analysisExecutor) { imageProxy ->
                                 if (closed.get() || !shouldProcessFrame()) {
@@ -150,6 +162,7 @@ class CameraXLiveFaceSessionFactory(
                                         onError = { err ->
                                             if (!closed.get()) onError(err)
                                         },
+                                        frameBuffer = frameBuffer,
                                     )
                                 }
                             }
@@ -202,6 +215,7 @@ class CameraXLiveFaceSessionFactory(
                         mainExecutor.execute(unbindAction)
                     }
                 }
+                val _ = runCatching { frameBuffer.close() }
                 val _ = runCatching { landmarker.close() }
                 analysisExecutor.shutdown()
             }
@@ -327,6 +341,28 @@ class LiveFacePuppeteerController(
     /** Immediately release CameraX and [FaceLandmarker] on session disconnect. */
     fun onSessionDisconnected() {
         updateConditions(conditions.copy(sessionConnected = false))
+    }
+
+    /**
+     * Release CameraX and [FaceLandmarker] immediately under [MemoryTrimTier.AGGRESSIVE] memory
+     * pressure, clearing live facial overrides so voice lip-sync resumes cleanly. Re-enabling live
+     * face puppeteering requires an explicit user tap.
+     */
+    fun onMemoryTrim(tier: MemoryTrimTier) {
+        if (!tier.isAggressive) return
+        val sessionToClose: LiveFaceCameraSession?
+        synchronized(lock) {
+            val current = _state.value
+            val wasActive = activeSession != null || current.userRequested || current.cameraActive
+            if (!wasActive) {
+                return
+            }
+            sessionToClose = stopSessionLocked(
+                userRequested = false,
+                pauseReason = LiveFacePauseReason.LOW_MEMORY,
+            )
+        }
+        sessionToClose?.close()
     }
 
     /** Clear any transient pause reason once the HUD has acknowledged/displayed it. */
@@ -474,9 +510,9 @@ class LiveFacePuppeteerController(
 
     companion object {
         /** Normal live camera inference interval (~30 FPS). */
-        const val DEFAULT_MIN_FRAME_INTERVAL_MS = 33L
+        const val DEFAULT_MIN_FRAME_INTERVAL_MS = LiveCaptureBudget.STANDARD_MIN_FRAME_INTERVAL_MS
 
-        /** Throttled inference interval under moderate thermal pressure (~10 FPS). */
-        const val THROTTLED_MIN_FRAME_INTERVAL_MS = 100L
+        /** Throttled inference interval under moderate thermal pressure or constrained tier (~10 FPS). */
+        const val THROTTLED_MIN_FRAME_INTERVAL_MS = LiveCaptureBudget.CONSTRAINED_MIN_FRAME_INTERVAL_MS
     }
 }
