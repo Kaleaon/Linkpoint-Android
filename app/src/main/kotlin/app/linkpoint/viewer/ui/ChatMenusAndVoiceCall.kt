@@ -7,6 +7,7 @@ import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -209,6 +210,8 @@ internal fun ImHeaderOverflowMenuItems(
     isConnected: Boolean,
     blocked: Boolean,
     onToggleBlock: () -> Unit,
+    showAddToConference: Boolean = false,
+    onAddToConference: (() -> Unit)? = null,
 ) {
     val autoTranslateLabel = if (imAutoTranslate && !detectedSourceLang.isNullOrBlank() && detectedSourceLang != targetLang) {
         stringResource(
@@ -247,6 +250,20 @@ internal fun ImHeaderOverflowMenuItems(
             .defaultMinSize(minHeight = 48.dp)
             .testTag("im_auto_translate_chip"),
     )
+    if (showAddToConference && onAddToConference != null) {
+        ThemedDropdownMenuItem(
+            enabled = isConnected,
+            text = { Text(stringResource(R.string.chat_conference_add_to_conference)) },
+            leadingIcon = { Icon(imageVector = Icons.Filled.PersonAdd, contentDescription = null) },
+            onClick = {
+                onDismiss()
+                onAddToConference()
+            },
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("im_overflow_add_to_conference_item"),
+        )
+    }
     if (onOpenFullLog != null) {
         ThemedDropdownMenuItem(
             text = { Text(stringResource(R.string.social_presence_and_logs_chat_im_logs)) },
