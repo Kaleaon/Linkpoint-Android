@@ -538,7 +538,7 @@ class SkinControlProfileComposeRobolectricTest {
     @Test
     fun hairlineSliderResolvesControlBorderAndControlTrackOnTokens() {
         val hairlinePacks = listOf(LayoutPacks.SWISS, LayoutPacks.PRESS)
-        val paletteKeys = listOf("neon_cyber", "paper_day", "high_contrast")
+        val paletteKeys = listOf("cyber_ice", "paper", "noir")
         var activePair by mutableStateOf(paletteKeys.first() to hairlinePacks.first())
         var capturedLook by mutableStateOf<ResolvedLook?>(null)
         var capturedColors by mutableStateOf<HairlineSliderTrackColors?>(null)
@@ -549,7 +549,7 @@ class SkinControlProfileComposeRobolectricTest {
 
         composeRule.setContent {
             val (paletteKey, pack) = activePair
-            LinkpointTheme(palette = Palettes.byKey(paletteKey), layout = pack) {
+            LinkpointTheme(palette = Palettes.requireByKey(paletteKey), layout = pack) {
                 val look = LocalLinkpointLook.current
                 capturedLook = look
                 capturedColors = resolveHairlineSliderTrackColors(look)

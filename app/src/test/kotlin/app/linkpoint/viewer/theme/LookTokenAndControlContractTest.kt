@@ -3378,6 +3378,52 @@ class LookTokenAndControlContractTest {
     }
 
     @Test
+    fun cyberpunkAndThemedControlRobolectricTestsUseResolvablePaletteKeys() {
+        val guardedTestFiles = listOf(
+            "src/test/kotlin/app/linkpoint/viewer/ui/CyberpunkShellTelemetryAndChromeRobolectricTest.kt",
+            "src/test/kotlin/app/linkpoint/viewer/ui/SkinControlProfileComposeRobolectricTest.kt",
+            "src/test/kotlin/app/linkpoint/viewer/ui/components/ThemedControlStatesComposeRobolectricTest.kt",
+            "src/test/kotlin/app/linkpoint/viewer/ui/AvatarComplexityXRayComposeRobolectricTest.kt",
+        )
+        val directCallPattern = Regex("""Palettes\.(?:byKey|requireByKey)\(\s*"([^"]+)"\s*\)""")
+        val paletteKeyListPattern = Regex("""paletteKeys\s*=\s*listOf\(([^)]+)\)""")
+        val quotedStringPattern = Regex(""""([^"]+)"""")
+
+        for (relPath in guardedTestFiles) {
+            val source = readAppSource(relPath)
+            val discoveredKeys = mutableListOf<String>()
+
+            var directMatch = directCallPattern.find(source)
+            while (directMatch != null) {
+                discoveredKeys += directMatch.groupValues[1]
+                directMatch = directMatch.next()
+            }
+
+            var listMatch = paletteKeyListPattern.find(source)
+            while (listMatch != null) {
+                val listBody = listMatch.groupValues[1]
+                var keyMatch = quotedStringPattern.find(listBody)
+                while (keyMatch != null) {
+                    discoveredKeys += keyMatch.groupValues[1]
+                    keyMatch = keyMatch.next()
+                }
+                listMatch = listMatch.next()
+            }
+
+            assertTrue(
+                "Expected at least one literal palette key in $relPath",
+                discoveredKeys.isNotEmpty(),
+            )
+            for (key in discoveredKeys) {
+                assertNotNull(
+                    "Palette key '$key' in $relPath must resolve to a registered canonical palette or alias",
+                    Palettes.resolveKey(key),
+                )
+            }
+        }
+    }
+
+    @Test
     fun chamferedSliderInactiveStrokeAndCyberpunkHudThumbMeetContrastAcrossAll56Palettes() {
         val chamferPacks = listOf(LayoutPacks.CYBERPUNK, LayoutPacks.STARGATE)
         for (pack in chamferPacks) {
