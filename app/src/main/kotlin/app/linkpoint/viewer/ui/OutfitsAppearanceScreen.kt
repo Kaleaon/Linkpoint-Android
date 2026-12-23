@@ -21,14 +21,9 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.automirrored.filled.ViewList
-import androidx.compose.material.icons.filled.Checkroom
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.HealthAndSafety
-import androidx.compose.material.icons.filled.Layers
-import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -71,6 +66,7 @@ import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.OutfitLookbookStore
 import app.linkpoint.viewer.data.OutfitTag
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
@@ -904,7 +900,7 @@ private fun OutfitsSavedSubView(
                         label = stringResource(
                             if (gridViewMode) R.string.outfits_view_mode_list else R.string.outfits_view_mode_grid,
                         ),
-                        icon = if (gridViewMode) Icons.AutoMirrored.Filled.ViewList else Icons.Filled.GridView,
+                        icon = if (gridViewMode) Icons.AutoMirrored.Filled.ViewList else LinkpointIcons.Nav.TilesGrid,
                         accessibilityLabel = stringResource(R.string.outfits_view_mode_toggle_cd),
                         onClick = { gridViewMode = !gridViewMode },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("outfits_view_mode_toggle"),
@@ -1827,7 +1823,7 @@ private fun CurrentlyWornHeaderSection(
             )
             ThemedHudChip(
                 label = stringResource(R.string.outfits_remove_all_clothes),
-                icon = Icons.Filled.Checkroom,
+                icon = LinkpointIcons.Avatar.Outfit,
                 enabled = canRemoveAllClothes,
                 onClick = onRemoveAllClothes,
                 modifier = Modifier
@@ -1934,7 +1930,7 @@ private fun CurrentlyWornWearableRow(
             },
             actions = {
                 ThemedEntityIconButton(
-                    icon = Icons.Filled.Edit,
+                    icon = LinkpointIcons.Action.Edit,
                     actionLabel = editActionLabel,
                     entityName = label,
                     tint = cs.primary,
@@ -1945,7 +1941,7 @@ private fun CurrentlyWornWearableRow(
                         .testTag("worn_edit_${worn.wearableType.name.lowercase()}_${worn.itemId}"),
                 )
                 ThemedEntityIconButton(
-                    icon = Icons.Filled.MyLocation,
+                    icon = LinkpointIcons.World.TargetCrosshair,
                     actionLabel = findOriginalActionLabel,
                     entityName = label,
                     iconSize = 18.dp,

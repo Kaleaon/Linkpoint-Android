@@ -297,7 +297,7 @@ class WorldMapSimInfoAndLandmarksUiTest {
         )
         assertTrue(
             "map_refresh_blocks_button should keep its inner Refresh icon compact (16.dp)",
-            hudSection.contains("Icons.Filled.Refresh") && hudSection.contains("Modifier.size(16.dp)"),
+            hudSection.contains("LinkpointIcons.Action.Refresh") && hudSection.contains("Modifier.size(16.dp)"),
         )
     }
 

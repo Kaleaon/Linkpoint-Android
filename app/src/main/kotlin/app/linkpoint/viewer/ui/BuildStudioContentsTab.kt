@@ -10,16 +10,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Code
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.HourglassEmpty
-import androidx.compose.material.icons.filled.Inventory2
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -49,6 +41,7 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TaskItemCopyResult
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -160,7 +153,7 @@ internal fun BuildStudioContentsTab(
                     minHeight = 48.dp,
                 ).testTag("contents_refresh"),
         ) {
-            Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.world_build_refresh_contents_cd))
+            Icon(LinkpointIcons.Action.Refresh, contentDescription = stringResource(R.string.world_build_refresh_contents_cd))
         }
     }
     if (!canModify) {
@@ -209,7 +202,7 @@ internal fun BuildStudioContentsTab(
             variant = ThemedButtonVariant.OUTLINED,
         ) {
             Icon(
-                Icons.Filled.Add,
+                LinkpointIcons.Action.Add,
                 contentDescription = null,
                 modifier = Modifier.padding(end = 6.dp),
             )
@@ -222,7 +215,7 @@ internal fun BuildStudioContentsTab(
             variant = ThemedButtonVariant.OUTLINED,
         ) {
             Icon(
-                Icons.Filled.Inventory2,
+                LinkpointIcons.Inventory.Object,
                 contentDescription = null,
                 modifier = Modifier.padding(end = 6.dp),
             )
@@ -263,7 +256,7 @@ internal fun BuildStudioContentsTab(
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
                         Icon(
-                            Icons.Filled.Refresh,
+                            LinkpointIcons.Action.Refresh,
                             contentDescription = null,
                             modifier = Modifier.padding(end = 6.dp),
                         )
@@ -308,7 +301,7 @@ internal fun BuildStudioContentsTab(
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
                         Icon(
-                            Icons.Filled.PlayArrow,
+                            LinkpointIcons.Media.Play,
                             contentDescription = null,
                             modifier = Modifier.padding(end = 6.dp),
                         )
@@ -342,7 +335,7 @@ internal fun BuildStudioContentsTab(
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
                         Icon(
-                            Icons.Filled.Code,
+                            LinkpointIcons.Inventory.LslScript,
                             contentDescription = null,
                             modifier = Modifier.padding(end = 6.dp),
                         )
@@ -578,9 +571,9 @@ internal fun BuildStudioContentsTab(
                             Icon(
                                 imageVector =
                                 if (item.isScript) {
-                                    Icons.Filled.Code
+                                    LinkpointIcons.Inventory.LslScript
                                 } else {
-                                    Icons.Filled.Description
+                                    LinkpointIcons.Inventory.Notecard
                                 },
                                 contentDescription = localizedTypeLabel,
                                 tint = if (item.isScript) cs.primary else cs.onSurfaceVariant,
@@ -665,7 +658,7 @@ internal fun BuildStudioContentsTab(
                                         imageVector = when {
                                             !isStatusKnown -> Icons.Filled.HourglassEmpty
                                             isScriptRunning -> Icons.Filled.Stop
-                                            else -> Icons.Filled.PlayArrow
+                                            else -> LinkpointIcons.Media.Play
                                         },
                                         contentDescription = when {
                                             !isStatusKnown -> if (canMutate && supportsLiveScripts) checkingContentDesc else unknownContentDesc
@@ -710,7 +703,7 @@ internal fun BuildStudioContentsTab(
                                         ).testTag("contents_script_reset"),
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Filled.Refresh,
+                                        imageVector = LinkpointIcons.Action.Refresh,
                                         contentDescription = resetScriptContentDesc,
                                         tint = cs.primary,
                                     )
@@ -792,7 +785,7 @@ internal fun BuildStudioContentsTab(
                                         ).testTag("contents_copy_item"),
                                 ) {
                                     Icon(
-                                        Icons.Filled.ContentCopy,
+                                        LinkpointIcons.Action.Copy,
                                         contentDescription = stringResource(
                                             if ((item.ownerMask and ObjectPermissionsLogic.PERM_COPY) == 0L) {
                                                 R.string.world_build_move_to_inventory_cd
@@ -815,7 +808,7 @@ internal fun BuildStudioContentsTab(
                                     ).testTag("contents_delete_item"),
                             ) {
                                 Icon(
-                                    Icons.Filled.Delete,
+                                    LinkpointIcons.Action.Trash,
                                     contentDescription = stringResource(R.string.world_build_remove_item_cd),
                                     tint = cs.error,
                                 )

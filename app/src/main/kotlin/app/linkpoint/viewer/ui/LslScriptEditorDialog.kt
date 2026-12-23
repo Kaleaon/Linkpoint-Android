@@ -35,21 +35,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Redo
-import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.FindReplace
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Save
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -1382,7 +1371,7 @@ private fun LslScriptEditorDialogContent(
                     },
                     leadingIcon = {
                         Icon(
-                            imageVector = if (running) Icons.Filled.PlayArrow else Icons.Filled.Stop,
+                            imageVector = if (running) LinkpointIcons.Media.Play else Icons.Filled.Stop,
                             contentDescription = if (running) {
                                 stringResource(R.string.world_lsl_script_editor_running)
                             } else {
@@ -1597,7 +1586,7 @@ private fun LslScriptEditorDialogContent(
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.Lock,
+                                    imageVector = LinkpointIcons.System.Locked,
                                     contentDescription = null,
                                     tint = cs.onSurfaceVariant,
                                 )
@@ -1645,7 +1634,7 @@ private fun LslScriptEditorDialogContent(
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.Warning,
+                                    imageVector = LinkpointIcons.Status.Warning,
                                     contentDescription = null,
                                     tint = cs.error,
                                 )
@@ -1682,7 +1671,7 @@ private fun LslScriptEditorDialogContent(
                                     .testTag("lsl_retry_button"),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.Refresh,
+                                    imageVector = LinkpointIcons.Action.Refresh,
                                     contentDescription = null,
                                     modifier = Modifier.padding(end = 6.dp),
                                 )
@@ -2115,7 +2104,7 @@ private fun LslScriptEditorDialogContent(
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("lsl_reset_button"),
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
-                        Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.padding(end = 6.dp))
+                        Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.padding(end = 6.dp))
                         Text(stringResource(R.string.world_lsl_script_editor_reset))
                     }
                 }
@@ -2150,7 +2139,7 @@ private fun LslScriptEditorDialogContent(
                         },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("lsl_save_compile_button"),
                     ) {
-                        Icon(Icons.Filled.Save, contentDescription = null, modifier = Modifier.padding(end = 6.dp))
+                        Icon(LinkpointIcons.Action.Save, contentDescription = null, modifier = Modifier.padding(end = 6.dp))
                         Text(
                             if (saving) {
                                 stringResource(R.string.world_lsl_script_editor_saving)
@@ -2453,7 +2442,7 @@ private fun LslFindSection(
             modifier = Modifier.testTag("lsl_find_prev_button"),
         ) {
             Icon(
-                imageVector = Icons.Filled.KeyboardArrowUp,
+                imageVector = LinkpointIcons.Nav.ChevronUp,
                 contentDescription = stringResource(R.string.world_lsl_script_editor_find_prev),
             )
         }
@@ -2463,7 +2452,7 @@ private fun LslFindSection(
             modifier = Modifier.testTag("lsl_find_next_button"),
         ) {
             Icon(
-                imageVector = Icons.Filled.KeyboardArrowDown,
+                imageVector = LinkpointIcons.Nav.ChevronDown,
                 contentDescription = stringResource(R.string.world_lsl_script_editor_find_next),
             )
         }
@@ -2495,7 +2484,7 @@ private fun LslFindSection(
             modifier = Modifier.testTag("lsl_search_close_button"),
         ) {
             Icon(
-                imageVector = Icons.Filled.Close,
+                imageVector = LinkpointIcons.Action.Close,
                 contentDescription = stringResource(R.string.world_lsl_script_editor_close_search),
             )
         }
@@ -2697,7 +2686,7 @@ private fun ScriptEditorToolbar(
                         modifier = Modifier.testTag("lsl_undo_button"),
                     ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.Undo,
+                            imageVector = LinkpointIcons.Action.Undo,
                             contentDescription = stringResource(R.string.world_lsl_script_editor_undo),
                         )
                     }
@@ -2717,7 +2706,7 @@ private fun ScriptEditorToolbar(
                             modifier = Modifier.testTag("lsl_snippet_button"),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Code,
+                                imageVector = LinkpointIcons.Action.CodeScript,
                                 contentDescription = stringResource(R.string.world_lsl_script_editor_snippets),
                             )
                         }
@@ -2752,7 +2741,7 @@ private fun ScriptEditorToolbar(
                         modifier = Modifier.testTag("lsl_search_toggle_button"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Search,
+                            imageVector = LinkpointIcons.Action.Search,
                             contentDescription = stringResource(R.string.world_lsl_script_editor_find_toggle),
                         )
                     }
@@ -2762,7 +2751,7 @@ private fun ScriptEditorToolbar(
                         modifier = Modifier.testTag("lsl_search_toggle_button"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Search,
+                            imageVector = LinkpointIcons.Action.Search,
                             contentDescription = stringResource(R.string.world_lsl_script_editor_find_toggle),
                         )
                     }

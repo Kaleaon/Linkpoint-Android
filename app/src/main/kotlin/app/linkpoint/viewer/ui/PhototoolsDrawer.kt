@@ -18,29 +18,18 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AcUnit
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CenterFocusStrong
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CloudUpload
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.FiberManualRecord
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.PanoramaPhotosphere
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RestartAlt
-import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.ScreenRotation
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.SwapHoriz
-import androidx.compose.material.icons.filled.Videocam
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -98,6 +87,7 @@ import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.CameraBookmarkCodec
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.HapticEffect
@@ -995,7 +985,7 @@ private fun PhototoolsEnvironmentTabContent(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Info,
+                    imageVector = LinkpointIcons.Status.Info,
                     contentDescription = null,
                     tint = cs.secondary,
                     modifier = Modifier.size(18.dp),
@@ -1155,7 +1145,7 @@ private fun PhototoolsEnvironmentTabContent(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Info,
+                    imageVector = LinkpointIcons.Status.Info,
                     contentDescription = null,
                     tint = cs.secondary,
                     modifier = Modifier.size(18.dp),
@@ -1472,7 +1462,7 @@ private fun PhototoolsLookTabContent(
                 .testTag("phototools_save_look_button"),
             variant = ThemedButtonVariant.OUTLINED,
         ) {
-            Icon(Icons.Filled.Save, contentDescription = null, modifier = Modifier.size(16.dp))
+            Icon(LinkpointIcons.Action.Save, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(4.dp))
             Text(stringResource(R.string.world_phototools_save_look))
         }
@@ -1495,7 +1485,7 @@ private fun PhototoolsLookTabContent(
             ThemedEntityIconButton(
                 actionLabel = stringResource(R.string.world_phototools_delete_look),
                 entityName = preset.name,
-                icon = Icons.Filled.Delete,
+                icon = LinkpointIcons.Action.Trash,
                 iconSize = 18.dp,
                 onClick = { host.deleteSavedLookPreset(preset.id) },
                 modifier = Modifier.testTag("phototools_delete_look_${preset.id}"),
@@ -1925,7 +1915,7 @@ private fun PhototoolsCameraTabContent(
                             R.string.phototools_gyro_lock_framing
                         },
                     ),
-                    icon = if (gyroViewfinderState.locked) Icons.Filled.Lock else Icons.Filled.LockOpen,
+                    icon = if (gyroViewfinderState.locked) LinkpointIcons.System.Locked else Icons.Filled.LockOpen,
                     checked = gyroViewfinderState.locked,
                     accent = cs.tertiary,
                     onClick = onToggleGyroLock,
@@ -2027,7 +2017,7 @@ private fun PhototoolsCameraTabContent(
                     ThemedEntityIconButton(
                         actionLabel = stringResource(R.string.world_phototools_overwrite_preset),
                         entityName = b.name,
-                        icon = Icons.Filled.Save,
+                        icon = LinkpointIcons.Action.Save,
                         iconSize = 18.dp,
                         onClick = {
                             host.addCameraBookmark(
@@ -2043,7 +2033,7 @@ private fun PhototoolsCameraTabContent(
                     ThemedEntityIconButton(
                         actionLabel = stringResource(R.string.world_phototools_delete_preset),
                         entityName = b.name,
-                        icon = Icons.Filled.Delete,
+                        icon = LinkpointIcons.Action.Trash,
                         iconSize = 18.dp,
                         onClick = { host.removeCameraBookmark(b.name) },
                         modifier = Modifier.testTag("phototools_delete_bookmark_${b.id}"),
@@ -2129,7 +2119,7 @@ private fun PhototoolsFreezeFrameAndHideHudRow(
                     R.string.phototools_action_freeze_frame
                 },
             ),
-            icon = Icons.Filled.AcUnit,
+            icon = LinkpointIcons.Action.ScrollFreeze,
             checked = freezeFrameEnabled,
             accent = cs.secondary,
             enabled = !recordingOrBusy,
@@ -2141,7 +2131,7 @@ private fun PhototoolsFreezeFrameAndHideHudRow(
         )
         ThemedHudChip(
             label = stringResource(R.string.phototools_action_hide_hud),
-            icon = Icons.Filled.VisibilityOff,
+            icon = LinkpointIcons.Action.VisibilityOff,
             onClick = onHideHud,
             modifier = Modifier
                 .weight(1f)
@@ -2172,7 +2162,7 @@ private fun PhototoolsVideoCaptureBarRow(
         if (activeVideoState.isReplayArmed) {
             ThemedHudChip(
                 label = stringResource(R.string.phototools_video_replay_armed),
-                icon = Icons.Filled.History,
+                icon = LinkpointIcons.Nav.History,
                 checked = true,
                 enabled = videoRecordingSupported && !activeVideoState.isBusy,
                 accent = cs.tertiary,
@@ -2189,7 +2179,7 @@ private fun PhototoolsVideoCaptureBarRow(
                         R.string.phototools_video_replay_save
                     },
                 ),
-                icon = Icons.Filled.Save,
+                icon = LinkpointIcons.Action.Save,
                 enabled = videoRecordingSupported && !activeVideoState.isSavingReplay,
                 accent = cs.primary,
                 onClick = onSaveReplayClip,
@@ -2245,7 +2235,7 @@ private fun PhototoolsVideoCaptureBarRow(
             }
             ThemedHudChip(
                 label = stringResource(R.string.phototools_video_replay_arm),
-                icon = Icons.Filled.History,
+                icon = LinkpointIcons.Nav.History,
                 checked = false,
                 enabled = videoRecordingSupported && !activeVideoState.isBusy && !activeVideoState.isRecording,
                 accent = cs.tertiary,
@@ -2262,7 +2252,7 @@ private fun PhototoolsVideoCaptureBarRow(
                 .testTag("phototools_hide_hud"),
         ) {
             Icon(
-                imageVector = Icons.Filled.VisibilityOff,
+                imageVector = LinkpointIcons.Action.VisibilityOff,
                 contentDescription = stringResource(R.string.phototools_action_hide_hud),
             )
         }
@@ -2387,7 +2377,7 @@ private fun PhototoolsVideoSettingsSection(
     if (savedClip != null && !activeVideoState.isRecording && !activeVideoState.isBusy) {
         ThemedHudChip(
             label = stringResource(R.string.phototools_video_share_clip),
-            icon = Icons.Filled.Share,
+            icon = LinkpointIcons.Action.Share,
             onClick = { onShareVideoClip(savedClip) },
             modifier = Modifier
                 .fillMaxWidth()
@@ -2608,7 +2598,7 @@ private fun PhototoolsCameraRailSection(
             } else {
                 ThemedHudChip(
                     label = stringResource(R.string.phototools_camera_rail_preview),
-                    icon = Icons.Filled.PlayArrow,
+                    icon = LinkpointIcons.Media.Play,
                     enabled = canRunDraft,
                     onClick = { if (canRunDraft) onPreviewRail(buildDraftRail(recordOnPlay = false)) },
                     modifier = Modifier
@@ -2618,7 +2608,7 @@ private fun PhototoolsCameraRailSection(
                 )
                 ThemedHudChip(
                     label = stringResource(R.string.phototools_camera_rail_record),
-                    icon = Icons.Filled.Videocam,
+                    icon = LinkpointIcons.Media.Video,
                     enabled = canRunDraft && videoRecordingSupported && !videoRecordingBusy,
                     accent = cs.primary,
                     onClick = { if (canRunDraft) onRecordRail(buildDraftRail(recordOnPlay = true)) },
@@ -2635,7 +2625,7 @@ private fun PhototoolsCameraRailSection(
         ) {
             ThemedHudChip(
                 label = stringResource(R.string.phototools_camera_rail_save),
-                icon = Icons.Filled.Save,
+                icon = LinkpointIcons.Action.Save,
                 enabled = canRunDraft,
                 onClick = {
                     if (canRunDraft) {
@@ -2669,7 +2659,7 @@ private fun PhototoolsCameraRailSection(
                 ) {
                     ThemedHudChip(
                         label = rail.name,
-                        icon = Icons.Filled.PlayArrow,
+                        icon = LinkpointIcons.Media.Play,
                         onClick = { onPreviewRail(rail) },
                         modifier = Modifier
                             .weight(1f)
@@ -2679,7 +2669,7 @@ private fun PhototoolsCameraRailSection(
                     ThemedEntityIconButton(
                         actionLabel = stringResource(R.string.phototools_camera_rail_delete),
                         entityName = rail.name,
-                        icon = Icons.Filled.Delete,
+                        icon = LinkpointIcons.Action.Trash,
                         iconSize = 18.dp,
                         onClick = { onDeleteRail(rail.id) },
                         modifier = Modifier.testTag("phototools_delete_rail_${rail.id}"),
@@ -3150,7 +3140,7 @@ private fun PhototoolsDofControls(
                     .testTag("phototools_dof_lock_toggle"),
             ) {
                 Icon(
-                    imageVector = if (isLocked) Icons.Filled.LockOpen else Icons.Filled.Lock,
+                    imageVector = if (isLocked) Icons.Filled.LockOpen else LinkpointIcons.System.Locked,
                     contentDescription = null,
                     modifier = Modifier.size(16.dp),
                 )
@@ -3282,7 +3272,7 @@ private fun PhototoolsCompositionGuidesRow(
                 leadingIcon = if (showAspectFrameMask) {
                     {
                         Icon(
-                            imageVector = Icons.Filled.Check,
+                            imageVector = LinkpointIcons.Status.Confirm,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                         )
@@ -3428,7 +3418,7 @@ internal fun CustomSnapshotDimensionsRow(
                     .testTag("${testTagPrefix}_custom_lock_aspect"),
             ) {
                 Icon(
-                    imageVector = if (clamped.lockAspectRatio) Icons.Filled.Lock else Icons.Filled.LockOpen,
+                    imageVector = if (clamped.lockAspectRatio) LinkpointIcons.System.Locked else Icons.Filled.LockOpen,
                     contentDescription = lockCd,
                     tint = if (clamped.lockAspectRatio) cs.primary else cs.onSurfaceVariant,
                     modifier = Modifier.size(20.dp),

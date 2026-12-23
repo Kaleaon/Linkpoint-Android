@@ -12,15 +12,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccessibilityNew
 import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.HealthAndSafety
 import androidx.compose.material.icons.filled.LockReset
 import androidx.compose.material.icons.filled.PauseCircle
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -59,6 +56,7 @@ import app.linkpoint.core.scene.AttachmentComplexity
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.refreshSelfAvatarTextures
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -269,7 +267,7 @@ fun AvatarHealthSheet(
             )
             ThemedHorizontalDivider()
             AvatarHealthActionRow(
-                icon = Icons.Filled.AccessibilityNew,
+                icon = LinkpointIcons.Avatar.Stand,
                 title = stringResource(R.string.world_avatar_health_reset_skeleton_title),
                 subtitle = stringResource(R.string.world_avatar_health_reset_skeleton_subtitle),
                 onClick = {
@@ -280,7 +278,7 @@ fun AvatarHealthSheet(
             )
             ThemedHorizontalDivider()
             AvatarHealthActionRow(
-                icon = Icons.Filled.Sync,
+                icon = LinkpointIcons.Status.Loading,
                 title = stringResource(R.string.world_avatar_health_refresh_attachments_title),
                 subtitle = stringResource(R.string.world_avatar_health_refresh_attachments_subtitle),
                 onClick = { setRecoveryStatus(host.refreshAttachmentsForRecovery().formatLocalized(context)) },
@@ -713,7 +711,7 @@ private fun AvatarHealthRefreshTexturesRow(
 ) {
     val context = LocalContext.current
     AvatarHealthActionRow(
-        icon = Icons.Filled.Refresh,
+        icon = LinkpointIcons.Action.Refresh,
         title = stringResource(R.string.world_avatar_health_refresh_textures_title),
         subtitle = stringResource(R.string.world_avatar_health_refresh_textures_subtitle),
         onClick = {

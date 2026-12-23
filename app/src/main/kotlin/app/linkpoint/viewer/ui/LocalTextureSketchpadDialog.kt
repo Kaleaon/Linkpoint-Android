@@ -22,13 +22,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Redo
-import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.AutoFixNormal
 import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.GridOn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -72,6 +70,7 @@ import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.SkinSlider
@@ -511,7 +510,7 @@ internal fun LocalTextureSketchpadDialog(
                         .testTag("sketchpad_undo_btn"),
                 ) {
                     Icon(
-                        Icons.AutoMirrored.Filled.Undo,
+                        LinkpointIcons.Action.Undo,
                         contentDescription = stringResource(R.string.sketchpad_undo_cd),
                     )
                 }
@@ -664,7 +663,7 @@ internal fun LocalTextureSketchpadDialog(
                     }
                     ThemedHudChip(
                         label = stringResource(labelRes),
-                        icon = if (overlay != SecondLifeUvOverlay.NONE) Icons.Filled.GridOn else null,
+                        icon = if (overlay != SecondLifeUvOverlay.NONE) LinkpointIcons.World.GridNetwork else null,
                         selected = uvOverlay == overlay,
                         active = uvOverlay == overlay,
                         onClick = { uvOverlay = overlay },

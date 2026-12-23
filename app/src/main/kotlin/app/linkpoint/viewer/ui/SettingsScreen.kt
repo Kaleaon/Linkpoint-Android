@@ -18,8 +18,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Build
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Gamepad
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material3.Icon
@@ -65,6 +63,7 @@ import app.linkpoint.viewer.locale.AppLanguages
 import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.security.BiometricGate
 import app.linkpoint.viewer.security.BiometricGatePolicy
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -1802,7 +1801,7 @@ internal fun SettingsScreen(
                                                                     .testTag("settings_rlva_trusted_owner_remove_$ownerId"),
                                                             ) {
                                                                 Icon(
-                                                                    imageVector = Icons.Filled.Delete,
+                                                                    imageVector = LinkpointIcons.Action.Trash,
                                                                     contentDescription =
                                                                     stringResource(
                                                                         R.string.settings_rlva_remove_trusted_owner_cd,
@@ -1947,7 +1946,7 @@ private fun SettingsDiagnosticsPanel(
                 .testTag("settings_open_developer_settings"),
             variant = ThemedButtonVariant.TONAL,
         ) {
-            Icon(Icons.Filled.Build, contentDescription = null, modifier = Modifier.size(18.dp))
+            Icon(LinkpointIcons.Action.BuildTools, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
             val onLabel = stringResource(R.string.world_always_run_state_on)
             val offLabel = stringResource(R.string.settings_cellular_data_saver_mode_off)

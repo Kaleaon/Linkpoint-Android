@@ -12,8 +12,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.Icon
@@ -50,6 +48,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.chat.ChatDigestUiState
 import app.linkpoint.viewer.chat.ChatIntelligenceController
 import app.linkpoint.viewer.chat.ChatIntelligenceFormatter
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.PaletteFamily
@@ -110,7 +109,7 @@ internal fun ChatCatchUpDigestCard(
                 horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.AutoAwesome,
+                    imageVector = LinkpointIcons.System.EffectsSparkle,
                     contentDescription = null,
                     tint = cs.primary,
                     modifier = Modifier.size(16.dp),
@@ -164,7 +163,7 @@ internal fun ChatCatchUpDigestCard(
                             .testTag("${testTagPrefix}_dismiss"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Close,
+                            imageVector = LinkpointIcons.Action.Close,
                             contentDescription = stringResource(R.string.chat_ai_digest_dismiss_cd),
                             modifier = Modifier.size(18.dp),
                         )
@@ -936,7 +935,7 @@ internal fun ChatAiOptOutMenuItem(
         },
         leadingIcon = {
             Icon(
-                imageVector = Icons.Filled.AutoAwesome,
+                imageVector = LinkpointIcons.System.EffectsSparkle,
                 contentDescription = null,
             )
         },

@@ -8,16 +8,9 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.DriveFileMove
-import androidx.compose.material.icons.filled.Checkroom
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.RestoreFromTrash
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -392,7 +385,7 @@ private fun InventoryBulkActionBar(
                             .testTag("inventory_bulk_move"),
                     ) {
                         Icon(
-                            Icons.AutoMirrored.Filled.DriveFileMove,
+                            LinkpointIcons.Inventory.FolderImport,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                         )
@@ -408,7 +401,7 @@ private fun InventoryBulkActionBar(
                             .testTag("inventory_bulk_copy"),
                     ) {
                         Icon(
-                            Icons.Filled.ContentCopy,
+                            LinkpointIcons.Action.Copy,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                         )
@@ -447,7 +440,7 @@ private fun InventoryBulkActionBar(
                                 .testTag("inventory_bulk_delete_permanently"),
                         ) {
                             Icon(
-                                Icons.Filled.DeleteForever,
+                                LinkpointIcons.Action.DeletePermanent,
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp),
                             )
@@ -482,7 +475,7 @@ private fun InventoryBulkActionBar(
                                 .testTag("inventory_bulk_wear_add"),
                         ) {
                             Icon(
-                                Icons.Filled.Checkroom,
+                                LinkpointIcons.Avatar.Outfit,
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp),
                             )
@@ -517,7 +510,7 @@ private fun InventoryBulkActionBar(
                             .testTag("inventory_bulk_share"),
                     ) {
                         Icon(
-                            Icons.Filled.Share,
+                            LinkpointIcons.Action.Share,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                         )

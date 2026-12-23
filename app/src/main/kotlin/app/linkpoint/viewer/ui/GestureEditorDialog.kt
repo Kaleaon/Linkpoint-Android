@@ -18,23 +18,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.HourglassBottom
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Save
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -82,6 +71,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.input.KeyChord
 import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -1234,7 +1224,7 @@ internal fun GestureEditorDialogContent(
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.commerce_inventory_shopping_too_saving))
                 } else {
-                    Icon(Icons.Filled.Save, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(LinkpointIcons.Action.Save, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
                     Text(
                         if (isCreate) {
@@ -1304,7 +1294,7 @@ internal fun GestureEditorDialogContent(
                     playInteractionSound = false,
                 ) {
                     Icon(
-                        imageVector = if (previewing) Icons.Filled.Stop else Icons.Filled.PlayArrow,
+                        imageVector = if (previewing) Icons.Filled.Stop else LinkpointIcons.Media.Play,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                     )
@@ -1381,7 +1371,7 @@ internal fun GestureEditorDialogContent(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Lock,
+                                imageVector = LinkpointIcons.System.Locked,
                                 contentDescription = null,
                                 tint = cs.onSecondaryContainer,
                                 modifier = Modifier.size(18.dp),
@@ -1489,7 +1479,7 @@ internal fun GestureEditorDialogContent(
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("gesture_editor_add_sound"),
                         ) {
-                            Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(LinkpointIcons.Media.VolumeOn, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
                             Text(stringResource(R.string.world_gesture_editor_step_sound))
                         }
@@ -1677,7 +1667,7 @@ private fun GestureStepRow(
     val cs = MaterialTheme.colorScheme
     val icon = when (step) {
         is GestureStep.Animation -> Icons.Filled.Animation
-        is GestureStep.Sound -> Icons.AutoMirrored.Filled.VolumeUp
+        is GestureStep.Sound -> LinkpointIcons.Media.VolumeOn
         is GestureStep.Chat -> Icons.AutoMirrored.Filled.Chat
         is GestureStep.Wait -> Icons.Filled.HourglassBottom
     }
@@ -1763,7 +1753,7 @@ private fun GestureStepRow(
                             .testTag("gesture_editor_step_edit_$index"),
                     ) {
                         Icon(
-                            Icons.Filled.Edit,
+                            LinkpointIcons.Action.Edit,
                             contentDescription = stringResource(R.string.world_gesture_editor_step_edit_cd, index + 1),
                         )
                     }
@@ -1775,7 +1765,7 @@ private fun GestureStepRow(
                             .testTag("gesture_editor_step_delete_$index"),
                     ) {
                         Icon(
-                            Icons.Filled.Delete,
+                            LinkpointIcons.Action.Trash,
                             contentDescription = stringResource(R.string.world_gesture_editor_step_delete_cd, index + 1),
                             tint = cs.error,
                         )
@@ -2112,7 +2102,7 @@ private fun GestureAssetStepEditorDialog(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("gesture_step_confirm_button"),
             ) {
-                Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                Icon(LinkpointIcons.Action.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
                 Text(confirmStepLabel)
             }
@@ -2151,7 +2141,7 @@ private fun GestureAssetStepEditorDialog(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
                 label = { Text(searchLabel) },
-                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
                 trailingIcon = if (searchQuery.isNotEmpty()) {
                     {
                         ThemedIconButton(
@@ -2161,7 +2151,7 @@ private fun GestureAssetStepEditorDialog(
                                 .testTag("gesture_step_picker_search_clear"),
                         ) {
                             Icon(
-                                Icons.Filled.Close,
+                                LinkpointIcons.Action.Close,
                                 contentDescription = stringResource(R.string.world_gesture_editor_picker_clear_search_cd),
                             )
                         }
@@ -2257,7 +2247,7 @@ private fun InventoryAssetPickerList(
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("gesture_step_picker_reload"),
                         ) {
-                            Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
                             Text(stringResource(R.string.world_gesture_editor_action_reload))
                         }
@@ -2551,7 +2541,7 @@ private fun GestureShortcutControls(
                         .testTag("gesture_editor_hotkey_clear"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Close,
+                        imageVector = LinkpointIcons.Action.Close,
                         contentDescription = stringResource(R.string.world_gesture_editor_shortcut_clear_cd),
                     )
                 }
@@ -2576,7 +2566,7 @@ private fun GestureShortcutControls(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Warning,
+                        imageVector = LinkpointIcons.Status.Warning,
                         contentDescription = null,
                         tint = warningColors.content,
                         modifier = Modifier.size(18.dp),

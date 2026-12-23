@@ -24,26 +24,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.NoteAdd
 import androidx.compose.material.icons.automirrored.filled.ViewList
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.CloudUpload
-import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.LinkOff
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SortByAlpha
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -91,6 +80,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointBadge
@@ -454,7 +444,7 @@ internal fun PipBoyInventoryCommandBar(
                         overflow = TextOverflow.Ellipsis,
                     )
                 },
-                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
                 trailingIcon = {
                     if (filterQuery.isNotEmpty()) {
                         ThemedIconButton(
@@ -510,7 +500,7 @@ internal fun PipBoyInventoryCommandBar(
                         onClick = onToggleDemosOnly,
                         label = { Text(stringResource(R.string.inventory_demo_filter_chip), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         leadingIcon = if (filterState.demosOnly) {
-                            { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                            { Icon(LinkpointIcons.Status.Confirm, contentDescription = null, modifier = Modifier.size(16.dp)) }
                         } else {
                             null
                         },
@@ -574,7 +564,7 @@ internal fun PipBoyInventoryCommandBar(
                             }
                         }
                     },
-                    leadingIcon = { Icon(Icons.Filled.Tune, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                    leadingIcon = { Icon(LinkpointIcons.System.SlidersHorizontal, contentDescription = null, modifier = Modifier.size(16.dp)) },
                     shape = look.badgeShape,
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
@@ -619,7 +609,7 @@ private fun PipBoyCommandBackButton(
             .testTag("inventory_pipboy_back"),
     ) {
         Icon(
-            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+            imageVector = LinkpointIcons.Nav.Back,
             contentDescription = if (hasActiveSearch) {
                 stringResource(R.string.inventory_share_clear_search_cd)
             } else {
@@ -739,7 +729,7 @@ private fun PipBoyFolderActionsOverflowMenu(
                 .testTag("inventory_folder_actions_menu"),
         ) {
             Icon(
-                imageVector = Icons.Filled.MoreVert,
+                imageVector = LinkpointIcons.Action.MoreVertical,
                 contentDescription = stringResource(R.string.inventory_preview_more_actions),
                 tint = cs.primary,
             )
@@ -777,7 +767,7 @@ private fun PipBoyFolderActionsOverflowMenu(
                 },
                 leadingIcon = {
                     Icon(
-                        imageVector = if (isGridMode) Icons.AutoMirrored.Filled.ViewList else Icons.Filled.GridView,
+                        imageVector = if (isGridMode) Icons.AutoMirrored.Filled.ViewList else LinkpointIcons.Nav.TilesGrid,
                         contentDescription = null,
                     )
                 },
@@ -792,7 +782,7 @@ private fun PipBoyFolderActionsOverflowMenu(
                 ThemedHorizontalDivider()
                 ThemedDropdownMenuItem(
                     text = { Text(stringResource(R.string.social_info_new_folder)) },
-                    leadingIcon = { Icon(Icons.Filled.CreateNewFolder, contentDescription = null) },
+                    leadingIcon = { Icon(LinkpointIcons.Inventory.FolderCreate, contentDescription = null) },
                     onClick = {
                         onFolderActionsMenuExpandedChange(false)
                         onNewFolder(actionFolderId)
@@ -801,7 +791,7 @@ private fun PipBoyFolderActionsOverflowMenu(
                 )
                 ThemedDropdownMenuItem(
                     text = { Text(stringResource(R.string.inventory_create_menu)) },
-                    leadingIcon = { Icon(Icons.Filled.Add, contentDescription = null) },
+                    leadingIcon = { Icon(LinkpointIcons.Action.Add, contentDescription = null) },
                     onClick = {
                         onFolderActionsMenuExpandedChange(false)
                         onOpenCreateMenu(actionFolderId)
@@ -829,7 +819,7 @@ private fun PipBoyFolderActionsOverflowMenu(
                 ThemedHorizontalDivider()
                 ThemedDropdownMenuItem(
                     text = { Text(stringResource(R.string.inventory_action_cleanup_broken_links)) },
-                    leadingIcon = { Icon(Icons.Filled.LinkOff, contentDescription = null) },
+                    leadingIcon = { Icon(LinkpointIcons.Action.Unlink, contentDescription = null) },
                     onClick = {
                         onFolderActionsMenuExpandedChange(false)
                         onCleanupBrokenLinks()
@@ -862,7 +852,7 @@ private fun PipBoyFolderActionsOverflowMenu(
             }
             ThemedDropdownMenuItem(
                 text = { Text(stringResource(R.string.commerce_linden_payment_modal_refresh)) },
-                leadingIcon = { Icon(Icons.Filled.Refresh, contentDescription = null) },
+                leadingIcon = { Icon(LinkpointIcons.Action.Refresh, contentDescription = null) },
                 enabled = !loading && !mutationBusy && manualRefreshFolderId != null,
                 onClick = {
                     onFolderActionsMenuExpandedChange(false)
@@ -2297,7 +2287,7 @@ internal fun InventorySearchInputAndUtilityRow(
                     overflow = TextOverflow.Ellipsis,
                 )
             },
-            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+            leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
             trailingIcon = {
                 if (filterQuery.isNotEmpty()) {
                     ThemedIconButton(
@@ -2403,7 +2393,7 @@ internal fun InventorySearchInputAndUtilityRow(
                     leadingIcon = if (filterState.demosOnly) {
                         {
                             Icon(
-                                imageVector = Icons.Filled.Check,
+                                imageVector = LinkpointIcons.Status.Confirm,
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp),
                             )
@@ -2479,7 +2469,7 @@ internal fun InventorySearchInputAndUtilityRow(
                 },
                 leadingIcon = {
                     Icon(
-                        imageVector = Icons.Filled.Tune,
+                        imageVector = LinkpointIcons.System.SlidersHorizontal,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                     )
@@ -2568,7 +2558,7 @@ internal fun PipBoyFolderRow(
                     SkinCheckboxIndicator(checked = isSelected, enabled = !busy)
                 }
                 Icon(
-                    imageVector = Icons.Filled.Folder,
+                    imageVector = LinkpointIcons.Inventory.Folder,
                     contentDescription = stringResource(R.string.notecard_asset_type_folder),
                     tint = if (isPipBoyInverted) cs.onPrimary else cs.primary,
                     modifier = Modifier.size(18.dp),
@@ -2580,7 +2570,7 @@ internal fun PipBoyFolderRow(
         } else {
             {
                 ThemedEntityIconButton(
-                    icon = Icons.Filled.MoreVert,
+                    icon = LinkpointIcons.Action.MoreVertical,
                     actionLabel = stringResource(R.string.social_info_folder_actions),
                     entityName = folder.name,
                     enabled = !busy,
@@ -2687,7 +2677,7 @@ internal fun PipBoyItemRow(
                         }
                     }
                     ThemedEntityIconButton(
-                        icon = Icons.Filled.MoreVert,
+                        icon = LinkpointIcons.Action.MoreVertical,
                         actionLabel = stringResource(R.string.social_info_item_actions),
                         entityName = item.name,
                         enabled = !busy,

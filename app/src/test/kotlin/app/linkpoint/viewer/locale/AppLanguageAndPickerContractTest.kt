@@ -163,7 +163,7 @@ class AppLanguageAndPickerContractTest {
             "\n" + readAppFile("src/main/kotlin/app/linkpoint/viewer/ui/LoginTopBar.kt") +
             "\n" + readAppFile("src/main/kotlin/app/linkpoint/viewer/ui/LoginModalDialogs.kt")
         assertTrue(loginSrc.contains("login_language_button"))
-        assertTrue(loginSrc.contains("Icons.Filled.Language"))
+        assertTrue(loginSrc.contains("LinkpointIcons.System.Locale"))
         assertTrue(loginSrc.contains("LanguagePickerSheet(host = host"))
         assertTrue(loginSrc.contains("LoginSubmitBlocker"))
 

@@ -20,17 +20,11 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cloud
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Dangerous
 import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.QrCode2
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.SmartToy
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -70,6 +64,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.security.SensitiveClipboard
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.AccessibleAutoDismissEffect
@@ -309,7 +304,7 @@ fun McpControlCenterScreen(
                         for (scopeMode in McpAccessScope.entries) {
                             val icon =
                                 when (scopeMode) {
-                                    McpAccessScope.LOOPBACK -> Icons.Filled.Shield
+                                    McpAccessScope.LOOPBACK -> LinkpointIcons.System.PermissionsShield
                                     McpAccessScope.LAN -> Icons.Filled.Wifi
                                     McpAccessScope.REMOTE_PUBLIC -> Icons.Filled.Public
                                     McpAccessScope.INTERNET_RELAY -> Icons.Filled.Cloud
@@ -564,7 +559,7 @@ fun McpControlCenterScreen(
                                     .testTag("mcp_copy_tls_fingerprint_button"),
                             ) {
                                 Icon(
-                                    Icons.Filled.ContentCopy,
+                                    LinkpointIcons.Action.Copy,
                                     contentDescription = null,
                                     modifier = Modifier.size(16.dp),
                                 )
@@ -614,7 +609,7 @@ fun McpControlCenterScreen(
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("mcp_copy_relay_token_button"),
                             ) {
-                                Icon(Icons.Filled.Key, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Icon(LinkpointIcons.System.AuthKey, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text(stringResource(R.string.settings_mcp_control_center_copy_relay_token))
                             }
@@ -629,7 +624,7 @@ fun McpControlCenterScreen(
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("mcp_rotate_relay_token_button"),
                             ) {
-                                Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text(stringResource(R.string.settings_mcp_control_center_rotate_relay_token))
                             }
@@ -676,7 +671,7 @@ fun McpControlCenterScreen(
                                 .testTag("mcp_copy_url_button"),
                             variant = ThemedButtonVariant.OUTLINED,
                         ) {
-                            Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(LinkpointIcons.Action.Copy, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(stringResource(R.string.settings_mcp_control_center_copy_url))
                         }
@@ -688,7 +683,7 @@ fun McpControlCenterScreen(
                                 .testTag("mcp_copy_token_button"),
                             variant = ThemedButtonVariant.OUTLINED,
                         ) {
-                            Icon(Icons.Filled.Key, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(LinkpointIcons.System.AuthKey, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(stringResource(R.string.settings_mcp_control_center_copy_token))
                         }
@@ -763,7 +758,7 @@ fun McpControlCenterScreen(
                             variant = ThemedButtonVariant.OUTLINED,
                         ) {
                             Icon(
-                                if (showToken) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                                if (showToken) LinkpointIcons.Action.VisibilityOff else LinkpointIcons.Action.VisibilityOn,
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp),
                             )
@@ -778,7 +773,7 @@ fun McpControlCenterScreen(
                                 .testTag("mcp_rotate_token_button"),
                             variant = ThemedButtonVariant.OUTLINED,
                         ) {
-                            Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(stringResource(R.string.settings_mcp_control_center_rotate_token))
                         }
@@ -1319,7 +1314,7 @@ private fun ExternalRoutineIntentCard(
                         variant = ThemedButtonVariant.TONAL,
                         modifier = Modifier.testTag("mcp_external_routine_intent_copy"),
                     ) {
-                        Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(LinkpointIcons.Action.Copy, contentDescription = null, modifier = Modifier.size(16.dp))
                         Text(stringResource(R.string.external_routine_intent_copy_token))
                     }
                     ThemedButton(
@@ -1327,7 +1322,7 @@ private fun ExternalRoutineIntentCard(
                         variant = ThemedButtonVariant.OUTLINED,
                         modifier = Modifier.testTag("mcp_external_routine_intent_rotate"),
                     ) {
-                        Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                         Text(stringResource(R.string.external_routine_intent_rotate_token))
                     }
                 }
@@ -1440,7 +1435,7 @@ private fun McpCopyConnectionBlockButton(
         variant = ThemedButtonVariant.TONAL,
     ) {
         Icon(
-            Icons.Filled.ContentCopy,
+            LinkpointIcons.Action.Copy,
             contentDescription = null,
             modifier = Modifier.size(16.dp),
         )
@@ -1477,7 +1472,7 @@ private fun McpKillSwitchCard(
                 horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
                 Icon(
-                    imageVector = if (killEngaged) Icons.Filled.Dangerous else Icons.Filled.Shield,
+                    imageVector = if (killEngaged) Icons.Filled.Dangerous else LinkpointIcons.System.PermissionsShield,
                     contentDescription = stringResource(
                         if (killEngaged) R.string.shell_mcp_kill_switch_engaged_cd else R.string.shell_mcp_safety_active_cd,
                     ),

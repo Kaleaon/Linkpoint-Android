@@ -22,12 +22,9 @@ import androidx.compose.material.icons.filled.Cast
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.KeyOff
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
-import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.SwapHoriz
-import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -137,7 +134,7 @@ internal fun WorldHudRestoreControls(
     }
     ThemedHudChip(
         label = stringResource(R.string.world_hud_restore_chip),
-        icon = Icons.Filled.Visibility,
+        icon = LinkpointIcons.Action.VisibilityOn,
         active = true,
         accent = cs.primary,
         onClick = onRestoreAllHud,
@@ -315,7 +312,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
             if (handheldGyroEnabled && !stereoEnabled && gyroController.hasRotationSensor && !phototoolsGyroActive) {
                 ThemedHudChip(
                     label = stringResource(R.string.world_gyro_recenter_chip),
-                    icon = Icons.Filled.MyLocation,
+                    icon = LinkpointIcons.World.TargetCrosshair,
                     active = true,
                     accent = cs.primary,
                     onClick = {
@@ -368,7 +365,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                                 R.string.phototools_gyro_lock_framing
                             },
                         ),
-                        icon = if (gyroViewfinderState.locked) Icons.Filled.Lock else Icons.Filled.LockOpen,
+                        icon = if (gyroViewfinderState.locked) LinkpointIcons.System.Locked else Icons.Filled.LockOpen,
                         checked = gyroViewfinderState.locked,
                         accent = cs.tertiary,
                         onClick = {

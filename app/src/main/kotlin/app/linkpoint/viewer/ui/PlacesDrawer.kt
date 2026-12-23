@@ -29,36 +29,17 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.automirrored.filled.DriveFileMove
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.automirrored.filled.ViewList
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddLocationAlt
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.CloseFullscreen
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Explore
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.Map
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Public
-import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.QrCode2
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -736,7 +717,7 @@ fun FavoritesBar(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Star,
+                            imageVector = LinkpointIcons.Action.Favorite,
                             contentDescription = null,
                             tint = cs.primary,
                             modifier = Modifier.size(18.dp),
@@ -758,7 +739,7 @@ fun FavoritesBar(
                         .testTag("favorites_bar_collapse_button"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.KeyboardArrowUp,
+                        imageVector = LinkpointIcons.Nav.ChevronUp,
                         contentDescription = stringResource(R.string.world_places_hide_favorites_bar_cd),
                         tint = cs.onSurfaceVariant,
                     )
@@ -1306,7 +1287,7 @@ fun PlacesDrawer(
                         listOf(
                             AdaptiveActionItem(
                                 label = stringResource(R.string.shell_root_tp_back),
-                                icon = Icons.AutoMirrored.Filled.ArrowBack,
+                                icon = LinkpointIcons.Nav.Back,
                                 enabled = canLocationTeleport && teleportHistory.canGoBack,
                                 onClick = {
                                     if (canLocationTeleport && runConnectedSessionAction(
@@ -1428,7 +1409,7 @@ fun PlacesDrawer(
                                         .testTag("places_slurl_go_button"),
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Filled.Explore,
+                                        imageVector = LinkpointIcons.World.Compass,
                                         contentDescription = goLabel,
                                     )
                                 }
@@ -1446,7 +1427,7 @@ fun PlacesDrawer(
                                         .testTag("places_slurl_go_button"),
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Filled.Explore,
+                                        imageVector = LinkpointIcons.World.Compass,
                                         contentDescription = null,
                                         modifier = Modifier.size(18.dp),
                                     )
@@ -1967,7 +1948,7 @@ private fun ColumnScope.PlacesFavoritesTabContent(
                 label = stringResource(
                     if (showTileGrid) R.string.world_places_view_mode_list else R.string.world_places_view_mode_tiles,
                 ),
-                icon = if (showTileGrid) Icons.AutoMirrored.Filled.ViewList else Icons.Filled.GridView,
+                icon = if (showTileGrid) Icons.AutoMirrored.Filled.ViewList else LinkpointIcons.Nav.TilesGrid,
                 accessibilityLabel = stringResource(R.string.world_places_view_mode_toggle_cd),
                 enabled = !favoritesReorderMode,
                 onClick = onToggleTileView,
@@ -2197,7 +2178,7 @@ private fun ColumnScope.PlacesLandmarksTabContent(
                 label = { Text(stringResource(R.string.world_places_filter_landmarks)) },
                 leadingIcon = {
                     Icon(
-                        imageVector = Icons.Filled.Search,
+                        imageVector = LinkpointIcons.Action.Search,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
@@ -2232,7 +2213,7 @@ private fun ColumnScope.PlacesLandmarksTabContent(
                     .testTag("places_new_folder_button"),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Add,
+                    imageVector = LinkpointIcons.Action.Add,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
@@ -2247,7 +2228,7 @@ private fun ColumnScope.PlacesLandmarksTabContent(
                 label = stringResource(
                     if (tileView) R.string.world_places_view_mode_list else R.string.world_places_view_mode_tiles,
                 ),
-                icon = if (tileView) Icons.AutoMirrored.Filled.ViewList else Icons.Filled.GridView,
+                icon = if (tileView) Icons.AutoMirrored.Filled.ViewList else LinkpointIcons.Nav.TilesGrid,
                 accessibilityLabel = stringResource(R.string.world_places_view_mode_toggle_cd),
                 onClick = onToggleTileView,
                 modifier = Modifier
@@ -2655,7 +2636,7 @@ private fun ColumnScope.PlacesHistoryTabContent(
                 },
                 leadingIcon = {
                     Icon(
-                        imageVector = Icons.Filled.Search,
+                        imageVector = LinkpointIcons.Action.Search,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
@@ -2834,7 +2815,7 @@ private fun ColumnScope.PlacesDestinationsTabContent(
                         .testTag("places_destinations_empty_open_search"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Search,
+                        imageVector = LinkpointIcons.Action.Search,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
@@ -2856,7 +2837,7 @@ private fun ColumnScope.PlacesDestinationsTabContent(
                         .testTag("places_destinations_empty_focus_slurl"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Explore,
+                        imageVector = LinkpointIcons.World.Compass,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
@@ -2910,7 +2891,7 @@ private fun ColumnScope.PlacesDestinationsTabContent(
                         .testTag("places_destinations_back_icon"),
                 ) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        imageVector = LinkpointIcons.Nav.Back,
                         contentDescription = stringResource(R.string.shell_slurl_webview_back_cd),
                         tint = if (destinationsWebController.canGoBack) {
                             cs.onSurfaceVariant
@@ -2927,7 +2908,7 @@ private fun ColumnScope.PlacesDestinationsTabContent(
                         .testTag("places_destinations_reload_icon"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Refresh,
+                        imageVector = LinkpointIcons.Action.Refresh,
                         contentDescription = stringResource(R.string.world_places_destinations_reload_cd),
                         tint = cs.onSurfaceVariant,
                         modifier = Modifier.size(18.dp),
@@ -3001,7 +2982,7 @@ private fun ColumnScope.PlacesDestinationsTabContent(
                         .testTag("places_destinations_reload"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Refresh,
+                        imageVector = LinkpointIcons.Action.Refresh,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
@@ -3317,7 +3298,7 @@ private fun PlacesMoveLandmarkDialog(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Folder,
+                            imageVector = LinkpointIcons.Inventory.Folder,
                             contentDescription = null,
                             tint = if (isCurrent) cs.onSurfaceVariant else cs.primary,
                             modifier = Modifier.size(18.dp),
@@ -3624,7 +3605,7 @@ private fun LandmarkDestinationFolderPicker(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Folder,
+                    imageVector = LinkpointIcons.Inventory.Folder,
                     contentDescription = null,
                     tint = cs.primary,
                     modifier = Modifier.size(18.dp),
@@ -3672,7 +3653,7 @@ private fun LandmarkDestinationFolderPicker(
                     },
                     leadingIcon = {
                         Icon(
-                            imageVector = Icons.Filled.Folder,
+                            imageVector = LinkpointIcons.Inventory.Folder,
                             contentDescription = null,
                             tint = cs.primary,
                             modifier = Modifier.size(18.dp),
@@ -3730,7 +3711,7 @@ private fun PlacesLandmarkFolderRow(
                 modifier = Modifier.size(20.dp),
             )
             Icon(
-                imageVector = Icons.Filled.Folder,
+                imageVector = LinkpointIcons.Inventory.Folder,
                 contentDescription = null,
                 tint = cs.primary,
                 modifier = Modifier.size(20.dp),
@@ -3849,7 +3830,7 @@ internal fun PlacesHomeActionsBar(
                     .testTag("places_teleport_home_button"),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Home,
+                    imageVector = LinkpointIcons.Nav.Home,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
@@ -3870,7 +3851,7 @@ internal fun PlacesHomeActionsBar(
                     .testTag("places_set_home_button"),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.PushPin,
+                    imageVector = LinkpointIcons.Action.Pin,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
@@ -4053,7 +4034,7 @@ private fun PlacesLandmarkCardHeader(
                     .testTag("places_favorite_move_up_${item.id}"),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.KeyboardArrowUp,
+                    imageVector = LinkpointIcons.Nav.ChevronUp,
                     contentDescription = stringResource(R.string.world_places_favorites_move_up_cd, item.name),
                     tint = if (canMoveUp) cs.primary else cs.onSurfaceVariant.copy(alpha = 0.38f),
                 )
@@ -4066,7 +4047,7 @@ private fun PlacesLandmarkCardHeader(
                     .testTag("places_favorite_move_down_${item.id}"),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.KeyboardArrowDown,
+                    imageVector = LinkpointIcons.Nav.ChevronDown,
                     contentDescription = stringResource(R.string.world_places_favorites_move_down_cd, item.name),
                     tint = if (canMoveDown) cs.primary else cs.onSurfaceVariant.copy(alpha = 0.38f),
                 )
@@ -4097,7 +4078,7 @@ private fun PlacesLandmarkCardHeader(
                         .testTag("places_landmark_more_${item.id}"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.MoreVert,
+                        imageVector = LinkpointIcons.Action.MoreVertical,
                         contentDescription = stringResource(R.string.world_places_landmark_actions_cd, item.name),
                         tint = cs.onSurfaceVariant,
                     )
@@ -4143,7 +4124,7 @@ private fun PlacesLandmarkCardHeader(
                             text = { Text(stringResource(R.string.world_places_action_move_folder)) },
                             leadingIcon = {
                                 Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.DriveFileMove,
+                                    imageVector = LinkpointIcons.Inventory.FolderImport,
                                     contentDescription = null,
                                     modifier = Modifier.size(18.dp),
                                 )
@@ -4160,7 +4141,7 @@ private fun PlacesLandmarkCardHeader(
                         text = { Text(stringResource(R.string.world_places_action_rename)) },
                         leadingIcon = {
                             Icon(
-                                imageVector = Icons.Filled.Edit,
+                                imageVector = LinkpointIcons.Action.Edit,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )
@@ -4181,7 +4162,7 @@ private fun PlacesLandmarkCardHeader(
                         },
                         leadingIcon = {
                             Icon(
-                                imageVector = Icons.Filled.Delete,
+                                imageVector = LinkpointIcons.Action.Trash,
                                 contentDescription = null,
                                 tint = if (canDelete) cs.error else cs.onSurface.copy(alpha = 0.38f),
                                 modifier = Modifier.size(18.dp),
@@ -4225,7 +4206,7 @@ private fun PlacesLandmarkActionFooter(
                 .testTag("places_landmark_action_teleport_$itemId"),
         ) {
             Icon(
-                imageVector = Icons.Filled.Explore,
+                imageVector = LinkpointIcons.World.Compass,
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
             )
@@ -4245,7 +4226,7 @@ private fun PlacesLandmarkActionFooter(
                 .testTag("places_landmark_action_map_$itemId"),
         ) {
             Icon(
-                imageVector = Icons.Filled.Map,
+                imageVector = LinkpointIcons.Nav.WorldMap,
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
             )
@@ -4265,7 +4246,7 @@ private fun PlacesLandmarkActionFooter(
                 .testTag("places_landmark_action_copy_slurl_$itemId"),
         ) {
             Icon(
-                imageVector = Icons.Filled.ContentCopy,
+                imageVector = LinkpointIcons.Action.Copy,
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
             )

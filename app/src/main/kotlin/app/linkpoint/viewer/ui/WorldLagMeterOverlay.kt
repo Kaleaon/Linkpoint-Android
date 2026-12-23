@@ -16,10 +16,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -58,6 +56,7 @@ import app.linkpoint.core.model.SimTelemetry
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -388,7 +387,7 @@ private fun LagMeterHeaderRow(
                 .testTag("world_lag_meter_close_button"),
         ) {
             Icon(
-                imageVector = Icons.Filled.Close,
+                imageVector = LinkpointIcons.Action.Close,
                 contentDescription = stringResource(R.string.world_lag_meter_close_cd),
                 tint = cs.onSurfaceVariant,
                 modifier = Modifier.size(18.dp),
@@ -531,7 +530,7 @@ private fun LagMeterCauseSection(
             ) {
                 if (severity == LagSeverity.WARNING || severity == LagSeverity.CRITICAL) {
                     Icon(
-                        imageVector = Icons.Filled.Warning,
+                        imageVector = LinkpointIcons.Status.Warning,
                         contentDescription = null,
                         tint = iconTint,
                         modifier = Modifier.size((14f * scale).dp),
@@ -866,7 +865,7 @@ private fun LagSubsystemTile(
                     horizontalArrangement = Arrangement.spacedBy((3f * scale).dp),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Warning,
+                        imageVector = LinkpointIcons.Status.Warning,
                         contentDescription = null,
                         tint = highlightedColors?.iconTint ?: highlightColor,
                         modifier = Modifier.size((11f * scale).dp),
