@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import android.content.Context
 import android.content.res.Resources
 import android.net.Uri
+import android.provider.DocumentsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -25,11 +26,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.Build
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -130,6 +127,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileNotFoundException
 
 internal data class OfflineBuildUndoRedoUiState(
     val canUndo: Boolean,
@@ -310,9 +309,13 @@ internal fun OfflineBuildStudioScreen(
     var customBudgetInput by rememberSaveable { mutableStateOf("") }
     var showColladaExportDialog by rememberSaveable { mutableStateOf(false) }
     var isExportingCollada by remember { mutableStateOf(false) }
-    var pendingExportPrims by remember { mutableStateOf<List<SimObject>>(emptyList()) }
-    var pendingExportFormat by remember { mutableStateOf(OfflineColladaExportFormat.SINGLE_DAE) }
-    var pendingExportPolicy by remember { mutableStateOf(PrimToColladaExporter.FaceLimitPolicy.FAIL) }
+    var stagedExportPath by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingExportFormat by rememberSaveable { mutableStateOf(OfflineColladaExportFormat.SINGLE_DAE) }
+    var stagedExportPrimCount by rememberSaveable { mutableStateOf(0) }
+    var stagedExportGeometryCount by rememberSaveable { mutableStateOf(0) }
+    var stagedExportTriangleCount by rememberSaveable { mutableStateOf(0) }
+    var stagedExportFileCount by rememberSaveable { mutableStateOf(0) }
+    var stagedExportWarningCount by rememberSaveable { mutableStateOf(0) }
     var statusBanner by remember { mutableStateOf<BuildStudioStatus?>(null) }
     var pfsWorking by remember { mutableStateOf(false) }
 
@@ -496,43 +499,70 @@ internal fun OfflineBuildStudioScreen(
         )
     }
 
+    fun clearStagedExport(deleteFile: Boolean) {
+        val pathToDelete = stagedExportPath
+        stagedExportPath = null
+        stagedExportPrimCount = 0
+        stagedExportGeometryCount = 0
+        stagedExportTriangleCount = 0
+        stagedExportFileCount = 0
+        stagedExportWarningCount = 0
+        if (deleteFile && !pathToDelete.isNullOrBlank()) {
+            val _ = scope.launch(Dispatchers.IO) {
+                val _ = File(pathToDelete).delete()
+            }
+        }
+    }
+
     fun launchColladaWrite(uri: Uri) {
-        val targetPrims = pendingExportPrims
-        if (targetPrims.isEmpty()) return
+        val path = stagedExportPath
         val format = pendingExportFormat
-        val policy = pendingExportPolicy
+        val summary = OfflineColladaExportSummary(
+            primCount = stagedExportPrimCount,
+            geometryCount = stagedExportGeometryCount,
+            triangleCount = stagedExportTriangleCount,
+            fileCount = stagedExportFileCount,
+            warnings = List(stagedExportWarningCount) { "" },
+        )
+        clearStagedExport(deleteFile = false)
         isExportingCollada = true
         statusBanner = null
         val _ = scope.launch {
             try {
                 val result = withContext(Dispatchers.IO) {
-                    SafDocumentWriter.writeStream(
-                        context = ctx,
-                        uri = uri,
-                        openErrorMessage = ctx.getString(R.string.shell_saf_open_destination_failed),
-                    ) { output ->
-                        when (format) {
-                            OfflineColladaExportFormat.SINGLE_DAE ->
-                                OfflineColladaExportHelper.exportSingleDaeToStream(
-                                    prims = targetPrims,
-                                    output = output,
-                                    faceLimitPolicy = policy,
-                                )
-
-                            OfflineColladaExportFormat.LOD_ZIP_PACKAGE ->
-                                OfflineColladaExportHelper.exportLodZipToStream(
-                                    prims = targetPrims,
-                                    output = output,
-                                    cacheDir = ctx.cacheDir,
-                                    faceLimitPolicy = policy,
-                                )
+                    val stagedFile = path?.takeIf { it.isNotBlank() }?.let(::File)
+                    if (stagedFile == null || !stagedFile.isFile || !stagedFile.canRead()) {
+                        try {
+                            val _ = DocumentsContract.deleteDocument(ctx.contentResolver, uri)
+                        } catch (_: Exception) {
+                            // Best-effort cleanup of empty SAF document when staged cache file is gone.
+                        }
+                        Result.failure(
+                            FileNotFoundException(
+                                ctx.getString(R.string.shell_saf_open_destination_failed),
+                            ),
+                        )
+                    } else {
+                        try {
+                            SafDocumentWriter.writeStream(
+                                context = ctx,
+                                uri = uri,
+                                openErrorMessage = ctx.getString(R.string.shell_saf_open_destination_failed),
+                            ) { output ->
+                                stagedFile.inputStream().use { input ->
+                                    val _ = input.copyTo(output)
+                                }
+                                summary
+                            }
+                        } finally {
+                            val _ = stagedFile.delete()
                         }
                     }
                 }
                 statusBanner = result.fold(
-                    onSuccess = { summary ->
+                    onSuccess = { completedSummary ->
                         BuildStudioStatus(
-                            message = formatOfflineColladaExportSuccess(resources, format, summary),
+                            message = formatOfflineColladaExportSuccess(resources, format, completedSummary),
                             isError = false,
                         )
                     },
@@ -554,6 +584,8 @@ internal fun OfflineBuildStudioScreen(
     ) { uri ->
         if (uri != null) {
             launchColladaWrite(uri)
+        } else {
+            clearStagedExport(deleteFile = true)
         }
     }
 
@@ -562,6 +594,8 @@ internal fun OfflineBuildStudioScreen(
     ) { uri ->
         if (uri != null) {
             launchColladaWrite(uri)
+        } else {
+            clearStagedExport(deleteFile = true)
         }
     }
 
@@ -584,18 +618,55 @@ internal fun OfflineBuildStudioScreen(
             onDismiss = { showColladaExportDialog = false },
             onConfirmExport = { targetPrims, format, policy ->
                 showColladaExportDialog = false
-                pendingExportPrims = targetPrims
-                pendingExportFormat = format
-                pendingExportPolicy = policy
-                val filename = OfflineColladaExportHelper.suggestedFilename(format)
-                val launcher = when (format) {
-                    OfflineColladaExportFormat.SINGLE_DAE -> exportDaeLauncher
-                    OfflineColladaExportFormat.LOD_ZIP_PACKAGE -> exportLodZipLauncher
-                }
-                val _ = launcher.safeLaunch(filename) {
-                    statusBanner = BuildStudioStatus(
-                        message = ctx.getString(R.string.picker_file_unavailable),
-                        isError = true,
+                clearStagedExport(deleteFile = true)
+                isExportingCollada = true
+                statusBanner = null
+                val _ = scope.launch {
+                    val stagedResult = try {
+                        val staged = withContext(Dispatchers.IO) {
+                            OfflineColladaExportHelper.stageExportToCacheFile(
+                                prims = targetPrims,
+                                format = format,
+                                cacheDir = ctx.cacheDir,
+                                faceLimitPolicy = policy,
+                            )
+                        }
+                        Result.success(staged)
+                    } catch (ce: CancellationException) {
+                        throw ce
+                    } catch (t: Throwable) {
+                        Result.failure(t)
+                    } finally {
+                        isExportingCollada = false
+                    }
+                    stagedResult.fold(
+                        onSuccess = { staged ->
+                            stagedExportPath = staged.file.absolutePath
+                            pendingExportFormat = format
+                            stagedExportPrimCount = staged.summary.primCount
+                            stagedExportGeometryCount = staged.summary.geometryCount
+                            stagedExportTriangleCount = staged.summary.triangleCount
+                            stagedExportFileCount = staged.summary.fileCount
+                            stagedExportWarningCount = staged.summary.warnings.size
+                            val filename = OfflineColladaExportHelper.suggestedFilename(format)
+                            val launcher = when (format) {
+                                OfflineColladaExportFormat.SINGLE_DAE -> exportDaeLauncher
+                                OfflineColladaExportFormat.LOD_ZIP_PACKAGE -> exportLodZipLauncher
+                            }
+                            val _ = launcher.safeLaunch(filename) {
+                                clearStagedExport(deleteFile = true)
+                                statusBanner = BuildStudioStatus(
+                                    message = ctx.getString(R.string.picker_file_unavailable),
+                                    isError = true,
+                                )
+                            }
+                        },
+                        onFailure = { err ->
+                            statusBanner = BuildStudioStatus(
+                                message = formatOfflineColladaExportError(resources, err),
+                                isError = true,
+                            )
+                        },
                     )
                 }
             },
@@ -709,7 +780,7 @@ internal fun OfflineBuildStudioScreen(
                             modifier = Modifier.weight(1f),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Build,
+                                imageVector = LinkpointIcons.World.BuildTools,
                                 contentDescription = null,
                                 tint = cs.primary,
                                 modifier = Modifier.size(20.dp),
@@ -1051,7 +1122,7 @@ internal fun OfflineBuildStudioScreen(
                                 .testTag("offline_build_create_prim_button"),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Add,
+                                imageVector = LinkpointIcons.Action.Add,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )
@@ -1262,7 +1333,7 @@ internal fun OfflineBuildStudioScreen(
                                 .testTag("offline_build_delete_prim_button"),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Delete,
+                                imageVector = LinkpointIcons.Action.Trash,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )
@@ -2111,7 +2182,7 @@ private fun OfflineVec3TransformSection(
                                     .testTag("${tagPrefix}_nudge_${axis.name.lowercase()}_minus"),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.Remove,
+                                    imageVector = LinkpointIcons.Action.Decrease,
                                     contentDescription = "-${axis.name}",
                                 )
                             }
@@ -2122,7 +2193,7 @@ private fun OfflineVec3TransformSection(
                                     .testTag("${tagPrefix}_nudge_${axis.name.lowercase()}_plus"),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.Add,
+                                    imageVector = LinkpointIcons.Action.Add,
                                     contentDescription = "+${axis.name}",
                                 )
                             }
