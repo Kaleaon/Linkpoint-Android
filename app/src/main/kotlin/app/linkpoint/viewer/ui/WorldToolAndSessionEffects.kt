@@ -7,10 +7,12 @@ import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.ObjectPermissionsLogic
+import app.linkpoint.viewer.DesktopBuildCommand
 import app.linkpoint.viewer.ui.components.AccessibleAutoDismissEffect
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.world.SnapshotCapture
 import app.linkpoint.viewer.world.VideoResolution
+import app.linkpoint.viewer.world.shared.GizmoMode
 import app.linkpoint.viewer.world.shared.SharedHudControlCoordinator
 import app.linkpoint.viewer.world.shared.ViewportGizmoCallbacks
 import app.linkpoint.viewer.world.shared.ViewportGizmoConfig
@@ -341,6 +343,52 @@ internal fun WorldScreenState.WorldToolAndSessionEffects() {
             openTool(ActiveWorldTool.BUILD_STUDIO)
         }
         host.consumeBuildStudioEdit(req.requestId)
+    }
+
+    LaunchedEffect(pendingDesktopBuildCommand) {
+        val req = pendingDesktopBuildCommand ?: return@LaunchedEffect
+        when (req.command) {
+            DesktopBuildCommand.TOGGLE_BUILD_TOOLS -> {
+                toggleTool(ActiveWorldTool.BUILD_STUDIO)
+                host.consumeDesktopBuildCommand(req.requestId)
+            }
+
+            DesktopBuildCommand.MODE_FOCUS -> {
+                val currentHit = buildStudioTarget?.first
+                val currentTab = buildStudioTarget?.second
+                if (currentTab == null || currentTab == BuildStudioTab.CREATE) {
+                    buildStudioTarget = currentHit to BuildStudioTab.OBJECT
+                }
+                openTool(ActiveWorldTool.BUILD_STUDIO)
+                host.consumeDesktopBuildCommand(req.requestId)
+            }
+
+            DesktopBuildCommand.MODE_MOVE -> {
+                gizmoMode = GizmoMode.TRANSLATE
+                openTool(ActiveWorldTool.BUILD_STUDIO)
+                host.consumeDesktopBuildCommand(req.requestId)
+            }
+
+            DesktopBuildCommand.MODE_ROTATE -> {
+                gizmoMode = GizmoMode.ROTATE
+                openTool(ActiveWorldTool.BUILD_STUDIO)
+                host.consumeDesktopBuildCommand(req.requestId)
+            }
+
+            DesktopBuildCommand.MODE_STRETCH -> {
+                gizmoMode = GizmoMode.SCALE
+                openTool(ActiveWorldTool.BUILD_STUDIO)
+                host.consumeDesktopBuildCommand(req.requestId)
+            }
+
+            DesktopBuildCommand.UNDO,
+            DesktopBuildCommand.REDO,
+            -> {
+                if (activeTool != ActiveWorldTool.BUILD_STUDIO) {
+                    host.consumeDesktopBuildCommand(req.requestId)
+                }
+            }
+        }
     }
 
     LaunchedEffect(zenMode) {
