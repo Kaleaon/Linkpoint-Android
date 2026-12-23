@@ -58,7 +58,6 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
-import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.RegisterBackdropBlurOverlay
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
@@ -115,11 +114,13 @@ internal fun modalChromeTokens(
     )
     val (headerFg, headerBgRef) = LookResolver.headerColorsFor(pack, accentColor, colorScheme, extra)
 
-    val isGloss = LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.GLOSS
+    val surfaceTreatment = LookResolver.surfaceTreatmentFor(pack)
+    val isFrosted = surfaceTreatment == SurfaceTreatment.FROSTED
+    val isGloss = surfaceTreatment == SurfaceTreatment.GLOSS
     val glossHighlight = ColorContrast.specularHighlightFor(colorScheme, extra)
     val baseSurfaceRef = when {
         resolved.chromeProfile == ChromeProfile.TERMINAL_CRT -> colorScheme.background
-        pack.navChrome == NavChrome.LIQUID_GLASS || pack.navChrome == NavChrome.ORBITAL_HUD || isGloss -> colorScheme.surfaceContainerHigh
+        isFrosted || isGloss -> colorScheme.surfaceContainerHigh
         else -> resolved.panelSurface.copy(alpha = 1f)
     }
     val opaqueSurfaceRef = if (isGloss) {
@@ -179,7 +180,6 @@ internal fun modalChromeTokens(
         CardStyle.FROSTED, CardStyle.RULE, CardStyle.QUIET, CardStyle.CAP, CardStyle.TONAL,
         -> pack.borderWidth.coerceAtLeast(1.dp)
     }
-    val isFrosted = LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED
     val border: BorderStroke? = when {
         (isFrosted && glassEnabled) || pack.look.card == CardStyle.GLOSS -> null
         pack.look.card == CardStyle.BEVEL -> resolved.panelBorder
@@ -320,6 +320,7 @@ fun ThemedDialog(
     maxWidth: Dp = 460.dp,
     maxHeight: Dp = 680.dp,
     widthFraction: Float = 0.92f,
+    bodyHorizontalPadding: Dp = Dp.Unspecified,
     fillMaxHeight: Boolean = false,
     paneTitleText: String = title,
     properties: DialogProperties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
@@ -367,6 +368,7 @@ fun ThemedDialog(
         maxWidth = maxWidth,
         maxHeight = maxHeight,
         widthFraction = widthFraction,
+        bodyHorizontalPadding = bodyHorizontalPadding,
         fillMaxHeight = fillMaxHeight,
         paneTitleText = paneTitleText,
         properties = properties,
@@ -412,6 +414,7 @@ internal fun ThemedDialog(
     maxWidth: Dp = 460.dp,
     maxHeight: Dp = 680.dp,
     widthFraction: Float = 0.92f,
+    bodyHorizontalPadding: Dp = Dp.Unspecified,
     fillMaxHeight: Boolean = false,
     paneTitleText: String = "",
     properties: DialogProperties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
@@ -587,13 +590,18 @@ internal fun ThemedDialog(
                         headerContent(style, headerFocusRequester, handleDismiss)
 
                         if (content != null) {
+                            val resolvedBodyHorizontalPad = if (bodyHorizontalPadding != Dp.Unspecified) {
+                                bodyHorizontalPadding
+                            } else {
+                                dialogPad
+                            }
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .weight(1f, fill = fillMaxHeight)
                                     .then(if (scrollableBody) Modifier.verticalScroll(rememberScrollState()) else Modifier)
                                     .padding(
-                                        horizontal = dialogPad,
+                                        horizontal = resolvedBodyHorizontalPad,
                                         vertical = if (pack.look.head == HeadStyle.SWEEP) {
                                             (dialogPad + 2.dp).coerceAtMost(18.dp)
                                         } else {
@@ -650,6 +658,7 @@ internal fun ThemedDialog(
                     elevatedShadow = 12.dp,
                     bevelShadow = 3.dp,
                     isTransparentSurface = resolvedSurfaceColor == Color.Transparent,
+                    flatOverlayChrome = style.flatOverlayChrome,
                 )
                 val resolvedTonalElevation = if (tonalElevation != Dp.Unspecified) {
                     tonalElevation

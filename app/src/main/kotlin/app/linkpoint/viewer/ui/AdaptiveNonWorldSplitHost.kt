@@ -16,20 +16,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,9 +42,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StargateChevronTelemetryAccent
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -303,7 +302,7 @@ internal fun NonWorldSplitHost(
         ) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 if (stargateColors != null) {
                     StargateChevronTelemetryAccent(
@@ -319,9 +318,9 @@ internal fun NonWorldSplitHost(
                 }
                 Icon(
                     imageVector = if (sidePaneVisible) {
-                        Icons.AutoMirrored.Filled.KeyboardArrowRight
+                        LinkpointIcons.Nav.ChevronRight
                     } else {
-                        Icons.AutoMirrored.Filled.KeyboardArrowLeft
+                        LinkpointIcons.Nav.ChevronLeft
                     },
                     contentDescription = stringResource(
                         if (sidePaneVisible) {
@@ -348,9 +347,9 @@ internal fun NonWorldSplitHost(
         ) {
             Icon(
                 imageVector = if (sidePaneVisible) {
-                    Icons.Filled.KeyboardArrowDown
+                    LinkpointIcons.Nav.ChevronDown
                 } else {
-                    Icons.Filled.KeyboardArrowUp
+                    LinkpointIcons.Nav.ChevronUp
                 },
                 contentDescription = stringResource(
                     if (sidePaneVisible) {
@@ -405,9 +404,9 @@ internal fun NonWorldSplitHost(
         primaryWeight = NON_WORLD_SPLIT_PRIMARY_WEIGHT,
         secondaryWeight = NON_WORLD_SPLIT_SECONDARY_WEIGHT,
         tabletopFallbackPrimaryWeight = NON_WORLD_SPLIT_PRIMARY_WEIGHT,
-        tabletopFallbackSecondaryWeight = 1f,
+        tabletopFallbackSecondaryWeight = NON_WORLD_SPLIT_SECONDARY_WEIGHT,
         bookFallbackPrimaryWeight = NON_WORLD_SPLIT_PRIMARY_WEIGHT,
-        bookFallbackSecondaryWeight = 1f,
+        bookFallbackSecondaryWeight = NON_WORLD_SPLIT_SECONDARY_WEIGHT,
         horizontalHingeDividerColor = horizontalHingeDividerColor,
         verticalHingeDividerColor = verticalBorderColor,
         verticalDividerColor = verticalBorderColor,
@@ -468,7 +467,7 @@ private fun BookSidePaneCollapseButton(
             .testTag("non_world_side_pane_toggle"),
     ) {
         Icon(
-            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            imageVector = LinkpointIcons.Nav.ChevronRight,
             contentDescription = stringResource(R.string.shell_side_pane_hide),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -492,11 +491,35 @@ internal fun NonWorldDetailSidePane(
     onCollapseSidePane: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
+    val snackbarHostState = LocalSnackbarHostState.current
+    val coordinatorScope = rememberCoroutineScope()
+    val actionCoordinator = rememberDetailInspectorActionCoordinator(
+        snackbarHostState = snackbarHostState,
+        scope = coordinatorScope,
+    )
     val region by host.session.region.collectAsStateWithLifecycle()
     val nearby by host.session.nearby.collectAsStateWithLifecycle()
     val balance by host.session.balance.collectAsStateWithLifecycle()
     val parcel by host.session.parcel.collectAsStateWithLifecycle()
     val mutes by host.session.muteList.collectAsStateWithLifecycle()
+
+    val activeSelectionKey: Any? = when (destination) {
+        NavDestination.CHAT -> selectionState.selectedChatThread
+        NavDestination.INVENTORY -> selectionState.selectedInventoryItemId
+        NavDestination.OUTFITS -> selectionState.selectedOutfitFolderId
+        NavDestination.OBJECTS -> selectionState.selectedObjectLocalId
+        NavDestination.PARCEL -> selectionState.selectedParcelTabKey
+        NavDestination.TRANSACTIONS -> selectionState.selectedTransactionId
+        NavDestination.MUTE_LIST -> selectionState.selectedMuteEntry
+        else -> null
+    }
+
+    LaunchedEffect(destination) {
+        actionCoordinator.onDestinationChanged()
+    }
+    LaunchedEffect(activeSelectionKey) {
+        actionCoordinator.onSelectionChanged(activeSelectionKey)
+    }
 
     val (panelTitle, panelSubtitle, summaryLine) = when (destination) {
         NavDestination.CHAT -> Triple(
@@ -595,26 +618,90 @@ internal fun NonWorldDetailSidePane(
                     modifier = Modifier.testTag("non_world_detail_summary"),
                 )
                 ThemedHorizontalDivider()
-                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                    when (destination) {
-                        NavDestination.CHAT -> ChatDetailInspector(
-                            host = host,
-                            selectionState = selectionState,
-                            modifier = Modifier.fillMaxSize(),
-                        )
+                DetailInspectorStatusBannerHost(
+                    coordinator = actionCoordinator,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                CompositionLocalProvider(LocalDetailInspectorActionCoordinator provides actionCoordinator) {
+                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                        when (destination) {
+                            NavDestination.CHAT -> ChatDetailInspector(
+                                host = host,
+                                selectionState = selectionState,
+                                modifier = Modifier.fillMaxSize(),
+                            )
 
-                        NavDestination.INVENTORY -> InventoryDetailInspector(
-                            host = host,
-                            selectionState = selectionState,
-                            modifier = Modifier.fillMaxSize(),
-                        )
+                            NavDestination.INVENTORY -> InventoryDetailInspector(
+                                host = host,
+                                selectionState = selectionState,
+                                actionCoordinator = actionCoordinator,
+                                modifier = Modifier.fillMaxSize(),
+                            )
 
-                        NavDestination.RADAR -> Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .testTag("detail_inspector_radar"),
-                        ) {
-                            PersistentRadarMapPane(
+                            NavDestination.RADAR -> Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .testTag("detail_inspector_radar"),
+                            ) {
+                                PersistentRadarMapPane(
+                                    host = host,
+                                    paneMode = paneMode,
+                                    onCyclePaneMode = onCyclePaneMode,
+                                    onSelectPaneMode = onSelectPaneMode,
+                                    compactChrome = compactChrome,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
+
+                            NavDestination.MAP -> Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .testTag("detail_inspector_map"),
+                            ) {
+                                PersistentRadarMapPane(
+                                    host = host,
+                                    paneMode = paneMode,
+                                    onCyclePaneMode = onCyclePaneMode,
+                                    onSelectPaneMode = onSelectPaneMode,
+                                    compactChrome = compactChrome,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
+
+                            NavDestination.OUTFITS -> OutfitsDetailInspector(
+                                host = host,
+                                selectionState = selectionState,
+                                actionCoordinator = actionCoordinator,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+
+                            NavDestination.OBJECTS -> ObjectsDetailInspector(
+                                host = host,
+                                selectionState = selectionState,
+                                actionCoordinator = actionCoordinator,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+
+                            NavDestination.PARCEL -> ParcelDetailInspector(
+                                host = host,
+                                selectionState = selectionState,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+
+                            NavDestination.TRANSACTIONS -> TransactionsDetailInspector(
+                                host = host,
+                                selectionState = selectionState,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+
+                            NavDestination.MUTE_LIST -> MuteListDetailInspector(
+                                host = host,
+                                selectionState = selectionState,
+                                actionCoordinator = actionCoordinator,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+
+                            else -> PersistentRadarMapPane(
                                 host = host,
                                 paneMode = paneMode,
                                 onCyclePaneMode = onCyclePaneMode,
@@ -623,64 +710,11 @@ internal fun NonWorldDetailSidePane(
                                 modifier = Modifier.fillMaxSize(),
                             )
                         }
-
-                        NavDestination.MAP -> Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .testTag("detail_inspector_map"),
-                        ) {
-                            PersistentRadarMapPane(
-                                host = host,
-                                paneMode = paneMode,
-                                onCyclePaneMode = onCyclePaneMode,
-                                onSelectPaneMode = onSelectPaneMode,
-                                compactChrome = compactChrome,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                        }
-
-                        NavDestination.OUTFITS -> OutfitsDetailInspector(
-                            host = host,
-                            selectionState = selectionState,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-
-                        NavDestination.OBJECTS -> ObjectsDetailInspector(
-                            host = host,
-                            selectionState = selectionState,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-
-                        NavDestination.PARCEL -> ParcelDetailInspector(
-                            host = host,
-                            selectionState = selectionState,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-
-                        NavDestination.TRANSACTIONS -> TransactionsDetailInspector(
-                            host = host,
-                            selectionState = selectionState,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-
-                        NavDestination.MUTE_LIST -> MuteListDetailInspector(
-                            host = host,
-                            selectionState = selectionState,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-
-                        else -> PersistentRadarMapPane(
-                            host = host,
-                            paneMode = paneMode,
-                            onCyclePaneMode = onCyclePaneMode,
-                            onSelectPaneMode = onSelectPaneMode,
-                            compactChrome = compactChrome,
-                            modifier = Modifier.fillMaxSize(),
-                        )
                     }
                 }
             }
         }
+        DetailInspectorConfirmationDialogHost(coordinator = actionCoordinator)
     }
 }
 

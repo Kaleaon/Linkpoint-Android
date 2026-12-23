@@ -123,14 +123,16 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.MINIMAP_OVERLAY_SCRIM_ALPHA
 import app.linkpoint.viewer.theme.MapCartographicPalette
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.theme.mapCartographicPalette
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementHelper
 import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementTracker
 import app.linkpoint.viewer.ui.components.NonModalPanelFocusEffect
 import app.linkpoint.viewer.ui.components.PIP_BOY_SHOUT_RING_ALPHA
-import app.linkpoint.viewer.ui.components.PIP_BOY_TERRAIN_SCRIM_ALPHA
 import app.linkpoint.viewer.ui.components.PIP_BOY_WHISPER_RING_ALPHA
+import app.linkpoint.viewer.ui.components.PipBoyMapTerrainScrimOverlay
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -138,13 +140,12 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedIconButton
-import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.TransitionPoliteAnnouncer
 import app.linkpoint.viewer.ui.components.autoPilotAnnouncementLabels
-import app.linkpoint.viewer.ui.components.drawPipBoyRadarScope
+import app.linkpoint.viewer.ui.components.drawPipBoyMapScopeOverlay
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
+import app.linkpoint.viewer.ui.components.pipBoyMapBackdropColor
 import kotlinx.coroutines.flow.StateFlow
 import java.util.UUID
 import kotlin.math.PI
@@ -612,9 +613,10 @@ internal fun shouldStackMinimapHeader(
     fontScale: Float,
     buttonCount: Int = 2,
     horizontalPaddingDp: Dp = 16.dp,
+    largeTypeEnabled: Boolean = false,
 ): Boolean {
     val remainingWidthDp = containerWidthDp - horizontalPaddingDp - (MINIMAP_HEADER_BUTTON_WIDTH_DP * buttonCount)
-    val requiredWidthDp = MINIMAP_MIN_COORDS_WIDTH_DP * fontScale.coerceAtLeast(1f)
+    val requiredWidthDp = MINIMAP_MIN_COORDS_WIDTH_DP * effectiveFontScale(fontScale, largeTypeEnabled).coerceAtLeast(1f)
     return remainingWidthDp < requiredWidthDp
 }
 
@@ -869,7 +871,7 @@ fun WorldMinimapOverlay(
         }
     }
 
-    val fontScale = LocalDensity.current.fontScale
+    val fontScale = currentEffectiveFontScale()
     val overlayWidthDp = widthOverride ?: if (compact) HUD_MINIMAP_COMPACT_WIDTH else HUD_MINIMAP_STANDARD_WIDTH
     val widthModifier = Modifier.width(overlayWidthDp)
     val radarCanvasSize = canvasSizeOverride ?: if (compact) HUD_MINIMAP_COMPACT_CANVAS else HUD_MINIMAP_STANDARD_CANVAS
@@ -1065,7 +1067,7 @@ fun WorldMinimapOverlay(
                         .size(radarCanvasSize)
                         .align(Alignment.CenterHorizontally)
                         .clip(look.tileShape)
-                        .background(if (isPipBoy) cs.background else Color(MapTiles.WATER_COLOR))
+                        .background(pipBoyMapBackdropColor(isPipBoy = isPipBoy, background = cs.background))
                         .linkpointDpadCapture(
                             shape = look.tileShape,
                             onNavigationKeyEvent = { event ->
@@ -1327,12 +1329,11 @@ fun WorldMinimapOverlay(
                                 },
                         )
                     }
-                    val minimapScrimColor = if (isPipBoy) {
-                        cs.background.copy(alpha = PIP_BOY_TERRAIN_SCRIM_ALPHA)
-                    } else {
-                        mapPalette.overlayScrim.copy(alpha = MINIMAP_OVERLAY_SCRIM_ALPHA)
-                    }
-                    Box(modifier = Modifier.fillMaxSize().background(minimapScrimColor))
+                    PipBoyMapTerrainScrimOverlay(
+                        isPipBoy = isPipBoy,
+                        background = cs.background,
+                        defaultScrimColor = mapPalette.overlayScrim.copy(alpha = MINIMAP_OVERLAY_SCRIM_ALPHA),
+                    )
 
                     val haloColor = cs.background
                     val friendColor = lp.ok
@@ -1502,9 +1503,8 @@ fun WorldMinimapOverlay(
 
                         // Subtle viewport crosshairs or shared Pip-Boy phosphor radar scope
                         if (isPipBoy) {
-                            drawPipBoyRadarScope(
-                                scopeCenter = Offset(w * 0.5f, h * 0.5f),
-                                outerRadius = minOf(w, h) * 0.46f,
+                            drawPipBoyMapScopeOverlay(
+                                isPipBoy = true,
                                 primary = cs.primary,
                                 reticleStroke = lp.trackOutline,
                             )
@@ -2526,9 +2526,9 @@ internal fun MinimapResidentCalloutPill(
                     )
                 }
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ThemedFlowActionRow(
+                horizontalSpacing = 6.dp,
+                verticalSpacing = 6.dp,
             ) {
                 ThemedHudChip(
                     label = walkLabel,
@@ -2540,7 +2540,6 @@ internal fun MinimapResidentCalloutPill(
                         "resident",
                     ),
                     modifier = Modifier
-                        .weight(1f)
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("minimap_callout_walk_button"),
                 )
@@ -2555,7 +2554,6 @@ internal fun MinimapResidentCalloutPill(
                         "resident",
                     ),
                     modifier = Modifier
-                        .weight(1f)
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("minimap_callout_tp_button"),
                 )

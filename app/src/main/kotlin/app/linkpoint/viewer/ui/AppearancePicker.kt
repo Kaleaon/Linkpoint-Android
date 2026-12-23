@@ -39,6 +39,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
@@ -97,6 +99,8 @@ import app.linkpoint.viewer.ui.components.macAquaPinstripe
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
+import app.linkpoint.viewer.ui.components.stargateTacticalColors
+import app.linkpoint.viewer.ui.components.stargateTacticalFrame
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import app.linkpoint.viewer.ui.crystal.LinkpointCrystal
 import kotlinx.coroutines.Dispatchers
@@ -298,7 +302,11 @@ fun AppearanceBottomSheet(
                         validationErrors = emptyList()
                         errorMessage = context.getString(
                             R.string.theme_studio_error_export_failed,
-                            err.message ?: err::class.simpleName.orEmpty(),
+                            err.toUserFacingError(
+                                context = context,
+                                fallbackResId = R.string.core_error_generic,
+                                logTag = "ThemeStudio",
+                            ),
                         )
                     },
                 )
@@ -334,7 +342,11 @@ fun AppearanceBottomSheet(
                         validationErrors = emptyList()
                         errorMessage = context.getString(
                             R.string.theme_studio_error_file_import,
-                            err.message ?: context.getString(R.string.theme_studio_error_unable_read_file),
+                            err.toUserFacingError(
+                                context = context,
+                                fallbackResId = R.string.theme_studio_error_unable_read_file,
+                                logTag = "ThemeStudio",
+                            ),
                         )
                     },
                 )
@@ -1063,20 +1075,18 @@ internal fun previewCardBorder(
 
     PreviewCardChrome.BEVEL_3D,
     PreviewCardChrome.ART_DECO_STEPPED,
-    PreviewCardChrome.SWISS_HAIRLINE,
+    PreviewCardChrome.STARGATE_COMMAND,
     -> null
 
     PreviewCardChrome.BRUTALIST_FRAME -> previewLook.borderStroke()
 
+    PreviewCardChrome.SWISS_HAIRLINE,
     PreviewCardChrome.SKEUOMORPH_TACTILE,
     PreviewCardChrome.METRO_FLAT,
     PreviewCardChrome.STANDARD,
     -> previewLook.cardBorder
 
     PreviewCardChrome.CYBERPUNK_CHAMFER -> previewLook.borderStroke(colorScheme.primary, width = 1.5.dp)
-
-    PreviewCardChrome.STARGATE_COMMAND ->
-        previewLook.borderStroke(previewLook.headerDividerColor, width = activeLayout.borderWidth.coerceAtLeast(1.5.dp))
 
     PreviewCardChrome.LCARS_CAP -> previewLook.borderStroke(previewLook.cardAccentBarColor, width = 2.dp)
 
@@ -1086,14 +1096,14 @@ internal fun previewCardBorder(
     PreviewCardChrome.MAC_AQUA_PINSTRIPE -> previewLook.borderStroke(previewLook.controlBorder, width = 1.dp)
 
     PreviewCardChrome.PSP_XMB_FROSTED ->
-        previewLook.borderStroke(colorScheme.outlineVariant.copy(alpha = 0.55f), width = 1.dp)
+        previewLook.borderStroke(ColorContrast.resolveXmbFrostedCardBorder(colorScheme), width = 1.dp)
 
     PreviewCardChrome.FRUTIGER_AERO_GLOSS ->
         previewLook.borderStroke(colorScheme.primary.copy(alpha = 0.65f), width = activeLayout.borderWidth.coerceAtLeast(1.dp))
 }
 
 internal fun previewCardTopRuleWidth(previewLook: ResolvedLook): Dp = if (previewLook.previewCardChrome == PreviewCardChrome.SWISS_HAIRLINE) {
-    previewLook.cardTopRuleWidth.coerceAtLeast(1.dp)
+    previewLook.cardTopRuleWidth
 } else {
     0.dp
 }
@@ -1130,6 +1140,11 @@ private fun LiveDesignPreviewCard(
     val effectiveGlassEnabled = glassEffectsEnabled && !glassPausedByPowerPolicy
 
     val useEditorialInkRules = previewCardUsesEditorialInkRules(previewLook.previewCardChrome, chrome)
+    val cardColor = previewCardContainerColor(
+        previewCardChrome = previewLook.previewCardChrome,
+        cardSurface = previewLook.cardSurface,
+        glassEnabled = effectiveGlassEnabled,
+    )
 
     val cardModifier = when (previewLook.previewCardChrome) {
         PreviewCardChrome.LIQUID_GLASS -> if (effectiveGlassEnabled) {
@@ -1179,12 +1194,26 @@ private fun LiveDesignPreviewCard(
             Modifier.fillMaxWidth()
         }
 
+        PreviewCardChrome.STARGATE_COMMAND -> {
+            val tactical = stargateTacticalColors(
+                colorScheme = cs,
+                accentColor = cs.primary,
+                surfaceBackground = cardColor,
+            )
+            Modifier
+                .fillMaxWidth()
+                .stargateTacticalFrame(
+                    borderColor = tactical.border,
+                    chevronColor = tactical.chevronActive,
+                    chamferSize = activeLayout.cornerMedium.coerceAtLeast(6.dp),
+                )
+        }
+
         PreviewCardChrome.MAC_AQUA_PINSTRIPE,
         PreviewCardChrome.PSP_XMB_FROSTED,
         PreviewCardChrome.BRUTALIST_FRAME,
         PreviewCardChrome.SKEUOMORPH_TACTILE,
         PreviewCardChrome.CYBERPUNK_CHAMFER,
-        PreviewCardChrome.STARGATE_COMMAND,
         PreviewCardChrome.LCARS_CAP,
         PreviewCardChrome.CRT_TERMINAL,
         PreviewCardChrome.METRO_FLAT,
@@ -1192,11 +1221,6 @@ private fun LiveDesignPreviewCard(
         -> Modifier.fillMaxWidth()
     }
 
-    val cardColor = previewCardContainerColor(
-        previewCardChrome = previewLook.previewCardChrome,
-        cardSurface = previewLook.cardSurface,
-        glassEnabled = effectiveGlassEnabled,
-    )
     val cardBorder = previewCardBorder(
         previewLook = previewLook,
         colorScheme = cs,
@@ -1505,6 +1529,22 @@ internal fun resolveFeaturedComboChipColors(
     borderColor = if (selected) colorScheme.primary else colorScheme.outlineVariant,
 )
 
+/**
+ * Resolves the container and clip shape for a featured design combo chip.
+ *
+ * Art Deco stepped chips always use [RectangleShape] so the surface fill and clip align with
+ * [Modifier.artDecoSteppedFrame]'s sharp rectangular border and stepped corner brackets even when
+ * a rounded active layout (such as Liquid Glass or M3 Expressive) is selected.
+ */
+internal fun resolveFeaturedComboChipShape(
+    activeLayout: LayoutPack,
+    comboLayout: LayoutPack,
+): Shape = if (LookResolver.previewCardChromeFor(comboLayout) == PreviewCardChrome.ART_DECO_STEPPED) {
+    RectangleShape
+} else {
+    SettingsThemeStyle.buttonShape(activeLayout)
+}
+
 /** One-tap curated design combos (Pip-Boy 3000, Mojave Amber, Stargate Atlantis, Liquid Glass, etc.). */
 @Composable
 private fun FeaturedDesignCombosStrip(
@@ -1529,7 +1569,10 @@ private fun FeaturedDesignCombosStrip(
                 val comboPalette = Palettes.byKey(combo.paletteKey)
                 val isSelected = currentLayoutKey == combo.layoutKey && currentPaletteKey == combo.paletteKey
                 val isArtDecoStepped = LookResolver.previewCardChromeFor(comboLayout) == PreviewCardChrome.ART_DECO_STEPPED
-                val shape = SettingsThemeStyle.buttonShape(layout)
+                val shape = resolveFeaturedComboChipShape(
+                    activeLayout = layout,
+                    comboLayout = comboLayout,
+                )
                 val chipColors = resolveFeaturedComboChipColors(cs, isSelected)
                 val comboAccent = Color(comboPalette.c.getValue("pri"))
                 ThemedSurface(

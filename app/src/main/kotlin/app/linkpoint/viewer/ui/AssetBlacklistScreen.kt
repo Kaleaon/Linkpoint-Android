@@ -39,6 +39,7 @@ import app.linkpoint.core.scene.AssetBlacklistEntry
 import app.linkpoint.core.scene.AssetBlacklistType
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
@@ -127,20 +128,24 @@ internal fun AssetBlacklistScreen(
             }
         }
 
+    val density = LocalLinkpointLook.current.densityTokens
+
     ResponsiveScreenContainer(
         modifier = modifier.fillMaxSize(),
         contentModifier = Modifier.testTag("asset_blacklist_screen"),
-        contentPadding = PaddingValues(0.dp),
+        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: inner header and scrollable list own their insets
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             Column(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = density.screenPadding, vertical = density.rowVerticalPadding),
+                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                 ) {
                     val temporarySummary =
                         pluralStringResource(
@@ -178,8 +183,8 @@ internal fun AssetBlacklistScreen(
                 }
                 ThemedFlowActionRow(
                     modifier = Modifier.selectableGroup(),
-                    horizontalSpacing = 8.dp,
-                    verticalSpacing = 6.dp,
+                    horizontalSpacing = density.listSpacing,
+                    verticalSpacing = density.listSpacing,
                 ) {
                     ThemedChip(
                         selected = scopeFilter == BlacklistScopeFilter.ALL,
@@ -208,8 +213,8 @@ internal fun AssetBlacklistScreen(
                 }
                 FlowRow(
                     modifier = Modifier.fillMaxWidth().selectableGroup(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                    verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                 ) {
                     ThemedChip(
                         selected = typeFilter == null,
@@ -269,7 +274,7 @@ internal fun AssetBlacklistScreen(
                                 Text(displayName, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             },
                             supportingContent = {
-                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2)) {
                                     Text(detail, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                     Text(
                                         text = entry.id.toString(),
@@ -284,7 +289,7 @@ internal fun AssetBlacklistScreen(
                                 if (entry.type == AssetBlacklistType.SOUND) {
                                     val isPreviewing = previewingSoundId == entry.id
                                     Row(
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         ThemedButton(

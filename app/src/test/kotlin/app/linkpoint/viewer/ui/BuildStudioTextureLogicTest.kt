@@ -363,10 +363,12 @@ class BuildStudioTextureLogicTest {
         }
         val buildSrc = listOf(
             "BuildStudioSheet.kt",
+            "BuildStudioSections.kt",
             "BuildStudioPbrSection.kt",
             "BuildStudioTextureTab.kt",
             "BuildStudioTargetAndPermissions.kt",
             "BuildStudioControlRows.kt",
+            "LiveSessionBuildBackend.kt",
         ).joinToString("\n") { File(rootDir, "src/main/kotlin/app/linkpoint/viewer/ui/$it").readText() }
         val pickerSrc = File(rootDir, "src/main/kotlin/app/linkpoint/viewer/ui/InventoryAssetPickerSheet.kt").readText()
 

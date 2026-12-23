@@ -23,6 +23,8 @@ import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.scene.FlexibleParams
+import app.linkpoint.core.scene.ReflectionProbeParams
+import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
@@ -66,6 +68,8 @@ class BuildStudioFeaturesComposeRobolectricTest {
 
         assertEquals("features", app.host.subViews.activeSubView(ScreenSubViewRegistry.SCREEN_BUILD))
         val _ = composeRule.onNodeWithTag("build_features_tab").assertExists()
+        val _ = composeRule.onNodeWithTag("features_reflection_probe_card").assertExists()
+        val _ = composeRule.onNodeWithTag("features_animesh_card").assertExists()
         val _ = composeRule.onNodeWithTag("features_light_card").assertExists()
         val _ = composeRule.onNodeWithTag("features_projector_card").assertExists()
         val _ = composeRule.onNodeWithTag("features_flexible_card").assertExists()
@@ -80,13 +84,16 @@ class BuildStudioFeaturesComposeRobolectricTest {
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 BuildStudioFeaturesTab(
-                    host = app.host,
+                    backend = LiveSessionBuildBackend(
+                        session = app.host.session,
+                        disconnectedMessage = "Disconnected",
+                    ),
                     selectedObject = selected,
                     inspectInfo = null,
                     inventoryState = InventoryState(),
                     capabilities = emptyMap(),
                     isConnected = false,
-                    disconnectedMsg = "Disconnected",
+                    host = app.host,
                     onOpenAssetPicker = { _, _, _ -> },
                     onStatus = { _, _ -> },
                 )
@@ -94,6 +101,8 @@ class BuildStudioFeaturesComposeRobolectricTest {
         }
 
         val _ = composeRule.onNodeWithTag("features_status_banner").assertExists()
+        val _ = composeRule.onNodeWithTag("features_reflection_probe_toggle").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("features_animesh_toggle").assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("features_light_toggle").assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("features_projector_pick").assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("features_flexible_toggle").assertIsNotEnabled()
@@ -117,13 +126,16 @@ class BuildStudioFeaturesComposeRobolectricTest {
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 BuildStudioFeaturesTab(
-                    host = app.host,
+                    backend = LiveSessionBuildBackend(
+                        session = app.host.session,
+                        disconnectedMessage = "Disconnected",
+                    ),
                     selectedObject = selected,
                     inspectInfo = noModInfo,
                     inventoryState = InventoryState(),
                     capabilities = mapOf("GetObjectPhysicsData" to "https://sim.example.org/cap/physics"),
                     isConnected = true,
-                    disconnectedMsg = "Disconnected",
+                    host = app.host,
                     onOpenAssetPicker = { _, _, _ -> },
                     onStatus = { _, _ -> },
                 )
@@ -131,11 +143,132 @@ class BuildStudioFeaturesComposeRobolectricTest {
         }
 
         val _ = composeRule.onNodeWithTag("features_status_banner").assertExists()
+        val _ = composeRule.onNodeWithTag("features_reflection_probe_toggle").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("features_animesh_toggle").assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("features_light_toggle").assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("features_projector_pick").assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("features_flexible_toggle").assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("features_physics_shape_convex").assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("features_physics_apply").assertIsNotEnabled()
+    }
+
+    @Test
+    fun meshObjectDisablesReflectionProbeAndChildPrimDisablesAnimesh() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val objId = UUID.randomUUID()
+        val selected = SimObject(
+            localId = 66L,
+            fullId = objId,
+            parentId = 10L,
+            sculpt = SculptInfo(UUID.randomUUID(), 5),
+        )
+        val modifiableInfo = ObjectInspectInfo(
+            objectId = objId,
+            ownerId = UUID.randomUUID(),
+            ownerMask = ObjectPermissionsLogic.PERM_MODIFY,
+            everyoneMask = ObjectPermissionsLogic.PERM_MODIFY,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                BuildStudioFeaturesTab(
+                    backend = LiveSessionBuildBackend(
+                        session = app.host.session,
+                        disconnectedMessage = "Disconnected",
+                    ),
+                    selectedObject = selected,
+                    inspectInfo = modifiableInfo,
+                    inventoryState = InventoryState(),
+                    capabilities = emptyMap(),
+                    isConnected = true,
+                    host = app.host,
+                    onOpenAssetPicker = { _, _, _ -> },
+                    onStatus = { _, _ -> },
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("features_reflection_probe_toggle").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("features_reflection_probe_mesh_note").assertExists()
+        val _ = composeRule.onNodeWithTag("features_animesh_toggle").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("features_animesh_note").assertTextContains(
+            app.getString(R.string.world_build_studio_features_animesh_child_disabled),
+            substring = true,
+        )
+    }
+
+    @Test
+    fun reflectionProbeNearClipValidatesInputAndClearsErrorOnEdit() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val invalidNumberMsg = app.getString(R.string.world_build_studio_features_invalid_number)
+        val objId = UUID.randomUUID()
+        val selected = SimObject(
+            localId = 88L,
+            fullId = objId,
+            reflectionProbe = ReflectionProbeParams(
+                ambiance = 0.35f,
+                clipDistance = 0.25f,
+                isBox = true,
+                isDynamic = true,
+                isMirror = false,
+            ),
+        )
+        val modifiableInfo = ObjectInspectInfo(
+            objectId = objId,
+            ownerId = UUID.randomUUID(),
+            ownerMask = ObjectPermissionsLogic.PERM_MODIFY,
+            everyoneMask = ObjectPermissionsLogic.PERM_MODIFY,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(
+                    modifier = Modifier
+                        .width(420.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    BuildStudioFeaturesTab(
+                        backend = LiveSessionBuildBackend(
+                            session = app.host.session,
+                            disconnectedMessage = "Disconnected",
+                        ),
+                        selectedObject = selected,
+                        inspectInfo = modifiableInfo,
+                        inventoryState = InventoryState(),
+                        capabilities = emptyMap(),
+                        isConnected = true,
+                        host = app.host,
+                        onOpenAssetPicker = { _, _, _ -> },
+                        onStatus = { _, _ -> },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("features_reflection_probe_volume_sphere").assertExists()
+        val _ = composeRule.onNodeWithTag("features_reflection_probe_volume_box").assertExists()
+        val _ = composeRule.onNodeWithTag("features_reflection_probe_update_static").assertExists()
+        val _ = composeRule.onNodeWithTag("features_reflection_probe_update_dynamic").assertExists()
+        val _ = composeRule.onNodeWithTag("features_reflection_probe_update_mirror").assertExists()
+        val _ = composeRule.onNodeWithTag("features_reflection_probe_update_dynamic_mirror").assertExists()
+        val _ = composeRule.onNodeWithTag("features_reflection_probe_ambiance").assertExists()
+
+        val nearClipNode = composeRule.onNodeWithTag("features_reflection_probe_near_clip")
+        val _ = nearClipNode.performScrollTo()
+        nearClipNode.performTextReplacement("bad")
+        val applyNode = composeRule.onNodeWithTag("features_reflection_probe_apply")
+        val _ = applyNode.performScrollTo()
+        val _ = applyNode.performClick()
+        composeRule.waitForIdle()
+
+        val hasInvalidError = SemanticsMatcher.expectValue(SemanticsProperties.Error, invalidNumberMsg)
+        val hasNoError = SemanticsMatcher.keyNotDefined(SemanticsProperties.Error)
+        val _ = nearClipNode.assert(hasInvalidError)
+
+        nearClipNode.performTextReplacement("0.5")
+        composeRule.waitForIdle()
+        val _ = nearClipNode.assert(hasNoError)
     }
 
     @Test
@@ -316,13 +449,16 @@ class BuildStudioFeaturesComposeRobolectricTest {
                         .verticalScroll(rememberScrollState()),
                 ) {
                     BuildStudioFeaturesTab(
-                        host = app.host,
+                        backend = LiveSessionBuildBackend(
+                            session = app.host.session,
+                            disconnectedMessage = "Disconnected",
+                        ),
                         selectedObject = selected,
                         inspectInfo = modifiableInfo,
                         inventoryState = InventoryState(),
                         capabilities = emptyMap(),
                         isConnected = true,
-                        disconnectedMsg = "Disconnected",
+                        host = app.host,
                         onOpenAssetPicker = { _, _, _ -> },
                         onStatus = { _, _ -> },
                     )

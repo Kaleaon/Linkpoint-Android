@@ -1,5 +1,18 @@
 package app.linkpoint.viewer.ui
 
+import android.content.ContentProvider
+import android.content.ContentValues
+import android.content.pm.ProviderInfo
+import android.database.Cursor
+import android.database.MatrixCursor
+import android.net.Uri
+import android.os.ParcelFileDescriptor
+import android.provider.OpenableColumns
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -10,10 +23,13 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
+import androidx.core.app.ActivityOptionsCompat
+import androidx.core.net.toUri
 import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.GroupInfo
+import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.model.ParcelFlags
 import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.core.model.PrimPreset
@@ -26,7 +42,9 @@ import app.linkpoint.core.scene.LightImageParams
 import app.linkpoint.core.scene.LightParams
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.StudioPlan
+import app.linkpoint.core.scene.StudioPlanCodec
 import app.linkpoint.core.scene.StudioPlanLocalTexture
 import app.linkpoint.core.scene.StudioPlanPrim
 import app.linkpoint.core.scene.StudioPlanRezSession
@@ -40,7 +58,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import java.io.FileNotFoundException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.UUID
@@ -67,6 +87,7 @@ class RezStudioPlanWizardComposeRobolectricTest {
         override val rlvaAllowsRez: Boolean = true
         override val localTextures = LocalTextureRegistry()
         override val scene = SceneStore()
+        override val objectProperties = MutableStateFlow<Map<UUID, ObjectPropertiesInfo>>(emptyMap())
 
         val linkedCalls = ArrayList<List<Long>>()
         var autoEmitObjectUpdate: Boolean = true
@@ -101,18 +122,22 @@ class RezStudioPlanWizardComposeRobolectricTest {
             folderId = UUID.randomUUID(),
         )
 
-        override fun rezPrim(preset: PrimPreset): Boolean {
+        override fun rezPrim(preset: PrimPreset, addFlags: Long): Vec3? {
             rezCalls += 1
             val assigned = nextLocalId++
+            val target = agentPosition.value ?: Vec3(128f, 128f, 25f)
             if (autoEmitObjectUpdate) {
-                emitPrimUpdate(assigned)
+                emitPrimUpdate(assigned, updateFlags = addFlags)
             }
             onRezPrim?.invoke(rezCalls, assigned)
-            return true
+            return target
         }
 
-        fun emitPrimUpdate(localId: Long) {
-            scene.process(Received(Msg.ObjectUpdate, minimalFullObjectUpdate(localId)))
+        override fun inspectObject(localId: Long) {}
+        override fun deselectObject(localId: Long) {}
+
+        fun emitPrimUpdate(localId: Long, updateFlags: Long = SimObject.FLAGS_CREATE_SELECTED) {
+            scene.process(Received(Msg.ObjectUpdate, minimalFullObjectUpdate(localId, updateFlags = updateFlags)))
         }
 
         override fun updateObjectShape(localId: Long, params: PrimParams) {}
@@ -294,12 +319,164 @@ class RezStudioPlanWizardComposeRobolectricTest {
         assertTrue(session.linkedCalls.isEmpty())
     }
 
+    private class FakeStudioPlanSafProvider : ContentProvider() {
+        var openFileCount: Int = 0
+        var queryBehavior: (Uri) -> Cursor? = { null }
+        var openFileBehavior: (Uri, String) -> ParcelFileDescriptor? = { _, _ -> null }
+
+        override fun onCreate(): Boolean = true
+
+        override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor? {
+            openFileCount++
+            return openFileBehavior(uri, mode)
+        }
+
+        override fun query(
+            uri: Uri,
+            projection: Array<out String>?,
+            selection: String?,
+            selectionArgs: Array<out String>?,
+            sortOrder: String?,
+        ): Cursor? = queryBehavior(uri)
+
+        override fun getType(uri: Uri): String? = "application/json"
+        override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+        override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int = 0
+        override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String>?): Int = 0
+    }
+
+    private fun fakePickerRegistryOwner(uriToReturn: Uri): ActivityResultRegistryOwner = object : ActivityResultRegistryOwner {
+        override val activityResultRegistry = object : ActivityResultRegistry() {
+            override fun <I, O> onLaunch(
+                requestCode: Int,
+                contract: ActivityResultContract<I, O>,
+                input: I,
+                options: ActivityOptionsCompat?,
+            ) {
+                val _ = dispatchResult(requestCode, uriToReturn)
+            }
+        }
+    }
+
+    @Test
+    fun filePickerRejectsOversizedStudioPlanWithoutOpeningStreamAndClearsSelectedPlan() {
+        val authority = "app.linkpoint.test.studioplan.oversized"
+        val info = ProviderInfo().apply { this.authority = authority }
+        val provider = Robolectric.buildContentProvider(FakeStudioPlanSafProvider::class.java)
+            .create(info)
+            .get()
+        provider.queryBehavior = {
+            MatrixCursor(arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)).apply {
+                addRow(arrayOf<Any?>("huge.pfs", StudioPlanCodec.MAX_PLAN_BYTES + 1L))
+            }
+        }
+        val oversizedUri = "content://$authority/huge.pfs".toUri()
+        val sandboxParcel = ParcelInfo(
+            localId = 1,
+            name = "Open Sandbox",
+            description = "",
+            areaSqm = 4096,
+            ownerId = SELF_ID,
+            maxPrims = 500,
+            totalPrims = 10,
+            musicUrl = "",
+            mediaUrl = "",
+            parcelFlags = ParcelFlags.CREATE_OBJECTS,
+        )
+        val session = FakeUiRezSession(sandboxParcel)
+        val initialPlan = StudioPlan(name = "Existing Plan", prims = listOf(StudioPlanPrim(name = "Box")))
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides fakePickerRegistryOwner(oversizedUri)) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    RezStudioPlanWizardDialog(
+                        rezSession = session,
+                        rlvaAllowsRez = true,
+                        onDismiss = {},
+                        initialPlan = initialPlan,
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("rez_studio_plan_pick_file_button").performScrollTo().performClick()
+        composeRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeRule.onNodeWithTag("rez_studio_plan_load_error").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        composeRule.onNodeWithTag("rez_studio_plan_load_error")
+            .performScrollTo()
+            .assertTextContains("16 MB", substring = true)
+        composeRule.onNodeWithTag("rez_studio_plan_rez_button").assertIsNotEnabled()
+        assertEquals(0, provider.openFileCount)
+    }
+
+    @Test
+    fun filePickerReportsUnreadableStudioPlanUriAndClearsSelectedPlan() {
+        val authority = "app.linkpoint.test.studioplan.unreadable"
+        val info = ProviderInfo().apply { this.authority = authority }
+        val provider = Robolectric.buildContentProvider(FakeStudioPlanSafProvider::class.java)
+            .create(info)
+            .get()
+        provider.queryBehavior = {
+            MatrixCursor(arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)).apply {
+                addRow(arrayOf<Any?>("offline.pfs", 256L))
+            }
+        }
+        provider.openFileBehavior = { _, _ -> throw FileNotFoundException("offline document") }
+        val unreadableUri = "content://$authority/offline.pfs".toUri()
+        val sandboxParcel = ParcelInfo(
+            localId = 1,
+            name = "Open Sandbox",
+            description = "",
+            areaSqm = 4096,
+            ownerId = SELF_ID,
+            maxPrims = 500,
+            totalPrims = 10,
+            musicUrl = "",
+            mediaUrl = "",
+            parcelFlags = ParcelFlags.CREATE_OBJECTS,
+        )
+        val session = FakeUiRezSession(sandboxParcel)
+        val initialPlan = StudioPlan(name = "Existing Plan", prims = listOf(StudioPlanPrim(name = "Box")))
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides fakePickerRegistryOwner(unreadableUri)) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    RezStudioPlanWizardDialog(
+                        rezSession = session,
+                        rlvaAllowsRez = true,
+                        onDismiss = {},
+                        initialPlan = initialPlan,
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("rez_studio_plan_pick_file_button").performScrollTo().performClick()
+        composeRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeRule.onNodeWithTag("rez_studio_plan_load_error").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        composeRule.onNodeWithTag("rez_studio_plan_load_error")
+            .performScrollTo()
+            .assertTextContains("Could not read .pfs plan", substring = true)
+        composeRule.onNodeWithTag("rez_studio_plan_rez_button").assertIsNotEnabled()
+    }
+
     companion object {
         private val SELF_ID: UUID = UUID.fromString("11111111-1111-4111-8111-111111111111")
         private val OTHER_ID: UUID = UUID.fromString("22222222-2222-4222-8222-222222222222")
 
         /** Minimal valid `ObjectUpdate` payload containing one `PCode.PRIM` object with [localId]. */
-        private fun minimalFullObjectUpdate(localId: Long): ByteArray {
+        private fun minimalFullObjectUpdate(
+            localId: Long,
+            updateFlags: Long = SimObject.FLAGS_CREATE_SELECTED,
+        ): ByteArray {
             val out = java.io.ByteArrayOutputStream()
             fun u8(v: Int) = out.write(v and 0xFF)
             fun u16(v: Int) {
@@ -344,7 +521,7 @@ class RezStudioPlanWizardComposeRobolectricTest {
             out.write(objData.array())
             // ParentID (u32), UpdateFlags (u32)
             u32(0)
-            u32(0)
+            u32(updateFlags)
             // Path/Profile shape params (19 bytes)
             u8(0x10) // PathCurve
             u8(1) // ProfileCurve

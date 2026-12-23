@@ -2,6 +2,10 @@ package app.linkpoint.viewer.ui
 
 import app.linkpoint.viewer.ChatDraftKey
 import app.linkpoint.viewer.ChatDraftStore
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -160,10 +164,127 @@ class ChatDraftStoreTest {
         assertEquals("four", store.draftFor(k4))
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun draftFlowEmitsOnlyForEditedKeyAndPrunesInactiveCollectors() = runTest {
+        val store = ChatDraftStore()
+        val peerA = ChatDraftKey.Im(UUID.randomUUID())
+        val peerB = ChatDraftKey.Im(UUID.randomUUID())
+
+        val localEvents = mutableListOf<String>()
+        val peerAEvents = mutableListOf<String>()
+        val peerBEvents = mutableListOf<String>()
+
+        val localJob = launch(UnconfinedTestDispatcher(testScheduler)) {
+            store.draftFlow(ChatDraftKey.Local).collect { localEvents += it }
+        }
+        val peerAJob = launch(UnconfinedTestDispatcher(testScheduler)) {
+            store.draftFlow(peerA).collect { peerAEvents += it }
+        }
+        val peerBJob = launch(UnconfinedTestDispatcher(testScheduler)) {
+            store.draftFlow(peerB).collect { peerBEvents += it }
+        }
+
+        assertEquals(3, store.activeKeyFlowCountForTesting())
+        assertFalse(store.hasActiveAggregateDraftsCollectorsForTesting())
+
+        store.setDraft(ChatDraftKey.Local, "H")
+        store.setDraft(ChatDraftKey.Local, "He")
+        store.setDraft(ChatDraftKey.Local, "Hel")
+        store.setDraft(peerA, "Hi Alice")
+
+        assertEquals(listOf("", "H", "He", "Hel"), localEvents)
+        assertEquals(listOf("", "Hi Alice"), peerAEvents)
+        assertEquals(listOf(""), peerBEvents)
+
+        // Structural equality ensures Compose callers observing draftFlow(key) keep stable identity.
+        assertEquals(store.draftFlow(peerA), store.draftFlow(peerA))
+        assertEquals("Hi Alice", store.draftFlow(peerA).value)
+
+        localJob.cancel()
+        peerAJob.cancel()
+        peerBJob.cancel()
+        assertEquals(0, store.activeKeyFlowCountForTesting())
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun draftFlowEmitsEmptyOnEvictionClearAllAndAccountSwitch() = runTest {
+        val store = ChatDraftStore(maxEntries = 2)
+        val k1 = ChatDraftKey.Im(UUID.randomUUID())
+        val k2 = ChatDraftKey.Im(UUID.randomUUID())
+        val k3 = ChatDraftKey.Im(UUID.randomUUID())
+
+        val k1Events = mutableListOf<String>()
+        val k2Events = mutableListOf<String>()
+
+        val j1 = launch(UnconfinedTestDispatcher(testScheduler)) {
+            store.draftFlow(k1).collect { k1Events += it }
+        }
+        val j2 = launch(UnconfinedTestDispatcher(testScheduler)) {
+            store.draftFlow(k2).collect { k2Events += it }
+        }
+
+        store.bindAccount("agni_Alice")
+        store.setDraft(k1, "first")
+        store.setDraft(k2, "second")
+        // Evicts k1
+        store.setDraft(k3, "third")
+        assertEquals(listOf("", "first", ""), k1Events)
+        assertEquals(listOf("", "second"), k2Events)
+
+        // Switching accounts clears remaining drafts and notifies active key collectors.
+        store.bindAccount("agni_Bob")
+        assertEquals(listOf("", "second", ""), k2Events)
+
+        store.setDraft(k2, "bob draft")
+        store.clearAll()
+        assertEquals(listOf("", "second", "", "bob draft", ""), k2Events)
+
+        j1.cancel()
+        j2.cancel()
+        assertEquals(0, store.activeKeyFlowCountForTesting())
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun setDraftAtFullCapacityPreservesLruWithoutAggregateCollectorAndSyncsWhenCollected() = runTest {
+        val store = ChatDraftStore(maxEntries = ChatDraftStore.DEFAULT_MAX_ENTRIES)
+        val keys = List(ChatDraftStore.DEFAULT_MAX_ENTRIES) { ChatDraftKey.Im(UUID.randomUUID()) }
+        keys.forEachIndexed { idx, key -> store.setDraft(key, "draft-$idx") }
+
+        assertFalse(store.hasActiveAggregateDraftsCollectorsForTesting())
+        // 20 consecutive keystrokes on the hot key at 64 stored drafts.
+        val hotKey = keys.first()
+        for (i in 1..20) {
+            store.setDraft(hotKey, "typing-$i")
+        }
+        assertEquals("typing-20", store.draftFor(hotKey))
+        assertEquals(ChatDraftStore.DEFAULT_MAX_ENTRIES, store.drafts.value.size)
+
+        // Adding a 65th key must evict keys[1] (since keys[0] was refreshed).
+        val overflowKey = ChatDraftKey.Im(UUID.randomUUID())
+        store.setDraft(overflowKey, "overflow")
+        assertEquals("", store.draftFor(keys[1]))
+        assertEquals("typing-20", store.draftFor(hotKey))
+        assertEquals("overflow", store.draftFor(overflowKey))
+
+        // Aggregate drafts flow still emits live updates when explicitly collected, and deactivates on cancel.
+        val mapSnapshots = mutableListOf<Map<ChatDraftKey, String>>()
+        val aggregateJob = launch(UnconfinedTestDispatcher(testScheduler)) {
+            store.drafts.collect { mapSnapshots += it }
+        }
+        assertTrue(store.hasActiveAggregateDraftsCollectorsForTesting())
+        store.setDraft(ChatDraftKey.Local, "hello")
+        assertTrue(mapSnapshots.last()[ChatDraftKey.Local] == "hello")
+        aggregateJob.cancel()
+        assertFalse(store.hasActiveAggregateDraftsCollectorsForTesting())
+    }
+
     @Test
     fun viewerHostAndChatScreenWirePerThreadDraftsAndLifecycleGuards() {
         val viewerHostSource = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt").readText()
-        val chatScreenSource = listOf("src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt", "src/main/kotlin/app/linkpoint/viewer/ui/GroupsChat.kt")
+        val chatScreenSource = listOf("src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt", "src/main/kotlin/app/linkpoint/viewer/ui/ConferenceConversation.kt", "src/main/kotlin/app/linkpoint/viewer/ui/GroupsChat.kt")
             .joinToString("\n") { resolveAppFile(it).readText() }
 
         assertTrue(viewerHostSource.contains("val chatDrafts = ChatDraftStore()"))

@@ -17,9 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
@@ -35,7 +32,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
@@ -44,7 +40,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.theme.effectiveFontScale
 
 /**
  * Shared breakpoints and sizing guarantees for adaptive action bars, composers, card actions,
@@ -68,7 +67,9 @@ fun isCompactActionBarSpace(
     fontScale: Float,
     compactWidthThreshold: Dp = AdaptiveActionBarDefaults.COMPACT_WIDTH_THRESHOLD,
     compactFontScaleThreshold: Float = AdaptiveActionBarDefaults.COMPACT_FONT_SCALE_THRESHOLD,
-): Boolean = maxWidth < compactWidthThreshold || fontScale >= compactFontScaleThreshold
+    largeTypeEnabled: Boolean = false,
+): Boolean = maxWidth < compactWidthThreshold ||
+    effectiveFontScale(fontScale, largeTypeEnabled) >= compactFontScaleThreshold
 
 /**
  * Pure breakpoint predicate for 4-column metric strips such as `TransactionsHeroCard`.
@@ -79,7 +80,9 @@ fun shouldUseFourColumnMetricStrip(
     fontScale: Float,
     minWidth: Dp = AdaptiveActionBarDefaults.TRANSACTIONS_METRICS_FOUR_COLUMN_MIN_WIDTH,
     maxFontScaleExclusive: Float = AdaptiveActionBarDefaults.COMPACT_FONT_SCALE_THRESHOLD,
-): Boolean = maxWidth >= minWidth && fontScale < maxFontScaleExclusive
+    largeTypeEnabled: Boolean = false,
+): Boolean = maxWidth >= minWidth &&
+    effectiveFontScale(fontScale, largeTypeEnabled) < maxFontScaleExclusive
 
 /**
  * Action entry that renders inline on wide viewports and collapses into a [ThemedDropdownMenuItem]
@@ -217,7 +220,7 @@ private fun AdaptiveOverflowMenuItem(
         trailingIcon = if (action.selected == true) {
             {
                 Icon(
-                    imageVector = Icons.Filled.Check,
+                    imageVector = LinkpointIcons.Status.Confirm,
                     contentDescription = null,
                     tint = cs.primary,
                 )
@@ -270,7 +273,7 @@ fun AdaptiveHeaderActionBar(
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         val isCompact = isCompactActionBarSpace(
             maxWidth = maxWidth,
-            fontScale = LocalDensity.current.fontScale,
+            fontScale = currentEffectiveFontScale(),
             compactWidthThreshold = compactWidthThreshold,
         )
         val collapsedSecondary = if (isCompact) secondaryActions else emptyList()
@@ -319,7 +322,7 @@ fun AdaptiveHeaderActionBar(
                             ),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.MoreVert,
+                            imageVector = LinkpointIcons.Action.MoreVertical,
                             contentDescription = overflowContentDescription,
                         )
                     }
@@ -373,7 +376,7 @@ fun AdaptiveComposerInputBar(
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         val isCompact = isCompactActionBarSpace(
             maxWidth = maxWidth,
-            fontScale = LocalDensity.current.fontScale,
+            fontScale = currentEffectiveFontScale(),
             compactWidthThreshold = compactWidthThreshold,
         )
         val collapsedActions = if (isCompact) {
@@ -457,7 +460,7 @@ private fun AdaptiveOverflowTriggerBox(
                 .then(if (buttonTestTag != null) Modifier.testTag(buttonTestTag) else Modifier),
         ) {
             Icon(
-                imageVector = Icons.Filled.MoreVert,
+                imageVector = LinkpointIcons.Action.MoreVertical,
                 contentDescription = contentDescription,
             )
         }
@@ -498,7 +501,7 @@ fun AdaptiveCardActionBar(
     var overflowExpanded by remember { mutableStateOf(false) }
 
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
-        val fontScale = LocalDensity.current.fontScale
+        val fontScale = currentEffectiveFontScale()
         val isCompact = isCompactActionBarSpace(
             maxWidth = maxWidth,
             fontScale = fontScale,
@@ -659,7 +662,7 @@ fun AdaptiveContentActionRow(
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         val isCompact = isCompactActionBarSpace(
             maxWidth = maxWidth,
-            fontScale = LocalDensity.current.fontScale,
+            fontScale = currentEffectiveFontScale(),
             compactWidthThreshold = compactWidthThreshold,
         )
         if (!isCompact) {
@@ -725,7 +728,7 @@ fun AdaptiveCoordinateInputGroup(
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         val isCompact = isCompactActionBarSpace(
             maxWidth = maxWidth,
-            fontScale = LocalDensity.current.fontScale,
+            fontScale = currentEffectiveFontScale(),
             compactWidthThreshold = compactWidthThreshold,
         )
         if (!isCompact) {

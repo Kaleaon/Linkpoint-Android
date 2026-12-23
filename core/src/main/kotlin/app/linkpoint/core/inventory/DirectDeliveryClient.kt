@@ -16,7 +16,6 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import java.util.UUID
 
@@ -42,6 +41,12 @@ sealed interface DirectDeliveryError {
 
     /** Generic fallback when loading or mutating Marketplace listings fails unexpectedly. */
     data object LoadFailed : DirectDeliveryError
+
+    /** The listing has no `FT_MARKETPLACE_STOCK` folder in inventory (for example, an unlimited listing). */
+    data object MissingStockFolder : DirectDeliveryError
+
+    /** Fetching the listing, version, or stock inventory folder failed before contacting Marketplace. */
+    data object StockFolderFetchFailed : DirectDeliveryError
 }
 
 /**

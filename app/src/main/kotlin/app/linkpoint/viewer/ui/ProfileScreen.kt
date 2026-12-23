@@ -82,6 +82,8 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AsyncLoadState
 import app.linkpoint.viewer.ui.components.LinkpointAsyncStateContainer
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -103,6 +105,9 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.loadAsyncListOrError
 import app.linkpoint.viewer.ui.components.loadAsyncOrError
+import app.linkpoint.viewer.ui.qr.ResidentPassSheet
+import app.linkpoint.viewer.ui.qr.ResidentPassSheetMode
+import app.linkpoint.viewer.ui.qr.rememberQrScannerLauncher
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -299,6 +304,7 @@ internal fun ProfileScreen(
     var pendingTeleportPrompt by remember(activeTargetId) { mutableStateOf<PendingTeleportPrompt?>(null) }
     var showGroupInviteDialog by remember(activeTargetId) { mutableStateOf(false) }
     var showFriendControlsDialog by remember(activeTargetId) { mutableStateOf(false) }
+    var residentPassSheetMode by remember(activeTargetId) { mutableStateOf<ResidentPassSheetMode?>(null) }
     var lastShareFeedbackSeq by remember(activeTargetId) { mutableLongStateOf(shareFeedbackEvent?.seq ?: 0L) }
 
     fun emitFeedback(message: String) {
@@ -307,6 +313,15 @@ internal fun ProfileScreen(
             val _ = snackbarHostState?.showSnackbar(message)
         }
     }
+
+    val launchProfileQrScanner = rememberQrScannerLauncher(
+        onPayloadScanned = { payload ->
+            val _ = host.handleScannedPairingPayload(payload)
+        },
+        onScanError = { message ->
+            emitFeedback(message)
+        },
+    )
 
     LaunchedEffect(friendRecord) {
         if (friendRecord == null) {
@@ -399,20 +414,25 @@ internal fun ProfileScreen(
         }
     }
 
+    val density = LocalLinkpointLook.current.densityTokens
+
     ResponsiveScreenContainer(
         modifier = modifier
             .fillMaxSize()
-            .padding(horizontal = 12.dp, vertical = 6.dp)
             .testTag("profile_screen"),
         maxWidth = 760.dp,
-        contentPadding = PaddingValues(0.dp),
     ) {
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("profile_scroll_container"),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-            contentPadding = PaddingValues(bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+            contentPadding = PaddingValues(
+                start = density.screenPadding,
+                end = density.screenPadding,
+                top = density.rowVerticalPadding,
+                bottom = density.screenPadding,
+            ),
         ) {
             item(key = "profile_hero_header") {
                 ProfileHeroHeader(
@@ -551,10 +571,15 @@ internal fun ProfileScreen(
                     },
                     onShareProfile = {
                         overflowExpanded = false
-                        val id = activeTargetId ?: return@ProfileActionBar
-                        val uri = buildAgentProfileUri(id)
-                        val copied = onCopyToClipboard(context, shareProfileLabel, uri)
-                        emitFeedback(if (copied) copiedUriMsg else copyFailedMsg)
+                        if (activeTargetId != null) {
+                            residentPassSheetMode = ResidentPassSheetMode.RESIDENT_PASS
+                        }
+                    },
+                    onReceiveLinden = {
+                        overflowExpanded = false
+                        if (activeTargetId != null && isOwnProfile) {
+                            residentPassSheetMode = ResidentPassSheetMode.REQUEST_LINDEN
+                        }
                     },
                     onCopyName = {
                         overflowExpanded = false
@@ -704,6 +729,25 @@ internal fun ProfileScreen(
             onDismissFriendControls = { showFriendControlsDialog = false },
             onFeedback = ::emitFeedback,
         )
+
+        residentPassSheetMode?.let { initialMode ->
+            ResidentPassSheet(
+                agentId = activeTargetId,
+                displayName = displayName,
+                allowRequestLinden = isOwnProfile,
+                initialMode = initialMode,
+                onCopyPayload = { payload, isPaymentRequest ->
+                    val copyValue = if (isPaymentRequest) payload else buildAgentProfileUri(activeTargetId)
+                    val copied = onCopyToClipboard(context, shareProfileLabel, copyValue)
+                    emitFeedback(if (copied) copiedUriMsg else copyFailedMsg)
+                },
+                onDismiss = { residentPassSheetMode = null },
+                onScanQrClick = {
+                    residentPassSheetMode = null
+                    launchProfileQrScanner()
+                },
+            )
+        }
     }
 }
 
@@ -742,7 +786,7 @@ private fun ProfileHeroHeader(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(start = 14.dp, end = 12.dp, top = 86.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.cardPadding),
             verticalAlignment = Alignment.Bottom,
         ) {
             Box(
@@ -767,7 +811,7 @@ private fun ProfileHeroHeader(
                 modifier = Modifier
                     .weight(1f)
                     .padding(bottom = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing / 2),
             ) {
                 Text(
                     text = displayName,
@@ -904,6 +948,7 @@ private fun ProfileActionBar(
     onOpenClassifieds: () -> Unit,
     onOpenNotes: () -> Unit,
     onShareProfile: () -> Unit,
+    onReceiveLinden: () -> Unit,
     onCopyName: () -> Unit,
     onReportResident: () -> Unit,
 ) {
@@ -911,7 +956,7 @@ private fun ProfileActionBar(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("profile_action_bar"),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (isOwnProfile) {
@@ -1116,6 +1161,19 @@ private fun ProfileActionBar(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("profile_menu_share"),
                 )
+                if (isOwnProfile) {
+                    ThemedDropdownMenuItem(
+                        text = { Text(stringResource(R.string.qr_pass_mode_request_linden)) },
+                        leadingIcon = {
+                            Icon(LinkpointIcons.World.Currency, contentDescription = null, modifier = Modifier.size(18.dp))
+                        },
+                        enabled = canShareProfile,
+                        onClick = onReceiveLinden,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("profile_menu_receive_linden"),
+                    )
+                }
                 ThemedDropdownMenuItem(
                     text = { Text(stringResource(R.string.social_profile_copy_name)) },
                     leadingIcon = {
@@ -1256,11 +1314,14 @@ private fun ProfileSecondLifeCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("profile_card_2nd_life"),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+        contentPadding = PaddingValues(
+            horizontal = LocalLinkpointLook.current.densityTokens.cardPadding,
+            vertical = LocalLinkpointLook.current.densityTokens.controlVerticalPadding,
+        ),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing / 2),
         ) {
             ThemedSectionTitle(stringResource(R.string.social_profile_card_second_life))
             Text(
@@ -1310,12 +1371,16 @@ private fun ProfileGroupsCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("profile_card_groups"),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+        contentPadding = PaddingValues(
+            horizontal = LocalLinkpointLook.current.densityTokens.cardPadding,
+            vertical = LocalLinkpointLook.current.densityTokens.controlVerticalPadding,
+        ),
     ) {
+        val density = LocalLinkpointLook.current.densityTokens
         if (groupNames.isEmpty()) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ThemedSectionTitle(
@@ -1333,13 +1398,13 @@ private fun ProfileGroupsCard(
         } else {
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
                 ThemedSectionTitle(stringResource(R.string.social_profile_card_groups))
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                    verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                 ) {
                     groupNames.forEach { groupName ->
                         ThemedSurface(
@@ -1376,15 +1441,19 @@ private fun ProfileRezzedCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("profile_card_rezzed"),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+        contentPadding = PaddingValues(
+            horizontal = LocalLinkpointLook.current.densityTokens.cardPadding,
+            vertical = LocalLinkpointLook.current.densityTokens.controlVerticalPadding,
+        ),
     ) {
+        val density = LocalLinkpointLook.current.densityTokens
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ThemedSectionTitle(
@@ -1445,12 +1514,13 @@ private fun ProfilePickRowCard(
     onTeleportToPick: (String, Float, Float, Float) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
     val untitledLabel = stringResource(R.string.social_profile_untitled_pick)
     val displayTitle = pick.name.ifBlank { untitledLabel }
 
     ThemedCard(
         modifier = Modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(0.dp),
+        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: ThemedExpandableRow owns its internal row padding
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             ThemedExpandableRow(
@@ -1458,8 +1528,8 @@ private fun ProfilePickRowCard(
                 onClick = onToggleSelect,
                 role = Role.Button,
                 contentDescription = displayTitle,
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(horizontal = density.cardPadding, vertical = density.rowVerticalPadding),
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .semantics {
@@ -1499,8 +1569,8 @@ private fun ProfilePickRowCard(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                        .padding(horizontal = density.cardPadding, vertical = density.rowVerticalPadding),
+                    verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                 ) {
                     when (pickDetailState) {
                         is AsyncLoadState.Loading -> {
@@ -1517,7 +1587,7 @@ private fun ProfilePickRowCard(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("profile_pick_detail_error"),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                             ) {
                                 Text(
                                     text = pickDetailState.message
@@ -1543,7 +1613,7 @@ private fun ProfilePickRowCard(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("profile_pick_detail_content"),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                                 verticalAlignment = Alignment.Top,
                             ) {
                                 if (detail.snapshotId != Messages.NULL_UUID) {
@@ -1562,7 +1632,7 @@ private fun ProfilePickRowCard(
                                 }
                                 Column(
                                     modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
                                 ) {
                                     Text(
                                         text = detail.description.ifBlank {

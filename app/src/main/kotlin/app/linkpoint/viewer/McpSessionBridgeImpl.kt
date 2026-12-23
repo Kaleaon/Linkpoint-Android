@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.diagnostics.BugReportSeverity
 import app.linkpoint.core.diagnostics.FramePerformanceTelemetry
 import app.linkpoint.core.diagnostics.RenderDebugFilter
@@ -271,6 +272,8 @@ class McpSessionBridgeImpl(
             }
 
             "select_ao_set" -> selectAoSetTool(arguments)
+
+            "trigger_hud_macro" -> triggerHudMacroTool(arguments)
 
             // ---- Weather & Cinematic Photography ----
             "set_weather" -> {
@@ -1022,6 +1025,11 @@ class McpSessionBridgeImpl(
             )
         }
 
+        internal fun attachInventoryItemForMcpWear(
+            session: ViewerSession,
+            item: InventoryItem,
+        ): OutfitActionResult = session.attachInventoryItemResult(item, attachmentPt = 0, add = true)
+
         internal suspend fun executeWearOrDetachInventory(
             arguments: JsonObject,
             isConnected: () -> Boolean,
@@ -1344,10 +1352,29 @@ class McpSessionBridgeImpl(
             },
             fetchFolder = { folderId -> session.fetchInventoryFolder(folderId) },
             wearOutfitFolder = { folderId, replace -> session.wearOutfitFolderResult(folderId, replace = replace) },
-            attachItem = { item -> session.attachInventoryItemResult(item) },
+            attachItem = { item -> attachInventoryItemForMcpWear(session, item) },
             takeOffOrDetachItem = { item -> session.takeOffOrDetachItemResult(item) },
             resolveAttachmentPointName = { itemId -> session.resolveAttachmentPointName(itemId) },
             detachItemById = { itemId, pointName -> session.detachInventoryItemResult(itemId, pointName) },
+        )
+    }
+
+    private fun triggerHudMacroTool(arguments: JsonObject): McpExecutionResult {
+        val macroId = arguments.argNonBlank("macroId")
+        val macroName = arguments.argNonBlank("macroName")
+        if (macroId == null && macroName == null) {
+            return McpExecutionResult(
+                isError = true,
+                text = "Specify 'macroId' or 'macroName' to trigger a saved HUD tap macro.",
+            )
+        }
+        val result = when {
+            macroId != null -> host.triggerHudTapMacroById(macroId)
+            else -> host.triggerHudTapMacroByName(macroName!!)
+        }
+        return McpExecutionResult(
+            isError = !result.succeeded,
+            text = result.message,
         )
     }
 

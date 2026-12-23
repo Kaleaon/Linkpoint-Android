@@ -5,12 +5,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.inventory.NotecardEmbeddedItem
@@ -18,8 +21,16 @@ import app.linkpoint.core.model.AvatarProfile
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.GroupInfo
+import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.NotificationCategory
+import app.linkpoint.core.model.NotificationKind
+import app.linkpoint.core.model.NotificationRecord
+import app.linkpoint.core.model.NotificationStatus
+import app.linkpoint.viewer.DisconnectNotice
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.data.ChatLogRecord
+import app.linkpoint.viewer.data.ChatLogStore
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.KeywordAlertStyleResolver
@@ -27,9 +38,12 @@ import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.SegStyle
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.resolveSegmentedSubViewBarBorder
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleStyle
 import app.linkpoint.viewer.ui.components.resolveThemedSurfaceStyle
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
@@ -41,6 +55,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
@@ -371,7 +386,298 @@ class PressQuietReadingScreensTest {
         composeRule.onNodeWithText("Press Reading Guild").assertIsDisplayed()
         composeRule.onNodeWithTag("profile_overflow_btn").performClick()
         composeRule.onNodeWithTag("profile_menu_share").performClick()
+        composeRule.onNodeWithTag("resident_pass_sheet").assertIsDisplayed()
+        composeRule.onNodeWithTag("qr_sheet_copy_button").performClick()
         composeRule.onNodeWithTag("profile_feedback_banner").assertIsDisplayed()
+    }
+
+    @Test
+    fun pressNotificationCardStyleUsesQuietBottomRulesAndBoxedKeepsBorders() {
+        for (palette in Palettes.ALL) {
+            val pressCs = buildLinkpointColorScheme(palette, pressPack)
+            val pressExtra = buildLinkpointExtraColors(palette, pressPack)
+            val pressLook = LookResolver.resolve(pressPack, pressCs, pressExtra)
+
+            val states = listOf(
+                Triple(false, false, null),
+                Triple(true, false, null),
+                Triple(true, false, NotificationAlertSeverity.INFO),
+                Triple(true, false, NotificationAlertSeverity.WARNING),
+                Triple(true, false, NotificationAlertSeverity.CRITICAL),
+                Triple(true, true, NotificationAlertSeverity.CRITICAL),
+            )
+            for ((isUnread, isCaution, severity) in states) {
+                val style = resolveNotificationCardSurfaceStyle(
+                    look = pressLook,
+                    colorScheme = pressCs,
+                    isActive = true,
+                    isUnread = isUnread,
+                    isCautionCard = isCaution,
+                    alertSeverity = severity,
+                )
+                assertEquals(Color.Transparent, style.containerColor)
+                assertNull("${palette.key}: Press notification card must omit 4-sided border", style.border)
+                if (isUnread || isCaution || severity != null) {
+                    assertNotNull(
+                        "${palette.key}: Press active/unread/severity notification must provide accent rule color",
+                        style.accentBarColor,
+                    )
+                }
+                val ruleStyle = resolveThemedCardRuleStyle(
+                    look = pressLook,
+                    accentBarColor = style.accentBarColor,
+                    containerColor = style.containerColor,
+                    colorScheme = pressCs,
+                )
+                assertEquals(1.dp, ruleStyle.bottomRuleWidth)
+                assertTrue(
+                    "${palette.key}: Press notification bottom rule must meet WCAG AA chrome contrast >= 3.0:1",
+                    ColorContrast.contrastRatio(ruleStyle.ruleColor, pressCs.surface) >= ColorContrast.WCAG_AA_CHROME,
+                )
+            }
+        }
+
+        val palette = Palettes.ALL.first()
+        val boxCs = buildLinkpointColorScheme(palette, boxPack)
+        val boxLook = LookResolver.resolve(boxPack, boxCs, buildLinkpointExtraColors(palette, boxPack))
+        val boxedUnread = resolveNotificationCardSurfaceStyle(
+            look = boxLook,
+            colorScheme = boxCs,
+            isActive = true,
+            isUnread = true,
+            isCautionCard = false,
+            alertSeverity = NotificationAlertSeverity.WARNING,
+        )
+        assertNotEquals(Color.Transparent, boxedUnread.containerColor)
+        assertNotNull("Boxed notification card must keep 4-sided border", boxedUnread.border)
+        assertNull(boxedUnread.accentBarColor)
+        val boxedRule = resolveThemedCardRuleStyle(
+            look = boxLook,
+            accentBarColor = boxedUnread.accentBarColor,
+            containerColor = boxedUnread.containerColor,
+            colorScheme = boxCs,
+        )
+        assertEquals(0.dp, boxedRule.bottomRuleWidth)
+    }
+
+    @Test
+    fun pressNoticesScreenRendersQuietNotificationCardsAndMarksUnreadOnClick() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        setSessionSelfId(host.session, SELF_ID)
+        val noticeId = "press-notice-1"
+        val cautionId = "press-caution-2"
+        setSessionFlow(
+            host.session,
+            "_notifications",
+            listOf(
+                NotificationRecord(
+                    id = noticeId,
+                    category = NotificationCategory.ALERTS,
+                    kind = NotificationKind.GROUP_NOTICE,
+                    title = "Press Editorial Bulletin",
+                    subtitle = "Reading Guild",
+                    body = "Evening salon starts at 19:00 SLT.",
+                    timestampMs = 1_700_000_000_000L,
+                    status = NotificationStatus.UNREAD,
+                ),
+                NotificationRecord(
+                    id = cautionId,
+                    category = NotificationCategory.ACTIONABLE,
+                    kind = NotificationKind.SCRIPT_PERMISSION,
+                    title = "Script Permission Request",
+                    subtitle = "Tip Jar",
+                    body = "Requests debit permission.",
+                    timestampMs = 1_700_000_060_000L,
+                    status = NotificationStatus.UNREAD,
+                    requiresCaution = true,
+                ),
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = pressPack) {
+                NotificationCenterDrawer(
+                    host = host,
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("notification_card_group_notice").assertIsDisplayed()
+        composeRule.onNodeWithTag("notification_card_script_permission").assertIsDisplayed()
+        composeRule.onNodeWithTag("notification_severity_accent_$noticeId", useUnmergedTree = true).assertIsDisplayed()
+
+        composeRule.onNodeWithTag("notification_card_group_notice").performClick()
+        composeRule.waitForIdle()
+        val updatedNotice = host.session.notifications.value.first { it.id == noticeId }
+        assertEquals(NotificationStatus.READ, updatedNotice.status)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun pressChatLogHistorySheetEnforcesReadingMeasureAndRendersQuietLogRows() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        setSessionSelfId(host.session, SELF_ID)
+        val accountKey = host.activeAccountKey()
+        host.chatLogStore.clear(accountKey, null)
+        var openedLocal = false
+        try {
+            host.chatLogStore.append(
+                accountKey,
+                ChatLogRecord(
+                    timestampMs = 1_700_000_000_000L,
+                    channelKey = ChatLogStore.CHANNEL_LOCAL,
+                    channelLabel = "Local Chat",
+                    senderName = "Elena Vance",
+                    message = "Archived transcript entry inside Press reading measure.",
+                    outgoing = false,
+                ),
+            )
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = pressPack) {
+                    ChatLogHistorySheet(
+                        host = host,
+                        onDismiss = {},
+                        onOpenLocal = { openedLocal = true },
+                    )
+                }
+            }
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                runCatching {
+                    composeRule.onNodeWithTag("chat_log_card_local").fetchSemanticsNode()
+                    true
+                }.getOrDefault(false)
+            }
+
+            val cardNode = composeRule.onNodeWithTag("chat_log_card_local")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+            val bounds = cardNode.getUnclippedBoundsInRoot()
+            assertTrue(
+                "Expected Press archived chat log row width (${bounds.width.value} dp) to be <= 520 dp",
+                bounds.width.value > 200f && bounds.width.value <= 520f + 1f,
+            )
+            cardNode.performClick()
+            composeRule.waitForIdle()
+            assertTrue("Expected tapping navigable archived chat log row to invoke onOpenLocal", openedLocal)
+        } finally {
+            host.chatLogStore.clear(accountKey, null)
+        }
+    }
+
+    @Test
+    fun pressPostDisconnectChatSheetUsesSegmentedTextTabsAndSwitchesTabs() {
+        val palette = Palettes.ALL.first()
+        val pressCs = buildLinkpointColorScheme(palette, pressPack)
+        val pressLook = LookResolver.resolve(pressPack, pressCs, buildLinkpointExtraColors(palette, pressPack))
+        val boxCs = buildLinkpointColorScheme(palette, boxPack)
+        val boxLook = LookResolver.resolve(boxPack, boxCs, buildLinkpointExtraColors(palette, boxPack))
+
+        assertEquals(SegStyle.TEXT, pressLook.look.seg)
+        assertNull("Press segmented sub-view bar must omit boxed container border", resolveSegmentedSubViewBarBorder(pressLook))
+        assertEquals(SegStyle.FILL, boxLook.look.seg)
+        assertNotNull("Boxed segmented sub-view bar must keep bordered container", resolveSegmentedSubViewBarBorder(boxLook))
+
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        setSessionSelfId(host.session, SELF_ID)
+        setSessionFlow(
+            host.session,
+            "_chat",
+            listOf(
+                ChatEntry(
+                    id = 201L,
+                    kind = ChatKind.LOCAL,
+                    fromId = PEER_ID,
+                    fromName = "Maya Lin",
+                    text = "Local retained message.",
+                    timestampMs = 1_700_000_000_000L,
+                ),
+                ChatEntry(
+                    id = 202L,
+                    kind = ChatKind.IM,
+                    fromId = PEER_ID,
+                    fromName = "Maya Lin",
+                    text = "IM retained message.",
+                    timestampMs = 1_700_000_030_000L,
+                ),
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = pressPack) {
+                PostDisconnectChatSheet(
+                    host = host,
+                    notice = DisconnectNotice(reason = "Region restarted", regionName = "Sandbox Cordova"),
+                    reconnectLabel = "Reconnect",
+                    canReconnect = true,
+                    onDismiss = {},
+                    onReconnect = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("post_disconnect_chat_tab_local").assertIsDisplayed()
+        composeRule.onNodeWithTag("post_disconnect_chat_tab_im").assertIsDisplayed()
+        composeRule.onNodeWithTag("post_disconnect_chat_tab_groups").assertIsDisplayed()
+        composeRule.onNodeWithText("Local retained message.").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("post_disconnect_chat_tab_im").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("IM retained message.").assertIsDisplayed()
+    }
+
+    @Test
+    fun pressNotecardEditorRendersThemedCardAttachmentRowsAndSupportsRemove() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val embeddedItem = NotecardEmbeddedItem(
+            extCharIndex = 0,
+            itemId = ITEM_ID,
+            name = "Press Archive Landmark",
+            description = "Editorial landmark",
+            assetType = 3,
+            invType = 3,
+        )
+        val notecardItem = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = UUID.randomUUID(),
+            assetId = UUID.randomUUID(),
+            name = "Press Field Notes",
+            description = "",
+            assetType = 7,
+            invType = 7,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = pressPack) {
+                NotecardEditorDialog(
+                    host = app.host,
+                    mode = NotecardEditMode.Edit(
+                        item = notecardItem,
+                        initialText = "Editorial draft \uDBC0\uDC00",
+                        embeddedItemsBlock = byteArrayOf(1, 2, 3),
+                        embeddedItemCount = 1,
+                        embeddedItems = listOf(embeddedItem),
+                    ),
+                    onSaved = {},
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("notecard_editor_attachment_row_0").assertIsDisplayed()
+        composeRule.onNodeWithText("Press Archive Landmark").assertIsDisplayed()
+        composeRule.onNodeWithTag("notecard_editor_remove_attachment_0")
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("notecard_editor_attachment_row_0").assertDoesNotExist()
     }
 
     private companion object {

@@ -13,8 +13,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Description
@@ -131,6 +129,7 @@ internal fun DeveloperSettingsScreen(
     val diagAccent = SettingsThemeStyle.sectionAccent(SettingsSectionRole.DIAGNOSTICS, group, cs, lp)
     val perfAccent = SettingsThemeStyle.sectionAccent(SettingsSectionRole.GRAPHICS, group, cs, lp)
     val exportAccent = SettingsThemeStyle.sectionAccent(SettingsSectionRole.STORAGE, group, cs, lp)
+    val density = LocalLinkpointLook.current.densityTokens
 
     Box(
         modifier = Modifier
@@ -150,8 +149,8 @@ internal fun DeveloperSettingsScreen(
                     modifier = Modifier.testTag("developer_settings_overview_panel"),
                 ) {
                     FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                     ) {
                         SettingsAccentBadge(
                             text = if (diagnosticHudEnabled) "3D HUD: ON" else "3D HUD: OFF",
@@ -355,8 +354,8 @@ internal fun DeveloperSettingsScreen(
                             .testTag("dev_settings_perf_live_summary"),
                     ) {
                         Column(
-                            modifier = Modifier.padding(10.dp),
-                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                            modifier = Modifier.padding(density.cardPadding),
+                            verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
                         ) {
                             Text(
                                 text = stringResource(R.string.settings_developer_settings_configured_render_profile),
@@ -537,9 +536,9 @@ internal fun DeveloperSettingsScreen(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     androidx.compose.foundation.layout.Row(
-                        modifier = Modifier.padding(12.dp),
+                        modifier = Modifier.padding(density.cardPadding),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Speed,

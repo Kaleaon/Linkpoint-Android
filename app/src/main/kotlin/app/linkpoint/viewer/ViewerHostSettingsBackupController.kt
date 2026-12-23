@@ -80,7 +80,12 @@ internal class ViewerHostSettingsBackupController(
         host.session.setDisplayNameFormat(prefs.displayNameFormat)
         val restoredLanguageTag = AppLocaleController.readStoredTag(prefs)
         host.appLanguageTag.value = restoredLanguageTag
-        AppLocaleController.applyAppLocaleAndRefresh(host.app, restoredLanguageTag)
+        AppLocaleController.applyAppLocaleAndRefresh(
+            context = host.app,
+            languageTag = restoredLanguageTag,
+            onRefresh = (host.app as? LinkpointApp)?.let { it::enqueueLocaleRefresh }
+                ?: LocaleRefreshCoordinator::refresh,
+        )
 
         // Graphics & Phototools
         val nextBackend = RenderEngineBackend.byKey(prefs.renderEngineBackendKey)
@@ -133,7 +138,10 @@ internal class ViewerHostSettingsBackupController(
         host.applyRenderMemoryBudget(prefs.vramBudgetMb)
         host.applyMaxTextureDimension(prefs.maxTextureDimension)
         host.maxAvatarComplexity.value = prefs.maxAvatarComplexity
-        host.avatarOverrides.value = prefs.loadAvatarOverrides(activeGridScope)
+        host.alwaysShowFriends.value = prefs.alwaysShowFriends
+        val reloadedAvatarOverrides = prefs.loadAvatarOverrideRecords(activeGridScope)
+        host.avatarOverrideRecords.value = reloadedAvatarOverrides
+        host.avatarOverrides.value = reloadedAvatarOverrides.mapValues { it.value.override }
         host.stereoPreviewEnabled.value = prefs.stereoPreviewEnabled
         host.gpuSkinningEnabled.value = prefs.gpuSkinningEnabled
         host.drawDistanceMeters.value = prefs.drawDistanceMeters
@@ -382,7 +390,7 @@ internal class ViewerHostSettingsBackupController(
                             newDownloadsEnabled = host.caches.isBucketEnabled(CacheBucket.DOWNLOADS),
                         )
                         host.caches.enforceGlobalBudget()
-                        host.cacheOverview.value = host.caches.overview()
+                        host.publishCacheOverview(host.caches.overview())
                     }
                 }
             },

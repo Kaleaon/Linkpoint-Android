@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -373,12 +374,9 @@ internal fun LandmarkCard(
         modifier = modifier
             .fillMaxWidth()
             .testTag("chat_landmark_card"),
-        contentPadding = PaddingValues(0.dp),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(10.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(
@@ -481,12 +479,9 @@ internal fun LureCard(
             .fillMaxWidth()
             .testTag("chat_lure_card_${lure.id}"),
         accentBarColor = cs.secondary,
-        contentPadding = PaddingValues(0.dp),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(
@@ -968,68 +963,46 @@ internal fun GroupRosterPanel(
                         .testTag("group_roster_empty_state"),
                 )
             } else {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 360.dp)
-                        .testTag("group_roster_list"),
-                ) {
-                    items(filteredParticipants, key = { it.id }) { p ->
-                        val pending = pendingMuteOverrides[p.id]
-                        val isPending = pending != null
-                        val effectiveTextMuted = pending?.first ?: p.isTextMuted
-                        val effectiveVoiceMuted = pending?.second ?: p.isVoiceMuted
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    val stackRowActions = maxWidth < 220.dp || (canModerate && maxWidth < 260.dp)
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 360.dp)
+                            .testTag("group_roster_list"),
+                    ) {
+                        items(filteredParticipants, key = { it.id }) { p ->
+                            val pending = pendingMuteOverrides[p.id]
+                            val isPending = pending != null
+                            val effectiveTextMuted = pending?.first ?: p.isTextMuted
+                            val effectiveVoiceMuted = pending?.second ?: p.isVoiceMuted
 
-                        val statusParts = buildList {
-                            if (p.isModerator) add(statusModerator)
-                            if (effectiveTextMuted) add(statusTextMuted)
-                            if (effectiveVoiceMuted) add(statusVoiceMuted)
-                            if (p.isSelf) add(statusYou)
-                            if (
-                                p.isLiveSessionMember &&
-                                p.messageCount == 0 &&
-                                !p.isModerator &&
-                                !effectiveTextMuted &&
-                                !effectiveVoiceMuted &&
-                                !p.isSelf
-                            ) {
-                                add(statusSilent)
+                            val statusParts = buildList {
+                                if (p.isModerator) add(statusModerator)
+                                if (effectiveTextMuted) add(statusTextMuted)
+                                if (effectiveVoiceMuted) add(statusVoiceMuted)
+                                if (p.isSelf) add(statusYou)
+                                if (
+                                    p.isLiveSessionMember &&
+                                    p.messageCount == 0 &&
+                                    !p.isModerator &&
+                                    !effectiveTextMuted &&
+                                    !effectiveVoiceMuted &&
+                                    !p.isSelf
+                                ) {
+                                    add(statusSilent)
+                                }
+                                if (p.isNearby) {
+                                    add(statusNearby)
+                                } else if (p.isOnline) {
+                                    add(statusOnline)
+                                }
+                                if (p.isFriend) add(statusFriend)
+                                if (p.isSavedContact && !p.isFriend) add(statusContact)
+                                if (p.isBlocked) add(statusBlockedPersonally)
                             }
-                            if (p.isNearby) {
-                                add(statusNearby)
-                            } else if (p.isOnline) {
-                                add(statusOnline)
-                            }
-                            if (p.isFriend) add(statusFriend)
-                            if (p.isSavedContact && !p.isFriend) add(statusContact)
-                            if (p.isBlocked) add(statusBlockedPersonally)
-                        }
-                        val subtitleText = statusParts.ifEmpty { listOf(statusActive) }.joinToString(" · ")
-                        SafeListItem(
-                            leadingContent = {
-                                Box(
-                                    modifier = Modifier
-                                        .size(10.dp)
-                                        .clip(CircleShape)
-                                        .background(if (p.isOnline) okColor else cs.outlineVariant),
-                                )
-                            },
-                            headlineContent = {
-                                Text(
-                                    text = p.name,
-                                    fontWeight = FontWeight.Medium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            },
-                            supportingContent = {
-                                Text(
-                                    text = subtitleText,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            },
-                            trailingContent = {
+                            val subtitleText = statusParts.ifEmpty { listOf(statusActive) }.joinToString(" · ")
+                            val participantActions: @Composable () -> Unit = {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     if (p.isSelf) {
                                         ThemedIconButton(
@@ -1198,10 +1171,50 @@ internal fun GroupRosterPanel(
                                         }
                                     }
                                 }
-                            },
-                            modifier = Modifier.testTag("group_roster_row_${p.id}"),
-                        )
-                        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+                            }
+                            SafeListItem(
+                                leadingContent = {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(10.dp)
+                                            .clip(CircleShape)
+                                            .background(if (p.isOnline) okColor else cs.outlineVariant),
+                                    )
+                                },
+                                headlineContent = {
+                                    Text(
+                                        text = p.name,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                                supportingContent = {
+                                    Text(
+                                        text = subtitleText,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                                trailingContent = if (stackRowActions) null else participantActions,
+                                bottomContent = if (stackRowActions) {
+                                    {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 4.dp),
+                                            contentAlignment = Alignment.CenterEnd,
+                                        ) {
+                                            participantActions()
+                                        }
+                                    }
+                                } else {
+                                    null
+                                },
+                                modifier = Modifier.testTag("group_roster_row_${p.id}"),
+                            )
+                            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+                        }
                     }
                 }
             }

@@ -828,14 +828,94 @@ class MemorySoakTelemetryTest {
             teleportSamples = listOf(sample),
             plateauEvaluation = plateau,
             trimEvaluations = listOf(trim),
+            activeGraphicsApi = "VULKAN",
+            executionProfile = "physical_device",
+            usedSoftwareGlFallback = false,
         )
         val json = report.toJson()
         assertTrue(json.contains("\"suiteName\": \"MultiTeleportPssSoakInstrumentationTest\""))
         assertTrue(json.contains("\"backend\": \"filament\""))
+        assertTrue(json.contains("\"activeGraphicsApi\": \"VULKAN\""))
+        assertTrue(json.contains("\"executionProfile\": \"physical_device\""))
+        assertTrue(json.contains("\"usedSoftwareGlFallback\": false"))
+        assertTrue(json.contains("\"graphicsPssEvaluationMode\": \"real_graphics_pss\""))
         assertTrue(json.contains("\"dalvikPssKb\":50000"))
         assertTrue(json.contains("\"nativePssKb\":80000"))
         assertTrue(json.contains("\"graphicsPssKb\":40000"))
         assertTrue(json.contains("\"totalPssKb\":170000"))
         assertTrue(json.contains("\"stageName\": \"TRIM_MEMORY_BACKGROUND\""))
+    }
+
+    @Test
+    fun trimEvaluationDistinguishesRealGraphicsPssFromSoftwareGlFallback() {
+        val realPre = PssMemorySample(
+            label = "pre-real",
+            cycleIndex = 10,
+            dalvikPssKb = 50_000,
+            nativePssKb = 90_000,
+            graphicsPssKb = 60_000,
+            totalPssKb = 200_000,
+            gpuTextureBytes = 24L * 1024L * 1024L,
+            sharedPoolBytes = 8L * 1024L * 1024L,
+        )
+        val realPost = realPre.copy(
+            label = "post-real",
+            nativePssKb = 80_000,
+            graphicsPssKb = 40_000,
+            totalPssKb = 170_000,
+            gpuTextureBytes = 4L * 1024L * 1024L,
+            sharedPoolBytes = 0L,
+        )
+        val realEval = MemorySoakEvaluator.evaluateTrimReclamation(
+            stageName = "TRIM_MEMORY_BACKGROUND",
+            preTrimSample = realPre,
+            postTrimSample = realPost,
+        )
+        assertTrue(realEval.passed)
+        assertFalse(realEval.usedSoftwareGlFallback)
+        assertEquals("real_graphics_pss", realEval.graphicsPssEvaluationMode)
+
+        val swPre = realPre.copy(
+            label = "pre-sw",
+            graphicsPssKb = 0,
+            totalPssKb = 140_000,
+        )
+        val swPost = swPre.copy(
+            label = "post-sw",
+            dalvikPssKb = 48_000,
+            nativePssKb = 90_128,
+            graphicsPssKb = 0,
+            totalPssKb = 138_128,
+            gpuTextureBytes = 0L,
+            sharedPoolBytes = 0L,
+        )
+        val swEval = MemorySoakEvaluator.evaluateTrimReclamation(
+            stageName = "TRIM_MEMORY_BACKGROUND",
+            preTrimSample = swPre,
+            postTrimSample = swPost,
+        )
+        assertTrue(swEval.passed)
+        assertTrue(swEval.usedSoftwareGlFallback)
+        assertEquals("software_gl_fallback", swEval.graphicsPssEvaluationMode)
+
+        val ceiling = MemorySoakBudgetCeiling.fromProfile(standardProfile())
+        val plateau = MemorySoakEvaluator.evaluatePlateau(List(6) { swPre.copy(cycleIndex = it) }, ceiling)
+        val swReport = MemorySoakReport(
+            suiteName = "MultiTeleportPssSoakInstrumentationTest",
+            backend = "filament",
+            regionCount = 10,
+            budgetCeiling = ceiling,
+            teleportSamples = listOf(swPre),
+            plateauEvaluation = plateau,
+            trimEvaluations = listOf(swEval),
+            activeGraphicsApi = "OPENGL_ES",
+            executionProfile = "software_emulator",
+            usedSoftwareGlFallback = swEval.usedSoftwareGlFallback,
+        )
+        val json = swReport.toJson()
+        assertTrue(json.contains("\"activeGraphicsApi\": \"OPENGL_ES\""))
+        assertTrue(json.contains("\"executionProfile\": \"software_emulator\""))
+        assertTrue(json.contains("\"usedSoftwareGlFallback\": true"))
+        assertTrue(json.contains("\"graphicsPssEvaluationMode\": \"software_gl_fallback\""))
     }
 }

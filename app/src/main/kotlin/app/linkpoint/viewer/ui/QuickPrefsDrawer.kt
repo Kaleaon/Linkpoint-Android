@@ -13,10 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -44,9 +40,11 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.UiSoundCategory
 import app.linkpoint.viewer.data.DoubleTapLandAction
 import app.linkpoint.viewer.data.JoystickHorizontalMode
+import app.linkpoint.viewer.data.OneHandedHudMode
 import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.localizedShortLabel
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.PoseStandControlCard
@@ -83,6 +81,7 @@ fun QuickPrefsDrawer(
     stereoEnabled: Boolean = false,
     onRecenterGyro: () -> Unit = {},
     onOpenHudLayoutSettings: () -> Unit = {},
+    onOpenAvatarRenderSettings: () -> Unit = {},
     onEdit2dHudLayout: () -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
@@ -92,6 +91,8 @@ fun QuickPrefsDrawer(
     val disableCameraConstraints by host.disableCameraConstraints.collectAsStateWithLifecycle()
     val drawDistance by host.drawDistanceMeters.collectAsStateWithLifecycle()
     val maxComplexity by host.maxAvatarComplexity.collectAsStateWithLifecycle()
+    val alwaysShowFriends by host.alwaysShowFriends.collectAsStateWithLifecycle()
+    val avatarOverrides by host.avatarOverrides.collectAsStateWithLifecycle()
     val glowOn by host.glowOn.collectAsStateWithLifecycle()
     val batterySaver by host.batterySaverEnabled.collectAsStateWithLifecycle()
     val frameRateCap by host.frameRateCap.collectAsStateWithLifecycle()
@@ -359,6 +360,31 @@ fun QuickPrefsDrawer(
                 sliderModifier = Modifier.testTag("quick_prefs_max_complexity"),
             )
             ThemedSwitchRow(
+                title = stringResource(R.string.avatar_render_settings_always_show_friends_title),
+                checked = alwaysShowFriends,
+                onCheckedChange = host::setAlwaysShowFriends,
+                modifier = Modifier.testTag("quick_prefs_always_show_friends"),
+            )
+            ThemedButton(
+                onClick = onOpenAvatarRenderSettings,
+                variant = ThemedButtonVariant.OUTLINED,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("quick_prefs_avatar_render_settings"),
+            ) {
+                Text(
+                    if (avatarOverrides.isNotEmpty()) {
+                        stringResource(
+                            R.string.avatar_render_settings_open_button_with_count,
+                            avatarOverrides.size,
+                        )
+                    } else {
+                        stringResource(R.string.avatar_render_settings_open_button)
+                    },
+                )
+            }
+            ThemedSwitchRow(
                 title = stringResource(R.string.settings_graphics_glow_bloom),
                 checked = glowOn,
                 onCheckedChange = host::setGlowOn,
@@ -411,7 +437,7 @@ fun QuickPrefsDrawer(
                     enabled = handheldGyroEnabled && !stereoEnabled,
                     leadingIcon = {
                         Icon(
-                            imageVector = Icons.Filled.MyLocation,
+                            imageVector = LinkpointIcons.World.TargetCrosshair,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
@@ -569,6 +595,7 @@ fun QuickPrefsDrawer(
             // Compact HUD Overlay Layout deep-link row + direct 2D editor launch
             QuickPrefsHudLayoutSection(
                 hudOverlayLayout = hudOverlayLayout,
+                onOneHandedModeChange = host::setHudOneHandedMode,
                 onOpenSettings = {
                     onClose()
                     onOpenHudLayoutSettings()
@@ -585,10 +612,28 @@ fun QuickPrefsDrawer(
 @Composable
 private fun QuickPrefsHudLayoutSection(
     hudOverlayLayout: app.linkpoint.viewer.data.HudOverlayLayoutSettings,
+    onOneHandedModeChange: (OneHandedHudMode) -> Unit,
     onOpenSettings: () -> Unit,
     onEdit2dLayout: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    ThemedSectionTitle(stringResource(R.string.hud_layout_one_handed_label))
+    val oneHandedEntries = OneHandedHudMode.entries.map { mode ->
+        SubViewEntry(
+            id = mode.key,
+            label = stringResource(oneHandedModeLabelRes(mode)),
+        )
+    }
+    ThemedSegmentedSubViewBar(
+        entries = oneHandedEntries,
+        selectedId = hudOverlayLayout.oneHandedMode.key,
+        onSelect = { id ->
+            OneHandedHudMode.entries.firstOrNull { it.key == id }?.let(onOneHandedModeChange)
+        },
+        compact = true,
+        hideOnLcars = false,
+        testTagProvider = { entry -> "quick_prefs_one_handed_${entry.id}" },
+    )
     ThemedClickableSurface(
         onClick = onOpenSettings,
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
@@ -625,7 +670,7 @@ private fun QuickPrefsHudLayoutSection(
                 )
             }
             Icon(
-                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                imageVector = LinkpointIcons.Nav.ChevronRight,
                 contentDescription = null,
                 tint = cs.onSurfaceVariant,
                 modifier = Modifier.size(20.dp),
@@ -642,7 +687,7 @@ private fun QuickPrefsHudLayoutSection(
             .testTag("quick_prefs_edit_2d_hud_layout_button"),
     ) {
         Icon(
-            imageVector = Icons.Filled.GridView,
+            imageVector = LinkpointIcons.Nav.TilesGrid,
             contentDescription = null,
             modifier = Modifier.size(18.dp),
         )

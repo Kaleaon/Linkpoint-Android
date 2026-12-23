@@ -28,6 +28,7 @@ import app.linkpoint.core.model.CofSyncFailureKind
 import app.linkpoint.core.model.CurrentOutfitItemAction
 import app.linkpoint.core.model.DisconnectReason
 import app.linkpoint.core.model.EditableInventoryItemIssue
+import app.linkpoint.core.model.GroupModerationFailureReason
 import app.linkpoint.core.model.InvalidObjectSaleReason
 import app.linkpoint.core.model.InventoryCreationKind
 import app.linkpoint.core.model.InventoryMutationOp
@@ -597,6 +598,21 @@ private fun SessionNoticeReason.toSpec(locale: Locale = Locale.getDefault()): Lo
             listOf(folderName, protectedChildName),
         )
 
+    is SessionNoticeReason.WornItemCannotTrash -> {
+        val name = itemName?.takeIf { it.isNotBlank() }
+        if (name != null) {
+            LocalizedStringSpec(R.string.core_notice_worn_item_cannot_trash, listOf(name))
+        } else {
+            LocalizedStringSpec(R.string.core_notice_worn_item_cannot_trash_generic)
+        }
+    }
+
+    is SessionNoticeReason.AncestorContainsWornItem ->
+        LocalizedStringSpec(
+            R.string.core_notice_ancestor_contains_worn_item,
+            listOf(folderName, wornItemName),
+        )
+
     is SessionNoticeReason.UserFolderCannotEmpty ->
         LocalizedStringSpec(R.string.core_notice_user_folder_cannot_empty, listOf(folderName))
 
@@ -908,6 +924,12 @@ private fun DirectDeliveryError.toSpec(): LocalizedStringSpec = when (this) {
 
     DirectDeliveryError.LoadFailed ->
         LocalizedStringSpec(R.string.inventory_marketplace_error_load_failed)
+
+    DirectDeliveryError.MissingStockFolder ->
+        LocalizedStringSpec(R.string.inventory_marketplace_error_missing_stock_folder)
+
+    DirectDeliveryError.StockFolderFetchFailed ->
+        LocalizedStringSpec(R.string.inventory_marketplace_error_stock_folder_fetch_failed)
 }
 
 internal fun DirectDeliveryError.toUiText(): UiText = toSpec().toUiText()
@@ -1629,9 +1651,10 @@ private fun TerrainRawXferFailure.toSpec(): LocalizedMessageSpec = when (this) {
         LocalizedStringSpec(R.string.settings_estate_admin_terrain_xfer_upload_timeout)
 
     is TerrainRawXferFailure.InvalidFileSize ->
-        LocalizedStringSpec(
-            R.string.settings_estate_admin_terrain_xfer_invalid_file_size,
-            listOf(expectedBytes, actualBytes),
+        LocalizedPluralSpec(
+            R.plurals.settings_estate_admin_terrain_xfer_invalid_file_size,
+            quantity = actualBytes,
+            args = listOf(expectedBytes, actualBytes),
         )
 
     TerrainRawXferFailure.TruncatedHeaderPacket ->
@@ -1640,9 +1663,10 @@ private fun TerrainRawXferFailure.toSpec(): LocalizedMessageSpec = when (this) {
     is TerrainRawXferFailure.DownloadSizeExceeded -> {
         val bytes = declaredBytes
         if (bytes != null) {
-            LocalizedStringSpec(
-                R.string.settings_estate_admin_terrain_xfer_download_size_exceeded_bytes,
-                listOf(bytes),
+            LocalizedPluralSpec(
+                R.plurals.settings_estate_admin_terrain_xfer_download_size_exceeded_bytes,
+                quantity = bytes,
+                args = listOf(bytes),
             )
         } else {
             LocalizedStringSpec(R.string.settings_estate_admin_terrain_xfer_download_size_exceeded)
@@ -1806,3 +1830,17 @@ internal fun StudioPlanRezOutcome.Failed.formatLocalized(): String {
         failureReason.formatLocalized()
     }
 }
+
+@StringRes
+internal fun GroupModerationFailureReason.toStringResId(): Int = when (this) {
+    GroupModerationFailureReason.NOT_CONNECTED -> R.string.social_chat_group_moderation_not_connected
+    GroupModerationFailureReason.INVALID_TARGET -> R.string.social_chat_group_moderation_invalid_target
+    GroupModerationFailureReason.SELF_MUTE_NOT_ALLOWED -> R.string.social_chat_group_moderation_self_mute_not_allowed
+    GroupModerationFailureReason.CAPABILITY_UNAVAILABLE -> R.string.social_chat_group_moderation_capability_unavailable
+    GroupModerationFailureReason.SIMULATOR_REJECTED -> R.string.social_chat_group_moderation_simulator_rejected
+}
+
+internal fun GroupModerationFailureReason.formatLocalized(context: Context): String = context.getString(toStringResId())
+
+@Composable
+internal fun GroupModerationFailureReason.formatLocalized(): String = stringResource(toStringResId())

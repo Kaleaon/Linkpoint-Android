@@ -627,7 +627,11 @@ class ThemeAndLayoutTest {
                         accentColor,
                         ColorContrast.WCAG_AA_CHROME,
                     )
-                    val expectedCueThickness = if (layout.navChrome == NavChrome.TOP_PIVOT) 3.dp else 2.dp
+                    val expectedCueThickness = when (layout.navChrome) {
+                        NavChrome.TOP_PIVOT -> 3.dp
+                        NavChrome.BRUTALIST -> 1.dp
+                        else -> 2.dp
+                    }
                     assertEquals(
                         "$tag active ThemedHudChip cue thickness",
                         expectedCueThickness,
@@ -1240,7 +1244,10 @@ class ThemeAndLayoutTest {
                 LookResolver.densityTokensFor(pack),
                 tokens,
             )
-            if (pack.navChrome != NavChrome.SWISS_GRID && pack.navChrome != NavChrome.FRUTIGER_AERO) {
+            if (pack.navChrome != NavChrome.SWISS_GRID &&
+                pack.navChrome != NavChrome.FRUTIGER_AERO &&
+                pack.navChrome != NavChrome.BOTTOM_TERMINAL
+            ) {
                 assertEquals(
                     "${pack.key} densityTokens match profile defaults",
                     LookResolver.densityTokensFor(pack.densityProfile),
@@ -1257,6 +1264,10 @@ class ThemeAndLayoutTest {
         assertEquals(6.dp, compact.listSpacing)
         assertEquals(4.dp, LookResolver.listSpacingFor(LayoutPacks.BRUTALIST))
         assertEquals(4.dp, LookResolver.densityTokensFor(LayoutPacks.BRUTALIST).listSpacing)
+        assertEquals(9.dp, LookResolver.listSpacingFor(LayoutPacks.TERMINAL))
+        assertEquals(9.dp, LookResolver.densityTokensFor(LayoutPacks.TERMINAL).listSpacing)
+        assertEquals(10.dp, LookResolver.listSpacingFor(LayoutPacks.PIP_BOY))
+        assertEquals(10.dp, LookResolver.densityTokensFor(LayoutPacks.PIP_BOY).listSpacing)
 
         assertEquals(9, byProfile[DensityProfile.COMPACT])
         assertEquals(7, byProfile[DensityProfile.STANDARD])
@@ -1938,7 +1949,19 @@ class ThemeAndLayoutTest {
         assertTrue(def.sweep.showElbowBar)
 
         for (pack in LayoutPacks.ALL) {
-            assertEquals("${pack.key} default desktopAdaptation", def, pack.desktopAdaptation)
+            if (pack.key == LayoutPacks.LCARS.key) {
+                assertEquals(
+                    "LCARS layout must set windowChrome.headerStyle to LCARS_ELBOW",
+                    DesktopHeaderStyle.LCARS_ELBOW,
+                    pack.desktopAdaptation.windowChrome.headerStyle,
+                )
+                assertEquals(28.dp, pack.desktopAdaptation.windowChrome.titleBarHeight)
+                assertEquals(DesktopCornerStyle.PILL, pack.desktopAdaptation.windowChrome.cornerStyle)
+                assertEquals(22.dp, pack.desktopAdaptation.windowChrome.panelRadius)
+                assertEquals(999.dp, pack.desktopAdaptation.windowChrome.controlRadius)
+            } else {
+                assertEquals("${pack.key} default desktopAdaptation", def, pack.desktopAdaptation)
+            }
         }
 
         val distinctPaletteConfigs = mutableSetOf<DesktopAdaptation>()

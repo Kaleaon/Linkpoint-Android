@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -13,13 +12,15 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -60,6 +61,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -79,7 +81,9 @@ import app.linkpoint.core.model.ScriptDialog
 import app.linkpoint.core.model.ScriptPermissionPrompt
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.HingeSafeModalFrame
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ProvideModalTransitionAudioScope
@@ -238,6 +242,7 @@ fun AutoPilotFloatingChip(
 ) {
     if (autoPilot is AutoPilotState.Idle) return
     val cs = MaterialTheme.colorScheme
+    val bannerColors = cs.opaqueContainerColors(ContainerTone.SECONDARY)
     val label = when (autoPilot) {
         is AutoPilotState.Following ->
             stringResource(
@@ -262,8 +267,8 @@ fun AutoPilotFloatingChip(
             .testTag("autopilot_status_banner"),
         role = ThemedSurfaceRole.CARD,
         shape = LocalLinkpointLook.current.chipShape,
-        containerColor = cs.secondaryContainer.copy(alpha = 0.94f), // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
-        contentColor = cs.onSecondaryContainer,
+        containerColor = bannerColors.container,
+        contentColor = bannerColors.content,
         border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.55f)),
     ) {
         Row(
@@ -538,8 +543,19 @@ private fun SystemDialogSheetContainer(
     val look = LocalLinkpointLook.current
     val density = LocalDensity.current
     val windowHeightDp = with(density) { LocalWindowInfo.current.containerSize.height.toDp() }
+    val safeChromeInsets = safeAreaChromeInsets()
+    val topSafeInsetDp = with(density) { safeChromeInsets.getTop(density).toDp() }
+    val bottomSafeInsetDp = with(density) {
+        safeChromeInsets.union(WindowInsets.ime).getBottom(density).toDp()
+    }
+    val dragHandleHeightDp = 48.dp
+    val outerAvailableHeight = (windowHeightDp - topSafeInsetDp).coerceAtLeast(0.dp)
+    val availableViewportHeight = (windowHeightDp - topSafeInsetDp - bottomSafeInsetDp).coerceAtLeast(0.dp)
+    val availableBodyHeight = (availableViewportHeight - dragHandleHeightDp).coerceAtLeast(0.dp)
     val maxSheetHeight = if (windowHeightDp > 0.dp) {
-        (windowHeightDp * 0.65f).coerceAtLeast(240.dp)
+        (availableViewportHeight * 0.65f)
+            .coerceAtLeast(240.dp)
+            .coerceAtMost(availableBodyHeight)
     } else {
         480.dp
     }
@@ -573,12 +589,19 @@ private fun SystemDialogSheetContainer(
             } else {
                 560.dp
             }
+            val outerMaxHeight = when {
+                safePane.isConstrained && safePane.paneHeightDp > 0.dp -> safePane.paneHeightDp
+                windowHeightDp > 0.dp -> outerAvailableHeight
+                else -> Dp.Unspecified
+            }
             val constrainedMaxHeight = if (
                 safePane.isConstrained &&
                 safePane.postureKind == DevicePostureKind.TABLETOP &&
                 safePane.paneHeightDp > 0.dp
             ) {
-                maxSheetHeight.coerceAtMost(safePane.paneHeightDp)
+                val tabletopBodyCap = (safePane.paneHeightDp - bottomSafeInsetDp - dragHandleHeightDp)
+                    .coerceAtLeast(0.dp)
+                maxSheetHeight.coerceAtMost(tabletopBodyCap)
             } else {
                 maxSheetHeight
             }
@@ -587,20 +610,19 @@ private fun SystemDialogSheetContainer(
                     .widthIn(max = sheetMaxWidth)
                     .fillMaxWidth()
                     .then(
-                        if (safePane.isConstrained && safePane.paneHeightDp > 0.dp) {
-                            Modifier.heightIn(max = safePane.paneHeightDp)
+                        if (outerMaxHeight != Dp.Unspecified) {
+                            Modifier.heightIn(max = outerMaxHeight)
                         } else {
                             Modifier
                         },
                     )
-                    .imePadding()
                     .offset { IntOffset(0, animatedDragOffsetPx.roundToInt().coerceAtLeast(0)) }
                     .testTag("system_dialog_sheet_host"),
                 accentColor = accent,
                 paneTitleText = categoryLabel,
                 showDragHandle = false,
                 applyNavigationBarsPadding = true,
-                applyImePadding = false,
+                applyImePadding = true,
                 dragHandle = { handleStyle, defaultHandleColor ->
                     Box(
                         modifier = Modifier

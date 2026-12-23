@@ -9,6 +9,7 @@ import com.google.android.filament.Engine
 import com.google.android.filament.IndirectLight
 import com.google.android.filament.Scene
 import com.google.android.filament.Texture
+import kotlin.math.PI
 import kotlin.math.abs
 
 /**
@@ -42,6 +43,7 @@ internal class IndirectLightState<T : Any> {
     private var transitionActive = false
     private var transitionElapsedSeconds = 0f
     private var transitionDurationSeconds = 0f
+    private var transitionSinceLastRebuildSeconds = 0f
     private var transitionCrossFadeWeight = 1f
     private val lastAmbient = FloatArray(3)
     private var hasAmbient = false
@@ -73,6 +75,31 @@ internal class IndirectLightState<T : Any> {
         localProbeSh != null -> localProbeSh
         hasOutdoorSh -> outdoorSh
         else -> null
+    }
+
+    /**
+     * Copies the active 2-band diffuse SH irradiance (4 `float3` vectors: `L00`, `L1-1`, `L10`,
+     * `L11`), pre-multiplied by `lastAppliedIntensity * PI`, into [out12]. Fills [out12] with
+     * zeros when no [IndirectLight] is installed or intensity is non-positive.
+     *
+     * Because `DynamicSH` pre-scales SH coefficients by `A_l^m / PI` (so Filament's built-in
+     * `diffuseIrradiance(n)` is already divided by `PI`), multiplying by `PI` here restores true
+     * irradiance so shader evaluation `(diffuseColor / PI) * evalShDiffuse(n)` matches Filament's
+     * suppressed diffuse IBL 1:1.
+     */
+    fun copyActiveDiffuseShIrradiance(out12: FloatArray) {
+        val count = minOf(out12.size, IblDiffuseShBindingLogic.COEFF_COUNT)
+        val sh = effectiveSh()
+        val intensity = lastAppliedIntensity
+        if (!hasInstalledLight || sh == null || !intensity.isFinite() || intensity <= 0f) {
+            for (i in 0 until count) out12[i] = 0f
+            return
+        }
+        val scale = intensity * PI.toFloat()
+        for (i in 0 until count) {
+            val raw = if (i < sh.size) sh[i] * scale else 0f
+            out12[i] = if (raw.isFinite()) raw else 0f
+        }
     }
 
     /**
@@ -138,6 +165,7 @@ internal class IndirectLightState<T : Any> {
             transitionActive = false
             transitionElapsedSeconds = 0f
             transitionDurationSeconds = 0f
+            transitionSinceLastRebuildSeconds = 0f
             transitionCrossFadeWeight = 1f
             fromReflections = reflections
             targetReflections = reflections
@@ -154,6 +182,7 @@ internal class IndirectLightState<T : Any> {
         transitionActive = true
         transitionElapsedSeconds = 0f
         transitionDurationSeconds = transitionSeconds
+        transitionSinceLastRebuildSeconds = 0f
         transitionCrossFadeWeight = if (fromReflections === targetReflections) 1f else 1f
         return decide(blendedSh, intensity, resolveTransitionReflections())
     }
@@ -169,6 +198,7 @@ internal class IndirectLightState<T : Any> {
         if (dt <= 0f) return UpdateDecision.NoOp
 
         transitionElapsedSeconds += dt
+        transitionSinceLastRebuildSeconds += dt
         val rawProgress = if (transitionDurationSeconds > 0f) {
             (transitionElapsedSeconds / transitionDurationSeconds).coerceIn(0f, 1f)
         } else {
@@ -190,10 +220,12 @@ internal class IndirectLightState<T : Any> {
             1f
         }
 
-        val activeReflections = if (rawProgress >= 1f) {
+        val isCompletion = rawProgress >= 1f
+        val activeReflections = if (isCompletion) {
             transitionActive = false
             transitionElapsedSeconds = 0f
             transitionDurationSeconds = 0f
+            transitionSinceLastRebuildSeconds = 0f
             transitionCrossFadeWeight = 1f
             fromReflections = targetReflections
             targetSh.copyInto(blendedSh, destinationOffset = 0, startIndex = 0, endIndex = blendedSh.size)
@@ -202,12 +234,24 @@ internal class IndirectLightState<T : Any> {
             resolveTransitionReflections()
         }
 
+        // Gate intermediate SH rebuilds to a fixed cadence while always allowing mandatory
+        // midpoint cubemap handoff and completion keyframes through immediately.
+        val isMidpointHandoff = activeReflections !== lastReflections
+        val isCadenceDue = transitionSinceLastRebuildSeconds >= TRANSITION_REBUILD_CADENCE_SECONDS
+        if (!isCompletion && !isMidpointHandoff && !isCadenceDue) {
+            return UpdateDecision.NoOp
+        }
+
         val intensity = IndirectLightManager.resolveEffectiveIblIntensity(
             lastAmbient,
             lastSkyProbeScale,
             lastLocalProbeAmbiance,
         )
-        return decide(blendedSh, intensity, activeReflections)
+        val decision = decide(blendedSh, intensity, activeReflections)
+        if (decision is UpdateDecision.Rebuild) {
+            transitionSinceLastRebuildSeconds = 0f
+        }
+        return decision
     }
 
     /**
@@ -271,6 +315,7 @@ internal class IndirectLightState<T : Any> {
         lastShFingerprint = shFingerprint
         lastReflections = reflections
         lastAppliedIntensity = intensity
+        transitionSinceLastRebuildSeconds = 0f
     }
 
     fun onIntensityUpdated(intensity: Float) {
@@ -289,6 +334,7 @@ internal class IndirectLightState<T : Any> {
         transitionActive = false
         transitionElapsedSeconds = 0f
         transitionDurationSeconds = 0f
+        transitionSinceLastRebuildSeconds = 0f
         transitionCrossFadeWeight = 1f
         hasAmbient = false
         lastAppliedIntensity = -1f
@@ -325,6 +371,7 @@ internal class IndirectLightState<T : Any> {
 
     companion object {
         const val DEFAULT_TRANSITION_DURATION_SECONDS = 0.35f
+        const val TRANSITION_REBUILD_CADENCE_SECONDS = 0.066f
         private const val MAX_TRANSITION_DT_SECONDS = 0.5f
         private const val INTENSITY_UPDATE_EPSILON = 1e-3f
     }
@@ -351,9 +398,12 @@ internal class IndirectLightState<T : Any> {
  * API has no post-hoc attach — Builder.reflections only), so a new reflections texture
  * forces a rebuild even when the SH fingerprint did not move.
  */
-class IndirectLightManager {
+class IndirectLightManager(
+    private val onDiffuseShIrradianceChanged: ((FloatArray) -> Unit)? = null,
+) {
     private var indirectLight: IndirectLight? = null
     private val state = IndirectLightState<Texture>()
+    private val diffuseShScratch = FloatArray(IblDiffuseShBindingLogic.COEFF_COUNT)
 
     /** True while a scene IndirectLight is attached (false before the first build / after destroy). */
     val installed: Boolean get() = indirectLight != null
@@ -378,6 +428,11 @@ class IndirectLightManager {
 
     /** Last applied Filament IndirectLight intensity (`0f` before first build). */
     val currentIntensity: Float get() = indirectLight?.intensity ?: 0f
+
+    /** Copies the active 2-band diffuse SH irradiance (`L00..L11`, pre-multiplied by intensity * PI) into [out12]. */
+    fun copyActiveDiffuseShIrradiance(out12: FloatArray) {
+        state.copyActiveDiffuseShIrradiance(out12)
+    }
 
     /** Rebuilds since creation (surfaced as WorldStats.iblRebuilds). */
     var rebuilds: Int = 0
@@ -469,6 +524,7 @@ class IndirectLightManager {
         val existing = indirectLight ?: return false
         existing.intensity = nextIntensity
         state.onIntensityUpdated(nextIntensity)
+        notifyDiffuseShChanged()
         return true
     }
 
@@ -477,6 +533,13 @@ class IndirectLightManager {
         indirectLight?.let { engine.destroyIndirectLight(it) }
         indirectLight = null
         state.reset()
+        notifyDiffuseShChanged()
+    }
+
+    private fun notifyDiffuseShChanged() {
+        val listener = onDiffuseShIrradianceChanged ?: return
+        state.copyActiveDiffuseShIrradiance(diffuseShScratch)
+        listener(diffuseShScratch)
     }
 
     private fun applyDecision(
@@ -491,6 +554,7 @@ class IndirectLightManager {
             if (existing != null) {
                 existing.intensity = decision.intensity
                 state.onIntensityUpdated(decision.intensity)
+                notifyDiffuseShChanged()
             }
             false
         }
@@ -510,6 +574,7 @@ class IndirectLightManager {
                 reflections = decision.reflections,
                 intensity = decision.intensity,
             )
+            notifyDiffuseShChanged()
             rebuilds++
             true
         }
