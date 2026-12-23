@@ -208,6 +208,24 @@ data class WindowLayoutClass(
      */
     fun supportsTwoPaneForContainer(containerWidthDp: Dp): Boolean = !isCompactHeight && containerWidthDp.value >= TWO_PANE_MIN_WIDTH_DP
 
+    /**
+     * Evaluates whether a hosted screen may open an internal horizontal two-pane split for
+     * [containerWidthDp].
+     *
+     * Returns `false` whenever [splitSelection] reports an active [NonWorldSplitHost] secondary
+     * pane so hosted screens fill the 56% primary pane cleanly instead of nesting a three-pane
+     * split. When the host split pane is collapsed or absent (`false` or `null`), delegates to
+     * [supportsTwoPaneForContainer].
+     */
+    fun canUseInternalTwoPaneSplit(
+        containerWidthDp: Dp,
+        splitSelection: NonWorldSplitSelectionState? = null,
+    ): Boolean = if (splitSelection?.isSplitDetailPaneActive == true) {
+        false
+    } else {
+        supportsTwoPaneForContainer(containerWidthDp)
+    }
+
     companion object {
         /** Safe flat-portrait phone default for isolated Compose tests that do not mount `Root`. */
         val DEFAULT = WindowLayoutClass(
