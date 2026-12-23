@@ -388,7 +388,10 @@
     <string name="enum_tone_mapper_curve_pbr_neutral">PBR Neutral</string>
     <string name="enum_video_resolution_fhd_1080p">1080p</string>
     <string name="enum_video_resolution_hd_720p">720p</string>
+    <string name="enum_video_resolution_portrait_4_5">4:5 Portrait</string>
     <string name="enum_video_resolution_sd_480p">480p</string>
+    <string name="enum_video_resolution_square_1_1">1:1 Square</string>
+    <string name="enum_video_resolution_vertical_9_16">9:16 Reel</string>
     <string name="enum_weather_preset_blizzard">Blizzard</string>
     <string name="enum_weather_preset_clear">Clear</string>
     <string name="enum_weather_preset_gentle_snow">Gentle Snow</string>

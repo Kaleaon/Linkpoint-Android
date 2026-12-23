@@ -6664,6 +6664,10 @@ class ViewerSession(
         arrivedAt = monotonicClock()
         scheduleRegionTransitionAttachmentReconcile(attachmentTransitionEpoch)
         val _ = resetAgentPauseState(rescheduleIfBackgrounded = true)
+        // Ensure arrival child updates queued above transmit before tearing down departed child circuits.
+        for ((child, _) in initialChildUpdates) {
+            child.circuit.flushPendingSends()
+        }
         // The grid announces the new neighbours (including the region we just left) once we are in.
         closeChildren()
         processPendingChildren()

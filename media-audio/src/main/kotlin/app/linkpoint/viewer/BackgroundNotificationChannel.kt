@@ -1,0 +1,117 @@
+package app.linkpoint.viewer
+
+import android.app.NotificationManager
+import androidx.annotation.StringRes
+import app.linkpoint.viewer.mediaaudio.MediaAudioHostBridge
+import app.linkpoint.viewer.mediaaudio.MediaAudioStringKey
+
+/**
+ * Notification channels for background social/world alerts.
+ *
+ * Intentionally separate from `ViewerService`'s ongoing `"connection"` channel (ID `1`,
+ * `IMPORTANCE_LOW`) so residents can tune private IMs, group chat, local chat, and world alerts
+ * independently in Android system notification settings.
+ */
+enum class BackgroundNotificationChannel(
+    val channelId: String,
+    val displayName: String,
+    val description: String,
+    private val displayNameKey: MediaAudioStringKey,
+    private val descriptionKey: MediaAudioStringKey,
+    val importance: Int,
+    val showBadge: Boolean = true,
+) {
+    PRIVATE_IM(
+        channelId = "private_im",
+        displayName = "Private IMs",
+        description = "Direct instant messages and scripted object IMs while Linkpoint is in the background",
+        displayNameKey = MediaAudioStringKey.NOTIF_CHANNEL_PRIVATE_IM_NAME,
+        descriptionKey = MediaAudioStringKey.NOTIF_CHANNEL_PRIVATE_IM_DESC,
+        importance = NotificationManager.IMPORTANCE_HIGH,
+    ),
+    VIP_FRIEND_IM(
+        channelId = "vip_friend_im",
+        displayName = "VIP Friend IMs",
+        description = "Direct instant messages from starred VIP friends. Enable Override Do Not Disturb in Android channel settings to break through Do Not Disturb.",
+        displayNameKey = MediaAudioStringKey.NOTIF_CHANNEL_VIP_FRIEND_IM_NAME,
+        descriptionKey = MediaAudioStringKey.NOTIF_CHANNEL_VIP_FRIEND_IM_DESC,
+        importance = NotificationManager.IMPORTANCE_HIGH,
+    ),
+    GROUP_CHAT(
+        channelId = "group_chat",
+        displayName = "Group Chat & Notices",
+        description = "Incoming group chat messages and group notices while Linkpoint is in the background",
+        displayNameKey = MediaAudioStringKey.NOTIF_CHANNEL_GROUP_CHAT_NAME,
+        descriptionKey = MediaAudioStringKey.NOTIF_CHANNEL_GROUP_CHAT_DESC,
+        importance = NotificationManager.IMPORTANCE_DEFAULT,
+    ),
+    LOCAL_CHAT(
+        channelId = "local_chat",
+        displayName = "Local Chat",
+        description = "Nearby local chat messages while Linkpoint is in the background",
+        displayNameKey = MediaAudioStringKey.NOTIF_CHANNEL_LOCAL_CHAT_NAME,
+        descriptionKey = MediaAudioStringKey.NOTIF_CHANNEL_LOCAL_CHAT_DESC,
+        importance = NotificationManager.IMPORTANCE_DEFAULT,
+    ),
+    INVENTORY_OFFERS(
+        channelId = "inventory_offers",
+        displayName = "Inventory Offers",
+        description = "Incoming inventory items, objects, and landmark offers while Linkpoint is in the background",
+        displayNameKey = MediaAudioStringKey.NOTIF_CHANNEL_INVENTORY_OFFERS_NAME,
+        descriptionKey = MediaAudioStringKey.NOTIF_CHANNEL_INVENTORY_OFFERS_DESC,
+        importance = NotificationManager.IMPORTANCE_HIGH,
+    ),
+    WORLD_ALERTS(
+        channelId = "world_alerts",
+        displayName = "World Alerts",
+        description = "Teleport lures, friend requests, group invites, script dialogs, and simulator alerts while Linkpoint is in the background",
+        displayNameKey = MediaAudioStringKey.NOTIF_CHANNEL_WORLD_ALERTS_NAME,
+        descriptionKey = MediaAudioStringKey.NOTIF_CHANNEL_WORLD_ALERTS_DESC,
+        importance = NotificationManager.IMPORTANCE_HIGH,
+    ),
+    RADAR_ALERTS(
+        channelId = "radar_alerts",
+        displayName = "Radar Presence",
+        description = "Avatar arrivals and departures detected by Radar while Linkpoint is in the background",
+        displayNameKey = MediaAudioStringKey.NOTIF_CHANNEL_RADAR_ALERTS_NAME,
+        descriptionKey = MediaAudioStringKey.NOTIF_CHANNEL_RADAR_ALERTS_DESC,
+        importance = NotificationManager.IMPORTANCE_DEFAULT,
+        showBadge = false,
+    ),
+    KEYWORD_ALERTS(
+        channelId = "keyword_alerts",
+        displayName = "Keyword Alerts",
+        description = "High-priority alerts when custom keywords appear in watched chat channels while Linkpoint is in the background",
+        displayNameKey = MediaAudioStringKey.NOTIF_CHANNEL_KEYWORD_ALERTS_NAME,
+        descriptionKey = MediaAudioStringKey.NOTIF_CHANNEL_KEYWORD_ALERTS_DESC,
+        importance = NotificationManager.IMPORTANCE_HIGH,
+    ),
+    MCP_APPROVALS(
+        channelId = "mcp_approvals",
+        displayName = "MCP Approvals",
+        description = "High-priority prompts to approve, deny, or extend pending MCP agent tool requests while Linkpoint is in the background or Picture-in-Picture",
+        displayNameKey = MediaAudioStringKey.NOTIF_CHANNEL_MCP_APPROVALS_NAME,
+        descriptionKey = MediaAudioStringKey.NOTIF_CHANNEL_MCP_APPROVALS_DESC,
+        importance = NotificationManager.IMPORTANCE_HIGH,
+    ),
+    EVENT_REMINDERS(
+        channelId = "event_reminders",
+        displayName = "Event Reminders",
+        description = "Scheduled teleport reminders for upcoming Second Life events",
+        displayNameKey = MediaAudioStringKey.NOTIF_CHANNEL_EVENT_REMINDERS_NAME,
+        descriptionKey = MediaAudioStringKey.NOTIF_CHANNEL_EVENT_REMINDERS_DESC,
+        importance = NotificationManager.IMPORTANCE_HIGH,
+    ),
+    ;
+
+    @get:StringRes
+    val displayNameRes: Int
+        get() = MediaAudioHostBridge.stringResId(displayNameKey)
+
+    @get:StringRes
+    val descriptionRes: Int
+        get() = MediaAudioHostBridge.stringResId(descriptionKey)
+
+    /** Versioned Android NotificationChannel ID (e.g. `private_im_v1`) supporting API 26+ sound rotation. */
+    fun versionedChannelId(revision: Int): String = "${channelId}_v${revision.coerceAtLeast(1)}"
+}
