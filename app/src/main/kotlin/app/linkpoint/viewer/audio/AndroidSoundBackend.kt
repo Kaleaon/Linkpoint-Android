@@ -1343,6 +1343,120 @@ class AndroidSoundBackend private constructor(
         return PurgeResult(filesRemoved = filesRemoved, bytesFreed = bytesFreed)
     }
 
+    /**
+     * Purge inactive staged `.ogg` files in the active staging directory whose last-modified
+     * timestamp is strictly older than [cutoffEpochMs].
+     */
+    fun purgeStagedOlderThan(cutoffEpochMs: Long): PurgeResult {
+        if (cutoffEpochMs <= 0L) return PurgeResult()
+        val (currentDir, expectedGeneration) = synchronized(lock) {
+            if (released || pendingClearGeneration == gridGeneration) return PurgeResult()
+            dir to gridGeneration
+        }
+        if (!currentDir.isDirectory) return PurgeResult()
+
+        seedStagedFilesFromDiskIfNeeded(currentDir, expectedGeneration)
+
+        val candidates = ArrayList<Pair<UUID, Long>>()
+        synchronized(lock) {
+            if (
+                released ||
+                gridGeneration != expectedGeneration ||
+                pendingClearGeneration == gridGeneration ||
+                dir != currentDir
+            ) {
+                return PurgeResult()
+            }
+            val busy = HashSet<UUID>(channels.size + stagingSamples.size + decodingPcm.size)
+            for (c in channels.values) busy += c.soundId
+            busy.addAll(stagingSamples)
+            busy.addAll(decodingPcm)
+            for ((id, sizeBytes) in stagedFiles.entries) {
+                if (id !in busy) {
+                    candidates += id to sizeBytes
+                }
+            }
+        }
+        if (candidates.isEmpty()) return PurgeResult()
+
+        var filesRemoved = 0
+        var bytesFreed = 0L
+        for ((id, trackedSize) in candidates) {
+            val stillEligible = synchronized(lock) {
+                !released &&
+                    gridGeneration == expectedGeneration &&
+                    dir == currentDir &&
+                    id in stagedFiles &&
+                    id !in stagingSamples &&
+                    id !in decodingPcm &&
+                    channels.values.none { it.soundId == id }
+            }
+            if (!stillEligible) continue
+
+            val file = File(currentDir, "$id.ogg")
+            if (!file.isFile) {
+                if (!file.exists()) {
+                    synchronized(lock) {
+                        if (
+                            !released &&
+                            gridGeneration == expectedGeneration &&
+                            dir == currentDir &&
+                            id !in stagingSamples &&
+                            id !in decodingPcm &&
+                            channels.values.none { it.soundId == id }
+                        ) {
+                            val removedSize = stagedFiles.remove(id)
+                            if (removedSize != null) {
+                                stagedBytesTotal = (stagedBytesTotal - removedSize).coerceAtLeast(0L)
+                            }
+                        }
+                    }
+                }
+                continue
+            }
+            if (file.lastModified() >= cutoffEpochMs) continue
+
+            val fileLength = file.length()
+            val deleted = runCatching { file.delete() }.getOrDefault(false)
+            if (deleted) {
+                synchronized(lock) {
+                    if (
+                        !released &&
+                        gridGeneration == expectedGeneration &&
+                        dir == currentDir &&
+                        id !in stagingSamples &&
+                        id !in decodingPcm &&
+                        channels.values.none { it.soundId == id }
+                    ) {
+                        val removedSize = stagedFiles.remove(id)
+                        if (removedSize != null) {
+                            stagedBytesTotal = (stagedBytesTotal - removedSize).coerceAtLeast(0L)
+                        }
+                    }
+                }
+                filesRemoved++
+                bytesFreed += if (fileLength > 0L) fileLength else trackedSize
+            } else if (!file.exists()) {
+                synchronized(lock) {
+                    if (
+                        !released &&
+                        gridGeneration == expectedGeneration &&
+                        dir == currentDir &&
+                        id !in stagingSamples &&
+                        id !in decodingPcm &&
+                        channels.values.none { it.soundId == id }
+                    ) {
+                        val removedSize = stagedFiles.remove(id)
+                        if (removedSize != null) {
+                            stagedBytesTotal = (stagedBytesTotal - removedSize).coerceAtLeast(0L)
+                        }
+                    }
+                }
+            }
+        }
+        return PurgeResult(filesRemoved = filesRemoved, bytesFreed = bytesFreed)
+    }
+
     /** Stops everything and gives all native audio memory back; the backend cannot be used afterwards. */
     fun release() {
         val detached = DetachedResources()

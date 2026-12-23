@@ -822,6 +822,7 @@ class AssetCacheManager(
     private val externalEntryCountProvider: (CacheBucket) -> Int = { 0 },
     private val externalClearer: (CacheBucket) -> Unit = {},
     private val externalReclaimer: (CacheBucket, Long) -> PurgeResult = { _, _ -> PurgeResult() },
+    private val externalAgePurger: (CacheBucket, Long) -> PurgeResult = { _, _ -> PurgeResult() },
     private val freeSpaceProvider: (File) -> Long = { dir ->
         var probe: File? = dir
         while (probe != null && !probe.exists()) probe = probe.parentFile
@@ -1631,6 +1632,9 @@ class AssetCacheManager(
                     if (shouldAbort()) break
                     reclaimed += synchronized(mutationLock) { managed.cache.purgeOlderThan(cutoff) }
                 }
+                if (!shouldAbort()) {
+                    reclaimed += purgeExternalBucketsOlderThan(cutoff, shouldAbort)
+                }
                 if (reclaimed.filesRemoved > 0) {
                     reason = PurgeReason.STALE_AGE
                 }
@@ -1811,6 +1815,28 @@ class AssetCacheManager(
             if (res.filesRemoved > 0 || res.bytesFreed > 0L) {
                 total += res
                 remaining = (remaining - res.bytesFreed).coerceAtLeast(0L)
+            }
+        }
+        return total
+    }
+
+    private fun purgeExternalBucketsOlderThan(
+        cutoffEpochMs: Long,
+        shouldAbort: () -> Boolean = { false },
+    ): PurgeResult {
+        if (cutoffEpochMs <= 0L || shouldAbort()) return PurgeResult()
+        var total = PurgeResult()
+        for (bucket in CacheBucket.entries.sortedBy { it.purgePriority }) {
+            if (shouldAbort()) break
+            val res = synchronized(mutationLock) {
+                if (shouldAbort()) {
+                    PurgeResult()
+                } else {
+                    runCatching { externalAgePurger(bucket, cutoffEpochMs) }.getOrDefault(PurgeResult())
+                }
+            }
+            if (res.filesRemoved > 0 || res.bytesFreed > 0L) {
+                total += res
             }
         }
         return total
