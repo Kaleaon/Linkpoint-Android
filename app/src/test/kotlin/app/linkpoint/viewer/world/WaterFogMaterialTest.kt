@@ -256,7 +256,7 @@ class WaterFogMaterialTest {
             "material.postLightingColor = vec4((postAdd + waterFogAdd) * getExposure(), 0.0);" to "adds exposed postAdd + waterFogAdd with alpha 0.0",
         )
         val blendOrderedMilestones = listOf(
-            "material.reflectance *= sqrt(max(1.0 - probeBlend, 0.0));",
+            "material.ambientOcclusion *= max(1.0 - probeBlend, 0.0);",
             "if (fragPos.z > materialParams.uWaterHeight)",
             "material.baseColor.rgb *= D;",
             "material.reflectance *= sqrt(D);",

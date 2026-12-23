@@ -719,11 +719,14 @@ class SceneStore(
     fun avatarAppearance(avatarId: java.util.UUID?): AvatarAppearanceState? = if (avatarId == null) null else avatarStates[avatarId]
 
     /**
-     * Bump [appearanceRevision] without mutating server-authoritative [avatarStates] (used for
-     * client-only local BoM channel preview bind/unbind/hot-reload).
+     * Bump [appearanceRevision], [structuralVersion], and [version] without mutating
+     * server-authoritative [avatarStates] (used for client-only local BoM channel preview
+     * bind/unbind/hot-reload so both GLES and Filament refresh on the next frame).
      */
     fun notifyAppearanceRevision() {
         _appearanceRevision.update { it + 1L }
+        bumpStructuralVersion()
+        version++
     }
 
     /**
