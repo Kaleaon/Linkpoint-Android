@@ -373,10 +373,12 @@ object BodyShapeEditorLogic {
         )
     }
 
+    private const val DEFAULT_GENDER_CATEGORY = "Body"
+
     /** Canonical category containing the avatar gender slider ([VisualParams.IDX_MALE], `id=80`). */
     fun genderCategory(): String = VisualParams.EDITABLE_SLIDERS
         .firstOrNull { it.paramIndex == VisualParams.IDX_MALE }
-        ?.category ?: "Body"
+        ?.category ?: DEFAULT_GENDER_CATEGORY
 
     /**
      * Resolve the effective post-import avatar sex (`true` = Male, `false` = Female) for

@@ -1136,7 +1136,6 @@
     <string name="shell_desktop_floater_notices">알림</string>
     <string name="shell_desktop_floater_objects">오브젝트</string>
     <string name="shell_desktop_floater_offline_grid">Offline 그리드</string>
-    <string name="shell_desktop_floater_open">열기</string>
     <string name="shell_desktop_floater_outfits">의상</string>
     <string name="shell_desktop_floater_parcel">구획</string>
     <string name="shell_desktop_floater_profile">프로필</string>
@@ -1162,11 +1161,11 @@
     <string name="shell_desktop_menu_item_edit_profile">내 프로필</string>
     <string name="shell_desktop_menu_item_edit_redo">다시 실행</string>
     <string name="shell_desktop_menu_item_edit_undo">실행 취소</string>
-    <string name="shell_desktop_menu_item_file_appearance">테마 스튜디오...</string>
+    <string name="shell_desktop_menu_item_file_appearance">테마 스튜디오…</string>
     <string name="shell_desktop_menu_item_file_logout">로그아웃</string>
-    <string name="shell_desktop_menu_item_file_preferences">환경 설정...</string>
+    <string name="shell_desktop_menu_item_file_preferences">환경 설정…</string>
     <string name="shell_desktop_menu_item_file_snapshot">스냅샷 찍기</string>
-    <string name="shell_desktop_menu_item_file_upload">에셋 업로드...</string>
+    <string name="shell_desktop_menu_item_file_upload">에셋 업로드…</string>
     <string name="shell_desktop_menu_item_help_about">Linkpoint 정보</string>
     <string name="shell_desktop_menu_item_help_avatar_health">아바타 상태</string>
     <string name="shell_desktop_menu_item_help_cache">캐시 및 저장소</string>

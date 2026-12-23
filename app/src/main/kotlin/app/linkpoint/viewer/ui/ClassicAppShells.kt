@@ -374,7 +374,7 @@ private fun LiveWinampEqVisualizer(
                 .distinctUntilChanged()
         }
         val collectedFps by fpsFlow.collectAsStateWithLifecycle(
-            initialValue = state.host.latestWorldStats.value.fps.takeIf { it > 0 },
+            initialValue = null,
         )
         collectedFps
     }

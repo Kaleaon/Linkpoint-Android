@@ -1234,7 +1234,6 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_desktop_floater_notices">Avis</string>
     <string name="shell_desktop_floater_objects">Objets</string>
     <string name="shell_desktop_floater_offline_grid">Grille hors ligne</string>
-    <string name="shell_desktop_floater_open">Ouvrir</string>
     <string name="shell_desktop_floater_outfits">Tenues</string>
     <string name="shell_desktop_floater_parcel">Parcelle</string>
     <string name="shell_desktop_floater_profile">Profil</string>
@@ -1260,11 +1259,11 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_desktop_menu_item_edit_profile">Mon profil</string>
     <string name="shell_desktop_menu_item_edit_redo">Rétablir</string>
     <string name="shell_desktop_menu_item_edit_undo">Annuler</string>
-    <string name="shell_desktop_menu_item_file_appearance">Studio de thèmes...</string>
+    <string name="shell_desktop_menu_item_file_appearance">Studio de thèmes…</string>
     <string name="shell_desktop_menu_item_file_logout">Déconnexion</string>
-    <string name="shell_desktop_menu_item_file_preferences">Préférences...</string>
+    <string name="shell_desktop_menu_item_file_preferences">Préférences…</string>
     <string name="shell_desktop_menu_item_file_snapshot">Prendre un instantané</string>
-    <string name="shell_desktop_menu_item_file_upload">Envoyer un asset...</string>
+    <string name="shell_desktop_menu_item_file_upload">Envoyer un asset…</string>
     <string name="shell_desktop_menu_item_help_about">À propos de Linkpoint</string>
     <string name="shell_desktop_menu_item_help_avatar_health">Santé de l\'avatar</string>
     <string name="shell_desktop_menu_item_help_cache">Cache et stockage</string>

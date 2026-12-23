@@ -1234,7 +1234,6 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_floater_notices">Avvisi</string>
     <string name="shell_desktop_floater_objects">Oggetti</string>
     <string name="shell_desktop_floater_offline_grid">Grid offline</string>
-    <string name="shell_desktop_floater_open">Apri</string>
     <string name="shell_desktop_floater_outfits">Abbigliamento</string>
     <string name="shell_desktop_floater_parcel">Lotto</string>
     <string name="shell_desktop_floater_profile">Profilo</string>
@@ -1260,11 +1259,11 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_menu_item_edit_profile">Il mio profilo</string>
     <string name="shell_desktop_menu_item_edit_redo">Ripeti</string>
     <string name="shell_desktop_menu_item_edit_undo">Annulla</string>
-    <string name="shell_desktop_menu_item_file_appearance">Studio temi...</string>
+    <string name="shell_desktop_menu_item_file_appearance">Studio temi…</string>
     <string name="shell_desktop_menu_item_file_logout">Disconnetti</string>
-    <string name="shell_desktop_menu_item_file_preferences">Preferenze...</string>
+    <string name="shell_desktop_menu_item_file_preferences">Preferenze…</string>
     <string name="shell_desktop_menu_item_file_snapshot">Scatta istantanea</string>
-    <string name="shell_desktop_menu_item_file_upload">Carica asset...</string>
+    <string name="shell_desktop_menu_item_file_upload">Carica asset…</string>
     <string name="shell_desktop_menu_item_help_about">Informazioni su Linkpoint</string>
     <string name="shell_desktop_menu_item_help_avatar_health">Salute avatar</string>
     <string name="shell_desktop_menu_item_help_cache">Cache e archiviazione</string>

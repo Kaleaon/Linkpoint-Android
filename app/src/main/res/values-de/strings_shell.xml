@@ -1185,7 +1185,6 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_floater_notices">Hinweise</string>
     <string name="shell_desktop_floater_objects">Objekte</string>
     <string name="shell_desktop_floater_offline_grid">Offline-Netz</string>
-    <string name="shell_desktop_floater_open">Öffnen</string>
     <string name="shell_desktop_floater_outfits">Outfits</string>
     <string name="shell_desktop_floater_parcel">Parzelle</string>
     <string name="shell_desktop_floater_profile">Profil</string>
@@ -1211,11 +1210,11 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_menu_item_edit_profile">Mein Profil</string>
     <string name="shell_desktop_menu_item_edit_redo">Wiederholen</string>
     <string name="shell_desktop_menu_item_edit_undo">Rückgängig</string>
-    <string name="shell_desktop_menu_item_file_appearance">Design-Studio...</string>
+    <string name="shell_desktop_menu_item_file_appearance">Design-Studio…</string>
     <string name="shell_desktop_menu_item_file_logout">Abmelden</string>
-    <string name="shell_desktop_menu_item_file_preferences">Einstellungen...</string>
+    <string name="shell_desktop_menu_item_file_preferences">Einstellungen…</string>
     <string name="shell_desktop_menu_item_file_snapshot">Schnappschuss aufnehmen</string>
-    <string name="shell_desktop_menu_item_file_upload">Asset hochladen...</string>
+    <string name="shell_desktop_menu_item_file_upload">Asset hochladen…</string>
     <string name="shell_desktop_menu_item_help_about">Über Linkpoint</string>
     <string name="shell_desktop_menu_item_help_avatar_health">Avatar-Gesundheit</string>
     <string name="shell_desktop_menu_item_help_cache">Cache &amp; Speicher</string>

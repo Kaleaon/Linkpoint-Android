@@ -1136,7 +1136,6 @@
     <string name="shell_desktop_floater_notices">通知</string>
     <string name="shell_desktop_floater_objects">物体</string>
     <string name="shell_desktop_floater_offline_grid">离线网格</string>
-    <string name="shell_desktop_floater_open">打开</string>
     <string name="shell_desktop_floater_outfits">装扮</string>
     <string name="shell_desktop_floater_parcel">地块</string>
     <string name="shell_desktop_floater_profile">个人资料</string>
@@ -1162,11 +1161,11 @@
     <string name="shell_desktop_menu_item_edit_profile">我的个人资料</string>
     <string name="shell_desktop_menu_item_edit_redo">重做</string>
     <string name="shell_desktop_menu_item_edit_undo">撤销</string>
-    <string name="shell_desktop_menu_item_file_appearance">主题工作室...</string>
+    <string name="shell_desktop_menu_item_file_appearance">主题工作室…</string>
     <string name="shell_desktop_menu_item_file_logout">注销</string>
-    <string name="shell_desktop_menu_item_file_preferences">偏好设置...</string>
+    <string name="shell_desktop_menu_item_file_preferences">偏好设置…</string>
     <string name="shell_desktop_menu_item_file_snapshot">拍摄快照</string>
-    <string name="shell_desktop_menu_item_file_upload">上传资产...</string>
+    <string name="shell_desktop_menu_item_file_upload">上传资产…</string>
     <string name="shell_desktop_menu_item_help_about">关于 Linkpoint</string>
     <string name="shell_desktop_menu_item_help_avatar_health">化身健康</string>
     <string name="shell_desktop_menu_item_help_cache">缓存与存储</string>

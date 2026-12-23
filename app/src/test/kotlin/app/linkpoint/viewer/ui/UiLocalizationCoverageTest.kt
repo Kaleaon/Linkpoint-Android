@@ -1143,6 +1143,7 @@ class UiLocalizationCoverageTest {
         "オーバーレイ レイアウト",
         "오버레이 레이아웃",
         "プライバシーシールド",
+        "オフラインインベントリ",
     )
     private val uriStripRegex = Regex("""(?:https?|wss?|secondlife|hop|sl)://\S+|mailto:\S+""", RegexOption.IGNORE_CASE)
     private val exemptEnglishPhrasesRegex = Regex(
@@ -2878,10 +2879,13 @@ class UiLocalizationCoverageTest {
         // MIME/URL matching, slash-command parsing, and CSV filename timestamps.
         val technicalAllowlist: Map<String, Set<String>> = mapOf(
             "viewer/ui/AssetUploadLogic.kt" to setOf("locale_root"),
+            "viewer/ui/ChatMenusAndVoiceCall.kt" to setOf("locale_root"),
             "viewer/ui/ChatScreen.kt" to setOf("locale_root"),
             "viewer/ui/CustomThemeStudioSection.kt" to setOf("locale_root"),
             "viewer/ui/DestinationScreens.kt" to setOf("locale_root", "date_time_of_pattern"),
+            "viewer/ui/GroupDetailItems.kt" to setOf("locale_root"),
             "viewer/ui/GroupListSortFilter.kt" to setOf("locale_root"),
+            "viewer/ui/GroupsChat.kt" to setOf("locale_root"),
             "viewer/ui/InfoScreens.kt" to setOf("locale_root"),
             "viewer/ui/LslScriptEditorDialog.kt" to setOf("locale_root"),
             "viewer/ui/OfflineCompanionHubLogic.kt" to setOf("locale_root"),

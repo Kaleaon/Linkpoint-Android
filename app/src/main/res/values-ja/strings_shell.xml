@@ -1136,7 +1136,6 @@
     <string name="shell_desktop_floater_notices">通知</string>
     <string name="shell_desktop_floater_objects">オブジェクト</string>
     <string name="shell_desktop_floater_offline_grid">オフライングリッド</string>
-    <string name="shell_desktop_floater_open">開く</string>
     <string name="shell_desktop_floater_outfits">アウトフィット</string>
     <string name="shell_desktop_floater_parcel">区画</string>
     <string name="shell_desktop_floater_profile">プロフィール</string>
@@ -1162,11 +1161,11 @@
     <string name="shell_desktop_menu_item_edit_profile">私のプロフィール</string>
     <string name="shell_desktop_menu_item_edit_redo">やり直し</string>
     <string name="shell_desktop_menu_item_edit_undo">元に戻す</string>
-    <string name="shell_desktop_menu_item_file_appearance">テーマスタジオ...</string>
+    <string name="shell_desktop_menu_item_file_appearance">テーマスタジオ…</string>
     <string name="shell_desktop_menu_item_file_logout">ログアウト</string>
-    <string name="shell_desktop_menu_item_file_preferences">環境設定...</string>
+    <string name="shell_desktop_menu_item_file_preferences">環境設定…</string>
     <string name="shell_desktop_menu_item_file_snapshot">スナップショットを撮る</string>
-    <string name="shell_desktop_menu_item_file_upload">アセットをアップロード...</string>
+    <string name="shell_desktop_menu_item_file_upload">アセットをアップロード…</string>
     <string name="shell_desktop_menu_item_help_about">Linkpoint について</string>
     <string name="shell_desktop_menu_item_help_avatar_health">アバターの健全性</string>
     <string name="shell_desktop_menu_item_help_cache">キャッシュとストレージ</string>

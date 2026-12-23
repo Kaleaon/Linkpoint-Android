@@ -682,6 +682,9 @@ class ParcelAudioMediaLibraryService : MediaLibraryService() {
         flags: Int,
         startId: Int,
     ): Int {
+        // Satisfy MediaSessionService's @CallSuper contract without letting Media3 re-route
+        // the start intent or post its own default notification (ID 1001).
+        val _ = super.onStartCommand(null, flags, startId)
         promoteTransientForeground()
         try {
             routeStartIntent(intent)

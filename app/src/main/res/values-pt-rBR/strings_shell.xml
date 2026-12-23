@@ -1234,7 +1234,6 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_floater_notices">Avisos</string>
     <string name="shell_desktop_floater_objects">Objetos</string>
     <string name="shell_desktop_floater_offline_grid">Rede Offline</string>
-    <string name="shell_desktop_floater_open">Abrir</string>
     <string name="shell_desktop_floater_outfits">Roupas</string>
     <string name="shell_desktop_floater_parcel">Terreno</string>
     <string name="shell_desktop_floater_profile">Perfil</string>
@@ -1260,11 +1259,11 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_menu_item_edit_profile">Meu perfil</string>
     <string name="shell_desktop_menu_item_edit_redo">Refazer</string>
     <string name="shell_desktop_menu_item_edit_undo">Desfazer</string>
-    <string name="shell_desktop_menu_item_file_appearance">Estúdio de temas...</string>
+    <string name="shell_desktop_menu_item_file_appearance">Estúdio de temas…</string>
     <string name="shell_desktop_menu_item_file_logout">Sair</string>
-    <string name="shell_desktop_menu_item_file_preferences">Preferências...</string>
+    <string name="shell_desktop_menu_item_file_preferences">Preferências…</string>
     <string name="shell_desktop_menu_item_file_snapshot">Tirar instantâneo</string>
-    <string name="shell_desktop_menu_item_file_upload">Enviar recurso...</string>
+    <string name="shell_desktop_menu_item_file_upload">Enviar recurso…</string>
     <string name="shell_desktop_menu_item_help_about">Sobre o Linkpoint</string>
     <string name="shell_desktop_menu_item_help_avatar_health">Saúde do avatar</string>
     <string name="shell_desktop_menu_item_help_cache">Cache e armazenamento</string>

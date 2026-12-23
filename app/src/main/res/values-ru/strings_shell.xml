@@ -1283,7 +1283,6 @@
     <string name="shell_desktop_floater_notices">Уведомления</string>
     <string name="shell_desktop_floater_objects">Объекты</string>
     <string name="shell_desktop_floater_offline_grid">Офлайн-грид</string>
-    <string name="shell_desktop_floater_open">Открыть</string>
     <string name="shell_desktop_floater_outfits">Наряды</string>
     <string name="shell_desktop_floater_parcel">Участок</string>
     <string name="shell_desktop_floater_profile">Профиль</string>
@@ -1309,11 +1308,11 @@
     <string name="shell_desktop_menu_item_edit_profile">Мой профиль</string>
     <string name="shell_desktop_menu_item_edit_redo">Повторить</string>
     <string name="shell_desktop_menu_item_edit_undo">Отменить</string>
-    <string name="shell_desktop_menu_item_file_appearance">Студия тем...</string>
+    <string name="shell_desktop_menu_item_file_appearance">Студия тем…</string>
     <string name="shell_desktop_menu_item_file_logout">Выйти</string>
-    <string name="shell_desktop_menu_item_file_preferences">Настройки...</string>
+    <string name="shell_desktop_menu_item_file_preferences">Настройки…</string>
     <string name="shell_desktop_menu_item_file_snapshot">Сделать снимок</string>
-    <string name="shell_desktop_menu_item_file_upload">Загрузить ассет...</string>
+    <string name="shell_desktop_menu_item_file_upload">Загрузить ассет…</string>
     <string name="shell_desktop_menu_item_help_about">О Linkpoint</string>
     <string name="shell_desktop_menu_item_help_avatar_health">Состояние аватара</string>
     <string name="shell_desktop_menu_item_help_cache">Кэш и хранилище</string>

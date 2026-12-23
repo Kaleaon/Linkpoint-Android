@@ -678,6 +678,7 @@
     <string name="social_chat_lure_from">De %1$s</string>
     <plurals name="social_chat_many_typing">
         <item quantity="one">%1$s e mais %2$d pessoa estão digitando…</item>
+        <item quantity="many">%1$s e mais %2$d pessoas estão digitando…</item>
         <item quantity="other">%1$s e mais %2$d pessoas estão digitando…</item>
     </plurals>
     <string name="social_chat_mention_chip_cd">Mencionar %1$s</string>

@@ -1381,7 +1381,6 @@
     <string name="shell_desktop_floater_notices">الإشعارات</string>
     <string name="shell_desktop_floater_objects">الكائنات</string>
     <string name="shell_desktop_floater_offline_grid">الشبكة الخارجية</string>
-    <string name="shell_desktop_floater_open">فتح</string>
     <string name="shell_desktop_floater_outfits">الأزياء</string>
     <string name="shell_desktop_floater_parcel">القطعة</string>
     <string name="shell_desktop_floater_profile">الملف الشخصي</string>
@@ -1407,11 +1406,11 @@
     <string name="shell_desktop_menu_item_edit_profile">ملفي الشخصي</string>
     <string name="shell_desktop_menu_item_edit_redo">إعادة</string>
     <string name="shell_desktop_menu_item_edit_undo">تراجع</string>
-    <string name="shell_desktop_menu_item_file_appearance">استوديو السمات...</string>
+    <string name="shell_desktop_menu_item_file_appearance">استوديو السمات…</string>
     <string name="shell_desktop_menu_item_file_logout">تسجيل الخروج</string>
-    <string name="shell_desktop_menu_item_file_preferences">التفضيلات...</string>
+    <string name="shell_desktop_menu_item_file_preferences">التفضيلات…</string>
     <string name="shell_desktop_menu_item_file_snapshot">التقاط لقطة</string>
-    <string name="shell_desktop_menu_item_file_upload">رفع أصل...</string>
+    <string name="shell_desktop_menu_item_file_upload">رفع أصل…</string>
     <string name="shell_desktop_menu_item_help_about">حول Linkpoint</string>
     <string name="shell_desktop_menu_item_help_avatar_health">صحة الأفاتار</string>
     <string name="shell_desktop_menu_item_help_cache">ذاكرة التخزين المؤقت والتخزين</string>
