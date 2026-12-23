@@ -1648,6 +1648,7 @@ internal fun ConferenceParticipantPickerSheet(
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .weight(1f, fill = false)
                         .heightIn(max = 320.dp)
                         .testTag("conference_picker_list"),
                 ) {
@@ -1676,6 +1677,7 @@ internal fun ConferenceParticipantPickerSheet(
                                             style = MaterialTheme.typography.labelLarge,
                                             color = if (isSelected) cs.primary else cs.onSurfaceVariant,
                                             maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                         )
                                     }
                                 },

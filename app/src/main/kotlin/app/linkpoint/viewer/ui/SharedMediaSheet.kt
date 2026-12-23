@@ -53,7 +53,6 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -61,7 +60,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -145,6 +143,8 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.applyThemedWebViewSurface
@@ -838,14 +838,14 @@ fun SharedMediaSheet(
     val focusManager = LocalFocusManager.current
     val scope = rememberCoroutineScope()
 
-    val propsMap by session.objectProperties.collectAsState()
-    val knownNames by session.knownNames.collectAsState()
-    val groups by session.groups.collectAsState()
-    val audioSettings by host.audioSettings.collectAsState()
-    val rlvaEnabled by host.rlvaEnabled.collectAsState()
-    val rlvaRestrictions by session.rlvaRestrictions.collectAsState()
+    val propsMap by session.objectProperties.collectAsStateWithLifecycle()
+    val knownNames by session.knownNames.collectAsStateWithLifecycle()
+    val groups by session.groups.collectAsStateWithLifecycle()
+    val audioSettings by host.audioSettings.collectAsStateWithLifecycle()
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by session.rlvaRestrictions.collectAsStateWithLifecycle()
     val quantizedAgentPos by rememberRlvaReachAgentPosition(session.agentPosition)
-    val activeGridCacheKey by host.activeGridCacheKey.collectAsState()
+    val activeGridCacheKey by host.activeGridCacheKey.collectAsStateWithLifecycle()
 
     val obj = hit.obj
     val targetId = hit.fullId ?: obj.fullId
@@ -1217,7 +1217,7 @@ fun SharedMediaSheet(
         closeTestTag = "shared_media_close",
         scrollableBody = true,
         modifier = modifier.testTag("shared_media_sheet"),
-        archetype = AdaptiveSheetArchetype.CONTENT_READER,
+        archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
     ) {
         // Multi-face selector when prim has media on more than one face
         if (mediaFaces.size > 1) {
@@ -1905,11 +1905,12 @@ private fun SharedMediaAddressBar(
             )
         }
     } else {
+        val look = LocalLinkpointLook.current
         val displayUrl = SharedMediaLogic.formatDisplayUrl(activeUrl)
-        Surface(
-            color = cs.surfaceContainerHigh,
-            shape = MaterialTheme.shapes.small,
-            border = BorderStroke(1.dp, cs.outlineVariant),
+        ThemedSurface(
+            role = ThemedSurfaceRole.TILE,
+            shape = look.cardShape,
+            containerColor = cs.surfaceContainerHigh,
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 48.dp)
@@ -2011,6 +2012,7 @@ internal fun SharedMediaStatusBanner(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     val isError = status.isError
     val containerColor = if (isError) cs.errorContainer else cs.secondaryContainer
     val contentColor = if (isError) cs.onErrorContainer else cs.onSecondaryContainer
@@ -2019,10 +2021,11 @@ internal fun SharedMediaStatusBanner(
     } else {
         Modifier.linkpointPoliteStatus()
     }
-    Surface(
-        color = containerColor,
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        shape = look.cardShape,
+        containerColor = containerColor,
         contentColor = contentColor,
-        shape = MaterialTheme.shapes.small,
         modifier = modifier
             .fillMaxWidth()
             .then(liveRegionModifier)
@@ -2382,8 +2385,8 @@ internal fun SharedMediaExoPlayerCanvas(
 ) {
     val ctx = LocalContext.current
     val videoCd = stringResource(R.string.world_shared_media_video_cd)
-    val activeGridCacheKey by host.activeGridCacheKey.collectAsState()
-    val streamingCacheGeneration by host.streamingCacheGeneration.collectAsState()
+    val activeGridCacheKey by host.activeGridCacheKey.collectAsStateWithLifecycle()
+    val streamingCacheGeneration by host.streamingCacheGeneration.collectAsStateWithLifecycle()
     val exo = remember(url, reloadNonce, activeGridCacheKey, streamingCacheGeneration) {
         val dsFactory = host.streamingCache.buildMediaDataSourceFactory(SharedMediaProber.USER_AGENT)
         host.mediaPlayerFactory.createPlayer(

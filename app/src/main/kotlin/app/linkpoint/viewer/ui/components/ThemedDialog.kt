@@ -66,6 +66,12 @@ import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.SyncDialogWindowDimBehind
 import app.linkpoint.viewer.theme.SyncDialogWindowSystemBars
+import app.linkpoint.viewer.ui.LocalKeypadMode
+import app.linkpoint.viewer.ui.LocalSoftKeyRegistry
+import app.linkpoint.viewer.ui.ModalSoftKeyBar
+import app.linkpoint.viewer.ui.RegisterSoftKeys
+import app.linkpoint.viewer.ui.SoftKeyAction
+import app.linkpoint.viewer.ui.rememberImeVisible
 import app.linkpoint.viewer.ui.safeAreaChromePadding
 import kotlinx.coroutines.CancellationException
 
@@ -267,6 +273,11 @@ fun ThemedModalDialog(
     canDismiss: Boolean = true,
     onDismissBlocked: (() -> Unit)? = null,
     dimBehind: Boolean = true,
+    softKeyLeft: SoftKeyAction? = null,
+    softKeyCenter: SoftKeyAction? = null,
+    softKeyRight: SoftKeyAction? = null,
+    registerSoftKeys: Boolean = true,
+    showSoftKeyBar: Boolean = true,
     content: @Composable (dismiss: () -> Unit) -> Unit,
 ) {
     val currentOnDismiss by rememberUpdatedState(onDismissRequest)
@@ -286,6 +297,16 @@ fun ThemedModalDialog(
             currentOnDismissBlocked?.invoke()
         }
     }
+    val softKeyRegistry = LocalSoftKeyRegistry.current
+    val defaultDialogCloseLabel = stringResource(R.string.shell_soft_key_close)
+    val resolvedSoftKeyRight = softKeyRight ?: if (canDismiss) {
+        SoftKeyAction(
+            label = defaultDialogCloseLabel,
+            onInvoke = handleDismiss,
+        )
+    } else {
+        null
+    }
 
     if (dimBehind) {
         RegisterBackdropBlurOverlay()
@@ -298,36 +319,59 @@ fun ThemedModalDialog(
         },
         properties = properties,
     ) {
+        if (registerSoftKeys) {
+            RegisterSoftKeys(
+                left = softKeyLeft,
+                center = softKeyCenter,
+                right = resolvedSoftKeyRight,
+            )
+        }
         SyncDialogWindowSystemBars()
         SyncDialogWindowDimBehind(dimBehind = dimBehind)
         CompositionLocalProvider(LocalDpadCaptureCoordinator provides dpadCaptureCoordinator) {
             ProvideModalTransitionAudioScope(transitionAudio) {
-                Box(
-                    modifier = Modifier.onPreviewKeyEvent { keyEvent ->
-                        if (isDpadCaptureExitKey(keyEvent.key, keyEvent.type) &&
-                            dpadCaptureCoordinator.tryExitActiveCapture()
-                        ) {
-                            true
-                        } else if (
-                            shouldRouteOverlayEscapeToDismissHandler(
-                                keyEvent.key,
-                                keyEvent.type,
-                                currentDismissOnBackPress,
-                                currentCanDismiss,
-                            ) || (
-                                keyEvent.key == Key.Back &&
-                                    keyEvent.type == KeyEventType.KeyDown &&
-                                    (currentDismissOnBackPress || !currentCanDismiss)
-                                )
-                        ) {
-                            handleDismiss()
-                            true
-                        } else {
-                            false
+                val renderSoftKeyBar = showSoftKeyBar &&
+                    LocalKeypadMode.current.isKeypadActive &&
+                    !rememberImeVisible()
+                val keyDispatchModifier = Modifier.onPreviewKeyEvent { keyEvent ->
+                    if (softKeyRegistry?.dispatchComposeKeyEvent(keyEvent) == true) {
+                        true
+                    } else if (
+                        isDpadCaptureExitKey(keyEvent.key, keyEvent.type) &&
+                        dpadCaptureCoordinator.tryExitActiveCapture()
+                    ) {
+                        true
+                    } else if (
+                        shouldRouteOverlayEscapeToDismissHandler(
+                            keyEvent.key,
+                            keyEvent.type,
+                            currentDismissOnBackPress,
+                            currentCanDismiss,
+                        ) || (
+                            keyEvent.key == Key.Back &&
+                                keyEvent.type == KeyEventType.KeyDown &&
+                                (currentDismissOnBackPress || !currentCanDismiss)
+                            )
+                    ) {
+                        handleDismiss()
+                        true
+                    } else {
+                        false
+                    }
+                }
+                if (renderSoftKeyBar) {
+                    Column(modifier = keyDispatchModifier) {
+                        Box(modifier = Modifier.weight(1f, fill = false)) {
+                            content(handleDismiss)
                         }
-                    },
-                ) {
-                    content(handleDismiss)
+                        ModalSoftKeyBar(
+                            applySystemBarPadding = !properties.decorFitsSystemWindows,
+                        )
+                    }
+                } else {
+                    Box(modifier = keyDispatchModifier) {
+                        content(handleDismiss)
+                    }
                 }
             }
         }
@@ -362,6 +406,7 @@ fun ThemedDialog(
     maxWidth: Dp = 460.dp,
     maxHeight: Dp = 680.dp,
     widthFraction: Float = 0.92f,
+    applyReadingMeasure: Boolean = true,
     bodyHorizontalPadding: Dp = Dp.Unspecified,
     fillMaxHeight: Boolean = false,
     paneTitleText: String = title,
@@ -410,6 +455,7 @@ fun ThemedDialog(
         maxWidth = maxWidth,
         maxHeight = maxHeight,
         widthFraction = widthFraction,
+        applyReadingMeasure = applyReadingMeasure,
         bodyHorizontalPadding = bodyHorizontalPadding,
         fillMaxHeight = fillMaxHeight,
         paneTitleText = paneTitleText,
@@ -456,6 +502,7 @@ internal fun ThemedDialog(
     maxWidth: Dp = 460.dp,
     maxHeight: Dp = 680.dp,
     widthFraction: Float = 0.92f,
+    applyReadingMeasure: Boolean = true,
     bodyHorizontalPadding: Dp = Dp.Unspecified,
     fillMaxHeight: Boolean = false,
     paneTitleText: String = "",
@@ -557,7 +604,11 @@ internal fun ThemedDialog(
                     paneTestTag = "hinge_safe_dialog_pane",
                 ) { safePane ->
                     val baseMaxWidth = if (maxWidth != Dp.Unspecified) {
-                        resolvedLook.measure?.coerceAtMost(maxWidth) ?: maxWidth
+                        if (applyReadingMeasure) {
+                            resolvedLook.measure?.coerceAtMost(maxWidth) ?: maxWidth
+                        } else {
+                            maxWidth
+                        }
                     } else {
                         Dp.Unspecified
                     }
@@ -707,6 +758,8 @@ internal fun ThemedDialog(
                                     confirmButton?.invoke(this)
                                 }
                             }
+
+                            ModalSoftKeyBar(applySystemBarPadding = false)
                         }
                     }
 

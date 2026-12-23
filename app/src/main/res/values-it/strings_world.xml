@@ -151,6 +151,8 @@
     <string name="automation_trigger_battery_thermal">Batteria / Termico</string>
     <string name="automation_trigger_bt_connected">Bluetooth connesso</string>
     <string name="automation_trigger_bt_disconnected">Bluetooth disconnesso</string>
+    <string name="automation_trigger_car_connected">Android Auto connesso</string>
+    <string name="automation_trigger_car_disconnected">Android Auto disconnesso</string>
     <string name="automation_trigger_cat_device">Dispositivo</string>
     <string name="automation_trigger_cat_location">Posizione</string>
     <string name="automation_trigger_cat_schedule">Orario</string>
@@ -166,6 +168,8 @@
     <string name="automation_trigger_desc_bt_connected_device">Attivazione: Alla connessione dell\’audio Bluetooth (%1$s)</string>
     <string name="automation_trigger_desc_bt_disconnected">Attivazione: Alla disconnessione dell\’audio Bluetooth</string>
     <string name="automation_trigger_desc_bt_disconnected_device">Attivazione: Alla disconnessione dell\’audio Bluetooth (%1$s)</string>
+    <string name="automation_trigger_desc_car_connected">Quando Android Auto si connette</string>
+    <string name="automation_trigger_desc_car_disconnected">Quando Android Auto si disconnette</string>
     <string name="automation_trigger_desc_crowd_high" tools:ignore="PluralsCandidate">Trigger: Folla raggiunge %1$d+ avatar</string>
     <string name="automation_trigger_desc_crowd_low" tools:ignore="PluralsCandidate">Trigger: Folla scende a %1$d avatar o meno</string>
     <string name="automation_trigger_desc_friend_nearby_any">Trigger: Quando un amico arriva nelle vicinanze</string>
@@ -639,10 +643,14 @@
     <string name="render_fallback_vulkan_unsupported">Questo dispositivo segnala Vulkan %1$d.%2$d, mentre Linkpoint richiede Vulkan 1.1+. Filament è passato automaticamente a OpenGL ES.</string>
     <string name="sketchpad_brush_size_label">Dimensione: %1$d px</string>
     <string name="sketchpad_clear_cd">Cancella tela del blocco schizzi</string>
+    <string name="sketchpad_clear_undo_action">Annulla</string>
+    <string name="sketchpad_cleared_undo_banner">Tela svuotata</string>
     <string name="sketchpad_color_swatch_cd">Seleziona colore pennello %1$d</string>
     <string name="sketchpad_opacity_label">Opacità: %1$d%%</string>
     <string name="sketchpad_promote_action">Promuovi</string>
     <string name="sketchpad_redo_cd">Ripeti tratto</string>
+    <string name="sketchpad_reload_error">Impossibile aggiornare l\'anteprima live della texture. I tuoi tratti sono al sicuro — riprova.</string>
+    <string name="sketchpad_reload_retry_action">Riprova</string>
     <string name="sketchpad_reset_view_cd">Ripristina zoom e panoramica</string>
     <string name="sketchpad_resolution_status">Tela: %1$d×%2$d px (limite livello %3$d px) · Ricarica dal vivo L$0</string>
     <string name="sketchpad_status_finger_fallback">Tocco disegna · 2 dita spostano/zoomano · Ricariche dal vivo: %1$d</string>
@@ -690,7 +698,7 @@
     <string name="teleport_error_sitting">Non puoi teletrasportarti mentre sei seduto. Alzati e riprova.</string>
     <string name="teleport_error_too_many_requests">Troppe richieste di teletrasporto. Attendi un momento e riprova.</string>
     <string name="teleport_failed_with_reason">Teletrasporto non riuscito: %1$s</string>
-    <string name="teleport_keypad_backspace_cd">Backspace</string>
+    <string name="teleport_keypad_backspace_cd">Cancella</string>
     <string name="teleport_keypad_bounds_error">La coordinata deve essere %1$d–%2$d</string>
     <string name="teleport_keypad_clear_cd">Cancella coordinata</string>
     <string name="teleport_keypad_confirm">Applica</string>
@@ -1374,6 +1382,22 @@
     <string name="world_build_rez_studio_plan_capacity_unknown">Capacità prim: %1$d richiesti / — disponibili</string>
     <string name="world_build_rez_studio_plan_change_file">Cambia piano</string>
     <string name="world_build_rez_studio_plan_close_button">Chiudi</string>
+    <plurals name="world_build_rez_studio_plan_compat_hover_text">
+        <item quantity="one">%1$d prim ha testo fluttuante non sincronizzabile via protocollo e verrà omesso.</item>
+        <item quantity="other">%1$d prim hanno testo fluttuante non sincronizzabile via protocollo e verrà omesso.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_particles">
+        <item quantity="one">%1$d prim ha un sistema particellare non sincronizzabile via protocollo e verrà omesso.</item>
+        <item quantity="other">%1$d prim hanno sistemi particellari non sincronizzabili via protocollo e verranno omessi.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_sculpt">
+        <item quantity="one">%1$d prim usa geometria sculpt non sincronizzabile via protocollo e verrà omessa.</item>
+        <item quantity="other">%1$d prim usano geometria sculpt non sincronizzabile via protocollo e verrà omessa.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_texture_anim">
+        <item quantity="one">%1$d prim ha animazione texture non sincronizzabile via protocollo e verrà omessa.</item>
+        <item quantity="other">%1$d prim hanno animazioni texture non sincronizzabili via protocollo e verranno omesse.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_completed_linked">
         <item quantity="one">%1$d prim rezzato e collegato.</item>
         <item quantity="many">%1$d prim rezzati e collegati.</item>
@@ -1388,6 +1412,12 @@
         <item quantity="one">%1$d prim rezzato.</item>
         <item quantity="many">%1$d prim rezzati.</item>
         <item quantity="other">%1$d prim rezzati.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_conflict_overwrite_button">Sovrascrivi remoto</string>
+    <string name="world_build_rez_studio_plan_conflict_skip_button">Salta conflitti</string>
+    <plurals name="world_build_rez_studio_plan_conflict_summary">
+        <item quantity="one">%1$d prim è stato modificato nel mondo dall\'ultima sincronizzazione. Scegli come procedere.</item>
+        <item quantity="other">%1$d prim sono stati modificati nel mondo dall\'ultima sincronizzazione. Scegli come procedere.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_connected_li_warning">La stima indicativa (~%1$d LI) supera la capacità residua della parcella (%2$d). Verifica GetObjectCost dopo il rez.</string>
     <string name="world_build_rez_studio_plan_empty_hint">Seleziona un file PrimForge Studio (.pfs) salvato per verificare la parcella e i costi di caricamento.</string>
@@ -1414,6 +1444,7 @@
         <item quantity="many">Disconnesso prima di collegare %1$d prim creati.</item>
         <item quantity="other">Disconnesso prima di collegare %1$d prim creati.</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_interrupted_before_material_upload">Disconnesso prima del caricamento del materiale PBR %1$d di %2$d.</string>
     <string name="world_build_rez_studio_plan_interrupted_before_texture_upload">Disconnesso prima del caricamento della texture %1$d di %2$d.</string>
     <string name="world_build_rez_studio_plan_interrupted_connection_lost">Connessione persa durante il rezzing.</string>
     <plurals name="world_build_rez_studio_plan_interrupted_summary">
@@ -1429,6 +1460,7 @@
     </plurals>
     <string name="world_build_rez_studio_plan_parcel_label">Parcella: %1$s</string>
     <string name="world_build_rez_studio_plan_parse_empty_file">Il file del piano di studio è vuoto.</string>
+    <string name="world_build_rez_studio_plan_parse_invalid_archive">Archivio di progetto studio .pfs non valido o illeggibile.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_json">JSON del piano di studio .pfs non valido.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_local_texture_id">Una voce di texture locale non dispone di un UUID localTextureId valido.</string>
     <plurals name="world_build_rez_studio_plan_parse_root_index_out_of_range">
@@ -1437,11 +1469,17 @@
         <item quantity="other">L\'indice del prim radice %1$d è fuori intervallo per %2$d prim.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_parse_unsupported_version">Versione dello schema .pfs non supportata %1$d (attesa %2$d).</string>
+    <plurals name="world_build_rez_studio_plan_pbr_material_count">
+        <item quantity="one">%1$d materiale PBR</item>
+        <item quantity="other">%1$d materiali PBR</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_permission_allowed">Creazione oggetti: Consentita</string>
     <string name="world_build_rez_studio_plan_permission_denied">Creazione oggetti: Negata</string>
     <string name="world_build_rez_studio_plan_phase_linking">Collegamento linkset: %1$s</string>
     <string name="world_build_rez_studio_plan_phase_rezzing">Rezzing prim %1$d di %2$d: %3$s</string>
+    <string name="world_build_rez_studio_plan_phase_updating">Aggiornamento prim %1$d di %2$d: %3$s</string>
     <string name="world_build_rez_studio_plan_phase_uploading">Caricamento texture %1$d di %2$d: %3$s</string>
+    <string name="world_build_rez_studio_plan_phase_uploading_materials">Caricamento materiale PBR %1$d di %2$d: %3$s</string>
     <string name="world_build_rez_studio_plan_pick_file">Scegli piano .pfs</string>
     <plurals name="world_build_rez_studio_plan_prim_count">
         <item quantity="one">%1$d prim</item>
@@ -1449,10 +1487,16 @@
         <item quantity="other">%1$d prim</item>
     </plurals>
     <string name="world_build_rez_studio_plan_progress_step">Passaggio %1$d di %2$d</string>
+    <string name="world_build_rez_studio_plan_queue_offline_button">Metti in coda</string>
+    <string name="world_build_rez_studio_plan_queued_offline_status">\"%1$s\" messo in coda nella posta in uscita per la sincronizzazione alla riconnessione.</string>
     <string name="world_build_rez_studio_plan_quote_button">Calcola costi di caricamento</string>
     <string name="world_build_rez_studio_plan_quote_error">Impossibile calcolare i costi di caricamento: %1$s</string>
     <string name="world_build_rez_studio_plan_quote_total">Costo di caricamento stimato: L$%1$d</string>
     <string name="world_build_rez_studio_plan_quoting">Calcolo costi di caricamento texture…</string>
+    <plurals name="world_build_rez_studio_plan_reconciled_summary">
+        <item quantity="one">Sincronizzato %1$d prim (%2$d aggiornati, %3$d saltati).</item>
+        <item quantity="other">Sincronizzati %1$d prim (%2$d aggiornati, %3$d saltati).</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_rez_button">Rezza piano</string>
     <string name="world_build_rez_studio_plan_section_plan">Piano selezionato</string>
     <string name="world_build_rez_studio_plan_section_preflight">Verifica parcella</string>
@@ -2646,6 +2690,27 @@
     <string name="world_live_face_paused_battery">Fotocamera volto live in pausa con il risparmio energetico attivo. La sincronizzazione labiale vocale resta attiva.</string>
     <string name="world_live_face_paused_privacy">Fotocamera volto live in pausa con lo scudo privacy attivo. La sincronizzazione labiale vocale resta attiva.</string>
     <string name="world_live_face_paused_thermal">Fotocamera volto live in pausa per surriscaldamento del dispositivo. La sincronizzazione labiale vocale resta attiva.</string>
+    <string name="world_lsl_preproc_button">Preprocessore</string>
+    <string name="world_lsl_preproc_chip_lazy_lists">Liste lazy</string>
+    <string name="world_lsl_preproc_chip_optimizer">Ottimizzatore</string>
+    <plurals name="world_lsl_preproc_includes_resolved">
+        <item quantity="one">%1$d inclusione risolta</item>
+        <item quantity="many">%1$d inclusioni risolte</item>
+        <item quantity="other">%1$d inclusioni risolte</item>
+    </plurals>
+    <string name="world_lsl_preproc_menu_enable">Attiva preprocessore LSL</string>
+    <string name="world_lsl_preproc_menu_hide_bar">Nascondi barra opzioni</string>
+    <string name="world_lsl_preproc_menu_show_bar">Mostra barra opzioni</string>
+    <string name="world_lsl_preproc_running">Preelaborazione dello script…</string>
+    <string name="world_lsl_preproc_status_clean">Preelaborato senza errori · %1$s KB / %2$s KB</string>
+    <string name="world_lsl_preproc_status_disabled">Preprocessore disattivato</string>
+    <plurals name="world_lsl_preproc_status_errors">
+        <item quantity="one">%1$d errore del preprocessore</item>
+        <item quantity="many">%1$d errori del preprocessore</item>
+        <item quantity="other">%1$d errori del preprocessore</item>
+    </plurals>
+    <string name="world_lsl_preproc_tab_preprocessed">Preelaborato</string>
+    <string name="world_lsl_preproc_tab_source">Sorgente</string>
     <string name="world_lsl_script_editor_close">Chiudi editor script</string>
     <string name="world_lsl_script_editor_close_search">Chiudi Trova e sostituisci</string>
     <string name="world_lsl_script_editor_dictate_listening">In ascolto per la dettatura dello script…</string>
@@ -3179,7 +3244,11 @@
     <string name="world_oxp_import_estimated_fee_label">Costo stimato di caricamento:</string>
     <string name="world_oxp_import_estimated_fee_unquoted">Non stimato</string>
     <string name="world_oxp_import_estimated_fee_value">L$ %1$d</string>
-    <string name="world_oxp_import_failed_summary">Importazione fallita dopo %1$d prim: %2$s</string>
+    <plurals name="world_oxp_import_failed_summary">
+        <item quantity="one">Importazione fallita dopo %1$d prim: %2$s</item>
+        <item quantity="many">Importazione fallita dopo %1$d prim: %2$s</item>
+        <item quantity="other">Importazione fallita dopo %1$d prim: %2$s</item>
+    </plurals>
     <string name="world_oxp_import_interrupted_summary">Disconnesso dopo %1$d prim, %2$d caricamenti e %3$d elementi.</string>
     <string name="world_oxp_import_load_error">Impossibile caricare l\'archivio .oxp: %1$s</string>
     <string name="world_oxp_import_parcel_label">Parcella: %1$s</string>
@@ -3797,6 +3866,8 @@
     <string name="world_snapshot_360_saved">Panorama 360° salvato: %1$s</string>
     <string name="world_snapshot_360_stitch_failed">Unione panorama 360° non riuscita</string>
     <string name="world_snapshot_360_stitching">Unione del panorama 360°…</string>
+    <string name="world_soft_key_hud">HUD</string>
+    <string name="world_soft_key_move">Muovi</string>
     <string name="world_sound_3d_ambient_summary">Attenuazione per distanza e panning stereo costante; motore ibrido per effetti brevi e loop ambientali di 10–30 s.</string>
     <string name="world_sound_3d_volume_label">Volume oggetti 3D e suoni ambientali</string>
     <string name="world_sound_bookmark_delete_cd">Elimina %1$s</string>

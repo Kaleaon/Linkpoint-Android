@@ -64,7 +64,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -75,7 +74,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
@@ -125,7 +123,7 @@ import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
-import app.linkpoint.viewer.ui.components.skeuomorphRoundedBevel
+import app.linkpoint.viewer.ui.components.roundedTactileBevel
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.stargateTacticalFrame
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
@@ -468,14 +466,14 @@ fun MoreScreen(
                 if (pushCurrent) MoreRouteStack.push(routeStack, target) else listOf(target),
             )
     }
-    val openSettingsRequested by host.openSettingsRequested.collectAsState()
+    val openSettingsRequested by host.openSettingsRequested.collectAsStateWithLifecycle()
     LaunchedEffect(openSettingsRequested) {
         if (openSettingsRequested) {
             backStack = MoreRouteStack.encode(listOf(MoreScreen.SETTINGS))
             host.openSettingsRequested.value = false
         }
     }
-    val mcpMoreReq by host.pendingMoreNavigation.collectAsState()
+    val mcpMoreReq by host.pendingMoreNavigation.collectAsStateWithLifecycle()
     LaunchedEffect(mcpMoreReq) {
         val req = mcpMoreReq ?: return@LaunchedEffect
         val targetName = req.second
@@ -522,10 +520,10 @@ fun MoreScreen(
         val glassEnabled = LocalGlassEffectsEnabled.current
         val navChrome = layout.navChrome
         val isMetro = navChrome == NavChrome.TOP_PIVOT
-        val presence by host.session.presenceConfig.collectAsState()
-        val unreadNotifications by host.session.unreadNotificationCount.collectAsState()
-        val unreadGroupNotices by host.session.unreadNoticeCount.collectAsState()
-        val pendingOutbox by host.pendingOutboxItems.collectAsState()
+        val presence by host.session.presenceConfig.collectAsStateWithLifecycle()
+        val unreadNotifications by host.session.unreadNotificationCount.collectAsStateWithLifecycle()
+        val unreadGroupNotices by host.session.unreadNoticeCount.collectAsStateWithLifecycle()
+        val pendingOutbox by host.pendingOutboxItems.collectAsStateWithLifecycle()
         val region by host.session.region.collectAsStateWithLifecycle()
         val balance by host.session.balance.collectAsStateWithLifecycle()
         val inventory by host.session.inventory.collectAsStateWithLifecycle()
@@ -751,10 +749,10 @@ fun MoreScreen(
                                             }
 
                                             navChrome == NavChrome.SKEUOMORPH -> {
-                                                Modifier.skeuomorphRoundedBevel(
+                                                Modifier.roundedTactileBevel(
                                                     cornerRadius = layout.cornerMedium,
                                                     raised = true,
-                                                    thickness = 1.5.dp,
+                                                    drawRim = false,
                                                 )
                                             }
 
@@ -931,17 +929,11 @@ private fun MoreHubTile(
             }
 
             navChrome == NavChrome.SKEUOMORPH -> {
-                Modifier
-                    .shadow(
-                        elevation = tileElevation,
-                        shape = tileShape,
-                        clip = false,
-                    )
-                    .skeuomorphRoundedBevel(
-                        cornerRadius = layout.cornerMedium,
-                        raised = true,
-                        thickness = 1.5.dp,
-                    )
+                Modifier.roundedTactileBevel(
+                    cornerRadius = layout.cornerMedium,
+                    raised = true,
+                    drawRim = false,
+                )
             }
 
             navChrome == NavChrome.FRUTIGER_AERO -> {
@@ -1464,7 +1456,7 @@ private fun ReportAbuseMoreRoute(host: ViewerHost) {
 
 @Composable
 internal fun DiagnosticsScreen(host: ViewerHost) {
-    val subViewSelections by host.subViews.activeSubViews.collectAsState()
+    val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
     val activeGridProfile = subViewSelections[ScreenSubViewRegistry.SCREEN_DIAGNOSTICS] ?: "agni"
     DiagnosticsAndBugReportsContent(host = host, gridProfileFilter = activeGridProfile)
 }
@@ -1478,7 +1470,7 @@ fun CacheScreen(
     host: ViewerHost,
     modifier: Modifier = Modifier,
 ) {
-    val subViewSelections by host.subViews.activeSubViews.collectAsState()
+    val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
     val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_CACHE] ?: "cache"
     val cacheSectionMode = if (activeSubView == "prefs") {
         CacheSectionMode.PREFS
@@ -1576,17 +1568,11 @@ private fun MoreProfileCard(
             }
 
             PreviewCardChrome.SKEUOMORPH_TACTILE -> {
-                Modifier
-                    .shadow(
-                        elevation = look.cardElevation,
-                        shape = profileShape,
-                        clip = false,
-                    )
-                    .skeuomorphRoundedBevel(
-                        cornerRadius = layout.cornerMedium,
-                        raised = true,
-                        thickness = 1.5.dp,
-                    )
+                Modifier.roundedTactileBevel(
+                    cornerRadius = layout.cornerMedium,
+                    raised = true,
+                    drawRim = false,
+                )
             }
 
             PreviewCardChrome.STARGATE_COMMAND -> {
@@ -1602,8 +1588,20 @@ private fun MoreProfileCard(
                 )
             }
 
+            PreviewCardChrome.PSP_XMB_FROSTED -> {
+                if (look.surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled) {
+                    Modifier.themedLiquidGlass(
+                        cornerRadius = layout.cornerMedium,
+                        alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+                        refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                        tintOverride = look.cardSurface,
+                    )
+                } else {
+                    Modifier
+                }
+            }
+
             PreviewCardChrome.MAC_AQUA_PINSTRIPE,
-            PreviewCardChrome.PSP_XMB_FROSTED,
             PreviewCardChrome.SWISS_HAIRLINE,
             PreviewCardChrome.BRUTALIST_FRAME,
             PreviewCardChrome.CYBERPUNK_CHAMFER,
@@ -1631,30 +1629,7 @@ private fun MoreProfileCard(
 
             else -> 0.dp
         }
-    val avatarBorder =
-        when (look.previewCardChrome) {
-            PreviewCardChrome.BRUTALIST_FRAME,
-            PreviewCardChrome.SWISS_HAIRLINE,
-            PreviewCardChrome.ART_DECO_STEPPED,
-            PreviewCardChrome.CYBERPUNK_CHAMFER,
-            PreviewCardChrome.STARGATE_COMMAND,
-            PreviewCardChrome.CRT_TERMINAL,
-            -> BorderStroke(look.controlBorderWidth, look.controlBorder)
-
-            PreviewCardChrome.LCARS_CAP -> BorderStroke(look.lcars.hudSurfaceBorderWidth, look.cardAccentBarColor)
-
-            PreviewCardChrome.SKEUOMORPH_TACTILE,
-            PreviewCardChrome.MAC_AQUA_PINSTRIPE,
-            PreviewCardChrome.PSP_XMB_FROSTED,
-            -> BorderStroke(1.dp, cs.outlineVariant)
-
-            PreviewCardChrome.LIQUID_GLASS,
-            PreviewCardChrome.BEVEL_3D,
-            PreviewCardChrome.FRUTIGER_AERO_GLOSS,
-            PreviewCardChrome.METRO_FLAT,
-            PreviewCardChrome.STANDARD,
-            -> null
-        }
+    val avatarBorder = resolveMoreProfileAvatarBorder(look = look, colorScheme = cs)
     val profileCardBorder = hubChrome.profileAndTileBorder
     val clipBackdropInsideSurface = previewCardAppliesBackdropInsideSurfaceClip(look.previewCardChrome)
     Surface(
@@ -1808,6 +1783,34 @@ internal fun resolveMoreHubChromeConfig(
         profileGlossCornerRadius = layout.cornerMedium,
         tileGlossCornerRadius = layout.cornerMedium,
     )
+}
+
+internal fun resolveMoreProfileAvatarBorder(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+): BorderStroke? = when (look.previewCardChrome) {
+    PreviewCardChrome.BRUTALIST_FRAME,
+    PreviewCardChrome.SWISS_HAIRLINE,
+    PreviewCardChrome.ART_DECO_STEPPED,
+    PreviewCardChrome.CYBERPUNK_CHAMFER,
+    PreviewCardChrome.STARGATE_COMMAND,
+    PreviewCardChrome.CRT_TERMINAL,
+    -> BorderStroke(look.controlBorderWidth, look.controlBorder)
+
+    PreviewCardChrome.LCARS_CAP -> BorderStroke(look.lcars.hudSurfaceBorderWidth, look.cardAccentBarColor)
+
+    PreviewCardChrome.SKEUOMORPH_TACTILE,
+    PreviewCardChrome.MAC_AQUA_PINSTRIPE,
+    -> BorderStroke(1.dp, colorScheme.outlineVariant)
+
+    PreviewCardChrome.PSP_XMB_FROSTED -> look.cardBorder ?: BorderStroke(1.dp, look.liquidGlassRimBorder)
+
+    PreviewCardChrome.LIQUID_GLASS,
+    PreviewCardChrome.BEVEL_3D,
+    PreviewCardChrome.FRUTIGER_AERO_GLOSS,
+    PreviewCardChrome.METRO_FLAT,
+    PreviewCardChrome.STANDARD,
+    -> null
 }
 
 internal fun resolveMoreQuickTileIconBadgeShape(

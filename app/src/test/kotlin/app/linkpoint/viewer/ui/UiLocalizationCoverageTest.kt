@@ -52,6 +52,7 @@ import app.linkpoint.viewer.input.ActionCategory
 import app.linkpoint.viewer.input.GamepadPreset
 import app.linkpoint.viewer.input.LeftStickMode
 import app.linkpoint.viewer.input.WorldAction
+import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.locale.AppLanguages
 import app.linkpoint.viewer.theme.CanonicalLayoutPacks
 import app.linkpoint.viewer.theme.CanonicalPalettes
@@ -1108,6 +1109,10 @@ class UiLocalizationCoverageTest {
     private val combiningDiacriticsRegex = Regex("""\p{Mn}+""")
     private val latinScriptLocales = setOf("values-es", "values-fr", "values-pt-rBR", "values-de", "values-it")
     private val englishStatusPrefixRegex = Regex("""^(?:Off|Active|Enabled|Disabled)\s*[—–\-]""")
+    private val englishSafetyPhraseRegex = Regex(
+        """\b(?:PANIC STOP|1-Tap|Hide Control|Re-Stop)\b""",
+        RegexOption.IGNORE_CASE,
+    )
 
     // Technical unit plurals where Arabic intentionally keeps identical forms across all CLDR quantities.
     private val arabicIdenticalPluralAllowlist = setOf(
@@ -1139,10 +1144,11 @@ class UiLocalizationCoverageTest {
         "オーバーレイ レイアウト",
         "오버레이 레이아웃",
         "プライバシーシールド",
+        "オフラインインベントリ",
     )
     private val uriStripRegex = Regex("""(?:https?|wss?|secondlife|hop|sl)://\S+|mailto:\S+""", RegexOption.IGNORE_CASE)
     private val exemptEnglishPhrasesRegex = Regex(
-        """\b(?:Bakes on Mesh|Second Life Marketplace|Second Life\s*/\s*OpenSim|Second Life ModifyLand|Second Life Twin-Stick|AES-GCM Keystore|Lovense Standard API|Lovense Remote\s*/\s*Connect|Lovense Remote|Lovense Connect|Push-to-Talk|Wi-Fi\s*/\s*LAN|OpenGL ES|Filament PBR|Picture-in-Picture|SendUserReportWithScreenshot|Multi-LOD LLMesh|kHz Mono Ogg Vorbis|Mono Ogg Vorbis|Kaleaon/Linkpoint-Android)\b""",
+        """\b(?:Bakes on Mesh|Second Life Marketplace|Second Life\s*/\s*OpenSim|Second Life ModifyLand|Second Life Twin-Stick|AES-GCM Keystore|Lovense Standard API|Lovense Remote\s*/\s*Connect|Lovense Remote|Lovense Connect|Push-to-Talk|Wi-Fi\s*/\s*LAN|OpenGL ES|Filament PBR|Picture-in-Picture|SendUserReportWithScreenshot|Multi-LOD LLMesh|kHz Mono Ogg Vorbis|Mono Ogg Vorbis|Kaleaon/Linkpoint-Android|YYYY-MM-DD\s+HH:MM)\b""",
         RegexOption.IGNORE_CASE,
     )
     private val embeddedEnglishRunRegex = Regex("""\b[A-Za-z]{2,}(?:[\s\-/]+[A-Za-z]{2,}){2,}\b""")
@@ -1318,6 +1324,14 @@ class UiLocalizationCoverageTest {
         ) {
             violations += "$localeDirName/$fileName:$resourceLabel [english_status_prefix] (\"$localizedText\")"
         }
+
+        // 10. Untranslated English safety command phrases in Latin-script locales
+        if (localeDirName in latinScriptLocales &&
+            !isAllowlisted &&
+            englishSafetyPhraseRegex.find(localizedText) != null
+        ) {
+            violations += "$localeDirName/$fileName:$resourceLabel [english_safety_phrase] (\"$localizedText\")"
+        }
     }
 
     internal fun findSemanticQualityViolations(
@@ -1433,7 +1447,7 @@ class UiLocalizationCoverageTest {
         assertTier1CatalogParity(resDir, listOf("strings_settings.xml"))
     }
 
-    private fun assertTier1CatalogParity(resDir: File, xmlFiles: List<String>) {
+    internal fun assertTier1CatalogParity(resDir: File, xmlFiles: List<String>) {
         val baseDir = File(resDir, "values")
 
         val tier1Locales = linkedMapOf(
@@ -1511,6 +1525,9 @@ class UiLocalizationCoverageTest {
 
         val baseStringsByFile = mutableMapOf<String, Map<String, BaseStringEntry>>()
         val basePluralsByFile = mutableMapOf<String, Map<String, BasePluralEntry>>()
+        val orderingViolations = mutableListOf<String>()
+        val missingStringViolations = mutableListOf<String>()
+        val missingPluralViolations = mutableListOf<String>()
         val passthroughViolations = mutableListOf<String>()
         val semanticViolations = mutableListOf<String>()
 
@@ -1669,22 +1686,18 @@ class UiLocalizationCoverageTest {
                 }
 
                 val outOfOrder = findOutOfOrderKeys(orderedEntries)
-                assertTrue(
-                    "Keys in $localeDirName/$fileName are not alphabetically sorted (${outOfOrder.take(5)}). " +
-                        "Run: python3 tools/ci/sort_string_catalogs.py --fix",
-                    outOfOrder.isEmpty(),
-                )
+                if (outOfOrder.isNotEmpty()) {
+                    orderingViolations += "$localeDirName/$fileName (${outOfOrder.size}): ${outOfOrder.take(5)}"
+                }
 
                 val missingStrings = expectedTranslatableStrings - foundStrings.keys
-                assertTrue(
-                    "Missing strings in $localeDirName/$fileName (${missingStrings.size}): ${missingStrings.take(10)}",
-                    missingStrings.isEmpty(),
-                )
+                if (missingStrings.isNotEmpty()) {
+                    missingStringViolations += "$localeDirName/$fileName (${missingStrings.size}): ${missingStrings.take(10)}"
+                }
                 val missingPlurals = basePlurals.keys - foundPlurals.keys
-                assertTrue(
-                    "Missing plurals in $localeDirName/$fileName (${missingPlurals.size}): ${missingPlurals.take(10)}",
-                    missingPlurals.isEmpty(),
-                )
+                if (missingPlurals.isNotEmpty()) {
+                    missingPluralViolations += "$localeDirName/$fileName (${missingPlurals.size}): ${missingPlurals.take(10)}"
+                }
 
                 passthroughViolations += findEnglishPassthroughViolations(
                     localeDirName = localeDirName,
@@ -1714,15 +1727,41 @@ class UiLocalizationCoverageTest {
             }
         }
 
+        val failureSections = buildList {
+            if (orderingViolations.isNotEmpty()) {
+                add(
+                    "Found ${orderingViolations.size} catalog(s) with out-of-order keys " +
+                        "(run: python3 tools/ci/sort_string_catalogs.py --fix): ${orderingViolations.take(20)}",
+                )
+            }
+            if (missingStringViolations.isNotEmpty()) {
+                add(
+                    "Found ${missingStringViolations.size} catalog(s) with missing strings: " +
+                        "${missingStringViolations.take(20)}",
+                )
+            }
+            if (missingPluralViolations.isNotEmpty()) {
+                add(
+                    "Found ${missingPluralViolations.size} catalog(s) with missing plurals: " +
+                        "${missingPluralViolations.take(20)}",
+                )
+            }
+            if (passthroughViolations.isNotEmpty()) {
+                add(
+                    "Found ${passthroughViolations.size} untranslated English passthrough string(s)/plural(s) " +
+                        "not in ${allowlistFile.name}: ${passthroughViolations.take(20)}",
+                )
+            }
+            if (semanticViolations.isNotEmpty()) {
+                add(
+                    "Found ${semanticViolations.size} localization semantic quality violation(s): " +
+                        "${semanticViolations.take(20)}",
+                )
+            }
+        }
         assertTrue(
-            "Found ${passthroughViolations.size} untranslated English passthrough string(s)/plural(s) " +
-                "not in ${allowlistFile.name}: ${passthroughViolations.take(20)}",
-            passthroughViolations.isEmpty(),
-        )
-        assertTrue(
-            "Found ${semanticViolations.size} localization semantic quality violation(s): " +
-                "${semanticViolations.take(20)}",
-            semanticViolations.isEmpty(),
+            failureSections.joinToString(separator = "\n"),
+            failureSections.isEmpty(),
         )
     }
 
@@ -2261,6 +2300,175 @@ class UiLocalizationCoverageTest {
     }
 
     @Test
+    fun isoDateFormatExemptionAllowsIsoTimestampsWhileRejectingEmbeddedEnglish() {
+        val ruViolations = findSemanticQualityViolations(
+            localeDirName = "values-ru",
+            fileName = "strings_world.xml",
+            localizedStrings = mapOf(
+                "land_watchdog_error_expiry_format" to "Используйте формат YYYY-MM-DD HH:MM для срока истечения.",
+                "land_watchdog_field_expiry" to "Истекает (YYYY-MM-DD HH:MM)",
+                "bad_embedded" to "Direct Delivery Marketplace не поддерживается в этой сети.",
+            ),
+            localizedPlurals = emptyMap(),
+            baseStrings = mapOf(
+                "land_watchdog_error_expiry_format" to "Use YYYY-MM-DD HH:MM format for expiry.",
+                "land_watchdog_field_expiry" to "Expires (YYYY-MM-DD HH:MM)",
+                "bad_embedded" to "Direct Delivery Marketplace is not supported on this grid.",
+            ),
+            basePlurals = emptyMap(),
+            allowlist = emptyMap(),
+        )
+        assertTrue(ruViolations.none { "land_watchdog_error_expiry_format" in it })
+        assertTrue(ruViolations.none { "land_watchdog_field_expiry" in it })
+        assertEquals(1, ruViolations.size)
+        assertTrue("[embedded_english]" in ruViolations.first() && "bad_embedded" in ruViolations.first())
+    }
+
+    @Test
+    fun englishSafetyPhraseValidatorFlagsPartialEnglishSafetyStringsAndRespectsAllowlist() {
+        val frViolations = findSemanticQualityViolations(
+            localeDirName = "values-fr",
+            fileName = "strings_settings.xml",
+            localizedStrings = mapOf(
+                "bad_panic" to "1-Tap PANIC STOP Tous les jouets",
+                "bad_restop" to "PANIC STOP ENGAGED (Appuyez pour Re-Stop)",
+                "good_panic" to "ARRÊT D'URGENCE en 1 appui (tous les jouets)",
+                "allowlisted_safety" to "1-Tap PANIC STOP",
+            ),
+            localizedPlurals = emptyMap(),
+            baseStrings = mapOf(
+                "bad_panic" to "1-Tap PANIC STOP All Toys",
+                "bad_restop" to "PANIC STOP ENGAGED (Tap to Re-Stop)",
+                "good_panic" to "1-Tap PANIC STOP All Toys",
+                "allowlisted_safety" to "1-Tap PANIC STOP",
+            ),
+            basePlurals = emptyMap(),
+            allowlist = mapOf("values-fr" to setOf("string:allowlisted_safety")),
+        )
+        assertEquals(2, frViolations.size)
+        assertTrue(frViolations.all { "[english_safety_phrase]" in it })
+        assertTrue(frViolations.any { "bad_panic" in it })
+        assertTrue(frViolations.any { "bad_restop" in it })
+
+        val deViolations = findSemanticQualityViolations(
+            localeDirName = "values-de",
+            fileName = "strings_settings.xml",
+            localizedStrings = mapOf(
+                "bad_hide" to "Hide Control und Not-Aus",
+                "good_hide" to "Steuerung und Not-Aus ausblenden",
+            ),
+            localizedPlurals = emptyMap(),
+            baseStrings = mapOf(
+                "bad_hide" to "Hide Control & Panic Stop",
+                "good_hide" to "Hide Control & Panic Stop",
+            ),
+            basePlurals = emptyMap(),
+            allowlist = emptyMap(),
+        )
+        assertEquals(1, deViolations.size)
+        assertTrue("[english_safety_phrase]" in deViolations.first() && "bad_hide" in deViolations.first())
+    }
+
+    @Test
+    fun assertTier1CatalogParityAggregatesMissingKeysPassthroughAndSemanticViolationsAcrossLocales() {
+        val tmpResDir = kotlin.io.path.createTempDirectory("linkpoint-l10n-aggregate").toFile()
+        try {
+            val baseDir = File(tmpResDir, "values").apply { mkdirs() }
+            File(baseDir, "strings.xml").writeText(
+                """
+                <resources>
+                    <string name="sample_a">Hello world</string>
+                    <string name="sample_b">Stop now</string>
+                </resources>
+                """.trimIndent(),
+            )
+
+            val localePayloads = mapOf(
+                // Missing sample_b in the first locale (previously aborted the entire loop).
+                "values-es" to """
+                    <resources>
+                        <string name="sample_a">Hola mundo</string>
+                    </resources>
+                """.trimIndent(),
+                // Passthrough violation in a later locale.
+                "values-pt-rBR" to """
+                    <resources>
+                        <string name="sample_a">Hello world</string>
+                        <string name="sample_b">Parar agora</string>
+                    </resources>
+                """.trimIndent(),
+                // Semantic violation (english_safety_phrase) in another later locale.
+                "values-fr" to """
+                    <resources>
+                        <string name="sample_a">Bonjour le monde</string>
+                        <string name="sample_b">1-Tap PANIC STOP maintenant</string>
+                    </resources>
+                """.trimIndent(),
+                "values-de" to """
+                    <resources>
+                        <string name="sample_a">Hallo Welt</string>
+                        <string name="sample_b">Jetzt stoppen</string>
+                    </resources>
+                """.trimIndent(),
+                "values-it" to """
+                    <resources>
+                        <string name="sample_a">Ciao mondo</string>
+                        <string name="sample_b">Ferma ora</string>
+                    </resources>
+                """.trimIndent(),
+                "values-ru" to """
+                    <resources>
+                        <string name="sample_a">Привет мир</string>
+                        <string name="sample_b">Остановить сейчас</string>
+                    </resources>
+                """.trimIndent(),
+                "values-ja" to """
+                    <resources>
+                        <string name="sample_a">こんにちは世界</string>
+                        <string name="sample_b">今すぐ停止</string>
+                    </resources>
+                """.trimIndent(),
+                "values-ko" to """
+                    <resources>
+                        <string name="sample_a">안녕하세요 세계</string>
+                        <string name="sample_b">지금 중지</string>
+                    </resources>
+                """.trimIndent(),
+                "values-zh-rCN" to """
+                    <resources>
+                        <string name="sample_a">你好世界</string>
+                        <string name="sample_b">立即停止</string>
+                    </resources>
+                """.trimIndent(),
+                "values-ar" to """
+                    <resources>
+                        <string name="sample_a">مرحبًا بالعالم</string>
+                        <string name="sample_b">أوقف الآن</string>
+                    </resources>
+                """.trimIndent(),
+            )
+            for ((dirName, xml) in localePayloads) {
+                val dir = File(tmpResDir, dirName).apply { mkdirs() }
+                File(dir, "strings.xml").writeText(xml)
+            }
+
+            var failureMessage: String? = null
+            try {
+                assertTier1CatalogParity(tmpResDir, listOf("strings.xml"))
+            } catch (e: AssertionError) {
+                failureMessage = e.message
+            }
+            assertTrue("Expected assertTier1CatalogParity to fail with aggregated violations", failureMessage != null)
+            val msg = failureMessage!!
+            assertTrue("Expected missing strings section in failure message: $msg", "missing strings" in msg && "values-es/strings.xml" in msg)
+            assertTrue("Expected passthrough section in failure message: $msg", "untranslated English passthrough" in msg && "values-pt-rBR/strings.xml:string:sample_a" in msg)
+            assertTrue("Expected semantic violations section in failure message: $msg", "semantic quality violation" in msg && "values-fr/strings.xml:string:sample_b" in msg)
+        } finally {
+            tmpResDir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun arabicAndRussianPluralsHaveValidInflectionAndPlaceholderParity() {
         val resDir = resolveAppFile("src/main/res")
         val baseDir = File(resDir, "values")
@@ -2606,8 +2814,8 @@ class UiLocalizationCoverageTest {
             record("SsaoQuality.${it.name}.short", it.shortLabelRes)
         }
 
-        // All 6 built-in Quick Routines + all 17 built-in steps
-        assertEquals(6, BuiltInRoutines.ALL.size)
+        // All 7 built-in Quick Routines + all 20 built-in steps
+        assertEquals(7, BuiltInRoutines.ALL.size)
         var totalBuiltInSteps = 0
         for (routine in BuiltInRoutines.ALL) {
             val nameRes = LocalizedQuickRoutines.nameResOrNull(routine.id)
@@ -2626,7 +2834,7 @@ class UiLocalizationCoverageTest {
                 assertTrue("Expected non-zero builtInStepLabelResOrNull", byToolAndLabel!! != 0)
             }
         }
-        assertEquals(17, totalBuiltInSteps)
+        assertEquals(20, totalBuiltInSteps)
         assertNull(LocalizedQuickRoutines.nameResOrNull("custom_user_routine"))
         assertNull(LocalizedQuickRoutines.summaryResOrNull("custom_user_routine"))
         assertNull(LocalizedQuickRoutines.stepLabelResOrNull("custom_user_routine", 0))
@@ -2655,7 +2863,7 @@ class UiLocalizationCoverageTest {
     @Test
     fun viewerUiFormattingRoutesThroughLocaleFormattersWithoutUnlocalizedPatterns() {
         val uiDir = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui")
-        val privacyShieldFile = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/PrivacyShield.kt")
+        val privacyShieldFile = resolveAppFile("../media-audio/src/main/kotlin/app/linkpoint/viewer/PrivacyShield.kt")
         val sceneDiagnosticsFile = resolveAppFile("../world/src/main/kotlin/app/linkpoint/viewer/world/shared/SharedSceneDiagnostics.kt")
         assertTrue("Viewer UI directory must exist: ${uiDir.path}", uiDir.isDirectory)
         assertTrue("PrivacyShield.kt must exist: ${privacyShieldFile.path}", privacyShieldFile.isFile)
@@ -2672,10 +2880,13 @@ class UiLocalizationCoverageTest {
         // MIME/URL matching, slash-command parsing, and CSV filename timestamps.
         val technicalAllowlist: Map<String, Set<String>> = mapOf(
             "viewer/ui/AssetUploadLogic.kt" to setOf("locale_root"),
+            "viewer/ui/ChatMenusAndVoiceCall.kt" to setOf("locale_root"),
             "viewer/ui/ChatScreen.kt" to setOf("locale_root"),
             "viewer/ui/CustomThemeStudioSection.kt" to setOf("locale_root"),
             "viewer/ui/DestinationScreens.kt" to setOf("locale_root", "date_time_of_pattern"),
+            "viewer/ui/GroupDetailItems.kt" to setOf("locale_root"),
             "viewer/ui/GroupListSortFilter.kt" to setOf("locale_root"),
+            "viewer/ui/GroupsChat.kt" to setOf("locale_root"),
             "viewer/ui/InfoScreens.kt" to setOf("locale_root"),
             "viewer/ui/LslScriptEditorDialog.kt" to setOf("locale_root"),
             "viewer/ui/OfflineCompanionHubLogic.kt" to setOf("locale_root"),
@@ -4002,7 +4213,7 @@ class UiLocalizationCoverageTest {
         )
         assertEquals("Frutiger Aero (Localized)", localizedTile.formattedTitle)
 
-        // 4. Verify all 185 theme catalog keys exist and are non-blank in default + all 10 shipped locales.
+        // 4. Verify all 186 theme catalog keys exist and are non-blank in default + all 10 shipped locales.
         val localeDirs = listOf(
             "values",
             "values-ar",
@@ -4026,10 +4237,15 @@ class UiLocalizationCoverageTest {
                 add("settings_theme_palette_${palette.key}_note")
             }
             for (combo in LayoutPacks.FEATURED_COMBOS) {
-                add("settings_theme_combo_${combo.id}_label")
+                val key = if (combo.id == "m3_material_you") {
+                    "settings_theme_combo_material_you_label"
+                } else {
+                    "settings_theme_combo_${combo.id}_label"
+                }
+                add(key)
             }
         }
-        assertEquals("Expected 185 canonical theme catalog keys", 185, requiredCatalogKeys.size)
+        assertEquals("Expected 186 canonical theme catalog keys", 186, requiredCatalogKeys.size)
         val missingOrBlank = mutableListOf<String>()
         for (dirName in localeDirs) {
             val catalog = parseStringMap(File(File(resDir, dirName), "strings_settings.xml"))
@@ -4318,6 +4534,128 @@ class UiLocalizationCoverageTest {
     }
 
     @Test
+    fun desktopChromeFloatersPanelsAndShortcutsUseLocalizedStringResourcesAcrossAllTier1Locales() {
+        // Verify no raw English string fields remain on desktop chrome and shortcut models.
+        val forbiddenFieldsByClass = mapOf(
+            DesktopMenuId::class.java to setOf("label"),
+            DesktopDockButtonId::class.java to setOf("label", "contentDescription"),
+            DesktopMenuItemSpec::class.java to setOf("label"),
+            DesktopFloaterEntry::class.java to setOf("title"),
+            DesktopShortcutSheetGroup::class.java to setOf("label"),
+            DesktopShortcutEntry::class.java to setOf("label", "sheetLabel"),
+        )
+        for ((clazz, forbidden) in forbiddenFieldsByClass) {
+            val present = clazz.declaredFields.map { it.name }.toSet() intersect forbidden
+            assertTrue(
+                "${clazz.simpleName} must not declare raw English fields $present",
+                present.isEmpty(),
+            )
+        }
+
+        val rStringNameById: Map<Int, String> = R.string::class.java.fields
+            .filter { it.type == Int::class.javaPrimitiveType }
+            .associate { field -> field.getInt(null) to field.name }
+
+        val referencedKeys = linkedMapOf<String, String>()
+        fun recordDesktopRes(owner: String, resId: Int?) {
+            assertNotNull("Expected non-null @StringRes for $owner", resId)
+            assertTrue("Expected non-zero @StringRes for $owner", resId!! != 0)
+            val keyName = rStringNameById[resId]
+            assertNotNull("Unknown R.string ID $resId for $owner", keyName)
+            referencedKeys[owner] = keyName!!
+        }
+
+        // 1. All 6 top-level desktop menus
+        DesktopMenuId.entries.forEach { menu ->
+            recordDesktopRes("DesktopMenuId.${menu.name}.labelRes", menu.labelRes)
+        }
+
+        // 2. All 12 dock buttons (compact label + accessibility contentDescription)
+        DesktopDockButtonId.entries.forEach { btn ->
+            recordDesktopRes("DesktopDockButtonId.${btn.name}.labelRes", btn.labelRes)
+            recordDesktopRes("DesktopDockButtonId.${btn.name}.contentDescriptionRes", btn.contentDescriptionRes)
+        }
+
+        // 3. All 32 LpLayoutModel.REGISTRY panels
+        assertEquals(32, LpLayoutModel.REGISTRY.size)
+        LpLayoutModel.REGISTRY.forEach { panelDef ->
+            recordDesktopRes("LpLayoutModel.REGISTRY.${panelDef.id}.titleRes", panelDef.titleRes)
+        }
+
+        // 4. All desktop menu items across all 6 menus (including all 20 View floaters)
+        val floaters = defaultDesktopFloaters()
+        assertEquals(20, floaters.size)
+        floaters.forEach { floater ->
+            recordDesktopRes("DesktopFloaterEntry.${floater.id}.titleRes", floater.titleRes)
+        }
+        DesktopMenuId.entries.forEach { menuId ->
+            buildDesktopMenuItems(menuId, floaters)
+                .filterNot { it.isSeparator }
+                .forEach { item ->
+                    recordDesktopRes("DesktopMenuItem.${menuId.name}.${item.id}.labelRes", item.labelRes)
+                }
+        }
+
+        // 5. All shortcut sheet groups and shortcut catalog entries
+        DesktopShortcutSheetGroup.entries.forEach { group ->
+            recordDesktopRes("DesktopShortcutSheetGroup.${group.name}.labelRes", group.labelRes)
+        }
+        DesktopShortcutCatalog.ALL.forEachIndexed { index, entry ->
+            recordDesktopRes("DesktopShortcutCatalog.ALL[$index].labelRes", entry.labelRes)
+            recordDesktopRes("DesktopShortcutCatalog.ALL[$index].sheetLabelRes", entry.sheetLabelRes)
+        }
+
+        // 6. Telemetry fallback strings used by DesktopMenuTelemetryStrip
+        recordDesktopRes("DesktopMenuTelemetryStrip.fps", R.string.world_lag_meter_fps_value)
+        recordDesktopRes("DesktopMenuTelemetryStrip.balance", R.string.commerce_linden_placeholder)
+
+        // Verify every referenced string key exists and is non-blank in base English + all 10 Tier-1 locales.
+        val resDir = resolveAppFile("src/main/res")
+        val allLocaleDirs = listOf(
+            "values",
+            "values-ar",
+            "values-de",
+            "values-es",
+            "values-fr",
+            "values-it",
+            "values-ja",
+            "values-ko",
+            "values-pt-rBR",
+            "values-ru",
+            "values-zh-rCN",
+        )
+        val xmlFiles = discoverBaseStringCatalogs(File(resDir, "values"))
+        val factory = DocumentBuilderFactory.newInstance()
+        val missing = mutableListOf<String>()
+        for (dirName in allLocaleDirs) {
+            val stringsByKey = mutableMapOf<String, String>()
+            for (xmlName in xmlFiles) {
+                val xmlFile = File(File(resDir, dirName), xmlName)
+                assertTrue("Missing XML catalog ${xmlFile.path}", xmlFile.isFile)
+                val doc = factory.newDocumentBuilder().parse(xmlFile)
+                val children = doc.documentElement.childNodes
+                for (i in 0 until children.length) {
+                    val node = children.item(i) as? Element ?: continue
+                    if (node.tagName == "string") {
+                        stringsByKey[node.getAttribute("name")] = (node.textContent ?: "").trim()
+                    }
+                }
+            }
+            for ((owner, keyName) in referencedKeys) {
+                val value = stringsByKey[keyName]
+                if (value.isNullOrBlank()) {
+                    missing += "$dirName missing or blank <string name=\"$keyName\"> (referenced by $owner)"
+                }
+            }
+        }
+        assertEquals(
+            "Every desktop chrome, floater, panel, and shortcut resource must exist across all 11 locales",
+            emptyList<String>(),
+            missing,
+        )
+    }
+
+    @Test
     fun baseStringCatalogsAvoidPluralSuffixAndCountablePluralsCandidateSuppressions() {
         val valuesDir = resolveAppFile("src/main/res/values")
         val allXmlFiles = discoverBaseStringCatalogs(valuesDir)
@@ -4332,6 +4670,17 @@ class UiLocalizationCoverageTest {
         )
         val knownMultiCountExemptions = setOf(
             "settings_outfits_appearance_xml_import_counts",
+            "world_oxp_backup_cancelled_summary",
+            "world_oxp_backup_completed_summary",
+            "world_oxp_backup_completed_with_skips",
+            "world_oxp_backup_failed_summary",
+            "world_oxp_backup_interrupted_summary",
+            "world_oxp_backup_summary_counts",
+            "world_oxp_import_cancelled_summary",
+            "world_oxp_import_completed_linked",
+            "world_oxp_import_completed_unlinked",
+            "world_oxp_import_confirm_fee_message",
+            "world_oxp_import_interrupted_summary",
         )
 
         val violations = mutableListOf<String>()
