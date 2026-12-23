@@ -83,6 +83,10 @@ class SystemAudioPolicyGate constructor(
     /** True when system touch/UI sound effects are enabled ([Settings.System.SOUND_EFFECTS_ENABLED]). */
     fun isSoundEffectsEnabled(): Boolean = runCatching { bridge.isSoundEffectsEnabled() }.getOrDefault(true)
 
+    /** True while OS audio policy observers are currently registered. */
+    val isObserving: Boolean
+        get() = runCatching { bridge.isObserving }.getOrDefault(false)
+
     /** Registers OS audio policy observers (idempotent and exception-safe). */
     fun startObserving() {
         val _ = runCatching { bridge.startObserving() }
@@ -162,6 +166,9 @@ class SystemAudioPolicyGate constructor(
 
         val isDoNotDisturbActive: StateFlow<Boolean>
             get() = DEFAULT_DND_ACTIVE_STATE
+
+        val isObserving: Boolean
+            get() = false
 
         fun getAudioMode(): Int
         fun getRingerMode(): Int
@@ -410,6 +417,9 @@ class SystemAudioPolicyGate constructor(
         private val refreshPending = AtomicBoolean(false)
         private val observerLock = Any()
         private var observing: Boolean = false
+
+        override val isObserving: Boolean
+            get() = synchronized(observerLock) { observing }
 
         override fun getAudioMode(): Int = getOrRefreshState(checkLegacyAudioModeTtl = true).audioMode
 

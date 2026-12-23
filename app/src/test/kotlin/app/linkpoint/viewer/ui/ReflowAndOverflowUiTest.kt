@@ -290,6 +290,38 @@ class ReflowAndOverflowUiTest {
     }
 
     @Test
+    fun fixedRowBlocksDoNotHoldMixedControlsOrDenseIconStrips() {
+        // Zero-allowlist WCAG 2.2 SC 1.4.4 / SC 1.4.10 Reflow guardrail across
+        // app/src/main/kotlin/app/linkpoint/viewer/ui/.
+        // Non-wrapping Row blocks (excluding documented horizontalScroll docks and homogeneous
+        // button-only/chip-only rows covered by their dedicated guardrails) must not hold 3+
+        // non-icon controls, 4+ total mixed controls, or 4+ icon buttons. Migrate to
+        // AdaptiveContentActionRow, AdaptiveCoordinateInputGroup, or ThemedFlowActionRow.
+        val allowlist: Map<String, Int> = emptyMap()
+
+        val root = uiRootDir()
+        val actualCounts = linkedMapOf<String, Int>()
+        root.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .sortedBy { it.relativeTo(root).invariantSeparatorsPath }
+            .forEach { file ->
+                val relPath = file.relativeTo(root).invariantSeparatorsPath
+                val violations = countFixedRowsWithMixedControlsOrDenseIcons(uiFile(relPath))
+                if (violations > 0) {
+                    actualCounts[relPath] = violations
+                }
+            }
+
+        assertEquals(
+            "Non-wrapping Row blocks holding 3+ non-icon controls, 4+ mixed controls, or 4+ icon buttons " +
+                "are disallowed under ui/. Migrate to AdaptiveContentActionRow, AdaptiveCoordinateInputGroup, " +
+                "or ThemedFlowActionRow.",
+            allowlist,
+            actualCounts,
+        )
+    }
+
+    @Test
     fun singleLineTextsSpecifyEllipsisOverflowAcrossUiTree() {
         // Ratcheted per-file allowlist of single-line Text(..., maxLines = 1) labels without
         // explicit ellipsis overflow under app/src/main/kotlin/app/linkpoint/viewer/ui/.
@@ -431,6 +463,116 @@ class ReflowAndOverflowUiTest {
     }
 
     @Test
+    fun mixedControlAndDenseIconScannerDetectsMixedRowsWrappersAndIconStripsAndExcludesTrailingIcon() {
+        val mixedSwitchChipButtonInBox = """
+            Row(modifier = Modifier.fillMaxWidth()) {
+                Box(modifier = Modifier.weight(1f)) {
+                    ThemedSwitchRow(title = "Show Favorites bar", checked = true, onCheckedChange = {})
+                }
+                ThemedHudChip(label = "Tiles", onClick = {})
+                ThemedButton(onClick = {}) { Text("Reorder") }
+            }
+        """.trimIndent()
+        val mixedTextFieldsAndSurfaceIcons = """
+            Row(modifier = Modifier.fillMaxWidth()) {
+                ThemedTextField(value = "1280", onValueChange = {})
+                ThemedSurface {
+                    ThemedIconButton(onClick = {}) { Icon(Icons.Filled.Lock, null) }
+                }
+                ThemedTextField(value = "720", onValueChange = {})
+                ThemedSurface {
+                    ThemedIconButton(onClick = {}) { Icon(Icons.Filled.SwapHoriz, null) }
+                }
+            }
+        """.trimIndent()
+        val fourIconStripWithBoxAndCompositionLocal = """
+            Row(modifier = Modifier.fillMaxWidth()) {
+                ThemedIconButton(onClick = {}) { Icon(Icons.Filled.Undo, null) }
+                ThemedIconButton(onClick = {}) { Icon(Icons.Filled.Redo, null) }
+                Box {
+                    ThemedIconButton(onClick = {}) { Icon(Icons.Filled.Code, null) }
+                }
+                CompositionLocalProvider(LocalContentColor provides Color.White) {
+                    ThemedIconButton(onClick = {}) { Icon(Icons.Filled.Search, null) }
+                }
+            }
+        """.trimIndent()
+        val threeTextFields = """
+            Row(modifier = Modifier.fillMaxWidth()) {
+                ThemedTextField(value = "1", onValueChange = {})
+                ThemedTextField(value = "2", onValueChange = {})
+                ThemedTextField(value = "3", onValueChange = {})
+            }
+        """.trimIndent()
+        val textFieldWithTrailingIconClearAndTwoButtons = """
+            Row(modifier = Modifier.fillMaxWidth()) {
+                ThemedTextField(
+                    value = query,
+                    onValueChange = {},
+                    leadingIcon = {
+                        ThemedIconButton(onClick = {}) { Icon(Icons.Filled.Search, null) }
+                    },
+                    trailingIcon = {
+                        if (query.isNotEmpty()) {
+                            ThemedIconButton(onClick = {}) { Icon(Icons.Filled.Clear, null) }
+                        }
+                    },
+                )
+                ThemedIconButton(onClick = {}) { Icon(Icons.Filled.DeleteSweep, null) }
+                ThemedIconButton(onClick = {}) { Icon(Icons.Filled.Close, null) }
+            }
+        """.trimIndent()
+        val adaptiveContentActionRow = """
+            AdaptiveContentActionRow(
+                content = {
+                    ThemedSwitchRow(title = "Show Favorites bar", checked = true, onCheckedChange = {})
+                },
+                actions = {
+                    ThemedHudChip(label = "Tiles", onClick = {})
+                    ThemedButton(onClick = {}) { Text("Reorder") }
+                },
+            )
+        """.trimIndent()
+        val flowIconStrip = """
+            ThemedFlowActionRow(modifier = Modifier.fillMaxWidth()) {
+                ThemedIconButton(onClick = {}) {}
+                ThemedIconButton(onClick = {}) {}
+                ThemedIconButton(onClick = {}) {}
+                ThemedIconButton(onClick = {}) {}
+            }
+        """.trimIndent()
+        val scrollingIconDock = """
+            Row(modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                ThemedIconButton(onClick = {}) {}
+                ThemedIconButton(onClick = {}) {}
+                ThemedIconButton(onClick = {}) {}
+                ThemedIconButton(onClick = {}) {}
+            }
+        """.trimIndent()
+        val wrappedButtonsInExistingButtonScanner = """
+            Row(modifier = Modifier.fillMaxWidth()) {
+                Box(modifier = Modifier.weight(1f)) {
+                    ThemedButton(onClick = {}) { Text("A") }
+                }
+                ThemedSurface {
+                    ThemedButton(onClick = {}) { Text("B") }
+                }
+                ThemedButton(onClick = {}) { Text("C") }
+            }
+        """.trimIndent()
+
+        assertEquals(1, countFixedRowsWithMixedControlsOrDenseIcons(mixedSwitchChipButtonInBox))
+        assertEquals(1, countFixedRowsWithMixedControlsOrDenseIcons(mixedTextFieldsAndSurfaceIcons))
+        assertEquals(1, countFixedRowsWithMixedControlsOrDenseIcons(fourIconStripWithBoxAndCompositionLocal))
+        assertEquals(1, countFixedRowsWithMixedControlsOrDenseIcons(threeTextFields))
+        assertEquals(0, countFixedRowsWithMixedControlsOrDenseIcons(textFieldWithTrailingIconClearAndTwoButtons))
+        assertEquals(0, countFixedRowsWithMixedControlsOrDenseIcons(adaptiveContentActionRow))
+        assertEquals(0, countFixedRowsWithMixedControlsOrDenseIcons(flowIconStrip))
+        assertEquals(0, countFixedRowsWithMixedControlsOrDenseIcons(scrollingIconDock))
+        assertEquals(1, countFixedRowsWithThreeOrMoreThemedButtons(wrappedButtonsInExistingButtonScanner))
+    }
+
+    @Test
     fun singleLineTextScannerDetectsMissingEllipsisOverflowAcrossSurfaces() {
         val offendingButton = """
             ThemedButton(onClick = {}) {
@@ -490,6 +632,219 @@ class ReflowAndOverflowUiTest {
         skipHorizontalScroll = true,
     )
 
+    private data class RowControlCounts(
+        val buttons: Int = 0,
+        val chips: Int = 0,
+        val textFields: Int = 0,
+        val switches: Int = 0,
+        val iconButtons: Int = 0,
+    ) {
+        val nonIconCount: Int
+            get() = buttons + chips + textFields + switches
+
+        val totalCount: Int
+            get() = nonIconCount + iconButtons
+
+        val isHomogeneousButtonsOnly: Boolean
+            get() = buttons > 0 && buttons == totalCount
+
+        val isHomogeneousChipsOnly: Boolean
+            get() = chips > 0 && chips == totalCount
+
+        operator fun plus(other: RowControlCounts): RowControlCounts = RowControlCounts(
+            buttons = buttons + other.buttons,
+            chips = chips + other.chips,
+            textFields = textFields + other.textFields,
+            switches = switches + other.switches,
+            iconButtons = iconButtons + other.iconButtons,
+        )
+    }
+
+    private fun isMixedOrDenseIconViolation(counts: RowControlCounts): Boolean {
+        if (counts.isHomogeneousButtonsOnly || counts.isHomogeneousChipsOnly) {
+            return false
+        }
+        return counts.nonIconCount >= 3 || counts.totalCount >= 4 || counts.iconButtons >= 4
+    }
+
+    private fun pickHeavierBranch(a: RowControlCounts, b: RowControlCounts): RowControlCounts {
+        val aViolates = isMixedOrDenseIconViolation(a)
+        val bViolates = isMixedOrDenseIconViolation(b)
+        if (aViolates != bViolates) return if (aViolates) a else b
+        if (a.nonIconCount != b.nonIconCount) return if (a.nonIconCount > b.nonIconCount) a else b
+        if (a.totalCount != b.totalCount) return if (a.totalCount > b.totalCount) a else b
+        return if (a.iconButtons >= b.iconButtons) a else b
+    }
+
+    private fun countFixedRowsWithMixedControlsOrDenseIcons(source: String): Int {
+        val masked = maskCommentsAndStrings(source)
+        val n = masked.length
+        var violations = 0
+        var i = 0
+        while (i < n) {
+            if (isWordAt(masked, i, "Row")) {
+                var pos = skipWhitespace(masked, i + 3)
+                var hasHorizontalScroll = false
+                if (pos < n && masked[pos] == '(') {
+                    val argsEnd = skipBalanced(masked, pos, '(', ')')
+                    if (argsEnd < 0) break
+                    if (containsWordInRange(masked, pos + 1, argsEnd - 1, "horizontalScroll")) {
+                        hasHorizontalScroll = true
+                    }
+                    pos = skipWhitespace(masked, argsEnd)
+                }
+                if (pos < n && masked[pos] == '{') {
+                    val bodyEnd = skipBalanced(masked, pos, '{', '}')
+                    if (bodyEnd < 0) break
+                    if (!hasHorizontalScroll) {
+                        val counts = countMixedControlsAcrossConditionalIfBranches(
+                            masked = masked,
+                            start = pos + 1,
+                            endExclusive = bodyEnd - 1,
+                        )
+                        if (isMixedOrDenseIconViolation(counts)) {
+                            violations++
+                        }
+                    }
+                }
+                i += 3
+            } else {
+                i++
+            }
+        }
+        return violations
+    }
+
+    private fun countMixedControlsAcrossConditionalIfBranches(
+        masked: String,
+        start: Int,
+        endExclusive: Int,
+    ): RowControlCounts {
+        var counts = RowControlCounts()
+        var i = start
+        while (i < endExclusive) {
+            val matchedControl = MIXED_ROW_CONTROLS.firstOrNull { isWordAt(masked, i, it) }
+            val matchedWrapper = TRANSPARENT_ROW_WRAPPERS.firstOrNull { isWordAt(masked, i, it) }
+            when {
+                matchedControl != null -> {
+                    var pos = skipWhitespace(masked, i + matchedControl.length)
+                    if (pos < endExclusive && masked[pos] == '(') {
+                        counts += when (matchedControl) {
+                            "ThemedButton" -> RowControlCounts(buttons = 1)
+                            "ThemedChip", "ThemedHudChip" -> RowControlCounts(chips = 1)
+                            "ThemedTextField" -> RowControlCounts(textFields = 1)
+                            "ThemedSwitchRow" -> RowControlCounts(switches = 1)
+                            "ThemedIconButton" -> RowControlCounts(iconButtons = 1)
+                            else -> RowControlCounts()
+                        }
+                        // Skipping balanced (...) also excludes nested leadingIcon/trailingIcon lambdas
+                        // inside ThemedTextField so clear buttons are not double-counted as row children.
+                        val afterArgs = skipBalanced(masked, pos, '(', ')')
+                        if (afterArgs < 0 || afterArgs > endExclusive) break
+                        pos = skipWhitespace(masked, afterArgs)
+                        if (pos < endExclusive && masked[pos] == '{') {
+                            val afterBody = skipBalanced(masked, pos, '{', '}')
+                            if (afterBody < 0 || afterBody > endExclusive) break
+                            i = afterBody
+                        } else {
+                            i = afterArgs
+                        }
+                    } else {
+                        i += matchedControl.length
+                    }
+                }
+
+                matchedWrapper != null -> {
+                    var pos = skipWhitespace(masked, i + matchedWrapper.length)
+                    if (pos < endExclusive && masked[pos] == '(') {
+                        val afterArgs = skipBalanced(masked, pos, '(', ')')
+                        if (afterArgs < 0 || afterArgs > endExclusive) break
+                        pos = skipWhitespace(masked, afterArgs)
+                    }
+                    if (pos < endExclusive && masked[pos] == '{') {
+                        val afterBody = skipBalanced(masked, pos, '{', '}')
+                        if (afterBody < 0 || afterBody > endExclusive) break
+                        counts += countMixedControlsAcrossConditionalIfBranches(
+                            masked = masked,
+                            start = pos + 1,
+                            endExclusive = afterBody - 1,
+                        )
+                        i = afterBody
+                    } else {
+                        i += matchedWrapper.length
+                    }
+                }
+
+                isWordAt(masked, i, "if") -> {
+                    var pos = skipWhitespace(masked, i + 2)
+                    if (pos < endExclusive && masked[pos] == '(') {
+                        val afterCond = skipBalanced(masked, pos, '(', ')')
+                        if (afterCond < 0 || afterCond > endExclusive) break
+                        pos = skipWhitespace(masked, afterCond)
+                        if (pos < endExclusive && masked[pos] == '{') {
+                            val thenEnd = skipBalanced(masked, pos, '{', '}')
+                            if (thenEnd < 0 || thenEnd > endExclusive) break
+                            var branchMax = countMixedControlsAcrossConditionalIfBranches(
+                                masked = masked,
+                                start = pos + 1,
+                                endExclusive = thenEnd - 1,
+                            )
+                            pos = skipWhitespace(masked, thenEnd)
+                            while (pos < endExclusive && isWordAt(masked, pos, "else")) {
+                                pos = skipWhitespace(masked, pos + 4)
+                                if (pos < endExclusive && isWordAt(masked, pos, "if")) {
+                                    pos = skipWhitespace(masked, pos + 2)
+                                    if (pos >= endExclusive || masked[pos] != '(') break
+                                    val elseCondEnd = skipBalanced(masked, pos, '(', ')')
+                                    if (elseCondEnd < 0 || elseCondEnd > endExclusive) break
+                                    pos = skipWhitespace(masked, elseCondEnd)
+                                    if (pos >= endExclusive || masked[pos] != '{') break
+                                    val elseIfEnd = skipBalanced(masked, pos, '{', '}')
+                                    if (elseIfEnd < 0 || elseIfEnd > endExclusive) break
+                                    val elseIfCounts = countMixedControlsAcrossConditionalIfBranches(
+                                        masked = masked,
+                                        start = pos + 1,
+                                        endExclusive = elseIfEnd - 1,
+                                    )
+                                    branchMax = pickHeavierBranch(branchMax, elseIfCounts)
+                                    pos = skipWhitespace(masked, elseIfEnd)
+                                } else if (pos < endExclusive && masked[pos] == '{') {
+                                    val elseEnd = skipBalanced(masked, pos, '{', '}')
+                                    if (elseEnd < 0 || elseEnd > endExclusive) break
+                                    val elseCounts = countMixedControlsAcrossConditionalIfBranches(
+                                        masked = masked,
+                                        start = pos + 1,
+                                        endExclusive = elseEnd - 1,
+                                    )
+                                    branchMax = pickHeavierBranch(branchMax, elseCounts)
+                                    pos = elseEnd
+                                    break
+                                } else {
+                                    break
+                                }
+                            }
+                            counts += branchMax
+                            i = pos
+                        } else {
+                            i = afterCond
+                        }
+                    } else {
+                        i += 2
+                    }
+                }
+
+                masked[i] == '{' -> {
+                    val afterBlock = skipBalanced(masked, i, '{', '}')
+                    if (afterBlock < 0 || afterBlock > endExclusive) break
+                    i = afterBlock
+                }
+
+                else -> i++
+            }
+        }
+        return counts
+    }
+
     private fun countFixedRowsWithThreeOrMoreControls(
         source: String,
         controlNames: List<String>,
@@ -547,6 +902,7 @@ class ReflowAndOverflowUiTest {
         var i = start
         while (i < endExclusive) {
             val matchedControl = controlNames.firstOrNull { isWordAt(masked, i, it) }
+            val matchedWrapper = TRANSPARENT_ROW_WRAPPERS.firstOrNull { isWordAt(masked, i, it) }
             when {
                 matchedControl != null -> {
                     var pos = skipWhitespace(masked, i + matchedControl.length)
@@ -670,6 +1026,29 @@ class ReflowAndOverflowUiTest {
                         }
                     } else {
                         i += 2
+                    }
+                }
+
+                matchedWrapper != null -> {
+                    var pos = skipWhitespace(masked, i + matchedWrapper.length)
+                    if (pos < endExclusive && masked[pos] == '(') {
+                        val afterArgs = skipBalanced(masked, pos, '(', ')')
+                        if (afterArgs < 0 || afterArgs > endExclusive) break
+                        pos = skipWhitespace(masked, afterArgs)
+                    }
+                    if (pos < endExclusive && masked[pos] == '{') {
+                        val afterBody = skipBalanced(masked, pos, '{', '}')
+                        if (afterBody < 0 || afterBody > endExclusive) break
+                        count += countControlsAcrossConditionalIfBranches(
+                            masked = masked,
+                            start = pos + 1,
+                            endExclusive = afterBody - 1,
+                            controlNames = controlNames,
+                            flagLoops = flagLoops,
+                        )
+                        i = afterBody
+                    } else {
+                        i += matchedWrapper.length
                     }
                 }
 
@@ -988,5 +1367,21 @@ class ReflowAndOverflowUiTest {
         assertTrue(8 in partitioned.inline)
         assertTrue(7 in partitioned.inline)
         assertEquals(listOf(4, 5, 6), partitioned.overflow)
+    }
+
+    private companion object {
+        val MIXED_ROW_CONTROLS = listOf(
+            "ThemedButton",
+            "ThemedChip",
+            "ThemedHudChip",
+            "ThemedTextField",
+            "ThemedSwitchRow",
+            "ThemedIconButton",
+        )
+        val TRANSPARENT_ROW_WRAPPERS = listOf(
+            "Box",
+            "ThemedSurface",
+            "CompositionLocalProvider",
+        )
     }
 }
