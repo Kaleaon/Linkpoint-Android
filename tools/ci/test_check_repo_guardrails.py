@@ -4609,7 +4609,31 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
         result = self._run_guardrails(fixture)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("step app-tests): must pass --continue", result.stderr)
+        self.assertIn("step app-checks): must pass --continue", result.stderr)
+
+    def test_fails_when_app_unit_tests_omits_continue_flag(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        workflow = fixture / ".github/workflows/reusable-verify.yml"
+        content = workflow.read_text(encoding="utf-8")
+        target = (
+            "          :app:testDebugUnitTest\n"
+            "          --dependency-verification=strict\n"
+            "          --continue\n"
+        )
+        self.assertIn(target, content)
+        workflow.write_text(
+            content.replace(
+                target,
+                "          :app:testDebugUnitTest\n"
+                "          --dependency-verification=strict\n",
+                1,
+            ),
+            encoding="utf-8",
+        )
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("step app-unit-tests): must pass --continue", result.stderr)
 
     def test_fails_when_app_lint_debug_depends_on_app_test_and_lint(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
