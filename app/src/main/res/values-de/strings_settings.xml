@@ -529,6 +529,12 @@
     <string name="settings_background_battery_opt_title">Android Batterie Optimierung</string>
     <string name="settings_background_battery_opt_unavailable">Die Batterieeinstellungen des Systems konnten nicht automatisch geöffnet werden. Öffnen Sie die Android-Einstellungen, gehen Sie zu Apps, wählen Sie Linkpoint und tippen Sie auf Akku.</string>
     <string name="settings_background_battery_opt_unrestricted">Uneingeschränkt — Android pausiert Linkpoint nicht im Hintergrund.</string>
+    <string name="settings_background_exact_alarm_allowed">Erlaubt — Linkpoint kann im Doze-Modus genaue 25-Sekunden-Keepalive-Alarme im Hintergrund planen. Zum Überprüfen der Systemeinstellungen tippen.</string>
+    <string name="settings_background_exact_alarm_badge_allowed">Erlaubt</string>
+    <string name="settings_background_exact_alarm_badge_restricted">Eingeschränkt</string>
+    <string name="settings_background_exact_alarm_restricted">Eingeschränkt — Android verzögert im Doze-Modus möglicherweise 25-Sekunden-Keepalive-Alarme und trennt inaktive Sitzungen. Tippen, um Wecker &amp; Erinnerungen zu erlauben.</string>
+    <string name="settings_background_exact_alarm_title">Wecker &amp; Erinnerungen</string>
+    <string name="settings_background_exact_alarm_unavailable">Die Einstellungen für Wecker &amp; Erinnerungen konnten nicht automatisch geöffnet werden. Öffne die Android-Einstellungen, wähle Apps, dann Linkpoint und erlaube Wecker &amp; Erinnerungen.</string>
     <string name="settings_background_keep_wifi_on_summary_off">Ausschalten - lässt Android Wi-Fi im Leerlauf schlafen, um Batterie zu sparen</string>
     <string name="settings_background_keep_wifi_on_summary_on">Aktiv - hält eine Wi-Fi-Sperre mit niedriger Latenz, während Sie eingeloggt sind, um Hintergrundverluste zu reduzieren</string>
     <string name="settings_background_keep_wifi_on_title">Halten Sie Wi-Fi wach, während Sie verbunden sind</string>
@@ -650,6 +656,7 @@
     <string name="settings_cache_shared_bug_reports_label">Diagnose-Fehlerberichte</string>
     <string name="settings_cache_shared_build_studio_projects_label">Build-Studio-Projekte</string>
     <string name="settings_cache_shared_chat_logs_label">Ältere Chat-Protokolle</string>
+    <string name="settings_cache_shared_exports_label">Freigegebene Exporte</string>
     <string name="settings_cache_shared_filamat_cache_label">Kompilierte Shader-Materialien</string>
     <string name="settings_cache_shared_hop_itineraries_label">Hop-Routen</string>
     <string name="settings_cache_shared_linden_ledger_label">L$-Transaktionsbuch</string>
@@ -665,7 +672,9 @@
     <string name="settings_cache_shared_studio_local_textures_label">Lokale Build-Studio-Texturen</string>
     <string name="settings_cache_shared_track_journal_label">Titelprotokoll</string>
     <string name="settings_cache_shared_translation_models_label">Offline-Übersetzungssprachpakete (ML Kit)</string>
+    <string name="settings_cache_shared_ui_sounds_label">UI-Sound-Cache</string>
     <string name="settings_cache_shared_unknown_contributor_label">Sonstiger App-Speicher</string>
+    <string name="settings_cache_shared_update_apks_label">App-Update-Pakete</string>
     <string name="settings_cache_shared_webview_overhead_label">Gemeinsamer WebView-Overhead</string>
     <string name="settings_cache_size_gb">%1$d GB</string>
     <string name="settings_cache_size_mb">%1$d MB</string>
@@ -789,6 +798,8 @@
     <string name="settings_connection_subtitle_battery_optimized">Batterie optimiert</string>
     <string name="settings_connection_subtitle_battery_restricted">Batterie eingeschränkt</string>
     <string name="settings_connection_subtitle_battery_unrestricted">Batterie uneingeschränkt</string>
+    <string name="settings_connection_subtitle_exact_alarm_allowed">Wecker erlaubt</string>
+    <string name="settings_connection_subtitle_exact_alarm_restricted">Wecker eingeschränkt</string>
     <string name="settings_connection_subtitle_reconnect_off">Auto-Reconnect ausgeschaltet</string>
     <string name="settings_connection_subtitle_reconnect_on">Auto-Reconnect auf</string>
     <string name="settings_controller_action_short_crouch_fly_down">Ducken / Runter</string>

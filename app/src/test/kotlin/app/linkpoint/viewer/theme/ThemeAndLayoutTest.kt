@@ -2195,6 +2195,30 @@ class ThemeAndLayoutTest {
                     assertEquals(12.dp, pack.desktopAdaptation.taskbar.quickChatBorderRadius)
                 }
 
+                LayoutPacks.RULE_RAIL.key -> {
+                    val expectedArtDeco = requireNotNull(Palettes.byKey("deco").desktopAdaptation)
+                    assertEquals(
+                        "RULE_RAIL layout must match canonical Art Deco desktopAdaptation",
+                        expectedArtDeco,
+                        pack.desktopAdaptation,
+                    )
+                    assertEquals(
+                        "RULE_RAIL layout must set windowChrome.headerStyle to GEOMETRIC_STEPPED",
+                        DesktopHeaderStyle.GEOMETRIC_STEPPED,
+                        pack.desktopAdaptation.windowChrome.headerStyle,
+                    )
+                    assertEquals(DesktopCornerStyle.SHARP, pack.desktopAdaptation.windowChrome.cornerStyle)
+                    assertEquals(0.dp, pack.desktopAdaptation.windowChrome.panelRadius)
+                    assertEquals(0.dp, pack.desktopAdaptation.windowChrome.controlRadius)
+                    assertEquals(0.18f, pack.desktopAdaptation.menuBar.letterSpacingEm, 0.0001f)
+                    assertEquals(0.dp, pack.desktopAdaptation.menuBar.dropdownRadius)
+                    assertEquals(0.dp, pack.desktopAdaptation.taskbar.buttonRadius)
+                    assertEquals(0.dp, pack.desktopAdaptation.taskbar.quickChatBorderRadius)
+                    assertEquals(0.dp, pack.desktopAdaptation.cameraHud.panelRadius)
+                    assertEquals(0.dp, pack.desktopAdaptation.cameraHud.buttonRadius)
+                    assertFalse(pack.desktopAdaptation.sweep.showElbowBar)
+                }
+
                 LayoutPacks.PRESS.key -> {
                     val pressDa = pack.desktopAdaptation
                     assertEquals(

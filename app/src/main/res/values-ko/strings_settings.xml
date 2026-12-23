@@ -519,6 +519,12 @@
     <string name="settings_background_battery_opt_title">Android 배터리 최적화</string>
     <string name="settings_background_battery_opt_unavailable">시스템 배터리 설정을 자동으로 열 수 없습니다. Android 설정에서 앱, Linkpoint, 배터리로 이동하세요.</string>
     <string name="settings_background_battery_opt_unrestricted">제한되지 않은 - Android는 배경에서 Linkpoint를 일시 중지하지 않습니다. 시스템 설정을 검토 탭합니다.</string>
+    <string name="settings_background_exact_alarm_allowed">허용됨 — 잠자기 모드 중에도 25초 간격의 정확한 백그라운드 연결 유지 알람을 예약할 수 있습니다. 탭하여 시스템 설정을 확인하세요.</string>
+    <string name="settings_background_exact_alarm_badge_allowed">허용됨</string>
+    <string name="settings_background_exact_alarm_badge_restricted">제한됨</string>
+    <string name="settings_background_exact_alarm_restricted">제한됨 — 잠자기 모드에서 25초 백그라운드 연결 유지 알람이 지연되어 유휴 세션이 끊길 수 있습니다. 탭하여 알람 및 리마인더를 허용하세요.</string>
+    <string name="settings_background_exact_alarm_title">알람 및 리마인더</string>
+    <string name="settings_background_exact_alarm_unavailable">알람 및 리마인더 설정을 자동으로 열 수 없습니다. Android 설정에서 앱으로 이동하여 Linkpoint를 선택하고 알람 및 리마인더를 허용하세요.</string>
     <string name="settings_background_keep_wifi_on_summary_off">오프 - idle이 배터리를 저장 할 때 Android 수면 Wi-Fi를 허용합니다.</string>
     <string name="settings_background_keep_wifi_on_summary_on">Active - 백그라운드 드롭을 줄이기 위해 로그인 한 동안 저속 Wi-Fi 잠금을 보유</string>
     <string name="settings_background_keep_wifi_on_title">Wi-Fi를 연결하는 동안 유지하십시오</string>
@@ -631,6 +637,7 @@
     <string name="settings_cache_shared_bug_reports_label">진단 버그 리포트</string>
     <string name="settings_cache_shared_build_studio_projects_label">빌드 스튜디오 프로젝트</string>
     <string name="settings_cache_shared_chat_logs_label">레거시 채팅 기록</string>
+    <string name="settings_cache_shared_exports_label">공유 내보내기</string>
     <string name="settings_cache_shared_filamat_cache_label">컴파일된 셰이더 머티리얼</string>
     <string name="settings_cache_shared_hop_itineraries_label">홉 일정</string>
     <string name="settings_cache_shared_linden_ledger_label">L$ 거래 원장</string>
@@ -646,7 +653,9 @@
     <string name="settings_cache_shared_studio_local_textures_label">빌드 스튜디오 로컬 텍스처</string>
     <string name="settings_cache_shared_track_journal_label">트랙 저널</string>
     <string name="settings_cache_shared_translation_models_label">오프라인 번역 언어 팩 (ML Kit)</string>
+    <string name="settings_cache_shared_ui_sounds_label">UI 사운드 캐시</string>
     <string name="settings_cache_shared_unknown_contributor_label">기타 앱 저장 공간</string>
+    <string name="settings_cache_shared_update_apks_label">앱 업데이트 패키지</string>
     <string name="settings_cache_shared_webview_overhead_label">공유 WebView 오버헤드</string>
     <string name="settings_cache_size_gb">%1$d GB</string>
     <string name="settings_cache_size_mb">%1$d MB</string>
@@ -766,6 +775,8 @@
     <string name="settings_connection_subtitle_battery_optimized">배터리 최적화</string>
     <string name="settings_connection_subtitle_battery_restricted">배터리 제한됨</string>
     <string name="settings_connection_subtitle_battery_unrestricted">배터리 제한 없음</string>
+    <string name="settings_connection_subtitle_exact_alarm_allowed">알람 허용됨</string>
+    <string name="settings_connection_subtitle_exact_alarm_restricted">알람 제한됨</string>
     <string name="settings_connection_subtitle_reconnect_off">자동 연결 해제</string>
     <string name="settings_connection_subtitle_reconnect_on">자동 연결</string>
     <string name="settings_controller_action_short_crouch_fly_down">웅크리기 / 하강</string>

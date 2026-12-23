@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.voice
 
+import android.content.Context
 import android.content.Intent
 import android.view.KeyEvent
 import android.view.View
@@ -191,15 +192,23 @@ class HardwarePttKeyRouter {
     /**
      * Force-releases an active hold-to-talk transmission on Activity pause, window focus loss,
      * voice disconnect, or binding change. Returns `true` if `onSetUserPttState(false)` was called.
+     *
+     * By default, [sawToggleDownKeyCode] is preserved across Activity pause and window focus loss
+     * so a matching `ACTION_UP` arriving after pause/focus loss in toggle mode is consumed without
+     * looking like an UP-only Bluetooth tap that reopens the microphone. Pass
+     * [clearToggleDownTracking] = `true` on voice disconnect or binding changes.
      */
     fun releaseHold(
         isHoldModePttActive: Boolean = false,
+        clearToggleDownTracking: Boolean = false,
         onSetUserPttState: (Boolean) -> Unit,
     ): Boolean {
         val wasHeld = synchronized(lock) {
             val hadHeld = heldKeyCode != null
             heldKeyCode = null
-            sawToggleDownKeyCode = null
+            if (clearToggleDownTracking) {
+                sawToggleDownKeyCode = null
+            }
             hadHeld
         }
         if (wasHeld || isHoldModePttActive) {
@@ -280,6 +289,8 @@ fun dispatchHardwarePttMediaButtonEvent(
     router: HardwarePttKeyRouter,
     binding: HardwarePttBinding,
     voice: VoiceController,
+    context: Context? = null,
+    hapticsEnabled: Boolean = false,
 ): Boolean {
     if (mediaButtonIntent == null || mediaButtonIntent.action != Intent.ACTION_MEDIA_BUTTON) {
         return false
@@ -297,7 +308,7 @@ fun dispatchHardwarePttMediaButtonEvent(
         KeyEvent.ACTION_UP -> HardwareKeyAction.UP
         else -> return false
     }
-    val context = HardwarePttRoutingContext(
+    val routingContext = HardwarePttRoutingContext(
         binding = binding,
         spatialVoiceConnected = voice.state.value == VoiceSessionState.CONNECTED &&
             voice.isSpatialChannel.value,
@@ -305,13 +316,35 @@ fun dispatchHardwarePttMediaButtonEvent(
         pttToggleMode = voice.pttToggleMode.value,
         suppressForUi = false,
     )
-    return router.onKeyEvent(
+    val result = router.onKeyEvent(
         keyCode = event.keyCode,
         action = action,
         repeatCount = event.repeatCount,
-        context = context,
+        context = routingContext,
         isPttActive = { voice.pttActive.value },
         onSetUserPttState = voice::setUserPttState,
         onToggleUserPttState = voice::toggleUserPttState,
-    ).consumed
+    )
+    if (context != null) {
+        when (result.hapticCue) {
+            HardwarePttHapticCue.MIC_OPEN -> {
+                MediaAudioHostBridge.performBackgroundPttHaptic(
+                    context = context,
+                    isMicOpen = true,
+                    enabled = hapticsEnabled,
+                )
+            }
+
+            HardwarePttHapticCue.MIC_CLOSE -> {
+                MediaAudioHostBridge.performBackgroundPttHaptic(
+                    context = context,
+                    isMicOpen = false,
+                    enabled = hapticsEnabled,
+                )
+            }
+
+            HardwarePttHapticCue.NONE -> Unit
+        }
+    }
+    return result.consumed
 }
