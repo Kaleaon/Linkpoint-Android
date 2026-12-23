@@ -36,6 +36,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.viewer.R
@@ -274,6 +275,28 @@ internal fun WorldWornHudSheet(
                     if (errorMessage == null) {
                         onDetachedSessionHudsChanged(recordDetachedHud(detachedSessionHuds, option))
                         hudPanelStatusMessage = null
+                        hudPanelStatusIsError = false
+                    } else {
+                        hudPanelStatusMessage = errorMessage
+                        hudPanelStatusIsError = true
+                    }
+                },
+                onDetachAllHuds = {
+                    if (!canMutateAttachments) return@WornHudPanel
+                    val hudsBeforeDetach = wornHuds
+                    val result = host.session.detachAllHudsResult()
+                    performHaptic(if (result.isSuccess) HapticEffect.CONFIRM else HapticEffect.REJECT)
+                    val errorMessage = formatHudOutfitActionError(ctx, result)
+                    if (errorMessage == null) {
+                        val remainingWornIds = host.session.wornAttachmentIds.value
+                        val newlyDetached = hudsBeforeDetach.filter { option ->
+                            option.attachItemId == null || option.attachItemId !in remainingWornIds
+                        }
+                        val updatedDetached = newlyDetached.fold(detachedSessionHuds) { acc, option ->
+                            recordDetachedHud(acc, option)
+                        }
+                        onDetachedSessionHudsChanged(updatedDetached)
+                        hudPanelStatusMessage = (result as? OutfitActionResult.Success)?.detail
                         hudPanelStatusIsError = false
                     } else {
                         hudPanelStatusMessage = errorMessage
