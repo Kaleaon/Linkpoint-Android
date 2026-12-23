@@ -681,16 +681,15 @@ private fun AvatarHealthDiagnosticCell(
 ) {
     val cs = MaterialTheme.colorScheme
     val monoFont = LocalLinkpointLook.current.monoFontFamily
+    val countSpanStyle = SpanStyle(
+        color = cs.primary,
+        fontWeight = FontWeight.SemiBold,
+        fontFamily = monoFont,
+        fontFeatureSettings = "tnum",
+    )
     Text(
         text = buildAnnotatedString {
-            withStyle(
-                SpanStyle(
-                    color = cs.primary,
-                    fontWeight = FontWeight.SemiBold,
-                    fontFamily = monoFont,
-                    fontFeatureSettings = "tnum",
-                ),
-            ) {
+            withStyle(countSpanStyle) {
                 append(count.toString())
             }
             append(' ')

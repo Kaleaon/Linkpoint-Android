@@ -651,10 +651,14 @@
     <string name="render_fallback_vulkan_unsupported">ويفيد هذا الجهاز بـ Vulkan %1$d.%2$d، في حين أن Linkpoint تتطلب Vulkan.1+. Filament، التي تحول تلقائيا إلى OpenGL ES.</string>
     <string name="sketchpad_brush_size_label">الحجم: %1$d بكسل</string>
     <string name="sketchpad_clear_cd">مسح لوحة الرسم</string>
+    <string name="sketchpad_clear_undo_action">تراجع</string>
+    <string name="sketchpad_cleared_undo_banner">تم مسح اللوحة</string>
     <string name="sketchpad_color_swatch_cd">اختيار لون الفرشاة %1$d</string>
     <string name="sketchpad_opacity_label">الشفافية: %1$d%%</string>
     <string name="sketchpad_promote_action">ترقية</string>
     <string name="sketchpad_redo_cd">إعادة الضربة</string>
+    <string name="sketchpad_reload_error">تعذّر تحديث معاينة النسيج المباشرة. خطوطك محفوظة بأمان — حاول مرة أخرى.</string>
+    <string name="sketchpad_reload_retry_action">إعادة المحاولة</string>
     <string name="sketchpad_reset_view_cd">إعادة تعيين التكبير والتحريك</string>
     <string name="sketchpad_resolution_status">اللوحة: %1$d×%2$d بكسل (حد الفئة %3$d بكسل) · تحديث مباشر &#x2066;L$0&#x2069;</string>
     <string name="sketchpad_status_finger_fallback">اللمس للرسم · إصبعان للتحريك والتكبير · التحديثات المباشرة: %1$d</string>
@@ -3763,7 +3767,7 @@
     <string name="world_planet_leave_confirm_title">مغادرة العالم؟</string>
     <string name="world_pose_stand_ao_paused">تم إيقاف AO مؤقتًا</string>
     <string name="world_pose_stand_auto_stand">وقوف تلقائي</string>
-    <string name="world_pose_stand_hud_ao_default_name">HUD AO</string>
+    <string name="world_pose_stand_hud_ao_default_name">AO لواجهة HUD</string>
     <string name="world_pose_stand_hud_ao_hint">قد يتجاوز HUD AO البرمجي (%1$s) منصة الوضعيات حتى يتم إيقافه مؤقتًا.</string>
     <string name="world_pose_stand_local_preview">معاينة محلية · %1$s</string>
     <string name="world_pose_stand_off">منصة الوضعيات: إيقاف</string>
