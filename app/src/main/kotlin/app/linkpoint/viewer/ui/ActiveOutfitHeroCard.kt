@@ -8,16 +8,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccessibilityNew
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Layers
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.RemoveCircleOutline
-import androidx.compose.material.icons.filled.Save
-import androidx.compose.material.icons.filled.SaveAs
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -33,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedHudChip
@@ -151,7 +142,7 @@ internal fun ActiveOutfitHeroCard(
                         ).testTag("outfits_refresh_button"),
                 ) {
                     Icon(
-                        Icons.Filled.Refresh,
+                        LinkpointIcons.Action.Refresh,
                         contentDescription = stringResource(R.string.world_outfits_refresh_cd),
                         modifier = Modifier.size(18.dp),
                     )
@@ -166,7 +157,7 @@ internal fun ActiveOutfitHeroCard(
             ) {
                 ThemedHudChip(
                     label = stringResource(R.string.outfits_save_as),
-                    icon = Icons.Filled.SaveAs,
+                    icon = LinkpointIcons.Action.Save,
                     active = true,
                     enabled = isConnected && !isOutfitMutationBusy,
                     accessibilityLabel = stringResource(R.string.outfits_save_as_cd),
@@ -175,7 +166,7 @@ internal fun ActiveOutfitHeroCard(
                 )
                 ThemedHudChip(
                     label = stringResource(R.string.outfits_detach_all),
-                    icon = Icons.Filled.RemoveCircleOutline,
+                    icon = LinkpointIcons.Action.Decrease,
                     enabled = isConnected && hasDetachableAttachments && !isOutfitMutationBusy,
                     accessibilityLabel = stringResource(R.string.outfits_detach_all),
                     onClick = onDetachAll,
@@ -183,7 +174,7 @@ internal fun ActiveOutfitHeroCard(
                 )
                 ThemedHudChip(
                     label = stringResource(R.string.settings_outfits_hero_reset_skeleton),
-                    icon = Icons.Filled.AccessibilityNew,
+                    icon = LinkpointIcons.Avatar.Stand,
                     enabled = isConnected && !isOutfitMutationBusy,
                     accessibilityLabel = stringResource(R.string.settings_outfits_hero_reset_skeleton_cd),
                     onClick = onResetSkeleton,
@@ -191,7 +182,7 @@ internal fun ActiveOutfitHeroCard(
                 )
                 ThemedHudChip(
                     label = stringResource(R.string.outfits_save_in_place),
-                    icon = Icons.Filled.Save,
+                    icon = LinkpointIcons.Action.Save,
                     enabled = canSaveInPlace,
                     accessibilityLabel = stringResource(R.string.outfits_save_in_place_cd),
                     onClick = onSaveInPlace,
@@ -199,14 +190,14 @@ internal fun ActiveOutfitHeroCard(
                 )
                 ThemedHudChip(
                     label = stringResource(R.string.outfits_open_docked_switcher),
-                    icon = Icons.Filled.ViewInAr,
+                    icon = LinkpointIcons.Layout.Workspace,
                     accessibilityLabel = stringResource(R.string.outfits_open_docked_switcher_cd),
                     onClick = onOpenDockedSwitcher,
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("outfits_open_docked_switcher_button"),
                 )
                 ThemedHudChip(
                     label = stringResource(R.string.bom_layer_cat_bom),
-                    icon = Icons.Filled.Layers,
+                    icon = LinkpointIcons.Layout.Layers,
                     accessibilityLabel = stringResource(R.string.bom_layer_open_manager_cd),
                     onClick = onOpenLayerManager,
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("outfits_tab_layers"),
@@ -220,7 +211,7 @@ internal fun ActiveOutfitHeroCard(
                 placeholder = { Text(stringResource(R.string.outfits_search_placeholder)) },
                 leadingIcon = {
                     Icon(
-                        Icons.Filled.Search,
+                        LinkpointIcons.Action.Search,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
@@ -236,7 +227,7 @@ internal fun ActiveOutfitHeroCard(
                                 .testTag("outfits_search_clear"),
                         ) {
                             Icon(
-                                Icons.Filled.Close,
+                                LinkpointIcons.Action.Close,
                                 contentDescription = stringResource(R.string.outfits_search_clear_cd),
                                 modifier = Modifier.size(18.dp),
                             )
