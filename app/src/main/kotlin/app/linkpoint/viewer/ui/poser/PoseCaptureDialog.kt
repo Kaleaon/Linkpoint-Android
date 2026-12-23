@@ -69,6 +69,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.scene.AvatarPoseState
 import app.linkpoint.core.scene.BodyLandmark3D
 import app.linkpoint.core.scene.BodyLandmarkType
@@ -79,6 +80,7 @@ import app.linkpoint.core.scene.MocapProcessOptions
 import app.linkpoint.core.scene.MocapProcessResult
 import app.linkpoint.core.scene.PoseRetargetOptions
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.CameraPermissionReason
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -95,6 +97,8 @@ import app.linkpoint.viewer.ui.rememberCameraPermissionRequester
 import app.linkpoint.viewer.ui.safeLaunch
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import java.util.concurrent.Executor
 import java.util.concurrent.ExecutorService
@@ -201,10 +205,13 @@ fun PoseCaptureDialog(
     )? = null,
     onLiveFaceCallbackReady: (((FaceCaptureFrame?) -> Unit) -> Unit)? = null,
     recordingClockMs: () -> Long = { SystemClock.elapsedRealtime() },
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
+    trimEvent: StateFlow<ViewerHost.MemoryTrimEvent>? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val mainExecutor = remember(context) { context.mainExecutor }
+    val captureBudget = remember(deviceTier) { LiveCaptureBudget.forTier(deviceTier) }
 
     val hasCameraHardware = hasCameraHardwareOverride ?: remember(context) {
         context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)
@@ -232,6 +239,7 @@ fun PoseCaptureDialog(
     val photoPickerUnavailableText = stringResource(R.string.picker_photo_unavailable)
     val recordTooShortText = stringResource(R.string.world_poser_capture_record_too_short)
     val recordLimitReachedText = stringResource(R.string.world_poser_capture_record_limit_reached)
+    val lowMemoryPausedText = stringResource(R.string.world_poser_capture_paused_low_memory)
 
     val currentOnMocapClipCaptured by rememberUpdatedState(onMocapClipCaptured)
     val currentClockMs by rememberUpdatedState(recordingClockMs)
@@ -270,6 +278,26 @@ fun PoseCaptureDialog(
     DisposableEffect(mocapRecorder) {
         onDispose {
             mocapRecorder.cancel()
+        }
+    }
+
+    LaunchedEffect(trimEvent, lowMemoryPausedText, liveFaceFrameOverride) {
+        val flow = trimEvent ?: return@LaunchedEffect
+        flow.drop(1).collect { event ->
+            if (event.tier.isAggressive) {
+                if (isRecordingState.value) {
+                    mocapRecorder.cancel()
+                    isRecordingState.value = false
+                    recordedFrameCountState.intValue = 0
+                    recordedElapsedSecState.floatValue = 0f
+                }
+                if (liveCameraActive.value) {
+                    liveCameraActive.value = false
+                    latestLiveLandmarks.value = emptyMap()
+                    latestLiveFace.value = liveFaceFrameOverride
+                    statusMessage.value = lowMemoryPausedText
+                }
+            }
         }
     }
 
@@ -374,7 +402,11 @@ fun PoseCaptureDialog(
                 val result = if (photoFaceDetector != null) {
                     photoFaceDetector(uri)
                 } else {
-                    FaceCaptureBridge.detectFaceFromUri(context, uri)
+                    FaceCaptureBridge.detectFaceFromUri(
+                        context = context,
+                        uri = uri,
+                        maxEdgePx = captureBudget.maxPhotoEdgePx,
+                    )
                 }
                 processingPhoto.value = false
                 result.fold(
@@ -393,7 +425,11 @@ fun PoseCaptureDialog(
                 val result = if (photoPoseDetector != null) {
                     photoPoseDetector(uri)
                 } else {
-                    PoseCaptureBridge.detectPoseFromUri(context, uri)
+                    PoseCaptureBridge.detectPoseFromUri(
+                        context = context,
+                        uri = uri,
+                        maxEdgePx = captureBudget.maxPhotoEdgePx,
+                    )
                 }
                 processingPhoto.value = false
                 result.fold(
@@ -609,7 +645,7 @@ fun PoseCaptureDialog(
                     if (liveCameraPreviewOverride != null) {
                         liveCameraPreviewOverride(captureMode, useFrontCamera)
                     } else {
-                        key(captureMode, useFrontCamera) {
+                        key(captureMode, useFrontCamera, deviceTier) {
                             LiveCameraCapturePreview(
                                 captureMode = captureMode,
                                 useFrontCamera = useFrontCamera,
@@ -622,6 +658,7 @@ fun PoseCaptureDialog(
                                     isRecordingState.value = false
                                     statusMessage.value = err.message?.takeIf { it.isNotBlank() } ?: cameraUnavailableText
                                 },
+                                deviceTier = deviceTier,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(260.dp)
@@ -910,13 +947,15 @@ private fun LiveCaptureHintText(
     )
 }
 
-internal val LIVE_CAPTURE_ANALYSIS_TARGET_SIZE = Size(640, 480)
+internal val LIVE_CAPTURE_ANALYSIS_TARGET_SIZE = LiveCaptureBudget.STANDARD.analysisTargetSize
 
-internal fun createLiveCaptureImageAnalysis(): ImageAnalysis {
+internal fun createLiveCaptureImageAnalysis(
+    targetSize: Size = LIVE_CAPTURE_ANALYSIS_TARGET_SIZE,
+): ImageAnalysis {
     val resolutionSelector = ResolutionSelector.Builder()
         .setResolutionStrategy(
             ResolutionStrategy(
-                LIVE_CAPTURE_ANALYSIS_TARGET_SIZE,
+                targetSize,
                 ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER,
             ),
         )
@@ -1016,6 +1055,7 @@ private fun defaultPoseCaptureFrameAnalyzer(
     }
 
     PoseCaptureMode.FACE -> FaceCaptureBridge.createStreamLandmarker(context = context).map { faceLandmarker ->
+        val frameBuffer = FaceCaptureBridge.ReusableFrameBitmapBuffer()
         object : PoseCaptureFrameAnalyzer {
             override fun analyze(imageProxy: ImageProxy) {
                 FaceCaptureBridge.processImageProxy(
@@ -1023,10 +1063,12 @@ private fun defaultPoseCaptureFrameAnalyzer(
                     imageProxy = imageProxy,
                     onFrame = onFaceDetected,
                     onError = onDetectionError,
+                    frameBuffer = frameBuffer,
                 )
             }
 
             override fun close() {
+                frameBuffer.close()
                 faceLandmarker.close()
             }
         }
@@ -1042,6 +1084,8 @@ internal fun defaultPoseCaptureCameraSessionBinder(
     onFaceDetected: (FaceCaptureFrame?) -> Unit,
     onDetectionError: (Throwable) -> Unit,
     onCameraError: (Throwable) -> Unit,
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
+    clockMs: () -> Long = SystemClock::elapsedRealtime,
     providerLoader: PoseCaptureCameraProviderLoader = defaultPoseCaptureCameraProviderLoader,
     frameAnalyzerFactory: (
         context: Context,
@@ -1052,13 +1096,12 @@ internal fun defaultPoseCaptureCameraSessionBinder(
     ) -> Result<PoseCaptureFrameAnalyzer> = ::defaultPoseCaptureFrameAnalyzer,
     mainExecutorProvider: (Context) -> Executor = Context::getMainExecutor,
     analysisExecutorFactory: () -> ExecutorService = { Executors.newSingleThreadExecutor() },
-    imageAnalysisFactory: (Executor, ImageAnalysis.Analyzer) -> ImageAnalysis = { executor, analyzer ->
-        createLiveCaptureImageAnalysis().apply {
-            setAnalyzer(executor, analyzer)
-        }
-    },
+    imageAnalysisFactory: ((Executor, ImageAnalysis.Analyzer) -> ImageAnalysis)? = null,
 ): () -> Unit {
     val ctx = previewView.context
+    val captureBudget = LiveCaptureBudget.forTier(deviceTier)
+    val minFrameIntervalMs = captureBudget.minFrameIntervalMs
+    val lastAnalyzedFrameMs = AtomicLong(Long.MIN_VALUE)
     val disposed = AtomicBoolean(false)
     val analysisExecutor = analysisExecutorFactory()
     val analyzerResult = frameAnalyzerFactory(
@@ -1097,16 +1140,29 @@ internal fun defaultPoseCaptureCameraSessionBinder(
             val preview = Preview.Builder().build().apply {
                 surfaceProvider = previewView.surfaceProvider
             }
-            val analysis = imageAnalysisFactory(
-                analysisExecutor,
-                ImageAnalysis.Analyzer { imageProxy ->
-                    if (disposed.get()) {
-                        imageProxy.close()
-                    } else {
-                        frameAnalyzer.analyze(imageProxy)
-                    }
-                },
-            )
+            val wrappedAnalyzer = ImageAnalysis.Analyzer { imageProxy ->
+                if (disposed.get()) {
+                    imageProxy.close()
+                    return@Analyzer
+                }
+                val nowMs = clockMs()
+                val prevMs = lastAnalyzedFrameMs.get()
+                if (prevMs != Long.MIN_VALUE && (nowMs - prevMs) < minFrameIntervalMs) {
+                    imageProxy.close()
+                    return@Analyzer
+                }
+                lastAnalyzedFrameMs.set(nowMs)
+                frameAnalyzer.analyze(imageProxy)
+            }
+            val analysis = if (imageAnalysisFactory != null) {
+                imageAnalysisFactory(analysisExecutor, wrappedAnalyzer)
+            } else {
+                createLiveCaptureImageAnalysis(
+                    targetSize = captureBudget.analysisTargetSize,
+                ).apply {
+                    setAnalyzer(analysisExecutor, wrappedAnalyzer)
+                }
+            }
             val preferred = if (useFrontCamera) {
                 CameraSelector.DEFAULT_FRONT_CAMERA
             } else {
@@ -1157,28 +1213,6 @@ internal fun defaultPoseCaptureCameraSessionBinder(
     }
 }
 
-private val DefaultPoseCaptureCameraSessionBinder: PoseCaptureCameraSessionBinder = {
-        previewView,
-        activeMode,
-        frontCamera,
-        owner,
-        onLandmarks,
-        onFace,
-        onDetectErr,
-        onCamErr,
-    ->
-    defaultPoseCaptureCameraSessionBinder(
-        previewView = previewView,
-        captureMode = activeMode,
-        useFrontCamera = frontCamera,
-        lifecycleOwner = owner,
-        onLandmarksDetected = onLandmarks,
-        onFaceDetected = onFace,
-        onDetectionError = onDetectErr,
-        onCameraError = onCamErr,
-    )
-}
-
 @Composable
 internal fun LiveCameraCapturePreview(
     captureMode: PoseCaptureMode,
@@ -1188,21 +1222,46 @@ internal fun LiveCameraCapturePreview(
     onDetectionError: (Throwable) -> Unit,
     onCameraError: (Throwable) -> Unit,
     modifier: Modifier = Modifier,
-    cameraSessionBinder: PoseCaptureCameraSessionBinder = DefaultPoseCaptureCameraSessionBinder,
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
+    cameraSessionBinder: PoseCaptureCameraSessionBinder? = null,
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
     val currentOnLandmarksDetected by rememberUpdatedState(onLandmarksDetected)
     val currentOnFaceDetected by rememberUpdatedState(onFaceDetected)
     val currentOnDetectionError by rememberUpdatedState(onDetectionError)
     val currentOnCameraError by rememberUpdatedState(onCameraError)
+    val resolvedBinder: PoseCaptureCameraSessionBinder = cameraSessionBinder ?: remember(deviceTier) {
+        {
+                previewView,
+                activeMode,
+                frontCamera,
+                owner,
+                onLandmarks,
+                onFace,
+                onDetectErr,
+                onCamErr,
+            ->
+            defaultPoseCaptureCameraSessionBinder(
+                previewView = previewView,
+                captureMode = activeMode,
+                useFrontCamera = frontCamera,
+                lifecycleOwner = owner,
+                onLandmarksDetected = onLandmarks,
+                onFaceDetected = onFace,
+                onDetectionError = onDetectErr,
+                onCameraError = onCamErr,
+                deviceTier = deviceTier,
+            )
+        }
+    }
     var previewView by remember { mutableStateOf<PreviewView?>(null) }
     val activePreviewView = previewView
 
-    DisposableEffect(activePreviewView, captureMode, useFrontCamera, lifecycleOwner, cameraSessionBinder) {
+    DisposableEffect(activePreviewView, captureMode, useFrontCamera, lifecycleOwner, resolvedBinder) {
         if (activePreviewView == null) {
             onDispose {}
         } else {
-            val disposeBinding = cameraSessionBinder(
+            val disposeBinding = resolvedBinder(
                 activePreviewView,
                 captureMode,
                 useFrontCamera,

@@ -1420,6 +1420,7 @@
     <string name="world_build_rez_studio_plan_blocker_create_denied">На этом участке запрещено создавать объекты.</string>
     <string name="world_build_rez_studio_plan_blocker_disconnected">Переподключитесь к региону перед созданием плана студии.</string>
     <string name="world_build_rez_studio_plan_blocker_empty">В этом плане студии нет примов для создания.</string>
+    <string name="world_build_rez_studio_plan_blocker_linkset_limit">Количество примов в наборе (%1$d) превышает допустимый максимум (%2$d).</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">Ожидание данных активного участка от симулятора.</string>
     <string name="world_build_rez_studio_plan_blocker_rlva">Создание объектов сейчас ограничено правилами RLVa.</string>
     <string name="world_build_rez_studio_plan_budget_label">Целевой бюджет: %1$d LI (осталось %2$d)</string>
@@ -2676,6 +2677,8 @@
     </plurals>
     <string name="world_hud_stats_shadows_suffix"> · тени</string>
     <string name="world_hud_status_drop_requested">Запрошен сброс для %1$s.</string>
+    <string name="world_hud_targets_chip">Цели</string>
+    <string name="world_hud_targets_chip_cd">Открыть выбор цели</string>
     <string name="world_hud_toggle_cd">Переключить видимость %1$s</string>
     <string name="world_inline_cam_front">СПЕРЕДИ</string>
     <string name="world_inline_cam_front_cd">Установить камеру на вид спереди</string>
@@ -2795,6 +2798,7 @@
     <string name="world_live_face_camera_denied">Для мимики с камеры требуется разрешение на камеру. Голосовой липсинк остаётся активным.</string>
     <string name="world_live_face_camera_error">Камера живого лица приостановлена из-за ошибки камеры. Голосовой липсинк остаётся активным.</string>
     <string name="world_live_face_paused_battery">Камера живого лица приостановлена в режиме энергосбережения. Голосовой липсинк остаётся активным.</string>
+    <string name="world_live_face_paused_low_memory">Камера живого лица приостановлена из-за нехватки памяти устройства. Голосовой липсинк остаётся активным.</string>
     <string name="world_live_face_paused_privacy">Камера живого лица приостановлена при активном щите приватности. Голосовой липсинк остаётся активным.</string>
     <string name="world_live_face_paused_thermal">Камера живого лица приостановлена из-за нагрева устройства. Голосовой липсинк остаётся активным.</string>
     <string name="world_lsl_preproc_button">Препроцессор</string>
@@ -3704,6 +3708,7 @@
     <string name="world_poser_capture_mode_face">Лицо</string>
     <string name="world_poser_capture_no_face">Мимика лица не распознана. Улучшите освещение и смотрите прямо в камеру.</string>
     <string name="world_poser_capture_no_pose">Чёткая поза тела не обнаружена. Попробуйте улучшить освещение или взять более полный ракурс.</string>
+    <string name="world_poser_capture_paused_low_memory">Захват с камеры в реальном времени приостановлен из-за нехватки памяти устройства.</string>
     <string name="world_poser_capture_pick_photo">Выбрать фото</string>
     <string name="world_poser_capture_pose_action">Захватить позу</string>
     <string name="world_poser_capture_processing">Определение 3D-точек позы…</string>
@@ -4166,6 +4171,17 @@
     <string name="world_sound_world_master_note">Отключает 3D-звук, музыку и медиа участка. Сигналы интерфейса остаются независимыми.</string>
     <string name="world_sound_world_master_percent">Общий звук %1$d%%</string>
     <string name="world_sound_world_master_volume">Общая громкость мира</string>
+    <string name="world_target_picker_close_cd">Закрыть выбор цели</string>
+    <string name="world_target_picker_empty_all">Поблизости нет аватаров или объектов в пределах %1$s.</string>
+    <string name="world_target_picker_empty_avatars">Поблизости нет аватаров в пределах %1$s.</string>
+    <string name="world_target_picker_empty_objects">Поблизости нет объектов в пределах %1$s.</string>
+    <string name="world_target_picker_meta_friend">Друг</string>
+    <string name="world_target_picker_meta_scripted">Со скриптом</string>
+    <string name="world_target_picker_open_area_search">Открыть полный поиск в области</string>
+    <string name="world_target_picker_subtitle">Коснитесь, сядьте или отправьте ЛС выбранному</string>
+    <string name="world_target_picker_title">Выбрать цель</string>
+    <string name="world_target_picker_type_avatar">Аватар</string>
+    <string name="world_target_picker_type_object">Объект</string>
     <string name="world_teleport_destination_fallback">Пункт назначения</string>
     <string name="world_teleport_failed_destination">Телепортация не удалась · %1$s</string>
     <string name="world_teleport_history_collapse_cd">Свернуть список недавних точек телепортации</string>

@@ -1573,8 +1573,8 @@ internal fun resolveNotificationCardSurfaceStyle(
         NotificationAlertSeverity.INFO -> colorScheme.primary
         null -> null
     }
-    if (look.look.card == CardStyle.QUIET) {
-        val quietRuleAccent = when {
+    if (look.look.card == CardStyle.QUIET || look.look.card == CardStyle.RULE) {
+        val ruleAccent = when {
             isCautionCard && isActive -> colorScheme.error
             severityAccentColor != null && isActive -> severityAccentColor
             isUnread -> colorScheme.primary
@@ -1583,7 +1583,7 @@ internal fun resolveNotificationCardSurfaceStyle(
         return NotificationCardSurfaceStyle(
             containerColor = Color.Transparent,
             border = null,
-            accentBarColor = quietRuleAccent,
+            accentBarColor = ruleAccent,
         )
     }
     val cardBg = when {

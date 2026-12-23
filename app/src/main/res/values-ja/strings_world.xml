@@ -1267,6 +1267,7 @@
     <string name="world_build_rez_studio_plan_blocker_create_denied">この区画ではオブジェクトを作成できません。</string>
     <string name="world_build_rez_studio_plan_blocker_disconnected">スタジオプランをRezする前にリージョンへ再接続してください。</string>
     <string name="world_build_rez_studio_plan_blocker_empty">このスタジオプランにはRezするプリムが含まれていません。</string>
+    <string name="world_build_rez_studio_plan_blocker_linkset_limit">リンクセットのプリム数（%1$d）が許容上限（%2$d）を超えています。</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">シミュレーターから現在の区画情報を待機しています。</string>
     <string name="world_build_rez_studio_plan_blocker_rlva">現在RLVaによってオブジェクトのRezが制限されています。</string>
     <string name="world_build_rez_studio_plan_budget_label">目標予算: %1$d LI (残り %2$d)</string>
@@ -2385,6 +2386,8 @@
     </plurals>
     <string name="world_hud_stats_shadows_suffix"> · 影</string>
     <string name="world_hud_status_drop_requested">%1$s のドロップをリクエストしました。</string>
+    <string name="world_hud_targets_chip">ターゲット</string>
+    <string name="world_hud_targets_chip_cd">ターゲット選択を開く</string>
     <string name="world_hud_toggle_cd">%1$sの表示を切り替え</string>
     <string name="world_inline_cam_front">正面</string>
     <string name="world_inline_cam_front_cd">カメラを正面ビューに切り替え</string>
@@ -2498,6 +2501,7 @@
     <string name="world_live_face_camera_denied">ライブ表情トラッキングにはカメラ権限が必要です。音声リップシンクは継続します。</string>
     <string name="world_live_face_camera_error">カメラエラーによりライブ表情カメラを一時停止しました。音声リップシンクは継続します。</string>
     <string name="world_live_face_paused_battery">バッテリーセーバー有効中はライブ表情カメラを一時停止します。音声リップシンクは継続します。</string>
+    <string name="world_live_face_paused_low_memory">端末のメモリ不足によりライブ表情カメラを一時停止しました。音声リップシンクは継続します。</string>
     <string name="world_live_face_paused_privacy">プライバシー保護の有効中はライブ表情カメラを一時停止します。音声リップシンクは継続します。</string>
     <string name="world_live_face_paused_thermal">端末の温度上昇によりライブ表情カメラを一時停止しました。音声リップシンクは継続します。</string>
     <string name="world_lsl_preproc_button">プリプロセッサ</string>
@@ -3332,6 +3336,7 @@
     <string name="world_poser_capture_mode_face">フェイス</string>
     <string name="world_poser_capture_no_face">表情が検出されませんでした。明るい場所でカメラを正面から見てください。</string>
     <string name="world_poser_capture_no_pose">明確な体のポーズが検出されませんでした。照明を明るくするか、被写体がより広く映るようにしてください。</string>
+    <string name="world_poser_capture_paused_low_memory">端末のメモリ不足によりライブカメラ撮影を一時停止しました。</string>
     <string name="world_poser_capture_pick_photo">写真を選択</string>
     <string name="world_poser_capture_pose_action">ポーズを取得</string>
     <string name="world_poser_capture_processing">3Dポーズのランドマークを検出中…</string>
@@ -3767,6 +3772,17 @@
     <string name="world_sound_world_master_note">3Dサウンド、区画音楽、区画メディアをミュートします。UIチャイムは独立しています。</string>
     <string name="world_sound_world_master_percent">ワールドマスター %1$d%%</string>
     <string name="world_sound_world_master_volume">ワールドマスター音量</string>
+    <string name="world_target_picker_close_cd">ターゲット選択を閉じる</string>
+    <string name="world_target_picker_empty_all">%1$s以内に近くのアバターやオブジェクトはありません。</string>
+    <string name="world_target_picker_empty_avatars">%1$s以内に近くのアバターはいません。</string>
+    <string name="world_target_picker_empty_objects">%1$s以内に近くのオブジェクトはありません。</string>
+    <string name="world_target_picker_meta_friend">フレンド</string>
+    <string name="world_target_picker_meta_scripted">スクリプト付き</string>
+    <string name="world_target_picker_open_area_search">エリア検索をすべて開く</string>
+    <string name="world_target_picker_subtitle">選択した対象にタッチ、座る、またはIMを送信</string>
+    <string name="world_target_picker_title">ターゲットを選択</string>
+    <string name="world_target_picker_type_avatar">アバター</string>
+    <string name="world_target_picker_type_object">オブジェクト</string>
     <string name="world_teleport_destination_fallback">目的地</string>
     <string name="world_teleport_failed_destination">テレポート失敗 · %1$s</string>
     <string name="world_teleport_history_collapse_cd">最近のテレポート先ドロップダウンを閉じる</string>
