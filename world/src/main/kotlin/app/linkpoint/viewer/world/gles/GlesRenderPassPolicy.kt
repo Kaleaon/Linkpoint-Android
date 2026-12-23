@@ -269,6 +269,99 @@ internal fun shouldUseGlesWaterRefraction(
     showWater &&
     isolatedLocalId == null
 
+/**
+ * Source selected for ES 3.0 GLES soft-particle scene depth sampling on a viewport pass.
+ */
+internal enum class GlesParticleDepthSource {
+    /** Soft-particle depth fade is disabled or no feedback-free depth snapshot is available. */
+    NONE,
+
+    /** Reuse `refractDepthTex` already captured by water refraction on this pass. */
+    REUSE_WATER_REFRACTION,
+
+    /** Perform a depth-only `glBlitFramebuffer` from `sceneFbo` into `refractFbo`. */
+    CAPTURE_DEPTH_ONLY,
+}
+
+/**
+ * Per-pass decision returned by [resolveGlesParticleDepthPlan].
+ */
+internal data class GlesParticleDepthPlan(
+    val source: GlesParticleDepthSource,
+    val shouldBlitDepthOnly: Boolean,
+) {
+    val enabled: Boolean get() = source != GlesParticleDepthSource.NONE
+}
+
+/**
+ * Pure-Kotlin gate deciding whether OpenGL ES 3.0 soft-particle scene depth fade may execute on
+ * the active context, [DeviceTier], power/thermal mode, and adaptive governor budget.
+ *
+ * Mirrors Filament's [app.linkpoint.viewer.world.shouldEnableParticleSoftDepthFade] tier/power
+ * cutoffs together with [isGlesOptionalPostAllowed].
+ */
+internal fun shouldUseGlesParticleSoftDepthFade(
+    isEs3: Boolean,
+    fboBroken: Boolean,
+    depthTexUnsupported: Boolean,
+    allowOffscreenPostProcessing: Boolean,
+    pictureInPictureMode: Boolean,
+    hasActiveParticles: Boolean,
+    deviceTier: DeviceTier,
+    batterySaverEnabled: Boolean,
+    conserveBudget: Boolean,
+    allowOptionalPostFx: Boolean = true,
+    gpuOverloaded: Boolean = false,
+    thermalThrottling: Boolean = false,
+): Boolean = isEs3 &&
+    !fboBroken &&
+    !depthTexUnsupported &&
+    allowOffscreenPostProcessing &&
+    !pictureInPictureMode &&
+    hasActiveParticles &&
+    app.linkpoint.viewer.world.shouldEnableParticleSoftDepthFade(
+        deviceTier = deviceTier,
+        batterySaverEnabled = batterySaverEnabled,
+        conserveBudget = conserveBudget,
+        hasSceneDepthTexture = true,
+    ) &&
+    isGlesOptionalPostAllowed(
+        batterySaverEnabled = batterySaverEnabled,
+        deviceTier = deviceTier,
+        allowOptionalPostFx = allowOptionalPostFx,
+        gpuOverloaded = gpuOverloaded,
+        thermalThrottling = thermalThrottling,
+    )
+
+/**
+ * Pure-Kotlin plan deciding whether to reuse the water refraction depth snapshot or run a
+ * depth-only `glBlitFramebuffer` into `refractFbo` for ES 3.0 soft particles.
+ */
+internal fun resolveGlesParticleDepthPlan(
+    isEs3: Boolean,
+    allowSoftDepthFade: Boolean,
+    hasActiveParticles: Boolean,
+    waterDepthCapturedThisFrame: Boolean,
+    refractDepthTexReady: Boolean,
+): GlesParticleDepthPlan {
+    if (!isEs3 || !allowSoftDepthFade || !hasActiveParticles || !refractDepthTexReady) {
+        return GlesParticleDepthPlan(
+            source = GlesParticleDepthSource.NONE,
+            shouldBlitDepthOnly = false,
+        )
+    }
+    if (waterDepthCapturedThisFrame) {
+        return GlesParticleDepthPlan(
+            source = GlesParticleDepthSource.REUSE_WATER_REFRACTION,
+            shouldBlitDepthOnly = false,
+        )
+    }
+    return GlesParticleDepthPlan(
+        source = GlesParticleDepthSource.CAPTURE_DEPTH_ONLY,
+        shouldBlitDepthOnly = true,
+    )
+}
+
 const val GLES_GOD_RAYS_MIN_STRENGTH: Float = 0.004f
 
 /**

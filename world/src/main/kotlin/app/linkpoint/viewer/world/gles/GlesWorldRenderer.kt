@@ -4829,7 +4829,21 @@ class GlesWorldRenderer(
                 showWater = effectiveFilter.showWater,
                 isolatedLocalId = effectiveFilter.isolatedLocalId,
             )
-            val wantOffscreenScene = wantOffscreenPost || isScaled || wantWaterRefraction
+            val wantParticleSoftDepth = shouldUseGlesParticleSoftDepthFade(
+                isEs3 = isEs3,
+                fboBroken = fboBroken,
+                depthTexUnsupported = depthTexUnsupported,
+                allowOffscreenPostProcessing = softwareRendererCaps.allowOffscreenPostProcessing,
+                pictureInPictureMode = pictureInPictureMode,
+                hasActiveParticles = particleBatches.isNotEmpty,
+                deviceTier = deviceTier,
+                batterySaverEnabled = effectiveBatterySaver,
+                conserveBudget = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+                allowOptionalPostFx = currentBudget.allowOptionalPostFx,
+                gpuOverloaded = framePacing.isGpuOverloaded,
+                thermalThrottling = thermalThrottling,
+            )
+            val wantOffscreenScene = wantOffscreenPost || isScaled || wantWaterRefraction || wantParticleSoftDepth
             val (sceneW, sceneH) = resolveGlesOffscreenSceneDimensions(
                 viewportWidth = viewportWidth,
                 viewportHeight = viewportHeight,
@@ -4848,6 +4862,7 @@ class GlesWorldRenderer(
                     wantWaterRefraction = wantWaterRefraction,
                     wantSsao = wantSsao,
                     wantSsr = wantSsr,
+                    wantParticleDepthSnapshot = wantParticleSoftDepth,
                 ) == true
             val fixedSurfaceScaled = surfaceScaleState.fixedSizeApplied
             val effectiveScale =
@@ -5673,6 +5688,7 @@ class GlesWorldRenderer(
         )
 
         // 4. Water surface & marked water prims
+        var waterDepthCapturedInPass = false
         if (effectiveFilter.showWater && effectiveFilter.isolatedLocalId == null) {
             val refractCaptured =
                 if (post?.isWaterRefractionReady == true) {
@@ -5682,6 +5698,9 @@ class GlesWorldRenderer(
                 }
             if (refractCaptured) {
                 refractionCapturedThisFrame = true
+                if ((post?.waterRefractionDepthTexId ?: 0) != 0) {
+                    waterDepthCapturedInPass = true
+                }
             }
             val activeWaterCuller = if (cubemapPoseOverride != null) null else frustumCuller
             env.drawWater(
@@ -5775,6 +5794,44 @@ class GlesWorldRenderer(
         val effectsBudget = resolveEffectsBudget()
         val activeBeaconCuller = if (cubemapPoseOverride != null) null else frustumCuller
         if (particleBatches.isNotEmpty || activeBeacon != null || categoryBeacons.isNotEmpty()) {
+            val allowParticleSoftDepth =
+                shouldUseGlesParticleSoftDepthFade(
+                    isEs3 = es3Pipeline,
+                    fboBroken = post?.isFboBroken == true,
+                    depthTexUnsupported = post?.isDepthTexUnsupported == true,
+                    allowOffscreenPostProcessing = softwareRendererCaps.allowOffscreenPostProcessing,
+                    pictureInPictureMode = pictureInPictureMode,
+                    hasActiveParticles = particleBatches.isNotEmpty,
+                    deviceTier = deviceTier,
+                    batterySaverEnabled = effectiveBatterySaver,
+                    conserveBudget = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+                    allowOptionalPostFx = currentBudget.allowOptionalPostFx,
+                    gpuOverloaded = framePacing.isGpuOverloaded,
+                    thermalThrottling = appliedThermalTier != ThermalHeadroomTier.NORMAL,
+                )
+            val candidateDepthTexId = post?.waterRefractionDepthTexId ?: 0
+            val particleDepthPlan =
+                resolveGlesParticleDepthPlan(
+                    isEs3 = es3Pipeline,
+                    allowSoftDepthFade = allowParticleSoftDepth,
+                    hasActiveParticles = particleBatches.isNotEmpty,
+                    waterDepthCapturedThisFrame = waterDepthCapturedInPass,
+                    refractDepthTexReady = candidateDepthTexId != 0,
+                )
+            val particleDepthTexId =
+                when {
+                    !particleDepthPlan.enabled -> 0
+
+                    particleDepthPlan.shouldBlitDepthOnly -> {
+                        if (post?.captureSceneDepthSnapshot(vx, vy, vw, vh) == true) {
+                            post.waterRefractionDepthTexId
+                        } else {
+                            0
+                        }
+                    }
+
+                    else -> candidateDepthTexId
+                }
             val rx = viewMat[0]
             val ry = viewMat[4]
             val rz = viewMat[8]
@@ -5801,6 +5858,13 @@ class GlesWorldRenderer(
                 lighting = lighting,
                 bloomStrength = aurora.bloomStrength,
                 counters = frameCounters,
+                aurora = aurora,
+                viewportWidth = vw,
+                viewportHeight = vh,
+                cameraNear = CAMERA_NEAR,
+                cameraFar = CAMERA_FAR,
+                sceneDepthTexId = particleDepthTexId,
+                softFadeDistance = app.linkpoint.viewer.world.ParticleBatch.DEFAULT_SOFT_FADE_DISTANCE_METERS,
             )
         }
 
