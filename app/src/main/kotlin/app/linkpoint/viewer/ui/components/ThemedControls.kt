@@ -187,49 +187,18 @@ internal fun resolveMacAquaButtonGelStyle(
     pressed: Boolean = false,
     cornerRadius: Dp = 999.dp,
 ): MacAquaButtonGelStyle {
-    val baseAlpha = containerColor.alpha.coerceIn(0f, 1f)
-    val opaqueContainer = containerColor.copy(alpha = 1f)
-    val opaquePrimary = primary.copy(alpha = 1f)
-    val opaqueScrim = scrim.copy(alpha = 1f)
-    val containerLuminance = ColorContrast.relativeLuminance(opaqueContainer)
-    val isLightContainer = containerLuminance >= 0.45
-
-    val groundedBase = if (isLightContainer) {
-        if (opaqueContainer != opaquePrimary && ColorContrast.relativeLuminance(opaquePrimary) < containerLuminance) {
-            ColorContrast.blend(opaqueContainer, opaquePrimary, 0.16f)
-        } else {
-            ColorContrast.blend(opaqueContainer, opaqueScrim, 0.12f)
-        }
-    } else {
-        opaqueContainer
-    }
-    val pressedBase = if (pressed) {
-        ColorContrast.blend(groundedBase, opaqueScrim, if (isLightContainer) 0.10f else 0.18f)
-    } else {
-        groundedBase
-    }
-    val resolvedBase = if (baseAlpha < 1f) {
-        pressedBase.copy(alpha = baseAlpha)
-    } else {
-        pressedBase
-    }
-
-    val baseHighlightAlpha = if (isLightContainer) {
-        specularHighlight.alpha * 0.50f
-    } else {
-        specularHighlight.alpha
-    }
-    val resolvedHighlightAlpha = if (pressed) {
-        baseHighlightAlpha * 0.60f
-    } else {
-        baseHighlightAlpha
-    }
-    val adjustedHighlight = specularHighlight.copy(alpha = resolvedHighlightAlpha.coerceIn(0f, 1f))
-
-    return MacAquaButtonGelStyle(
-        base = resolvedBase,
-        highlight = adjustedHighlight,
+    val resolved = resolveMacAquaGelStyle(
+        containerColor = containerColor,
+        primary = primary,
+        scrim = scrim,
+        specularHighlight = specularHighlight,
+        pressed = pressed,
         cornerRadius = cornerRadius,
+    )
+    return MacAquaButtonGelStyle(
+        base = resolved.base,
+        highlight = resolved.highlight,
+        cornerRadius = resolved.cornerRadius,
     )
 }
 
