@@ -923,7 +923,8 @@ class GlesWorldRenderer(
     }
     private var isBuildingDrawItems: Boolean = false
     private var textureDestroyEpoch: Long = 0L
-    private var hasPendingDrawTextures: Boolean = true
+
+    @Volatile private var hasPendingDrawTextures: Boolean = true
     private var hasPendingMaterialsInBuild: Boolean = false
     private var lastMaterialCompletionVersion: Long = -1L
     private var lastLegacyMaterialCompletionVersion: Long = -1L
