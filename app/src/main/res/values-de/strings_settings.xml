@@ -532,6 +532,8 @@
         <item quantity="other">%1$s in %2$d Grids gespeichert</item>
     </plurals>
     <string name="settings_cache_cached_grids_title">Zwischengespeicherte Grids</string>
+    <string name="settings_cache_chart_active_grid_external_label">Aktive Grid-Daten</string>
+    <string name="settings_cache_chart_inactive_grids_label">Andere Grids</string>
     <string name="settings_cache_confirm_clear_bucket_message">Löscht alle zwischengespeicherten Dateien in %1$s. Assets werden bei Bedarf erneut heruntergeladen.</string>
     <string name="settings_cache_confirm_clear_bucket_title">%1$s Cache löschen?</string>
     <string name="settings_cache_confirm_switch_root_action">Wechseln &amp; löschen</string>
@@ -615,10 +617,13 @@
     <string name="settings_cache_shared_notecard_drafts_label">Notizkarten-Entwürfe</string>
     <string name="settings_cache_shared_offline_outbox_label">Offline-Postausgangswarteschlange</string>
     <string name="settings_cache_shared_outfit_lookbook_label">Outfit-Lookbook-Vorschaubilder</string>
+    <string name="settings_cache_shared_rent_leases_label">Mietverträge</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">Reisetagebuch-Index</string>
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">Reisetagebuch-Vorschaubilder</string>
     <string name="settings_cache_shared_storage_subtitle">%1$s gemeinsam über alle Grids</string>
     <string name="settings_cache_shared_storage_title">Gemeinsamer App-Speicher</string>
+    <string name="settings_cache_shared_studio_local_textures_label">Lokale Build-Studio-Texturen</string>
+    <string name="settings_cache_shared_track_journal_label">Titelprotokoll</string>
     <string name="settings_cache_shared_translation_models_label">Offline-Übersetzungssprachpakete (ML Kit)</string>
     <string name="settings_cache_shared_unknown_contributor_label">Sonstiger App-Speicher</string>
     <string name="settings_cache_shared_webview_overhead_label">Gemeinsamer WebView-Overhead</string>
@@ -626,8 +631,8 @@
     <string name="settings_cache_size_mb">%1$d MB</string>
     <string name="settings_cache_storage_panel_subtitle">%1$s · %2$s von %3$s belegt</string>
     <plurals name="settings_cache_storage_panel_subtitle_multigrid">
-        <item quantity="one">%1$s · %2$s von %3$s belegt (%4$s über %5$d Grid)</item>
-        <item quantity="other">%1$s · %2$s von %3$s belegt (%4$s über %5$d Grids)</item>
+        <item quantity="one">%1$s (%4$s) · %2$s von %3$s belegt (%5$d Grid)</item>
+        <item quantity="other">%1$s (%4$s) · %2$s von %3$s belegt (%5$d Grids)</item>
     </plurals>
     <string name="settings_cache_storage_panel_title">Speicher, Caches (bis 100 GB) &amp; Zugangsdaten</string>
     <string name="settings_cache_switch_root_target_external">app-privater externer Speicher</string>
@@ -1029,6 +1034,10 @@
         <item quantity="other">Ungültige RAW-Dateigröße (%1$d Bytes). Erwartet: %2$d Bytes für eine 256×256-Region.</item>
     </plurals>
     <string name="settings_estate_admin_terrain_status_pbr_failed">PBR-Geländematerialien konnten über ModifyRegion nicht aktualisiert werden.</string>
+    <plurals name="settings_estate_admin_terrain_status_raw_too_large">
+        <item quantity="one">RAW-Terraindatei ist zu groß. Erwartet: %1$d Byte für eine 256×256-Region.</item>
+        <item quantity="other">RAW-Terraindatei ist zu groß. Erwartet: %1$d Bytes für eine 256×256-Region.</item>
+    </plurals>
     <string name="settings_estate_admin_terrain_status_upload_failed">RAW-Gelände-Upload fehlgeschlagen: %1$s</string>
     <string name="settings_estate_admin_terrain_status_uploaded">RAW-Gelände hochgeladen (%1$s)</string>
     <string name="settings_estate_admin_terrain_status_uploading">RAW-Gelände wird hochgeladen (%1$d%%)…</string>
@@ -2395,6 +2404,15 @@
     <string name="sound_notif_channel_world_alerts_desc">Einladungen, Freundschaftsanfragen, Dialoge</string>
     <string name="sound_notif_channel_world_alerts_title">Welt-Hinweise</string>
     <string name="sound_notif_choose_tone">Ton wählen</string>
+    <string name="sound_notif_dnd_reenable_body">Beim Wiederherstellen der Benachrichtigungstöne wurden die folgenden Kanäle neu angelegt und die Android-Einstellung „Bitte nicht stören ignorieren“ zurückgesetzt. Öffne jeden Kanal in den Android-Einstellungen, um sie wieder zu aktivieren.</string>
+    <string name="sound_notif_dnd_reenable_dismiss">Schließen</string>
+    <string name="sound_notif_dnd_reenable_open_channel">%1$s öffnen</string>
+    <string name="sound_notif_dnd_reenable_title">Bitte-nicht-stören-Ausnahme wieder aktivieren</string>
+    <string name="sound_notif_dnd_rotation_guard_body">Das Ändern des Tons für %1$s in Linkpoint erstellt einen neuen Android-Benachrichtigungskanal und setzt „Bitte nicht stören ignorieren“ zurück. Ändere den Ton stattdessen in den Android-Kanaleinstellungen, um die Ausnahme zu behalten.</string>
+    <string name="sound_notif_dnd_rotation_guard_cancel">Abbrechen</string>
+    <string name="sound_notif_dnd_rotation_guard_continue">Ton trotzdem ändern</string>
+    <string name="sound_notif_dnd_rotation_guard_open_settings">Kanaleinstellungen öffnen</string>
+    <string name="sound_notif_dnd_rotation_guard_title">Bitte-nicht-stören-Ausnahme wird zurückgesetzt</string>
     <string name="sound_notif_os_settings">OS-Einstellungen</string>
     <string name="sound_notif_panel_subtitle">5 einheitliche Android-Kanäle</string>
     <string name="sound_notif_panel_title">Benachrichtigungshinweise &amp; Töne</string>
@@ -2403,6 +2421,9 @@
     <string name="sound_notif_preview_cd">Vorschau für %1$s</string>
     <string name="sound_notif_tone_default">Systemstandard</string>
     <string name="sound_notif_tone_silent">Stumm</string>
+    <string name="sound_notif_vip_dnd_open_settings">Ausnahme erlauben</string>
+    <string name="sound_notif_vip_dnd_status_off">Bitte nicht stören ignorieren: Aus — in Android-Kanaleinstellungen aktivieren</string>
+    <string name="sound_notif_vip_dnd_status_on">Bitte nicht stören ignorieren: Aktiviert</string>
     <string name="sound_ui_categories_section">Klangkategorien</string>
     <string name="sound_ui_category_camera_summary">Auslösergeräusche für 2D- und 360°-Schnappschüsse</string>
     <string name="sound_ui_category_camera_title">Kamera &amp; UI</string>

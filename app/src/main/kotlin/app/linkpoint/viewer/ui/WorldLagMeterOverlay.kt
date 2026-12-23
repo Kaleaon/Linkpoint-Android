@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,6 +8,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -62,16 +62,20 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointPackGeometry
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.PipBoySegmentedPhosphorGauge
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedTelemetryCard
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.hudSurfaceColors
 import app.linkpoint.viewer.ui.components.linkpointExpandableState
+import app.linkpoint.viewer.ui.components.withTelemetryTabularMono
 import app.linkpoint.viewer.world.WorldStats
 import kotlinx.coroutines.delay
 
@@ -104,7 +108,10 @@ internal fun WorldLagMeterOverlay(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
-    val density = LocalLinkpointLook.current.densityTokens
+    val layout = LocalLinkpointLayout.current
+    val look = LocalLinkpointLook.current
+    val density = look.densityTokens
+    val isPipBoy = layout.navChrome == NavChrome.PIP_BOY
     var expanded by rememberSaveable { mutableStateOf(initialExpanded) }
     var clientExpanded by rememberSaveable { mutableStateOf(false) }
     var networkExpanded by rememberSaveable { mutableStateOf(true) }
@@ -170,6 +177,28 @@ internal fun WorldLagMeterOverlay(
         showTopStrip = true,
     ) {
         Column {
+            if (isPipBoy) {
+                val isLive = assessment.freshness == SimStatsFreshness.LIVE
+                val gaugeAccent = if (isLive) accentColor else cs.onSurfaceVariant
+                PipBoySegmentedPhosphorGauge(
+                    filledSegments = resolvePipBoyLagGaugeSegments(
+                        severity = assessment.overallSeverity,
+                        isLive = isLive,
+                    ),
+                    accentColor = gaugeAccent,
+                    surfaceBackground = look.viewportOverlaySurface,
+                    segmentTestTagPrefix = "world_lag_meter_pipboy_health_segment",
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            start = (10f * clampedScale).dp,
+                            end = (10f * clampedScale).dp,
+                            top = (6f * clampedScale).dp,
+                        )
+                        .height((4f * clampedScale).dp)
+                        .testTag("world_lag_meter_pipboy_health_gauge"),
+                )
+            }
             LagMeterHeaderRow(
                 worldStats = worldStats,
                 simTelemetry = simTelemetry,
@@ -238,9 +267,9 @@ private fun LagMeterHeaderRow(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val density = LocalLinkpointLook.current.densityTokens
-    val indicatorTextStyle = MaterialTheme.typography.labelSmall.copy(
-        fontFamily = LocalLinkpointLook.current.monoFontFamily,
-    ).scaledForHudOverlay(scale, LocalLinkpointPackGeometry.current.minMetadataDp)
+    val indicatorTextStyle = MaterialTheme.typography.labelSmall
+        .withTelemetryTabularMono()
+        .scaledForHudOverlay(scale, LocalLinkpointPackGeometry.current.minMetadataDp)
     val clientColor = lagSeverityColor(assessment.client.severity, cs.error, lp.warn, lp.ok, cs.onSurfaceVariant)
     val networkColor = lagSeverityColor(assessment.network.severity, cs.error, lp.warn, lp.ok, cs.onSurfaceVariant)
     val serverColor = lagSeverityColor(assessment.server.severity, cs.error, lp.warn, lp.ok, cs.onSurfaceVariant)
@@ -414,7 +443,6 @@ private fun LagMeterCauseSection(
     val lp = LocalLinkpoint.current
     val layout = LocalLinkpointLayout.current
     val resolvedLook = LocalLinkpointLook.current
-    val borderWidth = layout.borderWidth.coerceAtLeast(1.dp)
     val primary = assessment.primaryCause
     val severity = primary?.severity ?: assessment.overallSeverity
     val accentColor = lagSeverityColor(severity, cs.error, lp.warn, lp.ok, cs.onSurfaceVariant)
@@ -459,7 +487,6 @@ private fun LagMeterCauseSection(
     }
     val bgColor = tintedColors?.containerColor ?: cs.surfaceContainerLow
     val effectiveBg = tintedColors?.effectiveBackground ?: cs.surfaceContainerLow
-    val borderColor = tintedColors?.borderColor ?: cs.outlineVariant.copy(alpha = 0.45f)
     val headingColor = tintedColors?.textTint ?: ColorContrast.ensureMinContrast(
         fg = cs.onSurfaceVariant,
         bg = effectiveBg,
@@ -481,43 +508,50 @@ private fun LagMeterCauseSection(
         ageLabel = ageLabel,
     )
 
+    val isLive = assessment.freshness == SimStatsFreshness.LIVE
+    val causeAccent = if (isLive) accentColor else cs.onSurfaceVariant
     val minMetadataDp = LocalLinkpointPackGeometry.current.minMetadataDp
-    Column(
+    ThemedTelemetryCard(
+        containerColor = bgColor,
+        accentColor = causeAccent,
+        borderColor = tintedColors?.borderColor,
         modifier = Modifier
             .fillMaxWidth()
-            .clip(MaterialTheme.shapes.small)
-            .background(bgColor)
-            .border(width = borderWidth, color = borderColor, shape = MaterialTheme.shapes.small)
-            .padding(horizontal = (10f * scale).dp, vertical = (8f * scale).dp)
             .testTag("world_lag_meter_causes_section"),
-        verticalArrangement = Arrangement.spacedBy((3f * scale).dp),
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy((6f * scale).dp),
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = (10f * scale).dp, vertical = (8f * scale).dp),
+            verticalArrangement = Arrangement.spacedBy((3f * scale).dp),
         ) {
-            if (severity == LagSeverity.WARNING || severity == LagSeverity.CRITICAL) {
-                Icon(
-                    imageVector = Icons.Filled.Warning,
-                    contentDescription = null,
-                    tint = iconTint,
-                    modifier = Modifier.size((14f * scale).dp),
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy((6f * scale).dp),
+            ) {
+                if (severity == LagSeverity.WARNING || severity == LagSeverity.CRITICAL) {
+                    Icon(
+                        imageVector = Icons.Filled.Warning,
+                        contentDescription = null,
+                        tint = iconTint,
+                        modifier = Modifier.size((14f * scale).dp),
+                    )
+                }
+                Text(
+                    text = stringResource(R.string.world_lag_meter_section_causes),
+                    style = MaterialTheme.typography.labelMedium.scaledForHudOverlay(scale, minMetadataDp),
+                    fontWeight = FontWeight.SemiBold,
+                    color = headingColor,
+                    modifier = Modifier.semantics { heading() },
                 )
             }
             Text(
-                text = stringResource(R.string.world_lag_meter_section_causes),
-                style = MaterialTheme.typography.labelMedium.scaledForHudOverlay(scale, minMetadataDp),
-                fontWeight = FontWeight.SemiBold,
-                color = headingColor,
-                modifier = Modifier.semantics { heading() },
+                text = causeText,
+                style = MaterialTheme.typography.bodySmall.scaledForHudOverlay(scale, minMetadataDp),
+                color = bodyTextColor,
+                modifier = Modifier.testTag("world_lag_meter_cause_text"),
             )
         }
-        Text(
-            text = causeText,
-            style = MaterialTheme.typography.bodySmall.scaledForHudOverlay(scale, minMetadataDp),
-            color = bodyTextColor,
-            modifier = Modifier.testTag("world_lag_meter_cause_text"),
-        )
     }
 }
 
@@ -530,9 +564,9 @@ private fun LagMeterClientSection(
     scale: Float,
 ) {
     val cs = MaterialTheme.colorScheme
-    val monoSmall = MaterialTheme.typography.labelSmall.copy(
-        fontFamily = LocalLinkpointLook.current.monoFontFamily,
-    ).scaledForHudOverlay(scale, LocalLinkpointPackGeometry.current.minMetadataDp)
+    val monoSmall = MaterialTheme.typography.labelSmall
+        .withTelemetryTabularMono()
+        .scaledForHudOverlay(scale, LocalLinkpointPackGeometry.current.minMetadataDp)
     val fpsText = if (worldStats.fps > 0) "${worldStats.fps}" else "—"
     val frameTimeText = if (worldStats.frameTimeMs > 0f && worldStats.fps > 0) {
         LocaleFormatters.formatMilliseconds(worldStats.frameTimeMs)
@@ -608,9 +642,9 @@ private fun LagMeterNetworkSection(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
-    val monoSmall = MaterialTheme.typography.labelSmall.copy(
-        fontFamily = LocalLinkpointLook.current.monoFontFamily,
-    ).scaledForHudOverlay(scale, LocalLinkpointPackGeometry.current.minMetadataDp)
+    val monoSmall = MaterialTheme.typography.labelSmall
+        .withTelemetryTabularMono()
+        .scaledForHudOverlay(scale, LocalLinkpointPackGeometry.current.minMetadataDp)
     val pingText = assessment.effectivePingRttMs?.takeIf { it >= 0L }?.let { "$it ms" } ?: "—"
     val lossText = assessment.effectivePacketLossRatio?.let { ratio ->
         "${LocaleFormatters.formatDecimal((ratio * 100f).coerceIn(0f, 100f), decimals = 1)}%"
@@ -660,9 +694,9 @@ private fun LagMeterSimulatorSection(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val density = LocalLinkpointLook.current.densityTokens
-    val monoSmall = MaterialTheme.typography.labelSmall.copy(
-        fontFamily = LocalLinkpointLook.current.monoFontFamily,
-    ).scaledForHudOverlay(scale, LocalLinkpointPackGeometry.current.minMetadataDp)
+    val monoSmall = MaterialTheme.typography.labelSmall
+        .withTelemetryTabularMono()
+        .scaledForHudOverlay(scale, LocalLinkpointPackGeometry.current.minMetadataDp)
     val simFpsText = simTelemetry.simFps?.let { LocaleFormatters.formatDecimal(it, decimals = 1) } ?: "—"
     val dilationText = simTelemetry.timeDilation?.let { LocaleFormatters.formatDecimal(it, decimals = 2) } ?: "—"
     val physicsFpsText = simTelemetry.physicsFps?.let {
@@ -771,12 +805,12 @@ private fun LagSubsystemTile(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    val layout = LocalLinkpointLayout.current
-    val borderWidth = layout.borderWidth.coerceAtLeast(1.dp)
-    val labelSmallScaled = MaterialTheme.typography.labelSmall.scaledForHudOverlay(
-        scale,
-        LocalLinkpointPackGeometry.current.minMetadataDp,
-    )
+    val minMetadataDp = LocalLinkpointPackGeometry.current.minMetadataDp
+    val labelSmallScaled = MaterialTheme.typography.labelSmall.scaledForHudOverlay(scale, minMetadataDp)
+    val valueTextStyle = MaterialTheme.typography.labelSmall
+        .withTelemetryTabularMono()
+        .copy(fontWeight = if (highlighted) FontWeight.SemiBold else FontWeight.Normal)
+        .scaledForHudOverlay(scale, minMetadataDp)
     val valueText = valueMs?.let { LocaleFormatters.formatMilliseconds(it) } ?: "—"
     val highlightedColors = if (highlighted) {
         AccessibleControlsDefaults.resolveTintedSurfaceColors(
@@ -789,73 +823,62 @@ private fun LagSubsystemTile(
     }
     val bgColor = highlightedColors?.containerColor ?: cs.surfaceContainer
     val bottleneckStateLabel = stringResource(R.string.world_lag_meter_bottleneck_state)
-    val tileModifier = modifier
-        .clip(MaterialTheme.shapes.extraSmall)
-        .background(bgColor)
-        .then(
-            if (highlightedColors != null) {
-                Modifier.border(
-                    width = borderWidth,
-                    color = highlightedColors.borderColor,
-                    shape = MaterialTheme.shapes.extraSmall,
-                )
-            } else {
-                Modifier
-            },
-        )
-        .semantics(mergeDescendants = true) {
+    ThemedTelemetryCard(
+        useBadgeShape = true,
+        containerColor = bgColor,
+        accentColor = if (highlighted) highlightColor else cs.onSurfaceVariant,
+        borderColor = highlightedColors?.borderColor,
+        showBorder = highlightedColors != null,
+        modifier = modifier.semantics(mergeDescendants = true) {
             if (highlighted) {
                 stateDescription = bottleneckStateLabel
             }
-        }
-        .padding(horizontal = (6f * scale).dp, vertical = (4f * scale).dp)
-
-    Column(
-        modifier = tileModifier,
-        verticalArrangement = Arrangement.spacedBy((2f * scale).dp),
+        },
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+        Column(
+            modifier = Modifier.padding(horizontal = (6f * scale).dp, vertical = (4f * scale).dp),
+            verticalArrangement = Arrangement.spacedBy((2f * scale).dp),
         ) {
-            Text(
-                text = label,
-                style = labelSmallScaled,
-                color = highlightedColors?.textTint ?: cs.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false),
-            )
-            Text(
-                text = valueText,
-                style = labelSmallScaled.copy(
-                    fontFamily = LocalLinkpointLook.current.monoFontFamily,
-                    fontWeight = if (highlighted) FontWeight.SemiBold else FontWeight.Normal,
-                ),
-                color = highlightedColors?.textTint ?: cs.onSurface,
-                maxLines = 1,
-            )
-        }
-        if (highlighted) {
             Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy((3f * scale).dp),
             ) {
-                Icon(
-                    imageVector = Icons.Filled.Warning,
-                    contentDescription = null,
-                    tint = highlightedColors?.iconTint ?: highlightColor,
-                    modifier = Modifier.size((11f * scale).dp),
-                )
                 Text(
-                    text = stringResource(R.string.world_lag_meter_bottleneck_badge),
+                    text = label,
                     style = labelSmallScaled,
-                    fontWeight = FontWeight.SemiBold,
-                    color = highlightedColors?.textTint ?: cs.onSurface,
+                    color = highlightedColors?.textTint ?: cs.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
+                Text(
+                    text = valueText,
+                    style = valueTextStyle,
+                    color = highlightedColors?.textTint ?: cs.onSurface,
+                    maxLines = 1,
+                )
+            }
+            if (highlighted) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy((3f * scale).dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Warning,
+                        contentDescription = null,
+                        tint = highlightedColors?.iconTint ?: highlightColor,
+                        modifier = Modifier.size((11f * scale).dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.world_lag_meter_bottleneck_badge),
+                        style = labelSmallScaled,
+                        fontWeight = FontWeight.SemiBold,
+                        color = highlightedColors?.textTint ?: cs.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }
@@ -873,78 +896,73 @@ private fun LagMeterCollapsibleSection(
     content: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val layout = LocalLinkpointLayout.current
     val density = LocalLinkpointLook.current.densityTokens
     val minMetadataDp = LocalLinkpointPackGeometry.current.minMetadataDp
-    val borderWidth = layout.borderWidth.coerceAtLeast(1.dp)
     val expandedStateLabel = stringResource(R.string.a11y_state_expanded)
     val collapsedStateLabel = stringResource(R.string.a11y_state_collapsed)
 
-    Column(
+    ThemedTelemetryCard(
+        containerColor = cs.surfaceContainerLow,
+        accentColor = cs.primary,
         modifier = Modifier
             .fillMaxWidth()
-            .clip(MaterialTheme.shapes.small)
-            .background(cs.surfaceContainerLow)
-            .border(
-                width = borderWidth,
-                color = cs.outlineVariant.copy(alpha = 0.4f),
-                shape = MaterialTheme.shapes.small,
-            )
             .testTag(sectionTag),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .defaultMinSize(minHeight = HUD_MIN_TOUCH_TARGET)
-                .audioClickable(role = Role.Button, onClick = onToggle)
-                .linkpointExpandableState(
-                    expanded = expanded,
-                    expandedStateLabel = expandedStateLabel,
-                    collapsedStateLabel = collapsedStateLabel,
-                )
-                .padding(horizontal = (10f * scale).dp, vertical = (6f * scale).dp)
-                .testTag(headerTag),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Column(
-                modifier = Modifier.weight(1f).padding(end = (6f * scale).dp),
-                verticalArrangement = Arrangement.spacedBy(1.dp),
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.labelMedium.scaledForHudOverlay(scale, minMetadataDp),
-                    fontWeight = FontWeight.SemiBold,
-                    color = cs.onSurface,
-                    modifier = Modifier.semantics { heading() },
-                )
-                if (subtitle != null) {
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontFamily = LocalLinkpointLook.current.monoFontFamily,
-                        ).scaledForHudOverlay(scale, minMetadataDp),
-                        color = cs.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-            Icon(
-                imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                contentDescription = null,
-                tint = cs.onSurfaceVariant,
-                modifier = Modifier.size(18.dp),
-            )
-        }
-        if (expanded) {
-            Column(
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = (10f * scale).dp, end = (10f * scale).dp, bottom = (8f * scale).dp),
-                verticalArrangement = Arrangement.spacedBy((density.listSpacing.value * scale / 2f).dp),
+                    .defaultMinSize(minHeight = HUD_MIN_TOUCH_TARGET)
+                    .audioClickable(role = Role.Button, onClick = onToggle)
+                    .linkpointExpandableState(
+                        expanded = expanded,
+                        expandedStateLabel = expandedStateLabel,
+                        collapsedStateLabel = collapsedStateLabel,
+                    )
+                    .padding(horizontal = (10f * scale).dp, vertical = (6f * scale).dp)
+                    .testTag(headerTag),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                content()
+                Column(
+                    modifier = Modifier.weight(1f).padding(end = (6f * scale).dp),
+                    verticalArrangement = Arrangement.spacedBy(1.dp),
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.labelMedium.scaledForHudOverlay(scale, minMetadataDp),
+                        fontWeight = FontWeight.SemiBold,
+                        color = cs.onSurface,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                    if (subtitle != null) {
+                        Text(
+                            text = subtitle,
+                            style = MaterialTheme.typography.labelSmall
+                                .withTelemetryTabularMono()
+                                .scaledForHudOverlay(scale, minMetadataDp),
+                            color = cs.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                Icon(
+                    imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                    contentDescription = null,
+                    tint = cs.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            if (expanded) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = (10f * scale).dp, end = (10f * scale).dp, bottom = (8f * scale).dp),
+                    verticalArrangement = Arrangement.spacedBy((density.listSpacing.value * scale / 2f).dp),
+                ) {
+                    content()
+                }
             }
         }
     }
@@ -969,6 +987,20 @@ private fun lagSeverityColor(
     LagSeverity.WARNING -> warnColor
     LagSeverity.NORMAL -> okColor
     LagSeverity.UNKNOWN -> mutedColor
+}
+
+internal fun resolvePipBoyLagGaugeSegments(
+    severity: LagSeverity,
+    isLive: Boolean,
+    segmentCount: Int = 8,
+): Int {
+    if (!isLive || segmentCount <= 0) return 0
+    return when (severity) {
+        LagSeverity.NORMAL -> segmentCount
+        LagSeverity.WARNING -> (segmentCount / 2).coerceAtLeast(1)
+        LagSeverity.CRITICAL -> (segmentCount / 4).coerceAtLeast(1)
+        LagSeverity.UNKNOWN -> 0
+    }
 }
 
 @Composable

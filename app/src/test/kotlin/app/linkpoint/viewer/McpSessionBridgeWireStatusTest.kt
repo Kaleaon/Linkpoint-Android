@@ -8,8 +8,17 @@ import app.linkpoint.core.diagnostics.FramePerformanceTelemetry
 import app.linkpoint.core.diagnostics.ThermalGovernorTelemetry
 import app.linkpoint.core.diagnostics.UiFramePerformanceTelemetry
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.OutfitActionResult
+import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.net.Circuit
 import app.linkpoint.core.net.EndpointPolicy
+import app.linkpoint.core.net.Messages
+import app.linkpoint.core.net.Msg
+import app.linkpoint.core.net.PacketCodec
+import app.linkpoint.core.net.WireReader
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SecretStore
 import app.linkpoint.viewer.world.WorldStats
@@ -496,5 +505,125 @@ class McpSessionBridgeWireStatusTest {
         assertTrue(pipeline["refractionPassActive"] is kotlinx.serialization.json.JsonNull)
         assertTrue(pipeline["shaderVariantsWarmed"] is kotlinx.serialization.json.JsonNull)
         assertTrue(pipeline["shaderVariantsScheduled"] is kotlinx.serialization.json.JsonNull)
+    }
+
+    @Test
+    @Suppress("UNCHECKED_CAST")
+    fun wearOrDetachInventoryWearItemExecutesAdditivelyEndToEnd() = runBlocking {
+        val (host, bridge) = newBridgeWithHost()
+        val session = host.session
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        val receiver = DatagramSocket(0).apply { soTimeout = 2_000 }
+        val circuit = attachConnectedCircuit(session, scope, receiver.localPort)
+        try {
+            val rootId = UUID.randomUUID()
+            val clothingId = UUID.randomUUID()
+            val meshId = UUID.randomUUID()
+            val existingTatId = UUID.randomUUID()
+            val stackedTatId = UUID.randomUUID()
+
+            val meshItem = InventoryItem(
+                id = meshId,
+                parentId = clothingId,
+                name = "MCP Mesh Watch",
+                assetType = 49,
+                invType = 22,
+                description = "",
+                assetId = UUID.randomUUID(),
+            )
+            val existingTat = InventoryItem(
+                id = existingTatId,
+                parentId = clothingId,
+                name = "MCP BoM Base Tattoo",
+                assetType = 5,
+                invType = 18,
+                description = "",
+                assetId = UUID.randomUUID(),
+                flags = WearableType.TATTOO.code,
+            )
+            val stackedTat = InventoryItem(
+                id = stackedTatId,
+                parentId = clothingId,
+                name = "MCP BoM Tattoo",
+                assetType = 5,
+                invType = 18,
+                description = "",
+                assetId = UUID.randomUUID(),
+                flags = WearableType.TATTOO.code,
+            )
+
+            val invField = ViewerSession::class.java.getDeclaredField("_inventory")
+            invField.isAccessible = true
+            (invField.get(session) as MutableStateFlow<InventoryState>).value = InventoryState(
+                rootId = rootId,
+                folders = mapOf(
+                    rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                    clothingId to InventoryFolder(clothingId, rootId, "Clothing", 5, 1),
+                ),
+                items = mapOf(clothingId to listOf(meshItem, existingTat, stackedTat)),
+            )
+
+            val storeField = ViewerSession::class.java.getDeclaredField("wornWearablesStore")
+            storeField.isAccessible = true
+            val store = storeField.get(session)
+            val syncedField = store.javaClass.getDeclaredField("wearablesSyncedFromServer")
+            syncedField.isAccessible = true
+            syncedField.setBoolean(store, true)
+
+            assertTrue(session.wearItemResult(existingTat, replace = false) is OutfitActionResult.Success)
+            assertEquals(
+                listOf(existingTatId),
+                session.wornWearables.value[WearableType.TATTOO]?.map { it.itemId },
+            )
+
+            session.setRlvaEnabled(true)
+            val controllerId = UUID.randomUUID()
+            val _ = session.rlva.processCommand(controllerId, "Collar", "@remattach=n")
+            val _ = session.rlva.processCommand(controllerId, "Collar", "@remoutfit=n")
+
+            val meshRes = bridge.executeTool(
+                "wear_or_detach_inventory",
+                buildJsonObject {
+                    put("action", "wear_item")
+                    put("itemUuid", meshId.toString())
+                },
+            )
+            assertFalse("Expected MCP wear_item to succeed additively: ${meshRes.text}", meshRes.isError)
+
+            val buf = ByteArray(2048)
+            var sentAttachPt: Int? = null
+            repeat(5) {
+                if (sentAttachPt != null) return@repeat
+                val pkt = DatagramPacket(buf, buf.size)
+                receiver.receive(pkt)
+                val decoded = PacketCodec.decode(pkt.data, pkt.length)
+                if (decoded.messageId == Msg.RezSingleAttachmentFromInv) {
+                    val reader = WireReader(decoded.body)
+                    reader.uuid() // agentId
+                    reader.uuid() // sessionId
+                    assertEquals(meshId, reader.uuid())
+                    reader.uuid() // ownerId
+                    sentAttachPt = reader.u8()
+                }
+            }
+            assertEquals(Messages.ATTACHMENT_ADD_FLAG, sentAttachPt)
+
+            val bomRes = bridge.executeTool(
+                "wear_or_detach_inventory",
+                buildJsonObject {
+                    put("action", "wear_item")
+                    put("itemUuid", stackedTatId.toString())
+                },
+            )
+            assertFalse("Expected MCP BoM wear_item to succeed additively: ${bomRes.text}", bomRes.isError)
+            assertEquals(
+                listOf(existingTatId, stackedTatId),
+                session.wornWearables.value[WearableType.TATTOO]?.map { it.itemId },
+            )
+        } finally {
+            circuit.close()
+            receiver.close()
+            scope.cancel()
+        }
     }
 }

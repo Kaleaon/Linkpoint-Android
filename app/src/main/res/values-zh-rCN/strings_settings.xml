@@ -518,6 +518,8 @@
         <item quantity="other">已在 %2$d 个网格中存储 %1$s</item>
     </plurals>
     <string name="settings_cache_cached_grids_title">已缓存的网格</string>
+    <string name="settings_cache_chart_active_grid_external_label">当前网格数据</string>
+    <string name="settings_cache_chart_inactive_grids_label">其他网格</string>
     <string name="settings_cache_confirm_clear_bucket_message">删除 %1$s 中的所有缓存文件。 资产将视需要重新下载 。</string>
     <string name="settings_cache_confirm_clear_bucket_title">清除 %1$s 缓存?</string>
     <string name="settings_cache_confirm_switch_root_action">切换擦拭( W)</string>
@@ -598,10 +600,13 @@
     <string name="settings_cache_shared_notecard_drafts_label">记事卡草稿</string>
     <string name="settings_cache_shared_offline_outbox_label">离线发件箱队列</string>
     <string name="settings_cache_shared_outfit_lookbook_label">服装图鉴缩略图</string>
+    <string name="settings_cache_shared_rent_leases_label">租赁合约</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">旅行日志索引</string>
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">旅行日志缩略图</string>
     <string name="settings_cache_shared_storage_subtitle">跨所有网格共享 %1$s</string>
     <string name="settings_cache_shared_storage_title">共享应用存储</string>
+    <string name="settings_cache_shared_studio_local_textures_label">构建工作室本地纹理</string>
+    <string name="settings_cache_shared_track_journal_label">曲目日志</string>
     <string name="settings_cache_shared_translation_models_label">离线翻译语言包 (ML Kit)</string>
     <string name="settings_cache_shared_unknown_contributor_label">其他应用存储</string>
     <string name="settings_cache_shared_webview_overhead_label">共享 WebView 开销</string>
@@ -609,7 +614,7 @@
     <string name="settings_cache_size_mb">%1$d MB</string>
     <string name="settings_cache_storage_panel_subtitle">%1$s · 已用 %2$s / %3$s</string>
     <plurals name="settings_cache_storage_panel_subtitle_multigrid">
-        <item quantity="other">%1$s · 已用 %2$s / %3$s（%5$d 个网格共 %4$s）</item>
+        <item quantity="other">%1$s（%4$s）· 已用 %2$s / %3$s（%5$d 个网格）</item>
     </plurals>
     <string name="settings_cache_storage_panel_title">存储、缓存（最高 100 GB）与凭据</string>
     <string name="settings_cache_switch_root_target_external">应用私有外部存储</string>
@@ -1005,6 +1010,9 @@
         <item quantity="other">无效的 RAW 文件大小（%1$d 字节）。256×256 区域应为 %2$d 字节。</item>
     </plurals>
     <string name="settings_estate_admin_terrain_status_pbr_failed">无法通过 ModifyRegion 更新 PBR 地形材质。</string>
+    <plurals name="settings_estate_admin_terrain_status_raw_too_large">
+        <item quantity="other">RAW 地形文件过大。256×256 区域应为 %1$d 字节。</item>
+    </plurals>
     <string name="settings_estate_admin_terrain_status_upload_failed">上传 RAW 地形失败：%1$s</string>
     <string name="settings_estate_admin_terrain_status_uploaded">已上传 RAW 地形 (%1$s)</string>
     <string name="settings_estate_admin_terrain_status_uploading">正在上传 RAW 地形 (%1$d%%)…</string>
@@ -2341,6 +2349,15 @@
     <string name="sound_notif_channel_world_alerts_desc">传送邀请、好友请求与对话框</string>
     <string name="sound_notif_channel_world_alerts_title">世界提醒</string>
     <string name="sound_notif_choose_tone">选择提示音</string>
+    <string name="sound_notif_dnd_reenable_body">恢复通知铃声时已轮换以下通知渠道，并重置了 Android 的“忽略勿扰模式”设置。请在 Android 设置中打开各渠道以重新开启。</string>
+    <string name="sound_notif_dnd_reenable_dismiss">忽略</string>
+    <string name="sound_notif_dnd_reenable_open_channel">打开%1$s</string>
+    <string name="sound_notif_dnd_reenable_title">重新开启忽略勿扰模式</string>
+    <string name="sound_notif_dnd_rotation_guard_body">在 Linkpoint 中更改%1$s的铃声会创建新的 Android 通知渠道，并重置其“忽略勿扰模式”设置。若要保留该设置，请改在 Android 通知渠道设置中更改铃声。</string>
+    <string name="sound_notif_dnd_rotation_guard_cancel">取消</string>
+    <string name="sound_notif_dnd_rotation_guard_continue">仍然更改铃声</string>
+    <string name="sound_notif_dnd_rotation_guard_open_settings">打开渠道设置</string>
+    <string name="sound_notif_dnd_rotation_guard_title">忽略勿扰模式将被重置</string>
     <string name="sound_notif_os_settings">系统设置</string>
     <string name="sound_notif_panel_subtitle">5 个统一的 Android 渠道</string>
     <string name="sound_notif_panel_title">通知提醒与提示音</string>
@@ -2349,6 +2366,9 @@
     <string name="sound_notif_preview_cd">试听 %1$s</string>
     <string name="sound_notif_tone_default">系统默认</string>
     <string name="sound_notif_tone_silent">静音</string>
+    <string name="sound_notif_vip_dnd_open_settings">允许忽略勿扰模式</string>
+    <string name="sound_notif_vip_dnd_status_off">忽略勿扰模式：关闭 — 请在 Android 通知渠道设置中开启</string>
+    <string name="sound_notif_vip_dnd_status_on">忽略勿扰模式：已开启</string>
     <string name="sound_ui_categories_section">音效类别</string>
     <string name="sound_ui_category_camera_summary">2D 与 360° 快照快门声</string>
     <string name="sound_ui_category_camera_title">相机与界面</string>
