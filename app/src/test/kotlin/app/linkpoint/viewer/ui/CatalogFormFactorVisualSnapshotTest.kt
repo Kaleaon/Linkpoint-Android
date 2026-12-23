@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.DensityProfile
@@ -24,6 +25,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
@@ -48,6 +50,8 @@ object CatalogVisualSnapshotSpec {
     const val BUCKET_FOLDABLE_BOOK_FONT_SCALE_1_5X = "foldable_book_font_scale_1.5x"
     const val BUCKET_FOLDABLE_TABLETOP_FONT_SCALE_1_5X = "foldable_tabletop_font_scale_1.5x"
     const val BUCKET_TABLET_DENSITY_COMPACT = "tablet_density_compact"
+    const val BUCKET_COMPACT_PHONE_360DP_RTL = "compact_phone_360dp_rtl"
+    const val BUCKET_TABLET_1024DP_RTL = "tablet_1024dp_rtl"
 
     /**
      * Verified light palette from [Palettes.ALL] used for the 23-screen light-theme catalog sweep.
@@ -100,6 +104,8 @@ object CatalogVisualSnapshotSpec {
         BUCKET_FOLDABLE_BOOK_FONT_SCALE_1_5X,
         BUCKET_FOLDABLE_TABLETOP_FONT_SCALE_1_5X,
         BUCKET_TABLET_DENSITY_COMPACT,
+        BUCKET_COMPACT_PHONE_360DP_RTL,
+        BUCKET_TABLET_1024DP_RTL,
     )
 
     fun snapshotFileName(screenId: String, bucket: String): String = "catalog_${screenId}_$bucket.png"
@@ -426,6 +432,46 @@ class CatalogFormFactorVisualSnapshotTest {
                 densityProfile = DensityProfile.COMPACT,
             ),
             bucket = CatalogVisualSnapshotSpec.BUCKET_TABLET_DENSITY_COMPACT,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun representativeCoreScreensCompactPhone360dpRtlSnapshots() {
+        RuntimeEnvironment.setQualifiers("ldrtl-w360dp-h800dp")
+        captureCatalogEntries(
+            entries = representativeEntries(),
+            config = FormFactorMatrixConfig(
+                name = CatalogVisualSnapshotSpec.BUCKET_COMPACT_PHONE_360DP_RTL,
+                viewportWidthDp = 360f,
+                viewportHeightDp = 800f,
+                postureKind = DevicePostureKind.FLAT,
+                fontScale = 1.0f,
+                useSplitHost = false,
+                useShellChrome = true,
+                layoutDirection = LayoutDirection.Rtl,
+            ),
+            bucket = CatalogVisualSnapshotSpec.BUCKET_COMPACT_PHONE_360DP_RTL,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun representativeCoreScreensTablet1024dpRtlSnapshots() {
+        RuntimeEnvironment.setQualifiers("ldrtl-w1024dp-h768dp-land")
+        captureCatalogEntries(
+            entries = representativeEntries(),
+            config = FormFactorMatrixConfig(
+                name = CatalogVisualSnapshotSpec.BUCKET_TABLET_1024DP_RTL,
+                viewportWidthDp = 1024f,
+                viewportHeightDp = 768f,
+                postureKind = DevicePostureKind.FLAT,
+                fontScale = 1.0f,
+                useSplitHost = true,
+                useShellChrome = true,
+                layoutDirection = LayoutDirection.Rtl,
+            ),
+            bucket = CatalogVisualSnapshotSpec.BUCKET_TABLET_1024DP_RTL,
         )
     }
 

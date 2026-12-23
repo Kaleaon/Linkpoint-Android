@@ -920,7 +920,17 @@ class WorldPresentationAndCockpitTest {
             assertEquals("Gamepad motion on $nonTrackpadTab must not move avatar", 0f, input.axes.value.moveForward, 0.0001f)
         }
 
-        // Switching back to TRACKPAD restores overlayOpen=anyOverlayOpen so gamepad locomotion resumes immediately.
+        // Switching back to TRACKPAD restores overlayOpen=anyOverlayOpen and viewportFocused=true so gamepad locomotion resumes immediately.
+        val restoredFocus = resolveViewportHoldsFocus(
+            theaterCockpitActive = true,
+            theaterCockpitTab = TouchCockpitTab.TRACKPAD,
+            composeHudFocused = false,
+            surfaceHasViewFocus = false,
+            anyOverlayOpen = false,
+            textInputFocused = false,
+            imeVisible = false,
+        )
+        assertTrue("Returning to TRACKPAD without focused cockpit controls must restore viewport focus", restoredFocus)
         val restoredOverlay = resolveWorldInputOverlaySuppressed(
             anyOverlayOpen = false,
             theaterCockpitActive = true,
@@ -928,6 +938,7 @@ class WorldPresentationAndCockpitTest {
         )
         assertFalse("Returning to TRACKPAD without modal overlay must clear overlay suppression", restoredOverlay)
         input.overlayOpen = restoredOverlay
+        input.viewportFocused = restoredFocus
         assertTrue(
             "Gamepad buttons must resume immediately on TRACKPAD",
             input.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_A, down = true, isGamepad = true),
@@ -1184,20 +1195,25 @@ class WorldPresentationAndCockpitTest {
         composeRule.waitForIdle()
         assertTrue("Pressing Enter on focused Orbit Left button must activate it", cameraRig.yaw > yawBeforeButtonEnter)
 
-        // Focusing CameraTrackpadPane sets worldKeyboardFocusActive=false so arrow keys orbit and +/- zoom.
+        // Focusing CameraTrackpadPane sets worldKeyboardFocusActive=false so arrow keys and controller D-pad orbit and +/- zoom.
         val trackpad = composeRule.onNodeWithTag("world_touch_cockpit_trackpad_surface")
         val _ = trackpad.requestFocus()
         composeRule.waitForIdle()
         assertTrue("Focusing CameraTrackpadPane must keep composeHudFocused=true", composeHudFocused)
         assertFalse("Focusing CameraTrackpadPane must drop WorldInput.viewportFocused", input.viewportFocused)
+        assertFalse(
+            "WorldInput must pass controller D-pad through when CameraTrackpadPane holds focus",
+            input.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_RIGHT, down = true, isGamepad = true),
+        )
+        assertEquals(0f, input.axes.value.turnYaw, 1e-4f)
 
         val yawBeforeTrackpadOrbit = cameraRig.yaw
         val _ = trackpad.performKeyInput {
-            pressKey(Key.DirectionCenter)
+            pressKey(Key.ButtonA)
             pressKey(Key.DirectionRight)
         }
         composeRule.waitForIdle()
-        assertTrue("Arrow key on focused CameraTrackpadPane must orbit camera", cameraRig.yaw < yawBeforeTrackpadOrbit)
+        assertTrue("Arrow/controller D-pad key on focused CameraTrackpadPane must orbit camera", cameraRig.yaw < yawBeforeTrackpadOrbit)
 
         val distanceBeforeZoom = cameraRig.distance
         val _ = trackpad.performKeyInput { pressKey(Key.Equals) }
@@ -1209,16 +1225,18 @@ class WorldPresentationAndCockpitTest {
         composeRule.waitForIdle()
         assertTrue("Minus key on focused CameraTrackpadPane must zoom camera out", cameraRig.distance > distanceBeforeZoomOut)
 
-        // First Escape exits D-pad capture mode; second Escape clears Compose focus and restores hardware WASD movement.
+        // First ButtonB exits D-pad capture mode; second ButtonB clears Compose focus and restores hardware movement.
         val _ = trackpad.performKeyInput {
-            pressKey(Key.Escape)
-            pressKey(Key.Escape)
+            pressKey(Key.ButtonB)
+            pressKey(Key.ButtonB)
         }
         composeRule.waitForIdle()
-        assertFalse("Escape must clear composeHudFocused on TRACKPAD", composeHudFocused)
-        assertTrue("Escape must restore WorldInput.viewportFocused on TRACKPAD", input.viewportFocused)
-        assertTrue("Hardware W key must resume after Escape", input.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true))
-        assertTrue("Hardware W key must drive forward axis after Escape", input.axes.value.moveForward > 0.5f)
+        assertFalse("ButtonB must clear composeHudFocused on TRACKPAD", composeHudFocused)
+        assertTrue("ButtonB must restore WorldInput.viewportFocused on TRACKPAD", input.viewportFocused)
+        assertTrue("Hardware W key must resume after ButtonB", input.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true))
+        assertTrue("Hardware W key must drive forward axis after ButtonB", input.axes.value.moveForward > 0.5f)
+        assertTrue("Gamepad left stick must resume after ButtonB", input.dispatchMotionDirect(rawLeftY = -1f))
+        assertTrue("Gamepad left stick must drive forward axis after ButtonB", input.axes.value.moveForward > 0.5f)
     }
 
     @OptIn(ExperimentalTestApi::class)

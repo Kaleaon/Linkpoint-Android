@@ -92,6 +92,14 @@ internal enum class PredictivePreloadSummaryKey {
     DISABLED,
 }
 
+internal enum class StereoPreviewSummaryKey {
+    BATTERY_SAVER,
+    THERMAL_THROTTLING,
+    CONSTRAINED_TIER,
+    ENABLED,
+    DISABLED,
+}
+
 internal enum class SunMoonShadowSummaryKey {
     UNSUPPORTED_ES2,
     BATTERY_SAVER,
@@ -175,6 +183,8 @@ internal data class GraphicsControlCapabilities(
     } else {
         null
     },
+    val stereoPreviewEnabled: Boolean = true,
+    val stereoPreviewBadgeKey: GraphicsCapabilityBadgeKey? = null,
 ) {
     fun effectivePbrMaterialsChecked(rawEnabled: Boolean): Boolean = pbrMaterialsControlEnabled && rawEnabled
 
@@ -206,6 +216,16 @@ internal data class GraphicsControlCapabilities(
         tierPolicy.tier == DeviceTier.CONSTRAINED -> PredictivePreloadSummaryKey.CONSTRAINED_TIER
         rawEnabled -> PredictivePreloadSummaryKey.ENABLED
         else -> PredictivePreloadSummaryKey.DISABLED
+    }
+
+    fun effectiveStereoPreviewChecked(rawEnabled: Boolean): Boolean = stereoPreviewEnabled && rawEnabled
+
+    fun stereoPreviewSummaryKey(rawEnabled: Boolean): StereoPreviewSummaryKey = when {
+        batterySaverEnabled -> StereoPreviewSummaryKey.BATTERY_SAVER
+        thermalProtectionActive -> StereoPreviewSummaryKey.THERMAL_THROTTLING
+        !tierPolicy.allowStereoPreview -> StereoPreviewSummaryKey.CONSTRAINED_TIER
+        rawEnabled -> StereoPreviewSummaryKey.ENABLED
+        else -> StereoPreviewSummaryKey.DISABLED
     }
 
     fun effectiveShadowDetail(rawDetail: Int): Int = when {
@@ -314,6 +334,14 @@ internal fun resolveGraphicsControlCapabilities(
         batterySaverEnabled -> GraphicsCapabilityBadgeKey.BATTERY_SAVER
         thermalProtectionActive -> GraphicsCapabilityBadgeKey.THERMAL_THROTTLING
         isConstrainedTier -> GraphicsCapabilityBadgeKey.CONSTRAINED_TIER
+        else -> null
+    }
+
+    val stereoPreviewEnabled = !batterySaverEnabled && !thermalProtectionActive && tierPolicy.allowStereoPreview
+    val stereoPreviewBadgeKey = when {
+        batterySaverEnabled -> GraphicsCapabilityBadgeKey.BATTERY_SAVER
+        thermalProtectionActive -> GraphicsCapabilityBadgeKey.THERMAL_THROTTLING
+        !tierPolicy.allowStereoPreview -> GraphicsCapabilityBadgeKey.CONSTRAINED_TIER
         else -> null
     }
 
@@ -455,5 +483,7 @@ internal fun resolveGraphicsControlCapabilities(
         phototoolsPostFxNoticeKey = phototoolsPostFxNoticeKey,
         phototoolsQualityNoteKey = phototoolsQualityNoteKey,
         pbrAutoDisabledForVulkan = status.pbrAutoDisabledForVulkan,
+        stereoPreviewEnabled = stereoPreviewEnabled,
+        stereoPreviewBadgeKey = stereoPreviewBadgeKey,
     )
 }

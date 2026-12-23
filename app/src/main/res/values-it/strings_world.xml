@@ -522,6 +522,7 @@
     <string name="my_land_parcels_heading">Lotti di proprietà</string>
     <string name="my_land_parcels_loading">Caricamento dei tuoi lotti…</string>
     <string name="my_land_parcels_search_placeholder">Cerca lotti per nome o regione…</string>
+    <string name="my_land_parcels_timeout_error">Tempo scaduto in attesa dei dati sui terreni dal simulatore.</string>
     <string name="my_land_refresh_cd">Aggiorna I miei terreni</string>
     <string name="my_land_sqm_format">%1$s m²</string>
     <string name="my_land_teleport_failed">Impossibile teletrasportarsi al lotto</string>
@@ -1368,6 +1369,7 @@
     <string name="world_build_rez_studio_plan_blocker_create_denied">Questa parcella non consente di creare oggetti qui.</string>
     <string name="world_build_rez_studio_plan_blocker_disconnected">Riconnettiti a una regione prima di rezzare un piano studio.</string>
     <string name="world_build_rez_studio_plan_blocker_empty">Questo piano studio non contiene prim da rezzare.</string>
+    <string name="world_build_rez_studio_plan_blocker_linkset_limit">Il numero di prim del linkset (%1$d) supera il massimo consentito (%2$d).</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">In attesa dei dettagli della parcella attiva dal simulatore.</string>
     <string name="world_build_rez_studio_plan_blocker_rlva">La creazione di oggetti è attualmente limitata da RLVa.</string>
     <string name="world_build_rez_studio_plan_budget_label">Budget target: %1$d LI (%2$d rimanenti)</string>
@@ -2571,6 +2573,8 @@
     </plurals>
     <string name="world_hud_stats_shadows_suffix"> · ombre</string>
     <string name="world_hud_status_drop_requested">Richiesta di rilascio inviata per %1$s.</string>
+    <string name="world_hud_targets_chip">Bersagli</string>
+    <string name="world_hud_targets_chip_cd">Apri selettore bersagli</string>
     <string name="world_hud_toggle_cd">Attiva o disattiva la visibilità di %1$s</string>
     <string name="world_inline_cam_front">FRONTE</string>
     <string name="world_inline_cam_front_cd">Allinea la fotocamera alla vista frontale</string>
@@ -2690,6 +2694,27 @@
     <string name="world_live_face_paused_battery">Fotocamera volto live in pausa con il risparmio energetico attivo. La sincronizzazione labiale vocale resta attiva.</string>
     <string name="world_live_face_paused_privacy">Fotocamera volto live in pausa con lo scudo privacy attivo. La sincronizzazione labiale vocale resta attiva.</string>
     <string name="world_live_face_paused_thermal">Fotocamera volto live in pausa per surriscaldamento del dispositivo. La sincronizzazione labiale vocale resta attiva.</string>
+    <string name="world_lsl_preproc_button">Preprocessore</string>
+    <string name="world_lsl_preproc_chip_lazy_lists">Liste lazy</string>
+    <string name="world_lsl_preproc_chip_optimizer">Ottimizzatore</string>
+    <plurals name="world_lsl_preproc_includes_resolved">
+        <item quantity="one">%1$d inclusione risolta</item>
+        <item quantity="many">%1$d inclusioni risolte</item>
+        <item quantity="other">%1$d inclusioni risolte</item>
+    </plurals>
+    <string name="world_lsl_preproc_menu_enable">Attiva preprocessore LSL</string>
+    <string name="world_lsl_preproc_menu_hide_bar">Nascondi barra opzioni</string>
+    <string name="world_lsl_preproc_menu_show_bar">Mostra barra opzioni</string>
+    <string name="world_lsl_preproc_running">Preelaborazione dello script…</string>
+    <string name="world_lsl_preproc_status_clean">Preelaborato senza errori · %1$s KB / %2$s KB</string>
+    <string name="world_lsl_preproc_status_disabled">Preprocessore disattivato</string>
+    <plurals name="world_lsl_preproc_status_errors">
+        <item quantity="one">%1$d errore del preprocessore</item>
+        <item quantity="many">%1$d errori del preprocessore</item>
+        <item quantity="other">%1$d errori del preprocessore</item>
+    </plurals>
+    <string name="world_lsl_preproc_tab_preprocessed">Preelaborato</string>
+    <string name="world_lsl_preproc_tab_source">Sorgente</string>
     <string name="world_lsl_script_editor_close">Chiudi editor script</string>
     <string name="world_lsl_script_editor_close_search">Chiudi Trova e sostituisci</string>
     <string name="world_lsl_script_editor_dictate_listening">In ascolto per la dettatura dello script…</string>
@@ -2719,6 +2744,23 @@
         <item quantity="many">%1$d problemi</item>
         <item quantity="other">%1$d problemi</item>
     </plurals>
+    <string name="world_lsl_script_editor_lint_mismatched_closing_delimiter">Chiusura \'%1$s\' non corrispondente (atteso \'%2$s\' per \'%3$s\' alla riga %4$d)</string>
+    <string name="world_lsl_script_editor_lint_missing_semicolon">\';\' mancante alla fine dell\'istruzione</string>
+    <string name="world_lsl_script_editor_lint_severity_error">ERRORE</string>
+    <string name="world_lsl_script_editor_lint_severity_warning">AVVISO</string>
+    <string name="world_lsl_script_editor_lint_slua_repeat_closed_with_end">Il blocco \'repeat\' alla riga %1$d deve essere chiuso con \'until\', non con \'end\'</string>
+    <string name="world_lsl_script_editor_lint_slua_unclosed_block">Blocco \'%1$s\' non chiuso (\'%2$s\' mancante)</string>
+    <string name="world_lsl_script_editor_lint_slua_unexpected_end">\'end\' imprevisto senza un\'apertura di blocco corrispondente</string>
+    <string name="world_lsl_script_editor_lint_slua_unexpected_until">\'until\' imprevisto senza un \'repeat\' corrispondente</string>
+    <string name="world_lsl_script_editor_lint_unclosed_delimiter">\'%1$s\' non chiuso (\'%2$s\' mancante)</string>
+    <string name="world_lsl_script_editor_lint_unexpected_closing_delimiter">Chiusura imprevista \'%1$s\' senza \'%2$s\' corrispondente</string>
+    <string name="world_lsl_script_editor_lint_unknown_lsl_function">Funzione LSL sconosciuta \'%1$s\'</string>
+    <string name="world_lsl_script_editor_lint_unknown_slua_function">Funzione SLua sconosciuta \'%1$s\'</string>
+    <string name="world_lsl_script_editor_lint_unterminated_lsl_comment">Commento di blocco \'/*\' non terminato</string>
+    <string name="world_lsl_script_editor_lint_unterminated_multiline_string">Stringa multilinea non terminata</string>
+    <string name="world_lsl_script_editor_lint_unterminated_slua_comment">Commento di blocco SLua non terminato</string>
+    <string name="world_lsl_script_editor_lint_unterminated_string">Stringa letterale non terminata</string>
+    <string name="world_lsl_script_editor_lint_wrong_arg_count">\'%1$s\' richiede %2$d argomento/i, trovati %3$d: %4$s</string>
     <string name="world_lsl_script_editor_load_error_body">%1$s. Lo script attivo sul server non è stato modificato.</string>
     <string name="world_lsl_script_editor_load_error_fallback">Download risorsa dal simulatore non riuscito</string>
     <string name="world_lsl_script_editor_load_error_title">Impossibile caricare il sorgente dello script</string>
@@ -3223,7 +3265,11 @@
     <string name="world_oxp_import_estimated_fee_label">Costo stimato di caricamento:</string>
     <string name="world_oxp_import_estimated_fee_unquoted">Non stimato</string>
     <string name="world_oxp_import_estimated_fee_value">L$ %1$d</string>
-    <string name="world_oxp_import_failed_summary">Importazione fallita dopo %1$d prim: %2$s</string>
+    <plurals name="world_oxp_import_failed_summary">
+        <item quantity="one">Importazione fallita dopo %1$d prim: %2$s</item>
+        <item quantity="many">Importazione fallita dopo %1$d prim: %2$s</item>
+        <item quantity="other">Importazione fallita dopo %1$d prim: %2$s</item>
+    </plurals>
     <string name="world_oxp_import_interrupted_summary">Disconnesso dopo %1$d prim, %2$d caricamenti e %3$d elementi.</string>
     <string name="world_oxp_import_load_error">Impossibile caricare l\'archivio .oxp: %1$s</string>
     <string name="world_oxp_import_parcel_label">Parcella: %1$s</string>
@@ -3276,8 +3322,10 @@
     <string name="world_perf_overlay_thermal">Termico: %1$s · %2$s (margine %3$s) · GM %4$s · GPU OL %5$s</string>
     <string name="world_phototools_aperture_label">Apertura (f-stop)</string>
     <string name="world_phototools_arcore_exit_cd">Esci da passthrough fotocamera</string>
+    <string name="world_phototools_arcore_fallback_constrained_tier">Passthrough 2D attivo per preservare le prestazioni del dispositivo.</string>
     <string name="world_phototools_arcore_fallback_front_camera">Passthrough 2D attivo sulla fotocamera frontale.</string>
     <string name="world_phototools_arcore_fallback_install_required">Installa Google Play Services per AR per il tracciamento 6DoF; passthrough 2D attivo.</string>
+    <string name="world_phototools_arcore_fallback_performance_budget">Passthrough 2D attivo mentre il budget dei fotogrammi è ridotto.</string>
     <string name="world_phototools_arcore_fallback_session_failed">Tracciamento ARCore non disponibile; passthrough 2D attivo.</string>
     <string name="world_phototools_arcore_fallback_unsupported">ARCore non supportato su questo dispositivo; passthrough 2D attivo.</string>
     <string name="world_phototools_arcore_hint">Tocca una superficie per ancorare, trascina per ruotare, pizzica per scalare.</string>
@@ -3841,6 +3889,8 @@
     <string name="world_snapshot_360_saved">Panorama 360° salvato: %1$s</string>
     <string name="world_snapshot_360_stitch_failed">Unione panorama 360° non riuscita</string>
     <string name="world_snapshot_360_stitching">Unione del panorama 360°…</string>
+    <string name="world_soft_key_hud">HUD</string>
+    <string name="world_soft_key_move">Muovi</string>
     <string name="world_sound_3d_ambient_summary">Attenuazione per distanza e panning stereo costante; motore ibrido per effetti brevi e loop ambientali di 10–30 s.</string>
     <string name="world_sound_3d_volume_label">Volume oggetti 3D e suoni ambientali</string>
     <string name="world_sound_bookmark_delete_cd">Elimina %1$s</string>
@@ -3979,6 +4029,17 @@
     <string name="world_sound_world_master_note">Silenzia audio 3D, musica del lotto e media del lotto. I segnali UI restano indipendenti.</string>
     <string name="world_sound_world_master_percent">Master mondo %1$d%%</string>
     <string name="world_sound_world_master_volume">Volume principale del mondo</string>
+    <string name="world_target_picker_close_cd">Chiudi selettore bersagli</string>
+    <string name="world_target_picker_empty_all">Nessun avatar o oggetto vicino entro %1$s.</string>
+    <string name="world_target_picker_empty_avatars">Nessun avatar vicino entro %1$s.</string>
+    <string name="world_target_picker_empty_objects">Nessun oggetto vicino entro %1$s.</string>
+    <string name="world_target_picker_meta_friend">Amico</string>
+    <string name="world_target_picker_meta_scripted">Con script</string>
+    <string name="world_target_picker_open_area_search">Apri ricerca area completa</string>
+    <string name="world_target_picker_subtitle">Tocca, siediti o invia un IM a ciò che selezioni</string>
+    <string name="world_target_picker_title">Scegli un bersaglio</string>
+    <string name="world_target_picker_type_avatar">Avatar</string>
+    <string name="world_target_picker_type_object">Oggetto</string>
     <string name="world_teleport_destination_fallback">Destinazione</string>
     <string name="world_teleport_failed_destination">Teletrasporto non riuscito · %1$s</string>
     <string name="world_teleport_history_collapse_cd">Comprimi elenco delle posizioni di teletrasporto recenti</string>

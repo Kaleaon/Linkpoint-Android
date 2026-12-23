@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import android.webkit.WebView
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -43,7 +44,9 @@ import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.world.HudOption
 import org.junit.Assert.assertEquals
@@ -1134,5 +1137,73 @@ class SharedMediaSheetAccessibilityComposeTest {
         val _ = composeRule.onNodeWithTag("shared_media_video_duration")
             .assertExists()
             .assertIsDisplayed()
+    }
+
+    @Test
+    fun frutigerAeroPreservesReadOnlyAddressBarBannerLiveRegionsAndTouchTargetsWithGlassToggle() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val entry = MediaEntry(
+            homeUrl = "about:blank",
+            currentUrl = "about:blank",
+            controls = SharedMediaLogic.CONTROLS_MINI,
+            permsControl = ObjectMediaPlayback.PERM_ALL,
+        )
+        val hit = buildHit(listOf(entry))
+        var glassEnabled by mutableStateOf(true)
+        var status by mutableStateOf<SharedMediaStatus>(SharedMediaRecovery.pageLoadError())
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first { it.key == "aero" },
+                layout = LayoutPacks.FRUTIGER_AERO,
+            ) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                    SharedMediaSheet(
+                        host = app.host,
+                        hit = hit,
+                        initialFaceIndex = 0,
+                        onFocusCamera = {},
+                        onDismiss = {},
+                    )
+                    SharedMediaStatusBanner(
+                        status = status,
+                        onRetry = {},
+                        onDismiss = {},
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("shared_media_address_bar").assertExists()
+        val _ = composeRule.onNodeWithTag("shared_media_url_readonly")
+            .assertExists()
+            .assertContentDescriptionContains("Media URL", substring = true)
+        val _ = composeRule.onNodeWithTag("shared_media_reload")
+            .assertExists()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("shared_media_status_banner")
+            .assertExists()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Assertive))
+        val _ = composeRule.onNodeWithTag("shared_media_banner_retry")
+            .assertExists()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+
+        // Toggle glass off and switch to polite status to verify fallback & live-region preservation
+        composeRule.runOnUiThread {
+            glassEnabled = false
+            status = SharedMediaRecovery.politeInfo(R.string.world_shared_media_status_touched_face, 1)
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("shared_media_address_bar").assertExists()
+        val _ = composeRule.onNodeWithTag("shared_media_status_banner")
+            .assertExists()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+        val _ = composeRule.onNodeWithTag("shared_media_banner_dismiss")
+            .assertExists()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
     }
 }
