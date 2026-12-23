@@ -348,6 +348,80 @@ class CompileMaterialsScriptTest(unittest.TestCase):
                 self.assertTrue(out_file.is_file(), f"Missing expanded output for {mat_path.name}")
                 content = out_file.read_text(encoding="utf-8")
                 self.assertNotIn("//!include", content, f"Unexpanded //!include left in {mat_path.name}")
+                self.assertNotIn("//!define", content, f"Unexpanded //!define left in {mat_path.name}")
+                self.assertNotIn("//!ifndef", content, f"Unexpanded //!ifndef left in {mat_path.name}")
+                self.assertNotIn("//!ifdef", content, f"Unexpanded //!ifdef left in {mat_path.name}")
+                self.assertNotIn("//!endif", content, f"Unexpanded //!endif left in {mat_path.name}")
+
+            for low_name in ("prim_lit_low", "prim_lit_mask_low"):
+                low_content = (out_dir / f"{low_name}.filamat").read_text(encoding="utf-8")
+                self.assertNotIn("name : uLocalProbeWeight", low_content, f"{low_name} must omit local probe uniforms")
+                self.assertNotIn("name : uLocalProbeMap", low_content, f"{low_name} must omit uLocalProbeMap")
+                self.assertNotIn("name : uIblDiffuseSh0", low_content, f"{low_name} must omit uIblDiffuseSh0")
+                self.assertIn("#define PBR_LIT_SKIP_LOCAL_BOX_PROBE 1", low_content, f"{low_name} must define PBR_LIT_SKIP_LOCAL_BOX_PROBE")
+                self.assertIn("name : uAmblitWeight", low_content, f"{low_name} must keep uAmblitWeight")
+
+            for high_name in ("prim_lit", "prim_lit_mask"):
+                high_content = (out_dir / f"{high_name}.filamat").read_text(encoding="utf-8")
+                self.assertIn("name : uLocalProbeWeight", high_content, f"{high_name} must keep local probe uniforms")
+                self.assertIn("name : uLocalProbeMap", high_content, f"{high_name} must keep uLocalProbeMap")
+
+            terrain_low = (out_dir / "terrain_low.filamat").read_text(encoding="utf-8")
+            self.assertIn("name : terrain_low", terrain_low)
+            self.assertNotIn("reflections : screenspace", terrain_low)
+
+    def test_conditional_directives_strip_guarded_params_in_includes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            src_dir = root / "materials"
+            inc_dir = src_dir / "include"
+            inc_dir.mkdir(parents=True)
+            out_dir = root / "out"
+            matc = self._create_stub_matc(root)
+
+            (inc_dir / "shared_params.glsl").write_text(
+                "//!ifndef SKIP_HEAVY\n"
+                "        { type : float, name : uHeavy },\n"
+                "//!endif\n"
+                "//!ifdef ENABLE_FAST\n"
+                "        { type : float, name : uFast },\n"
+                "//!endif\n"
+                "        { type : float, name : uCommon }\n",
+                encoding="utf-8",
+            )
+            (src_dir / "low.mat").write_text(
+                "//!define SKIP_HEAVY\n"
+                "//!define ENABLE_FAST\n"
+                "material {\n"
+                "    name : low,\n"
+                "    parameters : [\n"
+                "//!include shared_params.glsl\n"
+                "    ]\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            (src_dir / "high.mat").write_text(
+                "material {\n"
+                "    name : high,\n"
+                "    parameters : [\n"
+                "//!include shared_params.glsl\n"
+                "    ]\n"
+                "}\n",
+                encoding="utf-8",
+            )
+
+            result = self._run_compile(matc=matc, src_dir=src_dir, out_dir=out_dir)
+            self.assertEqual(result.returncode, 0, msg=result.stderr)
+
+            low_out = (out_dir / "low.filamat").read_text(encoding="utf-8")
+            self.assertNotIn("uHeavy", low_out)
+            self.assertIn("uFast", low_out)
+            self.assertIn("uCommon", low_out)
+
+            high_out = (out_dir / "high.filamat").read_text(encoding="utf-8")
+            self.assertIn("uHeavy", high_out)
+            self.assertNotIn("uFast", high_out)
+            self.assertIn("uCommon", high_out)
 
 
 if __name__ == "__main__":

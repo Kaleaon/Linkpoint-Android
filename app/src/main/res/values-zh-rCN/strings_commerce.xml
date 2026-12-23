@@ -146,6 +146,9 @@
     <string name="commerce_grid_search_region_dialog_title">按区域筛选</string>
     <string name="commerce_grid_search_region_input_label">区域名称</string>
     <string name="commerce_grid_search_reset_filters">重置</string>
+    <plurals name="commerce_grid_search_results_count">
+        <item quantity="other">%1$s 条结果</item>
+    </plurals>
     <plurals name="commerce_grid_search_roles_count">
         <item quantity="other">%1$s 个角色</item>
     </plurals>
@@ -261,6 +264,7 @@
     <string name="commerce_linden_payment_modal_please_confirm_upload_fee">请确认引用的 L$ 上传费</string>
     <string name="commerce_linden_payment_modal_quick_amounts">快捷金额</string>
     <string name="commerce_linden_payment_modal_recipient">收件人</string>
+    <string name="commerce_linden_payment_modal_recipient_uuid">收款人 UUID</string>
     <string name="commerce_linden_payment_modal_refresh">刷新( R)</string>
     <string name="commerce_linden_payment_modal_resident_transfer_subtitle">居民转账</string>
     <string name="commerce_linden_payment_modal_review_amount">核对 %1$s</string>
@@ -271,6 +275,9 @@
     <string name="commerce_linden_payment_modal_transaction_history">交易历史</string>
     <string name="commerce_linden_payment_modal_upload_fee">上传费</string>
     <string name="commerce_linden_payment_modal_vendor_amounts">售货机金额</string>
+    <string name="commerce_linden_payment_modal_verifying_recipient">正在验证收款人…</string>
+    <string name="commerce_linden_payment_modal_verifying_recipient_hint">正在等待模拟器验证名称，然后再继续付款。</string>
+    <string name="commerce_linden_payment_modal_verifying_recipient_timeout">尚无法验证收款人名称。你可以重试或取消。</string>
     <string name="commerce_linden_placeholder">L$ —</string>
     <string name="commerce_mesh_pipeline_step_gltf_source">glTF 源文件</string>
     <string name="commerce_mesh_upload_description">说明</string>
