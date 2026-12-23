@@ -44,7 +44,6 @@ FIXTURE_FILES = (
     "app/src/main/AndroidManifest.xml",
     "app/src/main/baseline-prof.txt",
     "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryConventionPlugin.kt",
-    "build-logic/src/main/kotlin/app/linkpoint/buildlogic/TestConfigHelpers.kt",
     "docs/AUTO-PUBLISH.md",
     "docs/android-kotlin-README.md",
     "gradle.properties",
@@ -4165,7 +4164,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 self.assertIn(f"{rel_path}:", result.stderr)
                 self.assertIn("availableProcessors() must be evaluated inside doFirst", result.stderr)
 
-            with self.subTest(module=module_name, case="rejects_removing_convention_plugin_without_flags"):
+            with self.subTest(module=module_name, case="rejects_removing_convention_plugin_without_inline_flags"):
                 fixture = self._create_repo_fixture()
                 gradle_path = fixture / rel_path
                 content = gradle_path.read_text(encoding="utf-8")
