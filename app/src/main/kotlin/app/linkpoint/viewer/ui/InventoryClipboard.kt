@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.ContentPaste
-import androidx.compose.material.icons.filled.Link
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -29,6 +28,7 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedHudChip
@@ -989,7 +989,7 @@ internal fun InventoryClipboardBar(
                 if (projection.canPasteAsLink) {
                     ThemedHudChip(
                         label = pasteLinkLabel,
-                        icon = Icons.Filled.Link,
+                        icon = LinkpointIcons.Action.LinkSlurl,
                         active = !projection.canPaste,
                         enabled = pasteEnabled,
                         stateDescription = null,
