@@ -493,6 +493,9 @@ internal fun NotificationAlertsAndTonesPanel(
     val notifyIncomingVoiceCalls by host.notifyIncomingVoiceCalls.collectAsStateWithLifecycle()
     val notifyMissedVoiceCalls by host.notifyMissedVoiceCalls.collectAsStateWithLifecycle()
     val notifyAppUpdates by host.notifyAppUpdates.collectAsStateWithLifecycle()
+    val friendPresenceToast by host.friendPresenceToast.collectAsStateWithLifecycle()
+    val friendPresenceLocalChat by host.friendPresenceLocalChat.collectAsStateWithLifecycle()
+    val friendPresenceSound by host.friendPresenceSound.collectAsStateWithLifecycle()
     val toneUris by host.notificationToneUris.collectAsStateWithLifecycle()
     val revisions by host.notificationChannelRevisions.collectAsStateWithLifecycle()
     val incomingVoiceCallRingtoneUri by host.incomingVoiceCallRingtoneUri.collectAsStateWithLifecycle()
@@ -1104,6 +1107,16 @@ internal fun NotificationAlertsAndTonesPanel(
             onPreviewTone = ::previewAppUpdatesTone,
             onOpenChannelSettings = ::openAppUpdatesChannelSettings,
             ioDispatcher = ioDispatcher,
+        )
+        ThemedHorizontalDivider()
+        FriendPresenceAlertsSubsection(
+            toastEnabled = friendPresenceToast,
+            localChatEnabled = friendPresenceLocalChat,
+            soundEnabled = friendPresenceSound,
+            onToastChange = host::setFriendPresenceToast,
+            onLocalChatChange = host::setFriendPresenceLocalChat,
+            onSoundChange = host::setFriendPresenceSound,
+            testTagPrefix = "sound_notif_friend_presence",
         )
     }
 

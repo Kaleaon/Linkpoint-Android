@@ -4,6 +4,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
@@ -26,6 +27,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -50,9 +52,26 @@ class WorldActionSheetUnpackRobolectricTest {
     fun tearDown() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         app.host.session.scene.clear()
+        clearRequestedObjectProps(app.host.session)
         activeCircuit?.close()
         activeCircuit = null
         testScope.cancel()
+    }
+
+    private fun clearRequestedObjectProps(session: ViewerSession) {
+        val requestedField = ViewerSession::class.java.getDeclaredField("requestedObjectProps")
+        requestedField.isAccessible = true
+        val requested = requestedField.get(session)
+        val clearMethod = requested.javaClass.getMethod("clear")
+        val _ = clearMethod.invoke(requested)
+    }
+
+    private fun hasRequestedObjectProps(session: ViewerSession, localId: Long): Boolean {
+        val requestedField = ViewerSession::class.java.getDeclaredField("requestedObjectProps")
+        requestedField.isAccessible = true
+        val requested = requestedField.get(session)
+        val containsMethod = requested.javaClass.getMethod("contains", Any::class.java)
+        return containsMethod.invoke(requested, localId) as Boolean
     }
 
     @Suppress("UNCHECKED_CAST")
@@ -84,6 +103,8 @@ class WorldActionSheetUnpackRobolectricTest {
         activeGroupField.isAccessible = true
         val activeGroupFlow = activeGroupField.get(session) as MutableStateFlow<UUID?>
         activeGroupFlow.value = activeGroupId
+
+        clearRequestedObjectProps(session)
 
         val circuitField = ViewerSession::class.java.getDeclaredField("circuit")
         circuitField.isAccessible = true
@@ -417,5 +438,346 @@ class WorldActionSheetUnpackRobolectricTest {
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("world_action_unpack").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun childPrimOnForSaleRootFetchesBothPropsShowsBuyChipOpensBuySheetAndUnpacksRoot() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val selfId = UUID.fromString("11111111-1111-4111-8111-111111111111")
+        val rootFullId = UUID.fromString("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
+        val childFullId = UUID.fromString("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb")
+
+        val rootPrim = SimObject(
+            localId = 300L,
+            fullId = rootFullId,
+            parentId = 0L,
+            ownerId = selfId,
+            position = Vec3(128f, 128f, 25f),
+        )
+        val childPrim = SimObject(
+            localId = 301L,
+            fullId = childFullId,
+            parentId = rootPrim.localId,
+            ownerId = selfId,
+            position = Vec3(0f, 0f, 0.5f),
+        )
+
+        app.host.session.scene.clear()
+        app.host.session.scene.putForTest(rootPrim)
+        app.host.session.scene.putForTest(childPrim)
+        configureConnectedSession(
+            session = app.host.session,
+            selfId = selfId,
+            objectProps = mapOf(
+                rootFullId to ObjectPropertiesInfo(
+                    objectId = rootFullId,
+                    name = "Multi-Prim Vendor Root",
+                    ownerId = selfId,
+                    saleType = 2,
+                    salePrice = 250,
+                ),
+                childFullId to ObjectPropertiesInfo(
+                    objectId = childFullId,
+                    name = "Vendor Display Panel",
+                    ownerId = selfId,
+                    saleType = 0,
+                    salePrice = 0,
+                ),
+            ),
+        )
+
+        val unpackedCalls = mutableListOf<Pair<SimObject, String?>>()
+        val childHit = PickHit(
+            obj = childPrim,
+            distance = 3.0f,
+            worldPoint = Vec3(128f, 128f, 25.5f),
+            localPoint = Vec3.ZERO,
+            faceIndex = 0,
+            uv = Vec3.ZERO,
+            isAvatar = false,
+            fullId = childFullId,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WorldActionSheet(
+                    host = app.host,
+                    hit = childHit,
+                    avatarComplexity = null,
+                    onFocusCamera = {},
+                    onUnpackRezzedObject = { target, name -> unpackedCalls += target to name },
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertTrue(
+            "WorldActionSheet must request ObjectProperties for the tapped child prim",
+            hasRequestedObjectProps(app.host.session, childPrim.localId),
+        )
+        assertTrue(
+            "WorldActionSheet must request ObjectProperties for the linkset root prim",
+            hasRequestedObjectProps(app.host.session, rootPrim.localId),
+        )
+
+        val buyChip = composeRule.onNodeWithTag("world_action_buy")
+        val _ = buyChip.performScrollTo().assertIsDisplayed().assertTextContains("250", substring = true)
+        val _ = buyChip.performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("object_buy_sheet").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Multi-Prim Vendor Root", substring = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("object_buy_amount").assertTextContains("250", substring = true)
+
+        // Dismiss the buy sheet and verify Unpack uses root metadata
+        val _ = composeRule.onNodeWithTag("object_buy_cancel").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        val buildAccordion = composeRule.onNodeWithTag("world_action_accordion_build_inventory")
+        val _ = buildAccordion.performScrollTo().assertIsDisplayed()
+        val _ = buildAccordion.performClick()
+        composeRule.waitForIdle()
+
+        val unpackChip = composeRule.onNodeWithTag("world_action_unpack")
+        val _ = unpackChip.performScrollTo().assertIsDisplayed()
+        val _ = unpackChip.performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(1, unpackedCalls.size)
+        assertEquals(rootPrim.localId, unpackedCalls.single().first.localId)
+        assertEquals("Multi-Prim Vendor Root", unpackedCalls.single().second)
+    }
+
+    @Test
+    fun objectDetailsDialogOnChildPrimFetchesBothPropsAndGatesBuyOnRoot() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val selfId = UUID.fromString("11111111-1111-4111-8111-111111111111")
+        val ownerId = UUID.fromString("99999999-9999-4999-8999-999999999999")
+        val rootFullId = UUID.fromString("cccccccc-cccc-4ccc-8ccc-cccccccccccc")
+        val childFullId = UUID.fromString("dddddddd-dddd-4ddd-8ddd-dddddddddddd")
+
+        val rootPrim = SimObject(
+            localId = 310L,
+            fullId = rootFullId,
+            parentId = 0L,
+            ownerId = ownerId,
+            position = Vec3(128f, 128f, 25f),
+        )
+        val childPrim = SimObject(
+            localId = 311L,
+            fullId = childFullId,
+            parentId = rootPrim.localId,
+            ownerId = ownerId,
+            position = Vec3(0f, 0f, 0.5f),
+        )
+
+        app.host.session.scene.clear()
+        app.host.session.scene.putForTest(rootPrim)
+        app.host.session.scene.putForTest(childPrim)
+        configureConnectedSession(
+            session = app.host.session,
+            selfId = selfId,
+            objectProps = mapOf(
+                rootFullId to ObjectPropertiesInfo(
+                    objectId = rootFullId,
+                    name = "Details Vendor Root",
+                    ownerId = ownerId,
+                    saleType = 2,
+                    salePrice = 475,
+                ),
+                childFullId to ObjectPropertiesInfo(
+                    objectId = childFullId,
+                    name = "Details Vendor Child",
+                    ownerId = ownerId,
+                    saleType = 0,
+                    salePrice = 0,
+                ),
+            ),
+        )
+
+        val childHit = PickHit(
+            obj = childPrim,
+            distance = 3.0f,
+            worldPoint = Vec3(128f, 128f, 25.5f),
+            localPoint = Vec3.ZERO,
+            faceIndex = 0,
+            uv = Vec3.ZERO,
+            isAvatar = false,
+            fullId = childFullId,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ObjectDetailsDialog(
+                    host = app.host,
+                    hit = childHit,
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertTrue(
+            "ObjectDetailsDialog must request ObjectProperties for the tapped child prim",
+            hasRequestedObjectProps(app.host.session, childPrim.localId),
+        )
+        assertTrue(
+            "ObjectDetailsDialog must request ObjectProperties for the linkset root prim",
+            hasRequestedObjectProps(app.host.session, rootPrim.localId),
+        )
+
+        val buyButton = composeRule.onNodeWithTag("object_dialog_buy")
+        val _ = buyButton.performScrollTo().assertIsDisplayed().assertTextContains("475", substring = true)
+        val _ = buyButton.performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("object_buy_sheet").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Details Vendor Root", substring = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("object_buy_amount").assertTextContains("475", substring = true)
+    }
+
+    @Test
+    fun childIndividuallyForSaleFallsBackToChildPropsWhenRootIsNotForSale() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val selfId = UUID.fromString("11111111-1111-4111-8111-111111111111")
+        val ownerId = UUID.fromString("99999999-9999-4999-8999-999999999999")
+        val rootFullId = UUID.fromString("eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee")
+        val childFullId = UUID.fromString("ffffffff-ffff-4fff-8fff-ffffffffffff")
+
+        val rootPrim = SimObject(
+            localId = 320L,
+            fullId = rootFullId,
+            parentId = 0L,
+            ownerId = ownerId,
+            position = Vec3(128f, 128f, 25f),
+        )
+        val childPrim = SimObject(
+            localId = 321L,
+            fullId = childFullId,
+            parentId = rootPrim.localId,
+            ownerId = ownerId,
+            position = Vec3(0f, 0f, 0.5f),
+        )
+
+        app.host.session.scene.clear()
+        app.host.session.scene.putForTest(rootPrim)
+        app.host.session.scene.putForTest(childPrim)
+        configureConnectedSession(
+            session = app.host.session,
+            selfId = selfId,
+            objectProps = mapOf(
+                rootFullId to ObjectPropertiesInfo(
+                    objectId = rootFullId,
+                    name = "Display Shelf",
+                    ownerId = ownerId,
+                    saleType = 0,
+                    salePrice = 0,
+                ),
+                childFullId to ObjectPropertiesInfo(
+                    objectId = childFullId,
+                    name = "Collectible Figurine",
+                    ownerId = ownerId,
+                    saleType = 1,
+                    salePrice = 125,
+                ),
+            ),
+        )
+
+        val childHit = PickHit(
+            obj = childPrim,
+            distance = 2.5f,
+            worldPoint = Vec3(128f, 128f, 25.5f),
+            localPoint = Vec3.ZERO,
+            faceIndex = 0,
+            uv = Vec3.ZERO,
+            isAvatar = false,
+            fullId = childFullId,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WorldActionSheet(
+                    host = app.host,
+                    hit = childHit,
+                    avatarComplexity = null,
+                    onFocusCamera = {},
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val buyChip = composeRule.onNodeWithTag("world_action_buy")
+        val _ = buyChip.performScrollTo().assertIsDisplayed().assertTextContains("125", substring = true)
+        val _ = buyChip.performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("object_buy_sheet").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("object_buy_amount").assertTextContains("125", substring = true)
+    }
+
+    @Test
+    fun childPrimWithRootMissingFullIdStillRequestsRootPropsWithoutCrashing() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val selfId = UUID.fromString("11111111-1111-4111-8111-111111111111")
+        val childFullId = UUID.fromString("12121212-1212-4212-8212-121212121212")
+
+        val rootPrimWithoutFullId = SimObject(
+            localId = 330L,
+            fullId = null,
+            parentId = 0L,
+            ownerId = selfId,
+            position = Vec3(128f, 128f, 25f),
+        )
+        val childPrim = SimObject(
+            localId = 331L,
+            fullId = childFullId,
+            parentId = rootPrimWithoutFullId.localId,
+            ownerId = selfId,
+            position = Vec3(0f, 0f, 0.5f),
+        )
+
+        app.host.session.scene.clear()
+        app.host.session.scene.putForTest(rootPrimWithoutFullId)
+        app.host.session.scene.putForTest(childPrim)
+        configureConnectedSession(
+            session = app.host.session,
+            selfId = selfId,
+            objectProps = emptyMap(),
+        )
+
+        val childHit = PickHit(
+            obj = childPrim,
+            distance = 2.5f,
+            worldPoint = Vec3(128f, 128f, 25.5f),
+            localPoint = Vec3.ZERO,
+            faceIndex = 0,
+            uv = Vec3.ZERO,
+            isAvatar = false,
+            fullId = childFullId,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WorldActionSheet(
+                    host = app.host,
+                    hit = childHit,
+                    avatarComplexity = null,
+                    onFocusCamera = {},
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertTrue(
+            "WorldActionSheet must request ObjectProperties for the tapped child prim",
+            hasRequestedObjectProps(app.host.session, childPrim.localId),
+        )
+        assertTrue(
+            "WorldActionSheet must request ObjectProperties for the linkset root even when fullId is null",
+            hasRequestedObjectProps(app.host.session, rootPrimWithoutFullId.localId),
+        )
     }
 }
