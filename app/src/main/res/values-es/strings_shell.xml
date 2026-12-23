@@ -324,6 +324,8 @@
     <string name="more_inventory_subtitle">Carpetas, artículos canjeables</string>
     <string name="more_mcp_agent_label">Servidor de agente MCP</string>
     <string name="more_mcp_agent_subtitle">Puente local de IA, permisos e interruptor de corte</string>
+    <string name="more_my_land_label">Mi terreno</string>
+    <string name="more_my_land_subtitle">Parcelas propias, cuota de nivel y aportes a grupos</string>
     <string name="more_offline_grid_label">Rejilla de distribución</string>
     <string name="more_offline_grid_subtitle">Hostia de arena local de una sola lista</string>
     <string name="more_outfits_label">Atuendos, vestuario y forma</string>
@@ -1194,6 +1196,9 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_menu_world">Mundo</string>
     <string name="shell_desktop_nearby_chat_placeholder">Chat cercano…</string>
     <string name="shell_desktop_say_button">DECIR</string>
+    <string name="shell_desktop_shortcut_group_build_mode">Modo de construcción</string>
+    <string name="shell_desktop_shortcut_group_desktop_menu">Menú de escritorio</string>
+    <string name="shell_desktop_shortcut_group_floaters_windows">Paneles flotantes y ventanas</string>
     <string name="shell_desktop_theme_studio">Estudio de temas</string>
     <string name="shell_dest_account_create_failed">No se pudo crear la cuenta: %1$s</string>
     <string name="shell_dest_account_saved">Cuenta local %1$s guardada.</string>
