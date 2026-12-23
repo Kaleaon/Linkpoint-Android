@@ -819,7 +819,8 @@ internal fun chromeSurfaceUsesShaderBackdrop(
  * Resolves the `Surface` container color for a chrome surface using [chromeSurfaceUsesShaderBackdrop],
  * returning [Color.Transparent] whenever an `onDrawBehind` shader owns the container fill and
  * falling back to [fallbackContainerColor] otherwise (promoted to opaque `alpha = 1f` for disabled
- * [SurfaceTreatment.FROSTED] surfaces without an explicit override so elevated shadows never bleed through).
+ * [SurfaceTreatment.FROSTED] surfaces with any non-transparent fallback color so elevated shadows
+ * and backdrops never bleed through).
  */
 internal fun resolveChromeSurfaceContainerColor(
     pack: LayoutPack,
@@ -834,7 +835,6 @@ internal fun resolveChromeSurfaceContainerColor(
     ) -> Color.Transparent
 
     !glassEnabled &&
-        !hasContainerColorOverride &&
         LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED &&
         fallbackContainerColor != Color.Transparent ->
         fallbackContainerColor.copy(alpha = 1f)
