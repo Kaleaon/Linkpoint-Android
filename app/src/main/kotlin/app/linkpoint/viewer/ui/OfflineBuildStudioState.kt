@@ -182,6 +182,11 @@ internal class OfflineSceneHistory(
         return entries[cursor]
     }
 
+    fun clear() {
+        entries.clear()
+        cursor = -1
+    }
+
     companion object {
         const val DEFAULT_CAPACITY = 50
     }
@@ -199,7 +204,50 @@ internal class OfflineBuildStudioState(
 ) {
     private var nextLocalId: Long = FIRST_LOCAL_ID
     private var nextHistoryEntryId: Long = 1L
+    private var onSceneMutatedListener: (() -> Unit)? = null
     private val committedSnapshots = LinkedHashMap<Long, SimObject>()
+
+    fun setOnSceneMutatedListener(listener: (() -> Unit)?) {
+        onSceneMutatedListener = listener
+    }
+
+    private fun markSceneMutated() {
+        revision++
+        onSceneMutatedListener?.invoke()
+    }
+
+    /**
+     * Replaces all scene objects with [prims] (for example when restoring an autosaved or imported
+     * `.pfs` project), advancing [nextLocalId] past any restored IDs and resetting selection.
+     */
+    fun replaceSceneObjects(
+        prims: List<SimObject>,
+        clearHistory: Boolean = true,
+        notifyMutation: Boolean = false,
+    ) {
+        scene.clear()
+        committedSnapshots.clear()
+        for (prim in prims) {
+            scene.putObject(prim)
+            committedSnapshots[prim.localId] = prim
+        }
+        val maxId = prims.maxOfOrNull { it.localId } ?: (FIRST_LOCAL_ID - 1L)
+        nextLocalId = (maxId + 1L).coerceAtLeast(FIRST_LOCAL_ID)
+        val sorted = scene.snapshot().sortedBy { it.localId }
+        selectedLocalIds = sorted.firstOrNull()?.let { listOf(it.localId) } ?: emptyList()
+        referenceLocalId = sorted.firstOrNull()?.localId
+        selectedFaceIndex = ALL_FACES_INDEX
+        if (clearHistory) {
+            sceneHistory.clear()
+            historyRevision++
+        }
+        sceneGeometryVersion++
+        if (notifyMutation) {
+            markSceneMutated()
+        } else {
+            revision++
+        }
+    }
 
     var revision: Long by mutableLongStateOf(0L)
         private set
@@ -522,7 +570,7 @@ internal class OfflineBuildStudioState(
             afterSelectedFaceIndex = selectedFaceIndex,
         )
         sceneGeometryVersion++
-        revision++
+        markSceneMutated()
         return storedPrim
     }
 
@@ -606,7 +654,7 @@ internal class OfflineBuildStudioState(
                 afterTaskInventory = removedObjects.keys.associateWith { emptyList() },
             )
             sceneGeometryVersion++
-            revision++
+            markSceneMutated()
         }
         return removed
     }
@@ -678,7 +726,7 @@ internal class OfflineBuildStudioState(
             recordSingleObjectEdit(OfflineSceneEditKind.POSITION, current, updated)
         }
         sceneTransformVersion++
-        revision++
+        markSceneMutated()
         return updated
     }
 
@@ -705,7 +753,7 @@ internal class OfflineBuildStudioState(
             recordSingleObjectEdit(OfflineSceneEditKind.NUDGE, current, updated)
         }
         sceneTransformVersion++
-        revision++
+        markSceneMutated()
         return updated
     }
 
@@ -720,7 +768,7 @@ internal class OfflineBuildStudioState(
             recordSingleObjectEdit(OfflineSceneEditKind.ROTATION, current, updated)
         }
         sceneTransformVersion++
-        revision++
+        markSceneMutated()
         return updated
     }
 
@@ -764,7 +812,7 @@ internal class OfflineBuildStudioState(
         } else {
             sceneTransformVersion++
         }
-        revision++
+        markSceneMutated()
         return updated
     }
 
@@ -785,7 +833,7 @@ internal class OfflineBuildStudioState(
             recordSingleObjectEdit(OfflineSceneEditKind.SHAPE_PRESET, current, updated)
         }
         sceneGeometryVersion++
-        revision++
+        markSceneMutated()
         return updated
     }
 
@@ -812,7 +860,7 @@ internal class OfflineBuildStudioState(
             recordSingleObjectEdit(OfflineSceneEditKind.PRIM_PARAMS, current, updated)
         }
         sceneGeometryVersion++
-        revision++
+        markSceneMutated()
         return updated
     }
 
@@ -852,7 +900,7 @@ internal class OfflineBuildStudioState(
             recordSingleObjectEdit(OfflineSceneEditKind.TEXTURE, current, updated)
         }
         sceneGeometryVersion++
-        revision++
+        markSceneMutated()
         return updated
     }
 
@@ -902,7 +950,7 @@ internal class OfflineBuildStudioState(
                 label = label,
             )
             sceneTransformVersion++
-            revision++
+            markSceneMutated()
         }
         return result
     }
@@ -979,7 +1027,11 @@ internal class OfflineBuildStudioState(
             )
         }
         sceneTransformVersion++
-        revision++
+        if (isFinal && beforeMap != afterMap) {
+            markSceneMutated()
+        } else {
+            revision++
+        }
     }
 
     /**
@@ -1184,7 +1236,7 @@ internal class OfflineBuildStudioState(
         selectedFaceIndex = targetSelectedFaceIndex
         historyRevision++
         sceneGeometryVersion++
-        revision++
+        markSceneMutated()
     }
 
     private fun defaultInspectInfo(prim: SimObject): ObjectInspectInfo = ObjectInspectInfo(

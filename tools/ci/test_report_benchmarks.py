@@ -1377,7 +1377,8 @@ class ReportBenchmarksTest(unittest.TestCase):
         self.assertGreaterEqual(baseline["defaults"]["minSamples"], 5)
         self.assertLessEqual(baseline["defaults"]["hardThresholdPct"], 100.0)
         for profile in ("sparse-baseline", "dense-pbr", "crowded-avatars", "teleport-churn"):
-            for metric, _, _ in report_benchmarks.OPENSIM_WORKLOAD_METRICS:
+            expected_metrics = report_benchmarks.OPENSIM_WORKLOAD_METRICS_BY_PROFILE[profile]
+            for metric in expected_metrics:
                 entry = baseline["benchmarks"][f"{profile}::{metric}"]
                 self.assertGreaterEqual(entry["sampleCount"], 3)
 
@@ -1388,7 +1389,7 @@ class ReportBenchmarksTest(unittest.TestCase):
             sample_dir = os.path.join(tmp, "samples")
             summary_path = os.path.join(tmp, "summary.md")
             base_payload = {"profile": "teleport-churn", "seed": 1337}
-            for metric, _, _ in report_benchmarks.OPENSIM_WORKLOAD_METRICS:
+            for metric in report_benchmarks.OPENSIM_WORKLOAD_METRICS_BY_PROFILE["teleport-churn"]:
                 base_payload[metric] = baseline["benchmarks"][f"teleport-churn::{metric}"]["median"]
             for idx in range(1, 4):
                 _write_json(os.path.join(sample_dir, f"run-{idx}", "teleport-churn.json"), base_payload)
@@ -1421,7 +1422,7 @@ class ReportBenchmarksTest(unittest.TestCase):
 
         def _sparse_payload(login_val: float, include_heap: bool = True) -> dict[str, object]:
             payload: dict[str, object] = {"profile": "sparse-baseline"}
-            for metric, _, _ in report_benchmarks.OPENSIM_WORKLOAD_METRICS:
+            for metric in report_benchmarks.OPENSIM_WORKLOAD_METRICS_BY_PROFILE["sparse-baseline"]:
                 if metric == "heapDeltaMb" and not include_heap:
                     continue
                 payload[metric] = (
@@ -2099,6 +2100,7 @@ class ReportBenchmarksTest(unittest.TestCase):
                 continue
             non_zero_count += 1
             self.assertNotIn("minDeltaAbs", entry, f"Non-zero entry {key} should not carry stale minDeltaAbs")
+            allow_uncapped = bool(entry.get("allowUncappedNoiseFloor", False))
             entry_soft = float(entry.get("softThresholdPct", default_soft))
             soft_abs = abs(med) * (entry_soft / 100.0)
             eff_floor = report_benchmarks.resolve_noise_floor(
@@ -2107,22 +2109,31 @@ class ReportBenchmarksTest(unittest.TestCase):
                 default_min_abs=default_min_abs,
                 min_delta_abs_by_unit=unit_floors,
                 min_delta_rel_cap=default_rel_cap,
+                allow_uncapped=allow_uncapped,
             )
-            self.assertLess(
-                eff_floor,
-                soft_abs,
-                f"Non-zero entry {key} effectiveNoiseFloor ({eff_floor}) blinds softThreshold ({soft_abs})",
-            )
-        self.assertEqual(non_zero_count, 28)
-        self.assertEqual(zero_count, 8)
+            if entry["metric"] == "heapDeltaMb":
+                self.assertTrue(allow_uncapped, f"{key} must enable allowUncappedNoiseFloor")
+                self.assertAlmostEqual(eff_floor, 8.0, places=4)
+            else:
+                self.assertLess(
+                    eff_floor,
+                    soft_abs,
+                    f"Non-zero entry {key} effectiveNoiseFloor ({eff_floor}) blinds softThreshold ({soft_abs})",
+                )
+        self.assertEqual(non_zero_count, 30)
+        self.assertEqual(zero_count, 0)
         self.assertIn(("bomBakeDurationMs", "ms", "lower_is_better"), report_benchmarks.OPENSIM_WORKLOAD_METRICS)
+        self.assertIn(("materialDecodeTotalMs", "ms", "lower_is_better"), report_benchmarks.OPENSIM_WORKLOAD_METRICS)
+        self.assertIn("dense-pbr::materialDecodeTotalMs", baseline["benchmarks"])
+        self.assertGreater(float(baseline["benchmarks"]["dense-pbr::materialDecodeTotalMs"]["median"]), 0.0)
+        self.assertGreater(float(baseline["benchmarks"]["crowded-avatars::streamSettleDurationMs"]["median"]), 0.0)
 
         # Single healthy sparse-baseline PR run with --min-samples 1 and --fail-on-new emits zero warnings
         with tempfile.TemporaryDirectory() as tmp:
             report_path = os.path.join(tmp, "sparse-baseline.json")
             summary_path = os.path.join(tmp, "summary.md")
             payload: dict[str, object] = {"profile": "sparse-baseline"}
-            for metric, _, _ in report_benchmarks.OPENSIM_WORKLOAD_METRICS:
+            for metric in report_benchmarks.OPENSIM_WORKLOAD_METRICS_BY_PROFILE["sparse-baseline"]:
                 payload[metric] = baseline["benchmarks"][f"sparse-baseline::{metric}"]["median"]
             _write_json(report_path, payload)
 
@@ -2143,6 +2154,70 @@ class ReportBenchmarksTest(unittest.TestCase):
                 summary = fh.read()
             self.assertIn("`PASSED`", summary)
             self.assertNotIn("Insufficient sample count", summary)
+
+    def test_opensim_workload_profile_scoped_extraction_and_uncapped_heap_floor(self) -> None:
+        opensim_path = os.path.join(os.path.dirname(__file__), "opensim_workload_baseline.json")
+        baseline = report_benchmarks.load_baseline(opensim_path, require_commit=True)
+        assert baseline is not None
+
+        # Unexercised metrics are omitted during extraction even if present as 0 or null.
+        sparse_samples = report_benchmarks._extract_opensim_workload_samples({
+            "profile": "sparse-baseline",
+            "loginDurationMs": 1450,
+            "streamSettleDurationMs": 410,
+            "primGeometryBuildMs": 28,
+            "textureDecodeTotalMs": 1340,
+            "meshDecodeTotalMs": 1,
+            "sculptsRequested": 0,
+            "sculptDecodeTotalMs": 0,
+            "materialsRequested": 0,
+            "materialDecodeTotalMs": None,
+            "teleportCount": 0,
+            "teleportAvgDurationMs": 0,
+            "bomWearablesBakedCount": 0,
+            "bomBakeDurationMs": 0,
+            "heapDeltaMb": 3.5,
+        })
+        sparse_metrics = {metric for _, metric, _, _, _, _ in sparse_samples}
+        self.assertEqual(
+            sparse_metrics,
+            set(report_benchmarks.OPENSIM_WORKLOAD_METRICS_BY_PROFILE["sparse-baseline"]),
+        )
+
+        # dense-pbr extracts materialDecodeTotalMs while omitting bomBakeDurationMs and teleportAvgDurationMs.
+        dense_samples = report_benchmarks._extract_opensim_workload_samples({
+            "profile": "dense-pbr",
+            "loginDurationMs": 1480,
+            "streamSettleDurationMs": 1000,
+            "primGeometryBuildMs": 95,
+            "textureDecodeTotalMs": 2300,
+            "meshDecodeTotalMs": 120,
+            "sculptsRequested": 4,
+            "sculptDecodeTotalMs": 115,
+            "materialsRequested": 6,
+            "materialDecodeTotalMs": 125,
+            "teleportAvgDurationMs": 0,
+            "bomBakeDurationMs": 0,
+            "heapDeltaMb": 3.9,
+        })
+        dense_metrics = {metric for _, metric, _, _, _, _ in dense_samples}
+        self.assertIn("materialDecodeTotalMs", dense_metrics)
+        self.assertNotIn("bomBakeDurationMs", dense_metrics)
+        self.assertNotIn("teleportAvgDurationMs", dense_metrics)
+
+        # sparse-baseline::heapDeltaMb respects the uncapped 8.0 MiB unit floor (not 0.8975 MiB).
+        sparse_heap = baseline["benchmarks"]["sparse-baseline::heapDeltaMb"]
+        defaults = baseline["defaults"]
+        unit_floors = report_benchmarks._merge_unit_floors(defaults.get("minDeltaAbsByUnit"))
+        resolved = report_benchmarks.resolve_noise_floor(
+            float(sparse_heap["median"]),
+            str(sparse_heap["unit"]),
+            default_min_abs=float(defaults["minDeltaAbs"]),
+            min_delta_abs_by_unit=unit_floors,
+            min_delta_rel_cap=float(defaults["minDeltaRelCap"]),
+            allow_uncapped=bool(sparse_heap.get("allowUncappedNoiseFloor", False)),
+        )
+        self.assertAlmostEqual(resolved, 8.0, places=4)
 
     def test_step_outcome_failure_with_zero_files_exits_zero_without_annotations(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

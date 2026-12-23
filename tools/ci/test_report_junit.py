@@ -719,6 +719,133 @@ class SharedReportJunitTest(unittest.TestCase):
                     self.assertEqual(rc, 1)
                     self.assertIn("Latency baseline validation failed", err.getvalue())
 
+    def test_empty_failed_run_skips_missing_latency_annotations_and_keeps_baseline_validation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            results_dir = os.path.join(tmp, "results")
+            latency_dir = os.path.join(tmp, "latency")
+            os.makedirs(results_dir)
+            os.makedirs(latency_dir)
+
+            baseline_path = os.path.join(tmp, "latency_baseline.json")
+            with open(baseline_path, "w", encoding="utf-8") as f:
+                f.write(
+                    '{\n'
+                    '  "schemaVersion": 1,\n'
+                    '  "defaults": {"softThresholdPct": 50.0, "hardThresholdPct": 150.0, "minDeltaMs": 200.0},\n'
+                    '  "metrics": {\n'
+                    '    "OpenSimLiveSocialTest.instantMessagesTravelBothWays::im_send_a_to_b": {"elapsedMs": 100.0},\n'
+                    '    "OpenSimLiveSocialTest.instantMessagesTravelBothWays::im_reply_b_to_a": {"elapsedMs": 300.0}\n'
+                    '  }\n'
+                    '}\n'
+                )
+
+            summary_path = os.path.join(tmp, "summary_failed_empty.md")
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                rc = report_junit.main([
+                    "--title", "OpenSim Live Protocol Tests",
+                    "--results-dir", results_dir,
+                    "--latency-dir", latency_dir,
+                    "--latency-baseline", baseline_path,
+                    "--fail-on-latency-regression",
+                    "--step-outcome", "failure",
+                    "--summary-file", summary_path,
+                ])
+            self.assertEqual(rc, 0)
+            self.assertNotIn("Missing Live Latency Metric", out.getvalue())
+            self.assertNotIn("::error", out.getvalue())
+            with open(summary_path, encoding="utf-8") as f:
+                summary = f.read()
+            self.assertIn("No JUnit XML reports were found in the test results directory.", summary)
+            self.assertIn("Live latency baseline comparison was skipped", summary)
+            self.assertNotIn("`MISSING`", summary)
+
+            # Invalid baseline must still fail closed even on an empty failed run.
+            malformed_path = os.path.join(tmp, "malformed.json")
+            with open(malformed_path, "w", encoding="utf-8") as f:
+                f.write("{broken")
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                rc = report_junit.main([
+                    "--results-dir", results_dir,
+                    "--latency-dir", latency_dir,
+                    "--latency-baseline", malformed_path,
+                    "--fail-on-latency-regression",
+                    "--step-outcome", "failure",
+                    "--summary-file", os.path.join(tmp, "summary_invalid.md"),
+                ])
+            self.assertEqual(rc, 1)
+            self.assertIn("Latency baseline validation failed", err.getvalue())
+
+    def test_empty_success_unspecified_or_partial_failed_runs_still_fail_on_missing_latency_metrics(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            baseline_path = os.path.join(tmp, "latency_baseline.json")
+            with open(baseline_path, "w", encoding="utf-8") as f:
+                f.write(
+                    '{\n'
+                    '  "schemaVersion": 1,\n'
+                    '  "defaults": {"softThresholdPct": 50.0, "hardThresholdPct": 150.0, "minDeltaMs": 200.0},\n'
+                    '  "metrics": {\n'
+                    '    "OpenSimLiveSocialTest.instantMessagesTravelBothWays::im_send_a_to_b": {"elapsedMs": 100.0},\n'
+                    '    "OpenSimLiveSocialTest.instantMessagesTravelBothWays::im_reply_b_to_a": {"elapsedMs": 300.0}\n'
+                    '  }\n'
+                    '}\n'
+                )
+
+            # 1. Empty run with step_outcome="success" and empty run with omitted step_outcome
+            for label, outcome_args in (
+                ("empty_success", ["--step-outcome", "success"]),
+                ("empty_unspecified", []),
+            ):
+                with self.subTest(case=label):
+                    results_dir = os.path.join(tmp, f"results_{label}")
+                    latency_dir = os.path.join(tmp, f"latency_{label}")
+                    os.makedirs(results_dir)
+                    os.makedirs(latency_dir)
+                    summary_path = os.path.join(tmp, f"summary_{label}.md")
+                    out = io.StringIO()
+                    with contextlib.redirect_stdout(out):
+                        rc = report_junit.main([
+                            "--results-dir", results_dir,
+                            "--latency-dir", latency_dir,
+                            "--latency-baseline", baseline_path,
+                            "--fail-on-latency-regression",
+                            "--summary-file", summary_path,
+                            *outcome_args,
+                        ])
+                    self.assertEqual(rc, 1)
+                    self.assertIn("Missing Live Latency Metric", out.getvalue())
+
+            # 2. Partial failed run (JUnit XML exists, latency metrics missing)
+            partial_results = os.path.join(tmp, "results_partial")
+            partial_latency = os.path.join(tmp, "latency_partial")
+            os.makedirs(partial_results)
+            os.makedirs(partial_latency)
+            with open(os.path.join(partial_results, "TEST-social.xml"), "w", encoding="utf-8") as f:
+                f.write(
+                    '<testsuite tests="1" failures="1">'
+                    '<testcase classname="OpenSimLiveSocialTest" name="instantMessagesTravelBothWays">'
+                    '<failure message="boom"/>'
+                    '</testcase></testsuite>'
+                )
+            summary_path = os.path.join(tmp, "summary_partial.md")
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                rc = report_junit.main([
+                    "--results-dir", partial_results,
+                    "--latency-dir", partial_latency,
+                    "--latency-baseline", baseline_path,
+                    "--fail-on-latency-regression",
+                    "--step-outcome", "failure",
+                    "--summary-file", summary_path,
+                ])
+            self.assertEqual(rc, 1)
+            self.assertIn("Missing Live Latency Metric", out.getvalue())
+            with open(summary_path, encoding="utf-8") as f:
+                summary = f.read()
+            self.assertNotIn("Live latency baseline comparison was skipped", summary)
+            self.assertIn("`MISSING`", summary)
+
 
 if __name__ == "__main__":
     unittest.main()

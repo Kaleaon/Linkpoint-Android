@@ -187,7 +187,7 @@ fun EstateTopObjectsSheet(
             }
         },
         modifier = Modifier.testTag("estate_top_objects_sheet"),
-        archetype = AdaptiveSheetArchetype.CONTENT_READER,
+        archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
     ) {
         EstateTopObjectsContent(
             reportType = selectedType,

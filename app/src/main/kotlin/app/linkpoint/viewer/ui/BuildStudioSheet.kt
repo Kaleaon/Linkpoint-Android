@@ -1015,6 +1015,7 @@ fun BuildStudioSheet(
         },
         scrollableBody = false,
         embeddedInSheet = embeddedInSheet,
+        applyReadingMeasure = false,
         modifier = modifier.testTag("build_studio_sheet"),
     ) {
         if (!isConnected) {

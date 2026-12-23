@@ -1559,7 +1559,7 @@ fun AreaSearchPanel(
             paneTitleText = stringResource(R.string.world_area_search_build_studio_title),
             delegateHeaderFocus = true,
             modifier = Modifier.testTag("area_search_build_studio_sheet"),
-            archetype = AdaptiveSheetArchetype.CONTENT_READER,
+            archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
         ) {
             BuildStudioSheet(
                 host = host,
