@@ -92,11 +92,13 @@ import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.voice.VoiceCaptionDisplayMode
 import app.linkpoint.viewer.voice.VoiceCaptionError
+import app.linkpoint.viewer.voice.VoiceCaptionLayoutMode
 import app.linkpoint.viewer.voice.VoiceCaptionModelDownloadPrompt
 import app.linkpoint.viewer.voice.VoiceCaptionSegment
 import app.linkpoint.viewer.voice.VoiceCaptionState
 import app.linkpoint.viewer.voice.setVoiceLiveCaptionsDisplayMode
 import app.linkpoint.viewer.voice.setVoiceLiveCaptionsEnabled
+import app.linkpoint.viewer.voice.setVoiceLiveCaptionsLayoutMode
 import app.linkpoint.viewer.voice.setVoiceLiveCaptionsSpokenLanguageTag
 import app.linkpoint.viewer.voice.setVoiceLiveCaptionsTranslationEnabled
 import kotlinx.coroutines.CancellationException
@@ -108,6 +110,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -412,6 +415,7 @@ internal fun VoiceLiveCaptionsMixerHostSection(
         onToggleTranslation = { host.setVoiceLiveCaptionsTranslationEnabled(it) },
         onSelectSpokenLanguage = { host.setVoiceLiveCaptionsSpokenLanguageTag(it) },
         onSelectDisplayMode = { host.setVoiceLiveCaptionsDisplayMode(it) },
+        onSelectLayoutMode = { host.setVoiceLiveCaptionsLayoutMode(it) },
         onConfirmModelDownload = { host.voiceLiveCaptions.confirmPendingModelDownload() },
         onDismissModelDownload = { host.voiceLiveCaptions.dismissPendingModelDownload() },
         modifier = modifier,
@@ -430,6 +434,7 @@ internal fun VoiceLiveCaptionsMixerSection(
     onToggleTranslation: (Boolean) -> Unit = {},
     onSelectSpokenLanguage: (String?) -> Unit = {},
     onSelectDisplayMode: (VoiceCaptionDisplayMode) -> Unit = {},
+    onSelectLayoutMode: (VoiceCaptionLayoutMode) -> Unit = {},
     onConfirmModelDownload: () -> Unit = {},
     onDismissModelDownload: () -> Unit = {},
 ) {
@@ -448,6 +453,10 @@ internal fun VoiceLiveCaptionsMixerSection(
             modifier = Modifier.testTag("voice_live_captions_switch"),
         )
         if (state.enabled) {
+            VoiceCaptionLayoutModeChips(
+                layoutMode = state.layoutMode,
+                onSelectLayoutMode = onSelectLayoutMode,
+            )
             ThemedSwitchRow(
                 title = stringResource(R.string.social_voice_captions_translate_title),
                 summary = stringResource(R.string.social_voice_captions_translate_subtitle),
@@ -552,6 +561,46 @@ private fun VoiceCaptionSpokenLanguageChips(
                     .testTag("voice_captions_spoken_lang_$code"),
             )
         }
+    }
+}
+
+@Composable
+private fun VoiceCaptionLayoutModeChips(
+    layoutMode: VoiceCaptionLayoutMode,
+    onSelectLayoutMode: (VoiceCaptionLayoutMode) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    ThemedFlowActionRow(
+        horizontalSpacing = 8.dp,
+        verticalSpacing = 8.dp,
+        modifier = modifier
+            .fillMaxWidth()
+            .selectableGroup(),
+    ) {
+        ThemedChip(
+            selected = layoutMode == VoiceCaptionLayoutMode.SPATIAL_AND_EDGE,
+            onClick = { onSelectLayoutMode(VoiceCaptionLayoutMode.SPATIAL_AND_EDGE) },
+            label = { Text(stringResource(R.string.social_voice_captions_layout_spatial)) },
+            modifier = Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .testTag("voice_captions_layout_spatial"),
+        )
+        ThemedChip(
+            selected = layoutMode == VoiceCaptionLayoutMode.BOTH,
+            onClick = { onSelectLayoutMode(VoiceCaptionLayoutMode.BOTH) },
+            label = { Text(stringResource(R.string.social_voice_captions_layout_both)) },
+            modifier = Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .testTag("voice_captions_layout_both"),
+        )
+        ThemedChip(
+            selected = layoutMode == VoiceCaptionLayoutMode.BAR_ONLY,
+            onClick = { onSelectLayoutMode(VoiceCaptionLayoutMode.BAR_ONLY) },
+            label = { Text(stringResource(R.string.social_voice_captions_layout_bar)) },
+            modifier = Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .testTag("voice_captions_layout_bar"),
+        )
     }
 }
 
@@ -729,6 +778,7 @@ private fun VoiceCaptionLineItem(
 fun VoiceLiveCaptionOverlay(
     host: ViewerHost,
     modifier: Modifier = Modifier,
+    positionedSpeakerIds: Set<UUID> = emptySet(),
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -788,8 +838,10 @@ fun VoiceLiveCaptionOverlay(
         onToggleTranslation = { host.setVoiceLiveCaptionsTranslationEnabled(it) },
         onSelectSpokenLanguage = { host.setVoiceLiveCaptionsSpokenLanguageTag(it) },
         onSelectDisplayMode = { host.setVoiceLiveCaptionsDisplayMode(it) },
+        onSelectLayoutMode = { host.setVoiceLiveCaptionsLayoutMode(it) },
         onConfirmModelDownload = { host.voiceLiveCaptions.confirmPendingModelDownload() },
         onDismissModelDownload = { host.voiceLiveCaptions.dismissPendingModelDownload() },
+        positionedSpeakerIds = positionedSpeakerIds,
         modifier = modifier,
     )
 }
@@ -860,8 +912,10 @@ internal fun VoiceLiveCaptionOverlayContent(
     onToggleTranslation: ((Boolean) -> Unit)? = null,
     onSelectSpokenLanguage: ((String?) -> Unit)? = null,
     onSelectDisplayMode: ((VoiceCaptionDisplayMode) -> Unit)? = null,
+    onSelectLayoutMode: ((VoiceCaptionLayoutMode) -> Unit)? = null,
     onConfirmModelDownload: (() -> Unit)? = null,
     onDismissModelDownload: (() -> Unit)? = null,
+    positionedSpeakerIds: Set<UUID> = emptySet(),
 ) {
     val cs = MaterialTheme.colorScheme
     val densityTokens = LocalLinkpointLook.current.densityTokens
@@ -950,7 +1004,25 @@ internal fun VoiceLiveCaptionOverlayContent(
     val saveCd = stringResource(R.string.social_voice_captions_save_cd)
     val hideCd = stringResource(R.string.social_voice_captions_hide_cd)
     val translateCd = stringResource(R.string.social_voice_captions_translate_cd)
-    val lines = remember(state.segments, state.partialSegment) { state.visibleLines(maxLines = 2) }
+    val layoutModeLabel = when (state.layoutMode) {
+        VoiceCaptionLayoutMode.SPATIAL_AND_EDGE -> stringResource(R.string.social_voice_captions_layout_spatial)
+        VoiceCaptionLayoutMode.BOTH -> stringResource(R.string.social_voice_captions_layout_both)
+        VoiceCaptionLayoutMode.BAR_ONLY -> stringResource(R.string.social_voice_captions_layout_bar)
+    }
+    val layoutModeCd = stringResource(R.string.social_voice_captions_layout_cd, layoutModeLabel)
+    val lines = remember(state.segments, state.partialSegment, state.layoutMode, positionedSpeakerIds) {
+        if (state.layoutMode.showsCaptionBarLines) {
+            state.visibleLines(maxLines = 2)
+        } else {
+            state.unpositionedFallbackLines(
+                positionedSpeakerIds = positionedSpeakerIds,
+                maxLines = 2,
+            )
+        }
+    }
+    val showLinesContainer = state.layoutMode.showsCaptionBarLines ||
+        state.error != null ||
+        lines.isNotEmpty()
 
     ThemedSurface(
         role = ThemedSurfaceRole.PANEL,
@@ -1045,6 +1117,17 @@ internal fun VoiceLiveCaptionOverlayContent(
                     )
                 },
                 actions = {
+                    if (onSelectLayoutMode != null) {
+                        ThemedChip(
+                            selected = state.layoutMode.showsSpatialBubbles,
+                            onClick = { onSelectLayoutMode(state.layoutMode.next()) },
+                            label = { Text(layoutModeLabel) },
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .semantics { contentDescription = layoutModeCd }
+                                .testTag("voice_captions_layout_mode_chip"),
+                        )
+                    }
                     if (onToggleTranslation != null) {
                         ThemedIconButton(
                             onClick = {
@@ -1176,57 +1259,59 @@ internal fun VoiceLiveCaptionOverlayContent(
                 )
             }
 
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .linkpointPoliteStatus()
-                    .testTag("voice_captions_lines"),
-                verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing / 4),
-            ) {
-                val error = state.error
-                when {
-                    error != null -> {
-                        val errorRes = when (error) {
-                            VoiceCaptionError.LANGUAGE_UNAVAILABLE ->
-                                R.string.social_voice_captions_error_language_unavailable
+            if (showLinesContainer) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .linkpointPoliteStatus()
+                        .testTag("voice_captions_lines"),
+                    verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing / 4),
+                ) {
+                    val error = state.error
+                    when {
+                        error != null -> {
+                            val errorRes = when (error) {
+                                VoiceCaptionError.LANGUAGE_UNAVAILABLE ->
+                                    R.string.social_voice_captions_error_language_unavailable
 
-                            VoiceCaptionError.RECOGNIZER_BUSY ->
-                                R.string.social_voice_captions_error_recognizer_busy
+                                VoiceCaptionError.RECOGNIZER_BUSY ->
+                                    R.string.social_voice_captions_error_recognizer_busy
 
-                            VoiceCaptionError.AUDIO_INTERRUPTED ->
-                                R.string.social_voice_captions_error_audio_interrupted
+                                VoiceCaptionError.AUDIO_INTERRUPTED ->
+                                    R.string.social_voice_captions_error_audio_interrupted
 
-                            VoiceCaptionError.UNAVAILABLE ->
-                                R.string.social_voice_captions_error_unavailable
-                        }
-                        Text(
-                            text = stringResource(errorRes),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.error,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.testTag("voice_captions_error"),
-                        )
-                    }
-
-                    lines.isEmpty() -> {
-                        Text(
-                            text = stringResource(R.string.social_voice_captions_listening),
-                            style = MaterialTheme.typography.bodySmall,
-                            fontStyle = FontStyle.Italic,
-                            color = cs.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-
-                    else -> {
-                        for (line in lines) {
-                            VoiceCaptionLineItem(
-                                line = line,
-                                translationEnabled = state.translationEnabled,
-                                displayMode = state.displayMode,
+                                VoiceCaptionError.UNAVAILABLE ->
+                                    R.string.social_voice_captions_error_unavailable
+                            }
+                            Text(
+                                text = stringResource(errorRes),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.error,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.testTag("voice_captions_error"),
                             )
+                        }
+
+                        lines.isEmpty() -> {
+                            Text(
+                                text = stringResource(R.string.social_voice_captions_listening),
+                                style = MaterialTheme.typography.bodySmall,
+                                fontStyle = FontStyle.Italic,
+                                color = cs.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+
+                        else -> {
+                            for (line in lines) {
+                                VoiceCaptionLineItem(
+                                    line = line,
+                                    translationEnabled = state.translationEnabled,
+                                    displayMode = state.displayMode,
+                                )
+                            }
                         }
                     }
                 }

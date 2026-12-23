@@ -25,6 +25,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryLinkBatchRequest
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
@@ -669,6 +670,64 @@ object InventoryClipboardPolicy {
             prunedClipboard = prunedClipboard,
         )
     }
+
+    /**
+     * Executes a single batched clipboard paste or paste-as-link session call
+     * with per-item error isolation: [batchAction] receives all [items] at once
+     * and returns a per-item [Exception?] list aligned by index (or throws a
+     * batch-level [Exception] applied to all items). [CancellationException] is
+     * always rethrown, and any failed item that is missing or no longer copyable
+     * in [inventoryState] (or reported as not found) is pruned from [clipboard].
+     */
+    suspend fun <T> executeBatchedPaste(
+        items: List<T>,
+        itemIdOf: (T) -> UUID,
+        clipboard: () -> List<InventoryClipboardItem>,
+        inventoryState: () -> InventoryState,
+        batchAction: suspend (List<T>) -> List<Exception?>,
+    ): InventoryClipboardBatchResult<T> {
+        val perItemErrors: List<Exception?> = try {
+            batchAction(items)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            List(items.size) { e }
+        }
+        val succeeded = mutableListOf<T>()
+        val failures = mutableListOf<Pair<T, Exception>>()
+        val staleIds = mutableSetOf<UUID>()
+        val latestInv = inventoryState()
+        for (index in items.indices) {
+            val item = items[index]
+            val error = perItemErrors.getOrNull(index)
+            if (error == null) {
+                succeeded += item
+            } else {
+                failures += item to error
+                val targetId = itemIdOf(item)
+                val latestItem = latestInv.findItem(targetId)
+                val isMissingOrIneligible = latestItem == null ||
+                    !canCopyToClipboard(latestInv, latestItem) ||
+                    (error is IllegalArgumentException && error.message?.contains("not found", ignoreCase = true) == true)
+                if (isMissingOrIneligible) {
+                    staleIds += targetId
+                }
+            }
+        }
+        val currentClipboard = clipboard()
+        val prunedClipboard = if (staleIds.isEmpty()) {
+            currentClipboard
+        } else {
+            currentClipboard.filterNot { entry ->
+                entry.itemId in staleIds || (entry.isLink && entry.assetId in staleIds)
+            }
+        }
+        return InventoryClipboardBatchResult(
+            succeeded = succeeded,
+            failures = failures,
+            prunedClipboard = prunedClipboard,
+        )
+    }
 }
 
 /**
@@ -693,13 +752,16 @@ internal fun pasteInventoryClipboardIntoFolder(
     )
     if (entries.isNotEmpty()) {
         runMutation("paste") {
-            val result = InventoryClipboardPolicy.executeBatchPaste(
+            val result = InventoryClipboardPolicy.executeBatchedPaste(
                 items = entries,
                 itemIdOf = { it.itemId },
                 clipboard = { host.inventoryClipboard.value },
                 inventoryState = { host.session.inventory.value },
-            ) { entry ->
-                host.session.copyInventoryItemAsync(entry.itemId, folder.id)
+            ) { batchEntries ->
+                host.session.copyInventoryItemsBatchAsync(
+                    itemIds = batchEntries.map { it.itemId },
+                    targetFolderId = folder.id,
+                ).outcomes.map { it.error }
             }
             host.inventoryClipboard.value = result.prunedClipboard
             val folderName = folder.name.ifBlank {
@@ -764,20 +826,24 @@ internal fun pasteInventoryClipboardLinkIntoFolder(
     )
     if (payloads.isNotEmpty()) {
         runMutation("paste as link") {
-            val result = InventoryClipboardPolicy.executeBatchPaste(
+            val result = InventoryClipboardPolicy.executeBatchedPaste(
                 items = payloads,
                 itemIdOf = { it.targetId },
                 clipboard = { host.inventoryClipboard.value },
                 inventoryState = { host.session.inventory.value },
-            ) { payload ->
-                val _ = host.session.createInventoryLinkWithMetadataAsync(
-                    targetId = payload.targetId,
+            ) { batchPayloads ->
+                host.session.createInventoryLinksBatchAsync(
+                    requests = batchPayloads.map { payload ->
+                        InventoryLinkBatchRequest(
+                            targetId = payload.targetId,
+                            invType = payload.invType,
+                            name = payload.name,
+                            description = payload.description,
+                            assetType = payload.assetType,
+                        )
+                    },
                     targetFolderId = folder.id,
-                    invType = payload.invType,
-                    name = payload.name,
-                    description = payload.description,
-                    assetType = payload.assetType,
-                )
+                ).outcomes.map { it.error }
             }
             host.inventoryClipboard.value = result.prunedClipboard
             val notice = InventoryClipboardPolicy.formatPasteLinkNotice(
