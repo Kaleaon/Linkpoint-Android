@@ -167,7 +167,7 @@ object LiquidGlassShaderSources {
             rgb = mix(rgb, uHighlight.rgb, rimMask * rimLight * 0.65 * uRefraction);
 
             float alpha = clamp(uTint.a + fresnel * 0.10 + topSpecular * 0.12, 0.0, 0.98);
-            return half4(clamp(rgb, 0.0, 1.0), alpha);
+            return half4(clamp(rgb, 0.0, 1.0) * alpha, alpha);
         }
     """
 
@@ -207,7 +207,7 @@ object LiquidGlassShaderSources {
 
             float3 rgb = mix(uBase.rgb, uHighlight.rgb, clamp(upperGloss, 0.0, upperPeak));
             rgb = mix(rgb, uAccent.rgb, clamp(bottomGlow, 0.0, bottomPeak));
-            return half4(clamp(rgb, 0.0, 1.0), uBase.a);
+            return half4(clamp(rgb, 0.0, 1.0) * uBase.a, uBase.a);
         }
     """
 }
@@ -288,7 +288,7 @@ internal fun clampLiquidGlassCornerRadiusPx(
 
 /**
  * Reusable per-surface draw cache for Liquid Glass surfaces, eliminating per-frame [Stroke],
- * [ShaderBrush], [Brush], [Path], and WCAG border-contrast recomputations.
+ * [ShaderBrush], [Brush], [Path], WCAG tint, and WCAG border-contrast recomputations.
  */
 internal class LiquidGlassDrawCache {
     private var cachedStrokeWidthPx: Float = Float.NaN
@@ -301,6 +301,18 @@ internal class LiquidGlassDrawCache {
     private var cachedOutlineVariant: Color = Color.Unspecified
     private var cachedSurfaceContainerHigh: Color = Color.Unspecified
     private var cachedContrastBorderColor: Color = Color.Unspecified
+
+    private var hasCachedGlassTint: Boolean = false
+    private var cachedTintBaseTint: Color = Color.Unspecified
+    private var cachedTintPaletteOverlayEnabled: Boolean = false
+    private var cachedTintOverlayColor: Color = Color.Unspecified
+    private var cachedTintOverlayOpacity: Float = Float.NaN
+    private var cachedTintOverlayBlendMode: String? = null
+    private var cachedTintAlpha: Float = Float.NaN
+    private var cachedTintHighlight: Color = Color.Unspecified
+    private var cachedTintIsLight: Boolean = false
+    private var cachedTintRefractionStrength: Float = Float.NaN
+    private var cachedResolvedGlassTint: Color = Color.Unspecified
 
     private var hasCachedGlassBorderContrast: Boolean = false
     private var cachedGlassOutlineVariant: Color = Color.Unspecified
@@ -376,6 +388,62 @@ internal class LiquidGlassDrawCache {
             hasCachedBorderContrast = true
         }
         return cachedContrastBorderColor
+    }
+
+    fun resolvedLiquidGlassTint(
+        baseTint: Color,
+        paletteOverlayEnabled: Boolean,
+        overlayColor: Color,
+        overlayOpacity: Float,
+        overlayBlendMode: String?,
+        alpha: Float,
+        highlight: Color,
+        isLight: Boolean,
+        refractionStrength: Float,
+        computeTint: () -> Color = {
+            val rawBaseTint = if (paletteOverlayEnabled) {
+                applyLiquidGlassOverlayTint(
+                    tint = baseTint,
+                    overlayColor = overlayColor,
+                    overlayOpacity = overlayOpacity,
+                    overlayBlendMode = overlayBlendMode,
+                )
+            } else {
+                baseTint
+            }
+            ColorContrast.resolveLiquidGlassTint(
+                baseTint = rawBaseTint,
+                alpha = alpha,
+                highlight = highlight,
+                isLight = isLight,
+                refractionStrength = refractionStrength,
+            )
+        },
+    ): Color {
+        if (!hasCachedGlassTint ||
+            cachedTintBaseTint != baseTint ||
+            cachedTintPaletteOverlayEnabled != paletteOverlayEnabled ||
+            cachedTintOverlayColor != overlayColor ||
+            cachedTintOverlayOpacity != overlayOpacity ||
+            cachedTintOverlayBlendMode != overlayBlendMode ||
+            cachedTintAlpha != alpha ||
+            cachedTintHighlight != highlight ||
+            cachedTintIsLight != isLight ||
+            cachedTintRefractionStrength != refractionStrength
+        ) {
+            cachedResolvedGlassTint = computeTint()
+            cachedTintBaseTint = baseTint
+            cachedTintPaletteOverlayEnabled = paletteOverlayEnabled
+            cachedTintOverlayColor = overlayColor
+            cachedTintOverlayOpacity = overlayOpacity
+            cachedTintOverlayBlendMode = overlayBlendMode
+            cachedTintAlpha = alpha
+            cachedTintHighlight = highlight
+            cachedTintIsLight = isLight
+            cachedTintRefractionStrength = refractionStrength
+            hasCachedGlassTint = true
+        }
+        return cachedResolvedGlassTint
     }
 
     fun resolvedLiquidGlassBorderColor(
@@ -3388,18 +3456,12 @@ private class ThemedLiquidGlassNode(
         val look = currentValueOf(LocalLinkpointLook)
         val highlight = lp.specularHighlight
         val isLight = lp.isLight
-        val rawBaseTint = if (look.paletteOverlayEnabled) {
-            applyLiquidGlassOverlayTint(
-                tint = resolvedBaseColor,
-                overlayColor = look.paletteOverlayColor,
-                overlayOpacity = look.paletteOverlayOpacity,
-                overlayBlendMode = look.paletteOverlayBlendMode,
-            )
-        } else {
-            resolvedBaseColor
-        }
-        val tint = ColorContrast.resolveLiquidGlassTint(
-            baseTint = rawBaseTint,
+        val tint = drawCache.resolvedLiquidGlassTint(
+            baseTint = resolvedBaseColor,
+            paletteOverlayEnabled = look.paletteOverlayEnabled,
+            overlayColor = look.paletteOverlayColor,
+            overlayOpacity = look.paletteOverlayOpacity,
+            overlayBlendMode = look.paletteOverlayBlendMode,
             alpha = alpha,
             highlight = highlight,
             isLight = isLight,
@@ -3599,10 +3661,13 @@ internal fun Modifier.themedSurfaceTreatment(
                 refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
                 glassEnabled = true,
                 borderColor = frostedRimBorderColor,
+                bottomCornerRadius = bottomCornerRadius,
                 rimWidth = frostedRimBorderWidth,
+                drawRim = drawRim,
                 overlayColor = overlayColor,
                 overlayOpacity = overlayOpacity,
                 overlayBlendMode = overlayBlendMode,
+                cornerRadii = cornerRadii,
             )
         }
 
