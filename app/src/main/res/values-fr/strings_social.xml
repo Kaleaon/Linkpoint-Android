@@ -291,11 +291,19 @@
         <item quantity="other">%1$d éléments portés ou dossiers contenant des éléments portés seront ignorés.</item>
     </plurals>
     <string name="inventory_demo_trash_dialog_title">Mettre les démos à la corbeille ?</string>
+    <string name="inventory_filter_date_days">Jours</string>
+    <string name="inventory_filter_date_hours">Heures</string>
+    <string name="inventory_filter_date_newer_than">Plus récent que</string>
+    <string name="inventory_filter_date_older_than">Plus ancien que</string>
     <string name="inventory_filter_more_types_helper">La sélection d\'un type supplémentaire efface le filtre de catégorie.</string>
     <string name="inventory_filter_section_category">Catégorie (sélection unique)</string>
+    <string name="inventory_filter_section_date">Date</string>
     <string name="inventory_filter_section_more_types">Autres types (sélection multiple)</string>
     <string name="inventory_filter_section_permissions">Permissions (sélection multiple)</string>
     <string name="inventory_filter_section_scope">Portée</string>
+    <string name="inventory_filter_since_logoff">Depuis la déconnexion</string>
+    <string name="inventory_filter_since_logoff_fallback_summary">Aucune déconnexion précédente ; heure de connexion actuelle utilisée.</string>
+    <string name="inventory_filter_since_logoff_summary">Depuis la fin de la session précédente</string>
     <plurals name="inventory_filters_active_cd">
         <item quantity="one">Filtres, %1$d actif</item>
         <item quantity="many">Filtres, %1$d actifs</item>
@@ -841,6 +849,8 @@
     <string name="social_display_name_format_display_only">Afficher uniquement le nom</string>
     <string name="social_display_name_format_legacy_only">Nom d\'utilisateur historique seulement</string>
     <string name="social_display_name_format_title">Afficher le format du nom</string>
+    <string name="social_group_notice_meta_from">De %1$s</string>
+    <string name="social_group_notice_meta_group_and_from">%1$s · De %2$s</string>
     <string name="social_group_tab_bans">Bannissements</string>
     <string name="social_group_tab_land_and_money">Terrains et argent</string>
     <string name="social_group_tab_members">Membres</string>

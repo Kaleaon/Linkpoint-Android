@@ -232,6 +232,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
         ResponsiveLazyColumn(
             modifier = Modifier.fillMaxSize(),
             maxWidth = 760.dp,
+            applyShellOverlayBottomPadding = true,
         ) {
             item(key = "controls_section_filter") {
                 ThemedFlowActionRow(
@@ -575,26 +576,35 @@ fun ControlsSettingsScreen(host: ViewerHost) {
         val actionLabel =
             when (activeCapture) {
                 is CaptureTarget.KeyboardSlot -> {
-                    val slotLabel = if (activeCapture.slot == 0) "Primary" else "Alt"
-                    "${stringResource(activeCapture.action.labelRes)} ($slotLabel Key)"
+                    val slotLabel =
+                        stringResource(
+                            if (activeCapture.slot == 0) {
+                                R.string.settings_controls_capture_slot_primary
+                            } else {
+                                R.string.settings_controls_capture_slot_alt
+                            },
+                        )
+                    stringResource(
+                        R.string.settings_controls_capture_action_keyboard,
+                        stringResource(activeCapture.action.labelRes),
+                        slotLabel,
+                    )
                 }
 
                 is CaptureTarget.GamepadSlot -> {
-                    "${stringResource(activeCapture.action.labelRes)} (Controller Button)"
+                    stringResource(
+                        R.string.settings_controls_capture_action_controller,
+                        stringResource(activeCapture.action.labelRes),
+                    )
                 }
             }
         val prompt =
-            when (activeCapture) {
-                is CaptureTarget.KeyboardSlot -> {
-                    "Press any hardware key or modifier chord (Ctrl / Alt / Shift + Key). " +
-                        "Press Esc to cancel or Tab to navigate dialog actions."
-                }
-
-                is CaptureTarget.GamepadSlot -> {
-                    "Press any button on your Bluetooth or USB controller, " +
-                        "or pick a button visually below."
-                }
-            }
+            stringResource(
+                when (activeCapture) {
+                    is CaptureTarget.KeyboardSlot -> R.string.settings_controls_capture_keyboard_prompt
+                    is CaptureTarget.GamepadSlot -> R.string.settings_controls_capture_gamepad_prompt
+                },
+            )
         ThemedDialog(
             title = stringResource(R.string.settings_controls_settings_rebind, actionLabel),
             onDismissRequest = { captureTarget = null },
