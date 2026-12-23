@@ -39,26 +39,22 @@ import java.util.TimeZone
 object PhoneCatalogVisualSnapshotSpec {
     const val SNAPSHOT_PREFIX = "app.linkpoint.viewer.ui.PhoneCatalogVisualSnapshotTest"
 
-    const val BUCKET_COMPACT_PHONE_360DP = "compactPhone360dp"
     const val BUCKET_STANDARD_PHONE_412DP = "standardPhone412dp"
     const val BUCKET_LANDSCAPE_PHONE_640DP = "landscapePhone640dp"
     const val BUCKET_FONT_SCALE_150_PHONE_360DP = "fontScale150Phone360dp"
 
     const val BUCKET_FLIP_PHONE_320DP = "flipPhone320dp"
     const val BUCKET_FLIP_PHONE_320DP_SHELL_CHROME = "flipPhone320dpShellChrome"
-    const val BUCKET_COMPACT_PHONE_360DP_SHELL_CHROME = "compactPhone360dpShellChrome"
     const val BUCKET_FONT_SCALE_200_PHONE_360DP = "fontScale200Phone360dp"
     const val BUCKET_COMPACT_PHONE_360DP_LIGHT = "compactPhone360dpLight"
     const val BUCKET_NAV_CHROME_PACK_PREFIX = "compactPhone360dpShellChromePack"
 
     /**
-     * Full 23-screen phone snapshot buckets.
+     * Full 23-screen phone snapshot buckets not already owned by [CatalogFormFactorVisualSnapshotTest].
      */
     val ALL_23_SCREEN_BUCKETS: List<String> = listOf(
-        BUCKET_COMPACT_PHONE_360DP,
         BUCKET_STANDARD_PHONE_412DP,
         BUCKET_LANDSCAPE_PHONE_640DP,
-        BUCKET_FONT_SCALE_150_PHONE_360DP,
     )
 
     /**
@@ -79,7 +75,6 @@ object PhoneCatalogVisualSnapshotSpec {
     val EXPANDED_REPRESENTATIVE_BUCKETS: List<String> = listOf(
         BUCKET_FLIP_PHONE_320DP,
         BUCKET_FLIP_PHONE_320DP_SHELL_CHROME,
-        BUCKET_COMPACT_PHONE_360DP_SHELL_CHROME,
         BUCKET_FONT_SCALE_200_PHONE_360DP,
         BUCKET_COMPACT_PHONE_360DP_LIGHT,
     )
@@ -92,12 +87,15 @@ object PhoneCatalogVisualSnapshotSpec {
 }
 
 /**
- * Parameterized phone Roborazzi visual snapshot suite covering:
- * 1. All 23 canonical screens in [CatalogScreenRegistry.ENTRIES] across 360dp portrait, 412dp
- *    portrait, 640dp landscape, and 360dp at 1.5x font scale.
- * 2. Representative phone screens across 320dp flip-phone, 320dp shell chrome, 360dp shell chrome,
+ * Parameterized phone Roborazzi visual snapshot suite covering unique phone configurations not
+ * already owned by [CatalogFormFactorVisualSnapshotTest]:
+ * 1. Standard phone portrait (`w412dp-h915dp-port`, 1.0x font scale, all 23 canonical screens)
+ * 2. Compact phone landscape (`w640dp-h360dp-land`, 1.0x font scale, all 23 canonical screens)
+ * 3. Compact phone large font (`w360dp-h800dp`, 1.5x font scale) for the 18 canonical screens
+ *    outside [CatalogVisualSnapshotSpec.REPRESENTATIVE_ACCESSIBILITY_SCREEN_IDS]
+ * 4. Representative phone screens across 320dp flip-phone, 320dp shell chrome, 360dp shell chrome,
  *    360dp at 2.0x font scale, and 360dp light theme.
- * 3. All 21 [NavChrome] layout packs in [LayoutPacks.ALL] on 360dp phone shell chrome.
+ * 5. All 21 [NavChrome] layout packs in [LayoutPacks.ALL] on 360dp phone shell chrome.
  *
  * Baseline environment:
  * - Pinned to Linux JVM (`ubuntu-latest` CI runners) with Robolectric SDK 35, native graphics
@@ -220,22 +218,6 @@ class PhoneCatalogVisualSnapshotTest {
     }
 
     @Test
-    @Config(qualifiers = "w360dp-h800dp")
-    fun compactPhone360dpAll23CanonicalScreens() {
-        captureAll23CanonicalScreens(
-            FormFactorMatrixConfig(
-                name = PhoneCatalogVisualSnapshotSpec.BUCKET_COMPACT_PHONE_360DP,
-                viewportWidthDp = 360f,
-                viewportHeightDp = 800f,
-                postureKind = DevicePostureKind.FLAT,
-                fontScale = 1.0f,
-                useSplitHost = false,
-                useShellChrome = true,
-            ),
-        )
-    }
-
-    @Test
     @Config(qualifiers = "w412dp-h915dp-port")
     fun standardPhone412dpAll23CanonicalScreens() {
         captureAll23CanonicalScreens(
@@ -269,9 +251,12 @@ class PhoneCatalogVisualSnapshotTest {
 
     @Test
     @Config(qualifiers = "w360dp-h800dp")
-    fun fontScale150PercentPhone360dpAll23CanonicalScreens() {
-        captureAll23CanonicalScreens(
-            FormFactorMatrixConfig(
+    fun fontScale150PercentPhone360dpNonOverlappingCanonicalScreens() {
+        val representativeIds = CatalogVisualSnapshotSpec.REPRESENTATIVE_ACCESSIBILITY_SCREEN_IDS.toSet()
+        val nonOverlappingEntries = CatalogScreenRegistry.ENTRIES.filter { it.id !in representativeIds }
+        captureEntries(
+            entries = nonOverlappingEntries,
+            config = FormFactorMatrixConfig(
                 name = PhoneCatalogVisualSnapshotSpec.BUCKET_FONT_SCALE_150_PHONE_360DP,
                 viewportWidthDp = 360f,
                 viewportHeightDp = 800f,
@@ -308,23 +293,6 @@ class PhoneCatalogVisualSnapshotTest {
                 name = PhoneCatalogVisualSnapshotSpec.BUCKET_FLIP_PHONE_320DP_SHELL_CHROME,
                 viewportWidthDp = 320f,
                 viewportHeightDp = 533f,
-                postureKind = DevicePostureKind.FLAT,
-                fontScale = 1.0f,
-                useSplitHost = false,
-                useShellChrome = true,
-            ),
-        )
-    }
-
-    @Test
-    @Config(qualifiers = "w360dp-h800dp")
-    fun compactPhone360dpShellChromeRepresentativePhoneScreens() {
-        captureEntries(
-            entries = representativeEntries(),
-            config = FormFactorMatrixConfig(
-                name = PhoneCatalogVisualSnapshotSpec.BUCKET_COMPACT_PHONE_360DP_SHELL_CHROME,
-                viewportWidthDp = 360f,
-                viewportHeightDp = 800f,
                 postureKind = DevicePostureKind.FLAT,
                 fontScale = 1.0f,
                 useSplitHost = false,

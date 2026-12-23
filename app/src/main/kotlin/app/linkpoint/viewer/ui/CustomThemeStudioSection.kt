@@ -49,7 +49,6 @@ import app.linkpoint.viewer.theme.CustomTheme
 import app.linkpoint.viewer.theme.CustomThemeCodec
 import app.linkpoint.viewer.theme.EditableThemeToken
 import app.linkpoint.viewer.theme.LinkpointIcons
-import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ThemeContrastWarning
 import app.linkpoint.viewer.theme.ThemeValidationError
@@ -64,6 +63,7 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
+import app.linkpoint.viewer.ui.components.ThemedStatusCard
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -149,7 +149,6 @@ internal fun CustomThemeStudioTabContent(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    val lp = LocalLinkpoint.current
     val performHaptic = rememberHapticPerformer()
     val adaptiveSpec = LocalAdaptiveSheetSpec.current
 
@@ -195,18 +194,16 @@ internal fun CustomThemeStudioTabContent(
 
             if (contrastWarnings.isNotEmpty()) {
                 val warningLook = LocalLinkpointLook.current
-                ThemedSurface(
+                ThemedStatusCard(
+                    tone = StatusBadgeTone.WARNING,
                     role = ThemedSurfaceRole.TILE,
-                    containerColor = lp.warn.copy(alpha = 0.12f),
-                    border = warningLook.borderStroke(
-                        color = lp.warn.copy(alpha = 0.40f),
-                        width = warningLook.controlBorderWidth.coerceAtLeast(1.dp),
-                    ),
+                    blendFraction = 0.12f,
+                    borderWidth = warningLook.controlBorderWidth.coerceAtLeast(1.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .linkpointPoliteStatus(mergeDescendants = true)
                         .testTag("theme_studio_contrast_warning"),
-                ) {
+                ) { colors ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -217,7 +214,7 @@ internal fun CustomThemeStudioTabContent(
                         Icon(
                             imageVector = LinkpointIcons.Status.Warning,
                             contentDescription = null,
-                            tint = lp.warn,
+                            tint = colors.iconTint,
                             modifier = Modifier
                                 .padding(top = 2.dp)
                                 .size(18.dp),
@@ -230,7 +227,7 @@ internal fun CustomThemeStudioTabContent(
                                 text = stringResource(R.string.theme_studio_low_contrast_title),
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.SemiBold,
-                                color = lp.warn,
+                                color = colors.titleAccentColor,
                             )
                             val warningSummary = contrastWarnings.map { warning ->
                                 "${stringResource(warning.labelRes)}: ${LocaleFormatters.formatDecimal(warning.ratio, decimals = 1)}:1"
@@ -238,7 +235,7 @@ internal fun CustomThemeStudioTabContent(
                             Text(
                                 text = warningSummary,
                                 style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
-                                color = cs.onSurfaceVariant,
+                                color = colors.secondaryTextColor,
                             )
                         }
                     }

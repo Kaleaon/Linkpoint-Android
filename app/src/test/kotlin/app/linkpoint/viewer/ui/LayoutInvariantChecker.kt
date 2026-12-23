@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import java.util.Locale
@@ -115,8 +116,11 @@ object LayoutInvariantChecker {
 
     private data class TraversalScope(
         val cellLabel: String,
-        val entry: CatalogScreenEntry,
-        val config: FormFactorMatrixConfig,
+        val screenId: String,
+        val screenDisplayName: String,
+        val configName: String,
+        val viewportWidthDp: Float,
+        val viewportHeightDp: Float,
         val pxPerDp: Float,
         val primaryControlTags: Set<String>,
         val activeHorizontalBoundsDp: FloatRangeDp,
@@ -156,6 +160,105 @@ object LayoutInvariantChecker {
         val isVisible: Boolean,
         val isOverlayOptOutNode: Boolean,
     )
+
+    fun collectSurfaceViolations(
+        composeRule: ComposeContentTestRule,
+        surfaceId: String,
+        surfaceDisplayName: String,
+        configName: String,
+        viewportWidthDp: Float,
+        viewportHeightDp: Float,
+        rootNode: SemanticsNode? = null,
+        useDialogRootIfPresent: Boolean = false,
+        fontScale: Float = 1.0f,
+        postureKind: DevicePostureKind = DevicePostureKind.FLAT,
+        layoutDirection: LayoutDirection = LayoutDirection.Ltr,
+    ): List<LayoutInvariantViolation> {
+        val violations = mutableListOf<LayoutInvariantViolation>()
+        val cellLabel = "[screen=$surfaceId ($surfaceDisplayName), config=$configName, " +
+            "viewport=${viewportWidthDp.toInt()}x${viewportHeightDp.toInt()}dp, " +
+            "posture=$postureKind, fontScale=${fontScale}x, dir=$layoutDirection]"
+
+        fun addViolation(
+            rule: LayoutInvariantRule,
+            nodeDescriptor: String,
+            detail: String,
+        ) {
+            violations += LayoutInvariantViolation(
+                screenId = surfaceId,
+                screenDisplayName = surfaceDisplayName,
+                configName = configName,
+                rule = rule,
+                nodeDescriptor = nodeDescriptor,
+                detail = detail,
+                cellLabel = cellLabel,
+            )
+        }
+
+        val targetRootNode = rootNode ?: run {
+            val dialogs = if (useDialogRootIfPresent) {
+                composeRule.onAllNodes(isDialog(), useUnmergedTree = true).fetchSemanticsNodes()
+            } else {
+                emptyList()
+            }
+            if (dialogs.isNotEmpty()) {
+                dialogs.first()
+            } else {
+                composeRule.onRoot(useUnmergedTree = true).fetchSemanticsNode()
+            }
+        }
+
+        val pxPerDp = composeRule.density.density.takeIf { it > 0f } ?: 1f
+        val rootWidthDp = targetRootNode.size.width / pxPerDp
+        val rootHeightDp = targetRootNode.size.height / pxPerDp
+        val rootDescriptor = describeSemanticsNode(targetRootNode, siblingIndex = 0)
+        if (rootWidthDp <= 0f || rootHeightDp <= 0f) {
+            addViolation(
+                rule = LayoutInvariantRule.COLLAPSED_NODE,
+                nodeDescriptor = rootDescriptor,
+                detail = "surface root has zero bounds (${formatDp(rootWidthDp)}x${formatDp(rootHeightDp)}dp)",
+            )
+        }
+        val rootLeftDp = targetRootNode.positionInRoot.x / pxPerDp
+        val rootRightDp = rootLeftDp + rootWidthDp
+        if (rootLeftDp < -OVERFLOW_TOLERANCE_DP || rootRightDp > viewportWidthDp + OVERFLOW_TOLERANCE_DP) {
+            addViolation(
+                rule = LayoutInvariantRule.HORIZONTAL_OVERFLOW,
+                nodeDescriptor = rootDescriptor,
+                detail = "surface root horizontally overflows viewport " +
+                    "(unclipped=[${formatDp(rootLeftDp)}..${formatDp(rootRightDp)}]dp, " +
+                    "viewportWidthDp=$viewportWidthDp)",
+            )
+        }
+
+        val rootScope = TraversalScope(
+            cellLabel = cellLabel,
+            screenId = surfaceId,
+            screenDisplayName = surfaceDisplayName,
+            configName = configName,
+            viewportWidthDp = viewportWidthDp,
+            viewportHeightDp = viewportHeightDp,
+            pxPerDp = pxPerDp,
+            primaryControlTags = emptySet(),
+            activeHorizontalBoundsDp = FloatRangeDp(0f, viewportWidthDp),
+            horizontalScrollViewportDp = null,
+            verticalScrollViewportDp = null,
+            inHorizontalScroll = false,
+            inVerticalScroll = false,
+            inPannableViewport = false,
+            inOverlayOptOut = false,
+            hasSatisfiedClickableAncestor = false,
+        )
+
+        walkSemanticsTree(
+            node = targetRootNode,
+            siblingIndex = 0,
+            scope = rootScope,
+            violations = violations,
+        )
+
+        return violations
+    }
 
     fun collectViolations(
         composeRule: ComposeContentTestRule,
@@ -319,8 +422,11 @@ object LayoutInvariantChecker {
 
         val rootScope = TraversalScope(
             cellLabel = cellLabel,
-            entry = entry,
-            config = config,
+            screenId = entry.id,
+            screenDisplayName = entry.displayName,
+            configName = config.name,
+            viewportWidthDp = config.viewportWidthDp,
+            viewportHeightDp = config.viewportHeightDp,
             pxPerDp = pxPerDp,
             primaryControlTags = entry.primaryControlTags.toSet(),
             activeHorizontalBoundsDp = FloatRangeDp(0f, config.viewportWidthDp),
@@ -359,16 +465,6 @@ object LayoutInvariantChecker {
         val cellLabel = "[screen=$screenId ($screenDisplayName), config=${config.name}, " +
             "viewport=${config.viewportWidthDp.toInt()}x${config.viewportHeightDp.toInt()}dp, " +
             "posture=${config.postureKind}, fontScale=${config.fontScale}x]"
-
-        val entry = CatalogScreenEntry(
-            id = screenId,
-            displayName = screenDisplayName,
-            tier = "modal",
-            composableName = screenDisplayName,
-            primaryRootTag = rootTag ?: screenId,
-            primaryControlTags = primaryControlTags,
-            content = {},
-        )
 
         val (rootNode, rootBounds) = if (rootTag != null) {
             val taggedNodes = composeRule.onAllNodesWithTag(rootTag, useUnmergedTree = true).fetchSemanticsNodes()
@@ -433,8 +529,11 @@ object LayoutInvariantChecker {
 
         val rootScope = TraversalScope(
             cellLabel = cellLabel,
-            entry = entry,
-            config = config,
+            screenId = screenId,
+            screenDisplayName = screenDisplayName,
+            configName = config.name,
+            viewportWidthDp = config.viewportWidthDp,
+            viewportHeightDp = config.viewportHeightDp,
             pxPerDp = pxPerDp,
             primaryControlTags = primaryControlTags.toSet(),
             activeHorizontalBoundsDp = FloatRangeDp(0f, config.viewportWidthDp),
@@ -577,7 +676,7 @@ object LayoutInvariantChecker {
     ) {
         if (scope.inPannableViewport) return
         if (isPrimaryVerticalScrollContainer &&
-            scope.config.viewportHeightDp >= 300f &&
+            scope.viewportHeightDp >= 300f &&
             (metrics.heightDp <= 0f || metrics.visibleHeightDp < MIN_PRIMARY_SCROLL_VIEWPORT_HEIGHT_DP)
         ) {
             violations += makeViolation(
@@ -694,7 +793,7 @@ object LayoutInvariantChecker {
                 detail = "child horizontal overflow on ${metrics.descriptor} " +
                     "(unclipped=[${formatDp(metrics.unclippedLeftDp)}..${formatDp(metrics.unclippedRightDp)}]dp, " +
                     "container=[${formatDp(bounds.start)}..${formatDp(bounds.end)}]dp, " +
-                    "viewportWidth=${scope.config.viewportWidthDp.toInt()}dp)",
+                    "viewportWidth=${scope.viewportWidthDp.toInt()}dp)",
             )
             return
         }
@@ -735,7 +834,7 @@ object LayoutInvariantChecker {
             val clippedTopDp = (metrics.visibleTopDp - metrics.unclippedTopDp).coerceAtLeast(0f)
             val clippedBottomDp = (metrics.unclippedBottomDp - metrics.visibleBottomDp).coerceAtLeast(0f)
             if (metrics.unclippedTopDp < -OVERFLOW_TOLERANCE_DP ||
-                metrics.unclippedBottomDp > scope.config.viewportHeightDp + OVERFLOW_TOLERANCE_DP ||
+                metrics.unclippedBottomDp > scope.viewportHeightDp + OVERFLOW_TOLERANCE_DP ||
                 clippedTopDp > VERTICAL_CLIP_TOLERANCE_DP ||
                 clippedBottomDp > VERTICAL_CLIP_TOLERANCE_DP
             ) {
@@ -746,7 +845,7 @@ object LayoutInvariantChecker {
                     detail = "vertical clipping on non-scrollable ${metrics.descriptor} " +
                         "(unclipped=[${formatDp(metrics.unclippedTopDp)}..${formatDp(metrics.unclippedBottomDp)}]dp, " +
                         "visible=[${formatDp(metrics.visibleTopDp)}..${formatDp(metrics.visibleBottomDp)}]dp, " +
-                        "viewportHeight=${scope.config.viewportHeightDp.toInt()}dp)",
+                        "viewportHeight=${scope.viewportHeightDp.toInt()}dp)",
                 )
             }
             return
@@ -915,27 +1014,37 @@ object LayoutInvariantChecker {
 
         val isCriticalControl = isCriticalControlTextNode(metrics, scope)
         for (result in results) {
-            if (result.layoutInput.overflow == TextOverflow.Ellipsis) {
+            if (result.layoutInput.overflow == TextOverflow.Ellipsis && isCriticalControl) {
                 val ellipsized = (0 until result.lineCount).any { line -> result.isLineEllipsized(line) }
-                if (!isCriticalControl || !ellipsized) continue
-                violations += makeViolation(
-                    scope = scope,
-                    rule = LayoutInvariantRule.TEXT_VISUAL_OVERFLOW,
-                    nodeDescriptor = metrics.descriptor,
-                    detail = "critical control text ellipsized on ${metrics.descriptor} " +
-                        "(overflow=${result.layoutInput.overflow}, lineCount=${result.lineCount})",
-                )
-                return
+                if (ellipsized) {
+                    violations += makeViolation(
+                        scope = scope,
+                        rule = LayoutInvariantRule.TEXT_VISUAL_OVERFLOW,
+                        nodeDescriptor = metrics.descriptor,
+                        detail = "critical control text ellipsized on ${metrics.descriptor} " +
+                            "(overflow=${result.layoutInput.overflow}, lineCount=${result.lineCount})",
+                    )
+                    return
+                }
             }
             if (!result.hasVisualOverflow) continue
+            val isEllipsis = result.layoutInput.overflow == TextOverflow.Ellipsis
 
             val maxLineRightPx = (0 until result.lineCount)
                 .maxOfOrNull { line -> result.getLineRight(line) } ?: 0f
             val horizontalOverflowDp = ((maxLineRightPx - result.size.width) / scope.pxPerDp)
                 .coerceAtLeast(0f)
-            val significantWidthOverflow = result.didOverflowWidth &&
+            val verticalOverflowDp = ((result.multiParagraph.height - result.size.height) / scope.pxPerDp)
+                .coerceAtLeast(0f)
+            val significantWidthOverflow = !isEllipsis &&
+                result.didOverflowWidth &&
                 horizontalOverflowDp > TEXT_OVERFLOW_TOLERANCE_DP
-            if (!result.didOverflowHeight && !significantWidthOverflow) continue
+            val hasVerticalHeightOverflow = if (isEllipsis) {
+                result.didOverflowHeight && verticalOverflowDp > TEXT_OVERFLOW_TOLERANCE_DP
+            } else {
+                result.didOverflowHeight
+            }
+            if (!hasVerticalHeightOverflow && !significantWidthOverflow) continue
 
             violations += makeViolation(
                 scope = scope,
@@ -946,6 +1055,7 @@ object LayoutInvariantChecker {
                     "didOverflowWidth=${result.didOverflowWidth}, " +
                     "horizontalOverflowDp=${formatDp(horizontalOverflowDp)}, " +
                     "didOverflowHeight=${result.didOverflowHeight}, " +
+                    "verticalOverflowDp=${formatDp(verticalOverflowDp)}, " +
                     "lineCount=${result.lineCount})",
             )
             return
@@ -1095,9 +1205,9 @@ object LayoutInvariantChecker {
         nodeDescriptor: String,
         detail: String,
     ): LayoutInvariantViolation = LayoutInvariantViolation(
-        screenId = scope.entry.id,
-        screenDisplayName = scope.entry.displayName,
-        configName = scope.config.name,
+        screenId = scope.screenId,
+        screenDisplayName = scope.screenDisplayName,
+        configName = scope.configName,
         rule = rule,
         nodeDescriptor = nodeDescriptor,
         detail = detail,
@@ -1190,21 +1300,36 @@ object LayoutInvariantChecker {
                 "BOOK hinge spacer narrower than minimum crease gap ($hingeBounds)",
             )
         }
-        if (primaryBounds.right.value > hingeBounds.left.value + OVERFLOW_TOLERANCE_DP) {
+        val primaryIntersectsHinge = minOf(primaryBounds.right.value, hingeBounds.right.value) -
+            maxOf(primaryBounds.left.value, hingeBounds.left.value) > OVERFLOW_TOLERANCE_DP
+        if (primaryIntersectsHinge) {
             addViolation(
                 LayoutInvariantRule.HORIZONTAL_OVERFLOW,
                 "tag='$SPLIT_PRIMARY_PANE_TAG'",
                 "BOOK primary pane intersects hinge (primary=$primaryBounds, hinge=$hingeBounds)",
             )
         }
-        if (secondaryBounds.left.value < hingeBounds.right.value - OVERFLOW_TOLERANCE_DP) {
+        val secondaryIntersectsHinge = minOf(secondaryBounds.right.value, hingeBounds.right.value) -
+            maxOf(secondaryBounds.left.value, hingeBounds.left.value) > OVERFLOW_TOLERANCE_DP
+        if (secondaryIntersectsHinge) {
             addViolation(
                 LayoutInvariantRule.HORIZONTAL_OVERFLOW,
                 "tag='$SPLIT_SECONDARY_PANE_TAG'",
                 "BOOK secondary pane intersects hinge (secondary=$secondaryBounds, hinge=$hingeBounds)",
             )
         }
-        if (secondaryBounds.right.value > viewportWidthDp + OVERFLOW_TOLERANCE_DP) {
+        if (primaryBounds.left.value < -OVERFLOW_TOLERANCE_DP ||
+            primaryBounds.right.value > viewportWidthDp + OVERFLOW_TOLERANCE_DP
+        ) {
+            addViolation(
+                LayoutInvariantRule.HORIZONTAL_OVERFLOW,
+                "tag='$SPLIT_PRIMARY_PANE_TAG'",
+                "BOOK primary pane overflows viewport (primary=$primaryBounds, viewportWidthDp=$viewportWidthDp)",
+            )
+        }
+        if (secondaryBounds.left.value < -OVERFLOW_TOLERANCE_DP ||
+            secondaryBounds.right.value > viewportWidthDp + OVERFLOW_TOLERANCE_DP
+        ) {
             addViolation(
                 LayoutInvariantRule.HORIZONTAL_OVERFLOW,
                 "tag='$SPLIT_SECONDARY_PANE_TAG'",
@@ -1385,14 +1510,27 @@ object LayoutInvariantChecker {
                 "wide split panes have zero width (primary=$primaryBounds, secondary=$secondaryBounds)",
             )
         }
-        if (primaryBounds.right.value > secondaryBounds.left.value + 2.5f) {
+        val horizontalOverlapDp = minOf(primaryBounds.right.value, secondaryBounds.right.value) -
+            maxOf(primaryBounds.left.value, secondaryBounds.left.value)
+        if (horizontalOverlapDp > 2.5f) {
             addViolation(
                 LayoutInvariantRule.SIBLING_OVERLAP,
                 "tag='$SPLIT_PRIMARY_PANE_TAG'",
                 "wide split panes overlap (primary=$primaryBounds, secondary=$secondaryBounds)",
             )
         }
-        if (secondaryBounds.right.value > viewportWidthDp + OVERFLOW_TOLERANCE_DP) {
+        if (primaryBounds.left.value < -OVERFLOW_TOLERANCE_DP ||
+            primaryBounds.right.value > viewportWidthDp + OVERFLOW_TOLERANCE_DP
+        ) {
+            addViolation(
+                LayoutInvariantRule.HORIZONTAL_OVERFLOW,
+                "tag='$SPLIT_PRIMARY_PANE_TAG'",
+                "wide split primary pane overflows viewport (primary=$primaryBounds, viewportWidthDp=$viewportWidthDp)",
+            )
+        }
+        if (secondaryBounds.left.value < -OVERFLOW_TOLERANCE_DP ||
+            secondaryBounds.right.value > viewportWidthDp + OVERFLOW_TOLERANCE_DP
+        ) {
             addViolation(
                 LayoutInvariantRule.HORIZONTAL_OVERFLOW,
                 "tag='$SPLIT_SECONDARY_PANE_TAG'",

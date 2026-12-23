@@ -3298,6 +3298,7 @@ private fun LoginResponsiveLayout(
             val wideContentMaxWidth = effectiveResponsiveMaxWidth(
                 maxWidth = LOGIN_WIDE_MAX_WIDTH,
                 lookMeasure = look.measure,
+                respectLookMeasure = false,
             )
             val compactContentMaxWidth = effectiveResponsiveMaxWidth(
                 maxWidth = LOGIN_COMPACT_MAX_WIDTH,
