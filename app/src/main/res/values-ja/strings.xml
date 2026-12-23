@@ -1283,6 +1283,10 @@
     <string name="core_recovery_hide_technical_details">技術詳細を隠す</string>
     <string name="core_recovery_retries_exhausted">再試行上限 (%1$d) に達したため操作に失敗しました</string>
     <string name="core_recovery_show_technical_details">技術詳細を表示</string>
+    <string name="custom_grid_allow_cleartext_detail">OpenSim グリッドではログインやケイパビリティの URL が平文 http:// で提供されることがよくあります。信頼できるグリッドでのみ有効にしてください。Second Life は常に HTTPS のままです。</string>
+    <string name="custom_grid_allow_cleartext_title">このグリッドで平文 http:// を許可</string>
+    <string name="custom_grid_allow_insecure_tls_detail">自己署名 https:// の OpenSim サーバー向け：このグリッドでのみ証明書とホスト名の検証をスキップします。</string>
+    <string name="custom_grid_allow_insecure_tls_title">このグリッドで未検証 TLS を許可</string>
     <string name="custom_grid_nearby_heading">近くのグリッド</string>
     <string name="custom_grid_nearby_item_cd">近くのグリッド %1$s（%2$s）を選択</string>
     <string name="custom_grid_nearby_scanning">Wi-Fi ネットワークを検索中…</string>
