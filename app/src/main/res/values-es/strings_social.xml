@@ -312,7 +312,7 @@
     <string name="inventory_pipboy_action_more">MÁS</string>
     <string name="inventory_pipboy_action_open">ABRIR</string>
     <string name="inventory_pipboy_action_remove">QUITAR</string>
-    <string name="inventory_pipboy_action_teleport">TELEPORT</string>
+    <string name="inventory_pipboy_action_teleport">TELEPORTAR</string>
     <string name="inventory_pipboy_action_wear">USAR</string>
     <string name="inventory_pipboy_cmd_filter">FILTRO</string>
     <string name="inventory_pipboy_cmd_filter_active">FILTRO(%1$d)</string>
@@ -322,7 +322,7 @@
     <string name="inventory_pipboy_inspector_collapse_cd">Contraer inspector de telemetría del objeto</string>
     <string name="inventory_pipboy_inspector_empty">SELECCIONA UN OBJETO O CARPETA PARA VER TELEMETRÍA</string>
     <string name="inventory_pipboy_inspector_expand_cd">Expandir inspector de telemetría del objeto</string>
-    <string name="inventory_pipboy_inspector_field_desc">DESC</string>
+    <string name="inventory_pipboy_inspector_field_desc">DESCRIP.</string>
     <string name="inventory_pipboy_inspector_field_layer">ESTADO</string>
     <string name="inventory_pipboy_inspector_field_path">RUTA</string>
     <string name="inventory_pipboy_inspector_field_perms">PERMISOS</string>
@@ -471,6 +471,9 @@
     <string name="radar_action_freeze">Congelar</string>
     <string name="radar_action_moderation">Moderación</string>
     <string name="radar_action_mute_owner">Silenciar propietario</string>
+    <string name="radar_always_render_toggle_enable">Renderizar siempre</string>
+    <string name="radar_always_render_toggle_enable_cd">Renderizar siempre a %1$s con detalle completo</string>
+    <string name="radar_always_render_toggle_restore_cd">Restaurar el renderizado automático de %1$s</string>
     <string name="radar_arc_badge_jellydoll_label">ARC %1$s · JD</string>
     <string name="radar_arc_badge_label">ARC %1$s</string>
     <plurals name="radar_avatar_census">
@@ -696,6 +699,7 @@
     <string name="social_chat_lure_from">De %1$s</string>
     <plurals name="social_chat_many_typing">
         <item quantity="one">%1$s y %2$d persona más están escribiendo…</item>
+        <item quantity="many">%1$s y %2$d personas más están escribiendo…</item>
         <item quantity="other">%1$s y %2$d personas más están escribiendo…</item>
     </plurals>
     <string name="social_chat_mention_chip_cd">Mencionar a %1$s</string>

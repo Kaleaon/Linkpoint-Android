@@ -750,6 +750,7 @@
     <string name="hop_itinerary_new_tour">新規ツアー</string>
     <string name="hop_itinerary_no_stops_hint">お気に入り、ランドマーク、履歴、SLURL入力、またはカレンダーのリマインダーから追加してください。</string>
     <string name="hop_itinerary_progress_summary">訪問済み: %1$d/%2$d · 保留: %3$d</string>
+    <string name="hop_itinerary_queued_for_login_status">ツアー %1$s を次回ログイン時のインポート待機列に追加しました (スポット: %2$d)</string>
     <string name="hop_itinerary_rename_dialog_title">ホップツアー名を変更</string>
     <string name="hop_itinerary_share_sheet_title">%1$s を共有</string>
     <string name="hop_itinerary_share_summary_preview">スポット一覧</string>
@@ -843,6 +844,7 @@
     <string name="inventory_bulk_past_deleted">完全に削除しました</string>
     <string name="inventory_bulk_past_detached">デタッチ</string>
     <string name="inventory_bulk_past_moved">移動する</string>
+    <string name="inventory_bulk_past_permissions">更新済み</string>
     <string name="inventory_bulk_past_restored">復元しました</string>
     <string name="inventory_bulk_past_shared">シェアリング</string>
     <string name="inventory_bulk_past_trashed">ゴミ箱に移動</string>
@@ -852,6 +854,50 @@
     </plurals>
     <string name="inventory_bulk_permanent_delete_confirm">完全に削除</string>
     <string name="inventory_bulk_permanent_delete_title">完全に削除しますか？</string>
+    <string name="inventory_bulk_permissions">権限</string>
+    <plurals name="inventory_bulk_permissions_apply">
+        <item quantity="other">%1$d件のアイテムに適用</item>
+    </plurals>
+    <string name="inventory_bulk_permissions_apply_none">一致するアイテムがありません</string>
+    <string name="inventory_bulk_permissions_asset_all">すべて</string>
+    <string name="inventory_bulk_permissions_asset_animations">アニメーション</string>
+    <string name="inventory_bulk_permissions_asset_body_parts">ボディパーツ</string>
+    <string name="inventory_bulk_permissions_asset_clothing">服装</string>
+    <string name="inventory_bulk_permissions_asset_gestures">ジェスチャー</string>
+    <string name="inventory_bulk_permissions_asset_materials">マテリアル</string>
+    <string name="inventory_bulk_permissions_asset_notecards">ノートカード</string>
+    <string name="inventory_bulk_permissions_asset_objects">オブジェクト</string>
+    <string name="inventory_bulk_permissions_asset_scripts">スクリプト</string>
+    <string name="inventory_bulk_permissions_asset_settings">設定</string>
+    <string name="inventory_bulk_permissions_asset_sounds">サウンド</string>
+    <string name="inventory_bulk_permissions_asset_textures">テクスチャ</string>
+    <string name="inventory_bulk_permissions_asset_types">アセット種別</string>
+    <plurals name="inventory_bulk_permissions_cancelled">
+        <item quantity="other">%2$d件中%1$d件のアイテムを更新後にキャンセルしました</item>
+    </plurals>
+    <string name="inventory_bulk_permissions_cancelled_zero">アイテムを更新する前にキャンセルしました</string>
+    <string name="inventory_bulk_permissions_copy_or_transfer_hint">コピーまたは譲渡のいずれかを有効にしてください</string>
+    <string name="inventory_bulk_permissions_everyone_copy">全員にコピーを許可</string>
+    <string name="inventory_bulk_permissions_failed">権限を更新できませんでした。もう一度お試しください。</string>
+    <plurals name="inventory_bulk_permissions_folders_count">
+        <item quantity="other">%1$d個のフォルダ</item>
+    </plurals>
+    <string name="inventory_bulk_permissions_group_everyone">グループと全員</string>
+    <plurals name="inventory_bulk_permissions_items_found">
+        <item quantity="other">%1$d件のアイテムが見つかりました</item>
+    </plurals>
+    <plurals name="inventory_bulk_permissions_items_matched">
+        <item quantity="other">%1$d件の一致するアイテム</item>
+    </plurals>
+    <string name="inventory_bulk_permissions_loading_subfolders">サブフォルダを読み込み中…</string>
+    <string name="inventory_bulk_permissions_next_owner">次の所有者</string>
+    <string name="inventory_bulk_permissions_progress">権限を更新中 (%1$d/%2$d)…</string>
+    <plurals name="inventory_bulk_permissions_readonly_skipped">
+        <item quantity="other">読み取り専用%1$d件をスキップ</item>
+    </plurals>
+    <string name="inventory_bulk_permissions_share_with_group">グループと共有</string>
+    <string name="inventory_bulk_permissions_subtree_load_failed">権限を確認するためのサブフォルダを読み込めませんでした。</string>
+    <string name="inventory_bulk_permissions_title">一括権限変更</string>
     <string name="inventory_bulk_progress">%1$s (%2$d/%3$d)…</string>
     <string name="inventory_bulk_protected_hint">システムフォルダを移動したり、削除したりすることはできません。</string>
     <string name="inventory_bulk_restore">復元</string>
@@ -865,6 +911,7 @@
     <string name="inventory_bulk_verb_deleting">ゴミ箱に移動</string>
     <string name="inventory_bulk_verb_detaching">デタッチング</string>
     <string name="inventory_bulk_verb_moving">交通アクセス</string>
+    <string name="inventory_bulk_verb_permissions">権限を更新中</string>
     <string name="inventory_bulk_verb_purging">完全に削除中</string>
     <string name="inventory_bulk_verb_restoring">復元中</string>
     <string name="inventory_bulk_verb_sharing">シェアリング</string>
@@ -951,7 +998,7 @@
     <string name="inventory_marketplace_error_missing_capability">このリージョンでは Direct Delivery を利用できません。</string>
     <string name="inventory_marketplace_error_missing_stock_folder">この出品には同期する在庫フォルダーがありません。</string>
     <string name="inventory_marketplace_error_stock_folder_fetch_failed">出品の在庫フォルダーを取得できませんでした。もう一度お試しください。</string>
-    <string name="inventory_marketplace_error_unsupported_grid">このグリッドでは Direct Delivery Marketplace に対応していません。</string>
+    <string name="inventory_marketplace_error_unsupported_grid">このグリッドではマーケットプレイスの直接配信に対応していません。</string>
     <string name="inventory_marketplace_fallback_listing_title">出品 #%1$d</string>
     <string name="inventory_marketplace_filter_active">公開中</string>
     <string name="inventory_marketplace_filter_all">すべて</string>
