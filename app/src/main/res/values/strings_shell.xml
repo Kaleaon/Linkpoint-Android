@@ -343,6 +343,25 @@
     <string name="notif_channel_event_reminders_name">Event Reminders</string>
     <string name="notif_channel_mcp_approvals_desc">High-priority prompts to approve, deny, or extend pending MCP agent tool requests while Linkpoint is in the background or Picture-in-Picture</string>
     <string name="notif_channel_mcp_approvals_name">MCP Approvals</string>
+    <plurals name="offline_build_delete_snackbar_message">
+        <item quantity="one">Deleted %1$d prim</item>
+        <item quantity="other">Deleted %1$d prims</item>
+    </plurals>
+    <string name="offline_build_edit_kind_create">Create prim</string>
+    <string name="offline_build_edit_kind_delete">Delete prim</string>
+    <string name="offline_build_edit_kind_nudge">Nudge</string>
+    <string name="offline_build_edit_kind_position">Position</string>
+    <string name="offline_build_edit_kind_prim_params">Shape parameters</string>
+    <string name="offline_build_edit_kind_rotation">Rotation</string>
+    <string name="offline_build_edit_kind_scale">Scale</string>
+    <plurals name="offline_build_history_redo_applied">
+        <item quantity="one">Redid %1$s (%2$d prim)</item>
+        <item quantity="other">Redid %1$s (%2$d prims)</item>
+    </plurals>
+    <plurals name="offline_build_history_undo_applied">
+        <item quantity="one">Undid %1$s (%2$d prim)</item>
+        <item quantity="other">Undid %1$s (%2$d prims)</item>
+    </plurals>
     <string name="offline_build_shape_box">Box</string>
     <string name="offline_build_shape_cylinder">Cylinder</string>
     <string name="offline_build_shape_prism">Prism</string>
