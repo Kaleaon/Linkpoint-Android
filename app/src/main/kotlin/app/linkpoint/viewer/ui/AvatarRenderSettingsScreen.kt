@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -543,7 +542,10 @@ private fun AvatarRenderSegmentButton(
         shape = shape,
         containerColor = containerColor,
         contentColor = textColor,
-        border = BorderStroke(LocalLinkpointLook.current.controlBorderWidth, borderColor),
+        border = LocalLinkpointLook.current.borderStroke(
+            color = borderColor,
+            width = LocalLinkpointLook.current.controlBorderWidth,
+        ),
         useDefaultBorder = false,
         modifier = modifier
             .defaultMinSize(minHeight = 48.dp)

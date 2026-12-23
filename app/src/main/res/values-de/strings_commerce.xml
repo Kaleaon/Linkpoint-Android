@@ -147,6 +147,10 @@
     <string name="commerce_grid_search_region_dialog_title">Nach Region filtern</string>
     <string name="commerce_grid_search_region_input_label">Regionsname</string>
     <string name="commerce_grid_search_reset_filters">Zurücksetzen</string>
+    <plurals name="commerce_grid_search_results_count">
+        <item quantity="one">%1$s Ergebnis</item>
+        <item quantity="other">%1$s Ergebnisse</item>
+    </plurals>
     <plurals name="commerce_grid_search_roles_count">
         <item quantity="one">%1$s Rolle</item>
         <item quantity="other">%1$s Rollen</item>
@@ -264,6 +268,7 @@
     <string name="commerce_linden_payment_modal_please_confirm_upload_fee">Bitte bestätigen Sie die angegebene L$ Uploadgebühr</string>
     <string name="commerce_linden_payment_modal_quick_amounts">Schnellbeträge</string>
     <string name="commerce_linden_payment_modal_recipient">Empfänger</string>
+    <string name="commerce_linden_payment_modal_recipient_uuid">Empfänger-UUID</string>
     <string name="commerce_linden_payment_modal_refresh">Erfrischend</string>
     <string name="commerce_linden_payment_modal_resident_transfer_subtitle">Überweisung an Einwohner</string>
     <string name="commerce_linden_payment_modal_review_amount">%1$s prüfen</string>
@@ -274,6 +279,9 @@
     <string name="commerce_linden_payment_modal_transaction_history">Transaktionsgeschichte</string>
     <string name="commerce_linden_payment_modal_upload_fee">Uploadgebühr</string>
     <string name="commerce_linden_payment_modal_vendor_amounts">Verkäuferbeträge</string>
+    <string name="commerce_linden_payment_modal_verifying_recipient">Empfänger wird überprüft…</string>
+    <string name="commerce_linden_payment_modal_verifying_recipient_hint">Warten auf Namensüberprüfung durch den Simulator, bevor die Zahlung fortgesetzt werden kann.</string>
+    <string name="commerce_linden_payment_modal_verifying_recipient_timeout">Der Empfängername konnte noch nicht überprüft werden. Du kannst es erneut versuchen oder abbrechen.</string>
     <string name="commerce_linden_placeholder">L$ —</string>
     <string name="commerce_mesh_pipeline_step_gltf_source">glTF-Quelle</string>
     <string name="commerce_mesh_upload_description">Beschreibung</string>
