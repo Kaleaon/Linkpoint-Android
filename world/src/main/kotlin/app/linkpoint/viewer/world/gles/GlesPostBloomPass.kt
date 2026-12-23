@@ -103,18 +103,26 @@ internal object GlesOffscreenFormatPolicy {
         requireHdr: Boolean = true,
     ): List<GlesColorTargetSpec> = when {
         !isEs3 -> listOf(SPEC_RGBA_ES2)
-        requireHdr -> listOf(SPEC_RGBA16F, SPEC_R11F_G11F_B10F, SPEC_RGBA8)
+        requireHdr -> listOf(SPEC_R11F_G11F_B10F, SPEC_RGBA16F, SPEC_RGBA8)
+        else -> listOf(SPEC_RGBA8)
+    }
+
+    fun rgbaColorTargetCandidates(
+        isEs3: Boolean,
+        requireHdr: Boolean = true,
+    ): List<GlesColorTargetSpec> = when {
+        !isEs3 -> listOf(SPEC_RGBA_ES2)
+        requireHdr -> listOf(SPEC_RGBA16F, SPEC_RGBA8)
         else -> listOf(SPEC_RGBA8)
     }
 
     fun ssrTargetCandidates(
         isEs3: Boolean,
         sceneColorTarget: GlesColorTargetSpec,
-    ): List<GlesColorTargetSpec> = when {
-        !isEs3 -> listOf(SPEC_RGBA_ES2)
-        sceneColorTarget.isHdrFloat -> listOf(SPEC_RGBA16F, SPEC_RGBA8)
-        else -> listOf(SPEC_RGBA8)
-    }
+    ): List<GlesColorTargetSpec> = rgbaColorTargetCandidates(
+        isEs3 = isEs3,
+        requireHdr = sceneColorTarget.isHdrFloat,
+    )
 
     fun selectDepthRenderbufferFormat(
         isEs3: Boolean,

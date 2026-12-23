@@ -777,20 +777,20 @@ private fun CameraTrackpadPane(
     val zoomOut = { cameraRig.zoom(TRACKPAD_ZOOM_STEP_METERS) }
     val resetCamera = { cameraRig.resetToDefault(bodyYawRadiansProvider()) }
 
-    val currentDriveCallbacks by rememberUpdatedState(driveCallbacks)
+    val latestDriveCallbacks by rememberUpdatedState(driveCallbacks)
     LaunchedEffect(driveState.inputEnabled) {
         if (!driveState.inputEnabled) {
-            currentDriveCallbacks.onTouchJoystickStateChange(TouchJoystickState.NEUTRAL)
-            currentDriveCallbacks.onCancelVerticalStep()
-            currentDriveCallbacks.onTouchFirePressedChange(false)
+            latestDriveCallbacks.onTouchJoystickStateChange(TouchJoystickState.NEUTRAL)
+            latestDriveCallbacks.onCancelVerticalStep()
+            latestDriveCallbacks.onTouchFirePressedChange(false)
         }
     }
 
-    DisposableEffect(driveCallbacks) {
+    DisposableEffect(Unit) {
         onDispose {
-            driveCallbacks.onTouchJoystickStateChange(TouchJoystickState.NEUTRAL)
-            driveCallbacks.onCancelVerticalStep()
-            driveCallbacks.onTouchFirePressedChange(false)
+            latestDriveCallbacks.onTouchJoystickStateChange(TouchJoystickState.NEUTRAL)
+            latestDriveCallbacks.onCancelVerticalStep()
+            latestDriveCallbacks.onTouchFirePressedChange(false)
         }
     }
 

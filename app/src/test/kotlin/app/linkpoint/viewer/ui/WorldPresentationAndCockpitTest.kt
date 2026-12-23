@@ -1671,6 +1671,193 @@ class WorldPresentationAndCockpitTest {
     }
 
     @Test
+    fun `CameraTrackpadPane preserves active touch input when driveCallbacks changes on recomposition and disposes with latest callbacks on tab switch`() {
+        val cameraRig = CameraRig()
+        var callbackGeneration by mutableStateOf(0)
+        val staleJoystickUpdates = mutableListOf<TouchJoystickState>()
+        var staleCancelVerticalCalls = 0
+        val staleFireUpdates = mutableListOf<Boolean>()
+
+        val latestJoystickUpdates = mutableListOf<TouchJoystickState>()
+        var latestCancelVerticalCalls = 0
+        val latestFireUpdates = mutableListOf<Boolean>()
+
+        val presentationState = ExternalPresentationState(
+            theaterModeEnabled = true,
+            activeDisplayId = 3,
+            activeDisplayName = "AR Glasses",
+            externalSurfaceReady = true,
+        )
+
+        composeRule.setContent {
+            val callbacks = if (callbackGeneration == 0) {
+                TouchCockpitDriveCallbacks(
+                    onTouchJoystickStateChange = { staleJoystickUpdates += it },
+                    onCancelVerticalStep = { staleCancelVerticalCalls++ },
+                    onTouchFirePressedChange = { staleFireUpdates += it },
+                )
+            } else {
+                TouchCockpitDriveCallbacks(
+                    onTouchJoystickStateChange = { latestJoystickUpdates += it },
+                    onCancelVerticalStep = { latestCancelVerticalCalls++ },
+                    onTouchFirePressedChange = { latestFireUpdates += it },
+                )
+            }
+            MaterialTheme {
+                WorldTouchCockpit(
+                    presentationState = presentationState,
+                    cameraRig = cameraRig,
+                    bodyYawRadiansProvider = { 0f },
+                    onToggleShowWornHuds = {},
+                    onExitTheaterMode = {},
+                    chatContent = { Text("Mock Chat Pane") },
+                    radarContent = { Text("Mock Radar Pane") },
+                    inventoryContent = { Text("Mock Inventory Pane") },
+                    phototoolsContent = { Text("Mock Phototools Pane") },
+                    driveState = TouchCockpitDriveState(
+                        camMode = CameraMode.MOUSELOOK,
+                        touchFirePressed = true,
+                    ),
+                    driveCallbacks = callbacks,
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertTrue("Initial render must not reset joystick", staleJoystickUpdates.isEmpty())
+        assertEquals("Initial render must not cancel vertical steps", 0, staleCancelVerticalCalls)
+        assertTrue("Initial render must not reset fire input", staleFireUpdates.isEmpty())
+
+        // Recompose with a new TouchCockpitDriveCallbacks instance while staying on TRACKPAD.
+        callbackGeneration = 1
+        composeRule.waitForIdle()
+
+        assertTrue(
+            "Recomposition with a new driveCallbacks instance must not reset joystick",
+            staleJoystickUpdates.isEmpty() && latestJoystickUpdates.isEmpty(),
+        )
+        assertEquals(
+            "Recomposition with a new driveCallbacks instance must not cancel vertical steps",
+            0,
+            staleCancelVerticalCalls + latestCancelVerticalCalls,
+        )
+        assertTrue(
+            "Recomposition with a new driveCallbacks instance must not clear fire input",
+            staleFireUpdates.isEmpty() && latestFireUpdates.isEmpty(),
+        )
+
+        // Switching away from TRACKPAD must invoke the latest disposal callbacks, not stale ones.
+        val _ = composeRule.onNodeWithTag("world_touch_cockpit_tab_chat").performClick()
+        composeRule.waitForIdle()
+
+        assertTrue("Stale joystick callback must not be invoked on dispose", staleJoystickUpdates.isEmpty())
+        assertEquals("Stale cancel vertical callback must not be invoked on dispose", 0, staleCancelVerticalCalls)
+        assertTrue("Stale fire callback must not be invoked on dispose", staleFireUpdates.isEmpty())
+
+        assertTrue(
+            "Switching away from TRACKPAD must reset joystick via latest callbacks",
+            latestJoystickUpdates.isNotEmpty() && latestJoystickUpdates.all { it == TouchJoystickState.NEUTRAL },
+        )
+        assertEquals(
+            "Switching away from TRACKPAD must cancel vertical steps via latest callbacks",
+            1,
+            latestCancelVerticalCalls,
+        )
+        assertTrue(
+            "Switching away from TRACKPAD must clear fire input via latest callbacks",
+            latestFireUpdates.contains(false) && latestFireUpdates.none { it },
+        )
+    }
+
+    @Test
+    fun `WorldTouchCockpit invokes latest disposal callbacks when removed from composition after driveCallbacks update`() {
+        val cameraRig = CameraRig()
+        var showCockpit by mutableStateOf(true)
+        var callbackGeneration by mutableStateOf(0)
+
+        val staleJoystickUpdates = mutableListOf<TouchJoystickState>()
+        var staleCancelVerticalCalls = 0
+        val staleFireUpdates = mutableListOf<Boolean>()
+
+        val latestJoystickUpdates = mutableListOf<TouchJoystickState>()
+        var latestCancelVerticalCalls = 0
+        val latestFireUpdates = mutableListOf<Boolean>()
+
+        val presentationState = ExternalPresentationState(
+            theaterModeEnabled = true,
+            activeDisplayId = 3,
+            activeDisplayName = "AR Glasses",
+            externalSurfaceReady = true,
+        )
+
+        composeRule.setContent {
+            MaterialTheme {
+                if (showCockpit) {
+                    val callbacks = if (callbackGeneration == 0) {
+                        TouchCockpitDriveCallbacks(
+                            onTouchJoystickStateChange = { staleJoystickUpdates += it },
+                            onCancelVerticalStep = { staleCancelVerticalCalls++ },
+                            onTouchFirePressedChange = { staleFireUpdates += it },
+                        )
+                    } else {
+                        TouchCockpitDriveCallbacks(
+                            onTouchJoystickStateChange = { latestJoystickUpdates += it },
+                            onCancelVerticalStep = { latestCancelVerticalCalls++ },
+                            onTouchFirePressedChange = { latestFireUpdates += it },
+                        )
+                    }
+                    WorldTouchCockpit(
+                        presentationState = presentationState,
+                        cameraRig = cameraRig,
+                        bodyYawRadiansProvider = { 0f },
+                        onToggleShowWornHuds = {},
+                        onExitTheaterMode = {},
+                        chatContent = { Text("Mock Chat Pane") },
+                        radarContent = { Text("Mock Radar Pane") },
+                        inventoryContent = { Text("Mock Inventory Pane") },
+                        phototoolsContent = { Text("Mock Phototools Pane") },
+                        driveState = TouchCockpitDriveState(
+                            camMode = CameraMode.MOUSELOOK,
+                            touchFirePressed = true,
+                        ),
+                        driveCallbacks = callbacks,
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        callbackGeneration = 1
+        composeRule.waitForIdle()
+
+        assertTrue("Recomposition must not reset joystick", staleJoystickUpdates.isEmpty() && latestJoystickUpdates.isEmpty())
+        assertEquals("Recomposition must not cancel vertical steps", 0, staleCancelVerticalCalls + latestCancelVerticalCalls)
+        assertTrue("Recomposition must not clear fire input", staleFireUpdates.isEmpty() && latestFireUpdates.isEmpty())
+
+        // Removing WorldTouchCockpit (exiting Theater Mode) must invoke the latest disposal callbacks.
+        showCockpit = false
+        composeRule.waitForIdle()
+
+        assertTrue("Stale joystick callback must not run on unmount", staleJoystickUpdates.isEmpty())
+        assertEquals("Stale cancel vertical callback must not run on unmount", 0, staleCancelVerticalCalls)
+        assertTrue("Stale fire callback must not run on unmount", staleFireUpdates.isEmpty())
+
+        assertTrue(
+            "Removing WorldTouchCockpit must reset joystick via latest callbacks",
+            latestJoystickUpdates.isNotEmpty() && latestJoystickUpdates.all { it == TouchJoystickState.NEUTRAL },
+        )
+        assertEquals(
+            "Removing WorldTouchCockpit must cancel vertical steps via latest callbacks",
+            1,
+            latestCancelVerticalCalls,
+        )
+        assertTrue(
+            "Removing WorldTouchCockpit must clear fire input via latest callbacks",
+            latestFireUpdates.contains(false) && latestFireUpdates.none { it },
+        )
+    }
+
+    @Test
     fun `WorldTouchCockpit disables drive deck and posture buttons and blocks callbacks when inputEnabled is false`() {
         val cameraRig = CameraRig()
         var driveState by mutableStateOf(

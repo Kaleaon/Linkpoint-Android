@@ -816,6 +816,23 @@ class GlesWorldRenderer(
         set(value) {
             hudControls.hudEditLayoutMode = value
         }
+
+    @Volatile
+    override var hudLoupeModeEnabled: Boolean = false
+
+    @Volatile
+    override var onHudLoupeStart: ((xPx: Float, yPx: Float) -> Boolean)? = null
+
+    @Volatile
+    override var onHudLoupeMove: ((xPx: Float, yPx: Float) -> Unit)? = null
+
+    @Volatile
+    override var onHudLoupeCommit: ((xPx: Float, yPx: Float) -> Unit)? = null
+
+    @Volatile
+    override var onHudLoupeCancel: (() -> Unit)? = null
+
+    override fun commitHudLoupeTap(xPx: Float, yPx: Float): app.linkpoint.viewer.world.HudPickHit? = hudControls.commitHudLoupeTap(attachedSurface, viewportWidth, viewportHeight, xPx, yPx)
     override val hudScaleFactor: Float get() = hudControls.hudScaleFactor
     override val hudOffsetX: Float get() = hudControls.hudOffsetX
     override val hudOffsetY: Float get() = hudControls.hudOffsetY
@@ -1098,9 +1115,13 @@ class GlesWorldRenderer(
     override fun setAvatarComplexitySettings(
         maxArc: Int,
         overrides: Map<UUID, AvatarRenderOverride>,
+        alwaysShowFriends: Boolean,
+        friendIds: Set<UUID>,
     ) {
         avatarTracker.maxAvatarComplexity = maxArc
         avatarTracker.avatarOverrides = overrides
+        avatarTracker.alwaysShowFriends = alwaysShowFriends
+        avatarTracker.friendAvatarIds = friendIds
         lastEffectiveMaxAvatarComplexity = effectiveMaxAvatarComplexity()
         forceSync = true
     }
@@ -7893,6 +7914,14 @@ class GlesWorldRenderer(
             onAltPrimaryFocusDown = { view, x, y ->
                 viewportPicker.dispatchAltFocusPick(view, x, y)
             },
+            isHudLoupeModeEnabled = { hudLoupeModeEnabled },
+            canStartHudLoupeAt = { view, x, y ->
+                onHudLoupeStart != null && hudControls.canStartHudLoupeAt(view, x, y)
+            },
+            onHudLoupeStart = { _, x, y -> onHudLoupeStart?.invoke(x, y) == true },
+            onHudLoupeMove = { _, x, y -> onHudLoupeMove?.invoke(x, y) },
+            onHudLoupeCommit = { _, x, y -> onHudLoupeCommit?.invoke(x, y) },
+            onHudLoupeCancel = { onHudLoupeCancel?.invoke() },
         )
     }
 
