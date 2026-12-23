@@ -688,6 +688,18 @@ object ColorContrast {
     }
 
     /**
+     * Picks whichever monochrome extreme (white or black) has higher WCAG contrast against [bg].
+     */
+    fun highestContrastAnchor(bg: Color): Color {
+        val opaqueBg = bg.copy(alpha = 1f)
+        return if (contrastRatio(Color.White, opaqueBg) >= contrastRatio(Color.Black, opaqueBg)) {
+            Color.White
+        } else {
+            Color.Black
+        }
+    }
+
+    /**
      * Picks the best legible foreground on [container]: keeps [preferred] if it meets
      * [minRatio], otherwise tries [alternate], otherwise adjusts [preferred] via [ensureMinContrast].
      */

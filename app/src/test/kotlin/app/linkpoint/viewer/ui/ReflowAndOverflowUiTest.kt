@@ -264,8 +264,6 @@ class ReflowAndOverflowUiTest {
         val allowlist: Map<String, Int> = linkedMapOf(
             // 1: Pre-existing 4-glyph physical gamepad button grid rows
             "ControllerMappingDiagram.kt" to 1,
-            // 1: Two-item LegacyMappingOption row that fits within 360dp
-            "OfflineBuildStudioScreen.kt" to 1,
         )
 
         val root = uiRootDir()
