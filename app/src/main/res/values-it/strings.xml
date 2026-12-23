@@ -942,6 +942,7 @@
         <item quantity="many">%1$d elementi</item>
         <item quantity="other">%1$d elementi</item>
     </plurals>
+    <string name="inventory_clipboard_open_folder_hint">Apri una cartella per incollare</string>
     <string name="inventory_clipboard_paste_as_link_failed">Impossibile incollare come collegamento</string>
     <string name="inventory_clipboard_paste_cd">Incolla %1$s in %2$s</string>
     <string name="inventory_clipboard_paste_failed">Impossibile incollare</string>
