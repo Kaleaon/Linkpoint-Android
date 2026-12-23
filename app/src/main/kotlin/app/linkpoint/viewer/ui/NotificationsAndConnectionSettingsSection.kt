@@ -348,13 +348,15 @@ internal fun KeywordAlertsSettingsPanel(
                 }
             }
         }
-        Surface(
+        ThemedSurface(
+            role = ThemedSurfaceRole.CARD,
             shape = MaterialTheme.shapes.medium,
-            color = if (isPreviewMatch) highlightStyle.bubbleSurface else cs.surfaceContainer,
-            border = BorderStroke(
-                1.dp,
+            containerColor = if (isPreviewMatch) highlightStyle.bubbleSurface else cs.surfaceContainer,
+            border = LocalLinkpointLook.current.borderStroke(
                 if (isPreviewMatch) highlightStyle.bubbleBorder else cs.outlineVariant,
+                1.dp,
             ),
+            useDefaultBorder = false,
             modifier = Modifier
                 .fillMaxWidth()
                 .semantics {

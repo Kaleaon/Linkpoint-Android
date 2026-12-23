@@ -3082,7 +3082,7 @@ private fun ScriptSymbolAccessoryBar(
             .background(cs.surfaceContainerLow)
             .padding(horizontal = 8.dp, vertical = 4.dp)
             .testTag("lsl_symbol_bar"),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         item(key = "indent") {
