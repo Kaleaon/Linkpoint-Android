@@ -1316,7 +1316,7 @@ class WorldChatBarTest {
                 glassEnabled = false,
             )
             assertEquals(look.inputShape, focusedSurface.shape)
-            assertEquals(look.panelSurface.copy(alpha = 0.90f), focusedSurface.containerColor)
+            assertEquals(look.panelSurface, focusedSurface.containerColor)
             assertEquals(look.borderStroke(color = look.inputFocusedBorder), focusedSurface.border)
             assertEquals(look.borderStroke(color = look.inputUnfocusedBorder), unfocusedSurface.border)
 
