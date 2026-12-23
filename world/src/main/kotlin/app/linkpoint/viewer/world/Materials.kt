@@ -1391,7 +1391,7 @@ object TextureRebindLogic {
     ): Float? {
         if (useFlagParam == null) return null
         if (!hasReplacement) return 0f
-        if (useFlagParam == "uUseTexture" || useFlagParam == "uUseEmissiveMap") {
+        if (useFlagParam == "uUseTexture" || useFlagParam == "uUseEmissiveMap" || useFlagParam == "uUseSpecularMap") {
             return if (replacementRequiresShaderSrgbDecode) 2f else 1f
         }
         if (useFlagParam == "uUseNormalMap") {
