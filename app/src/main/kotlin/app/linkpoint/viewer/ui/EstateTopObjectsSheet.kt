@@ -550,6 +550,7 @@ private fun EstateTopObjectCard(
                     ),
                     color = cs.primary,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
 

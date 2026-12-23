@@ -2292,6 +2292,7 @@
     <string name="settings_theme_combo_liquid_glass_light_label">Vidro líquido</string>
     <string name="settings_theme_combo_m3_expressive_dark_label">M3 Expressivo</string>
     <string name="settings_theme_combo_mac_aqua_gel_label">Mac OS Aqua</string>
+    <string name="settings_theme_combo_material_you_label">Material You</string>
     <string name="settings_theme_combo_metro_zune_hd_label">Zune Metro</string>
     <string name="settings_theme_combo_mojave_amber_label">Âmbar Mojave</string>
     <string name="settings_theme_combo_pipboy_3000_label">Pip-Boy 3000</string>
@@ -2404,6 +2405,9 @@
     <string name="settings_theme_palette_material_design_dark_note">Material Design escuro, esquema escuro padrão M3 com semente #6750A4</string>
     <string name="settings_theme_palette_material_design_name">Material Design 3</string>
     <string name="settings_theme_palette_material_design_note">Material Design, esquema claro padrão M3 com semente #6750A4</string>
+    <string name="settings_theme_palette_material_you_fallback_note">Cores dinâmicas exigem Android 12+ (usa Material Design como alternativa)</string>
+    <string name="settings_theme_palette_material_you_name">Material You</string>
+    <string name="settings_theme_palette_material_you_note">Cores dinâmicas do papel de parede seguindo o modo escuro do sistema</string>
     <string name="settings_theme_palette_metro_cyan_name">Metro Ciano</string>
     <string name="settings_theme_palette_metro_cyan_note">Metro ciano, blocos vibrantes de destaque ciano sobre preto puro</string>
     <string name="settings_theme_palette_metro_magenta_name">Metro Magenta</string>

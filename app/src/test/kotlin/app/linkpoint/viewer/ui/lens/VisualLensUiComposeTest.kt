@@ -46,6 +46,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerUriRouteTarget
 import app.linkpoint.viewer.ViewerUriRouter
+import app.linkpoint.viewer.chat.AdHocTranslationOutcome
 import app.linkpoint.viewer.chat.ChatTranslationController
 import app.linkpoint.viewer.lens.NormalizedCropRect
 import app.linkpoint.viewer.lens.VisualLensActionItem
@@ -876,7 +877,7 @@ class VisualLensUiComposeTest {
                     translateAdHoc = { _, _ ->
                         translateAttempts += 1
                         when (translateAttempts) {
-                            1 -> ChatTranslationController.AdHocTranslationOutcome(
+                            1 -> AdHocTranslationOutcome(
                                 result = TranslationResult.Error("RAW_SECRET_MLKIT_STACKTRACE"),
                                 isMeteredConnection = false,
                                 wifiOnlyEnabled = true,
@@ -885,7 +886,7 @@ class VisualLensUiComposeTest {
 
                             2 -> throw IllegalStateException("RAW_UNCAUGHT_TRANSLATION_BOOM")
 
-                            else -> ChatTranslationController.AdHocTranslationOutcome(
+                            else -> AdHocTranslationOutcome(
                                 result = TranslationResult.Translated(
                                     translatedText = "Hello residents",
                                     sourceLanguage = "es",

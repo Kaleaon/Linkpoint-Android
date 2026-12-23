@@ -259,7 +259,10 @@ class UiSemanticTokenGuardrailTest {
         """\b(?:shadowElevation|tonalElevation)\s*=[^,\n]*?\b(?!0(?:\.0+)?\.dp\b)\d+(?:\.\d+)?\.dp\b""",
     )
     private val hardcodedMonospaceRegex = Regex("""\bFontFamily\.Monospace\b""")
-    private val hardcodedFontSizeRegex = Regex("""\bfontSize\s*=\s*\d+(?:\.\d+)?\.sp\b""")
+    private val hardcodedFontSizeRegex = Regex(
+        """\b(?:val|var)\s+[A-Za-z_][A-Za-z0-9_]*(?:[Ff]ont[Ss]ize|[Ll]ine[Hh]eight|[Tt]ext[Ss]ize|[Ss]ize)(?:\s*:\s*[A-Za-z0-9_.<>?]+)?\s*=\s*(?:[^\n;]*?\b)?\d+(?:\.\d+)?\.sp\b""" +
+            """|\b(?:fontSize|lineHeight)\s*=\s*(?:(?:[^,\n;()]|\([^)\n]*\))*?\b)?\d+(?:\.\d+)?\.sp\b""",
+    )
     private val inlineFontSizeExemptionRegex = Regex("""//\s*guardrail-allow-hardcoded-font-size:\s*\S+""")
     private val fixedHeightModifierRegex = Regex("""\.height\s*\(\s*(?!IntrinsicSize\.)[^)]+\)""")
 
@@ -280,7 +283,6 @@ class UiSemanticTokenGuardrailTest {
         "BomLayerManagerTab.kt",
         "BuyLandModal.kt",
         "CacheSettingsSection.kt",
-        "ChatRichContent.kt",
         "ChatTranslationComponents.kt",
         "ChatTranslationSettingsSection.kt",
         "CockpitDragAndDrop.kt",
@@ -422,6 +424,7 @@ class UiSemanticTokenGuardrailTest {
         "EstateTerrainTab.kt" to 18,
         "EstateToolsSection.kt" to 5,
         "EstateTopObjectsSheet.kt" to 1,
+        "ExternalTeleportConfirmDialog.kt" to 1,
         "EventReminderDialog.kt" to 3,
         "GestureEditorDialog.kt" to 18,
         "GesturesScreen.kt" to 6,
@@ -494,7 +497,7 @@ class UiSemanticTokenGuardrailTest {
         "RegionRestartEvacuationUi.kt" to 1,
         "ReportAbuseDialog.kt" to 4,
         "ResourceInfoComponents.kt" to 2,
-        "Root.kt" to 20,
+        "Root.kt" to 19,
         "RoutinesAndRulesScreen.kt" to 12,
         "SavedOutfitContentsList.kt" to 6,
         "ScriptDebugConsoleSheet.kt" to 4,
@@ -3373,7 +3376,7 @@ class UiSemanticTokenGuardrailTest {
         }
 
         assertTrue(
-            "Found hardcoded literal `.sp` fontSize override(s) under viewer/ui/ " +
+            "Found hardcoded literal `.sp` fontSize/lineHeight override(s) under viewer/ui/ " +
                 "(use MaterialTheme.typography semantic tokens so layout packs and Large Type scale consistently, " +
                 "or document a justified exception with `// guardrail-allow-hardcoded-font-size: <reason>`):\n" +
                 violations.joinToString("\n"),
@@ -3391,6 +3394,9 @@ class UiSemanticTokenGuardrailTest {
             "// guardrail-allow-hardcoded-font-size: intentional optical alignment",
             "Text(\"Exempt prev line\", fontSize = 16.sp)",
             "Text(\"Dynamic lockup\", fontSize = titleSp.sp)",
+            "Text(\"Dynamic lineHeight\", lineHeight = (titleSp * 1.2f).sp)",
+            "Text(\"Letter spacing\", letterSpacing = 0.8.sp, titleLetterSpacing = 1.4.sp)",
+            "SegStyle.PIVOT -> (-0.25).sp",
             "Text(\"Semantic token\", style = MaterialTheme.typography.labelMedium)",
             "// Text(\"Commented out\", fontSize = 12.sp)",
             "* KDoc example: fontSize = 13.sp",
@@ -3402,15 +3408,25 @@ class UiSemanticTokenGuardrailTest {
             "    fontSize =",
             "        13.sp,",
             ")",
+            "val codeFontSize = if (largeType) 16.sp else 13.sp",
+            "val codeLineHeight = if (largeType) 22.sp else 19.sp",
+            "val rawCoordsSize = if (largeType) 13.sp else 11.sp",
+            "val rawCoordsLineHeight: TextUnit = 14.sp",
+            "Text(\"Direct lineHeight\", lineHeight = 20.sp)",
         )
         val violations = findHardcodedFontSizeViolations("SampleScreen.kt", sampleLines)
         assertEquals(
-            "Expected exactly 4 unexempted hardcoded fontSize violations, got: $violations",
+            "Expected exactly 9 unexempted hardcoded fontSize/lineHeight violations, got: $violations",
             listOf(
                 "SampleScreen.kt:1: Text(\"Retry\", fontSize = 12.sp)",
                 "SampleScreen.kt:2: val style = typography.labelMedium.copy(fontSize = 12.5.sp)",
                 "SampleScreen.kt:3: Text(\"Empty reason\", fontSize = 14.sp) // guardrail-allow-hardcoded-font-size:",
-                "SampleScreen.kt:16: fontSize =",
+                "SampleScreen.kt:19: fontSize =",
+                "SampleScreen.kt:22: val codeFontSize = if (largeType) 16.sp else 13.sp",
+                "SampleScreen.kt:23: val codeLineHeight = if (largeType) 22.sp else 19.sp",
+                "SampleScreen.kt:24: val rawCoordsSize = if (largeType) 13.sp else 11.sp",
+                "SampleScreen.kt:25: val rawCoordsLineHeight: TextUnit = 14.sp",
+                "SampleScreen.kt:26: Text(\"Direct lineHeight\", lineHeight = 20.sp)",
             ),
             violations,
         )

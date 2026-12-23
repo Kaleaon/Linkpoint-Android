@@ -2182,6 +2182,7 @@
     <string name="settings_theme_combo_liquid_glass_light_label">リキッドグラス</string>
     <string name="settings_theme_combo_m3_expressive_dark_label">M3 エクスプレッシブ</string>
     <string name="settings_theme_combo_mac_aqua_gel_label">Mac OS アクア</string>
+    <string name="settings_theme_combo_material_you_label">Material You</string>
     <string name="settings_theme_combo_metro_zune_hd_label">Zune メトロ</string>
     <string name="settings_theme_combo_mojave_amber_label">モハビアンバー</string>
     <string name="settings_theme_combo_pipboy_3000_label">Pip-Boy 3000</string>
@@ -2294,6 +2295,9 @@
     <string name="settings_theme_palette_material_design_dark_note">Material Design ダーク、M3 標準ダーク配色、シード #6750A4</string>
     <string name="settings_theme_palette_material_design_name">Material Design 3</string>
     <string name="settings_theme_palette_material_design_note">Material Design、M3 標準ライト配色、シード #6750A4</string>
+    <string name="settings_theme_palette_material_you_fallback_note">ダイナミックカラーは Android 12 以降が必要です（Material Design で代替）</string>
+    <string name="settings_theme_palette_material_you_name">Material You</string>
+    <string name="settings_theme_palette_material_you_note">システムのダークモードに連動する壁紙のダイナミックカラー</string>
     <string name="settings_theme_palette_metro_cyan_name">メトロ シアン</string>
     <string name="settings_theme_palette_metro_cyan_note">メトロ シアン、純黒に鮮やかな単色シアンタイル</string>
     <string name="settings_theme_palette_metro_magenta_name">メトロ マゼンタ</string>
