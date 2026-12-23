@@ -48,8 +48,9 @@ data class GlesShaderPair(
 object GlesShaderCatalog {
     const val MAX_POINT_LIGHTS: Int = 8
     const val MAX_SPOT_PROJECTORS: Int = 2
-    const val MAX_GPU_BONES_ES3: Int = 56
+    const val MAX_GPU_BONES_ES3: Int = 255
     const val MAX_GPU_BONES_ES2: Int = 24
+    const val BONE_UBO_BYTES: Int = MAX_GPU_BONES_ES3 * 64 // 16,320 bytes (<= 16,384 min ES 3.0 UBO size)
 
     // Canonical vertex attribute locations bound prior to linking so a single VAO works across programs.
     const val ATTR_POSITION: Int = 0
