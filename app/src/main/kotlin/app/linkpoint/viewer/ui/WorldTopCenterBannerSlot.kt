@@ -27,6 +27,7 @@ import app.linkpoint.core.scene.WaypointTarget
 import app.linkpoint.viewer.GriefPanicShieldState
 import app.linkpoint.viewer.McpRuntimeStatus
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.SafeArrivalOverrideState
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.land.LandQuotaAlert
 import app.linkpoint.viewer.ui.components.HapticEffect
@@ -70,6 +71,7 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
     camMode: CameraMode,
     camFocusTarget: CameraFocusTarget?,
     griefPanicShield: GriefPanicShieldState,
+    safeArrivalOverride: SafeArrivalOverrideState = SafeArrivalOverrideState(),
     griefGuardState: GriefGuardState,
     activeQuotaAlert: LandQuotaAlert? = null,
     onOpenGriefGuardTray: () -> Unit,
@@ -168,6 +170,13 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
                             val _ = host.restoreGriefGuardIncident(targetId)
                         },
                         onDismissBanner = host::dismissGriefGuardBanner,
+                    )
+                }
+
+                TopCenterBannerKind.SAFE_ARRIVAL -> {
+                    SafeArrivalHudBanner(
+                        safeArrivalState = safeArrivalOverride,
+                        onRestoreNormalVisuals = host::restoreNormalVisualsFromSafeArrival,
                     )
                 }
 
