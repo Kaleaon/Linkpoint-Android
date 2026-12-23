@@ -169,6 +169,7 @@
     <string name="core_login_update_required">Dieses Grid erfordert eine neuere Viewer-Version</string>
     <string name="core_login_xmlrpc_fault">XML-RPC-Fehler des Login-Servers: %1$s</string>
     <string name="core_notice_ancestor_contains_protected_folder">Der Ordner %1$s enthält den geschützten Ordner %2$s und kann nicht geändert werden.</string>
+    <string name="core_notice_ancestor_contains_worn_item">Der Ordner %1$s enthält den getragenen Gegenstand %2$s und kann nicht in den Papierkorb verschoben werden. Lege ihn zuerst ab.</string>
     <plurals name="core_notice_broken_outfit_links_skipped">
         <item quantity="one">%1$d defekter Link im Outfit übersprungen.</item>
         <item quantity="other">%1$d defekte Links im Outfit übersprungen.</item>
@@ -383,6 +384,8 @@
     <string name="core_notice_user_folder_cannot_empty">Der geschützte Ordner %1$s kann nicht geleert werden. Hebe zuerst den Schutz auf.</string>
     <string name="core_notice_user_folder_protected">Der geschützte Ordner %1$s kann nicht geändert werden. Hebe zuerst den Schutz auf.</string>
     <string name="core_notice_wearables_syncing">Kleidung wird noch vom Server synchronisiert. Bitte gleich erneut versuchen.</string>
+    <string name="core_notice_worn_item_cannot_trash">%1$s wird derzeit getragen und kann nicht in den Papierkorb verschoben werden. Lege es zuerst ab.</string>
+    <string name="core_notice_worn_item_cannot_trash_generic">Getragene Gegenstände können nicht in den Papierkorb verschoben werden. Lege sie zuerst ab.</string>
     <string name="core_recovery_attempts_progress">Versuch %1$d von %2$d</string>
     <string name="core_recovery_custom_error">Wiederherstellungsfehler (%1$s) nach Erreichen des Wiederholungslimits (%2$d)</string>
     <string name="core_recovery_hide_technical_details">Technische Details ausblenden</string>

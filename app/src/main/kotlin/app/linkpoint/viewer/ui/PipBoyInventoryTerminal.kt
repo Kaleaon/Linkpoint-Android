@@ -149,6 +149,8 @@ internal fun PipBoyInventoryCommandBar(
     tabContext: InventoryTabFolderContext,
     folders: List<InventoryFolder>,
     items: List<InventoryItem>,
+    wornWearables: Map<WearableType, List<WornWearable>>,
+    wornAttachmentIds: Set<UUID>,
     totalCount: Int,
     indexedCount: Int,
     isLoaded: Boolean,
@@ -563,13 +565,20 @@ internal fun PipBoyInventoryCommandBar(
                             .testTag("inventory_demo_filter_chip"),
                     )
                 }
-                if (filterState.demosOnly && filterState.tab != InventoryTab.LIBRARY && isConnected) {
-                    val demoTrashPlan = remember(inv, visible.folders, visible.items) {
+                if (InventoryActionLogic.shouldShowBulkDemoTrashAction(filterState, isConnected)) {
+                    val demoTrashPlan = remember(inv, visible.folders, visible.items, wornWearables, wornAttachmentIds) {
                         val visibleTargets = buildList<InventoryTarget>(visible.folders.size + visible.items.size) {
                             visible.folders.forEach { add(InventoryTarget.Folder(it)) }
                             visible.items.forEach { add(InventoryTarget.Item(it)) }
                         }
-                        InventoryActionLogic.planBulkDemoTrash(inv, visibleTargets)
+                        InventoryActionLogic.planBulkDemoTrash(
+                            state = inv,
+                            targets = visibleTargets,
+                            activeWornItemIds = inv.activeWornItemIds(
+                                wornWearables = wornWearables,
+                                wornAttachmentIds = wornAttachmentIds,
+                            ),
+                        )
                     }
                     if (!demoTrashPlan.isEmpty) {
                         ThemedChip(
@@ -1663,6 +1672,8 @@ internal fun PipBoyInventoryTerminalBody(
                             tabContext = tabContext,
                             folders = folders,
                             items = items,
+                            wornWearables = wornWearables,
+                            wornAttachmentIds = wornAttachmentIds,
                             totalCount = totalCount,
                             indexedCount = indexedCount,
                             isLoaded = isLoaded,
@@ -1955,6 +1966,8 @@ internal fun InventorySearchInputAndUtilityRow(
     clearActiveSelection: () -> Unit,
     clearSearchAndFilters: () -> Unit,
     visible: InventoryVisibleEntries,
+    wornWearables: Map<WearableType, List<WornWearable>>,
+    wornAttachmentIds: Set<UUID>,
 ) {
     with(uiState) {
         ThemedTextField(
@@ -2098,13 +2111,20 @@ internal fun InventorySearchInputAndUtilityRow(
                         .testTag("inventory_demo_filter_chip"),
                 )
             }
-            if (filterState.demosOnly && filterState.tab != InventoryTab.LIBRARY && isConnected) {
-                val demoTrashPlan = remember(inv, visible.folders, visible.items) {
+            if (InventoryActionLogic.shouldShowBulkDemoTrashAction(filterState, isConnected)) {
+                val demoTrashPlan = remember(inv, visible.folders, visible.items, wornWearables, wornAttachmentIds) {
                     val visibleTargets = buildList<InventoryTarget>(visible.folders.size + visible.items.size) {
                         visible.folders.forEach { add(InventoryTarget.Folder(it)) }
                         visible.items.forEach { add(InventoryTarget.Item(it)) }
                     }
-                    InventoryActionLogic.planBulkDemoTrash(inv, visibleTargets)
+                    InventoryActionLogic.planBulkDemoTrash(
+                        state = inv,
+                        targets = visibleTargets,
+                        activeWornItemIds = inv.activeWornItemIds(
+                            wornWearables = wornWearables,
+                            wornAttachmentIds = wornAttachmentIds,
+                        ),
+                    )
                 }
                 if (!demoTrashPlan.isEmpty) {
                     ThemedChip(

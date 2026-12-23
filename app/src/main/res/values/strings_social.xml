@@ -250,6 +250,10 @@
         <item quantity="other">Move %1$d demo entries to Trash? Items in Current Outfit, Library, and protected system folders are skipped. Nothing is permanently deleted.</item>
     </plurals>
     <string name="inventory_demo_trash_dialog_confirm">Move to Trash</string>
+    <plurals name="inventory_demo_trash_dialog_skipped_worn">
+        <item quantity="one">%1$d worn item or folder containing a worn item will be skipped.</item>
+        <item quantity="other">%1$d worn items or folders containing worn items will be skipped.</item>
+    </plurals>
     <string name="inventory_demo_trash_dialog_title">Move demos to Trash?</string>
     <string name="inventory_filter_more_types_helper">Selecting an extra type clears the category filter.</string>
     <string name="inventory_filter_section_category">Category (single select)</string>

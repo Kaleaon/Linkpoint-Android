@@ -249,6 +249,10 @@
         <item quantity="other">%1$d Demo-Einträge in den Papierkorb verschieben? Aktuelles Outfit, Bibliothek und geschützte Systemordner werden übersprungen. Nichts wird dauerhaft gelöscht.</item>
     </plurals>
     <string name="inventory_demo_trash_dialog_confirm">In den Papierkorb</string>
+    <plurals name="inventory_demo_trash_dialog_skipped_worn">
+        <item quantity="one">%1$d getragener Gegenstand oder Ordner mit getragenem Gegenstand wird übersprungen.</item>
+        <item quantity="other">%1$d getragene Gegenstände oder Ordner mit getragenen Gegenständen werden übersprungen.</item>
+    </plurals>
     <string name="inventory_demo_trash_dialog_title">Demos in den Papierkorb verschieben?</string>
     <string name="inventory_filter_more_types_helper">Die Auswahl eines weiteren Typs setzt den Kategoriefilter zurück.</string>
     <string name="inventory_filter_section_category">Kategorie (Einzelauswahl)</string>

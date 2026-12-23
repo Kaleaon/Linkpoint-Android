@@ -262,6 +262,11 @@
         <item quantity="other">¿Mover %1$d elementos demo a la papelera? Se omiten el atuendo actual, la biblioteca y las carpetas del sistema. Nada se elimina permanentemente.</item>
     </plurals>
     <string name="inventory_demo_trash_dialog_confirm">Mover a la papelera</string>
+    <plurals name="inventory_demo_trash_dialog_skipped_worn">
+        <item quantity="one">Se omitirá %1$d elemento puesto o carpeta que contiene un elemento puesto.</item>
+        <item quantity="many">Se omitirán %1$d elementos puestos o carpetas que contienen elementos puestos.</item>
+        <item quantity="other">Se omitirán %1$d elementos puestos o carpetas que contienen elementos puestos.</item>
+    </plurals>
     <string name="inventory_demo_trash_dialog_title">¿Mover demos a la papelera?</string>
     <string name="inventory_filter_more_types_helper">Seleccionar un tipo adicional borra el filtro de categoría.</string>
     <string name="inventory_filter_section_category">Categoría (selección única)</string>

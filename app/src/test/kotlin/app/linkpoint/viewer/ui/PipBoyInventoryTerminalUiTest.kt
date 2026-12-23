@@ -15,6 +15,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
@@ -102,6 +103,13 @@ class PipBoyInventoryTerminalUiTest {
     private fun setSessionInventory(session: ViewerSession, state: InventoryState) {
         val field = ViewerSession::class.java.getDeclaredField("_inventory").apply { isAccessible = true }
         (field.get(session) as MutableStateFlow<InventoryState>).value = state
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun setSessionConnected(session: ViewerSession, connected: Boolean) {
+        val field = ViewerSession::class.java.getDeclaredField("_state").apply { isAccessible = true }
+        (field.get(session) as MutableStateFlow<ConnectionState>).value =
+            if (connected) ConnectionState.CONNECTED else ConnectionState.DISCONNECTED
     }
 
     @Test
@@ -264,5 +272,169 @@ class PipBoyInventoryTerminalUiTest {
         composeRule.onNodeWithTag("inventory_pipboy_inspector_pane").assertDoesNotExist()
         composeRule.onNodeWithTag("inventory_search_input").assertIsDisplayed()
         composeRule.onNodeWithTag("inventory_utility_row").assertIsDisplayed()
+    }
+
+    @Test
+    fun wornTabHidesTrashDemosChipWhileShowingWornDemoItemsInExpandedLayout() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val trashId = UUID.fromString("00000000-0000-4000-8000-00000000010e")
+        val cofId = UUID.fromString("00000000-0000-4000-8000-000000000146")
+        val wornDemoShirt = jacketItem.copy(
+            id = UUID.fromString("20000000-0000-4000-8000-000000000091"),
+            name = "Vault Jumpsuit [DEMO]",
+        )
+        val cofLink = InventoryItem(
+            id = UUID.fromString("20000000-0000-4000-8000-000000000092"),
+            parentId = cofId,
+            name = "Vault Jumpsuit [DEMO]",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 5,
+            description = "",
+            assetId = wornDemoShirt.id,
+        )
+        val base = sampleState()
+        val state = base.copy(
+            folders = base.folders + mapOf(
+                trashId to InventoryFolder(trashId, rootId, "Trash", 14, 1),
+                cofId to InventoryFolder(cofId, rootId, "Current Outfit", 46, 1),
+            ),
+            items = base.items + mapOf(
+                outfitsFolderId to listOf(wornDemoShirt),
+                cofId to listOf(cofLink),
+            ),
+            loaded = base.loaded + setOf(trashId, cofId),
+        )
+        setSessionInventory(host.session, state)
+        setSessionConnected(host.session, true)
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "worn")
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.POLISHED,
+            ) {
+                InventoryScreen(host = host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("inventory_demo_filter_chip").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Vault Jumpsuit [DEMO]").assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_demo_trash_action").assertDoesNotExist()
+    }
+
+    @Test
+    fun wornTabHidesTrashDemosChipInCompactPipBoyLayout() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val trashId = UUID.fromString("00000000-0000-4000-8000-00000000010e")
+        val cofId = UUID.fromString("00000000-0000-4000-8000-000000000146")
+        val wornDemoShirt = jacketItem.copy(
+            id = UUID.fromString("20000000-0000-4000-8000-000000000093"),
+            name = "PipBoy Worn [DEMO]",
+        )
+        val cofLink = InventoryItem(
+            id = UUID.fromString("20000000-0000-4000-8000-000000000094"),
+            parentId = cofId,
+            name = "PipBoy Worn [DEMO]",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 5,
+            description = "",
+            assetId = wornDemoShirt.id,
+        )
+        val base = sampleState()
+        val state = base.copy(
+            folders = base.folders + mapOf(
+                trashId to InventoryFolder(trashId, rootId, "Trash", 14, 1),
+                cofId to InventoryFolder(cofId, rootId, "Current Outfit", 46, 1),
+            ),
+            items = base.items + mapOf(
+                outfitsFolderId to listOf(wornDemoShirt),
+                cofId to listOf(cofLink),
+            ),
+            loaded = base.loaded + setOf(trashId, cofId),
+        )
+        setSessionInventory(host.session, state)
+        setSessionConnected(host.session, true)
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "worn")
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.PIP_BOY,
+            ) {
+                InventoryScreen(host = host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("inventory_pipboy_filter_toggle").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_demo_filter_chip").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("PipBoy Worn [DEMO]").assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_demo_trash_action").assertDoesNotExist()
+    }
+
+    @Test
+    fun myInventoryDemoTrashDialogShowsSkippedWornCount() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val trashId = UUID.fromString("00000000-0000-4000-8000-00000000010e")
+        val cofId = UUID.fromString("00000000-0000-4000-8000-000000000146")
+        val wornDemoShirt = jacketItem.copy(
+            id = UUID.fromString("20000000-0000-4000-8000-000000000095"),
+            name = "Worn Shirt [DEMO]",
+        )
+        val unwornDemoBoots = rifleObject.copy(
+            id = UUID.fromString("20000000-0000-4000-8000-000000000096"),
+            name = "Unworn Boots [DEMO]",
+        )
+        val cofLink = InventoryItem(
+            id = UUID.fromString("20000000-0000-4000-8000-000000000097"),
+            parentId = cofId,
+            name = "Worn Shirt [DEMO]",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 5,
+            description = "",
+            assetId = wornDemoShirt.id,
+        )
+        val base = sampleState()
+        val state = base.copy(
+            folders = base.folders + mapOf(
+                trashId to InventoryFolder(trashId, rootId, "Trash", 14, 1),
+                cofId to InventoryFolder(cofId, rootId, "Current Outfit", 46, 1),
+            ),
+            items = base.items + mapOf(
+                outfitsFolderId to listOf(wornDemoShirt, unwornDemoBoots),
+                cofId to listOf(cofLink),
+            ),
+            loaded = base.loaded + setOf(trashId, cofId),
+        )
+        setSessionInventory(host.session, state)
+        setSessionConnected(host.session, true)
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.POLISHED,
+            ) {
+                InventoryScreen(host = host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("inventory_demo_filter_chip").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_demo_trash_action").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("inventory_demo_trash_dialog").assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_demo_trash_skipped_worn").assertIsDisplayed()
     }
 }

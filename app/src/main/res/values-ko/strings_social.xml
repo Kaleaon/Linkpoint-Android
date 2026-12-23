@@ -236,6 +236,9 @@
         <item quantity="other">데모 항목 %1$d개를 휴지통으로 이동할까요? 현재 의상, 라이브러리 및 보호된 시스템 폴더는 건너뜁니다. 영구 삭제되지 않습니다.</item>
     </plurals>
     <string name="inventory_demo_trash_dialog_confirm">휴지통으로 이동</string>
+    <plurals name="inventory_demo_trash_dialog_skipped_worn">
+        <item quantity="other">착용 중인 항목 또는 착용 중인 항목이 포함된 폴더 %1$d개는 건너뜁니다.</item>
+    </plurals>
     <string name="inventory_demo_trash_dialog_title">데모를 휴지통으로 이동할까요?</string>
     <string name="inventory_filter_more_types_helper">추가 유형을 선택하면 카테고리 필터가 초기화됩니다.</string>
     <string name="inventory_filter_section_category">카테고리 (단일 선택)</string>
