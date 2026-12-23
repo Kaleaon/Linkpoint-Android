@@ -172,9 +172,10 @@ internal enum class PanelLeadingBadge {
     M3_PILL,
     PSP_DOT,
     CYBERPUNK_BRACKET,
+    ART_DECO_DIAMOND,
 }
 
-internal enum class PanelDividerStyle { NONE, SINGLE, DOUBLE_EDITORIAL }
+internal enum class PanelDividerStyle { NONE, SINGLE, DOUBLE_EDITORIAL, ART_DECO_RULE }
 
 internal enum class PanelSubtitlePlacement { IN_HEADER, BELOW_HEADER }
 
@@ -339,6 +340,7 @@ internal fun panelChromeStyle(
         NavChrome.M3_EXPRESSIVE -> PanelLeadingBadge.M3_PILL
         NavChrome.PSP_XMB -> PanelLeadingBadge.PSP_DOT
         NavChrome.CYBERPUNK -> PanelLeadingBadge.CYBERPUNK_BRACKET
+        NavChrome.LEFT_RAIL -> PanelLeadingBadge.ART_DECO_DIAMOND
         else -> PanelLeadingBadge.NONE
     }
     val topStripHeight = when (pack.navChrome) {
@@ -356,7 +358,8 @@ internal fun panelChromeStyle(
         else -> null
     }
     val divider = when {
-        look.head == HeadStyle.EDITORIAL || look.head == HeadStyle.RULE -> PanelDividerStyle.DOUBLE_EDITORIAL
+        look.head == HeadStyle.EDITORIAL -> PanelDividerStyle.DOUBLE_EDITORIAL
+        look.head == HeadStyle.RULE -> PanelDividerStyle.ART_DECO_RULE
         look.head == HeadStyle.SWEEP && look.card != CardStyle.CHAMFER -> PanelDividerStyle.NONE
         look.head == HeadStyle.TITLEBAR -> PanelDividerStyle.NONE
         look.card == CardStyle.FLAT || look.card == CardStyle.TONAL -> PanelDividerStyle.NONE
@@ -420,7 +423,6 @@ internal fun panelChromeStyle(
     }
     val formatTitle: (String) -> String = when {
         look.card == CardStyle.FLAT -> { s -> s.lowercase() }
-        pack.navChrome == NavChrome.LEFT_RAIL -> { s -> "◆ ${s.uppercase()}" }
         chromeProfile == ChromeProfile.TERMINAL_CRT -> { s -> "[ ${s.uppercase()} ]" }
         pack.uppercaseHeaders -> { s -> s.uppercase() }
         else -> { s -> s }
@@ -506,7 +508,10 @@ internal fun panelChromeStyle(
     val resolvedDivider = resolveThemedDividerStyle(
         look = resolved,
         style = when (divider) {
-            PanelDividerStyle.DOUBLE_EDITORIAL -> ThemedDividerStyle.DOUBLE_EDITORIAL
+            PanelDividerStyle.DOUBLE_EDITORIAL,
+            PanelDividerStyle.ART_DECO_RULE,
+            -> ThemedDividerStyle.DOUBLE_EDITORIAL
+
             else -> ThemedDividerStyle.SINGLE
         },
         surfaceColor = containerColor,
@@ -1313,6 +1318,13 @@ internal fun PanelLeadingDecoration(
                     .background(accentColor.copy(alpha = 0.85f)),
             )
         }
+
+        PanelLeadingBadge.ART_DECO_DIAMOND -> Text(
+            text = "◆",
+            style = MaterialTheme.typography.labelSmall,
+            color = accentColor,
+            modifier = Modifier.clearAndSetSemantics {},
+        )
     }
 }
 
@@ -1328,6 +1340,13 @@ internal fun PanelDividerRule(style: PanelChromeStyle) {
 
         PanelDividerStyle.DOUBLE_EDITORIAL -> ThemedHorizontalDivider(
             style = ThemedDividerStyle.DOUBLE_EDITORIAL,
+        )
+
+        PanelDividerStyle.ART_DECO_RULE -> ArtDecoRuleHeaderDivider(
+            modifier = Modifier.testTag("panel_art_deco_rule_divider"),
+            metallic = LocalLinkpoint.current.metallic,
+            fallbackAccent = MaterialTheme.colorScheme.primary,
+            showSteppedTicks = true,
         )
     }
 }
