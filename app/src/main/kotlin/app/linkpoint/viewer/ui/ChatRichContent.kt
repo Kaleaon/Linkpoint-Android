@@ -1393,7 +1393,7 @@ internal fun ImComposeResidentSheet(
                                 containerColor = Color.Transparent,
                                 leadingContent = {
                                     Icon(
-                                        imageVector = LinkpointIcons.Avatar.ResidentRound,
+                                        imageVector = LinkpointIcons.Avatar.Profile,
                                         contentDescription = null,
                                         tint = cs.primary,
                                     )

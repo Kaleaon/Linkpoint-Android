@@ -1648,6 +1648,10 @@
     <string name="social_voice_captions_error_recognizer_busy">O reconhecedor de fala no dispositivo está ocupado.</string>
     <string name="social_voice_captions_error_unavailable">Legendas ao vivo temporariamente indisponíveis.</string>
     <string name="social_voice_captions_hide_cd">Ocultar legendas ao vivo</string>
+    <string name="social_voice_captions_layout_bar">Somente barra</string>
+    <string name="social_voice_captions_layout_both">Ambos</string>
+    <string name="social_voice_captions_layout_cd">Layout das legendas: %1$s. Toque duas vezes para alternar.</string>
+    <string name="social_voice_captions_layout_spatial">Espacial</string>
     <string name="social_voice_captions_listening">Ouvindo voz recebida…</string>
     <string name="social_voice_captions_model_download_confirm">Baixar</string>
     <string name="social_voice_captions_model_download_dismiss">Dispensar</string>
@@ -1665,6 +1669,7 @@
     <string name="social_voice_captions_save_cd">Salvar transcrição de voz</string>
     <string name="social_voice_captions_save_failed">Não foi possível salvar a transcrição</string>
     <string name="social_voice_captions_saved">Transcrição salva</string>
+    <string name="social_voice_captions_speaker_redacted">Participante</string>
     <string name="social_voice_captions_spoken_language_auto">Padrão do app</string>
     <string name="social_voice_captions_spoken_language_chip">Falado: %1$s</string>
     <string name="social_voice_captions_spoken_language_label">Idioma falado</string>
