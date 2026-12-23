@@ -2457,6 +2457,15 @@
     <string name="sound_notif_channel_world_alerts_desc">Invitations, demandes d\'ami, dialogues</string>
     <string name="sound_notif_channel_world_alerts_title">Alertes du monde</string>
     <string name="sound_notif_choose_tone">Choisir un son</string>
+    <string name="sound_notif_dnd_reenable_body">La restauration des sonneries de notification a fait pivoter les canaux ci-dessous et réinitialisé leur option Ignorer Ne pas déranger dans Android. Ouvrez chaque canal dans les paramètres Android pour la réactiver.</string>
+    <string name="sound_notif_dnd_reenable_dismiss">Fermer</string>
+    <string name="sound_notif_dnd_reenable_open_channel">Ouvrir %1$s</string>
+    <string name="sound_notif_dnd_reenable_title">Réactiver Ignorer Ne pas déranger</string>
+    <string name="sound_notif_dnd_rotation_guard_body">Modifier la sonnerie de %1$s dans Linkpoint crée un nouveau canal Android et réinitialise le paramètre Ignorer Ne pas déranger. Pour le conserver, modifiez le son dans les paramètres de canal Android.</string>
+    <string name="sound_notif_dnd_rotation_guard_cancel">Annuler</string>
+    <string name="sound_notif_dnd_rotation_guard_continue">Changer quand même</string>
+    <string name="sound_notif_dnd_rotation_guard_open_settings">Paramètres du canal</string>
+    <string name="sound_notif_dnd_rotation_guard_title">Ignorer Ne pas déranger sera réinitialisé</string>
     <string name="sound_notif_os_settings">Paramètres OS</string>
     <string name="sound_notif_panel_subtitle">5 canaux Android unifiés</string>
     <string name="sound_notif_panel_title">Alertes et sonneries de notification</string>
@@ -2465,6 +2474,9 @@
     <string name="sound_notif_preview_cd">Écouter %1$s</string>
     <string name="sound_notif_tone_default">Par défaut du système</string>
     <string name="sound_notif_tone_silent">Silencieux</string>
+    <string name="sound_notif_vip_dnd_open_settings">Autoriser en mode NPD</string>
+    <string name="sound_notif_vip_dnd_status_off">Ignorer Ne pas déranger : Désactivé — activer dans les paramètres de canal Android</string>
+    <string name="sound_notif_vip_dnd_status_on">Ignorer Ne pas déranger : Activé</string>
     <string name="sound_ui_categories_section">Catégories sonores</string>
     <string name="sound_ui_category_camera_summary">Déclencheurs des captures 2D et 360°</string>
     <string name="sound_ui_category_camera_title">Caméra et interface</string>

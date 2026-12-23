@@ -2347,6 +2347,15 @@
     <string name="sound_notif_channel_world_alerts_desc">텔레포트 초대, 친구 요청, 대화 상자</string>
     <string name="sound_notif_channel_world_alerts_title">월드 알림</string>
     <string name="sound_notif_choose_tone">알림음 선택</string>
+    <string name="sound_notif_dnd_reenable_body">알림음 복원 과정에서 아래 채널이 재생성되어 Android 방해 금지 무시 설정이 초기화되었습니다. Android 설정에서 각 채널을 열어 방해 금지 무시를 다시 켜세요.</string>
+    <string name="sound_notif_dnd_reenable_dismiss">닫기</string>
+    <string name="sound_notif_dnd_reenable_open_channel">%1$s 열기</string>
+    <string name="sound_notif_dnd_reenable_title">방해 금지 무시 다시 켜기</string>
+    <string name="sound_notif_dnd_rotation_guard_body">Linkpoint에서 %1$s 알림음을 변경하면 새 Android 알림 채널이 생성되어 방해 금지 무시 설정이 초기화됩니다. 설정을 유지하려면 Android 채널 설정에서 소리를 변경하세요.</string>
+    <string name="sound_notif_dnd_rotation_guard_cancel">취소</string>
+    <string name="sound_notif_dnd_rotation_guard_continue">그래도 알림음 변경</string>
+    <string name="sound_notif_dnd_rotation_guard_open_settings">채널 설정 열기</string>
+    <string name="sound_notif_dnd_rotation_guard_title">방해 금지 무시 설정이 초기화됩니다</string>
     <string name="sound_notif_os_settings">OS 설정</string>
     <string name="sound_notif_panel_subtitle">통합 Android 채널 5개</string>
     <string name="sound_notif_panel_title">알림 경고 및 알림음</string>
@@ -2355,6 +2364,9 @@
     <string name="sound_notif_preview_cd">%1$s 미리 듣기</string>
     <string name="sound_notif_tone_default">시스템 기본값</string>
     <string name="sound_notif_tone_silent">무음</string>
+    <string name="sound_notif_vip_dnd_open_settings">방해 금지 무시 허용</string>
+    <string name="sound_notif_vip_dnd_status_off">방해 금지 무시: 꺼짐 — Android 채널 설정에서 켜세요</string>
+    <string name="sound_notif_vip_dnd_status_on">방해 금지 무시: 켜짐</string>
     <string name="sound_ui_categories_section">사운드 카테고리</string>
     <string name="sound_ui_category_camera_summary">2D 및 360° 스냅샷 셔터음</string>
     <string name="sound_ui_category_camera_title">카메라 및 UI</string>
