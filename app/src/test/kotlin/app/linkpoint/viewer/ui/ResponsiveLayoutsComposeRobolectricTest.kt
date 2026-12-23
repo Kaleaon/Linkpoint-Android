@@ -3060,7 +3060,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
     }
 
     private fun attachTestCircuit(session: ViewerSession): Pair<CoroutineScope, Circuit> {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val circuit = Circuit(
             scope = scope,
             remote = InetSocketAddress("127.0.0.1", 9000),
