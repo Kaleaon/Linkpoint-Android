@@ -11,14 +11,26 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.MINIMAP_OVERLAY_SCRIM_ALPHA
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.mapCartographicPalette
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.hudChipActiveBorderColor
+import app.linkpoint.viewer.ui.components.hudChipBackgroundColor
+import app.linkpoint.viewer.ui.components.hudChipBorder
+import app.linkpoint.viewer.ui.components.hudChipBorderColor
+import app.linkpoint.viewer.ui.components.hudChipColors
+import app.linkpoint.viewer.ui.components.hudChipFrostedGlassAlpha
+import app.linkpoint.viewer.ui.components.hudChipUsesShaderBackdrop
+import app.linkpoint.viewer.ui.components.resolveHudChipBorderPolicy
 import app.linkpoint.viewer.ui.components.resolveHudFloatingButtonBorderColor
+import app.linkpoint.viewer.ui.components.resolveHudIconButtonTokens
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -987,6 +999,143 @@ class HudOverlayContrastAndSafeAreaTest {
         )
         assertEquals(width - safeRight - margin, botRightX, 0.01f)
         assertEquals(height - safeBottom - margin, botRightY, 0.01f)
+    }
+
+    @Test
+    fun themedHudIconButtonMeetsWcagAaAcrossAllPalettesAndLayoutPacks() {
+        assertEquals(64, Palettes.ALL.size)
+        assertEquals(21, LayoutPacks.ALL.size)
+        for (palette in Palettes.ALL) {
+            for (pack in LayoutPacks.ALL) {
+                val cs = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack, cs)
+                val look = LookResolver.resolve(pack, cs, extra)
+                for (active in listOf(false, true)) {
+                    for (glassEnabled in listOf(true, false)) {
+                        val tokens = resolveHudIconButtonTokens(
+                            active = active,
+                            accent = cs.primary,
+                            look = look,
+                            colorScheme = cs,
+                            glassEnabled = glassEnabled,
+                        )
+                        val label = "${palette.key}/${pack.key} (active=$active, glass=$glassEnabled)"
+                        assertEquals("$label shape must match look.buttonShape", look.buttonShape, tokens.shape)
+                        assertEquals(
+                            "$label borderWidth must match look.hudOverlayBorderWidth",
+                            look.hudOverlayBorderWidth,
+                            tokens.borderWidth,
+                        )
+                        if (look.surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled) {
+                            assertFalse("$label frosted active glass must omit duplicate explicit border", tokens.drawExplicitBorder)
+                        } else {
+                            assertTrue("$label must draw explicit border", tokens.drawExplicitBorder)
+                        }
+                        if (look.surfaceTreatment == SurfaceTreatment.FROSTED && !glassEnabled && !active) {
+                            assertEquals(
+                                "$label disabled frosted fallback must use opaque surface",
+                                1f,
+                                tokens.containerColor.alpha,
+                                0.0001f,
+                            )
+                        }
+                        val containerOverBlack = compositeOver(tokens.containerColor, Color.Black)
+                        val containerOverWhite = compositeOver(tokens.containerColor, Color.White)
+                        val bestOverBlack = maxOf(
+                            ColorContrast.contrastRatio(containerOverBlack, Color.Black),
+                            ColorContrast.contrastRatio(tokens.borderColor, Color.Black),
+                        )
+                        val bestOverWhite = maxOf(
+                            ColorContrast.contrastRatio(containerOverWhite, Color.White),
+                            ColorContrast.contrastRatio(tokens.borderColor, Color.White),
+                        )
+                        assertTrue(
+                            "$label edge separation over black $bestOverBlack < 3.0",
+                            bestOverBlack >= ColorContrast.WCAG_AA_CHROME,
+                        )
+                        assertTrue(
+                            "$label edge separation over white $bestOverWhite < 3.0",
+                            bestOverWhite >= ColorContrast.WCAG_AA_CHROME,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun floatingHudChipsUseOpaqueOrHighAlphaFillAndBorderInAllChipDisabledPacks() {
+        val chipDisabledPacks = listOf(
+            LayoutPacks.METRO,
+            LayoutPacks.SWISS,
+            LayoutPacks.BRUTALIST,
+            LayoutPacks.RULE_RAIL,
+            LayoutPacks.PRESS,
+            LayoutPacks.PSP_XMB,
+        )
+        for (pack in chipDisabledPacks) {
+            assertFalse("${pack.key} is expected to be a chip-disabled pack", pack.look.chips)
+            for (palette in Palettes.ALL) {
+                val cs = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack, cs)
+                val look = LookResolver.resolve(pack, cs, extra)
+                for (active in listOf(false, true)) {
+                    val label = "${palette.key}/${pack.key} (active=$active)"
+                    val (_, activeBaseBg) = hudChipColors(
+                        active = active,
+                        accent = cs.primary,
+                        navChrome = pack.navChrome,
+                        colorScheme = cs,
+                        extra = extra,
+                    )
+                    val bg = hudChipBackgroundColor(
+                        pack = pack,
+                        isActive = active,
+                        enabled = true,
+                        activeBaseBg = activeBaseBg,
+                        resolvedLook = look,
+                        colorScheme = cs,
+                    )
+                    val borderColor = hudChipBorderColor(
+                        active = active,
+                        accent = cs.primary,
+                        navChrome = pack.navChrome,
+                        colorScheme = cs,
+                    )
+                    val activeCueColor = hudChipActiveBorderColor(
+                        accent = cs.primary,
+                        navChrome = pack.navChrome,
+                        colorScheme = cs,
+                        extra = extra,
+                    )
+                    val border = hudChipBorder(
+                        showStatefulActiveCue = active,
+                        navChrome = pack.navChrome,
+                        resolvedLook = look,
+                        chipBorderColor = borderColor,
+                        activeCueColor = activeCueColor,
+                    )
+                    assertNotNull("$label ThemedHudChip must render a visible border in chip-disabled pack", border)
+                    assertTrue(
+                        "$label ThemedHudChip border width must be >= 0.75.dp (actual=${border!!.width})",
+                        border.width >= 0.75.dp,
+                    )
+                    if (hudChipUsesShaderBackdrop(pack, active)) {
+                        assertTrue(
+                            "$label frosted shader-backed ThemedHudChip must use high-alpha glass fill",
+                            hudChipFrostedGlassAlpha(enabled = true) >= 0.7f,
+                        )
+                        val policy = resolveHudChipBorderPolicy(pack, active, border)
+                        assertNotNull("$label frosted ThemedHudChip must pass rimBorderColor", policy.rimBorderColor)
+                    } else {
+                        assertTrue(
+                            "$label ThemedHudChip background must not be transparent (alpha=${bg.alpha})",
+                            bg.alpha >= 0.85f,
+                        )
+                    }
+                }
+            }
+        }
     }
 
     @Test
