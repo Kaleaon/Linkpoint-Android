@@ -685,7 +685,7 @@ class CrashCaptureAndLoginPopupTest {
         )
         assertTrue(
             "Diagnostics manual bug report panel must expose manual_bug_pick_snapshot with PickVisualMedia",
-            bugUiSrc.contains("manual_bug_pick_snapshot") && bugUiSrc.contains("PickVisualMedia"),
+            Regex("""(?s)(?=.*manual_bug_pick_snapshot)(?=.*PickVisualMedia)""").containsMatchIn(bugUiSrc),
         )
         assertTrue("Saved report cards must expose bug_card_send_github_", bugUiSrc.contains("bug_card_send_github_"))
         assertTrue(
@@ -731,7 +731,7 @@ class CrashCaptureAndLoginPopupTest {
         )
         assertTrue(
             "ErrorRecoveryComponents must enforce 48.dp touch targets and contentDescription",
-            errorRecoverySrc.contains("48.dp") && errorRecoverySrc.contains("contentDescription"),
+            Regex("""(?s)(?=.*48\.dp)(?=.*contentDescription)""").containsMatchIn(errorRecoverySrc),
         )
 
         assertTrue(
