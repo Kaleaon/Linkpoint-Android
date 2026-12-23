@@ -7,9 +7,11 @@ import android.os.Build
 import android.util.Log
 import androidx.annotation.RequiresApi
 import app.linkpoint.core.tools.PairingPayloadCodec
+import app.linkpoint.core.util.LocaleCollation
 import java.net.Inet4Address
 import java.net.InetAddress
 import java.nio.charset.StandardCharsets
+import java.util.Locale
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 
@@ -98,10 +100,11 @@ object LocalGridNsd {
     fun mergeDiscoveredGrid(
         existing: List<DiscoveredLanGrid>,
         candidate: DiscoveredLanGrid,
+        locale: Locale = Locale.getDefault(),
     ): List<DiscoveredLanGrid> {
         val index = existing.indexOfFirst { it.loginUrl.equals(candidate.loginUrl, ignoreCase = true) }
         if (index < 0) {
-            return (existing + candidate).sortedBy { it.displayName.lowercase() }
+            return (existing + candidate).sortedWith(discoveredGridComparator(locale))
         }
         val current = existing[index]
         val shouldReplace =
@@ -110,7 +113,15 @@ object LocalGridNsd {
         if (!shouldReplace) return existing
         val updated = existing.toMutableList()
         updated[index] = candidate
-        return updated.sortedBy { it.displayName.lowercase() }
+        return updated.sortedWith(discoveredGridComparator(locale))
+    }
+
+    private fun discoveredGridComparator(locale: Locale): Comparator<DiscoveredLanGrid> {
+        val nameComparator = LocaleCollation.stringComparator(locale = locale)
+        return Comparator { a, b ->
+            val cmp = nameComparator.compare(a.displayName, b.displayName)
+            if (cmp != 0) cmp else a.loginUrl.compareTo(b.loginUrl)
+        }
     }
 
     internal fun sanitizeLoginPath(rawPath: String?): String {

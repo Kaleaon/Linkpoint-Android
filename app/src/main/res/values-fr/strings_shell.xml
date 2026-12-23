@@ -1412,6 +1412,10 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
         <item quantity="many">%1$d prims importés (%2$d entrées d\'archive) depuis %3$s.</item>
         <item quantity="other">%1$d prims importés (%2$d entrées d\'archive) depuis %3$s.</item>
     </plurals>
+    <string name="shell_dest_oar_limit_entries">L\'archive dépasse la limite de %1$s entrées de cet appareil.</string>
+    <string name="shell_dest_oar_limit_entry_size">Une entrée de l\'archive dépasse la limite de taille de fichier de %1$s de cet appareil.</string>
+    <string name="shell_dest_oar_limit_prims">L\'archive dépasse la limite de %1$s prims de cet appareil.</string>
+    <string name="shell_dest_oar_limit_total_size">L\'archive dépasse la limite de taille décompressée de %1$s de cet appareil.</string>
     <string name="shell_dest_oar_open_failed">Impossible d\'ouvrir le fichier OAR de destination</string>
     <string name="shell_dest_password_reset_failed">Échec de la réinitialisation du mot de passe : %1$s</string>
     <string name="shell_dest_password_updated">Mot de passe mis à jour pour %1$s.</string>

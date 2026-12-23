@@ -40,6 +40,15 @@ class WaterRenderLayersTest {
         assertFalse(WaterRenderLayers.screenOverlayVisible(WaterRenderLayers.REFRACTION_VIEW_LAYERS))
     }
 
+    @Test fun waterReflectionViewShowsDefaultAndNonCasterWithoutWaterMirrorOrScreenOverlay() {
+        assertEquals(0x09, WaterRenderLayers.WATER_REFLECTION_VIEW_LAYERS)
+        assertTrue(WaterRenderLayers.WATER_REFLECTION_VIEW_LAYERS and WaterRenderLayers.DEFAULT_LAYER_MASK != 0)
+        assertTrue(WaterRenderLayers.nonCasterVisible(WaterRenderLayers.WATER_REFLECTION_VIEW_LAYERS))
+        assertFalse(WaterRenderLayers.waterVisible(WaterRenderLayers.WATER_REFLECTION_VIEW_LAYERS))
+        assertFalse(WaterRenderLayers.mirrorVisible(WaterRenderLayers.WATER_REFLECTION_VIEW_LAYERS))
+        assertFalse(WaterRenderLayers.screenOverlayVisible(WaterRenderLayers.WATER_REFLECTION_VIEW_LAYERS))
+    }
+
     @Test fun projectorShadowViewExcludesWaterMirrorNonCastersAndScreenOverlay() {
         assertEquals(0x01, WaterRenderLayers.PROJECTOR_SHADOW_VIEW_LAYERS)
         assertFalse(WaterRenderLayers.waterVisible(WaterRenderLayers.PROJECTOR_SHADOW_VIEW_LAYERS))
