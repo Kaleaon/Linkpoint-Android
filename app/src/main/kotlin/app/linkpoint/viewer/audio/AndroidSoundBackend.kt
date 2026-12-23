@@ -70,6 +70,7 @@ class AndroidSoundBackend private constructor(
     private val spatialAudioEngine: SpatialAudioEngine = NoOpSpatialAudioEngine(),
     maxPcmCacheBytes: Long = DEFAULT_MAX_PCM_CACHE_BYTES,
     private val maxStagedBytes: Long = DEFAULT_MAX_STAGED_BYTES,
+    maxBinauralSources: Int = MAX_STREAMS,
 ) : SoundBackend {
     @Volatile
     private var totalMaxPcmCacheBytesLimit: Long = maxPcmCacheBytes.coerceAtLeast(MIN_PCM_CACHE_BYTES)
@@ -149,6 +150,7 @@ class AndroidSoundBackend private constructor(
         cacheDir: File = File(context.cacheDir, "sounds"),
         maxPcmCacheBytes: Long = DEFAULT_MAX_PCM_CACHE_BYTES,
         headTrackingHub: HeadTrackingHub? = null,
+        maxBinauralSources: Int = MAX_STREAMS,
     ) : this(
         context = context,
         dir = cacheDir,
@@ -166,6 +168,7 @@ class AndroidSoundBackend private constructor(
         ),
         maxPcmCacheBytes = maxPcmCacheBytes,
         headTrackingHub = headTrackingHub,
+        maxBinauralSources = maxBinauralSources,
     )
 
     private constructor(
@@ -177,6 +180,7 @@ class AndroidSoundBackend private constructor(
         spatialAudioEngine: SpatialAudioEngine,
         maxPcmCacheBytes: Long = DEFAULT_MAX_PCM_CACHE_BYTES,
         headTrackingHub: HeadTrackingHub? = null,
+        maxBinauralSources: Int = MAX_STREAMS,
     ) : this(
         dir = dir,
         sounds = sounds,
@@ -203,6 +207,7 @@ class AndroidSoundBackend private constructor(
         spatializerMonitor = spatializerMonitor,
         spatialAudioEngine = spatialAudioEngine,
         maxPcmCacheBytes = maxPcmCacheBytes,
+        maxBinauralSources = maxBinauralSources,
     )
 
     /** Legacy SoundPool/MediaPlayer constructor retained for fallback, spatializer, & lock-order unit tests. */
@@ -249,6 +254,7 @@ class AndroidSoundBackend private constructor(
         spatialAudioEngine: SpatialAudioEngine = NoOpSpatialAudioEngine(),
         maxPcmCacheBytes: Long = DEFAULT_MAX_PCM_CACHE_BYTES,
         maxStagedBytes: Long = DEFAULT_MAX_STAGED_BYTES,
+        maxBinauralSources: Int = MAX_STREAMS,
     ) : this(
         dir = dir,
         sounds = sounds,
@@ -264,6 +270,7 @@ class AndroidSoundBackend private constructor(
         spatialAudioEngine = spatialAudioEngine,
         maxPcmCacheBytes = maxPcmCacheBytes,
         maxStagedBytes = maxStagedBytes,
+        maxBinauralSources = maxBinauralSources,
     )
 
     private val lock = Any()
@@ -298,7 +305,7 @@ class AndroidSoundBackend private constructor(
     private val mixer: BinauralHrtfMixer? = if (binauralEnabled) {
         BinauralHrtfMixer(
             sampleRateHz = BinauralHrtfMixer.SAMPLE_RATE_HZ,
-            maxSources = MAX_STREAMS,
+            maxSources = maxBinauralSources.coerceIn(1, MAX_STREAMS),
         )
     } else {
         null
@@ -428,6 +435,16 @@ class AndroidSoundBackend private constructor(
             mixer?.setEnvironmentAcousticsEnabled(enabled)
         }
     }
+
+    /** Caps active binaural source slots without recreating the mixer or audio render thread. */
+    fun setMaxBinauralSources(maxSources: Int) {
+        if (binauralEnabled) {
+            mixer?.setActiveSourceLimit(maxSources)
+        }
+    }
+
+    internal val maxBinauralSourcesLimit: Int
+        get() = mixer?.currentActiveSourceLimit ?: 0
 
     /** Called (on any thread) when a one-shot has finished, so the scene can free the channel. */
     @Volatile var onFinished: (Int) -> Unit = {}

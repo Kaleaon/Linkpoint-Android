@@ -23,8 +23,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
@@ -44,7 +42,6 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -101,7 +98,6 @@ import app.linkpoint.viewer.audio.AudioSettings
 import app.linkpoint.viewer.audio.ParcelAudioState
 import app.linkpoint.viewer.audio.SpokenReadoutChannel
 import app.linkpoint.viewer.audio.SpokenReadoutEngineStatus
-import app.linkpoint.viewer.audio.SpokenReadoutState
 import app.linkpoint.viewer.audio.StreamStatus
 import app.linkpoint.viewer.audio.UiSoundCategory
 import app.linkpoint.viewer.audio.UiSoundEffect
@@ -109,6 +105,7 @@ import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.StreamBookmark
 import app.linkpoint.viewer.data.TrackJournalEntry
 import app.linkpoint.viewer.media.MediaPlayerRole
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointUiAudio
@@ -135,7 +132,6 @@ import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveUiAudioProfile
-import kotlinx.coroutines.launch
 import java.time.ZoneId
 import java.util.Locale
 import java.util.UUID
@@ -717,7 +713,7 @@ fun SoundScreen(host: ViewerHost) {
                             .testTag("sound_manage_media_sites_button"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Shield,
+                            imageVector = LinkpointIcons.System.PermissionsShield,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )

@@ -6,6 +6,7 @@ import app.linkpoint.core.scene.FlexibleParams
 import app.linkpoint.core.scene.FrustumCuller
 import app.linkpoint.core.scene.LlMesh
 import app.linkpoint.core.scene.MeshFace
+import app.linkpoint.core.scene.MeshSkinner
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
@@ -39,6 +40,7 @@ internal object GlesAvatarSyncCoordinator {
         materialVersion: Long,
         baseColorResolver: (SimObject, Int) -> UUID?,
         faceCountLookup: (SimObject) -> Int?,
+        materialVersionChanged: Boolean = false,
     ): Boolean {
         val avatarSkins = HashMap<Long, ArrayList<SharedAvatarPoseCoordinator.RiggedSkinCandidate>>()
         val animeshSkins = HashMap<Long, ArrayList<SharedAvatarPoseCoordinator.RiggedSkinCandidate>>()
@@ -62,7 +64,7 @@ internal object GlesAvatarSyncCoordinator {
             SharedAvatarPoseCoordinator.sortRiggedSkins(avatarSkins),
             SharedAvatarPoseCoordinator.sortRiggedSkins(animeshSkins),
         )
-        if (!drawSetMutated) return false
+        if (!drawSetMutated && !materialVersionChanged) return false
         return avatarTracker.refreshHiddenClassicSlots(
             scene,
             drawn.keys,
@@ -103,6 +105,8 @@ internal object GlesAvatarSyncCoordinator {
         ownerTransformCache: SharedAvatarPoseCoordinator.OwnerTransformCache? = null,
         onDynamicShadowMotion: (() -> Unit)? = null,
         windDir: Vec3 = FlexibleParams.DEFAULT_WIND_DIR,
+        cpuSkinScratch: MeshSkinner.CpuSkinScratch? = null,
+        posedBoundsScratch: FloatArray? = null,
     ): Boolean {
         var drawCacheInvalidated = false
         val maxSkinD2 = maxSkinDistance * maxSkinDistance
@@ -175,6 +179,48 @@ internal object GlesAvatarSyncCoordinator {
                     if (d.isGpuSkinned) {
                         if (updateRiggedPose(d, AvatarBodyMesh.SKIN, st.pose, null)) {
                             drawCacheInvalidated = true
+                        }
+                    } else if (cpuSkinScratch != null && updateStaticVerticesRaw != null) {
+                        val compacted = AvatarBodyMesh.COMPACTED_MESH
+                        val flatPal = avatarTracker.flattenCompactedBonePalette(
+                            AvatarBodyMesh.SKIN,
+                            st.pose,
+                            compacted.activeJointIndices,
+                            d.boneScratch,
+                        )
+                        d.boneScratch = flatPal
+                        val _ = updateGlesPosedBoundsFromPalette(
+                            d = d,
+                            flatPalette = flatPal,
+                            boundsScratch = posedBoundsScratch ?: cpuSkinScratch.boundsMinMax,
+                            jointBounds = AvatarBodyMesh.COMPACTED_JOINT_BOUNDS,
+                        )
+                        val jointCount = compacted.boneCount
+                        val _ = MeshSkinner.prepareNormalMatrices(flatPal, cpuSkinScratch, jointCount)
+                        val compactedFaces = compacted.faces
+                        for (i in d.faces.indices) {
+                            if (i < compactedFaces.size) {
+                                val face = compactedFaces[i]
+                                val written = MeshSkinner.skinFaceInto(
+                                    face = face,
+                                    skin = AvatarBodyMesh.SKIN,
+                                    pose = st.pose,
+                                    flatPalette = flatPal,
+                                    scratch = cpuSkinScratch,
+                                    paletteJointCount = jointCount,
+                                    normalMatricesPrepared = true,
+                                )
+                                if (written > 0) {
+                                    updateStaticVerticesRaw.upload(
+                                        d.faces[i],
+                                        written,
+                                        cpuSkinScratch.positions,
+                                        cpuSkinScratch.normals,
+                                        face.uvs,
+                                        cpuSkinScratch.boundsMinMax,
+                                    )
+                                }
+                            }
                         }
                     } else {
                         val skinned = AvatarBodyMesh.skinFor(st.pose)

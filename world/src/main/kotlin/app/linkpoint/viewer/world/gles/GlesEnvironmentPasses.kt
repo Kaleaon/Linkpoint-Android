@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.world.gles
 
-import android.graphics.Rect
 import android.opengl.GLES20
 import android.opengl.GLES30
 import android.opengl.Matrix
@@ -19,10 +18,8 @@ import app.linkpoint.core.env.starAlpha
 import app.linkpoint.core.model.TerrainInfo
 import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.AlphaResolver
-import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.AvatarAppearanceResolver
 import app.linkpoint.core.scene.AvatarTextureSlots
-import app.linkpoint.core.scene.BeaconClassifier
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CategoryBeacon
 import app.linkpoint.core.scene.FaceAppearance
@@ -95,7 +92,6 @@ import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.floor
-import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -1558,6 +1554,7 @@ class GlesEnvironmentPasses(
         shadowResolutionScale: Float = 1f,
         batterySaverEnabled: Boolean,
         renderTerrain: Boolean,
+        allowSpotShadows: Boolean = true,
         sunCascadeReduction: Int = 0,
         gpuOverloaded: Boolean = false,
         deviceTier: DeviceTier = DeviceTier.STANDARD,
@@ -1592,6 +1589,7 @@ class GlesEnvironmentPasses(
             shadowUvScratch = shadowUvScratch,
             shadowCastersScratch = shadowCastersScratch,
             shadowBatchScratch = shadowBatchScratch,
+            allowSpotShadows = allowSpotShadows,
             sunCascadeReduction = sunCascadeReduction,
             gpuOverloaded = gpuOverloaded,
             deviceTier = deviceTier,

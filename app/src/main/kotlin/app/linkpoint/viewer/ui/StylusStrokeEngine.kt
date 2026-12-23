@@ -7,6 +7,7 @@ import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.view.MotionEvent
+import androidx.core.graphics.withTranslation
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -361,11 +362,10 @@ internal class StylusStrokeEngine(
             val major = point.radiusPx
             val minor = max(1f, point.radiusPx * (1f - 0.35f * tiltNorm))
             val angleDeg = (point.orientation * 180.0 / PI).toFloat()
-            val _ = canvas.save()
-            canvas.translate(point.x, point.y)
-            canvas.rotate(angleDeg)
-            canvas.drawOval(-major, -minor, major, minor, paint)
-            canvas.restore()
+            canvas.withTranslation(point.x, point.y) {
+                rotate(angleDeg)
+                drawOval(-major, -minor, major, minor, paint)
+            }
         } else {
             canvas.drawCircle(point.x, point.y, max(0.75f, point.radiusPx), paint)
         }

@@ -120,11 +120,13 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.isFinite
 import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
@@ -139,12 +141,12 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.layout.LpPackGeometry
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.DEFAULT_FOCUS_HALO_WIDTH
 import app.linkpoint.viewer.theme.DEFAULT_FOCUS_RING_WIDTH
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
-import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointColorScheme
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -154,6 +156,7 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -286,13 +289,11 @@ internal fun rememberWindowHeightDp(): Dp {
 
 @Composable
 internal fun rememberShouldScrollCompactNavBar(): Boolean {
-    val density = LocalDensity.current
-    val largeTypeEnabled = LocalLargeTypeEnabled.current
+    val effectiveScale = currentEffectiveFontScale()
     val windowWidthDp = rememberWindowWidthDp()
     return shouldScrollCompactNavBar(
         windowWidthDp = windowWidthDp,
-        fontScale = density.fontScale,
-        largeTypeEnabled = largeTypeEnabled,
+        fontScale = effectiveScale,
     )
 }
 
@@ -331,16 +332,14 @@ internal fun rememberAdaptiveRailWidth(
     maxWidth: Dp = SHELL_ADAPTIVE_RAIL_MAX_WIDTH,
     maxViewportFraction: Float = SHELL_ADAPTIVE_RAIL_MAX_VIEWPORT_FRACTION,
 ): Dp {
-    val density = LocalDensity.current
-    val largeTypeEnabled = LocalLargeTypeEnabled.current
+    val effectiveScale = currentEffectiveFontScale()
     val windowWidthDp = rememberWindowWidthDp()
     return computeAdaptiveRailWidth(
         baseWidth = baseWidth,
-        fontScale = density.fontScale,
+        fontScale = effectiveScale,
         windowWidthDp = windowWidthDp,
         maxWidth = maxWidth,
         maxViewportFraction = maxViewportFraction,
-        largeTypeEnabled = largeTypeEnabled,
     )
 }
 
@@ -1324,6 +1323,7 @@ internal fun ShellTabBadge(
     destination: NavDestination,
     modifier: Modifier = Modifier,
     active: Boolean = false,
+    testTag: String = "nav_tab_badge_${destination.testTagKey}",
 ) {
     val label = formatShellBadgeCount(count) ?: return
     val cs = MaterialTheme.colorScheme
@@ -1338,7 +1338,7 @@ internal fun ShellTabBadge(
         contentColor = contentColor,
         modifier = modifier
             .defaultMinSize(minWidth = 16.dp, minHeight = 16.dp)
-            .testTag("nav_tab_badge_${destination.testTagKey}")
+            .testTag(testTag)
             .clearAndSetSemantics { contentDescription = unreadSemantics },
     ) {
         Box(
@@ -1998,6 +1998,7 @@ internal fun ScrollableShellRail(
     baseHeaderHeight: Dp = 0.dp,
     primaryItemMinHeight: Dp = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
     primarySubItemMinHeight: Dp = 44.dp,
+    minHeaderHeight: Dp = SHELL_FIT_RAIL_MIN_HEADER_HEIGHT,
     secondaryItemMinHeight: Dp = primaryItemMinHeight,
     secondarySubItemMinHeight: Dp = primarySubItemMinHeight,
     extraFixedHeight: Dp = 0.dp,
@@ -2049,6 +2050,7 @@ internal fun ScrollableShellRail(
             baseGap = baseGap,
             primaryItemMinHeight = primaryItemMinHeight,
             primarySubItemMinHeight = primarySubItemMinHeight,
+            minHeaderHeight = minHeaderHeight,
             secondaryItemMinHeight = secondaryItemMinHeight,
             secondarySubItemMinHeight = secondarySubItemMinHeight,
             extraFixedHeight = extraFixedHeight,
@@ -2244,6 +2246,8 @@ internal fun AdaptiveShellRailScope.AdaptiveM3NavigationRailItem(
     modifier: Modifier = Modifier,
     colors: NavigationRailItemColors = NavigationRailItemDefaults.colors(),
     indicatorColor: Color = MaterialTheme.colorScheme.secondaryContainer,
+    selectedIndicatorContentColor: Color = MaterialTheme.colorScheme.onSecondaryContainer,
+    indicatorShape: Shape = LocalLinkpointLook.current.navIndicatorShape,
     selectedTextColor: Color = MaterialTheme.colorScheme.onSurface,
     unselectedTextColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
@@ -2259,11 +2263,13 @@ internal fun AdaptiveShellRailScope.AdaptiveM3NavigationRailItem(
             modifier = modifier.railItemModifier(selected = selected, applyMinHeight = false),
         )
     } else {
+        val resolvedContentColor = if (selected) selectedIndicatorContentColor else unselectedTextColor
         ShellTabSurface(
             selected = selected,
             onClick = onClick,
-            shape = LocalLinkpointLook.current.buttonShape,
+            shape = indicatorShape,
             color = if (selected) indicatorColor else Color.Transparent,
+            contentColor = resolvedContentColor,
             modifier = modifier
                 .railItemModifier(selected = selected, minHeight = itemHeight)
                 .heightIn(min = itemHeight)
@@ -2278,7 +2284,7 @@ internal fun AdaptiveShellRailScope.AdaptiveM3NavigationRailItem(
                 icon()
                 ProvideTextStyle(
                     MaterialTheme.typography.labelSmall.copy(
-                        color = if (selected) selectedTextColor else unselectedTextColor,
+                        color = resolvedContentColor,
                     ),
                 ) {
                     label()
@@ -2397,6 +2403,62 @@ internal fun ShellCompactMergedHeaderContent(
         }
     } else {
         content()
+    }
+}
+
+private const val SHELL_STACKED_WORDMARK_LINE_TOP = "LINK"
+private const val SHELL_STACKED_WORDMARK_LINE_BOTTOM = "POINT"
+
+/**
+ * Shared stacked two-line rail monogram ("LINK" / "POINT") used by architectural rail shells.
+ * Renders in [ShellChromeState.layout]'s `displayFontFamily` at `0.2.em` letter spacing, merges
+ * descendants under [R.string.shell_logo_content_description], and enforces WCAG AA contrast
+ * against [surfaceColor].
+ */
+@Composable
+internal fun ShellStackedRailWordmark(
+    state: ShellChromeState,
+    modifier: Modifier = Modifier,
+    foregroundColor: Color = MaterialTheme.colorScheme.onSurface,
+    surfaceColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+) {
+    val wordmarkColor = ColorContrast.ensureMinContrast(
+        fg = foregroundColor,
+        bg = surfaceColor,
+        minRatio = ColorContrast.WCAG_AA_TEXT,
+    )
+    val wordmarkContentDescription = stringResource(R.string.shell_logo_content_description)
+    val wordmarkStyle = MaterialTheme.typography.labelSmall.copy(
+        fontFamily = state.layout.displayFontFamily,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 0.2.em,
+    )
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) {
+                contentDescription = wordmarkContentDescription
+            },
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = SHELL_STACKED_WORDMARK_LINE_TOP,
+            style = wordmarkStyle,
+            color = wordmarkColor,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Clip,
+        )
+        Text(
+            text = SHELL_STACKED_WORDMARK_LINE_BOTTOM,
+            style = wordmarkStyle,
+            color = wordmarkColor,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Clip,
+        )
     }
 }
 
