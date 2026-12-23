@@ -116,6 +116,8 @@ object AvatarComplexity {
         crasherComplexityThreshold: Int = DEFAULT_CRASHER_COMPLEXITY_THRESHOLD,
         forceJellyDoll: Boolean = false,
         wasJellyDolled: Boolean = false,
+        isFriend: Boolean = false,
+        alwaysShowFriends: Boolean = false,
     ): AvatarComplexityReport {
         var score = BASE_SYSTEM_AVATAR_COST
         var totalTris = 2_400
@@ -199,6 +201,8 @@ object AvatarComplexity {
             override == AvatarRenderOverride.ALWAYS_RENDER -> false
 
             override == AvatarRenderOverride.ALWAYS_JELLYDOLL -> true
+
+            alwaysShowFriends && isFriend -> false
 
             maxComplexity <= 0 -> false
 

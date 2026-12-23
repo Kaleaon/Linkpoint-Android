@@ -47,6 +47,7 @@ import app.linkpoint.core.inventory.PartialBatchCreateLinksException
 import app.linkpoint.core.inventory.PartialBatchUpdateItemPropertiesException
 import app.linkpoint.core.inventory.UdpInventoryDataSource
 import app.linkpoint.core.inventory.UdpInventoryPacketSender
+import app.linkpoint.core.land.LandHoldingsController
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdList
 import app.linkpoint.core.llsd.asLlsdMap
@@ -63,6 +64,7 @@ import app.linkpoint.core.scene.AvatarAnimations
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.BvhToAnimCompiler
 import app.linkpoint.core.scene.CameraRig
+import app.linkpoint.core.scene.ExtendedMeshFlags
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FlexibleParams
 import app.linkpoint.core.scene.FollowCamParams
@@ -84,8 +86,10 @@ import app.linkpoint.core.scene.ObjectMediaPlayback.MediaImplState
 import app.linkpoint.core.scene.ObjectPhysicsData
 import app.linkpoint.core.scene.PARAMS_LIGHT
 import app.linkpoint.core.scene.PARAMS_LIGHT_IMAGE
+import app.linkpoint.core.scene.PARAMS_REFLECTION_PROBE
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.ReflectionProbeParams
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
@@ -2666,6 +2670,25 @@ class ViewerSession(
 
     /** Per-group L$ accounting state (planning summary, details, and sales transactions). */
     val groupAccounting: StateFlow<Map<UUID, GroupAccountingState>> get() = groupLandAccounting.groupAccounting
+
+    private val landHoldingsController: LandHoldingsController = LandHoldingsController(
+        requireConnected = { requireConnected() },
+        agentId = { agentId },
+        sessionId = { sessionId },
+        sendPacket = { packet -> circuit!!.send(packet) },
+        requestMoneyBalance = {
+            if (_state.value == ConnectionState.CONNECTED) {
+                circuit?.send(Messages.moneyBalanceRequest(agentId, sessionId))
+            }
+        },
+        scope = scope,
+    )
+
+    /** Reactive My Land overview state (personal parcels, tier allowance, and active group contributions). */
+    val landHoldings: StateFlow<LandHoldingsState> get() = landHoldingsController.state
+
+    /** Resident land tier allowance totals parsed from `MoneyBalanceReply` (`SquareMetersCredit` / `SquareMetersCommitted`). */
+    val landTier: StateFlow<LandTierSummary> get() = landHoldingsController.tier
     private val groupNoticeSummariesLock = Any()
     private val groupNoticeSummariesBacking =
         SynchronizedLruMap<UUID, List<GroupNoticeSummary>>(tierDefaults.groupNoticeSummariesCacheCap)
@@ -8481,6 +8504,7 @@ class ViewerSession(
                                 null,
                                 false,
                                 nowMs,
+                                ownerId = ownerUuid.takeIf { m.sourceType != 0 },
                             ),
                         )
                     }
@@ -8521,6 +8545,7 @@ class ViewerSession(
                         null,
                         false,
                         chatTimestampMs,
+                        ownerId = m.ownerId.takeIf { m.sourceType != 0 && it != MuteListCodec.NULL_UUID },
                     ),
                 )
             }
@@ -9524,7 +9549,11 @@ class ViewerSession(
 
             is Incoming.CreateGroupReply -> groupAdmin.onCreateGroupReply(m)
 
-            is Incoming.PlacesReply -> groupLandAccounting.onPlacesReply(m)
+            is Incoming.PlacesReply -> {
+                if (!landHoldingsController.onPlacesReply(m)) {
+                    groupLandAccounting.onPlacesReply(m)
+                }
+            }
 
             is Incoming.GroupAccountSummaryReply -> groupLandAccounting.onGroupAccountSummaryReply(m)
 
@@ -11009,6 +11038,7 @@ class ViewerSession(
             g.copy(name = resolved)
         }.distinctBy { it.id }.sortedBy { it.name.lowercase() }
         _groups.value = merged
+        landHoldingsController.onGroupsUpdated(merged)
         if (nameUpdates.isNotEmpty()) applyGroupNames(nameUpdates)
     }
 
@@ -11018,6 +11048,7 @@ class ViewerSession(
         _groups.update { list ->
             list.map { g -> updates[g.id]?.let { g.copy(name = it) } ?: g }.sortedBy { it.name.lowercase() }
         }
+        landHoldingsController.onGroupsUpdated(_groups.value)
         _offers.update { list ->
             list.map { o ->
                 if (o is PendingOffer.GroupInvitation && updates.containsKey(o.groupId)) {
@@ -12813,7 +12844,7 @@ class ViewerSession(
         return updatedItem
     }
 
-    private fun requireRlvaCanShare(recipientId: UUID) {
+    private fun requireRlvaCanShare(recipientId: UUID? = null) {
         if (!rlva.canShare(recipientId)) {
             val msg = "Sharing inventory is blocked by RLVa restrictions."
             _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.RlvaShareRestricted))
@@ -16184,6 +16215,10 @@ class ViewerSession(
         if (m.success) {
             _balance.value = m.balance
             _balanceReplySequence.update { it + 1L }
+            landHoldingsController.onMoneyBalanceTier(
+                squareMetersCredit = m.squareMetersCredit,
+                squareMetersCommitted = m.squareMetersCommitted,
+            )
         }
         val desc = m.description.trim()
         val hasTxNotice = desc.isNotEmpty() || m.amount > 0 || !m.success
@@ -23572,6 +23607,7 @@ class ViewerSession(
         require(cleanSubject.isNotEmpty()) { "Notice subject must not be empty" }
         val bucket =
             if (attachment != null) {
+                requireRlvaCanShare(null)
                 require(!attachment.isLink) { "Inventory links cannot be attached to a group notice" }
                 require(attachment.canOwnerCopy && attachment.canOwnerTransfer) {
                     "Group notice attachments must have Copy and Transfer permissions"
@@ -23801,6 +23837,12 @@ class ViewerSession(
         allowPublish = allowPublish,
         maturePublish = maturePublish,
     )
+
+    /** Request personal owned parcels (`PlacesQuery`, Low 29 with `DFQ_AGENT_OWNED = 0x08`) and refresh `MoneyBalanceRequest`. */
+    fun requestMyLand(): UUID = landHoldingsController.requestMyLand()
+
+    /** Record an offline or UI-layer dispatch error on the personal holdings state. */
+    fun recordMyLandError(message: String) = landHoldingsController.recordError(message)
 
     /** Request group-owned parcels via `PlacesQuery` (Low 29, `DFQ_GROUP_OWNED = 0x10`). */
     fun requestGroupParcels(groupId: UUID): UUID = groupLandAccounting.requestGroupParcels(groupId)
@@ -26496,6 +26538,16 @@ class ViewerSession(
         }
     }
 
+    /**
+     * Fetches and caches metadata for a single Second Life Experience via `GetExperienceInfo`,
+     * returning the cached [ExperienceSummary] when already known.
+     */
+    suspend fun requestExperienceSummary(experienceId: UUID): ExperienceSummary? {
+        experienceSummaryCache[experienceId]?.let { return it }
+        fetchUncachedExperienceSummaries(listOf(experienceId))
+        return experienceSummaryCache[experienceId]
+    }
+
     private suspend fun fetchUncachedExperienceSummaries(experienceIds: Collection<UUID>) {
         val capUrl = _capabilities.value["GetExperienceInfo"]?.takeIf { it.isNotBlank() } ?: return
         val uncached = LinkedHashSet<UUID>()
@@ -28069,11 +28121,20 @@ class ViewerSession(
         val xferId = nextXferId.getAndIncrement()
         val pending = PendingMuteXfer(xferId, cleanFilename)
         val timeoutMs = muteXferTimeoutMs
-        pending.timeoutJob = scope.launch {
+        activeMuteXfers[xferId] = pending
+        val timeoutJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
             delay(timeoutMs)
             activeMuteXfers.remove(xferId, pending)
         }
-        activeMuteXfers[xferId] = pending
+        pending.timeoutJob = timeoutJob
+        val _ = timeoutJob.invokeOnCompletion { cause ->
+            if (cause != null) {
+                activeMuteXfers.remove(xferId, pending)
+            }
+        }
+        if (activeMuteXfers[xferId] !== pending) {
+            timeoutJob.cancel()
+        }
         circuit?.send(
             Messages.requestXfer(
                 xferId = xferId,
@@ -29939,6 +30000,46 @@ class ViewerSession(
                 flexible = params,
             )
         }
+    }
+
+    /**
+     * Enable, update, or clear an object's PBR reflection probe (`ObjectExtraParams`, Low 99,
+     * `PARAMS_REFLECTION_PROBE = 0x90`) and optimistically update [SceneStore].
+     */
+    fun updateObjectReflectionProbe(localId: Long, params: ReflectionProbeParams?) {
+        requireConnected()
+        val payload = params?.encode() ?: ByteArray(0)
+        circuit!!.send(
+            Messages.objectExtraParams(
+                agentId = agentId,
+                sessionId = sessionId,
+                localId = localId,
+                paramType = PARAMS_REFLECTION_PROBE,
+                paramInUse = params != null,
+                paramData = payload,
+            ),
+        )
+        scene.updateObjectLocal(localId) { it.copy(reflectionProbe = params) }
+    }
+
+    /**
+     * Enable or disable Animated Mesh on an object (`ObjectExtraParams`, Low 99,
+     * `PARAMS_EXTENDED_MESH = 0x70`) and optimistically update [SceneStore].
+     */
+    fun updateObjectAnimesh(localId: Long, enabled: Boolean) {
+        requireConnected()
+        val payload = if (enabled) ExtendedMeshFlags.encode(true) else ByteArray(0)
+        circuit!!.send(
+            Messages.objectExtraParams(
+                agentId = agentId,
+                sessionId = sessionId,
+                localId = localId,
+                paramType = ExtendedMeshFlags.EXTRA_PARAM_EXTENDED_MESH,
+                paramInUse = enabled,
+                paramData = payload,
+            ),
+        )
+        scene.updateObjectLocal(localId) { it.copy(isAnimesh = enabled) }
     }
 
     /**
@@ -36919,6 +37020,7 @@ class ViewerSession(
         ejectGroupWaits.clear()
         groupAdmin.clear()
         groupLandAccounting.clear()
+        landHoldingsController.clear()
         pendingLinkRequests.values.forEach {
             it.deferred.completeExceptionally(
                 java.io.IOException("Session disconnected while awaiting inventory link reply"),
@@ -37202,7 +37304,7 @@ class ViewerSession(
             controlFlags = if (enabled) {
                 controlFlags or AgentControl.FLY
             } else {
-                controlFlags and (AgentControl.FLY or AgentControl.FAST_UP).inv()
+                controlFlags and FLIGHT_EXIT_CONTROL_FLAGS_MASK.inv()
             }
             _locomotion.update { cur ->
                 cur.copy(
@@ -37476,13 +37578,13 @@ class ViewerSession(
                 pendingFlyState = null
                 pendingFlyUntilMs = 0L
             }
-            controlFlags = controlFlags and (AgentControl.FLY or AgentControl.FAST_UP).inv()
+            controlFlags = controlFlags and FLIGHT_EXIT_CONTROL_FLAGS_MASK.inv()
             val seated = _isSeated.value
             _locomotion.update { cur ->
-                if (!cur.isFlying && !cur.isFlyingSlow && cur.isSeated == seated) {
+                if (!cur.isFlying && !cur.isFlyingSlow && cur.up == 0 && cur.isSeated == seated) {
                     cur
                 } else {
-                    cur.copy(isFlying = false, isFlyingSlow = false, isSeated = seated)
+                    cur.copy(isFlying = false, up = 0, isFlyingSlow = false, isSeated = seated)
                 }
             }
             // Publish isFlying last (see applyReconciledFlightStateLocked).
@@ -37496,11 +37598,12 @@ class ViewerSession(
         controlFlags = if (flying) {
             controlFlags or AgentControl.FLY
         } else {
-            controlFlags and (AgentControl.FLY or AgentControl.FAST_UP).inv()
+            controlFlags and FLIGHT_EXIT_CONTROL_FLAGS_MASK.inv()
         }
         _locomotion.update { cur ->
             cur.copy(
                 isFlying = flying,
+                up = if (flying) cur.up else 0,
                 isFlyingSlow = if (flying) cur.isFlyingSlow else false,
                 isFalling = if (flying) false else cur.isFalling,
                 isPreJumping = if (flying) false else cur.isPreJumping,
@@ -38271,6 +38374,8 @@ class ViewerSession(
         private const val DEFAULT_PING_INTERVAL_MS = 5_000L
         private const val PASSIVE_CONTROL_FLAGS_MASK =
             AgentControl.FLY or AgentControl.MOUSELOOK or AgentControl.AWAY
+        private const val FLIGHT_EXIT_CONTROL_FLAGS_MASK =
+            AgentControl.FLY or AgentControl.FAST_UP or AgentControl.UP_POS or AgentControl.UP_NEG
         private const val MAX_CAP_REFRESHES = 4
 
         /** Seed-gone re-probes (1+2+4+8s backoff, ~15s total) before disconnecting for re-login. */

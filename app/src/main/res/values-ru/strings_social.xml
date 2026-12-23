@@ -630,6 +630,11 @@
     <string name="social_chat_block_resident">Заблокировать жителя</string>
     <string name="social_chat_copy_message">Копировать сообщение</string>
     <string name="social_chat_decline">Отклонить</string>
+    <string name="social_chat_group_moderation_capability_unavailable">Модерация группы недоступна в этом регионе.</string>
+    <string name="social_chat_group_moderation_invalid_target">Недопустимая группа или участник.</string>
+    <string name="social_chat_group_moderation_not_connected">Нет подключения к гриду.</string>
+    <string name="social_chat_group_moderation_self_mute_not_allowed">Вы не можете заглушить самого себя в группе.</string>
+    <string name="social_chat_group_moderation_simulator_rejected">Симулятор отклонил обновление заглушения в группе.</string>
     <string name="social_chat_group_roster">Участники группы</string>
     <string name="social_chat_group_roster_block_personally">Заблокировать лично</string>
     <string name="social_chat_group_roster_block_personally_cd">Заблокировать %1$s лично</string>

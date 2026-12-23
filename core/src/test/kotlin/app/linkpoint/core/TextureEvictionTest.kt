@@ -699,4 +699,36 @@ class TextureEvictionTest {
         assertEquals(listOf(id(1), id(3)), bgVictims)
         assertEquals(0L, tracker.bytesUsed)
     }
+
+    @Test fun evictInactiveForRegionChangeEvictsUsedLastFrameWhilePreservingUsedThisFrameAndProtected() {
+        val tracker = TextureLruTracker()
+        val departedOlder = id(1)
+        val departedLastFrame = id(2)
+        val sharedActive = id(3)
+        val newRegionThisFrame = id(4)
+
+        tracker.beginFrame() // frame 1
+        tracker.recordInsert(departedOlder, 300)
+        tracker.recordInsert(sharedActive, 300)
+
+        tracker.beginFrame() // frame 2: departedLastFrame drawn on prior frame before teleport
+        tracker.recordInsert(departedLastFrame, 400)
+        tracker.recordTouch(sharedActive)
+
+        tracker.beginFrame() // frame 3: teleport frame
+        tracker.recordInsert(newRegionThisFrame, 500)
+
+        val victims = ArrayList<UUID>()
+        val protectedSet = setOf(sharedActive)
+        tracker.evictInactiveForRegionChange(
+            isProtected = { it in protectedSet },
+        ) { victims += it }
+
+        assertEquals(listOf(departedOlder, departedLastFrame), victims)
+        assertFalse("Older departed texture must be evicted", departedOlder in tracker)
+        assertFalse("Prior-frame departed texture in usedLastFrame must be evicted", departedLastFrame in tracker)
+        assertTrue("Active protected texture must stay resident", sharedActive in tracker)
+        assertTrue("Current-frame new-region texture must stay resident", newRegionThisFrame in tracker)
+        assertEquals(800L, tracker.bytesUsed)
+    }
 }
