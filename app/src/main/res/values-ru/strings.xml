@@ -432,7 +432,6 @@
     <string name="desktop_camera_hud_orbit_up_cd">Повернуть камеру вверх</string>
     <string name="desktop_camera_hud_reset_cd">Сбросить камеру к виду по умолчанию</string>
     <string name="desktop_camera_hud_title">Управление камерой</string>
-    <string name="desktop_floater_resize_handle_cd">Изменить размер плавающего окна</string>
     <string name="desktop_taskbar_cam_hud">КАМЕРА</string>
     <string name="desktop_taskbar_cam_hud_cd">Переключить плавающую панель управления камерой</string>
     <string name="diagnostics_active_agents_label">Активные агенты</string>
@@ -1703,8 +1702,16 @@
     <string name="phototools_backend_thermal_limit">%1$s · Тепловой предел</string>
     <string name="phototools_camera_rail_clear">Очистить</string>
     <string name="phototools_camera_rail_delete">Удалить рельс камеры</string>
+    <string name="phototools_camera_rail_direction_ccw">Против ЧС</string>
+    <string name="phototools_camera_rail_direction_cw">По ЧС</string>
     <string name="phototools_camera_rail_duration">Длительность рельса</string>
     <string name="phototools_camera_rail_hint">Выберите 2–8 сохранённых пресетов для плавного пролёта</string>
+    <string name="phototools_camera_rail_preset_arc_180">Дуга 180°</string>
+    <string name="phototools_camera_rail_preset_dolly_push_in">Наезд камеры</string>
+    <string name="phototools_camera_rail_preset_orbit_360">Орбита 360°</string>
+    <string name="phototools_camera_rail_preset_pedestal_rise">Подъём камеры</string>
+    <string name="phototools_camera_rail_preset_selected">%1$s · %2$s</string>
+    <string name="phototools_camera_rail_presets_label">Быстрые траектории</string>
     <string name="phototools_camera_rail_preview">Предпросмотр</string>
     <string name="phototools_camera_rail_record">Записать рельс</string>
     <string name="phototools_camera_rail_save">Сохранить рельс</string>

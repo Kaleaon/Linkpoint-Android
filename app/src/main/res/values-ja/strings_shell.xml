@@ -1252,6 +1252,8 @@
     <string name="shell_dev_keypad_mode_active_subtitle">コンパクト下部タブナビゲーションとSoftKeyBarを強制表示</string>
     <string name="shell_dev_keypad_mode_disabled_summary">無効 — タッチ画面、十字キー、テンキーのハードウェア構成に自動で従います。</string>
     <string name="shell_dev_keypad_mode_enabled_summary">有効 — 非タッチ折りたたみ端末をシミュレートし、コンパクト下部タブとソフトキー表示を強制します。</string>
+    <string name="shell_dev_keypad_mode_hardware_subtitle">ハードウェアキーパッドを検出 — コンパクト下部タブナビゲーションとSoftKeyBarが有効</string>
+    <string name="shell_dev_keypad_mode_hardware_summary">ハードウェアキーパッドが有効 — プレビュー強制がオフでもコンパクト下部タブとソフトキー表示は維持されます。</string>
     <string name="shell_dev_keypad_mode_inactive_subtitle">ハードウェア自動検出</string>
     <string name="shell_dev_keypad_mode_switch_title">キーパッド／折りたたみ端末モードを強制</string>
     <string name="shell_dev_keypad_mode_title">キーパッド／折りたたみ端末プレビュー</string>

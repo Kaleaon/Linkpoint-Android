@@ -20,7 +20,8 @@ import org.junit.Test
  * 1. Checked and unchecked `SwitchControlStyle.CYBERPUNK_HUD` switch thumb/track/border tokens
  * 2. `CyberpunkShell` active tab border against `primaryContainer`
  * 3. `CyberpunkShell` inactive tab border against `surfaceContainer`
- * 4. `CyberpunkShell` rail, top bar, and bottom bar dividers against their adjacent surfaces
+ * 4. `CyberpunkShell` rail edge / compact merged rail header divider (`railDivider`) and
+ *    top bar divider (`topBarDivider`) against their adjacent surfaces
  * 5. `CardStyle.CHAMFER` tool panel borders (both `LayoutPacks.CYBERPUNK` and `LayoutPacks.STARGATE`)
  * 6. `WorldChatBar` focused, unfocused, and toast-pill Cyberpunk corner ticks against their surface
  * 7. `SoundRadarOverlay` Cyberpunk octagonal perimeter, cardinal ticks, and diagonal ticks against their halos
@@ -60,10 +61,9 @@ class CyberpunkChromeContrastGuardrailTest {
             // 3. CyberpunkShell inactive tab border vs surfaceContainer
             checkContrast(failures, "$tag inactive tab border", shellChrome.inactiveTabBorder, cs.surfaceContainer)
 
-            // 4. CyberpunkShell rail and bar dividers vs adjacent surfaces
-            checkContrast(failures, "$tag rail divider", shellChrome.railDivider, cs.surfaceContainerLowest)
+            // 4. CyberpunkShell rail edge, compact merged rail header, and top bar dividers vs adjacent surfaces
+            checkContrast(failures, "$tag rail / compact header divider", shellChrome.railDivider, cs.surfaceContainerLowest)
             checkContrast(failures, "$tag top bar divider", shellChrome.topBarDivider, cs.surfaceContainerLow)
-            checkContrast(failures, "$tag bottom bar divider", shellChrome.bottomBarDivider, cs.surfaceContainerLowest)
 
             // 5. Chamfered tool panel border (default primary accent and custom secondary accent)
             val defaultPanel = panelChromeStyle(
@@ -176,7 +176,16 @@ class CyberpunkChromeContrastGuardrailTest {
     fun previouslyFailingRegressionPalettesNowExceedChromeFloor() {
         val layout = LayoutPacks.CYBERPUNK
         val typography = Typography()
-        val regressionPalettes = listOf("retro_os", "noir", "cyberv", "vaporwave", "cyber_ice", "aero")
+        val regressionPalettes = listOf(
+            "retro_os",
+            "noir",
+            "cyberv",
+            "vaporwave",
+            "cyber_ice",
+            "aero",
+            "solarpunk",
+            "liquid_glass",
+        )
 
         for (paletteKey in regressionPalettes) {
             val palette = Palettes.byKey(paletteKey)
@@ -207,8 +216,14 @@ class CyberpunkChromeContrastGuardrailTest {
                 "$paletteKey inactive tab border contrast must be >= 3.0:1",
                 ColorContrast.contrastRatio(shellChrome.inactiveTabBorder, cs.surfaceContainer) >= ColorContrast.WCAG_AA_CHROME,
             )
+            assertEquals(
+                "$paletteKey compact/rail divider must be opaque",
+                1f,
+                shellChrome.railDivider.alpha,
+                0f,
+            )
             assertTrue(
-                "$paletteKey rail divider contrast must be >= 3.0:1",
+                "$paletteKey rail / compact header divider contrast must be >= 3.0:1",
                 ColorContrast.contrastRatio(shellChrome.railDivider, cs.surfaceContainerLowest) >= ColorContrast.WCAG_AA_CHROME,
             )
             assertTrue(
