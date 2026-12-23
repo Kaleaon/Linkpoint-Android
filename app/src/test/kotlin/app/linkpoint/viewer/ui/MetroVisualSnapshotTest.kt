@@ -20,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -34,6 +35,11 @@ import app.linkpoint.core.model.NotificationKind
 import app.linkpoint.core.model.NotificationRecord
 import app.linkpoint.core.model.NotificationStatus
 import app.linkpoint.core.model.RegionInfo
+import app.linkpoint.core.tools.ContactSet
+import app.linkpoint.core.tools.ResolvedContactSetInfo
+import app.linkpoint.viewer.KeywordAlertConfig
+import app.linkpoint.viewer.KeywordAlertMatcher
+import app.linkpoint.viewer.KeywordAlertScope
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
@@ -51,6 +57,8 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.world.FakeWorldRenderEngine
+import app.linkpoint.viewer.world.RenderBackendStatus
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureRoboImage
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -64,21 +72,26 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 import java.util.TimeZone
+import java.util.UUID
 
 /**
  * Deterministic Roborazzi visual snapshot tests for Metro ([LayoutPacks.METRO] /
  * [NavChrome.TOP_PIVOT]) across compact phone (`w360dp-h800dp`) and wide tablet
  * (`w1024dp-h768dp-land`) form factors, covering the 96 dp compact shell chrome,
- * [MoreScreen] Live Tiles, [ThemedSegmentedSubViewBar], wide text-only rail, and
- * overlay surfaces ([ThemedToolPanel], [ThemedHudSurface], [ThemedDropdownMenu],
- * and [LinkpointSnackbarHost]) in dark and light palettes.
+ * [MoreScreen] Live Tiles, [ThemedSegmentedSubViewBar], live World HUD overlays
+ * ([WorldHudTopOverlay] and [WorldCamFlyActionCluster] via [WorldScreenHudTestHost]),
+ * live chat transcripts ([TranscriptList]), wide text-only rail, tablet two-pane split
+ * ([NonWorldSplitHost]), and overlay surfaces ([ThemedToolPanel], [ThemedHudSurface],
+ * [ThemedDropdownMenu], and [LinkpointSnackbarHost]) in dark and light palettes.
  *
  * Baseline environment:
  * - Pinned to Linux JVM (`ubuntu-latest` CI runners) with Robolectric SDK 35, pinned `1.0f` font
  *   scale, UTC timezone, and native graphics (`@GraphicsMode(GraphicsMode.Mode.NATIVE)`).
- * - Uses a 1% perceptual diff threshold (`changeThreshold = 0.01f`) matching
- *   [CompactDockVisualSnapshotTest], [M3ExpressiveVisualSnapshotTest], and
- *   [PressVisualSnapshotTest].
+ * - Uses a strict 0.2% perceptual diff threshold (`changeThreshold = 0.002f`) so small header,
+ *   subtitle, typography, and `3.dp x 20.dp` `section_title_metro_bar` regressions fail
+ *   verification on both compact phone (`360x800dp`) and tablet (`1024x768dp`) canvases.
+ *   Animated or popup surfaces may define a separate per-surface [RoborazziOptions] constant
+ *   only if required.
  *
  * Local commands:
  * - Record / update ONLY Metro golden PNGs under `app/src/test/snapshots/`:
@@ -591,10 +604,154 @@ class MetroVisualSnapshotTest {
         composeRule.onNode(isPopup()).captureRoboImage(roborazziOptions = SNAPSHOT_OPTIONS)
     }
 
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpMetroWorldHudDark() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        seedDeterministicLiveTilesHost(host)
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            MetroThemeFixture(light = false) {
+                val selection = remember { FakeWorldRenderEngine() to RenderBackendStatus() }
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background),
+                ) {
+                    WorldScreenHudTestHost(
+                        host = host,
+                        selection = selection,
+                    )
+                }
+            }
+        }
+        captureRootSnapshot(frameCount = 6)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpMetroChatTranscriptDark() {
+        val contactSet = ContactSet(id = "vip", name = "VIP", colorArgb = 0xFF00A2EDL)
+        val messages = listOf(
+            TranscriptMessage(
+                id = 201L,
+                senderId = CHAT_SENDER_ID,
+                senderHeader = "Alice Resident",
+                actionSenderName = "Alice Resident",
+                bodyText = "Region handoff to Ahern completed with clean frame pacing.",
+                outgoing = false,
+                timestampMs = FIXED_TIMESTAMP_MS,
+                isObject = false,
+                isHistorical = false,
+            ),
+            TranscriptMessage(
+                id = 202L,
+                senderId = null,
+                senderHeader = "You",
+                actionSenderName = "You",
+                bodyText = "Copy that, meeting near the sandbox plaza in a minute.",
+                outgoing = true,
+                timestampMs = FIXED_TIMESTAMP_MS + 60_000L,
+                isObject = false,
+                isHistorical = false,
+            ),
+            TranscriptMessage(
+                id = 203L,
+                senderId = AVATAR_GUIDE_ID,
+                senderHeader = "Grid Guide",
+                actionSenderName = "Grid Guide",
+                bodyText = "Parcel audio is online and build permissions are enabled.",
+                outgoing = false,
+                timestampMs = FIXED_TIMESTAMP_MS + 120_000L,
+                isObject = false,
+                isHistorical = false,
+            ),
+        )
+        val matcher = KeywordAlertMatcher.compile(
+            config = KeywordAlertConfig(
+                enabled = true,
+                rawKeywords = "Ahern",
+                watchLocalChat = true,
+            ),
+        )
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            MetroThemeFixture(light = false) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background),
+                ) {
+                    TranscriptList(
+                        messages = messages,
+                        emptyMessage = "No messages",
+                        clipboardLabel = "Chat",
+                        rowTestTagPrefix = "local_chat_row_",
+                        resolveContactSet = { id, _ ->
+                            if (id == CHAT_SENDER_ID) {
+                                ResolvedContactSetInfo(
+                                    sets = listOf(contactSet),
+                                    primarySet = contactSet,
+                                    colorArgb = contactSet.colorArgb,
+                                    alias = null,
+                                )
+                            } else {
+                                ResolvedContactSetInfo()
+                            }
+                        },
+                        keywordMatcher = matcher,
+                        keywordScope = KeywordAlertScope.LOCAL_CHAT,
+                    )
+                }
+            }
+        }
+        captureRootSnapshot(frameCount = 6)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun tablet1024dpMetroTwoPaneSplitDark() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        seedDeterministicLiveTilesHost(host)
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            MetroShellFixture(
+                host = host,
+                isWide = true,
+                light = false,
+                selected = NavDestination.MORE,
+                title = "More",
+                subtitle = "Ahern · 128,128",
+                balance = "L$2,450",
+            ) {
+                NonWorldSplitHost(
+                    host = host,
+                    destination = NavDestination.MORE,
+                    splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+                    posture = WindowPostureState.FLAT,
+                    containerOriginInWindow = Offset.Zero,
+                    containerWidthPx = 1024f,
+                    containerHeightPx = 768f,
+                    paneMode = PersistentSidePaneMode.BOTH,
+                    onCyclePaneMode = {},
+                    onSelectPaneMode = {},
+                ) {
+                    MoreScreen(host = host)
+                }
+            }
+        }
+        captureRootSnapshot(frameCount = 6)
+    }
+
     private companion object {
+        const val FIXED_TIMESTAMP_MS = 1_700_000_000_000L
+        val CHAT_SENDER_ID: UUID = UUID.fromString("30000000-0000-4000-8000-000000000104")
+        val AVATAR_GUIDE_ID: UUID = UUID.fromString("30000000-0000-4000-8000-000000000105")
+
         val SNAPSHOT_OPTIONS = RoborazziOptions(
             compareOptions = RoborazziOptions.CompareOptions(
-                changeThreshold = 0.01f,
+                changeThreshold = 0.002f,
             ),
         )
     }
