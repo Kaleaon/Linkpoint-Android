@@ -1577,14 +1577,20 @@ class ViewerHost(
     }
 
     internal fun endpointPolicyForGrid(grid: Grid): EndpointPolicy {
-        if (grid.key == Grid.LOCAL.key) return EndpointPolicy.ALLOW_LOCAL
-        if (grid.isCustom &&
-            EndpointPolicy.isExplicitLocalUrl(grid.loginUrl) &&
-            runCatching { EndpointPolicy.requireHttpsOrLoopback(grid.loginUrl) }.isSuccess
-        ) {
-            return EndpointPolicy.ALLOW_LOCAL
-        }
-        return EndpointPolicy.PUBLIC_ONLY
+        // Per-grid transport policy: cleartext caps / unverified TLS come only
+        // from this grid's explicit opt-ins (Grid.allowCleartextCaps /
+        // allowInsecureTls; always false for Agni/Aditi). A custom grid the
+        // user opted into cleartext may also live on loopback/LAN addresses
+        // (typical self-hosted OpenSim), so local endpoints are allowed for
+        // that grid only.
+        val allowsLocal = grid.key == Grid.LOCAL.key ||
+            (grid.isCustom && EndpointPolicy.isExplicitLocalUrl(grid.loginUrl)) ||
+            (grid.isCustom && grid.allowCleartextCaps)
+        return EndpointPolicy.forGrid(
+            allowsLocal = allowsLocal,
+            allowCleartextCaps = grid.allowCleartextCaps,
+            allowInsecureTls = grid.allowInsecureTls,
+        )
     }
     val hasExternalCacheDir: Boolean get() = app.externalCacheDir != null
     private fun resolveCacheRootPath(external: Boolean): File {
@@ -1632,6 +1638,9 @@ class ViewerHost(
 
     @Volatile
     private var offlineOutboxStoreRef: OfflineOutboxStore? = null
+
+    @Volatile
+    private var hopItineraryStoreRef: HopItineraryStore? = null
 
     @Volatile
     private var rentLeaseStoreRef: RentLeaseStore? = null
@@ -1847,6 +1856,13 @@ class ViewerHost(
                     offlineInventorySnapshotStoreRef?.reclaimBytes(bytesToFree) ?: PurgeResult()
                 },
                 clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_GRID_CLEAR,
+            ),
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_HOP_ITINERARIES,
+                purgePriority = 16,
+                bytesUsedProvider = { hopItineraryStoreRef?.sharedLegacyBytesOnDisk() ?: 0L },
+                perGridBytesProvider = { hopItineraryStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
+                clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
             ),
             LocalGridRuntime.studioProjectStorageContributor(app.filesDir) { prefs.deviceTierDefaults },
             ExternalStorageContributor(
@@ -3043,7 +3059,7 @@ class ViewerHost(
             )
         },
     )
-    val hopItineraryStore = HopItineraryStore(app)
+    val hopItineraryStore = HopItineraryStore(app).also { hopItineraryStoreRef = it }
     val hopItineraryController = HopItineraryController(
         store = hopItineraryStore,
         activeGridScopeProvider = { prefs.resolveGridScope(activeGridCacheKey.value) },
@@ -8364,6 +8380,7 @@ class ViewerHost(
         lindenLedger.reset()
         landWatchdog.reset()
         parcelAudio.clearAccountScope()
+        hopItineraryController.reset()
     }
 
     private suspend fun switchActiveGridCacheLocked(
@@ -9744,9 +9761,11 @@ class ViewerHost(
             }
 
             override fun onImportHopTour(payload: app.linkpoint.core.tools.PairingPayload.HopTour) {
-                val imported = hopItineraryController.importTour(payload.tour)
-                hopItineraryController.startItinerary(imported.id)
-                openPlacesDrawer(PlacesTab.ITINERARIES)
+                val result = hopItineraryController.importTourWithResult(payload.tour)
+                if (!result.stagedForNextLogin) {
+                    hopItineraryController.startItinerary(result.itinerary.id)
+                    openPlacesDrawer(PlacesTab.ITINERARIES)
+                }
             }
 
             override fun onOpenResidentPass(payload: app.linkpoint.core.tools.PairingPayload.ResidentPass) {
@@ -13667,25 +13686,31 @@ class ViewerHost(
     }
 
     suspend fun fetchGridLiveInfo(grid: Grid): GridLiveInfo = withContext(Dispatchers.IO) {
-        val gridPolicy = endpointPolicyForGrid(grid)
-        val gridHttp: Http = if (gridPolicy.allowsLocal) {
-            OkHttpViewerHttp(endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
-        } else {
-            OkHttpViewerHttp(endpointPolicy = EndpointPolicy.PUBLIC_ONLY)
-        }
+        val gridHttp: Http = OkHttpViewerHttp(endpointPolicy = endpointPolicyForGrid(grid))
         GridInfoClient.fetchLiveInfo(gridHttp, grid)
     }
 
-    suspend fun addCustomGrid(rawUri: String, customLabel: String = ""): Grid = withContext(Dispatchers.IO) {
+    suspend fun addCustomGrid(
+        rawUri: String,
+        customLabel: String = "",
+        allowCleartextCaps: Boolean = false,
+        allowInsecureTls: Boolean = false,
+    ): Grid = withContext(Dispatchers.IO) {
         val normalized = LoginClient.normalizeLoginUri(rawUri)
-        val _ = EndpointPolicy.requireHttpsOrLoopback(normalized)
-        val probePolicy = if (EndpointPolicy.isExplicitLocalUrl(normalized)) {
-            EndpointPolicy.ALLOW_LOCAL
-        } else {
-            EndpointPolicy.PUBLIC_ONLY
-        }
+        val _ = EndpointPolicy.requireHttpsOrLoopback(normalized, allowCleartext = allowCleartextCaps)
+        val probePolicy = EndpointPolicy.forGrid(
+            allowsLocal = EndpointPolicy.isExplicitLocalUrl(normalized) || allowCleartextCaps,
+            allowCleartextCaps = allowCleartextCaps,
+            allowInsecureTls = allowInsecureTls,
+        )
         val probeHttp = OkHttpViewerHttp(endpointPolicy = probePolicy)
-        val grid = LoginClient.resolveCustomGrid(probeHttp, rawUri, customLabel)
+        val grid = LoginClient.resolveCustomGrid(
+            probeHttp,
+            rawUri,
+            customLabel,
+            allowCleartextCaps = allowCleartextCaps,
+            allowInsecureTls = allowInsecureTls,
+        )
         val updated = prefs.addCustomGrid(grid)
         customGrids.value = updated
         if (!isLindenSessionActiveOrReconnecting()) {
@@ -13806,6 +13831,7 @@ class ViewerHost(
                                     lindenLedger.clearAccount(accountScope)
                                     landWatchdog.clearAccount(accountScope)
                                     notecardDraftStore.clearAccount(accountScope)
+                                    hopItineraryController.clearAccount(accountScope)
                                     offlineInventorySnapshotStore.clearAccount(accountScope)
                                 }
                                 refreshOutfitLookbookState()
@@ -13849,6 +13875,12 @@ class ViewerHost(
                                 lindenLedger.clearGrid(removedCacheKey)
                                 landWatchdog.clearGrid(removedCacheKey)
                                 notecardDraftStore.clearGrid(removedCacheKey)
+                                hopItineraryController.clearGrid(removedCacheKey)
+                                for (accountScope in exclusiveScopesToPurge) {
+                                    if (!HopItineraryStore.matchesGrid(accountScope, removedCacheKey)) {
+                                        hopItineraryController.clearAccount(accountScope)
+                                    }
+                                }
                                 offlineInventorySnapshotStore.clearGrid(removedCacheKey)
                                 val _ = runCatching { val _ = webViewStorage.refreshStorageSnapshot() }
                             }
@@ -16311,6 +16343,7 @@ class ViewerHost(
         lindenLedger.clearAccount(removedScope)
         landWatchdog.clearAccount(removedScope)
         notecardDraftStore.clearAccount(removedScope)
+        hopItineraryController.clearAccount(removedScope)
         offlineInventorySnapshotStore.clearAccount(removedScope)
         scheduleAppSearchClearAccount(removedScope)
         prefs.clearRecentPeople(removedScope)

@@ -24,6 +24,7 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
@@ -1855,6 +1856,13 @@ class TextureFetcher(
                         recordedFailure = true
                     }
                 }
+                if (recordedFailure) {
+                    // Raw bytes are disk-cached before decode; if they cannot
+                    // decode they must be evicted or every retry re-decodes
+                    // the same poisoned entry (official viewer deletes the
+                    // cache entry and retries the network after cooldown).
+                    evictRawAfterDecodeFailure(id, cacheKey, compCacheKey)
+                }
                 if (fullCache.remove(usageKey, job)) {
                     removeRequestedTargetIfValue(usageKey, clampedTarget)
                 }
@@ -2282,6 +2290,9 @@ class TextureFetcher(
                         recordedFailure = true
                     }
                 }
+                if (recordedFailure) {
+                    evictRawAfterDecodeFailure(id, cacheKey, compCacheKey)
+                }
                 val _ = mipCache.remove(usageKey, job)
                 if (recordedFailure) {
                     notifyFailed(id, usage)
@@ -2620,6 +2631,21 @@ class TextureFetcher(
         )
     }
 
+    /**
+     * Evict raw/compressed disk entries (and the in-memory raw ring) after a
+     * decode failure so the next post-cooldown request refetches from the
+     * network instead of re-decoding poisoned bytes. Fire-and-forget on IO:
+     * decode failure paths must not stall on disk deletes.
+     */
+    private fun evictRawAfterDecodeFailure(id: UUID, cacheKey: String, compCacheKey: String?) {
+        synchronized(rawMemLock) { val _ = rawMemLru.remove(id) }
+        val cache = diskCache?.takeIf { it.enabled } ?: return
+        val keys = listOfNotNull(cacheKey, compCacheKey)
+        scope.launch(Dispatchers.IO) {
+            runCatching { cache.removeKeys(keys) }
+        }
+    }
+
     private suspend fun readCompressedDiskCache(
         compCacheKey: String,
         targetMaxDimension: Int,
@@ -2627,7 +2653,17 @@ class TextureFetcher(
         usage: TextureUsage,
     ): TextureData? {
         val blob = readDiskCachedRaw(compCacheKey) ?: return null
-        val decoded = CompressedTextureCacheCodec.decode(blob, targetMaxDimension) ?: return null
+        val decoded = CompressedTextureCacheCodec.decode(blob, targetMaxDimension)
+        if (decoded == null) {
+            // Undecodable compressed entry: evict instead of re-reading it
+            // on every request.
+            diskCache?.takeIf { it.enabled }?.let { cache ->
+                withContext(Dispatchers.IO) {
+                    runCatching { cache.removeKeys(listOf(compCacheKey)) }
+                }
+            }
+            return null
+        }
         if (decoded.usage != usage) return null
         if (decoded.pixelFormat != expectedPixelFormatFor(decoded.hasAlpha, usage, profile)) return null
         if (decoded.width > targetMaxDimension || decoded.height > targetMaxDimension) return null

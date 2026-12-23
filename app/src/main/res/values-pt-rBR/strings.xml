@@ -790,6 +790,7 @@
     <string name="hop_itinerary_new_tour">Novo roteiro</string>
     <string name="hop_itinerary_no_stops_hint">Adicione paradas de Favoritos, Marcos, Histórico, entrada SLURL ou lembretes do Calendário.</string>
     <string name="hop_itinerary_progress_summary">Visitadas: %1$d/%2$d · Adiadas: %3$d</string>
+    <string name="hop_itinerary_queued_for_login_status">Roteiro %1$s na fila para o próximo login (paradas: %2$d)</string>
     <string name="hop_itinerary_rename_dialog_title">Renomear roteiro</string>
     <string name="hop_itinerary_share_sheet_title">Compartilhar %1$s</string>
     <string name="hop_itinerary_share_summary_preview">Prévia das paradas</string>
@@ -891,6 +892,7 @@
     <string name="inventory_bulk_past_deleted">Excluídos permanentemente</string>
     <string name="inventory_bulk_past_detached">Desanexado.</string>
     <string name="inventory_bulk_past_moved">Movido.</string>
+    <string name="inventory_bulk_past_permissions">Atualizados</string>
     <string name="inventory_bulk_past_restored">Restaurados</string>
     <string name="inventory_bulk_past_shared">Compartilhado.</string>
     <string name="inventory_bulk_past_trashed">Transferido para o Lixo</string>
@@ -902,6 +904,62 @@
     </plurals>
     <string name="inventory_bulk_permanent_delete_confirm">Excluir permanentemente</string>
     <string name="inventory_bulk_permanent_delete_title">Excluir permanentemente?</string>
+    <string name="inventory_bulk_permissions">Permissões</string>
+    <plurals name="inventory_bulk_permissions_apply">
+        <item quantity="one">Aplicar a %1$d item</item>
+        <item quantity="many">Aplicar a %1$d itens</item>
+        <item quantity="other">Aplicar a %1$d itens</item>
+    </plurals>
+    <string name="inventory_bulk_permissions_apply_none">Nenhum item correspondente</string>
+    <string name="inventory_bulk_permissions_asset_all">Todos</string>
+    <string name="inventory_bulk_permissions_asset_animations">Animações</string>
+    <string name="inventory_bulk_permissions_asset_body_parts">Partes do corpo</string>
+    <string name="inventory_bulk_permissions_asset_clothing">Roupas</string>
+    <string name="inventory_bulk_permissions_asset_gestures">Gestos</string>
+    <string name="inventory_bulk_permissions_asset_materials">Materiais</string>
+    <string name="inventory_bulk_permissions_asset_notecards">Cartões de notas</string>
+    <string name="inventory_bulk_permissions_asset_objects">Objetos</string>
+    <string name="inventory_bulk_permissions_asset_scripts">Scripts</string>
+    <string name="inventory_bulk_permissions_asset_settings">Configurações</string>
+    <string name="inventory_bulk_permissions_asset_sounds">Sons</string>
+    <string name="inventory_bulk_permissions_asset_textures">Texturas</string>
+    <string name="inventory_bulk_permissions_asset_types">Tipos de recursos</string>
+    <plurals name="inventory_bulk_permissions_cancelled">
+        <item quantity="one">Cancelado após atualizar %1$d de %2$d item</item>
+        <item quantity="many">Cancelado após atualizar %1$d de %2$d itens</item>
+        <item quantity="other">Cancelado após atualizar %1$d de %2$d itens</item>
+    </plurals>
+    <string name="inventory_bulk_permissions_cancelled_zero">Cancelado antes de atualizar qualquer item</string>
+    <string name="inventory_bulk_permissions_copy_or_transfer_hint">Copiar ou Transferir deve permanecer ativado</string>
+    <string name="inventory_bulk_permissions_everyone_copy">Todos podem copiar</string>
+    <string name="inventory_bulk_permissions_failed">Não foi possível atualizar as permissões. Tente novamente.</string>
+    <plurals name="inventory_bulk_permissions_folders_count">
+        <item quantity="one">%1$d pasta</item>
+        <item quantity="many">%1$d pastas</item>
+        <item quantity="other">%1$d pastas</item>
+    </plurals>
+    <string name="inventory_bulk_permissions_group_everyone">Grupo e todos</string>
+    <plurals name="inventory_bulk_permissions_items_found">
+        <item quantity="one">%1$d item encontrado</item>
+        <item quantity="many">%1$d itens encontrados</item>
+        <item quantity="other">%1$d itens encontrados</item>
+    </plurals>
+    <plurals name="inventory_bulk_permissions_items_matched">
+        <item quantity="one">%1$d item correspondente</item>
+        <item quantity="many">%1$d itens correspondentes</item>
+        <item quantity="other">%1$d itens correspondentes</item>
+    </plurals>
+    <string name="inventory_bulk_permissions_loading_subfolders">Carregando subpastas…</string>
+    <string name="inventory_bulk_permissions_next_owner">Próximo proprietário</string>
+    <string name="inventory_bulk_permissions_progress">Atualizando permissões (%1$d/%2$d)…</string>
+    <plurals name="inventory_bulk_permissions_readonly_skipped">
+        <item quantity="one">%1$d somente leitura ignorado</item>
+        <item quantity="many">%1$d somente leitura ignorados</item>
+        <item quantity="other">%1$d somente leitura ignorados</item>
+    </plurals>
+    <string name="inventory_bulk_permissions_share_with_group">Compartilhar com o grupo</string>
+    <string name="inventory_bulk_permissions_subtree_load_failed">Não foi possível carregar as subpastas para inspecionar as permissões.</string>
+    <string name="inventory_bulk_permissions_title">Permissões em lote</string>
     <string name="inventory_bulk_progress">%1$s (%2$d/%3$d)…</string>
     <string name="inventory_bulk_protected_hint">As pastas do sistema não podem ser movidas ou deletadas.</string>
     <string name="inventory_bulk_restore">Restaurar</string>
@@ -919,6 +977,7 @@
     <string name="inventory_bulk_verb_deleting">Mudando para o Lixo</string>
     <string name="inventory_bulk_verb_detaching">Desanexando.</string>
     <string name="inventory_bulk_verb_moving">Movendo.</string>
+    <string name="inventory_bulk_verb_permissions">Atualizando permissões</string>
     <string name="inventory_bulk_verb_purging">Excluindo permanentemente</string>
     <string name="inventory_bulk_verb_restoring">Restaurando</string>
     <string name="inventory_bulk_verb_sharing">Partilhar</string>
