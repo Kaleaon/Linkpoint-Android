@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -45,7 +44,10 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -76,7 +78,9 @@ import app.linkpoint.viewer.ui.components.accessibleOverlayPane
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.linkpointExpandableState
+import app.linkpoint.viewer.ui.components.rememberModalTransitionAudioController
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
+import app.linkpoint.viewer.ui.components.shouldDismissOverlayOnKeyEvent
 
 internal const val SPLIT_COCKPIT_WORLD_WEIGHT: Float = 0.56f
 internal const val SPLIT_COCKPIT_DOCKED_WEIGHT: Float = 0.44f
@@ -249,12 +253,12 @@ fun AdaptiveSplitCockpitPane(
     onCollapse: () -> Unit,
     modifier: Modifier = Modifier,
     onExpandFullScreen: (() -> Unit)? = null,
+    isStackedVertical: Boolean = LocalWindowPosture.current.isTabletop,
     focusRequestNonce: Int = 0,
     onReturnFocusToViewport: (() -> Unit)? = null,
 ) {
     val look = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
-    val windowPosture = LocalWindowPosture.current
     val performUiAudio = rememberUiAudioPerformer()
     val activePeopleHubTab by host.activePeopleHubTab.collectAsStateWithLifecycle()
     val cockpitSubViewKey = resolveSplitCockpitSubViewKey(
@@ -281,7 +285,7 @@ fun AdaptiveSplitCockpitPane(
         playCloseSound = false,
         closeTestTag = "split_cockpit_collapse",
         closeContentDescription = stringResource(
-            if (windowPosture.isTabletop) {
+            if (isStackedVertical) {
                 R.string.shell_root_collapse_bottom_cockpit
             } else {
                 R.string.shell_root_collapse_side_cockpit
@@ -299,7 +303,10 @@ fun AdaptiveSplitCockpitPane(
                     shape = look.chipShape,
                     containerColor = headerContentTint.copy(alpha = 0.12f),
                     contentColor = headerContentTint,
-                    border = BorderStroke(look.controlBorderWidth, headerContentTint.copy(alpha = 0.45f)),
+                    border = look.borderStroke(
+                        color = headerContentTint.copy(alpha = 0.45f),
+                        width = look.controlBorderWidth,
+                    ),
                     useDefaultBorder = false,
                     applySurfaceTreatment = false,
                     modifier = Modifier
@@ -326,7 +333,7 @@ fun AdaptiveSplitCockpitPane(
                     Row(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
                         Icon(
                             imageVector = LinkpointIcons.System.Sliders,
@@ -347,10 +354,15 @@ fun AdaptiveSplitCockpitPane(
                 if (toolsMenuExpanded) {
                     val density = LocalDensity.current
                     val menuOffsetY = with(density) { 52.dp.roundToPx() }
+                    val toolsMenuAudio = rememberModalTransitionAudioController(autoEmitOpen = false)
+                    val dismissToolsMenu: () -> Unit = {
+                        toolsMenuAudio.emitCloseOnce()
+                        toolsMenuExpanded = false
+                    }
                     Popup(
                         alignment = Alignment.TopEnd,
                         offset = IntOffset(0, menuOffsetY),
-                        onDismissRequest = { toolsMenuExpanded = false },
+                        onDismissRequest = dismissToolsMenu,
                         properties = PopupProperties(focusable = true),
                     ) {
                         ThemedSurface(
@@ -358,12 +370,17 @@ fun AdaptiveSplitCockpitPane(
                             shape = look.panelShape,
                             containerColor = look.panelSurface,
                             contentColor = cs.onSurface,
-                            border = BorderStroke(
-                                width = look.controlBorderWidth.coerceAtLeast(1.dp),
-                                color = look.controlBorder,
-                            ),
+                            border = LocalLinkpointLook.current.borderStroke(color = look.controlBorder, width = look.controlBorderWidth.coerceAtLeast(1.dp)),
                             modifier = Modifier
                                 .widthIn(min = 188.dp, max = 240.dp)
+                                .onPreviewKeyEvent { keyEvent ->
+                                    if (shouldDismissOverlayOnKeyEvent(keyEvent.key, keyEvent.type, canDismiss = true)) {
+                                        dismissToolsMenu()
+                                        true
+                                    } else {
+                                        false
+                                    }
+                                }
                                 .accessibleOverlayPane(toolsCd)
                                 .testTag("split_cockpit_tools_menu"),
                         ) {
@@ -416,7 +433,7 @@ fun AdaptiveSplitCockpitPane(
                                                 .weight(1f)
                                                 .padding(horizontal = 12.dp, vertical = 10.dp),
                                             verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                                         ) {
                                             Icon(
                                                 imageVector = pane.icon,

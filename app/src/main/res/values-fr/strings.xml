@@ -190,6 +190,8 @@
     <string name="core_login_xmlrpc_fault">Erreur XML-RPC du serveur de connexion : %1$s</string>
     <string name="core_notice_ancestor_contains_protected_folder">Le dossier %1$s contient le dossier protégé %2$s et ne peut pas être modifié.</string>
     <string name="core_notice_ancestor_contains_worn_item">Le dossier %1$s contient l\'élément porté %2$s et ne peut pas être mis à la corbeille. Retirez-le ou détachez-le d\'abord.</string>
+    <string name="core_notice_ancestor_contains_worn_item_delete">Le dossier %1$s contient l\'élément porté %2$s et ne peut pas être supprimé. Retirez-le ou détachez-le d\'abord.</string>
+    <string name="core_notice_ancestor_contains_worn_item_empty">Le dossier %1$s contient l\'élément porté %2$s et ne peut pas être vidé. Retirez-le ou détachez-le d\'abord.</string>
     <plurals name="core_notice_broken_outfit_links_skipped">
         <item quantity="one">%1$d lien rompu ignoré dans la tenue.</item>
         <item quantity="many">%1$d liens rompus ignorés dans la tenue.</item>
@@ -414,6 +416,8 @@
     <string name="core_notice_user_folder_cannot_empty">Le dossier protégé %1$s ne peut pas être vidé. Retirez d\'abord la protection.</string>
     <string name="core_notice_user_folder_protected">Le dossier protégé %1$s ne peut pas être modifié. Retirez d\'abord la protection.</string>
     <string name="core_notice_wearables_syncing">Les vêtements sont encore en cours de synchronisation avec le serveur. Réessayez dans un instant.</string>
+    <string name="core_notice_worn_item_cannot_delete">%1$s est actuellement porté et ne peut pas être supprimé. Retirez-le ou détachez-le d\'abord.</string>
+    <string name="core_notice_worn_item_cannot_delete_generic">Les éléments portés ne peuvent pas être supprimés. Retirez-les ou détachez-les d\'abord.</string>
     <string name="core_notice_worn_item_cannot_trash">%1$s est actuellement porté et ne peut pas être mis à la corbeille. Retirez-le ou détachez-le d\'abord.</string>
     <string name="core_notice_worn_item_cannot_trash_generic">Les éléments portés ne peuvent pas être mis à la corbeille. Retirez-les ou détachez-les d\'abord.</string>
     <string name="core_recovery_attempts_progress">Tentative %1$d sur %2$d</string>
@@ -851,6 +855,15 @@
     <string name="hop_itinerary_cross_grid_confirm">Téléporter quand même</string>
     <string name="hop_itinerary_cross_grid_title">Avertissement d\'étape inter-grille</string>
     <string name="hop_itinerary_default_name">Mon circuit</string>
+    <string name="hop_itinerary_delete_confirm_active_warning">%1$s Ce circuit est actuellement actif et sera arrêté.</string>
+    <plurals name="hop_itinerary_delete_confirm_message">
+        <item quantity="one">Supprimer « %1$s » et son %2$d arrêt ? Vous pouvez annuler cela immédiatement.</item>
+        <item quantity="many">Supprimer « %1$s » et ses %2$d arrêts ? Vous pouvez annuler cela immédiatement.</item>
+        <item quantity="other">Supprimer « %1$s » et ses %2$d arrêts ? Vous pouvez annuler cela immédiatement.</item>
+    </plurals>
+    <string name="hop_itinerary_delete_confirm_message_empty">Supprimer « %1$s » ? Vous pouvez annuler cela immédiatement.</string>
+    <string name="hop_itinerary_delete_confirm_title">Supprimer le circuit ?</string>
+    <string name="hop_itinerary_deleted_undo_message">Circuit « %1$s » supprimé</string>
     <string name="hop_itinerary_empty_hint">Créez un circuit ou importez une liste SLURL ou un code QR partagé pour enchaîner les téléportations.</string>
     <string name="hop_itinerary_hud_collapse_cd">Réduire le HUD du circuit</string>
     <string name="hop_itinerary_hud_completed">Circuit terminé</string>
@@ -888,6 +901,7 @@
     <string name="hop_itinerary_start_tour">Démarrer le circuit</string>
     <string name="hop_itinerary_stop_actions_cd">Actions d\'étape pour %1$s</string>
     <string name="hop_itinerary_stop_deferred_tag"> · Reportée</string>
+    <string name="hop_itinerary_stop_removed_undo_message">Arrêt « %1$s » retiré</string>
     <string name="hop_itinerary_teleport_stop_cd">Téléporter vers %1$s</string>
     <string name="hover_height_decrease_cd">Hauteur de vol stationnaire inférieure de 0,01 mètre</string>
     <string name="hover_height_increase_cd">Relever la hauteur du vol stationnaire de 0,01 mètre</string>
@@ -1072,6 +1086,7 @@
     <string name="inventory_bulk_verb_sharing">Partage</string>
     <string name="inventory_bulk_verb_wearing">Porter</string>
     <string name="inventory_bulk_wear_add">Porter / Ajouter</string>
+    <string name="inventory_clear_filters">Effacer les filtres</string>
     <string name="inventory_clipboard_bar_item">Presse-papiers : %1$s</string>
     <string name="inventory_clipboard_clear">Effacer</string>
     <string name="inventory_clipboard_clear_cd">Effacer le presse-papiers d\'inventaire</string>
@@ -1212,6 +1227,9 @@
     <string name="inventory_multi_select_done">Mode de sélection de sortie</string>
     <string name="inventory_multi_select_select_all">Tout sélectionner</string>
     <string name="inventory_multi_select_toggle">Sélectionner des éléments</string>
+    <string name="inventory_nav_back_cd">Précédent</string>
+    <string name="inventory_nav_forward_cd">Suivant</string>
+    <string name="inventory_nav_target_missing">Le dossier précédent n\'est plus disponible.</string>
     <string name="inventory_open_folder_action">Ouvrir le dossier</string>
     <string name="inventory_open_item_action">Ouvrir l\'élément</string>
     <string name="inventory_picker_root_my_inventory">Mon inventaire</string>
@@ -1266,6 +1284,8 @@
     <string name="inventory_protected_folders_unprotect_cd">Retirer la protection de %1$s</string>
     <string name="inventory_quick_recents_collapse_cd">Réduire les éléments récents</string>
     <string name="inventory_quick_recents_expand_cd">Développer les éléments récents</string>
+    <string name="inventory_redo_applied">%1$s rétabli</string>
+    <string name="inventory_redo_target_missing">Impossible de rétablir : l\'élément ou le dossier n\'existe plus.</string>
     <string name="inventory_search_placeholder">Rechercher tout l\'inventaire…</string>
     <string name="inventory_section_library">Bibliothèque</string>
     <string name="inventory_section_marketplace">Annonces Marketplace</string>
@@ -1344,6 +1364,14 @@
     <string name="inventory_tab_recent">Récent</string>
     <string name="inventory_tab_worn">Orée</string>
     <string name="inventory_takeoff_failed">Impossible de retirer %1$s. Veuillez réessayer.</string>
+    <string name="inventory_undo_action_move">le déplacement</string>
+    <string name="inventory_undo_action_rename">le renommage</string>
+    <string name="inventory_undo_action_trash">la mise à la Corbeille</string>
+    <string name="inventory_undo_applied">%1$s annulé</string>
+    <string name="inventory_undo_moved">%1$s déplacé</string>
+    <string name="inventory_undo_renamed">Renommé en %1$s</string>
+    <string name="inventory_undo_target_missing">Impossible d\'annuler : l\'élément ou le dossier n\'existe plus.</string>
+    <string name="inventory_undo_trashed">%1$s déplacé vers la Corbeille</string>
     <string name="inventory_unprotect_folder">Retirer la protection du dossier</string>
     <string name="link_manager_action_clean_up">Nettoyer</string>
     <string name="link_manager_affected_folders">Tenues et dossiers concernés (%1$d)</string>

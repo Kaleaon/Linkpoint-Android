@@ -288,6 +288,7 @@
     <string name="enum_palette_family_all">Tutto</string>
     <string name="enum_palette_family_console_amber">Console e ambra</string>
     <string name="enum_palette_family_daylight">Luce diurna</string>
+    <string name="enum_palette_family_dynamic">Dinamico</string>
     <string name="enum_palette_family_metal_jewel">Metallo e gioiello</string>
     <string name="enum_palette_family_terminal_neon">Terminale e neon</string>
     <string name="enum_parcel_admin_tab_access">Accesso e restituzione</string>
@@ -2366,6 +2367,7 @@
     <string name="settings_settings_theme_style_tagline_all">Tutti i pacchetti colore selezionati di ogni gruppo di preset</string>
     <string name="settings_settings_theme_style_tagline_console_amber">Palette LCARS, ambra calda, cremisi e comando tattico</string>
     <string name="settings_settings_theme_style_tagline_daylight">Temi chiari molto leggibili: carta, aero, civico e glaciale</string>
+    <string name="settings_settings_theme_style_tagline_dynamic">Colori adattivi Material You estratti dallo sfondo del dispositivo</string>
     <string name="settings_settings_theme_style_tagline_metal_jewel">Toni gioiello profondi con oro, argento, bronzo e platino</string>
     <string name="settings_settings_theme_style_tagline_terminal_neon">Temi scuri ad alto contrasto: telemetria, fosforo e neon</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>
