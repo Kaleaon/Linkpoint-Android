@@ -1628,6 +1628,9 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="other">%1$d ungelesen</item>
     </plurals>
     <string name="shell_notification_web_link_clipboard_label">Weblink</string>
+    <string name="shell_pipboy_telemetry_cell_cd">%1$s: %2$s</string>
+    <string name="shell_pipboy_telemetry_link_cd">%1$s: %2$s, Signalstärke %3$d von %4$d</string>
+    <string name="shell_pipboy_telemetry_unavailable">Nicht verfügbar</string>
     <string name="shell_reconnecting_action_unavailable">Bitte warten Sie, bis der Simulator angeschlossen ist.</string>
     <string name="shell_reconnecting_simulator_notice">Wiederanschließen an den Simulator: Die Simulator-Aktionen halten an, bis sie angeschlossen sind.</string>
     <string name="shell_redo_action">Wiederholen</string>
