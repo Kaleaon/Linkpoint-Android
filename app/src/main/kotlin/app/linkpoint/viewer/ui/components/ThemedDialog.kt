@@ -61,6 +61,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.RegisterBackdropBlurOverlay
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
@@ -323,9 +324,14 @@ internal fun modalChromeTokens(
         -> pack.borderWidth.coerceAtLeast(1.dp)
     }
     val border: BorderStroke? = when {
-        isFrostedGlass || pack.look.card == CardStyle.GLOSS -> null
+        isFrostedGlass ||
+            pack.look.card == CardStyle.GLOSS ||
+            pack.navChrome == NavChrome.STARGATE_COMMAND -> null
+
         pack.look.card == CardStyle.BEVEL -> resolved.panelBorder
+
         pack.look.card == CardStyle.TONAL -> null
+
         else -> BorderStroke(borderWidth, borderColor)
     }
 

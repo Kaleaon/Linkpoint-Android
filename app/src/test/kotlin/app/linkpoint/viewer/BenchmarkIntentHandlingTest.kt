@@ -302,6 +302,68 @@ class BenchmarkIntentHandlingTest {
     }
 
     @Test
+    fun benchmarkFilamentVulkanBackendSelectsFilamentAndVulkanGraphicsApi() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.setRenderEngineBackend(RenderEngineBackend.OPENGL_ES)
+        host.setFilamentGraphicsApi(FilamentGraphicsApi.OPENGL_ES)
+        val activity = MainActivity()
+
+        val intent = Intent().apply {
+            val _ = putExtra("benchmark_backend", "filament_vulkan")
+            val _ = putExtra("benchmark_workload", "dense-pbr")
+        }
+        activity.handleBenchmarkIntent(host, intent)
+
+        assertEquals(RenderEngineBackend.FILAMENT, host.renderEngineBackend.value)
+        assertEquals(FilamentGraphicsApi.VULKAN, host.filamentGraphicsApi.value)
+        assertEquals(FilamentGraphicsApi.VULKAN.key, host.prefs.filamentGraphicsApiKey)
+        assertTrue(host.pbrMaterialsEnabled.value)
+        assertEquals("WORLD", host.debugTab.value)
+        assertTrue(host.updates.isAutoCheckSuppressed)
+    }
+
+    @Test
+    fun benchmarkFilamentApiExtraOverridesAndResetsPersistedGraphicsApi() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.setRenderEngineBackend(RenderEngineBackend.FILAMENT)
+        host.setFilamentGraphicsApi(FilamentGraphicsApi.AUTO)
+        val activity = MainActivity()
+
+        val vulkanIntent = Intent().apply {
+            val _ = putExtra("benchmark_backend", "filament")
+            val _ = putExtra("benchmark_filament_api", "vulkan")
+            val _ = putExtra("benchmark_workload", "local")
+        }
+        activity.handleBenchmarkIntent(host, vulkanIntent)
+        assertEquals(RenderEngineBackend.FILAMENT, host.renderEngineBackend.value)
+        assertEquals(FilamentGraphicsApi.VULKAN, host.filamentGraphicsApi.value)
+
+        val glesApiIntent = Intent().apply {
+            val _ = putExtra("benchmark_backend", "filament")
+            val _ = putExtra("benchmark_filament_api", "opengl_es")
+            val _ = putExtra("benchmark_workload", "local")
+        }
+        activity.handleBenchmarkIntent(host, glesApiIntent)
+        assertEquals(RenderEngineBackend.FILAMENT, host.renderEngineBackend.value)
+        assertEquals(FilamentGraphicsApi.OPENGL_ES, host.filamentGraphicsApi.value)
+    }
+
+    @Test
+    fun benchmarkEmptyIntentLeavesFilamentGraphicsApiUnchanged() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.setFilamentGraphicsApi(FilamentGraphicsApi.AUTO)
+        val activity = MainActivity()
+
+        activity.handleBenchmarkIntent(host, Intent())
+
+        assertEquals(FilamentGraphicsApi.AUTO, host.filamentGraphicsApi.value)
+        assertFalse(host.updates.isAutoCheckSuppressed)
+    }
+
+    @Test
     fun benchmarkFilamentApiExtraSelectsVulkanOpenglEsAndAuto() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
