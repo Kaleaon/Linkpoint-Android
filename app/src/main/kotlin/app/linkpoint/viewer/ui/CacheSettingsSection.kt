@@ -41,7 +41,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -67,6 +66,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.family
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.HapticEffect
@@ -907,7 +907,7 @@ private fun CacheBudgetAndLocationControls(
             Text(stringResource(R.string.settings_cache_settings_apply))
         }
     }
-    val fontScale = LocalDensity.current.fontScale
+    val fontScale = currentEffectiveFontScale()
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
         if (isCompactActionBarSpace(maxWidth = maxWidth, fontScale = fontScale)) {
             Column(
