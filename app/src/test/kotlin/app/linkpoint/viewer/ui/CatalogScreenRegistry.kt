@@ -104,6 +104,7 @@ data class FormFactorMatrixConfig(
     val fontScale: Float = 1.0f,
     val useSplitHost: Boolean = false,
     val useShellChrome: Boolean = false,
+    val keypadActive: Boolean = false,
     val sidePaneVisible: Boolean = true,
     val densityProfile: DensityProfile? = null,
     val layoutPack: LayoutPack = LayoutPacks.DEFAULT,
@@ -1093,10 +1094,24 @@ object CatalogScreenRegistry {
             )
         }
 
+        val keypadMode = remember(config.keypadActive) {
+            if (config.keypadActive) {
+                KeypadModeState(
+                    hasNoTouchscreen = true,
+                    hasDpadNavigation = true,
+                    has12KeyKeyboard = true,
+                )
+            } else {
+                KeypadModeState.INACTIVE
+            }
+        }
+
         CompositionLocalProvider(
             LocalDensity provides effectiveDensity,
             LocalWindowPosture provides posture,
             LocalWindowLayoutClass provides windowLayoutClass,
+            LocalKeypadMode provides keypadMode,
+            LocalSoftKeyRegistry provides if (config.keypadActive) host.softKeyHost else null,
             LocalReduceMotionPreference provides true,
         ) {
             LinkpointTheme(palette = config.palette, layout = effectiveLayout) {
@@ -1195,13 +1210,16 @@ object CatalogScreenRegistry {
                         val look = LocalLinkpointLook.current
                         val selectedDestination = splitDestination ?: NavDestination.WORLD
                         LinkpointNavChromeShell(
-                            navChrome = layout.navChrome,
+                            navChrome = resolveEffectiveNavChrome(
+                                requested = layout.navChrome,
+                                keypadActive = config.keypadActive,
+                            ),
                             state = ShellChromeState(
                                 title = entry.displayName,
                                 subtitle = "Ahern · 128,128",
                                 balance = "L$1,250",
                                 isWide = config.viewportWidthDp >= 600f,
-                                isCompactHeight = config.viewportHeightDp < 480f,
+                                isCompactHeight = config.viewportHeightDp.dp < SHELL_COMPACT_HEIGHT_BREAKPOINT,
                                 snack = remember { SnackbarHostState() },
                                 host = host,
                                 onOpenBalance = {},

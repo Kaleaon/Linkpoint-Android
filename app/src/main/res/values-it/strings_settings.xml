@@ -397,6 +397,11 @@
     <string name="quick_routine_club_arrival_step_1">Grafica locale</string>
     <string name="quick_routine_club_arrival_step_2">Look neon cyber</string>
     <string name="quick_routine_club_arrival_summary">Stato online, grafica bilanciata per locali e look neon</string>
+    <string name="quick_routine_commute_mode_name">Modalità viaggio</string>
+    <string name="quick_routine_commute_mode_step_0">Stato Assente</string>
+    <string name="quick_routine_commute_mode_step_1">Grafica bassa</string>
+    <string name="quick_routine_commute_mode_step_2">Attiva lettura vocale</string>
+    <string name="quick_routine_commute_mode_summary">Stato Assente, grafica bassa e lettura vocale alla guida</string>
     <string name="quick_routine_photo_studio_name">Studio fotografico</string>
     <string name="quick_routine_photo_studio_step_0">Fotocamera frontale</string>
     <string name="quick_routine_photo_studio_step_1">Look ritratto</string>
