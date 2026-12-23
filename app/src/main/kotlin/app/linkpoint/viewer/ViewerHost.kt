@@ -33,6 +33,7 @@ import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.audio.MediaDomainDecision
 import app.linkpoint.core.audio.MediaDomainEvaluation
 import app.linkpoint.core.audio.MediaDomainFilterStore
+import app.linkpoint.core.audio.MediaFilterRules
 import app.linkpoint.core.audio.MediaFilterSnapshot
 import app.linkpoint.core.audio.MediaFilterSource
 import app.linkpoint.core.audio.SoundFetcher
@@ -8655,6 +8656,7 @@ class ViewerHost(
             aoRuntime.value = AoRuntimeState()
         }
         assetBlacklistStore.clearAll()
+        mediaDomainFilterStore.clearAll()
         lindenLedger.reset()
         landWatchdog.reset()
         parcelAudio.clearAccountScope()
@@ -16784,6 +16786,10 @@ class ViewerHost(
                 entries = emptyList(),
                 clearTemporary = false,
                 selfAvatarId = session.selfId,
+            )
+            mediaDomainFilterStore.loadPermanent(
+                rules = MediaFilterRules.EMPTY,
+                clearSession = false,
             )
         }
     }
