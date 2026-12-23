@@ -900,6 +900,7 @@ class Prefs(
         internal const val KEY_NOTIFY_REVISION_PREFIX = "notify_channel_rev_"
         internal const val KEY_RETIRED_NOTIFICATION_CHANNELS = "retired_notification_channels"
         internal const val KEY_PENDING_NOTIFY_CHANNEL_RESTORE_RECONCILE = "pending_notify_channel_restore_reconcile"
+        internal const val KEY_DND_OVERRIDE_LOST_CHANNELS = "notify_dnd_override_lost_channels"
         const val INCOMING_VOICE_CALL_TONE_CHANNEL_ID = "voice_incoming_call"
         const val DEFAULT_INCOMING_VOICE_CALL_CHANNEL_REVISION = 2
         const val MISSED_VOICE_CALL_TONE_CHANNEL_ID = "voice_missed_call"
@@ -933,6 +934,7 @@ class Prefs(
         internal const val KEY_RENDER_CRASH_RECOVERY_NOTICE = "render_crash_recovery_notice"
         internal const val KEY_OUTFIT_PINNED_PREFIX = "outfit_pinned_v1_"
         internal const val KEY_PROTECTED_FOLDERS_V1_PREFIX = "protected_folders_v1_"
+        internal const val KEY_VIP_FRIENDS_V1_PREFIX = "vip_friends_v1_"
         const val KEY_CONTACT_SETS_V1_PREFIX = "contact_sets_v1_"
         const val KEY_RECENT_PEOPLE_V1_PREFIX = "recent_people_v1_"
         internal const val KEY_OUTFIT_METADATA_PREFIX = "outfit_metadata_v1_"
@@ -1141,6 +1143,7 @@ class Prefs(
                 matchesAccountScopedKey(storedKey, "asset_blacklist_v1_", scopes) ||
                 matchesAccountScopedKey(storedKey, KEY_OUTFIT_PINNED_PREFIX, scopes) ||
                 matchesAccountScopedKey(storedKey, KEY_PROTECTED_FOLDERS_V1_PREFIX, scopes) ||
+                matchesAccountScopedKey(storedKey, KEY_VIP_FRIENDS_V1_PREFIX, scopes) ||
                 matchesAccountScopedKey(storedKey, KEY_CONTACT_SETS_V1_PREFIX, scopes) ||
                 matchesAccountScopedKey(storedKey, KEY_RECENT_PEOPLE_V1_PREFIX, scopes) ||
                 matchesAccountScopedKey(storedKey, KEY_OUTFIT_METADATA_PREFIX, scopes) ||
@@ -2188,6 +2191,34 @@ class Prefs(
     @android.annotation.SuppressLint("ApplySharedPref")
     internal fun setPendingNotificationChannelRestoreReconcileSync(pending: Boolean) {
         sp.edit(commit = true) { putBoolean(KEY_PENDING_NOTIFY_CHANNEL_RESTORE_RECONCILE, pending) }
+    }
+
+    /**
+     * Device-local set of logical notification channel IDs whose prior OS `NotificationChannel`
+     * had `canBypassDnd() == true` before [app.linkpoint.viewer.NotificationChannelSoundReconciler]
+     * rotated them. Excluded from Auto Backup and manual settings exports via
+     * [PrefsKeyRegistry.EXCLUDED_EXACT_KEYS].
+     */
+    fun dndOverrideLostChannelIds(): Set<String> = sp.getStringSet(KEY_DND_OVERRIDE_LOST_CHANNELS, emptySet())
+        ?.asSequence()
+        ?.map { it.trim() }
+        ?.filter { it.isNotEmpty() }
+        ?.toCollection(LinkedHashSet())
+        .orEmpty()
+
+    /** Replaces the device-local set of channel IDs needing a Do Not Disturb override re-enable prompt. */
+    fun setDndOverrideLostChannelIds(channelIds: Set<String>) {
+        val cleaned = channelIds.asSequence()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .toCollection(LinkedHashSet())
+        sp.edit {
+            if (cleaned.isEmpty()) {
+                remove(KEY_DND_OVERRIDE_LOST_CHANNELS)
+            } else {
+                putStringSet(KEY_DND_OVERRIDE_LOST_CHANNELS, cleaned)
+            }
+        }
     }
 
     /** Whether the one-time legacy `RADAR_ALERTS` `IMPORTANCE_LOW` -> `IMPORTANCE_DEFAULT` migration has completed. */
@@ -3381,6 +3412,8 @@ class Prefs(
         val favKey = cachedFavoritesStorageKey(gridKey, residentName)
         val legacyFavKey = legacyCachedFavoritesStorageKey(gridKey, residentName)
         val pinnedOutfitsKey = pinnedOutfitsStorageKey(gridKey, residentName)
+        val protectedFoldersKey = protectedFoldersStorageKey(gridKey, residentName)
+        val vipFriendsKey = vipFriendsStorageKey(gridKey, residentName)
         val contactSetsKey = contactSetsStorageKey(gridKey, residentName)
         val recentPeopleKey = recentPeopleStorageKey(gridKey, residentName)
         val outfitMetadataKey = outfitMetadataStorageKey(gridKey, residentName)
@@ -3400,6 +3433,12 @@ class Prefs(
             }
             if (pinnedOutfitsKey != null) {
                 remove(pinnedOutfitsKey)
+            }
+            if (protectedFoldersKey != null) {
+                remove(protectedFoldersKey)
+            }
+            if (vipFriendsKey != null) {
+                remove(vipFriendsKey)
             }
             if (contactSetsKey != null) {
                 remove(contactSetsKey)
@@ -3476,6 +3515,22 @@ class Prefs(
         if (cleanGrid.isEmpty() || cleanName.isEmpty()) return null
         val scope = canonicalAccountScope(cleanGrid, cleanName)
         return "$KEY_OUTFIT_PINNED_PREFIX${ChatLogStore.sanitizeKey(scope)}"
+    }
+
+    private fun protectedFoldersStorageKey(gridKey: String, residentName: String): String? {
+        val cleanGrid = gridKey.trim().lowercase(Locale.US)
+        val cleanName = residentName.trim()
+        if (cleanGrid.isEmpty() || cleanName.isEmpty()) return null
+        val scope = canonicalAccountScope(cleanGrid, cleanName)
+        return "$KEY_PROTECTED_FOLDERS_V1_PREFIX${ChatLogStore.sanitizeKey(scope)}"
+    }
+
+    private fun vipFriendsStorageKey(gridKey: String, residentName: String): String? {
+        val cleanGrid = gridKey.trim().lowercase(Locale.US)
+        val cleanName = residentName.trim()
+        if (cleanGrid.isEmpty() || cleanName.isEmpty()) return null
+        val scope = canonicalAccountScope(cleanGrid, cleanName)
+        return "$KEY_VIP_FRIENDS_V1_PREFIX${ChatLogStore.sanitizeKey(scope)}"
     }
 
     private fun outfitMetadataStorageKey(gridKey: String, residentName: String): String? {
@@ -3599,7 +3654,7 @@ class Prefs(
     fun loadVipFriendIds(accountScope: String): Set<UUID> {
         val safeScope = ChatLogStore.sanitizeKey(accountScope)
         if (safeScope.isEmpty()) return emptySet()
-        val raw = sp.getString("vip_friends_v1_$safeScope", null).orEmpty()
+        val raw = sp.getString("$KEY_VIP_FRIENDS_V1_PREFIX$safeScope", null).orEmpty()
         if (raw.isBlank()) return emptySet()
         return raw.split(',')
             .mapNotNull { token -> runCatching { UUID.fromString(token.trim()) }.getOrNull() }
@@ -3609,7 +3664,7 @@ class Prefs(
     fun saveVipFriendIds(accountScope: String, ids: Set<UUID>) {
         val safeScope = ChatLogStore.sanitizeKey(accountScope)
         if (safeScope.isEmpty()) return
-        val key = "vip_friends_v1_$safeScope"
+        val key = "$KEY_VIP_FRIENDS_V1_PREFIX$safeScope"
         val cleaned = ids.filter { it != app.linkpoint.core.net.Messages.NULL_UUID }
         sp.edit {
             if (cleaned.isEmpty()) {

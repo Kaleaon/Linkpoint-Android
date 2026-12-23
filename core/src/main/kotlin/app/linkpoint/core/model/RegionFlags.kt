@@ -11,6 +11,7 @@ object RegionFlags {
     const val BLOCK_TERRAFORM: Long = 1L shl 6
     const val BLOCK_LAND_RESELL: Long = 1L shl 7
     const val SANDBOX: Long = 1L shl 8
+    const val ALLOW_ENVIRONMENT_OVERRIDE: Long = 1L shl 9
     const val DISABLE_COLLISIONS: Long = 1L shl 12
     const val DISABLE_SCRIPTS: Long = 1L shl 13
     const val DISABLE_PHYSICS: Long = 1L shl 14
@@ -28,7 +29,7 @@ object RegionFlags {
     const val ALLOW_VOICE: Long = 1L shl 28
     const val BLOCK_PARCEL_SEARCH: Long = 1L shl 29
     const val DENY_AGEUNVERIFIED: Long = 1L shl 30
-    const val ALLOW_ENVIRONMENT_OVERRIDE: Long = 1L shl 31
+    const val DENY_BOTS: Long = 1L shl 31
 }
 
 /** Bitmask flags for outgoing `EstateOwnerMessage("estateaccessdelta", ...)` commands (`llregionflags.h`). */

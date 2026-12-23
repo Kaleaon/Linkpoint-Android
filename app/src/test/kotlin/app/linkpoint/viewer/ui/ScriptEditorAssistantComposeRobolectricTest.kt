@@ -1,0 +1,288 @@
+package app.linkpoint.viewer.ui
+
+import android.Manifest
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.voice.ChatVoiceDictationController
+import app.linkpoint.viewer.voice.SpeechRecognitionCallback
+import app.linkpoint.viewer.voice.SpeechRecognizerClient
+import app.linkpoint.viewer.voice.VoiceMicCoordinator
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows
+import java.util.UUID
+
+@RunWith(RobolectricTestRunner::class)
+class ScriptEditorAssistantComposeRobolectricTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private class FakeSpeechRecognizerClient : SpeechRecognizerClient {
+        var activeCallback: SpeechRecognitionCallback? = null
+        var startCount = 0
+        var destroyCount = 0
+
+        override fun setCallback(callback: SpeechRecognitionCallback?) {
+            activeCallback = callback
+        }
+
+        override fun startListening(languageTag: String?) {
+            startCount++
+            activeCallback?.onReadyForSpeech()
+        }
+
+        override fun stopListening() = Unit
+
+        override fun cancel() = Unit
+
+        override fun destroy() {
+            destroyCount++
+        }
+    }
+
+    private class FakeVoiceMicCoordinator(
+        var live: Boolean = true,
+        var sessionActive: Boolean = true,
+    ) : VoiceMicCoordinator {
+        var muted: Boolean = false
+        val muteTransitions = mutableListOf<Boolean>()
+
+        override fun isVoiceMicLive(): Boolean = live && !muted
+
+        override fun isVoiceSessionActive(): Boolean = sessionActive
+
+        override fun setVoiceMicMuted(muted: Boolean) {
+            this.muted = muted
+            muteTransitions.add(muted)
+        }
+    }
+
+    private fun sampleScript(): InventoryItem = InventoryItem(
+        id = UUID.fromString("22222222-3333-4444-8555-666666666666"),
+        parentId = UUID.fromString("00000000-0000-4000-8000-000000000001"),
+        name = "DoorController.lsl",
+        assetType = 10,
+        invType = 10,
+        description = "",
+        assetId = null,
+    )
+
+    @Suppress("UNCHECKED_CAST")
+    private fun setSessionConnectionState(app: TestLinkpointApp, state: ConnectionState) {
+        val field = app.host.session.javaClass.getDeclaredField("_state")
+        field.isAccessible = true
+        (field.get(app.host.session) as MutableStateFlow<ConnectionState>).value = state
+    }
+
+    @Test
+    fun autocompleteInsertsFunctionWithParensAndShowsSignatureHint() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                LslScriptEditorDialog(
+                    host = app.host,
+                    inventoryItem = sampleScript(),
+                    onDismiss = {},
+                    readOnly = false,
+                    isNewScript = true,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val sourceInput = composeRule.onNodeWithTag("lsl_source_input")
+        sourceInput.performTextReplacement("default\n{\n    state_entry()\n    {\n        llSetT")
+        composeRule.waitForIdle()
+
+        // Autocomplete bar appears above symbol bar with llSetText chip
+        val _ = composeRule.onNodeWithTag("lsl_autocomplete_bar").assertIsDisplayed()
+        val setTextChip = composeRule.onNodeWithTag("lsl_completion_llSetText")
+        val _ = setTextChip.assertIsDisplayed()
+        val _ = setTextChip.assertHeightIsAtLeast(48.dp)
+
+        // Tapping chip inserts llSetText() with cursor inside parens and opens signature hint bar
+        val _ = setTextChip.performClick()
+        composeRule.waitForIdle()
+
+        val _ = sourceInput.assertTextContains("llSetText()", substring = true)
+        val sigBar = composeRule.onNodeWithTag("lsl_signature_hint_bar")
+        val _ = sigBar.assertIsDisplayed()
+        val _ = sigBar.assertTextContains("llSetText(string text, vector color, float alpha)", substring = true)
+    }
+
+    @Test
+    fun lintBadgeExpandsDiagnosticsAndPreSaveGatesUpload() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        setSessionConnectionState(app, ConnectionState.CONNECTED)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                LslScriptEditorDialog(
+                    host = app.host,
+                    inventoryItem = sampleScript(),
+                    onDismiss = {},
+                    readOnly = false,
+                    isNewScript = true,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Introduce unclosed brace and wrong argument count
+        val sourceInput = composeRule.onNodeWithTag("lsl_source_input")
+        sourceInput.performTextReplacement("default\n{\n    state_entry()\n    {\n        llSay(0);\n    }\n")
+        composeRule.mainClock.advanceTimeBy(400L)
+        composeRule.waitForIdle()
+
+        val lintBadge = composeRule.onNodeWithTag("lsl_lint_badge")
+        val _ = lintBadge.assertIsDisplayed()
+        val _ = lintBadge.assertHeightIsAtLeast(48.dp)
+
+        // Tapping lint badge expands local diagnostics in lsl_status_banner
+        val _ = lintBadge.performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("lsl_status_banner").assertIsDisplayed()
+        val firstRow = composeRule.onNodeWithTag("lsl_local_lint_row_0")
+        val _ = firstRow.assertIsDisplayed()
+        val _ = firstRow.assertHeightIsAtLeast(48.dp)
+
+        // Tapping diagnostic row executes jump-to-line without crashing
+        val _ = firstRow.performClick()
+        composeRule.waitForIdle()
+
+        // Tapping Save & Compile with local errors gates upload and shows Upload anyway button
+        val _ = composeRule.onNodeWithTag("lsl_save_compile_button").performClick()
+        composeRule.waitForIdle()
+        val uploadAnyway = composeRule.onNodeWithTag("lsl_upload_anyway_button")
+        val _ = uploadAnyway.assertIsDisplayed()
+        val _ = uploadAnyway.assertHeightIsAtLeast(48.dp)
+        // Save button stays enabled (not stuck in saving state) because upload was gated
+        val _ = composeRule.onNodeWithTag("lsl_save_compile_button").assertIsEnabled()
+
+        setSessionConnectionState(app, ConnectionState.DISCONNECTED)
+    }
+
+    @Test
+    fun toolbarDictationMutesSpatialVoiceInsertsFormattedTextAndSupportsUndoRedo() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        Shadows.shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        val fakeClient = FakeSpeechRecognizerClient()
+        val fakeVoiceMic = FakeVoiceMicCoordinator(live = true, sessionActive = true)
+        val controller = ChatVoiceDictationController(
+            clientFactory = { fakeClient },
+            voiceMicCoordinator = fakeVoiceMic,
+        )
+        val hooks = ComposerDictationTestHooks(
+            isAvailable = true,
+            controllerFactory = { controller },
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(LocalComposerDictationTestHooks provides hooks) {
+                    LslScriptEditorDialog(
+                        host = app.host,
+                        inventoryItem = sampleScript(),
+                        onDismiss = {},
+                        readOnly = false,
+                        isNewScript = true,
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Place cursor inside a string literal
+        val sourceInput = composeRule.onNodeWithTag("lsl_source_input")
+        sourceInput.performTextReplacement("llSay(0, \"")
+        composeRule.waitForIdle()
+
+        val micBtn = composeRule.onNodeWithTag("lsl_dictate_button")
+        val _ = micBtn.assertIsDisplayed()
+        val _ = micBtn.assertWidthIsAtLeast(48.dp)
+        val _ = micBtn.assertHeightIsAtLeast(48.dp)
+
+        // Start dictation -> spatial voice mic is temporarily muted
+        val _ = micBtn.performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, fakeClient.startCount)
+        assertTrue("Expected spatial voice mic to be muted during dictation", fakeVoiceMic.muted)
+
+        // Stream partial and final result with quotes -> escaped inside string literal
+        composeRule.runOnUiThread {
+            fakeClient.activeCallback?.onPartialResults("Door")
+        }
+        composeRule.waitForIdle()
+        val _ = sourceInput.assertTextContains("llSay(0, \"Door", substring = true)
+
+        composeRule.runOnUiThread {
+            fakeClient.activeCallback?.onResults("Door \"open\"")
+        }
+        composeRule.waitForIdle()
+        assertFalse("Expected spatial voice mic to be restored after dictation", fakeVoiceMic.muted)
+        assertEquals(listOf(true, false), fakeVoiceMic.muteTransitions)
+        val _ = sourceInput.assertTextContains("llSay(0, \"Door \\\"open\\\"", substring = true)
+
+        // Undo reverts the dictated insertion; Redo restores it
+        val undoBtn = composeRule.onNodeWithTag("lsl_undo_button")
+        val _ = undoBtn.assertIsEnabled()
+        val _ = undoBtn.performClick()
+        composeRule.waitForIdle()
+        val redoBtn = composeRule.onNodeWithTag("lsl_redo_button")
+        val _ = redoBtn.assertIsEnabled()
+        val _ = redoBtn.performClick()
+        composeRule.waitForIdle()
+        val _ = sourceInput.assertTextContains("llSay(0, \"Door \\\"open\\\"", substring = true)
+    }
+
+    @Test
+    fun readOnlyModeHidesDictationAutocompleteAndSignatureBars() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val fakeClient = FakeSpeechRecognizerClient()
+        val controller = ChatVoiceDictationController(clientFactory = { fakeClient })
+        val hooks = ComposerDictationTestHooks(isAvailable = true, controllerFactory = { controller })
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(LocalComposerDictationTestHooks provides hooks) {
+                    LslScriptEditorDialog(
+                        host = app.host,
+                        inventoryItem = sampleScript(),
+                        onDismiss = {},
+                        readOnly = true,
+                        isNewScript = false,
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("lsl_dictate_button").assertDoesNotExist()
+        composeRule.onNodeWithTag("lsl_autocomplete_bar").assertDoesNotExist()
+        composeRule.onNodeWithTag("lsl_signature_hint_bar").assertDoesNotExist()
+    }
+}

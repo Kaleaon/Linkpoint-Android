@@ -704,4 +704,57 @@ class ViewerHostTeardownAndCacheClearTest {
 
         assertTransientClipboardsAndTargetsCleared(host)
     }
+
+    @Test
+    fun logoutAndNonReconnectingDisconnectClearVipFriendsAndProtectedFolders() {
+        val host = createHost("clear_account_scoped_vip_and_protected")
+        host.setAutoReconnect(false)
+
+        val vipIds = setOf(UUID.randomUUID(), UUID.randomUUID())
+        val protectedIds = setOf(UUID.randomUUID())
+
+        host.vipFriendIds.value = vipIds
+        host.session.setVipFriendIds(vipIds)
+        host.session.setUserProtectedFolderIds(protectedIds)
+
+        host.logout()
+
+        assertTrue("logout must clear ViewerHost.vipFriendIds", host.vipFriendIds.value.isEmpty())
+        assertTrue("logout must clear session.vipFriendIds", host.session.vipFriendIds.value.isEmpty())
+        assertTrue(
+            "logout must clear session userProtectedFolderIds",
+            host.session.inventory.value.userProtectedFolderIds.isEmpty(),
+        )
+
+        // Also verify non-reconnecting disconnect path invokes clearAccountScopedState.
+        val stateField = host.session.javaClass.getDeclaredField("_state").apply { isAccessible = true }
+
+        @Suppress("UNCHECKED_CAST")
+        val sessionStateFlow = stateField.get(host.session) as MutableStateFlow<ConnectionState>
+        sessionStateFlow.value = ConnectionState.CONNECTING
+        runBlocking {
+            withTimeout(10_000L) {
+                val _ = host.bugReporter.breadcrumbRevision.first {
+                    host.bugReporter.recentBreadcrumbs().lastOrNull { crumb ->
+                        crumb.category == "session"
+                    }?.message == "Connection state -> CONNECTING"
+                }
+            }
+        }
+
+        host.vipFriendIds.value = vipIds
+        host.session.setVipFriendIds(vipIds)
+        host.session.setUserProtectedFolderIds(protectedIds)
+
+        sessionStateFlow.value = ConnectionState.DISCONNECTED
+        runBlocking {
+            withTimeout(10_000L) {
+                val _ = host.vipFriendIds.first { it.isEmpty() }
+            }
+        }
+
+        assertTrue(host.vipFriendIds.value.isEmpty())
+        assertTrue(host.session.vipFriendIds.value.isEmpty())
+        assertTrue(host.session.inventory.value.userProtectedFolderIds.isEmpty())
+    }
 }
