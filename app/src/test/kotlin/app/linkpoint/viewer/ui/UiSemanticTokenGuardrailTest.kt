@@ -149,11 +149,6 @@ class UiSemanticTokenGuardrailTest {
      * `resolveTintedSurfaceColors`; do not add new files here.
      */
     private val legacySelfTintedSemanticFillExemptFiles = setOf(
-        "AssetUploadPreviewCards.kt",
-        "ChatScreen.kt",
-        "ConnectedSessionActions.kt",
-        "CustomThemeStudioSection.kt",
-        "MeshUploadDialog.kt",
         "ParcelAdminScreen.kt",
         "WorldMinimapOverlay.kt",
     )
@@ -642,7 +637,6 @@ class UiSemanticTokenGuardrailTest {
         "ChatAutoReplaceUi.kt" to 1,
         "ChatRichContent.kt" to 1,
         "ChatTranslationComponents.kt" to 1,
-        "ConnectedSessionActions.kt" to 1,
         "ContactSetsUi.kt" to 2,
         "ControllerMappingDiagram.kt" to 4,
         "ControlsSettingsScreen.kt" to 1,
@@ -663,7 +657,7 @@ class UiSemanticTokenGuardrailTest {
         "LindenSpendGuardrailUi.kt" to 1,
         "LslScriptEditorDialog.kt" to 1,
         "McpHudOverlays.kt" to 1,
-        "MeshUploadDialog.kt" to 2,
+        "MeshUploadDialog.kt" to 1,
         "MoreScreens.kt" to 4,
         "MyEnvironmentsPickerSheet.kt" to 1,
         "NotecardReaderSheet.kt" to 1,
@@ -718,7 +712,6 @@ class UiSemanticTokenGuardrailTest {
         "ChangeThumbnailSheet.kt" to 1,
         "ChatRichContent.kt" to 1,
         "CockpitDragAndDrop.kt" to 1,
-        "ConnectedSessionActions.kt" to 1,
         "ContactSetsUi.kt" to 3,
         "ControllerMappingDiagram.kt" to 3,
         "ControlsSettingsScreen.kt" to 1,
@@ -741,7 +734,7 @@ class UiSemanticTokenGuardrailTest {
         "LslScriptEditorDialog.kt" to 1,
         "McpControlCenterScreen.kt" to 1,
         "McpHudOverlays.kt" to 1,
-        "MeshUploadDialog.kt" to 3,
+        "MeshUploadDialog.kt" to 2,
         "MoreScreens.kt" to 3,
         "NotificationCenterUi.kt" to 5,
         "NotificationsAndConnectionSettingsSection.kt" to 2,
