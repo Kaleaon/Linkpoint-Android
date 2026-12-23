@@ -1649,6 +1649,12 @@ fun WorldChatBar(
         inputFocused = inputFocused,
         glassEnabled = glassEnabled,
     )
+    val chatBarContentColors = resolveWorldChatBarContentColors(
+        colorScheme = cs,
+        look = look,
+        extra = lp,
+        glassEnabled = glassEnabled,
+    )
 
     val scope = rememberCoroutineScope()
     val canSend = connState == ConnectionState.CONNECTED && text.isNotBlank()
@@ -2080,7 +2086,7 @@ fun WorldChatBar(
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.Chat,
                             contentDescription = historyToggleDescription,
-                            tint = if (showFeed) cs.primary else cs.onSurfaceVariant,
+                            tint = if (showFeed) chatBarContentColors.activeIcon else chatBarContentColors.inactiveIcon,
                             modifier = Modifier.size(20.dp),
                         )
                         if (unreadBadgeLabel != null) {
@@ -2089,6 +2095,7 @@ fun WorldChatBar(
                                 shape = look.badgeShape,
                                 containerColor = cs.primaryContainer,
                                 contentColor = cs.onPrimaryContainer,
+                                applySurfaceTreatment = WORLD_CHAT_NESTED_BADGE_APPLY_SURFACE_TREATMENT,
                                 modifier = Modifier
                                     .align(Alignment.TopEnd)
                                     .offset(x = 8.dp, y = (-6).dp)
@@ -2149,6 +2156,7 @@ fun WorldChatBar(
                             shape = MaterialTheme.shapes.small,
                             containerColor = rangeAccent,
                             contentColor = rangeOnAccent,
+                            applySurfaceTreatment = WORLD_CHAT_NESTED_BADGE_APPLY_SURFACE_TREATMENT,
                             modifier = Modifier.defaultMinSize(minWidth = 48.dp),
                         ) {
                             Column(
@@ -2197,6 +2205,7 @@ fun WorldChatBar(
                             shape = MaterialTheme.shapes.extraSmall,
                             containerColor = rangeAccent,
                             contentColor = rangeOnAccent,
+                            applySurfaceTreatment = WORLD_CHAT_NESTED_BADGE_APPLY_SURFACE_TREATMENT,
                         ) {
                             Text(
                                 text = rangeLabel,
@@ -2225,6 +2234,7 @@ fun WorldChatBar(
                             shape = MaterialTheme.shapes.extraSmall,
                             containerColor = resolveWorldChatChannelBadgeContainerColor(cs),
                             contentColor = cs.onSurfaceVariant,
+                            applySurfaceTreatment = WORLD_CHAT_NESTED_BADGE_APPLY_SURFACE_TREATMENT,
                             modifier = Modifier.testTag("world_chat_channel_label"),
                         ) {
                             Text(
@@ -2257,10 +2267,10 @@ fun WorldChatBar(
                             },
                             singleLine = true,
                             textStyle = MaterialTheme.typography.bodyMedium.copy(
-                                color = cs.onSurface,
+                                color = chatBarContentColors.inputText,
                                 fontFamily = inputFontFamily,
                             ),
-                            cursorBrush = SolidColor(cs.primary),
+                            cursorBrush = SolidColor(chatBarContentColors.cursor),
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                             keyboardActions = KeyboardActions(
                                 onSend = {
@@ -2278,7 +2288,7 @@ fun WorldChatBar(
                                         Text(
                                             text = stringResource(range.placeholderRes),
                                             style = MaterialTheme.typography.bodyMedium.copy(fontFamily = inputFontFamily),
-                                            color = lp.mutedOnSurface,
+                                            color = chatBarContentColors.placeholder,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
@@ -2359,6 +2369,7 @@ fun WorldChatBar(
                     dictateActionLabel = dictateActionLabel,
                     translateActionLabel = translateActionLabel,
                     showHistoryRecallTrigger = composerAssist.hasHistory && !composerAssist.isRecalling,
+                    contentColors = chatBarContentColors,
                     onRecallPrevious = composerAssist.onRecallPrevious,
                     onDictateClick = onDictateClick,
                     onTranslateToggleClick = onTranslateToggleClick,
@@ -2382,6 +2393,7 @@ private fun WorldChatTrailingActions(
     dictateActionLabel: String,
     translateActionLabel: String,
     showHistoryRecallTrigger: Boolean,
+    contentColors: WorldChatBarContentColors,
     onRecallPrevious: () -> Unit,
     onDictateClick: () -> Unit,
     onTranslateToggleClick: () -> Unit,
@@ -2407,7 +2419,7 @@ private fun WorldChatTrailingActions(
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.Send,
                     contentDescription = stringResource(R.string.social_world_chat_send_local_cd),
-                    tint = if (canSend) cs.primary else cs.onSurfaceVariant.copy(alpha = 0.45f),
+                    tint = if (canSend) contentColors.activeIcon else contentColors.disabledSendIcon,
                     modifier = Modifier.size(20.dp),
                 )
             }
@@ -2426,9 +2438,9 @@ private fun WorldChatTrailingActions(
                         imageVector = Icons.Filled.MoreVert,
                         contentDescription = stringResource(R.string.inventory_preview_more_actions),
                         tint = when {
-                            isListening -> cs.error
-                            replyTranslateEnabled -> cs.primary
-                            else -> cs.onSurfaceVariant
+                            isListening -> contentColors.listeningIcon
+                            replyTranslateEnabled -> contentColors.activeIcon
+                            else -> contentColors.inactiveIcon
                         },
                         modifier = Modifier.size(20.dp),
                     )
@@ -2513,7 +2525,7 @@ private fun WorldChatTrailingActions(
                 Icon(
                     imageVector = Icons.Filled.KeyboardArrowUp,
                     contentDescription = historyPrevLabel,
-                    tint = cs.onSurfaceVariant,
+                    tint = contentColors.inactiveIcon,
                     modifier = Modifier.size(20.dp),
                 )
             }
@@ -2532,7 +2544,7 @@ private fun WorldChatTrailingActions(
                 Icon(
                     imageVector = if (isListening) Icons.Filled.Stop else Icons.Filled.Mic,
                     contentDescription = dictateActionLabel,
-                    tint = if (isListening) cs.error else cs.onSurfaceVariant,
+                    tint = if (isListening) contentColors.listeningIcon else contentColors.inactiveIcon,
                     modifier = Modifier.size(20.dp),
                 )
             }
@@ -2549,7 +2561,7 @@ private fun WorldChatTrailingActions(
             Icon(
                 imageVector = Icons.Filled.Translate,
                 contentDescription = translateActionLabel,
-                tint = if (replyTranslateEnabled) cs.primary else cs.onSurfaceVariant,
+                tint = if (replyTranslateEnabled) contentColors.activeIcon else contentColors.inactiveIcon,
                 modifier = Modifier.size(20.dp),
             )
         }
@@ -2565,7 +2577,7 @@ private fun WorldChatTrailingActions(
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.Send,
                 contentDescription = stringResource(R.string.social_world_chat_send_local_cd),
-                tint = if (canSend) cs.primary else cs.onSurfaceVariant.copy(alpha = 0.45f),
+                tint = if (canSend) contentColors.activeIcon else contentColors.disabledSendIcon,
                 modifier = Modifier.size(20.dp),
             )
         }
@@ -2599,6 +2611,14 @@ private fun NearbyChatOverlayStrip(
     val cs = MaterialTheme.colorScheme
     val pack = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
+    val lp = LocalLinkpoint.current
+    val glassEnabled = LocalGlassEffectsEnabled.current
+    val toastColors = resolveNearbyChatToastColors(
+        colorScheme = cs,
+        look = look,
+        extra = lp,
+        glassEnabled = glassEnabled,
+    )
     val chatAnnounceLabels = chatAnnouncementLabels()
     val openHistoryActionLabel = stringResource(R.string.world_chat_toast_open_history_action)
     val redactedSender = stringResource(R.string.privacy_shield_redacted_chat_sender)
@@ -2703,7 +2723,7 @@ private fun NearbyChatOverlayStrip(
                 role = ThemedSurfaceRole.BADGE,
                 shape = shape,
                 containerColor = pillContainerColor,
-                contentColor = cs.onSurface,
+                contentColor = toastColors.body,
                 border = pillBorder,
                 useDefaultBorder = false,
                 tonalElevation = if (pack.navChrome == NavChrome.SKEUOMORPH) pillElevation else null,
@@ -2726,7 +2746,7 @@ private fun NearbyChatOverlayStrip(
                 val formattedLine = buildAnnotatedString {
                     withStyle(
                         SpanStyle(
-                            color = cs.secondary,
+                            color = toastColors.sender,
                             fontWeight = FontWeight.SemiBold,
                         ),
                     ) {
@@ -2741,7 +2761,7 @@ private fun NearbyChatOverlayStrip(
                     Text(
                         text = formattedLine,
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurface,
+                        color = toastColors.body,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
