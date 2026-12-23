@@ -597,7 +597,7 @@ fun OutfitLookbookSheet(
                             .testTag("lookbook_outfit_card_${folder.id}"),
                         border = if (isActive) BorderStroke(2.dp, cs.primary) else null,
                         accentBarColor = if (isActive) cs.primary else null,
-                        contentPadding = PaddingValues(0.dp),
+                        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: full-bleed thumbnail header at top of lookbook card
                     ) {
                         Column(
                             modifier = Modifier.fillMaxWidth(),
