@@ -234,6 +234,7 @@ class AlertEventClassifierTest {
         assertEquals(UiSoundEffect.PAYMENT, confirmed?.soundEffect)
         assertNull(confirmed?.senderId)
         assertFalse(confirmed!!.respectDoNotDisturb)
+        assertFalse(confirmed.bypassSystemDnd)
 
         assertNull(
             AlertEventClassifier.classifyPaymentNotice(
@@ -558,10 +559,11 @@ class AlertEventClassifierTest {
         assertEquals(BackgroundNotificationChannel.VIP_FRIEND_IM, vipIm.backgroundChannel.toNotificationChannel())
         assertEquals(vipId, vipIm.senderId)
         assertFalse(vipIm.respectDoNotDisturb)
+        assertTrue(vipIm.bypassSystemDnd)
         assertEquals(AlertPriority.HIGH, vipIm.priority)
         assertEquals(UiSoundCooldownBucket.VIP_FRIEND_IM, vipIm.cooldownBucket)
 
-        // VIP IM matching a keyword alert escalates to KEYWORD_ALERTS while preserving respectDoNotDisturb = false.
+        // VIP IM matching a keyword alert escalates to KEYWORD_ALERTS while preserving respectDoNotDisturb = false and bypassSystemDnd = true.
         val vipKeywordIm = AlertEventClassifier.classifyChat(
             ChatEntry(2L, ChatKind.IM, vipId, "Partner VIP", "This is urgent!", timestampMs = 2_000L),
             keywordMatcher = matcher,
@@ -570,16 +572,18 @@ class AlertEventClassifierTest {
         assertEquals(UiSoundEffect.KEYWORD_ALERT, vipKeywordIm.soundEffect)
         assertEquals(AlertBackgroundChannel.KEYWORD_ALERTS, vipKeywordIm.backgroundChannel)
         assertFalse(vipKeywordIm.respectDoNotDisturb)
+        assertTrue(vipKeywordIm.bypassSystemDnd)
         assertEquals(AlertPriority.CRITICAL, vipKeywordIm.priority)
         assertEquals(UiSoundCooldownBucket.KEYWORD_ALERT, vipKeywordIm.cooldownBucket)
 
-        // Non-VIP IM stays on PRIVATE_IM with respectDoNotDisturb = true.
+        // Non-VIP IM stays on PRIVATE_IM with respectDoNotDisturb = true and bypassSystemDnd = false.
         val regularIm = AlertEventClassifier.classifyChat(
             ChatEntry(3L, ChatKind.IM, regularId, "Regular Friend", "Hi", timestampMs = 3_000L),
             isVipFriend = { it == vipId },
         )!!
         assertEquals(AlertBackgroundChannel.PRIVATE_IM, regularIm.backgroundChannel)
         assertTrue(regularIm.respectDoNotDisturb)
+        assertFalse(regularIm.bypassSystemDnd)
         assertEquals(UiSoundCooldownBucket.PRIVATE_IM, regularIm.cooldownBucket)
 
         // OBJECT_IM must never inherit VIP_FRIEND_IM channel or DND bypass even if fromId matches a VIP ID.
@@ -589,6 +593,7 @@ class AlertEventClassifierTest {
         )!!
         assertEquals(AlertBackgroundChannel.PRIVATE_IM, objectIm.backgroundChannel)
         assertTrue(objectIm.respectDoNotDisturb)
+        assertFalse(objectIm.bypassSystemDnd)
         assertEquals(UiSoundCooldownBucket.PRIVATE_IM, objectIm.cooldownBucket)
 
         // Conference chat must not inherit VIP_FRIEND_IM DND bypass.
@@ -597,5 +602,6 @@ class AlertEventClassifierTest {
         )!!
         assertEquals(AlertBackgroundChannel.PRIVATE_IM, conferenceIm.backgroundChannel)
         assertTrue(conferenceIm.respectDoNotDisturb)
+        assertFalse(conferenceIm.bypassSystemDnd)
     }
 }

@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import android.content.ClipData
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -320,10 +319,7 @@ private fun HopItineraryCard(
         role = ThemedSurfaceRole.CARD,
         shape = look.tileShape,
         containerColor = if (isActive) cs.primaryContainer.copy(alpha = 0.25f) else cs.surfaceContainerLow,
-        border = BorderStroke(
-            width = if (isActive) 1.5.dp else look.controlBorderWidth,
-            color = if (isActive) cs.primary else cs.outlineVariant.copy(alpha = 0.5f),
-        ),
+        border = LocalLinkpointLook.current.borderStroke(color = if (isActive) cs.primary else cs.outlineVariant.copy(alpha = 0.5f), width = if (isActive) 1.5.dp else look.controlBorderWidth),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("hop_itinerary_card_${itinerary.id}"),

@@ -53,6 +53,7 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -575,7 +576,7 @@ fun EepEditorDialog(
                 .verticalScroll(tabScrollState)
                 .padding(vertical = 4.dp)
                 .testTag("eep_tab_body"),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
             when (activeTab) {
                 EepTab.SKY -> EepSkyTabContent(
@@ -921,7 +922,7 @@ private fun EepDayCycleTabContent(
     onDayLengthChange: (Float) -> Unit,
 ) {
     ThemedSectionTitle(stringResource(R.string.world_eep_section_day_cycle_scrubber))
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
         ThemedChip(
             selected = !draft.useFourPhaseCycle,
             onClick = { onUpdateDraftAndPreview { d -> d.copy(useFourPhaseCycle = false) } },
@@ -971,11 +972,11 @@ private fun EepEditorPinnedFooter(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("eep_pinned_footer"),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedButton(
                 onClick = onRequestApplyParcel,

@@ -325,7 +325,7 @@ internal fun ShapeXmlImportPreviewSheet(
                     .fillMaxWidth()
                     .weight(1f, fill = false)
                     .testTag("shape_import_preview_list"),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 item(key = "file_summary") {
                     ThemedSurface(
@@ -341,7 +341,7 @@ internal fun ShapeXmlImportPreviewSheet(
                                 .fillMaxWidth()
                                 .padding(12.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             ThemedSurface(
                                 role = ThemedSurfaceRole.TILE,
@@ -361,7 +361,7 @@ internal fun ShapeXmlImportPreviewSheet(
                             }
                             Column(
                                 modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                             ) {
                                 Text(
                                     text = preview.fileName,
@@ -402,7 +402,7 @@ internal fun ShapeXmlImportPreviewSheet(
                                     .fillMaxWidth()
                                     .padding(12.dp),
                                 verticalAlignment = Alignment.Top,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
                                 Icon(
                                     imageVector = LinkpointIcons.Status.Info,
@@ -444,7 +444,7 @@ internal fun ShapeXmlImportPreviewSheet(
                                     .fillMaxWidth()
                                     .padding(12.dp),
                                 verticalAlignment = Alignment.Top,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
                                 Icon(
                                     imageVector = LinkpointIcons.Status.Warning,
@@ -580,7 +580,7 @@ internal fun ShapeXmlImportPreviewSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("shape_import_preview_footer"),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ThemedButton(

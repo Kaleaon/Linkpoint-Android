@@ -14,7 +14,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -49,6 +48,7 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CancellationException
@@ -185,14 +185,14 @@ internal fun SavedOutfitContentsList(
     val mutationsEnabled = isConnected && !isOutfitSwapBusy
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
     ) {
         ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
         val isFolderLoaded = folderId in inv.loaded
         if (isLoadingContents || (!isFolderLoaded && !isFailedContents)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 modifier = Modifier
                     .padding(vertical = 4.dp)
                     .testTag("${testTagPrefix}_contents_loading_$folderId"),
@@ -207,7 +207,7 @@ internal fun SavedOutfitContentsList(
         } else if (isFailedContents && !isFolderLoaded) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(vertical = 4.dp)
@@ -265,7 +265,7 @@ internal fun SavedOutfitContentsList(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("${testTagPrefix}_contents_$folderId"),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     folderContents.forEachIndexed { index, contentItem ->
                         if (index > 0) {
@@ -341,7 +341,7 @@ private fun SavedOutfitContentItemRow(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("${testTagPrefix}_item_row_${item.id}"),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
     ) {
         Text(
             text = actionState.resolvedName,
@@ -354,7 +354,7 @@ private fun SavedOutfitContentItemRow(
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
             Text(
                 text = actionState.typeLabel,
@@ -365,9 +365,9 @@ private fun SavedOutfitContentItemRow(
                 modifier = Modifier.weight(1f, fill = false),
             )
             if (actionState.isWorn) {
-                Surface(
+                ThemedSurface(
                     shape = LocalLinkpointLook.current.badgeShape,
-                    color = cs.primaryContainer,
+                    containerColor = cs.primaryContainer,
                     modifier = Modifier.testTag("${testTagPrefix}_item_worn_badge_${item.id}"),
                 ) {
                     Text(
@@ -381,9 +381,9 @@ private fun SavedOutfitContentItemRow(
                 }
             }
             if (actionState.isTargetInTrash) {
-                Surface(
+                ThemedSurface(
                     shape = LocalLinkpointLook.current.badgeShape,
-                    color = cs.errorContainer,
+                    containerColor = cs.errorContainer,
                     modifier = Modifier
                         .semantics(mergeDescendants = true) {
                             contentDescription = AccessibleControlsDefaults.formatEntityActionLabel(
@@ -411,7 +411,7 @@ private fun SavedOutfitContentItemRow(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             ) {
                 when (actionState.primaryAction) {
                     SavedOutfitItemPrimaryAction.ADD -> {
