@@ -3494,7 +3494,17 @@ private fun PolishedGlassShell(
         }
         ShellScaffoldFrame(
             state = state,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .weight(1f)
+                .then(
+                    if (compactPolicy.useStartRail) {
+                        Modifier.consumeWindowInsets(
+                            safeAreaChromeInsets().only(WindowInsetsSides.Start),
+                        )
+                    } else {
+                        Modifier
+                    },
+                ),
             containerColor = cs.background,
             showSnackbarHost = false,
             topBar = {
@@ -3554,9 +3564,22 @@ private fun PolishedGlassShell(
                 } else {
                     pad
                 }
+                val consumeBottomSafeArea = showBottomDock && !showSoftKeyBar && bottomOverlayInsetDp > 0.dp
                 Box(Modifier.keyboardSafeScaffoldBody(bodyPadding)) {
                     CompositionLocalProvider(LocalShellOverlayInsets provides overlayInsets) {
-                        Box(Modifier.fillMaxSize()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .then(
+                                    if (consumeBottomSafeArea) {
+                                        Modifier.consumeWindowInsets(
+                                            safeAreaChromeInsets().only(WindowInsetsSides.Bottom),
+                                        )
+                                    } else {
+                                        Modifier
+                                    },
+                                ),
+                        ) {
                             body()
                         }
                     }
