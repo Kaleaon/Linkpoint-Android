@@ -12,7 +12,7 @@ import java.nio.ByteBuffer
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutorService
-import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.PriorityBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -144,6 +144,10 @@ class SharedTextureStreamer internal constructor(
 
     internal fun allowsWorkerCoreThreadTimeOut(): Boolean = (workerExecutor as? ThreadPoolExecutor)?.allowsCoreThreadTimeOut() ?: false
 
+    internal fun pendingWorkerTaskCount(): Int = (workerExecutor as? ThreadPoolExecutor)?.queue?.size ?: 0
+
+    internal fun isPriorityWorkerQueue(): Boolean = (workerExecutor as? ThreadPoolExecutor)?.queue is PriorityBlockingQueue<*>
+
     internal fun awaitWorkerTermination(timeout: Long, unit: TimeUnit): Boolean = workerExecutor.awaitTermination(timeout, unit)
 
     private fun completionLockFor(id: UUID): Any = completionLocks[(id.hashCode() and Int.MAX_VALUE) % completionLocks.size]
@@ -151,6 +155,7 @@ class SharedTextureStreamer internal constructor(
     private val completedStreams = AtomicLong(0L)
     private val completedPrefetches = AtomicLong(0L)
     private val failedCount = AtomicLong(0L)
+    private val preparationSequence = AtomicLong(0L)
 
     private fun currentEpoch(): Long = pool.currentTextureEpoch()
 
@@ -603,24 +608,33 @@ class SharedTextureStreamer internal constructor(
         dispatchEpoch: Long,
     ) {
         if (dispatchEpoch != currentEpoch()) return
-        submitOffThread {
+        val submitTrack = tracks[req.id]
+        val submitTier = submitTrack?.priorityTier ?: req.priorityTier
+        val submitDistSq = submitTrack?.distanceSq ?: req.distanceSq
+        submitOffThread(priorityTier = submitTier, distanceSq = submitDistSq) {
             if (dispatchEpoch != currentEpoch()) return@submitOffThread
             val trackForPrep = tracks[req.id]
             val allowCompact = (trackForPrep?.allowCompactRgb565 != false) &&
                 (trackForPrep?.usageHint?.allowCompactRgb565 != false) &&
                 (req.usageHint?.allowCompactRgb565 != false)
+            val prepConfig = filamentPrepConfig
             val prepared = prepareFilamentTexture(
                 decoded = decoded,
                 allowCompactRgb565 = allowCompact,
-                config = filamentPrepConfig,
+                config = prepConfig,
             )
             if (dispatchEpoch != currentEpoch()) return@submitOffThread
             val committedEntry: SharedTextureEntry = synchronized(completionLockFor(req.id)) {
                 if (dispatchEpoch != currentEpoch()) return@submitOffThread
-                val stored = pool.putTextureIfEpochMatches(req.id, decoded, dispatchEpoch, prepared)
+                val shouldDropRawLevels = prepConfig.enabled &&
+                    prepared != null &&
+                    !pool.isBackendSwapPinned &&
+                    !decoded.isPreviewMip
+                val dataToStore = if (shouldDropRawLevels) stripRawLevels(decoded) else decoded
+                val stored = pool.putTextureIfEpochMatches(req.id, dataToStore, dispatchEpoch, prepared)
                     ?: return@submitOffThread
                 if (dispatchEpoch != currentEpoch()) return@submitOffThread
-                if (stored.data !== decoded) {
+                if (stored.data !== dataToStore) {
                     if (dispatchEpoch != currentEpoch()) return@submitOffThread
                     if (decoded.isPreviewMip) fetcher.releaseMip(req.id, decoded.usage) else fetcher.release(req.id, decoded.usage)
                     if (!decoded.isPreviewMip || (isPrefetch && tracks[req.id]?.status != TextureStreamState.STREAMING)) {
@@ -628,7 +642,7 @@ class SharedTextureStreamer internal constructor(
                     }
                     return@submitOffThread
                 }
-                if (pool.peekTexture(req.id)?.data === decoded && dispatchEpoch == currentEpoch()) {
+                if (pool.peekTexture(req.id)?.data === dataToStore && dispatchEpoch == currentEpoch()) {
                     if (decoded.isPreviewMip) fetcher.releaseMip(req.id, decoded.usage) else fetcher.release(req.id, decoded.usage)
                 }
                 if (dispatchEpoch != currentEpoch()) return@submitOffThread
@@ -668,7 +682,7 @@ class SharedTextureStreamer internal constructor(
                     entryBytes = stored.totalBytes,
                     usageHint = effectiveHint,
                     expectedEpoch = dispatchEpoch,
-                    expectedData = decoded,
+                    expectedData = dataToStore,
                 )
                 if (!enqueued || dispatchEpoch != currentEpoch()) return@submitOffThread
                 stored
@@ -685,10 +699,21 @@ class SharedTextureStreamer internal constructor(
         val _ = failedCount.incrementAndGet()
     }
 
-    private fun submitOffThread(task: () -> Unit) {
+    private fun submitOffThread(
+        priorityTier: Int,
+        distanceSq: Float,
+        task: () -> Unit,
+    ) {
+        val safeDistSq = if (distanceSq.isFinite() && distanceSq >= 0f) distanceSq else 0f
+        val priorityTask = PriorityPreparationTask(
+            priorityTier = priorityTier,
+            distanceSq = safeDistSq,
+            sequence = preparationSequence.getAndIncrement(),
+            action = task,
+        )
         runCatching {
             if (!workerExecutor.isShutdown) {
-                workerExecutor.execute(task)
+                workerExecutor.execute(priorityTask)
             } else {
                 task()
             }
@@ -734,6 +759,36 @@ class SharedTextureStreamer internal constructor(
         const val MAX_WORKER_THREADS = 4
         private const val DEFAULT_WORKER_KEEP_ALIVE_SECONDS = 30L
         private const val COMPLETION_LOCK_STRIPES = 16
+        private const val DEFAULT_PRIORITY_QUEUE_CAPACITY = 16
+
+        private class PriorityPreparationTask(
+            val priorityTier: Int,
+            val distanceSq: Float,
+            val sequence: Long,
+            private val action: () -> Unit,
+        ) : Runnable,
+            Comparable<PriorityPreparationTask> {
+            override fun compareTo(other: PriorityPreparationTask): Int {
+                val tierCmp = priorityTier.compareTo(other.priorityTier)
+                if (tierCmp != 0) return tierCmp
+                val distCmp = distanceSq.compareTo(other.distanceSq)
+                if (distCmp != 0) return distCmp
+                return sequence.compareTo(other.sequence)
+            }
+
+            override fun run() {
+                action()
+            }
+        }
+
+        private val PRIORITY_TASK_COMPARATOR = Comparator<Runnable> { a, b ->
+            when {
+                a is PriorityPreparationTask && b is PriorityPreparationTask -> a.compareTo(b)
+                a is PriorityPreparationTask -> -1
+                b is PriorityPreparationTask -> 1
+                else -> 0
+            }
+        }
 
         /**
          * Compute bounded background texture preparation worker concurrency for [deviceTier].
@@ -762,7 +817,7 @@ class SharedTextureStreamer internal constructor(
                 safeWorkers,
                 DEFAULT_WORKER_KEEP_ALIVE_SECONDS,
                 TimeUnit.SECONDS,
-                LinkedBlockingQueue(),
+                PriorityBlockingQueue(DEFAULT_PRIORITY_QUEUE_CAPACITY, PRIORITY_TASK_COMPARATOR),
             ) { runnable ->
                 Thread(runnable, "linkpoint-shared-tex-stream-${threadCounter.getAndIncrement()}").apply {
                     isDaemon = true
@@ -771,6 +826,24 @@ class SharedTextureStreamer internal constructor(
                 allowCoreThreadTimeOut(true)
             }
         }
+
+        /**
+         * Return a metadata-preserving [TextureData] view with empty [TextureData.levels] so
+         * unpinned Filament entries do not retain duplicate raw bottom-up pixel arrays once
+         * [PreparedFilamentTexture] buffers have been built.
+         */
+        internal fun stripRawLevels(decoded: TextureData): TextureData = TextureData(
+            width = decoded.width,
+            height = decoded.height,
+            hasAlpha = decoded.hasAlpha,
+            levels = emptyList(),
+            isFullyTransparent = decoded.isFullyTransparent,
+            isPreviewMip = decoded.isPreviewMip,
+            targetMaxDimension = decoded.targetMaxDimension,
+            pixelFormat = decoded.pixelFormat,
+            usage = decoded.usage,
+            isTopDown = decoded.isTopDown,
+        )
 
         internal fun capForTexturePoolBytes(maxTexturePoolBytes: Long): Long = minOf(
             DEFAULT_MAX_READY_FOR_GPU_BYTES,
