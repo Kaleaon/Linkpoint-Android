@@ -382,6 +382,15 @@ internal class OfflineBuildStudioState(
         return true
     }
 
+    /**
+     * Triggers an explicit Compose and 3D viewport geometry/material refresh for edits that
+     * mutate scene overrides or textures outside direct state setters.
+     */
+    fun notifySceneVersionChanged() {
+        sceneGeometryVersion++
+        revision++
+    }
+
     private fun classifySceneChange(
         beforeObjects: Map<Long, SimObject>,
         afterObjects: Map<Long, SimObject>,
