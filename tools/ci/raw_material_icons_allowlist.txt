@@ -86,7 +86,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryContentListSection.kt 3
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryCreateMenuSheet.kt 5
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryDialogs.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryGridAndRecents.kt 4
-app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryHeaderAndBreadcrumbs.kt 10
+app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryHeaderAndBreadcrumbs.kt 8
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryLandmarkInspectorSheet.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryLinkManagerSheet.kt 4
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryMediaPreviewSheet.kt 5

@@ -485,7 +485,7 @@ fun VoiceCockpitPill(
         if (voiceState == VoiceSessionState.CONNECTED || voiceState == VoiceSessionState.FAILED) {
             ThemedHudChip(
                 label = stringResource(R.string.social_voice_pill_mixer),
-                icon = LinkpointIcons.System.SlidersHorizontal,
+                icon = LinkpointIcons.System.Sliders,
                 onClick = onOpenControls,
                 modifier = pillMinSize.testTag("voice_mixer_open"),
             )
