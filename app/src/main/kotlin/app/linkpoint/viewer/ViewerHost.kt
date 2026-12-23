@@ -355,6 +355,7 @@ import app.linkpoint.viewer.theme.UiEffectsState
 import app.linkpoint.viewer.tiles.requestQuickSettingsTilesRefresh
 import app.linkpoint.viewer.ui.AppearanceDraftController
 import app.linkpoint.viewer.ui.BuildStudioTab
+import app.linkpoint.viewer.ui.BulkUploadSpooler
 import app.linkpoint.viewer.ui.InventoryActionLogic
 import app.linkpoint.viewer.ui.InventoryClipboardItem
 import app.linkpoint.viewer.ui.LinkManagerLaunchRequest
@@ -2076,6 +2077,18 @@ class ViewerHost(
      * [activeRenderEngineRegistry].
      */
     internal val dressingRoomTrimEvent: StateFlow<MemoryTrimEvent> = _dressingRoomTrimEvent.asStateFlow()
+
+    private val _bulkUploadTrimEvent = MutableStateFlow(MemoryTrimEvent())
+
+    /**
+     * Monotonic memory trim signal emitted on [trimMemory] so active bulk upload queues can
+     * recycle thumbnails while preserving spooled payload files on disk.
+     */
+    internal val bulkUploadTrimEvent: StateFlow<MemoryTrimEvent> = _bulkUploadTrimEvent.asStateFlow()
+
+    /** Active session spool directory protected from background stale-file sweeps. */
+    @Volatile
+    internal var activeBulkUploadSpoolDirPath: String? = null
 
     private val terrainTilePipeline = TerrainTileBitmapPipeline(
         regionFlow = session.region,
@@ -5254,6 +5267,10 @@ class ViewerHost(
                 cacheDir = app.cacheDir,
                 keepFilePath = activeStagedPath,
                 keepDirPath = activeBatchDir,
+            )
+            val _ = BulkUploadSpooler.cleanupStaleDirs(
+                cacheDir = app.cacheDir,
+                keepDirPath = activeBulkUploadSpoolDirPath,
             )
             val _ = ViewportVideoRecorder.cleanupOrphanClips(cacheDir = app.cacheDir)
         }
@@ -13610,6 +13627,10 @@ class ViewerHost(
             sequence = _dressingRoomTrimEvent.value.sequence + 1L,
             tier = tier,
         )
+        _bulkUploadTrimEvent.value = MemoryTrimEvent(
+            sequence = _bulkUploadTrimEvent.value.sequence + 1L,
+            tier = tier,
+        )
         _mapTileCacheTrimSignal.value += 1L
         session.trimNavigationCaches(tier)
         val _ = session.trimInventoryMemory(aggressive = aggressive)
@@ -13628,6 +13649,10 @@ class ViewerHost(
                 cacheDir = app.cacheDir,
                 keepFilePath = activeStagedPath,
                 keepDirPath = activeBatchDir,
+            )
+            val _ = BulkUploadSpooler.cleanupStaleDirs(
+                cacheDir = app.cacheDir,
+                keepDirPath = activeBulkUploadSpoolDirPath,
             )
         }
         if (aggressive) {
