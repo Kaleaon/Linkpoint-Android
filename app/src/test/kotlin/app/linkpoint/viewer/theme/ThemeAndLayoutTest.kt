@@ -2115,6 +2115,36 @@ class ThemeAndLayoutTest {
                     assertEquals(999.dp, pack.desktopAdaptation.windowChrome.controlRadius)
                 }
 
+                LayoutPacks.METRO.key -> {
+                    val expectedMetro = requireNotNull(Palettes.byKey("metro").desktopAdaptation)
+                    assertEquals(
+                        "METRO layout must match canonical Metro desktopAdaptation",
+                        expectedMetro,
+                        pack.desktopAdaptation,
+                    )
+                    assertEquals(
+                        "METRO layout must set windowChrome.headerStyle to FLAT",
+                        DesktopHeaderStyle.FLAT,
+                        pack.desktopAdaptation.windowChrome.headerStyle,
+                    )
+                    assertEquals(26.dp, pack.desktopAdaptation.windowChrome.titleBarHeight)
+                    assertEquals(DesktopCornerStyle.SHARP, pack.desktopAdaptation.windowChrome.cornerStyle)
+                    assertEquals(0.dp, pack.desktopAdaptation.windowChrome.panelRadius)
+                    assertEquals(0.dp, pack.desktopAdaptation.windowChrome.controlRadius)
+                    assertEquals(1.dp, pack.desktopAdaptation.windowChrome.borderWidth)
+                    assertFalse("METRO windowChrome shadow must be disabled", pack.desktopAdaptation.windowChrome.shadow.enabled)
+                    assertEquals(DesktopTextTransform.LOWERCASE, pack.desktopAdaptation.menuBar.textTransform)
+                    assertEquals(0.02f, pack.desktopAdaptation.menuBar.letterSpacingEm, 0.0001f)
+                    assertEquals(0.dp, pack.desktopAdaptation.menuBar.dropdownRadius)
+                    assertFalse("METRO menuBar dropdownShadow must be disabled", pack.desktopAdaptation.menuBar.dropdownShadow.enabled)
+                    assertEquals(0.dp, pack.desktopAdaptation.taskbar.buttonRadius)
+                    assertEquals(0.dp, pack.desktopAdaptation.taskbar.quickChatBorderRadius)
+                    assertEquals(0.dp, pack.desktopAdaptation.cameraHud.panelRadius)
+                    assertEquals(0.dp, pack.desktopAdaptation.cameraHud.buttonRadius)
+                    assertFalse("METRO cameraHud shadow must be disabled", pack.desktopAdaptation.cameraHud.shadow.enabled)
+                    assertFalse("METRO sweep must disable elbow bar", pack.desktopAdaptation.sweep.showElbowBar)
+                }
+
                 LayoutPacks.FRUTIGER_AERO.key -> {
                     assertEquals(
                         "FRUTIGER_AERO layout must set windowChrome.headerStyle to GLASS",
@@ -2175,6 +2205,24 @@ class ThemeAndLayoutTest {
                     assertFalse("PRESS layout must disable LCARS sweep elbow bar", pressDa.sweep.showElbowBar)
                 }
 
+                LayoutPacks.LIQUID_GLASS.key -> {
+                    val lgDa = pack.desktopAdaptation
+                    assertEquals(
+                        "LIQUID_GLASS layout must set windowChrome.headerStyle to GLASS",
+                        DesktopHeaderStyle.GLASS,
+                        lgDa.windowChrome.headerStyle,
+                    )
+                    assertEquals(28.dp, lgDa.windowChrome.titleBarHeight)
+                    assertEquals(DesktopCornerStyle.ROUNDED, lgDa.windowChrome.cornerStyle)
+                    assertEquals(22.dp, lgDa.windowChrome.panelRadius)
+                    assertEquals(999.dp, lgDa.windowChrome.controlRadius)
+                    assertEquals(32.dp, lgDa.menuBar.height)
+                    assertEquals(999.dp, lgDa.taskbar.buttonRadius)
+                    assertEquals(999.dp, lgDa.taskbar.quickChatBorderRadius)
+                    assertEquals(22.dp, lgDa.cameraHud.panelRadius)
+                    assertEquals(999.dp, lgDa.cameraHud.buttonRadius)
+                }
+
                 else -> {
                     assertEquals("${pack.key} default desktopAdaptation", def, pack.desktopAdaptation)
                 }
@@ -2216,6 +2264,27 @@ class ThemeAndLayoutTest {
             paletteDesktopAdaptation = null,
         )
         assertEquals(pack.desktopAdaptation, resolvedFallback.desktopAdaptation)
+
+        // Verify LayoutPacks.byKey("metro") returns updated METRO and LookResolver preserves it across all palettes
+        assertEquals(LayoutPacks.METRO, LayoutPacks.byKey("metro"))
+        val expectedMetroDa = requireNotNull(Palettes.byKey("metro").desktopAdaptation)
+        assertEquals(expectedMetroDa, LayoutPacks.byKey("metro").desktopAdaptation)
+        for (palette in Palettes.ALL) {
+            val metroScheme = buildLinkpointColorScheme(palette, LayoutPacks.METRO)
+            val metroExtra = buildLinkpointExtraColors(palette, LayoutPacks.METRO, metroScheme)
+            val resolvedMetro = LookResolver.resolve(
+                layout = LayoutPacks.METRO,
+                colorScheme = metroScheme,
+                extra = metroExtra,
+                paletteEffects = palette.effects,
+                paletteDesktopAdaptation = palette.desktopAdaptation,
+            )
+            assertEquals(
+                "METRO paired with '${palette.key}' must preserve canonical Metro desktopAdaptation",
+                expectedMetroDa,
+                resolvedMetro.desktopAdaptation,
+            )
+        }
     }
 
     @Test
