@@ -11,6 +11,9 @@ import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.file.Files
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import java.util.zip.Deflater
 
@@ -672,6 +675,89 @@ class MeshFetcherTest {
             f.clear()
             assertNull(f.peekCached(id2, "lowest_lod"))
         } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test fun concurrentPeekNonBlockingAndRequestRaceSharesSingleDecodeJob() = runBlocking {
+        val (f, scope) = fetcher()
+        val decodeStarted = CompletableDeferred<Unit>()
+        val releaseDecode = CountDownLatch(1)
+        val releaseRace = CountDownLatch(1)
+        val lowestDecodeCount = AtomicInteger(0)
+        try {
+            // Populate raw bytes in downloads via high_lod so peekNonBlocking can trigger lowest_lod decode.
+            val _ = f.request(id, preferredLod = "high_lod")!!.await().getOrThrow()
+            val decodeCountBeforeLowest = f.telemetrySnapshot().decodeCount
+
+            f.meshDecoder = { bytes, lod, maxInflated ->
+                if (lod == "lowest_lod") {
+                    val _ = lowestDecodeCount.incrementAndGet()
+                    val _ = decodeStarted.complete(Unit)
+                    assertTrue("releaseDecode timed out", releaseDecode.await(5, TimeUnit.SECONDS))
+                }
+                app.linkpoint.core.scene.LlMesh.decode(bytes, lod, maxInflated)
+            }
+
+            // Start async decode from peekNonBlocking, then race request() and another peekNonBlocking()
+            // on the exact same (id, "lowest_lod") key while the decode is in flight.
+            assertNull(f.peekNonBlocking(id, "lowest_lod"))
+            withTimeout(5_000) { decodeStarted.await() }
+
+            val joinedRequest = f.request(id, preferredLod = "lowest_lod")!!
+            assertNull("In-flight peekNonBlocking must still return null", f.peekNonBlocking(id, "lowest_lod"))
+
+            releaseDecode.countDown()
+            val decoded = withTimeout(5_000) { joinedRequest.await().getOrThrow() }
+            assertEquals("lowest_lod", decoded.lod)
+            assertEquals("peekNonBlocking and request must share a single decode execution", 1, lowestDecodeCount.get())
+            assertEquals(
+                "Telemetry must record exactly one decode for lowest_lod",
+                decodeCountBeforeLowest + 1L,
+                f.telemetrySnapshot().decodeCount,
+            )
+            assertSame(decoded, f.peekNonBlocking(id, "lowest_lod"))
+            assertSame(decoded, f.request(id, preferredLod = "lowest_lod")!!.await().getOrThrow())
+
+            // Simultaneous race on a second asset where peekNonBlocking and request enter concurrently.
+            val id2 = UUID(2L, 99L)
+            val _ = f.request(id2, preferredLod = "high_lod")!!.await().getOrThrow()
+            val raceDecodeCount = AtomicInteger(0)
+            val raceStarted = CompletableDeferred<Unit>()
+            f.meshDecoder = { bytes, lod, maxInflated ->
+                if (lod == "lowest_lod") {
+                    val _ = raceDecodeCount.incrementAndGet()
+                    val _ = raceStarted.complete(Unit)
+                    assertTrue("releaseRace timed out", releaseRace.await(5, TimeUnit.SECONDS))
+                }
+                app.linkpoint.core.scene.LlMesh.decode(bytes, lod, maxInflated)
+            }
+
+            val startGate = CountDownLatch(1)
+            val peekTask = scope.async {
+                assertTrue("startGate timed out", startGate.await(5, TimeUnit.SECONDS))
+                f.peekNonBlocking(id2, "lowest_lod")
+            }
+            val requestTask = scope.async {
+                assertTrue("startGate timed out", startGate.await(5, TimeUnit.SECONDS))
+                f.request(id2, preferredLod = "lowest_lod")!!
+            }
+            startGate.countDown()
+            withTimeout(5_000) { raceStarted.await() }
+            val peekResult = withTimeout(5_000) { peekTask.await() }
+            val requestDeferred = withTimeout(5_000) { requestTask.await() }
+            releaseRace.countDown()
+
+            val raceDecoded = withTimeout(5_000) { requestDeferred.await().getOrThrow() }
+            assertEquals("lowest_lod", raceDecoded.lod)
+            if (peekResult != null) {
+                assertSame("If peekNonBlocking observed completion it must return the winning instance", raceDecoded, peekResult)
+            }
+            assertEquals("Concurrent peekNonBlocking/request race must invoke meshDecoder once", 1, raceDecodeCount.get())
+            assertSame(raceDecoded, f.peekNonBlocking(id2, "lowest_lod"))
+        } finally {
+            releaseDecode.countDown()
+            releaseRace.countDown()
             scope.cancel()
         }
     }
