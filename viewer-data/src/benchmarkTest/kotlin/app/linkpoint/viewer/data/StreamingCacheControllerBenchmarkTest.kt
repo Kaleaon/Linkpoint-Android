@@ -75,12 +75,12 @@ class StreamingCacheControllerBenchmarkTest {
                 }
 
                 // Warmup JIT
-                repeat(10) {
-                    blackhole.consume(runAccountingBatch(iterations = 200))
-                    blackhole.consume(runReconfigureBatch(iterations = 400))
+                repeat(20) {
+                    blackhole.consume(runAccountingBatch(iterations = 500))
+                    blackhole.consume(runReconfigureBatch(iterations = 1_000))
                 }
 
-                val samples = 25
+                val samples = 30
                 val accountingSamplesNs = LongArray(samples)
                 val reconfigureSamplesNs = LongArray(samples)
 

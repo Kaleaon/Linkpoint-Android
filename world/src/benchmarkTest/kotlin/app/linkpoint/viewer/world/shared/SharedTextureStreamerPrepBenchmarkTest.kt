@@ -94,7 +94,7 @@ class SharedTextureStreamerPrepBenchmarkTest {
 
         val priorityPoolWorkers = minOf(3, Runtime.getRuntime().availableProcessors().coerceAtLeast(1))
         val warmupRounds = 3
-        val sampleCount = 15
+        val sampleCount = 30
 
         // Warm up JIT on both paths before measuring.
         repeat(warmupRounds) {

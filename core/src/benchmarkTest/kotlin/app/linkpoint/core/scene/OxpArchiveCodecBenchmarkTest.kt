@@ -33,7 +33,7 @@ class OxpArchiveCodecBenchmarkTest {
             blackhole.consume(parsed.linkset.size.toLong() + parsed.assets.size.toLong())
         }
 
-        val samples = 25
+        val samples = 30
         val writeSamplesNs = LongArray(samples)
         val readSamplesNs = LongArray(samples)
 

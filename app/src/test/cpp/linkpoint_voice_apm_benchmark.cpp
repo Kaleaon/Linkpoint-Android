@@ -137,7 +137,7 @@ int main(int argc, char** argv) {
         bh.consume(run_apply_config());
     }
 
-    constexpr int kSamples = 25;
+    constexpr int kSamples = 30;
     std::vector<int64_t> create_ns(kSamples);
     std::vector<int64_t> apply_ns(kSamples);
 

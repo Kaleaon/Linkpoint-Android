@@ -112,13 +112,13 @@ class CapabilityAssetCacheBenchmarkTest {
             }
 
             // Warmup JIT
-            repeat(6) {
-                blackhole.consume(runRamHitBatch(rounds = 30))
+            repeat(12) {
+                blackhole.consume(runRamHitBatch(rounds = 100))
                 blackhole.consume(runDiskHitBatch())
-                blackhole.consume(runTelemetryBatch(iterations = 100))
+                blackhole.consume(runTelemetryBatch(iterations = 250))
             }
 
-            val samples = 25
+            val samples = 30
             val ramHitSamplesNs = LongArray(samples)
             val diskHitSamplesNs = LongArray(samples)
             val telemetrySamplesNs = LongArray(samples)

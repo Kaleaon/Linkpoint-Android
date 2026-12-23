@@ -88,7 +88,7 @@ class SpatialAudioSpatializerBenchmarkTest {
                 blackhole.consume(runEngineUpdateBatch(frames = 50))
             }
 
-            val samples = 25
+            val samples = 30
             val panningSamplesNs = LongArray(samples)
             val engineSamplesNs = LongArray(samples)
 

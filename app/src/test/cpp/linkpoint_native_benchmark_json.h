@@ -25,6 +25,7 @@ struct BenchmarkCaseResult {
     std::string direction = "lower_is_better";
     size_t sample_count = 0;
     double median = 0.0;
+    double p05 = 0.0;
     double p95 = 0.0;
     double min_val = 0.0;
     double max_val = 0.0;
@@ -129,8 +130,11 @@ inline BenchmarkCaseResult summarize_nanos(
             median = (sorted[n / 2 - 1] + sorted[n / 2]) * 0.5;
         }
     }
+    size_t p05_idx = 0;
     size_t p95_idx = 0;
     if (n > 0) {
+        const size_t p05_rank = static_cast<size_t>(std::ceil(0.05 * static_cast<double>(n)));
+        p05_idx = (p05_rank > 0 && p05_rank <= n) ? (p05_rank - 1) : 0;
         const size_t rank = static_cast<size_t>(std::ceil(0.95 * static_cast<double>(n)));
         p95_idx = (rank > 0 && rank <= n) ? (rank - 1) : (n - 1);
     }
@@ -142,6 +146,7 @@ inline BenchmarkCaseResult summarize_nanos(
     res.direction = "lower_is_better";
     res.sample_count = n;
     res.median = median;
+    res.p05 = n > 0 ? sorted[p05_idx] : 0.0;
     res.p95 = n > 0 ? sorted[p95_idx] : 0.0;
     res.min_val = n > 0 ? sorted.front() : 0.0;
     res.max_val = n > 0 ? sorted.back() : 0.0;
@@ -189,6 +194,7 @@ inline bool write_suite_report_json(
             << "      \"direction\": " << json_escape(c.direction) << ",\n"
             << "      \"sampleCount\": " << c.sample_count << ",\n"
             << "      \"median\": " << format_double(c.median) << ",\n"
+            << "      \"p05\": " << format_double(c.p05) << ",\n"
             << "      \"p95\": " << format_double(c.p95) << ",\n"
             << "      \"min\": " << format_double(c.min_val) << ",\n"
             << "      \"max\": " << format_double(c.max_val) << ",\n"

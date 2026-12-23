@@ -81,7 +81,7 @@ class CinematicLookBenchmarkTest {
             blackhole.consume(runPresetCodecBatch(rounds = 4))
         }
 
-        val samples = 25
+        val samples = 30
         val resolveSamplesNs = LongArray(samples)
         val codecSamplesNs = LongArray(samples)
 

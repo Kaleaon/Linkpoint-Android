@@ -161,7 +161,7 @@ class GlesRenderPassesBenchmarkTest {
             blackhole.consume(runPostBloomUniformsBatch(iterations = 100))
         }
 
-        val samples = 25
+        val samples = 30
         val probeMirrorSamplesNs = LongArray(samples)
         val brdfLutSamplesNs = LongArray(samples)
         val postBloomSamplesNs = LongArray(samples)

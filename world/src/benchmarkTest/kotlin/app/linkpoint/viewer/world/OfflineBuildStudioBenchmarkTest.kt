@@ -123,7 +123,7 @@ class OfflineBuildStudioBenchmarkTest {
             blackhole.consume(runPrimSelectionAndTextureBudgetBatch(iterations = 10))
         }
 
-        val samples = 25
+        val samples = 30
         val cameraSamplesNs = LongArray(samples)
         val budgetSamplesNs = LongArray(samples)
 

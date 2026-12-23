@@ -45,7 +45,7 @@ class OfflineLandImpactEstimatorBenchmarkTest {
             blackhole.consume(runLinksetBatch(iterations = 20))
         }
 
-        val samples = 25
+        val samples = 30
         val studioPlanSamplesNs = LongArray(samples)
         val linksetSamplesNs = LongArray(samples)
 

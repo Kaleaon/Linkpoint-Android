@@ -204,7 +204,7 @@ int main(int argc, char** argv) {
         bh.consume(run_fixtures_batch());
     }
 
-    constexpr int kSamples = 25;
+    constexpr int kSamples = 30;
     std::vector<int64_t> full_512_ns(kSamples);
     std::vector<int64_t> discard2_512_ns(kSamples);
     std::vector<int64_t> fixtures_ns(kSamples);

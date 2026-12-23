@@ -64,7 +64,7 @@ int main(int argc, char** argv) {
         bh.consume(run_encode(pcm_3s));
     }
 
-    constexpr int kSamples = 20;
+    constexpr int kSamples = 30;
     std::vector<int64_t> enc_1s_ns(kSamples);
     std::vector<int64_t> enc_3s_ns(kSamples);
 

@@ -83,7 +83,7 @@ int main(int argc, char** argv) {
         bh.consume(run_downsample_srgb());
     }
 
-    constexpr int kSamples = 25;
+    constexpr int kSamples = 30;
     std::vector<int64_t> astc_ns(kSamples);
     std::vector<int64_t> etc2_ns(kSamples);
     std::vector<int64_t> downsample_ns(kSamples);

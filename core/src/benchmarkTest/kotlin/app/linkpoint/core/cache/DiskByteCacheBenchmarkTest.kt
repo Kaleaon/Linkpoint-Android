@@ -61,7 +61,7 @@ class DiskByteCacheBenchmarkTest {
                 blackhole.consume(trimRes.bytesFreed + trimRes.filesRemoved.toLong())
             }
 
-            val samples = 25
+            val samples = 30
             val putSamplesNs = LongArray(samples)
             val getSamplesNs = LongArray(samples)
             val trimSamplesNs = LongArray(samples)

@@ -124,7 +124,7 @@ class AndroidSoundBackendBenchmarkTest {
                 blackhole.consume(runPoseUpdateBatch(frames = 100))
             }
 
-            val samples = 25
+            val samples = 30
             val samplesNs = LongArray(samples)
             for (s in 0 until samples) {
                 val t0 = System.nanoTime()
