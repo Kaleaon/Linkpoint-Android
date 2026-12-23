@@ -371,6 +371,38 @@ class HopItineraryController(
     }
 
     /**
+     * Defers [stopId] (or the active target stop when null) to [HopStopStatus.DEFERRED] and
+     * immediately advances to the next open stop without waiting for `CODE_REGION_FULL`.
+     */
+    fun deferStopAndAdvance(stopId: String? = null): Boolean {
+        val current = _state.value
+        val active = current.activeItinerary ?: return false
+        val stopToDefer = stopId?.let { id ->
+            active.stops.firstOrNull { it.id == id && it.status != HopStopStatus.VISITED }
+        } ?: current.activeTargetStopId?.let { id ->
+            active.stops.firstOrNull { it.id == id && it.status != HopStopStatus.VISITED }
+        } ?: active.nextActionableStop() ?: return false
+
+        var nextOpen: HopItineraryStop? = null
+        val _ = mutateSnapshot { snap ->
+            val (nextSnap, openStop) = HopItineraryReducer.deferStopAndSelectNextOpen(
+                snapshot = snap,
+                itineraryId = active.id,
+                stopId = stopToDefer.id,
+                nowMs = clock(),
+            )
+            nextOpen = openStop
+            nextSnap
+        }
+        val target = nextOpen
+        if (target != null) {
+            return dispatchStopTeleport(active.id, target)
+        }
+        _state.update { it.copy(activeTargetStopId = null) }
+        return false
+    }
+
+    /**
      * Triggered from the full-region teleport failure banner: cancels the pending backoff retry,
      * marks the full stop [HopStopStatus.DEFERRED], and teleports immediately to the next open stop.
      */

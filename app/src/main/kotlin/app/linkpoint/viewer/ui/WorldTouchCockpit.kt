@@ -78,6 +78,7 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -974,9 +975,10 @@ private fun CameraTrackpadPane(
                     )
                     .linkpointDpadCapture(
                         shape = look.panelShape,
-                        captureEnabled = !worldKeyboardFocusActive,
+                        enabled = driveState.inputEnabled,
+                        captureEnabled = driveState.inputEnabled && !worldKeyboardFocusActive,
                         onCapturedKeyEvent = { event ->
-                            if (worldKeyboardFocusActive) return@linkpointDpadCapture false
+                            if (!driveState.inputEnabled || worldKeyboardFocusActive) return@linkpointDpadCapture false
                             if (event.type != KeyEventType.KeyDown) return@linkpointDpadCapture false
                             when (event.key) {
                                 Key.DirectionLeft -> {
@@ -1013,7 +1015,8 @@ private fun CameraTrackpadPane(
                             }
                         },
                     )
-                    .pointerInput(cameraRig) {
+                    .pointerInput(cameraRig, driveState.inputEnabled) {
+                        if (!driveState.inputEnabled) return@pointerInput
                         detectTransformGestures { _, pan, zoom, _ ->
                             if (abs(pan.x) > 0.01f || abs(pan.y) > 0.01f) {
                                 cameraRig.handleTouchDrag(
@@ -1029,36 +1032,40 @@ private fun CameraTrackpadPane(
                     }
                     .semantics {
                         contentDescription = trackpadCd
-                        customActions = listOf(
-                            CustomAccessibilityAction(orbitLeftLabel) {
-                                orbitLeft()
-                                true
-                            },
-                            CustomAccessibilityAction(orbitRightLabel) {
-                                orbitRight()
-                                true
-                            },
-                            CustomAccessibilityAction(orbitUpLabel) {
-                                orbitUp()
-                                true
-                            },
-                            CustomAccessibilityAction(orbitDownLabel) {
-                                orbitDown()
-                                true
-                            },
-                            CustomAccessibilityAction(zoomInLabel) {
-                                zoomIn()
-                                true
-                            },
-                            CustomAccessibilityAction(zoomOutLabel) {
-                                zoomOut()
-                                true
-                            },
-                            CustomAccessibilityAction(resetCameraLabel) {
-                                resetCamera()
-                                true
-                            },
-                        )
+                        if (driveState.inputEnabled) {
+                            customActions = listOf(
+                                CustomAccessibilityAction(orbitLeftLabel) {
+                                    orbitLeft()
+                                    true
+                                },
+                                CustomAccessibilityAction(orbitRightLabel) {
+                                    orbitRight()
+                                    true
+                                },
+                                CustomAccessibilityAction(orbitUpLabel) {
+                                    orbitUp()
+                                    true
+                                },
+                                CustomAccessibilityAction(orbitDownLabel) {
+                                    orbitDown()
+                                    true
+                                },
+                                CustomAccessibilityAction(zoomInLabel) {
+                                    zoomIn()
+                                    true
+                                },
+                                CustomAccessibilityAction(zoomOutLabel) {
+                                    zoomOut()
+                                    true
+                                },
+                                CustomAccessibilityAction(resetCameraLabel) {
+                                    resetCamera()
+                                    true
+                                },
+                            )
+                        } else {
+                            disabled()
+                        }
                     }
                     .testTag("world_touch_cockpit_trackpad_surface"),
             ) {
@@ -1126,6 +1133,7 @@ private fun CameraTrackpadPane(
                     performHaptic(HapticEffect.CHIP_TAP)
                     orbitLeft()
                 },
+                enabled = driveState.inputEnabled,
                 variant = ThemedButtonVariant.TONAL,
                 shape = look.chipShape,
                 modifier = Modifier
@@ -1141,6 +1149,7 @@ private fun CameraTrackpadPane(
                     performHaptic(HapticEffect.CHIP_TAP)
                     orbitRight()
                 },
+                enabled = driveState.inputEnabled,
                 variant = ThemedButtonVariant.TONAL,
                 shape = look.chipShape,
                 modifier = Modifier
@@ -1156,6 +1165,7 @@ private fun CameraTrackpadPane(
                     performHaptic(HapticEffect.CHIP_TAP)
                     orbitUp()
                 },
+                enabled = driveState.inputEnabled,
                 variant = ThemedButtonVariant.TONAL,
                 shape = look.chipShape,
                 modifier = Modifier
@@ -1171,6 +1181,7 @@ private fun CameraTrackpadPane(
                     performHaptic(HapticEffect.CHIP_TAP)
                     orbitDown()
                 },
+                enabled = driveState.inputEnabled,
                 variant = ThemedButtonVariant.TONAL,
                 shape = look.chipShape,
                 modifier = Modifier
@@ -1186,6 +1197,7 @@ private fun CameraTrackpadPane(
                     performHaptic(HapticEffect.CHIP_TAP)
                     zoomIn()
                 },
+                enabled = driveState.inputEnabled,
                 variant = ThemedButtonVariant.TONAL,
                 shape = look.chipShape,
                 modifier = Modifier
@@ -1201,6 +1213,7 @@ private fun CameraTrackpadPane(
                     performHaptic(HapticEffect.CHIP_TAP)
                     zoomOut()
                 },
+                enabled = driveState.inputEnabled,
                 variant = ThemedButtonVariant.TONAL,
                 shape = look.chipShape,
                 modifier = Modifier
@@ -1216,6 +1229,7 @@ private fun CameraTrackpadPane(
                     performHaptic(HapticEffect.CHIP_TAP)
                     cameraRig.snapToPreset(CameraSnapPreset.BEHIND, bodyYawRadiansProvider())
                 },
+                enabled = driveState.inputEnabled,
                 variant = ThemedButtonVariant.OUTLINED,
                 shape = look.chipShape,
                 modifier = Modifier
@@ -1229,6 +1243,7 @@ private fun CameraTrackpadPane(
                     performHaptic(HapticEffect.CHIP_TAP)
                     cameraRig.snapToPreset(CameraSnapPreset.FRONT, bodyYawRadiansProvider())
                 },
+                enabled = driveState.inputEnabled,
                 variant = ThemedButtonVariant.OUTLINED,
                 shape = look.chipShape,
                 modifier = Modifier
@@ -1242,6 +1257,7 @@ private fun CameraTrackpadPane(
                     performHaptic(HapticEffect.CHIP_TAP)
                     cameraRig.snapToPreset(CameraSnapPreset.OVERHEAD, bodyYawRadiansProvider())
                 },
+                enabled = driveState.inputEnabled,
                 variant = ThemedButtonVariant.OUTLINED,
                 shape = look.chipShape,
                 modifier = Modifier
@@ -1255,6 +1271,7 @@ private fun CameraTrackpadPane(
                     performHaptic(HapticEffect.CHIP_TAP)
                     resetCamera()
                 },
+                enabled = driveState.inputEnabled,
                 variant = ThemedButtonVariant.OUTLINED,
                 shape = look.chipShape,
                 modifier = Modifier

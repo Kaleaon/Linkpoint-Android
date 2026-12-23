@@ -233,9 +233,9 @@ data class RegionInfo(
     /** Hard simulator limits from `RegionInfo2`. */
     val hardMaxAgents: Int = 0,
     val hardMaxObjects: Int = 0,
-    /** Region X dimension in metres (256m on standard regions; larger on OpenSim varregions). */
+    /** Region X dimension in metres (256m on standard regions; up to 8192m on OpenSim VarRegions). */
     val regionSizeX: Float = DEFAULT_REGION_SIZE_METERS,
-    /** Region Y dimension in metres (256m on standard regions; larger on OpenSim varregions). */
+    /** Region Y dimension in metres (256m on standard regions; up to 8192m on OpenSim VarRegions). */
     val regionSizeY: Float = DEFAULT_REGION_SIZE_METERS,
 ) {
     /** Region grid coordinates (region index, not metres) from the region handle. */
@@ -260,6 +260,20 @@ data class RegionInfo(
     companion object {
         /** Standard Second Life / OpenSim region edge length in metres. */
         const val DEFAULT_REGION_SIZE_METERS: Float = 256f
+        const val DEFAULT_SIZE_METERS: Float = DEFAULT_REGION_SIZE_METERS
+        const val MIN_SIZE_METERS: Float = 256f
+        const val MAX_SIZE_METERS: Float = 8192f
+
+        /**
+         * Sanitize an optional simulator-reported region dimension (in metres).
+         * Returns `null` when absent or non-positive/non-finite so callers fall back to
+         * [DEFAULT_REGION_SIZE_METERS] (256m), and clamps positive finite values to
+         * [MIN_SIZE_METERS]..[MAX_SIZE_METERS].
+         */
+        fun sanitizeSizeMeters(raw: Float?): Float? {
+            if (raw == null || !raw.isFinite() || raw <= 0f) return null
+            return raw.coerceIn(MIN_SIZE_METERS, MAX_SIZE_METERS)
+        }
     }
 }
 
@@ -295,6 +309,24 @@ data class EstateSettingsState(
     val sunFixed: Boolean get() = (estateFlags and RegionFlags.SUN_FIXED) != 0L
     val allowAccessOverride: Boolean get() = (estateFlags and RegionFlags.ALLOW_ACCESS_OVERRIDE) != 0L
     val denyBots: Boolean get() = (estateFlags and RegionFlags.DENY_BOTS) != 0L
+}
+
+/** Reactive region Telehub state populated from incoming `TelehubInfo` (`Low 10`) replies. */
+data class TelehubState(
+    val objectId: UUID = UUID(0L, 0L),
+    val objectName: String = "",
+    val position: Vec3 = Vec3.ZERO,
+    val rotation: Quat = Quat.IDENTITY,
+    val spawnPoints: List<Vec3> = emptyList(),
+    val loaded: Boolean = false,
+) {
+    /** True when the region currently has a connected Telehub object. */
+    val isConnected: Boolean get() = objectId.mostSignificantBits != 0L || objectId.leastSignificantBits != 0L
+
+    companion object {
+        /** Simulator limit on spawnpoints per Telehub (`MAX_SPAWNPOINTS_PER_TELEHUB`). */
+        const val MAX_SPAWNPOINTS = 16
+    }
 }
 
 /** Typed decoded payload for incoming `EstateOwnerMessage` (Low 260) replies. */
@@ -7622,6 +7654,9 @@ data class TaskInventoryItem(
 
     /** True when the owner permission mask grants modify (`PERM_MODIFY = 0x4000L`). */
     val canModify: Boolean get() = (ownerMask and InventoryPermissions.PERM_MODIFY) != 0L
+
+    /** True when the owner permission mask grants copy (`PERM_COPY = 0x8000L`). */
+    val canCopy: Boolean get() = (ownerMask and InventoryPermissions.PERM_COPY) != 0L
     val typeLabel: String get() =
         when (assetType) {
             0 -> "Texture"
