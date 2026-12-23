@@ -34,7 +34,7 @@ import java.util.concurrent.atomic.AtomicInteger
 
 class InventoryBoundedCrawlAndEvictionTest {
 
-    private fun buildConnectedSession(
+    private suspend fun buildConnectedSession(
         sim: FakeSim,
         scope: CoroutineScope,
         rootId: UUID,
@@ -113,11 +113,9 @@ class InventoryBoundedCrawlAndEvictionTest {
             inventoryMaxLoadedFolders = inventoryMaxLoadedFolders,
             maxKnownInventoryIds = maxKnownInventoryIds,
         )
-        runBlocking {
-            session.connect(login)
-            val _ = session.capabilities.awaitState(timeoutMs = 5_000L, what = "FetchInventoryDescendents2 cap") {
-                "FetchInventoryDescendents2" in it
-            }
+        session.connect(login)
+        val _ = session.capabilities.awaitState(timeoutMs = 5_000L, what = "FetchInventoryDescendents2 cap") {
+            "FetchInventoryDescendents2" in it
         }
         return session
     }
@@ -1010,7 +1008,7 @@ class InventoryBoundedCrawlAndEvictionTest {
         val fetchCounts = ConcurrentHashMap<UUID, AtomicInteger>()
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = CoroutineScope(coroutineContext + SupervisorJob())
             try {
                 // Constrained tier: 128 folders / 5,000 items. Subtree has 200 folders * 30 items = 6,000 items.
                 val session = buildConnectedSession(
@@ -1090,7 +1088,7 @@ class InventoryBoundedCrawlAndEvictionTest {
         val childrenByParent = skeleton.filter { it.parentId != null }.groupBy { it.parentId!! }
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = CoroutineScope(coroutineContext + SupervisorJob())
             try {
                 val session = buildConnectedSession(
                     sim = sim,
