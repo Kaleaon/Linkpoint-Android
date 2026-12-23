@@ -9,8 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Place
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -75,7 +73,7 @@ internal fun PlacesHomeActionsBar(
                         .testTag("places_home_current_location"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Place,
+                        imageVector = LinkpointIcons.World.LandmarkPin,
                         contentDescription = null,
                         tint = cs.primary,
                         modifier = Modifier.size(16.dp),
