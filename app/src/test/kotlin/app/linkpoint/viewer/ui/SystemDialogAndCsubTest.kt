@@ -871,7 +871,7 @@ class SystemDialogAndCsubTest {
             readAppSource("app/linkpoint/viewer/ui/AppearanceEditorTab.kt")
         assertFalse("OutfitsAppearanceScreen must rely on shell-hosted ThemedSegmentedSubViewBar", outfits.contains("ThemedSegmentedSubViewBar("))
 
-        val buildStudio = readAppSource("app/linkpoint/viewer/ui/BuildStudioSheet.kt")
+        val buildStudio = readAppSource("app/linkpoint/viewer/ui/BuildStudioSheet.kt") + "\n" + readAppSource("app/linkpoint/viewer/ui/BuildStudioSections.kt")
         assertTrue("BuildStudioSheet must use ThemedSegmentedSubViewBar", buildStudio.contains("ThemedSegmentedSubViewBar("))
 
         val people = readAppSource("app/linkpoint/viewer/ui/PeopleScreens.kt")
