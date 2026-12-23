@@ -30,21 +30,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.automirrored.filled.DriveFileMove
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.AddLocationAlt
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.CloseFullscreen
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.OpenInFull
-import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.SwapVert
@@ -124,7 +117,6 @@ import app.linkpoint.viewer.ui.components.LocalPanelHeaderFocusRequester
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.PredictiveBackDefaults
 import app.linkpoint.viewer.ui.components.PredictiveBackDrawerContainer
-import app.linkpoint.viewer.ui.components.RegionHealthBadge
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.StargateChevronTelemetryAccent
 import app.linkpoint.viewer.ui.components.StatePrimitivesDefaults
@@ -2493,102 +2485,6 @@ private fun ColumnScope.PlacesDestinationsTabContent(
                     )
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun PlacesCreateFolderDialog(
-    host: ViewerHost,
-    landmarkTree: LandmarkFolderTree,
-    isConnected: Boolean,
-    newFolderNameInput: String,
-    onNewFolderNameChange: (String) -> Unit,
-    newFolderParentId: UUID?,
-    onNewFolderParentChange: (UUID) -> Unit,
-    disconnectedMsg: String,
-    onDismiss: () -> Unit,
-    onFolderExpanded: (UUID) -> Unit,
-    onStatus: (isError: Boolean, message: String) -> Unit,
-) {
-    val destinationFolders = landmarkTree.destinationFolders
-    val effectiveParentId = newFolderParentId
-        ?.takeIf { id -> destinationFolders.any { it.folderId == id } }
-        ?: landmarkTree.rootFolderId
-    var parentMenuExpanded by remember { mutableStateOf(false) }
-    val selectedParentLabel = destinationFolders.firstOrNull { it.folderId == effectiveParentId }?.path
-        ?: stringResource(R.string.world_places_tab_landmarks)
-    val cleanFolderName = PlacesUiLogic.sanitizeLandmarkName(newFolderNameInput)
-    val folderCreatedTemplate = stringResource(R.string.world_places_folder_created, cleanFolderName)
-
-    ThemedDialog(
-        title = stringResource(R.string.world_places_create_folder_title),
-        onDismissRequest = onDismiss,
-        modifier = Modifier.testTag("places_create_folder_dialog"),
-        confirmButton = {
-            ThemedButton(
-                enabled = isConnected && effectiveParentId != null && cleanFolderName.isNotEmpty(),
-                onClick = {
-                    val parentId = effectiveParentId ?: return@ThemedButton
-                    if (runConnectedSessionAction(
-                            session = host.session,
-                            disconnectedMessage = disconnectedMsg,
-                            onDisconnected = { msg -> onStatus(true, msg) },
-                        ) {
-                            val _ = host.session.createInventoryFolder(parentId, cleanFolderName)
-                        }
-                    ) {
-                        onDismiss()
-                        if (parentId != landmarkTree.rootFolderId) {
-                            onFolderExpanded(parentId)
-                        }
-                        onStatus(false, folderCreatedTemplate)
-                    }
-                },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("places_create_folder_confirm_button"),
-            ) {
-                Text(stringResource(R.string.world_places_create_folder_button))
-            }
-        },
-        dismissButton = {
-            ThemedButton(
-                onClick = onDismiss,
-                variant = ThemedButtonVariant.TEXT,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("places_create_folder_cancel_button"),
-            ) {
-                Text(stringResource(R.string.action_cancel))
-            }
-        },
-    ) {
-        ThemedTextField(
-            value = newFolderNameInput,
-            onValueChange = { onNewFolderNameChange(it.take(PlacesUiLogic.MAX_LANDMARK_NAME_LENGTH)) },
-            label = { Text(stringResource(R.string.world_places_create_folder_name_label)) },
-            singleLine = true,
-            modifier = Modifier
-                .fillMaxWidth()
-                .worldTextInputFocus(host.worldInput)
-                .testTag("places_create_folder_name_input"),
-        )
-        if (destinationFolders.size > 1) {
-            Spacer(Modifier.height(8.dp))
-            LandmarkDestinationFolderPicker(
-                label = stringResource(R.string.world_places_create_folder_parent_label),
-                selectedPath = selectedParentLabel,
-                folders = destinationFolders,
-                expanded = parentMenuExpanded,
-                onExpandedChange = { parentMenuExpanded = it },
-                onSelect = { folder ->
-                    onNewFolderParentChange(folder.folderId)
-                    parentMenuExpanded = false
-                },
-                selectorTag = "places_create_folder_parent_selector",
-                optionTagPrefix = "places_create_folder_parent_option_",
-            )
         }
     }
 }
