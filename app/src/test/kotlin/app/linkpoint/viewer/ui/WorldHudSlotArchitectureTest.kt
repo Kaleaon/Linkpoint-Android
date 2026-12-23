@@ -209,10 +209,18 @@ class WorldHudSlotArchitectureTest {
         assertTrue(isTabletHudViewport(840.dp, 1200.dp))
         assertTrue(isTabletHudViewport(1280.dp, 800.dp))
 
-        // Short landscape viewports cap chat bar width at 360dp; tablets preserve 680dp cap.
+        // Short landscape viewports cap chat bar width at 360dp; non-desktop tablets and wide
+        // desktop viewports preserve 680dp cap; 840dp desktop clamps to clear the taskbar toggle.
         assertEquals(HUD_SHORT_VIEWPORT_CHAT_BAR_MAX_WIDTH, computeChatBarMaxWidthDp(844.dp, 390.dp))
         assertEquals(HUD_SHORT_VIEWPORT_CHAT_BAR_MAX_WIDTH, computeChatBarMaxWidthDp(800.dp, 360.dp))
-        assertEquals(HUD_CHAT_BAR_MAX_WIDTH, computeChatBarMaxWidthDp(840.dp, 1200.dp))
+        assertEquals(HUD_CHAT_BAR_MAX_WIDTH, computeChatBarMaxWidthDp(800.dp, 1200.dp))
+        val desktop840ChatMax = computeChatBarMaxWidthDp(840.dp, 1200.dp)
+        val desktop840ChatRight = 840.dp / 2f + desktop840ChatMax / 2f
+        val desktop840ToggleLeft = 840.dp - HUD_BOTTOM_CLUSTER_EDGE_PADDING - DESKTOP_TASKBAR_TOGGLE_RESERVED_WIDTH
+        assertTrue(
+            "840x1200dp desktop chat bar must leave >= 8dp gap to taskbar toggle",
+            desktop840ToggleLeft - desktop840ChatRight >= HUD_SLOT_HORIZONTAL_GUTTER,
+        )
         assertEquals(HUD_CHAT_BAR_MAX_WIDTH, computeChatBarMaxWidthDp(1280.dp, 800.dp))
 
         // 720x360dp landscape (joystick and D-pad) falls back to stacked clearance with zero overlap.
@@ -258,7 +266,14 @@ class WorldHudSlotArchitectureTest {
             )
             val bottom = WorldHudSlotLayout.solveBottomSlots(viewportWidthDp = w, viewportHeightDp = h)
             val chatBar = requireNotNull(bottom.chatBarBounds)
-            assertEquals(HUD_CHAT_BAR_MAX_WIDTH.value, chatBar.width, 1e-3f)
+            assertEquals(
+                computeChatBarMaxWidthDp(viewportWidthDp = w.dp, viewportHeightDp = h.dp).value,
+                chatBar.width,
+                1e-3f,
+            )
+            if (w >= 1280f) {
+                assertEquals(HUD_CHAT_BAR_MAX_WIDTH.value, chatBar.width, 1e-3f)
+            }
             assertTrue(
                 "Tablet ${w.toInt()}x${h.toInt()} movement pad must preserve 3-button toolbar width (>= 156dp)",
                 bottom.movementPadBounds.width >= 156f,
@@ -563,6 +578,123 @@ class WorldHudSlotArchitectureTest {
         assertTrue(
             "WorldCamFlyActionCluster must expose world_posture_toggle expander for Jump/Crouch/Sit",
             "world_posture_toggle" in worldSrc,
+        )
+    }
+
+    @Test
+    fun desktopCameraHudCoordinationClearsBottomClustersChatBarDrawerAndTopEnd() {
+        // 1. Desktop chat bar clamping guarantees >= 8dp separation from taskbar toggle on 840-940dp.
+        for ((width, height) in listOf(840.dp to 480.dp, 940.dp to 600.dp, 1280.dp to 800.dp)) {
+            val chatWidth = computeChatBarMaxWidthDp(viewportWidthDp = width, viewportHeightDp = height)
+            val chatRight = width / 2f + chatWidth / 2f
+            val toggleLeft = width - HUD_BOTTOM_CLUSTER_EDGE_PADDING - DESKTOP_TASKBAR_TOGGLE_RESERVED_WIDTH
+            assertTrue(
+                "Expected >= 8dp horizontal separation between chat bar and taskbar toggle on ${width}x$height",
+                toggleLeft - chatRight >= HUD_SLOT_HORIZONTAL_GUTTER,
+            )
+        }
+        assertEquals(HUD_CHAT_BAR_MAX_WIDTH, computeChatBarMaxWidthDp(1280.dp, 800.dp))
+        assertEquals(HUD_CHAT_BAR_MAX_WIDTH, computeChatBarMaxWidthDp(800.dp, 600.dp))
+
+        // 2. Vertical docking above bottom-end cluster + top-clearance clamping across desktop viewports.
+        val viewports = listOf(840f to 480f, 900f to 600f, 1280f to 800f, 1920f to 1080f)
+        val hudTopClearance = computeHudTopClearance(0.dp)
+        val hudBottomClearance = computeHudBottomClearance(0.dp, bottomColumnVisible = true)
+        for ((w, h) in viewports) {
+            for (placement in listOf(ThumbstickPlacement.LEFT, ThumbstickPlacement.RIGHT)) {
+                val bottom = WorldHudSlotLayout.solveBottomSlots(
+                    viewportWidthDp = w,
+                    viewportHeightDp = h,
+                    placement = placement,
+                )
+                val bottomEndCluster = if (placement == ThumbstickPlacement.RIGHT) {
+                    bottom.movementPadBounds
+                } else {
+                    bottom.actionClusterBounds
+                }
+                val resolved = computeDesktopCameraHudPlacement(
+                    viewportWidthDp = w.dp,
+                    viewportHeightDp = h.dp,
+                    hudTopClearance = hudTopClearance,
+                    hudBottomClearance = hudBottomClearance,
+                    measuredBottomEndClusterHeight = bottomEndCluster.height.dp,
+                    fallbackBottomEndClusterHeight = bottomEndCluster.height.dp,
+                    measuredBottomEndClusterWidth = bottomEndCluster.width.dp,
+                    fallbackBottomEndClusterWidth = bottomEndCluster.width.dp,
+                )
+                val panelRight = w - resolved.panelEndPaddingDp.value
+                val panelLeft = panelRight - DESKTOP_CAMERA_HUD_WIDTH.value
+                val panelBottom = h - resolved.panelBottomPaddingDp.value
+                val panelTop = panelBottom - DESKTOP_CAMERA_HUD_DEFAULT_HEIGHT.value
+                val panelRect = HudRect(panelLeft, panelTop, panelRight, panelBottom)
+                val label = "${w.toInt()}x${h.toInt()} $placement"
+
+                assertFalse(
+                    "DesktopCameraHud must not overlap bottom-end cluster ($label): panel=$panelRect cluster=$bottomEndCluster",
+                    panelRect.overlaps(bottomEndCluster),
+                )
+                assertTrue(
+                    "DesktopCameraHud must clamp below hudTopClearance ($label): top=$panelTop clearance=${hudTopClearance.value}",
+                    panelTop >= hudTopClearance.value - 0.01f,
+                )
+                val chatBar = requireNotNull(bottom.chatBarBounds)
+                assertFalse(
+                    "DesktopCameraHud must not overlap chat bar ($label)",
+                    panelRect.overlaps(chatBar),
+                )
+            }
+        }
+
+        // 3. Fallback height is used when measurement is zero.
+        val fallbackPlacement = computeDesktopCameraHudPlacement(
+            viewportWidthDp = 1280.dp,
+            viewportHeightDp = 800.dp,
+            hudTopClearance = hudTopClearance,
+            hudBottomClearance = hudBottomClearance,
+            measuredBottomEndClusterHeight = 0.dp,
+            fallbackBottomEndClusterHeight = 102.dp,
+        )
+        assertEquals(
+            hudBottomClearance + 102.dp + HUD_SLOT_VERTICAL_GUTTER,
+            fallbackPlacement.panelBottomPaddingDp,
+        )
+
+        // 4. Trailing drawer clearance is not double-counted against 12.dp + extraHudPadH.
+        val dockedLayout = computeDockedToolHostLayout(
+            viewportWidthDp = 1280.dp,
+            viewportHeightDp = 800.dp,
+            hudTopClearance = hudTopClearance,
+            extraHorizontalPadding = 16.dp,
+        )
+        val drawerPlacement = computeDesktopCameraHudPlacement(
+            viewportWidthDp = 1280.dp,
+            viewportHeightDp = 800.dp,
+            hudTopClearance = hudTopClearance,
+            hudBottomClearance = hudBottomClearance,
+            extraHorizontalInsetDp = 16.dp,
+            trailingDrawerClearance = dockedLayout.trailingReservedWidthDp,
+        )
+        assertEquals(dockedLayout.trailingReservedWidthDp, drawerPlacement.panelEndPaddingDp)
+        assertEquals(dockedLayout.trailingReservedWidthDp, drawerPlacement.taskbarEndPaddingDp)
+
+        // 5. defaultChromeCoverageFraction models desktop camera HUD + taskbar toggle on >= 840x480dp
+        //    and leaves phone viewports below 840x480dp unaffected.
+        val desktopVisibleCoverage = WorldHudSlotLayout.defaultChromeCoverageFraction(
+            viewportWidthDp = 1280f,
+            viewportHeightDp = 800f,
+            desktopCameraHudVisible = true,
+        )
+        val desktopDismissedCoverage = WorldHudSlotLayout.defaultChromeCoverageFraction(
+            viewportWidthDp = 1280f,
+            viewportHeightDp = 800f,
+            desktopCameraHudVisible = false,
+        )
+        val expectedPanelFraction = (DESKTOP_CAMERA_HUD_WIDTH.value * DESKTOP_CAMERA_HUD_DEFAULT_HEIGHT.value) / (1280f * 800f)
+        assertEquals(expectedPanelFraction, desktopVisibleCoverage - desktopDismissedCoverage, 1e-4f)
+        assertEquals(
+            WorldHudSlotLayout.defaultChromeCoverageFraction(390f, 844f, desktopCameraHudVisible = true),
+            WorldHudSlotLayout.defaultChromeCoverageFraction(390f, 844f, desktopCameraHudVisible = false),
+            1e-6f,
         )
     }
 }

@@ -5559,6 +5559,9 @@ class ViewerSession(
 
     @Volatile private var arrivedAt = 0L
 
+    /** When the current root region last sent RegionHandshake (destination entered, movement may still settle). */
+    @Volatile private var lastRegionHandshakeAt = 0L
+
     /**
      * The teleport request we last sent (by name or home), kept for one automatic retry. OpenSim can accept the teleport
      * (TeleportFinish) and then drop our connection into a region that still holds a stale presence of ours; its
@@ -6142,16 +6145,10 @@ class ViewerSession(
         var releasedRlvaOnRegionChange = false
         val (survivingFollowCamIds, survivingPromptObjectIds) = synchronized(sitStateLock) {
             val survivingObjectIds = collectSurvivingRegionObjectIds(includeSeatedLinkset = isRegionCrossing)
-            // Release RLVa restrictions from scene objects that do not travel with the local avatar
-            // before wiping the old region, preserving worn attachments and (on region crossings)
-            // the seated linkset.
-            scene.forEachObject { obj ->
-                val fullId = obj.fullId
-                if (fullId != null && fullId !in survivingObjectIds) {
-                    rlva.releaseObject(fullId)
-                    releasedRlvaOnRegionChange = true
-                }
-            }
+            // Release RLVa restrictions from objects that do not travel with the local avatar
+            // (including unstreamed or culled world objects) before wiping the old region,
+            // preserving worn attachments and (on region crossings) the seated linkset.
+            releasedRlvaOnRegionChange = rlva.retainObjects(survivingObjectIds)
             val keepPromptIds = if (previous != null) survivingObjectIds else emptySet()
             val keepFollowCamIds = if (isRegionCrossing) survivingObjectIds else emptySet()
             scene.clear()
@@ -6215,6 +6212,7 @@ class ViewerSession(
         val fresh = promoted?.circuit ?: createCircuit(scope, ip, port)
         val done = CompletableDeferred<Unit>()
         movementDone = done
+        val entryStartedAt = monotonicClock()
         drainCircuitJobs().forEach { it.cancel() }
         val previousLastSentAlwaysRun = lastSentAlwaysRun
         val previousCircuitCode = currentCircuitCode
@@ -6316,7 +6314,27 @@ class ViewerSession(
             null
         }
         try {
-            withTimeout(timeoutMs) { done.await() }
+            // If the destination already sent RegionHandshake we have entered it;
+            // a busy region (welcome areas) may take longer than the shortened
+            // arrival budget to finish movement. Extend once to the full
+            // handshake budget instead of timing out and re-sending the teleport
+            // into a region we are already in (which earns blocked_tport).
+            var deadline = monotonicClock() + timeoutMs
+            var extendedForHandshake = false
+            while (true) {
+                val remaining = deadline - monotonicClock()
+                try {
+                    withTimeout(remaining.coerceAtLeast(0L)) { done.await() }
+                    break
+                } catch (e: TimeoutCancellationException) {
+                    if (!extendedForHandshake && lastRegionHandshakeAt >= entryStartedAt) {
+                        extendedForHandshake = true
+                        deadline = monotonicClock() + handshakeTimeoutMs
+                    } else {
+                        throw e
+                    }
+                }
+            }
         } catch (e: TimeoutCancellationException) {
             fresh.close()
             drainCircuitJobs().forEach { it.cancel() }
@@ -8554,6 +8572,7 @@ class ViewerSession(
             }
 
             is Incoming.RegionHandshake -> {
+                lastRegionHandshakeAt = monotonicClock()
                 val previousRegion = _region.value
                 val selfId = agentIdBacking
                 val sid = sessionIdBacking
@@ -37061,7 +37080,16 @@ class ViewerSession(
      * thread). Rate-limited and deduplicated by [AgentUpdateCoordinator] before transmitting.
      */
     fun updateCameraPose(eye: Vec3, center: Vec3, up: Vec3 = Vec3(0f, 0f, 1f)) {
-        if (agentUpdateCoordinator.updateCameraPose(eye, center, up) && _state.value == ConnectionState.CONNECTED) {
+        if (
+            agentUpdateCoordinator.updateCameraPose(
+                eye = eye,
+                center = center,
+                up = up,
+                bodyYaw = bodyYaw,
+                lookAtPrivacy = _lookAtPrivacyPolicy.value,
+            ) &&
+            _state.value == ConnectionState.CONNECTED
+        ) {
             sendAgentUpdate()
         }
     }

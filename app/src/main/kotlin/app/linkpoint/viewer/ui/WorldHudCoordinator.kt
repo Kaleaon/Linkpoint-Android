@@ -189,8 +189,10 @@ internal fun canPlaceBottomClustersInlineWithChatBar(
 
 /**
  * Computes the maximum width of the Bottom Chat Bar given viewport width, optional viewport height,
- * [scale], and active horizontal edge insets, ensuring it stays within viewport bounds and caps at
- * [HUD_SHORT_VIEWPORT_CHAT_BAR_MAX_WIDTH] (`360.dp`) on short landscape viewports (`< 480.dp` tall).
+ * [scale], and active horizontal edge insets, ensuring it stays within viewport bounds, caps at
+ * [HUD_SHORT_VIEWPORT_CHAT_BAR_MAX_WIDTH] (`360.dp`) on short landscape viewports (`< 480.dp` tall),
+ * and reserves space for [DesktopCameraHudTaskbarToggle] plus [HUD_SLOT_HORIZONTAL_GUTTER] on
+ * desktop HUD viewports (`>= 840.dp x 480.dp`).
  */
 internal fun computeChatBarMaxWidthDp(
     viewportWidthDp: Dp,
@@ -198,7 +200,17 @@ internal fun computeChatBarMaxWidthDp(
     scale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
     extraHorizontalInsetDp: Dp = 0.dp,
 ): Dp {
-    val available = (viewportWidthDp - (8.dp + extraHorizontalInsetDp) * 2).coerceAtLeast(0.dp)
+    val isDesktopViewport = viewportHeightDp != Dp.Unspecified &&
+        isDesktopHudViewport(
+            viewportWidthDp = viewportWidthDp,
+            viewportHeightDp = viewportHeightDp,
+        )
+    val horizontalReservePerSide = if (isDesktopViewport) {
+        HUD_BOTTOM_CLUSTER_EDGE_PADDING + extraHorizontalInsetDp + DESKTOP_TASKBAR_TOGGLE_RESERVED_WIDTH + HUD_SLOT_HORIZONTAL_GUTTER
+    } else {
+        8.dp + extraHorizontalInsetDp
+    }
+    val available = (viewportWidthDp - horizontalReservePerSide * 2).coerceAtLeast(0.dp)
     val maxCap = if (
         viewportHeightDp != Dp.Unspecified &&
         viewportHeightDp > 0.dp &&
@@ -607,6 +619,123 @@ internal fun computeActionClusterFallbackWidthDp(
             else -> 96.dp
         }
     }
+}
+
+/**
+ * Computes the pre-measurement fallback height (in dp) of the opposing Cam/Fly/Sit/HUD action
+ * cluster matching [WorldHudSlotLayout.solveBottomSlots].
+ */
+internal fun computeActionClusterFallbackHeightDp(
+    compactActionRows: Boolean,
+    isSeated: Boolean,
+    isGroundSitting: Boolean,
+    isFlying: Boolean,
+    hasWornHud: Boolean,
+    hudAdjustActive: Boolean = false,
+    postureExpanded: Boolean = false,
+    actionClusterScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
+): Dp {
+    val showVerticalRow = !isSeated && (isFlying || postureExpanded)
+    val showSitChip = !isGroundSitting && !isFlying && (isSeated || postureExpanded)
+    val rowHeight = computeScaledTouchTargetDp(scale = actionClusterScale)
+    val rowSpacing = computeScaledHudSpacingDp(baseSpacing = 6.dp, scale = actionClusterScale)
+    var rows = 1
+    if (compactActionRows) {
+        if (showSitChip || hasWornHud) rows++
+        if (showVerticalRow) rows++
+        if (hasWornHud) {
+            rows++
+            if (hudAdjustActive) rows += 2
+        }
+    } else {
+        if (showVerticalRow) rows++
+        if (hasWornHud) rows++
+    }
+    return rowHeight * rows + rowSpacing * (rows - 1).coerceAtLeast(0)
+}
+
+/** Resolved bottom-end padding offsets for [DesktopCameraHud] and [DesktopCameraHudTaskbarToggle]. */
+internal data class DesktopCameraHudPlacement(
+    val panelEndPaddingDp: Dp,
+    val panelBottomPaddingDp: Dp,
+    val taskbarEndPaddingDp: Dp,
+    val taskbarBottomPaddingDp: Dp,
+)
+
+/**
+ * Computes non-overlapping bottom-end placement for [DesktopCameraHud] and
+ * [DesktopCameraHudTaskbarToggle] on desktop HUD viewports (`>= 840.dp x 480.dp`).
+ *
+ * - Uses `maxOf(12.dp + extraHorizontalInsetDp, trailingDrawerClearance)` so drawer clearance is
+ *   never double-counted against `horizontalEdge` from [computeDockedToolHostLayout].
+ * - Stacks [DesktopCameraHud] above the active bottom-end cluster (`ACTION_CLUSTER` or right-handed
+ *   `MOVEMENT_PAD`) plus [hudBottomClearance] and [HUD_SLOT_VERTICAL_GUTTER], falling back to
+ *   [fallbackBottomEndClusterHeight] when measurement is zero.
+ * - Clamps [DesktopCameraHud] below [hudTopClearance] so it never overlaps Top-End controls on
+ *   `480.dp`-tall windows; when clamping would encroach on a tall bottom-end cluster (such as a
+ *   right-handed `MOVEMENT_PAD` on `840x480dp`), shifts the panel startward clear of the cluster
+ *   with [horizontalGutter].
+ */
+internal fun computeDesktopCameraHudPlacement(
+    viewportWidthDp: Dp,
+    viewportHeightDp: Dp,
+    hudTopClearance: Dp,
+    hudBottomClearance: Dp,
+    extraHorizontalInsetDp: Dp = 0.dp,
+    extraBottomInsetDp: Dp = 0.dp,
+    trailingDrawerClearance: Dp = 0.dp,
+    bottomEndClusterVisible: Boolean = true,
+    measuredBottomEndClusterHeight: Dp = 0.dp,
+    fallbackBottomEndClusterHeight: Dp = HUD_MIN_TOUCH_TARGET,
+    measuredBottomEndClusterWidth: Dp = 0.dp,
+    fallbackBottomEndClusterWidth: Dp = 0.dp,
+    panelWidthDp: Dp = DESKTOP_CAMERA_HUD_WIDTH,
+    panelHeightDp: Dp = DESKTOP_CAMERA_HUD_DEFAULT_HEIGHT,
+    taskbarHeightDp: Dp = DESKTOP_TASKBAR_HEIGHT,
+    verticalGutter: Dp = HUD_SLOT_VERTICAL_GUTTER,
+    horizontalGutter: Dp = HUD_SLOT_HORIZONTAL_GUTTER,
+): DesktopCameraHudPlacement {
+    val endOffset = maxOf(HUD_BOTTOM_CLUSTER_EDGE_PADDING + extraHorizontalInsetDp, trailingDrawerClearance)
+    val taskbarBottomOffset = 6.dp + extraBottomInsetDp
+    val aboveTaskbarBottom = taskbarBottomOffset + taskbarHeightDp + verticalGutter
+    val effectiveClusterHeight = if (bottomEndClusterVisible) {
+        if (measuredBottomEndClusterHeight > 0.dp) measuredBottomEndClusterHeight else fallbackBottomEndClusterHeight
+    } else {
+        0.dp
+    }
+    val requiredAboveClusterBottom = if (bottomEndClusterVisible) {
+        hudBottomClearance + effectiveClusterHeight + verticalGutter
+    } else {
+        aboveTaskbarBottom
+    }
+    val desiredBottom = maxOf(requiredAboveClusterBottom, aboveTaskbarBottom)
+    val clampedBottom = if (viewportHeightDp > 0.dp) {
+        val maxBottomBelowTopClearance = (viewportHeightDp - hudTopClearance - panelHeightDp)
+            .coerceAtLeast(aboveTaskbarBottom)
+        minOf(desiredBottom, maxBottomBelowTopClearance)
+    } else {
+        desiredBottom
+    }
+    val collidesWithBottomEndClusterVertically = bottomEndClusterVisible && clampedBottom < requiredAboveClusterBottom
+    val effectiveClusterWidth = if (measuredBottomEndClusterWidth > 0.dp) {
+        measuredBottomEndClusterWidth
+    } else {
+        fallbackBottomEndClusterWidth
+    }
+    val panelEnd = if (collidesWithBottomEndClusterVertically && effectiveClusterWidth > 0.dp) {
+        val desiredEnd = endOffset + effectiveClusterWidth + horizontalGutter
+        val maxSafeEnd = (viewportWidthDp - (HUD_BOTTOM_CLUSTER_EDGE_PADDING + extraHorizontalInsetDp) - panelWidthDp)
+            .coerceAtLeast(endOffset)
+        minOf(desiredEnd, maxSafeEnd)
+    } else {
+        endOffset
+    }
+    return DesktopCameraHudPlacement(
+        panelEndPaddingDp = panelEnd,
+        panelBottomPaddingDp = clampedBottom,
+        taskbarEndPaddingDp = endOffset,
+        taskbarBottomPaddingDp = taskbarBottomOffset,
+    )
 }
 
 /**
@@ -1688,13 +1817,15 @@ object WorldHudSlotLayout {
     }
 
     /**
-     * Computes actual default mobile HUD chrome coverage ratio from real slot geometry produced by
-     * [solveTopSlots], [solveBottomSlots], and [computeMovementToolbarSizeDp].
+     * Computes actual default HUD chrome coverage ratio from real slot geometry produced by
+     * [solveTopSlots], [solveBottomSlots], and [computeMovementToolbarSizeDp], including desktop
+     * camera HUD and taskbar toggle chrome on qualifying desktop viewports (`>= 840.dp x 480.dp`).
      */
     fun defaultChromeCoverageFraction(
         viewportWidthDp: Float,
         viewportHeightDp: Float,
         joystickDiameterDp: Float? = null,
+        desktopCameraHudVisible: Boolean = true,
     ): Float {
         if (viewportWidthDp <= 0f || viewportHeightDp <= 0f) return 1f
         val viewportArea = viewportWidthDp * viewportHeightDp
@@ -1723,7 +1854,18 @@ object WorldHudSlotLayout {
         val toolbarArea = toolbarWidth * toolbarHeight
         val actionClusterArea = bottom.actionClusterBounds.width * bottom.actionClusterBounds.height
         val chatBarArea = bottom.chatBarBounds?.let { it.width * it.height } ?: 0f
-        val totalChromeArea = topStartArea + topEndArea + joystickArea + toolbarArea + actionClusterArea + chatBarArea
+        val desktopChromeArea = if (isDesktopHudViewport(viewportWidthDp.dp, viewportHeightDp.dp)) {
+            val toggleArea = DESKTOP_TASKBAR_TOGGLE_DEFAULT_WIDTH.value * DESKTOP_TASKBAR_HEIGHT.value
+            val panelArea = if (desktopCameraHudVisible) {
+                DESKTOP_CAMERA_HUD_WIDTH.value * DESKTOP_CAMERA_HUD_DEFAULT_HEIGHT.value
+            } else {
+                0f
+            }
+            toggleArea + panelArea
+        } else {
+            0f
+        }
+        val totalChromeArea = topStartArea + topEndArea + joystickArea + toolbarArea + actionClusterArea + chatBarArea + desktopChromeArea
         return (totalChromeArea / viewportArea).coerceIn(0f, 1f)
     }
 

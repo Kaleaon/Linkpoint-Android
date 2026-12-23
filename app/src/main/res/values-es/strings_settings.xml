@@ -885,6 +885,8 @@
     <string name="settings_controls_settings_binding_conflict">Conflicto vinculante</string>
     <string name="settings_controls_settings_camera_look_sensitivity">Sensibilidad de la cámara: %1$s</string>
     <string name="settings_controls_settings_clear_binding">Borrar la unión</string>
+    <string name="settings_controls_settings_desktop_shortcut_conflict">%1$s está reservado para el atajo de escritorio «%2$s» y lo interceptará mientras la vista 3D tenga el foco. ¿Asignarlo de todos modos?</string>
+    <string name="settings_controls_settings_desktop_shortcut_conflict_inline">Conflicto con atajo de escritorio: %1$s (%2$s)</string>
     <string name="settings_controls_settings_game_controller_second_life_twin">Controlador de juegos (Second Life Twin-Stick)</string>
     <string name="settings_controls_settings_hardware_keyboard_sl_standard">Teclado de hardware (SL Standard)</string>
     <string name="settings_controls_settings_invert_look_x_yaw">Invertir vista X (guiñada)</string>
