@@ -12,7 +12,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -89,16 +88,16 @@ internal fun rememberChatComposerAssistController(
     threadKey: ChatDraftKey,
     autoReplace: ChatAutoReplaceController,
 ): ChatComposerAssistController {
-    val allHistory by host.chatSentHistory.history.collectAsState()
+    val allHistory by host.chatSentHistory.history.collectAsStateWithLifecycle()
     val historyLines = allHistory[threadKey].orEmpty()
 
-    val nearby by host.session.nearby.collectAsState()
-    val knownNames by host.session.knownNames.collectAsState()
-    val groupRosters by host.session.groupSessionRosters.collectAsState()
-    val groupMembers by host.session.groupMembers.collectAsState()
-    val conferenceSessions by host.session.conferenceSessions.collectAsState()
-    val rlvaEnabled by host.rlvaEnabled.collectAsState()
-    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
+    val nearby by host.session.nearby.collectAsStateWithLifecycle()
+    val knownNames by host.session.knownNames.collectAsStateWithLifecycle()
+    val groupRosters by host.session.groupSessionRosters.collectAsStateWithLifecycle()
+    val groupMembers by host.session.groupMembers.collectAsStateWithLifecycle()
+    val conferenceSessions by host.session.conferenceSessions.collectAsStateWithLifecycle()
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
     val canShowNames = remember(rlvaEnabled, rlvaRestrictions) {
         !(rlvaEnabled && !host.session.rlva.canShowNames())
     }

@@ -1559,7 +1559,7 @@ class CapabilityAssetCacheTest {
     }
 
     @Test
-    fun permanentHttp404And410ErrorsStayCachedAcrossCooldownAndForceRetryUntilClear() = runBlocking {
+    fun http404And410ErrorsCoolDownAndForceRetryBypasses() = runBlocking {
         val nowMs = AtomicLong(10_000L)
         val id404 = UUID.randomUUID()
         val id410 = UUID.randomUUID()
@@ -1601,23 +1601,19 @@ class CapabilityAssetCacheTest {
             assertEquals(1, attempts404.get())
             assertEquals(1, attempts410.get())
 
-            // Advance clock well beyond max backoff and also try forceRetry = true.
+            // During cooldown, plain requests stay suppressed...
             serveOk.set(true)
-            val _ = nowMs.addAndGet(3_600_000L)
             assertTrue(withTimeout(5_000) { cache.request(id404)!!.await() }.isFailure)
-            assertTrue(withTimeout(5_000) { cache.request(id404, forceRetry = true)!!.await() }.isFailure)
-            assertTrue(withTimeout(5_000) { cache.request(id410)!!.await() }.isFailure)
-            assertTrue(withTimeout(5_000) { cache.request(id410, forceRetry = true)!!.await() }.isFailure)
-            assertEquals("HTTP 404 must remain permanently cached", 1, attempts404.get())
-            assertEquals("HTTP 410 must remain permanently cached", 1, attempts410.get())
+            assertEquals(1, attempts404.get())
 
-            // Grid-switch clear() drops permanent tombstones.
-            cache.clear()
-            assertNull(cache.failure(id404))
-            assertNull(cache.failure(id410))
-            assertEquals("ok-404", withTimeout(5_000) { cache.request(id404)!!.await().getOrThrow() })
-            assertEquals("ok-410", withTimeout(5_000) { cache.request(id410)!!.await().getOrThrow() })
+            // ...but forceRetry always wins (asset may have been created since,
+            // or region re-entry handed out a fresh cap).
+            assertEquals("ok-404", withTimeout(5_000) { cache.request(id404, forceRetry = true)!!.await().getOrThrow() })
             assertEquals(2, attempts404.get())
+
+            // After the cooldown expires a plain request retries too.
+            val _ = nowMs.addAndGet(3_600_000L)
+            assertEquals("ok-410", withTimeout(5_000) { cache.request(id410)!!.await().getOrThrow() })
             assertEquals(2, attempts410.get())
         } finally {
             scope.cancel()

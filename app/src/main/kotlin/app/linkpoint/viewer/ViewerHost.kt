@@ -168,6 +168,7 @@ import app.linkpoint.core.scene.CompiledPoseAnim
 import app.linkpoint.core.scene.FaceCaptureFrame
 import app.linkpoint.core.scene.FaceRetargetOptions
 import app.linkpoint.core.scene.FaceRetargetResult
+import app.linkpoint.core.scene.FileStudioBuildSyncManifestStore
 import app.linkpoint.core.scene.GriefGuardCoordinator
 import app.linkpoint.core.scene.GriefGuardIncident
 import app.linkpoint.core.scene.GriefGuardState
@@ -188,7 +189,12 @@ import app.linkpoint.core.scene.SavedLookPreset
 import app.linkpoint.core.scene.SculptFetcher
 import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.StudioBuildConflictResolution
+import app.linkpoint.core.scene.StudioPlanCodec
+import app.linkpoint.core.scene.StudioPlanRezCoordinator
+import app.linkpoint.core.scene.StudioPlanRezOutcome
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.ViewerSessionStudioPlanAdapter
 import app.linkpoint.core.scene.WaypointTarget
 import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.core.tools.AoAnimEntry
@@ -289,6 +295,7 @@ import app.linkpoint.viewer.data.NotecardDraftStore
 import app.linkpoint.viewer.data.OfflineInventorySnapshotStore
 import app.linkpoint.viewer.data.OfflineOutboxItem
 import app.linkpoint.viewer.data.OfflineOutboxLoadResult
+import app.linkpoint.viewer.data.OfflineOutboxPayload
 import app.linkpoint.viewer.data.OfflineOutboxResult
 import app.linkpoint.viewer.data.OfflineOutboxStore
 import app.linkpoint.viewer.data.OfflineOutboxSyncCoordinator
@@ -310,6 +317,7 @@ import app.linkpoint.viewer.data.SettingsImportResult
 import app.linkpoint.viewer.data.SettingsRollbackSnapshot
 import app.linkpoint.viewer.data.SnapshotJournalStore
 import app.linkpoint.viewer.data.StreamingCacheController
+import app.linkpoint.viewer.data.StudioBuildSyncGatewayResult
 import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.data.TrackJournalStore
 import app.linkpoint.viewer.data.loadBuildGridSettings
@@ -1577,14 +1585,20 @@ class ViewerHost(
     }
 
     internal fun endpointPolicyForGrid(grid: Grid): EndpointPolicy {
-        if (grid.key == Grid.LOCAL.key) return EndpointPolicy.ALLOW_LOCAL
-        if (grid.isCustom &&
-            EndpointPolicy.isExplicitLocalUrl(grid.loginUrl) &&
-            runCatching { EndpointPolicy.requireHttpsOrLoopback(grid.loginUrl) }.isSuccess
-        ) {
-            return EndpointPolicy.ALLOW_LOCAL
-        }
-        return EndpointPolicy.PUBLIC_ONLY
+        // Per-grid transport policy: cleartext caps / unverified TLS come only
+        // from this grid's explicit opt-ins (Grid.allowCleartextCaps /
+        // allowInsecureTls; always false for Agni/Aditi). A custom grid the
+        // user opted into cleartext may also live on loopback/LAN addresses
+        // (typical self-hosted OpenSim), so local endpoints are allowed for
+        // that grid only.
+        val allowsLocal = grid.key == Grid.LOCAL.key ||
+            (grid.isCustom && EndpointPolicy.isExplicitLocalUrl(grid.loginUrl)) ||
+            (grid.isCustom && grid.allowCleartextCaps)
+        return EndpointPolicy.forGrid(
+            allowsLocal = allowsLocal,
+            allowCleartextCaps = grid.allowCleartextCaps,
+            allowInsecureTls = grid.allowInsecureTls,
+        )
     }
     val hasExternalCacheDir: Boolean get() = app.externalCacheDir != null
     private fun resolveCacheRootPath(external: Boolean): File {
@@ -1632,6 +1646,9 @@ class ViewerHost(
 
     @Volatile
     private var offlineOutboxStoreRef: OfflineOutboxStore? = null
+
+    @Volatile
+    private var hopItineraryStoreRef: HopItineraryStore? = null
 
     @Volatile
     private var rentLeaseStoreRef: RentLeaseStore? = null
@@ -1847,6 +1864,13 @@ class ViewerHost(
                     offlineInventorySnapshotStoreRef?.reclaimBytes(bytesToFree) ?: PurgeResult()
                 },
                 clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_GRID_CLEAR,
+            ),
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_HOP_ITINERARIES,
+                purgePriority = 16,
+                bytesUsedProvider = { hopItineraryStoreRef?.sharedLegacyBytesOnDisk() ?: 0L },
+                perGridBytesProvider = { hopItineraryStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
+                clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
             ),
             LocalGridRuntime.studioProjectStorageContributor(app.filesDir) { prefs.deviceTierDefaults },
             ExternalStorageContributor(
@@ -3043,7 +3067,7 @@ class ViewerHost(
             )
         },
     )
-    val hopItineraryStore = HopItineraryStore(app)
+    val hopItineraryStore = HopItineraryStore(app).also { hopItineraryStoreRef = it }
     val hopItineraryController = HopItineraryController(
         store = hopItineraryStore,
         activeGridScopeProvider = { prefs.resolveGridScope(activeGridCacheKey.value) },
@@ -3083,6 +3107,9 @@ class ViewerHost(
             field = value
             offlineOutboxStoreRef = value
         }
+    val studioBuildSyncManifestStore = FileStudioBuildSyncManifestStore(
+        rootDir = File(app.filesDir, "studio_build_sync"),
+    )
     internal var offlineOutboxGatewayOverride: OfflineOutboxSyncGateway? = null
     val pendingOutboxItems = MutableStateFlow<List<OfflineOutboxItem>>(emptyList())
     val outboxReviewBannerVisible = MutableStateFlow(false)
@@ -8364,6 +8391,7 @@ class ViewerHost(
         lindenLedger.reset()
         landWatchdog.reset()
         parcelAudio.clearAccountScope()
+        hopItineraryController.reset()
     }
 
     private suspend fun switchActiveGridCacheLocked(
@@ -9744,9 +9772,11 @@ class ViewerHost(
             }
 
             override fun onImportHopTour(payload: app.linkpoint.core.tools.PairingPayload.HopTour) {
-                val imported = hopItineraryController.importTour(payload.tour)
-                hopItineraryController.startItinerary(imported.id)
-                openPlacesDrawer(PlacesTab.ITINERARIES)
+                val result = hopItineraryController.importTourWithResult(payload.tour)
+                if (!result.stagedForNextLogin) {
+                    hopItineraryController.startItinerary(result.itinerary.id)
+                    openPlacesDrawer(PlacesTab.ITINERARIES)
+                }
             }
 
             override fun onOpenResidentPass(payload: app.linkpoint.core.tools.PairingPayload.ResidentPass) {
@@ -13667,25 +13697,31 @@ class ViewerHost(
     }
 
     suspend fun fetchGridLiveInfo(grid: Grid): GridLiveInfo = withContext(Dispatchers.IO) {
-        val gridPolicy = endpointPolicyForGrid(grid)
-        val gridHttp: Http = if (gridPolicy.allowsLocal) {
-            OkHttpViewerHttp(endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
-        } else {
-            OkHttpViewerHttp(endpointPolicy = EndpointPolicy.PUBLIC_ONLY)
-        }
+        val gridHttp: Http = OkHttpViewerHttp(endpointPolicy = endpointPolicyForGrid(grid))
         GridInfoClient.fetchLiveInfo(gridHttp, grid)
     }
 
-    suspend fun addCustomGrid(rawUri: String, customLabel: String = ""): Grid = withContext(Dispatchers.IO) {
+    suspend fun addCustomGrid(
+        rawUri: String,
+        customLabel: String = "",
+        allowCleartextCaps: Boolean = false,
+        allowInsecureTls: Boolean = false,
+    ): Grid = withContext(Dispatchers.IO) {
         val normalized = LoginClient.normalizeLoginUri(rawUri)
-        val _ = EndpointPolicy.requireHttpsOrLoopback(normalized)
-        val probePolicy = if (EndpointPolicy.isExplicitLocalUrl(normalized)) {
-            EndpointPolicy.ALLOW_LOCAL
-        } else {
-            EndpointPolicy.PUBLIC_ONLY
-        }
+        val _ = EndpointPolicy.requireHttpsOrLoopback(normalized, allowCleartext = allowCleartextCaps)
+        val probePolicy = EndpointPolicy.forGrid(
+            allowsLocal = EndpointPolicy.isExplicitLocalUrl(normalized) || allowCleartextCaps,
+            allowCleartextCaps = allowCleartextCaps,
+            allowInsecureTls = allowInsecureTls,
+        )
         val probeHttp = OkHttpViewerHttp(endpointPolicy = probePolicy)
-        val grid = LoginClient.resolveCustomGrid(probeHttp, rawUri, customLabel)
+        val grid = LoginClient.resolveCustomGrid(
+            probeHttp,
+            rawUri,
+            customLabel,
+            allowCleartextCaps = allowCleartextCaps,
+            allowInsecureTls = allowInsecureTls,
+        )
         val updated = prefs.addCustomGrid(grid)
         customGrids.value = updated
         if (!isLindenSessionActiveOrReconnecting()) {
@@ -13806,6 +13842,7 @@ class ViewerHost(
                                     lindenLedger.clearAccount(accountScope)
                                     landWatchdog.clearAccount(accountScope)
                                     notecardDraftStore.clearAccount(accountScope)
+                                    hopItineraryController.clearAccount(accountScope)
                                     offlineInventorySnapshotStore.clearAccount(accountScope)
                                 }
                                 refreshOutfitLookbookState()
@@ -13849,6 +13886,12 @@ class ViewerHost(
                                 lindenLedger.clearGrid(removedCacheKey)
                                 landWatchdog.clearGrid(removedCacheKey)
                                 notecardDraftStore.clearGrid(removedCacheKey)
+                                hopItineraryController.clearGrid(removedCacheKey)
+                                for (accountScope in exclusiveScopesToPurge) {
+                                    if (!HopItineraryStore.matchesGrid(accountScope, removedCacheKey)) {
+                                        hopItineraryController.clearAccount(accountScope)
+                                    }
+                                }
                                 offlineInventorySnapshotStore.clearGrid(removedCacheKey)
                                 val _ = runCatching { val _ = webViewStorage.refreshStorageSnapshot() }
                             }
@@ -16311,6 +16354,7 @@ class ViewerHost(
         lindenLedger.clearAccount(removedScope)
         landWatchdog.clearAccount(removedScope)
         notecardDraftStore.clearAccount(removedScope)
+        hopItineraryController.clearAccount(removedScope)
         offlineInventorySnapshotStore.clearAccount(removedScope)
         scheduleAppSearchClearAccount(removedScope)
         prefs.clearRecentPeople(removedScope)
@@ -16452,6 +16496,56 @@ class ViewerHost(
         return result
     }
 
+    fun queueOfflineStudioBuildSync(
+        projectId: String,
+        projectName: String,
+        pfsFilePath: String,
+        targetRegionName: String? = null,
+        targetRegionHandle: Long? = null,
+        targetParcelName: String? = null,
+        uploadBundledAssets: Boolean = true,
+        approvedUploadFeeLinden: Int? = null,
+        conflictResolution: StudioBuildConflictResolution = StudioBuildConflictResolution.PAUSE_ON_CONFLICT,
+    ): OfflineOutboxResult<OfflineOutboxItem> {
+        val accountScope = activeAccountKey()
+        val result = offlineOutboxStore.enqueueStudioBuildSync(
+            accountScope = accountScope,
+            projectId = projectId,
+            projectName = projectName,
+            pfsFilePath = pfsFilePath,
+            targetRegionName = targetRegionName,
+            targetRegionHandle = targetRegionHandle,
+            targetParcelName = targetParcelName,
+            uploadBundledAssets = uploadBundledAssets,
+            approvedUploadFeeLinden = approvedUploadFeeLinden,
+            conflictResolution = conflictResolution,
+        )
+        if (result is OfflineOutboxResult.Ok) {
+            pendingOutboxItems.value = offlineOutboxStore.loadItems(accountScope)
+        }
+        return result
+    }
+
+    fun updatePendingOutboxStudioBuild(
+        itemId: String,
+        uploadBundledAssets: Boolean,
+        approvedUploadFeeLinden: Int?,
+        conflictResolution: StudioBuildConflictResolution,
+    ): OfflineOutboxResult<OfflineOutboxItem> {
+        val accountScope = activeAccountKey()
+        val result = offlineOutboxStore.updateStudioBuildSync(
+            accountScope = accountScope,
+            itemId = itemId,
+            uploadBundledAssets = uploadBundledAssets,
+            approvedUploadFeeLinden = approvedUploadFeeLinden,
+            conflictResolution = conflictResolution,
+        )
+        if (result is OfflineOutboxResult.Ok) {
+            pendingOutboxItems.value = offlineOutboxStore.loadItems(accountScope)
+        }
+        return result
+    }
+
     fun syncApprovedOutboxItems(
         approvedIds: Set<String>,
         onComplete: ((OfflineOutboxSyncReport) -> Unit)? = null,
@@ -16549,6 +16643,83 @@ class ViewerHost(
         }
 
         override suspend fun wearOutfitFolder(folderId: UUID, replace: Boolean): OutfitActionResult = session.wearOutfitFolderResult(folderId = folderId, replace = replace)
+
+        override suspend fun syncStudioBuild(
+            payload: OfflineOutboxPayload.DeferredStudioBuildSync,
+        ): StudioBuildSyncGatewayResult {
+            if (!isConnected()) {
+                return StudioBuildSyncGatewayResult.Failed(OfflineOutboxSyncFailureCode.NOT_CONNECTED)
+            }
+            val pfsFile = File(payload.pfsFilePath)
+            if (!pfsFile.isFile) {
+                return StudioBuildSyncGatewayResult.Failed(OfflineOutboxSyncFailureCode.BUILD_FILE_UNAVAILABLE)
+            }
+            val project = runCatching {
+                pfsFile.inputStream().use { stream ->
+                    StudioPlanCodec.readProject(stream, prefs.deviceTierDefaults.pfsReadLimits)
+                }
+            }.getOrElse {
+                return StudioBuildSyncGatewayResult.Failed(OfflineOutboxSyncFailureCode.BUILD_FILE_UNAVAILABLE)
+            }
+            val currentRegion = session.region.value
+            val regionMismatch = when {
+                payload.targetRegionHandle != null ->
+                    currentRegion?.handle != payload.targetRegionHandle
+
+                !payload.targetRegionName.isNullOrBlank() ->
+                    !payload.targetRegionName.equals(currentRegion?.name, ignoreCase = true)
+
+                else -> false
+            }
+            if (regionMismatch) {
+                return StudioBuildSyncGatewayResult.Failed(OfflineOutboxSyncFailureCode.BUILD_REGION_MISMATCH)
+            }
+            val coordinator = StudioPlanRezCoordinator(
+                session = ViewerSessionStudioPlanAdapter(session),
+                manifestStore = studioBuildSyncManifestStore,
+                accountScope = activeAccountKey(),
+            )
+            val preflight = coordinator.evaluatePreflight(project)
+            if (!preflight.canRez) {
+                return StudioBuildSyncGatewayResult.Failed(OfflineOutboxSyncFailureCode.BUILD_PREFLIGHT_BLOCKED)
+            }
+            val quoteSummary = if (payload.uploadBundledAssets) {
+                val quote = coordinator.quoteAssetUploads(project)
+                val approvedCap = payload.approvedUploadFeeLinden
+                if (quote.totalUploadPrice > 0 && (approvedCap == null || quote.totalUploadPrice > approvedCap)) {
+                    return StudioBuildSyncGatewayResult.Failed(
+                        OfflineOutboxSyncFailureCode.BUILD_UPLOAD_FEE_APPROVAL_REQUIRED,
+                    )
+                }
+                quote
+            } else {
+                null
+            }
+            return when (
+                coordinator.rezOrReconcileProject(
+                    project = project,
+                    uploadBundledAssets = payload.uploadBundledAssets,
+                    prequotedTextureUploads = quoteSummary?.quotesByLocalId.orEmpty(),
+                    prequotedMaterialUploads = quoteSummary?.materialQuotesByLocalId.orEmpty(),
+                    conflictResolution = payload.conflictResolution,
+                )
+            ) {
+                is StudioPlanRezOutcome.Completed -> StudioBuildSyncGatewayResult.Completed
+
+                is StudioPlanRezOutcome.Blocked ->
+                    StudioBuildSyncGatewayResult.Failed(OfflineOutboxSyncFailureCode.BUILD_PREFLIGHT_BLOCKED)
+
+                is StudioPlanRezOutcome.ConflictDetected ->
+                    StudioBuildSyncGatewayResult.Failed(OfflineOutboxSyncFailureCode.BUILD_CONFLICT_DETECTED)
+
+                is StudioPlanRezOutcome.Interrupted,
+                is StudioPlanRezOutcome.Cancelled,
+                -> StudioBuildSyncGatewayResult.Failed(OfflineOutboxSyncFailureCode.BUILD_SYNC_INTERRUPTED)
+
+                is StudioPlanRezOutcome.Failed ->
+                    StudioBuildSyncGatewayResult.Failed(OfflineOutboxSyncFailureCode.SYNC_FAILED)
+            }
+        }
     }
 
     /**

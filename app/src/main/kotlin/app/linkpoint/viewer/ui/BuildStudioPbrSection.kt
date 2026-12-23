@@ -53,6 +53,7 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -662,9 +663,8 @@ internal fun BuildStudioPbrSection(
 
     // Alpha & Rendering
     ThemedSectionTitle(stringResource(R.string.world_build_studio_pbr_alpha_rendering))
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+    ThemedFlowActionRow(
+        horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
     ) {
         val alphaModes =
             listOf(
@@ -680,7 +680,6 @@ internal fun BuildStudioPbrSection(
                 label = { Text(stringResource(labelRes)) },
                 modifier =
                 Modifier
-                    .weight(1f)
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("build_pbr_alpha_${mode.name.lowercase()}"),
             )

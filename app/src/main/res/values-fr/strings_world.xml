@@ -639,10 +639,14 @@
     <string name="render_fallback_vulkan_unsupported">Ce périphérique rapporte Vulkan %1$d.%2$d, alors que Linkpoint nécessite Vulkan 1.1+. Filament est automatiquement passé à OpenGL ES.</string>
     <string name="sketchpad_brush_size_label">Taille : %1$d px</string>
     <string name="sketchpad_clear_cd">Effacer la toile d\'esquisse</string>
+    <string name="sketchpad_clear_undo_action">Annuler</string>
+    <string name="sketchpad_cleared_undo_banner">Canevas effacé</string>
     <string name="sketchpad_color_swatch_cd">Sélectionner la couleur de pinceau %1$d</string>
     <string name="sketchpad_opacity_label">Opacité : %1$d%%</string>
     <string name="sketchpad_promote_action">Promouvoir</string>
     <string name="sketchpad_redo_cd">Rétablir le trait</string>
+    <string name="sketchpad_reload_error">Impossible de mettre à jour l\'aperçu en direct de la texture. Vos traits sont sauvegardés — réessayez.</string>
+    <string name="sketchpad_reload_retry_action">Réessayer</string>
     <string name="sketchpad_reset_view_cd">Réinitialiser le zoom et le déplacement</string>
     <string name="sketchpad_resolution_status">Toile : %1$d×%2$d px (plafond %3$d px) · Rechargement en direct L$0</string>
     <string name="sketchpad_status_finger_fallback">Toucher dessine · 2 doigts déplacent/zooment · Rechargements : %1$d</string>
@@ -1374,6 +1378,22 @@
     <string name="world_build_rez_studio_plan_capacity_unknown">Capacité de prims : %1$d requis / — restants</string>
     <string name="world_build_rez_studio_plan_change_file">Changer de plan</string>
     <string name="world_build_rez_studio_plan_close_button">Fermer</string>
+    <plurals name="world_build_rez_studio_plan_compat_hover_text">
+        <item quantity="one">%1$d prim possède un texte flottant qui ne peut pas être synchronisé par protocole et sera ignoré.</item>
+        <item quantity="other">%1$d prims possèdent un texte flottant qui ne peut pas être synchronisé par protocole et sera ignoré.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_particles">
+        <item quantity="one">%1$d prim possède un système de particules qui ne peut pas être synchronisé par protocole et sera ignoré.</item>
+        <item quantity="other">%1$d prims possèdent des systèmes de particules qui ne peuvent pas être synchronisés par protocole et seront ignorés.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_sculpt">
+        <item quantity="one">%1$d prim utilise une géométrie sculpt qui ne peut pas être synchronisée par protocole et sera ignorée.</item>
+        <item quantity="other">%1$d prims utilisent une géométrie sculpt qui ne peut pas être synchronisée par protocole et sera ignorée.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_texture_anim">
+        <item quantity="one">%1$d prim possède une animation de texture qui ne peut pas être synchronisée par protocole et sera ignorée.</item>
+        <item quantity="other">%1$d prims possèdent des animations de texture qui ne peuvent pas être synchronisées par protocole et seront ignorées.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_completed_linked">
         <item quantity="one">%1$d prim rezzé et lié.</item>
         <item quantity="many">%1$d prims rezzés et liés.</item>
@@ -1388,6 +1408,12 @@
         <item quantity="one">%1$d prim rezzé.</item>
         <item quantity="many">%1$d prims rezzés.</item>
         <item quantity="other">%1$d prims rezzés.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_conflict_overwrite_button">Écraser à distance</string>
+    <string name="world_build_rez_studio_plan_conflict_skip_button">Ignorer les conflits</string>
+    <plurals name="world_build_rez_studio_plan_conflict_summary">
+        <item quantity="one">%1$d prim a été modifiée en monde depuis la dernière synchronisation. Choisissez comment continuer.</item>
+        <item quantity="other">%1$d prims ont été modifiées en monde depuis la dernière synchronisation. Choisissez comment continuer.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_connected_li_warning">L\'estimation indicative (~%1$d LI) dépasse la capacité restante de la parcelle (%2$d). Vérifiez GetObjectCost après le rez.</string>
     <string name="world_build_rez_studio_plan_empty_hint">Sélectionnez un fichier PrimForge Studio (.pfs) enregistré pour vérifier la parcelle et les frais d\'importation.</string>
@@ -1414,6 +1440,7 @@
         <item quantity="many">Déconnecté avant de lier %1$d prims rezzés.</item>
         <item quantity="other">Déconnecté avant de lier %1$d prims rezzés.</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_interrupted_before_material_upload">Déconnecté avant l\'envoi du matériau PBR %1$d sur %2$d.</string>
     <string name="world_build_rez_studio_plan_interrupted_before_texture_upload">Déconnecté avant l\'envoi de la texture %1$d sur %2$d.</string>
     <string name="world_build_rez_studio_plan_interrupted_connection_lost">Connexion perdue pendant le rez.</string>
     <plurals name="world_build_rez_studio_plan_interrupted_summary">
@@ -1429,6 +1456,7 @@
     </plurals>
     <string name="world_build_rez_studio_plan_parcel_label">Parcelle : %1$s</string>
     <string name="world_build_rez_studio_plan_parse_empty_file">Le fichier du plan de studio est vide.</string>
+    <string name="world_build_rez_studio_plan_parse_invalid_archive">Archive de projet studio .pfs invalide ou illisible.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_json">JSON invalide dans le plan de studio .pfs.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_local_texture_id">Une entrée de texture locale ne possède pas d\'UUID localTextureId valide.</string>
     <plurals name="world_build_rez_studio_plan_parse_root_index_out_of_range">
@@ -1437,11 +1465,17 @@
         <item quantity="other">L\'index du prim racine %1$d est hors plage pour %2$d prims.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_parse_unsupported_version">Version de schéma .pfs non prise en charge %1$d (attendue : %2$d).</string>
+    <plurals name="world_build_rez_studio_plan_pbr_material_count">
+        <item quantity="one">%1$d matériau PBR</item>
+        <item quantity="other">%1$d matériaux PBR</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_permission_allowed">Création d\'objets : Autorisée</string>
     <string name="world_build_rez_studio_plan_permission_denied">Création d\'objets : Refusée</string>
     <string name="world_build_rez_studio_plan_phase_linking">Liaison du linkset : %1$s</string>
     <string name="world_build_rez_studio_plan_phase_rezzing">Rez du prim %1$d sur %2$d : %3$s</string>
+    <string name="world_build_rez_studio_plan_phase_updating">Mise à jour de la prim %1$d sur %2$d : %3$s</string>
     <string name="world_build_rez_studio_plan_phase_uploading">Importation de la texture %1$d sur %2$d : %3$s</string>
+    <string name="world_build_rez_studio_plan_phase_uploading_materials">Envoi du matériau PBR %1$d sur %2$d : %3$s</string>
     <string name="world_build_rez_studio_plan_pick_file">Choisir un plan .pfs</string>
     <plurals name="world_build_rez_studio_plan_prim_count">
         <item quantity="one">%1$d prim</item>
@@ -1449,10 +1483,16 @@
         <item quantity="other">%1$d prims</item>
     </plurals>
     <string name="world_build_rez_studio_plan_progress_step">Étape %1$d sur %2$d</string>
+    <string name="world_build_rez_studio_plan_queue_offline_button">Mettre en file</string>
+    <string name="world_build_rez_studio_plan_queued_offline_status">\"%1$s\" mis en file dans la boîte d\'envoi pour synchronisation à la reconnexion.</string>
     <string name="world_build_rez_studio_plan_quote_button">Estimer les frais d\'importation</string>
     <string name="world_build_rez_studio_plan_quote_error">Impossible d\'estimer les frais d\'importation : %1$s</string>
     <string name="world_build_rez_studio_plan_quote_total">Frais d\'importation estimés : L$%1$d</string>
     <string name="world_build_rez_studio_plan_quoting">Estimation des frais d\'importation des textures…</string>
+    <plurals name="world_build_rez_studio_plan_reconciled_summary">
+        <item quantity="one">%1$d prim synchronisée (%2$d mise à jour, %3$d ignorée).</item>
+        <item quantity="other">%1$d prims synchronisées (%2$d mises à jour, %3$d ignorées).</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_rez_button">Rezzer le plan</string>
     <string name="world_build_rez_studio_plan_section_plan">Plan sélectionné</string>
     <string name="world_build_rez_studio_plan_section_preflight">Vérification de la parcelle</string>
@@ -2820,7 +2860,7 @@
         <item quantity="other">Minimap · Nord vers le haut · résidents %1$d à proximité</item>
     </plurals>
     <string name="world_map_mini_title">Carte Mini · %1$s</string>
-    <string name="world_map_navigation_mode_active_state">%1$s · Navigation active</string>
+    <string name="world_map_navigation_mode_active_state">%1$s · Navigation activée</string>
     <string name="world_map_no_regions_found">Aucune région en ligne ne correspond à \"%1$s\".</string>
     <string name="world_map_offline_water">Hors ligne / Eau</string>
     <string name="world_map_offline_water_unavailable">Hors ligne / Eau (%1$d, %2$d) — téléportation indisponible</string>
