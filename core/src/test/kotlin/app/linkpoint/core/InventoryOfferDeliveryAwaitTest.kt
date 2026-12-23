@@ -19,13 +19,14 @@ import app.linkpoint.core.net.PacketCodec
 import app.linkpoint.core.net.PacketFlags
 import app.linkpoint.core.net.WireWriter
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.advanceTimeBy
-import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -58,6 +59,18 @@ class InventoryOfferDeliveryAwaitTest {
         InventoryFolder(landmarksFolder, invRoot, "Landmarks", 3, 1),
         InventoryFolder(receivedItemsFolder, invRoot, "Received Items", 50, 1),
     )
+
+    private class ObservingDatagramSocket(
+        private val onImprovedImSend: () -> Unit,
+    ) : DatagramSocket() {
+        override fun send(p: DatagramPacket) {
+            val pkt = PacketCodec.decode(p.data, p.length)
+            if (pkt.messageId == Msg.ImprovedInstantMessage) {
+                onImprovedImSend()
+            }
+            super.send(p)
+        }
+    }
 
     private class OfferDeliveryTestSim : AutoCloseable {
         val socket = DatagramSocket(0, InetAddress.getByName("127.0.0.1"))
@@ -253,7 +266,8 @@ class InventoryOfferDeliveryAwaitTest {
                 fetchedFolders = fetchedFolders,
                 folderItemsByFolderId = mapOf(notecardsFolder to listOf(existingNotecard)),
             )
-            val dispatcher = UnconfinedTestDispatcher(testScheduler)
+            val deliveryScheduler = TestCoroutineScheduler()
+            val dispatcher = UnconfinedTestDispatcher(deliveryScheduler)
             val sessionScope = CoroutineScope(SupervisorJob() + dispatcher)
             var subscriptionCountAtSend = -1
             lateinit var session: ViewerSession
@@ -268,13 +282,9 @@ class InventoryOfferDeliveryAwaitTest {
                         endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
                         maintenanceDispatcher = dispatcher,
                         socketFactory = {
-                            object : DatagramSocket() {
-                                override fun send(p: DatagramPacket) {
-                                    val pkt = PacketCodec.decode(p.data, p.length)
-                                    if (pkt.messageId == Msg.ImprovedInstantMessage && subscriptionCountAtSend < 0) {
-                                        subscriptionCountAtSend = session._inventoryDeliveries.subscriptionCount.value
-                                    }
-                                    super.send(p)
+                            ObservingDatagramSocket {
+                                if (subscriptionCountAtSend < 0) {
+                                    subscriptionCountAtSend = session._inventoryDeliveries.subscriptionCount.value
                                 }
                             }
                         },
@@ -282,7 +292,9 @@ class InventoryOfferDeliveryAwaitTest {
                 },
             )
             try {
-                session.connect(login(sim))
+                withContext(Dispatchers.Default) {
+                    session.connect(login(sim))
+                }
                 session.fetchInventoryFolder(notecardsFolder)
                 assertTrue(notecardsFolder in session.inventory.value.loaded)
                 fetchedFolders.clear()
@@ -300,7 +312,9 @@ class InventoryOfferDeliveryAwaitTest {
                 )
 
                 session.acceptOffer(offer)
-                val acceptIm = sim.awaitNextIm()
+                val acceptIm = withContext(Dispatchers.Default) {
+                    sim.awaitNextIm()
+                }
                 assertTrue(
                     "inventoryDeliveries listener must be subscribed before TASK_INVENTORY_ACCEPTED is sent",
                     subscriptionCountAtSend > 0,
@@ -309,20 +323,22 @@ class InventoryOfferDeliveryAwaitTest {
                 assertTrue("Target folder must remain loaded while awaiting live delivery", notecardsFolder in session.inventory.value.loaded)
 
                 // Live simulator push arrives before the 3500 ms delivery timeout.
-                advanceTimeBy(200L)
-                runCurrent()
+                deliveryScheduler.advanceTimeBy(200L)
+                deliveryScheduler.runCurrent()
                 session.mergeLiveInventoryUpdate(folders = emptyList(), items = listOf(deliveredItem))
-                runCurrent()
+                deliveryScheduler.runCurrent()
 
                 // Advance well past the delivery timeout and confirm no fallback fetch runs.
-                advanceTimeBy(5_000L)
-                runCurrent()
+                deliveryScheduler.advanceTimeBy(5_000L)
+                deliveryScheduler.runCurrent()
 
                 assertTrue("Fallback folder fetch must be skipped after live delivery", fetchedFolders.isEmpty())
                 assertNotNull(session.inventory.value.findItem(deliveredItem.id))
                 assertTrue(notecardsFolder in session.inventory.value.loaded)
             } finally {
-                session.logout()
+                withContext(Dispatchers.Default) {
+                    session.logout()
+                }
                 sessionScope.cancel()
             }
         }
@@ -337,7 +353,8 @@ class InventoryOfferDeliveryAwaitTest {
                 fetchedFolders = fetchedFolders,
                 folderItemsByFolderId = mapOf(notecardsFolder to listOf(fallbackItem)),
             )
-            val dispatcher = UnconfinedTestDispatcher(testScheduler)
+            val deliveryScheduler = TestCoroutineScheduler()
+            val dispatcher = UnconfinedTestDispatcher(deliveryScheduler)
             val sessionScope = CoroutineScope(SupervisorJob() + dispatcher)
             val session = createTestViewerSession(
                 http = http,
@@ -353,7 +370,9 @@ class InventoryOfferDeliveryAwaitTest {
                 },
             )
             try {
-                session.connect(login(sim))
+                withContext(Dispatchers.Default) {
+                    session.connect(login(sim))
+                }
                 session.fetchInventoryFolder(notecardsFolder)
                 assertTrue(notecardsFolder in session.inventory.value.loaded)
                 fetchedFolders.clear()
@@ -369,20 +388,24 @@ class InventoryOfferDeliveryAwaitTest {
                 )
 
                 session.acceptOffer(offer)
-                val _ = sim.awaitNextIm()
+                val _ = withContext(Dispatchers.Default) {
+                    sim.awaitNextIm()
+                }
 
                 // Before timeout expires, no fallback fetch should have started.
-                advanceTimeBy(3_499L)
-                runCurrent()
+                deliveryScheduler.advanceTimeBy(3_499L)
+                deliveryScheduler.runCurrent()
                 assertTrue("Fallback fetch must not start before delivery timeout expires", fetchedFolders.isEmpty())
 
                 // Once timeout expires without a live delivery, force-fetch runs.
-                advanceTimeBy(1L)
-                runCurrent()
+                deliveryScheduler.advanceTimeBy(1L)
+                deliveryScheduler.runCurrent()
                 assertEquals(listOf(notecardsFolder), fetchedFolders.toList())
                 assertNotNull(session.inventory.value.findItem(fallbackItem.id))
             } finally {
-                session.logout()
+                withContext(Dispatchers.Default) {
+                    session.logout()
+                }
                 sessionScope.cancel()
             }
         }
@@ -397,7 +420,8 @@ class InventoryOfferDeliveryAwaitTest {
                 fetchedFolders = fetchedFolders,
                 folderItemsByFolderId = mapOf(objectsFolder to emptyList()),
             )
-            val dispatcher = UnconfinedTestDispatcher(testScheduler)
+            val deliveryScheduler = TestCoroutineScheduler()
+            val dispatcher = UnconfinedTestDispatcher(deliveryScheduler)
             val sessionScope = CoroutineScope(SupervisorJob() + dispatcher)
             val session = createTestViewerSession(
                 http = http,
@@ -413,7 +437,9 @@ class InventoryOfferDeliveryAwaitTest {
                 },
             )
             try {
-                session.connect(login(sim))
+                withContext(Dispatchers.Default) {
+                    session.connect(login(sim))
+                }
                 session.fetchInventoryFolder(objectsFolder)
                 fetchedFolders.clear()
 
@@ -432,11 +458,13 @@ class InventoryOfferDeliveryAwaitTest {
                 )
 
                 session.acceptOffer(offer)
-                val acceptIm = sim.awaitNextIm()
+                val acceptIm = withContext(Dispatchers.Default) {
+                    sim.awaitNextIm()
+                }
                 assertEquals(ImDialog.INVENTORY_ACCEPTED, acceptIm.dialog)
 
-                advanceTimeBy(5_000L)
-                runCurrent()
+                deliveryScheduler.advanceTimeBy(5_000L)
+                deliveryScheduler.runCurrent()
 
                 assertTrue(
                     "Already-cached avatar offer must not overwrite folder with a fetch",
@@ -445,7 +473,9 @@ class InventoryOfferDeliveryAwaitTest {
                 assertNotNull(session.inventory.value.findItem(preDeliveredItem.id))
                 assertTrue(objectsFolder in session.inventory.value.loaded)
             } finally {
-                session.logout()
+                withContext(Dispatchers.Default) {
+                    session.logout()
+                }
                 sessionScope.cancel()
             }
         }
@@ -456,7 +486,8 @@ class InventoryOfferDeliveryAwaitTest {
         OfferDeliveryTestSim().use { sim ->
             val fetchedFolders = CopyOnWriteArrayList<UUID>()
             val http = buildFetchInventoryHttp(fetchedFolders = fetchedFolders)
-            val dispatcher = UnconfinedTestDispatcher(testScheduler)
+            val deliveryScheduler = TestCoroutineScheduler()
+            val dispatcher = UnconfinedTestDispatcher(deliveryScheduler)
             val sessionScope = CoroutineScope(SupervisorJob() + dispatcher)
             val session = createTestViewerSession(
                 http = http,
@@ -472,7 +503,9 @@ class InventoryOfferDeliveryAwaitTest {
                 },
             )
             try {
-                session.connect(login(sim))
+                withContext(Dispatchers.Default) {
+                    session.connect(login(sim))
+                }
                 fetchedFolders.clear()
 
                 // Case 1: Live delivery arrives matching expectedObjectId (even in a custom subfolder).
@@ -488,14 +521,16 @@ class InventoryOfferDeliveryAwaitTest {
                     isTaskOffer = false,
                 )
                 session.acceptOffer(liveOffer)
-                val _ = sim.awaitNextIm()
+                val _ = withContext(Dispatchers.Default) {
+                    sim.awaitNextIm()
+                }
 
                 session.mergeLiveInventoryUpdate(
                     folders = listOf(InventoryFolder(customFolderId, invRoot, "Custom", -1, 1)),
                     items = listOf(liveItem),
                 )
-                advanceTimeBy(5_000L)
-                runCurrent()
+                deliveryScheduler.advanceTimeBy(5_000L)
+                deliveryScheduler.runCurrent()
                 assertTrue("Matching expectedObjectId delivery must skip fallback fetch", fetchedFolders.isEmpty())
 
                 // Case 2: No live delivery arrives -> fallback fetches both Objects and Received Items.
@@ -509,13 +544,17 @@ class InventoryOfferDeliveryAwaitTest {
                     isTaskOffer = false,
                 )
                 session.acceptOffer(timeoutOffer)
-                val _ = sim.awaitNextIm()
+                val _ = withContext(Dispatchers.Default) {
+                    sim.awaitNextIm()
+                }
 
-                advanceTimeBy(3_500L)
-                runCurrent()
+                deliveryScheduler.advanceTimeBy(3_500L)
+                deliveryScheduler.runCurrent()
                 assertEquals(listOf(objectsFolder, receivedItemsFolder), fetchedFolders.toList())
             } finally {
-                session.logout()
+                withContext(Dispatchers.Default) {
+                    session.logout()
+                }
                 sessionScope.cancel()
             }
         }
@@ -526,7 +565,8 @@ class InventoryOfferDeliveryAwaitTest {
         OfferDeliveryTestSim().use { sim ->
             val fetchedFolders = CopyOnWriteArrayList<UUID>()
             val http = buildFetchInventoryHttp(fetchedFolders = fetchedFolders)
-            val dispatcher = UnconfinedTestDispatcher(testScheduler)
+            val deliveryScheduler = TestCoroutineScheduler()
+            val dispatcher = UnconfinedTestDispatcher(deliveryScheduler)
             val sessionScope = CoroutineScope(SupervisorJob() + dispatcher)
             var subscriptionCountAtSend = -1
             lateinit var session: ViewerSession
@@ -541,13 +581,9 @@ class InventoryOfferDeliveryAwaitTest {
                         endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
                         maintenanceDispatcher = dispatcher,
                         socketFactory = {
-                            object : DatagramSocket() {
-                                override fun send(p: DatagramPacket) {
-                                    val pkt = PacketCodec.decode(p.data, p.length)
-                                    if (pkt.messageId == Msg.ImprovedInstantMessage && subscriptionCountAtSend < 0) {
-                                        subscriptionCountAtSend = session._inventoryDeliveries.subscriptionCount.value
-                                    }
-                                    super.send(p)
+                            ObservingDatagramSocket {
+                                if (subscriptionCountAtSend < 0) {
+                                    subscriptionCountAtSend = session._inventoryDeliveries.subscriptionCount.value
                                 }
                             }
                         },
@@ -555,7 +591,9 @@ class InventoryOfferDeliveryAwaitTest {
                 },
             )
             try {
-                session.connect(login(sim))
+                withContext(Dispatchers.Default) {
+                    session.connect(login(sim))
+                }
                 session.fetchInventoryFolder(landmarksFolder)
                 assertTrue(landmarksFolder in session.inventory.value.loaded)
                 fetchedFolders.clear()
@@ -575,7 +613,9 @@ class InventoryOfferDeliveryAwaitTest {
                 )
 
                 session.acceptGroupNoticeAttachment(notice)
-                val acceptIm = sim.awaitNextIm()
+                val acceptIm = withContext(Dispatchers.Default) {
+                    sim.awaitNextIm()
+                }
                 assertTrue(
                     "inventoryDeliveries listener must be subscribed before GROUP_NOTICE_INVENTORY_ACCEPTED is sent",
                     subscriptionCountAtSend > 0,
@@ -584,17 +624,19 @@ class InventoryOfferDeliveryAwaitTest {
                 assertTrue(landmarksFolder in session.inventory.value.loaded)
 
                 val deliveredLm = makeItem(parentId = landmarksFolder, name = "Venue LM", assetType = 3)
-                advanceTimeBy(150L)
-                runCurrent()
+                deliveryScheduler.advanceTimeBy(150L)
+                deliveryScheduler.runCurrent()
                 session.mergeLiveInventoryUpdate(folders = emptyList(), items = listOf(deliveredLm))
-                runCurrent()
+                deliveryScheduler.runCurrent()
 
-                advanceTimeBy(5_000L)
-                runCurrent()
+                deliveryScheduler.advanceTimeBy(5_000L)
+                deliveryScheduler.runCurrent()
                 assertTrue("Fallback folder fetch must be skipped after live group notice delivery", fetchedFolders.isEmpty())
                 assertNotNull(session.inventory.value.findItem(deliveredLm.id))
             } finally {
-                session.logout()
+                withContext(Dispatchers.Default) {
+                    session.logout()
+                }
                 sessionScope.cancel()
             }
         }
@@ -609,7 +651,8 @@ class InventoryOfferDeliveryAwaitTest {
                 fetchedFolders = fetchedFolders,
                 folderItemsByFolderId = mapOf(landmarksFolder to listOf(fallbackLm)),
             )
-            val dispatcher = UnconfinedTestDispatcher(testScheduler)
+            val deliveryScheduler = TestCoroutineScheduler()
+            val dispatcher = UnconfinedTestDispatcher(deliveryScheduler)
             val sessionScope = CoroutineScope(SupervisorJob() + dispatcher)
             val session = createTestViewerSession(
                 http = http,
@@ -625,7 +668,9 @@ class InventoryOfferDeliveryAwaitTest {
                 },
             )
             try {
-                session.connect(login(sim))
+                withContext(Dispatchers.Default) {
+                    session.connect(login(sim))
+                }
                 session.fetchInventoryFolder(landmarksFolder)
                 fetchedFolders.clear()
 
@@ -644,18 +689,22 @@ class InventoryOfferDeliveryAwaitTest {
                 )
 
                 session.acceptGroupNoticeAttachment(notice)
-                val _ = sim.awaitNextIm()
+                val _ = withContext(Dispatchers.Default) {
+                    sim.awaitNextIm()
+                }
 
-                advanceTimeBy(3_499L)
-                runCurrent()
+                deliveryScheduler.advanceTimeBy(3_499L)
+                deliveryScheduler.runCurrent()
                 assertTrue("Fallback fetch must not start before delivery timeout expires", fetchedFolders.isEmpty())
 
-                advanceTimeBy(1L)
-                runCurrent()
+                deliveryScheduler.advanceTimeBy(1L)
+                deliveryScheduler.runCurrent()
                 assertEquals(listOf(landmarksFolder), fetchedFolders.toList())
                 assertNotNull(session.inventory.value.findItem(fallbackLm.id))
             } finally {
-                session.logout()
+                withContext(Dispatchers.Default) {
+                    session.logout()
+                }
                 sessionScope.cancel()
             }
         }
@@ -666,7 +715,8 @@ class InventoryOfferDeliveryAwaitTest {
         OfferDeliveryTestSim().use { sim ->
             val fetchedFolders = CopyOnWriteArrayList<UUID>()
             val http = buildFetchInventoryHttp(fetchedFolders = fetchedFolders)
-            val dispatcher = UnconfinedTestDispatcher(testScheduler)
+            val deliveryScheduler = TestCoroutineScheduler()
+            val dispatcher = UnconfinedTestDispatcher(deliveryScheduler)
             val sessionScope = CoroutineScope(SupervisorJob() + dispatcher)
             val session = createTestViewerSession(
                 http = http,
@@ -682,7 +732,9 @@ class InventoryOfferDeliveryAwaitTest {
                 },
             )
             try {
-                session.connect(login(sim))
+                withContext(Dispatchers.Default) {
+                    session.connect(login(sim))
+                }
                 fetchedFolders.clear()
 
                 val taskOffer = PendingOffer.InventoryOffer(
@@ -710,27 +762,33 @@ class InventoryOfferDeliveryAwaitTest {
 
                 session.acceptOffer(taskOffer)
                 session.acceptGroupNoticeAttachment(notice)
-                val _ = sim.awaitNextIm()
-                val _ = sim.awaitNextIm()
+                withContext(Dispatchers.Default) {
+                    val _ = sim.awaitNextIm()
+                    val _ = sim.awaitNextIm()
+                }
                 assertTrue(
                     "Both delivery listeners should be active before disconnect",
                     session._inventoryDeliveries.subscriptionCount.value >= 2,
                 )
 
                 // Disconnect before timeout expires; pending wait coroutines must cancel cleanly.
-                session.logout()
+                withContext(Dispatchers.Default) {
+                    session.logout()
+                }
                 assertEquals(
                     "All inventoryDeliveries listeners must be cancelled on disconnect",
                     0,
                     session._inventoryDeliveries.subscriptionCount.value,
                 )
 
-                advanceTimeBy(5_000L)
-                runCurrent()
+                deliveryScheduler.advanceTimeBy(5_000L)
+                deliveryScheduler.runCurrent()
                 assertTrue("No fallback folder fetches may run after disconnect", fetchedFolders.isEmpty())
                 assertFalse(notecardsFolder in session.inventory.value.loaded)
             } finally {
-                session.logout()
+                withContext(Dispatchers.Default) {
+                    session.logout()
+                }
                 sessionScope.cancel()
             }
         }

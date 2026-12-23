@@ -1271,7 +1271,10 @@
     <string name="settings_graphics_max_objects_summary">限制离镜头最近的同时可见物体数量，避免 CPU/GPU 卡顿</string>
     <string name="settings_graphics_openxr_stereo">OpenXR / 双眼立体模式</string>
     <string name="settings_graphics_openxr_stereo_summary_active">运行时：%1$s · 已启用（%2$s 毫米 IPD）</string>
+    <string name="settings_graphics_openxr_stereo_summary_battery_saver">省电模式开启时已暂停，以避免双眼渲染带来的 GPU 负载</string>
+    <string name="settings_graphics_openxr_stereo_summary_constrained">在受限设备上已禁用，以避免双眼渲染带来的 GPU 负载</string>
     <string name="settings_graphics_openxr_stereo_summary_off">运行时：%1$s · 已关闭</string>
+    <string name="settings_graphics_openxr_stereo_summary_thermal">温控保护生效期间已暂停，以降低 GPU 发热</string>
     <plurals name="settings_graphics_panel_subtitle">
         <item quantity="other">%1$s · 视距 %2$dm · %3$d 物体 · %4$sx LOD%5$s</item>
     </plurals>
