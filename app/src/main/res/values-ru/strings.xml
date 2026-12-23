@@ -1255,6 +1255,9 @@
     <string name="inventory_multi_select_done">Выйти из режима выбора</string>
     <string name="inventory_multi_select_select_all">Выбрать все</string>
     <string name="inventory_multi_select_toggle">Выбрать предметы</string>
+    <string name="inventory_nav_back_cd">Назад</string>
+    <string name="inventory_nav_forward_cd">Вперед</string>
+    <string name="inventory_nav_target_missing">Предыдущая папка больше недоступна.</string>
     <string name="inventory_open_folder_action">Открыть папку</string>
     <string name="inventory_open_item_action">Открыть предмет</string>
     <string name="inventory_picker_root_my_inventory">Мой инвентарь</string>
@@ -1310,6 +1313,8 @@
     <string name="inventory_protected_folders_unprotect_cd">Снять защиту с %1$s</string>
     <string name="inventory_quick_recents_collapse_cd">Свернуть недавние объекты</string>
     <string name="inventory_quick_recents_expand_cd">Развернуть недавние объекты</string>
+    <string name="inventory_redo_applied">Повторено: %1$s</string>
+    <string name="inventory_redo_target_missing">Невозможно повторить: объект или папка больше не существуют.</string>
     <string name="inventory_search_placeholder">Поиск по всему инвентарю…</string>
     <string name="inventory_section_library">Библиотека</string>
     <string name="inventory_section_marketplace">Объявления Marketplace</string>
@@ -1388,6 +1393,14 @@
     <string name="inventory_tab_recent">Недавние</string>
     <string name="inventory_tab_worn">Надето</string>
     <string name="inventory_takeoff_failed">Не удалось снять %1$s. Попробуйте снова.</string>
+    <string name="inventory_undo_action_move">перемещение</string>
+    <string name="inventory_undo_action_rename">переименование</string>
+    <string name="inventory_undo_action_trash">перемещение в корзину</string>
+    <string name="inventory_undo_applied">Отменено: %1$s</string>
+    <string name="inventory_undo_moved">Перемещено: %1$s</string>
+    <string name="inventory_undo_renamed">Переименовано в %1$s</string>
+    <string name="inventory_undo_target_missing">Невозможно отменить: объект или папка больше не существуют.</string>
+    <string name="inventory_undo_trashed">Перемещено в корзину: %1$s</string>
     <string name="inventory_unprotect_folder">Снять защиту с папки</string>
     <string name="link_manager_action_clean_up">Очистить</string>
     <string name="link_manager_affected_folders">Затронутые наряды и папки (%1$d)</string>
