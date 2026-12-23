@@ -40,7 +40,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/ChangeThumbnailSheet.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/ChatComposer.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/ChatIntelligenceUi.kt 6
 app/src/main/kotlin/app/linkpoint/viewer/ui/ChatMenusAndVoiceCall.kt 1
-app/src/main/kotlin/app/linkpoint/viewer/ui/ChatRichContent.kt 24
+app/src/main/kotlin/app/linkpoint/viewer/ui/ChatRichContent.kt 12
 app/src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt 6
 app/src/main/kotlin/app/linkpoint/viewer/ui/CockpitDragAndDrop.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/ConnectedSessionActions.kt 1
@@ -49,7 +49,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/ControllerMappingDiagram.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/ControlsSettingsScreen.kt 4
 app/src/main/kotlin/app/linkpoint/viewer/ui/DesktopCameraHud.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/DesktopFloatersHost.kt 1
-app/src/main/kotlin/app/linkpoint/viewer/ui/DestinationScreens.kt 24
+app/src/main/kotlin/app/linkpoint/viewer/ui/DestinationScreens.kt 8
 app/src/main/kotlin/app/linkpoint/viewer/ui/DeveloperSettingsScreen.kt 6
 app/src/main/kotlin/app/linkpoint/viewer/ui/EepCameraLightingCaptureDialog.kt 4
 app/src/main/kotlin/app/linkpoint/viewer/ui/EepEditorDialog.kt 6
@@ -59,7 +59,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/EstateTopObjectsSheet.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/ExperiencesScreen.kt 4
 app/src/main/kotlin/app/linkpoint/viewer/ui/FloaterWindowFrame.kt 3
 app/src/main/kotlin/app/linkpoint/viewer/ui/FriendDetailSheet.kt 7
-app/src/main/kotlin/app/linkpoint/viewer/ui/GestureEditorDialog.kt 24
+app/src/main/kotlin/app/linkpoint/viewer/ui/GestureEditorDialog.kt 11
 app/src/main/kotlin/app/linkpoint/viewer/ui/GesturesScreen.kt 4
 app/src/main/kotlin/app/linkpoint/viewer/ui/GraphicsSettingsSection.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/GridSearchScreen.kt 3
@@ -86,7 +86,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryContentListSection.kt 4
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryCreateMenuSheet.kt 5
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryDialogs.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryGridAndRecents.kt 6
-app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryHeaderAndBreadcrumbs.kt 24
+app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryHeaderAndBreadcrumbs.kt 12
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryLandmarkInspectorSheet.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryLinkManagerSheet.kt 4
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryMediaPreviewSheet.kt 5
@@ -105,7 +105,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/LslScriptEditorDialog.kt 9
 app/src/main/kotlin/app/linkpoint/viewer/ui/MapInspectorQuickActionsSection.kt 3
 app/src/main/kotlin/app/linkpoint/viewer/ui/MapInspectorSearchAndSelectionSection.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/MapInspectorTeleportHeader.kt 2
-app/src/main/kotlin/app/linkpoint/viewer/ui/MapScreen.kt 24
+app/src/main/kotlin/app/linkpoint/viewer/ui/MapScreen.kt 5
 app/src/main/kotlin/app/linkpoint/viewer/ui/MarketplaceListingsView.kt 5
 app/src/main/kotlin/app/linkpoint/viewer/ui/McpControlCenterScreen.kt 11
 app/src/main/kotlin/app/linkpoint/viewer/ui/McpHudOverlays.kt 3
