@@ -22,13 +22,18 @@ Prunes superseded caches so active repository cache usage stays well below the
 4. ``opensim-dist-*`` duplicates on ``refs/pull/*/merge``: delete PR-scoped
    copies whenever a ``refs/heads/main`` baseline exists for the same key (and
    keep only the newest ``refs/heads/main`` copy if duplicates exist).
-5. Gradle configuration caches on ``refs/heads/main``:
-   - ``app-build`` self-repairing caches: retain only the newest
-     ``gradle-config-cache-v3-Linux-app-build-`` entry and delete older ``v3``
-     entries plus legacy ``gradle-config-cache-v2-Linux-app-build-`` entries.
-   - All other ``gradle-config-cache-v2-Linux-<scope>-<hash>`` scopes: group by
-     ``<scope>``, retain only the newest entry per scope, and delete older
-     hashes.
+5. Gradle configuration caches:
+   - Self-repairing ``gradle-config-cache-v3-Linux-<scope>-<hash>-<sha>-<attempt>``
+     caches on ``refs/heads/main``: group by ``<scope>``, retain only the newest
+     entry per scope, and delete older entries.
+   - PR-branch ``gradle-config-cache-v3-Linux-<scope>-<hash>-<sha>-<attempt>``
+     caches on ``refs/pull/*/merge``: group by ``(ref, <scope>)``, retain only
+     the newest entry per PR ref and scope, and delete older entries.
+   - Legacy ``gradle-config-cache-v2-Linux-app-build-`` entries on
+     ``refs/heads/main``: delete unconditionally.
+   - All other ``gradle-config-cache-v2-Linux-<scope>-<hash>`` scopes on
+     ``refs/heads/main``: group by ``<scope>``, retain only the newest entry per
+     scope, and delete older hashes.
 """
 
 from __future__ import annotations
@@ -65,6 +70,7 @@ SETUP_GRADLE_SUBCACHE_PREFIXES: tuple[str, ...] = (
 
 OPENSIM_DIST_PREFIX = "opensim-dist-"
 CONFIG_CACHE_V2_PREFIX = "gradle-config-cache-v2-Linux-"
+CONFIG_CACHE_V3_PREFIX = "gradle-config-cache-v3-Linux-"
 APP_BUILD_CONFIG_CACHE_V3_PREFIX = "gradle-config-cache-v3-Linux-app-build-"
 APP_BUILD_CONFIG_CACHE_V2_PREFIX = "gradle-config-cache-v2-Linux-app-build-"
 DEFAULT_SAVE_WINDOW_MINUTES = 60
@@ -173,6 +179,16 @@ def _extract_v2_config_cache_scope(key: str) -> str | None:
     return scope
 
 
+def _extract_v3_config_cache_scope(key: str) -> str | None:
+    if not key.startswith(CONFIG_CACHE_V3_PREFIX):
+        return None
+    suffix = key[len(CONFIG_CACHE_V3_PREFIX) :]
+    parts = suffix.rsplit("-", 3)
+    if len(parts) != 4 or any(not part for part in parts):
+        return None
+    return parts[0]
+
+
 def select_caches_to_delete(
     raw_caches: Iterable[dict],
     *,
@@ -255,30 +271,47 @@ def select_caches_to_delete(
             if entry.key in main_opensim_by_key and PR_MERGE_REF_RE.match(entry.ref):
                 mark(entry, "pr-duplicate-opensim-dist")
 
-    # 5. Configuration caches on main:
-    #    - app-build: keep newest v3, prune older v3 & legacy v2.
-    #    - all other v2 scopes: group by scope, keep newest entry per scope, prune older hashes.
-    app_build_v3_configs: list[CacheEntry] = []
+    # 5. Configuration caches:
+    #    - main v3 scopes: group by scope, keep newest entry per scope, prune older entries.
+    #    - PR merge ref v3 scopes: group by (ref, scope), keep newest entry, prune older entries.
+    #    - main legacy app-build v2: delete unconditionally.
+    #    - all other main v2 scopes: group by scope, keep newest entry per scope, prune older hashes.
+    v3_configs_by_scope: dict[str, list[CacheEntry]] = {}
     v2_configs_by_scope: dict[str, list[CacheEntry]] = {}
     for entry in main_entries:
         if entry.key.startswith(APP_BUILD_CONFIG_CACHE_V2_PREFIX):
             mark(entry, "legacy-app-build-config-cache-v2")
-        elif entry.key.startswith(APP_BUILD_CONFIG_CACHE_V3_PREFIX):
-            app_build_v3_configs.append(entry)
         else:
-            scope = _extract_v2_config_cache_scope(entry.key)
-            if scope is not None:
-                v2_configs_by_scope.setdefault(scope, []).append(entry)
+            scope_v3 = _extract_v3_config_cache_scope(entry.key)
+            if scope_v3 is not None:
+                v3_configs_by_scope.setdefault(scope_v3, []).append(entry)
+                continue
+            scope_v2 = _extract_v2_config_cache_scope(entry.key)
+            if scope_v2 is not None:
+                v2_configs_by_scope.setdefault(scope_v2, []).append(entry)
 
-    if app_build_v3_configs:
-        ordered_configs = sorted(app_build_v3_configs, key=lambda e: (e.created_at, e.cache_id))
-        for entry in ordered_configs[:-1]:
-            mark(entry, "superseded-app-build-config-cache-v3")
+    for scope, scoped_entries in v3_configs_by_scope.items():
+        ordered_v3 = sorted(scoped_entries, key=lambda e: (e.created_at, e.cache_id))
+        for entry in ordered_v3[:-1]:
+            mark(entry, f"superseded-gradle-config-cache-v3:{scope}")
 
     for scope, scoped_entries in v2_configs_by_scope.items():
         ordered_v2 = sorted(scoped_entries, key=lambda e: (e.created_at, e.cache_id))
         for entry in ordered_v2[:-1]:
             mark(entry, f"superseded-gradle-config-cache-v2:{scope}")
+
+    pr_v3_configs_by_ref_scope: dict[tuple[str, str], list[CacheEntry]] = {}
+    for entry in entries:
+        if not PR_MERGE_REF_RE.match(entry.ref):
+            continue
+        scope_v3 = _extract_v3_config_cache_scope(entry.key)
+        if scope_v3 is not None:
+            pr_v3_configs_by_ref_scope.setdefault((entry.ref, scope_v3), []).append(entry)
+
+    for (_ref, scope), scoped_entries in pr_v3_configs_by_ref_scope.items():
+        ordered_pr_v3 = sorted(scoped_entries, key=lambda e: (e.created_at, e.cache_id))
+        for entry in ordered_pr_v3[:-1]:
+            mark(entry, f"superseded-pr-gradle-config-cache-v3:{scope}")
 
     return sorted(candidates_by_id.values(), key=lambda c: (c.reason, c.key, c.cache_id))
 

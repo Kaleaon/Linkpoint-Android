@@ -252,6 +252,40 @@ internal fun InventoryContextualActionSheetHost(
                         )
                     }
                 },
+                onTryOnFolderOutfit = { folder ->
+                    if (!InventoryActionLogic.canMutateOutfit(
+                            isConnected = host.session.state.value == ConnectionState.CONNECTED,
+                            isOutfitMutationBusy = isOutfitSwapBusy,
+                        )
+                    ) {
+                        return@InventoryActionBottomSheet
+                    }
+                    activeSheetTarget = null
+                    uiScope.launch {
+                        val result = host.tryOnOutfitFolderResult(
+                            folderId = folder.id,
+                            demoName = folder.name,
+                            replace = false,
+                        )
+                        val outcome = InventoryActionLogic.formatOutfitActionOutcome(ctx, result) { ok ->
+                            if (ok.itemCount > 0) {
+                                ctx.resources.getQuantityString(
+                                    R.plurals.social_info_outfit_added_items,
+                                    ok.itemCount,
+                                    ok.itemCount,
+                                    folder.name,
+                                )
+                            } else {
+                                ctx.getString(R.string.social_info_outfit_no_wearables, folder.name)
+                            }
+                        }
+                        InventoryActionLogic.dispatchOutfitActionOutcome(
+                            outcome = outcome,
+                            onNotice = ::showOutfitNotice,
+                            onError = ::showOutfitError,
+                        )
+                    }
+                },
                 onRemoveFolderOutfit = { folder ->
                     if (!InventoryActionLogic.canMutateOutfit(
                             isConnected = host.session.state.value == ConnectionState.CONNECTED,
@@ -308,6 +342,12 @@ internal fun InventoryContextualActionSheetHost(
                     if (host.unpackProgress.value !is UnpackProgressState.Working) {
                         activeSheetTarget = null
                         host.unpackBoxItem(item)
+                    }
+                },
+                onUnpackAndTryOnBox = { item ->
+                    if (host.unpackProgress.value !is UnpackProgressState.Working) {
+                        activeSheetTarget = null
+                        host.unpackBoxItem(item, alsoTryOn = true)
                     }
                 },
                 onRezItem = { item ->
