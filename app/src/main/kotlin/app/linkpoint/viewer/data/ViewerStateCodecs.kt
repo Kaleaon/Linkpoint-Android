@@ -4,8 +4,10 @@ import app.linkpoint.core.scene.AvatarRenderOverride
 import app.linkpoint.core.scene.CameraBookmark
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
+import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.HudStableKey
+import app.linkpoint.viewer.world.HudTapMacro
 import app.linkpoint.viewer.world.MultiHudState
 import app.linkpoint.viewer.world.PersistedHudEntry
 import kotlinx.serialization.Serializable
@@ -526,6 +528,190 @@ object MultiHudStateCodec {
                 val _ = out.remove(eldest)
             }
             out.values.toList()
+        }.getOrDefault(emptyList())
+    }
+}
+
+/**
+ * Versioned `kotlinx.serialization.json` codec for durable [HudTapMacro] persistence in
+ * `SharedPreferences`, scoped per avatar UUID and grid. Bounded to [MAX_HUD_MACROS] entries;
+ * corrupt payloads or invalid entries fail open.
+ */
+object HudTapMacroCodec {
+    const val SCHEMA_VERSION = 1
+    const val MAX_HUD_MACROS = MultiHudState.DEFAULT_MAX_PERSISTED_MACROS
+    private const val KIND_ATTACH_ITEM = "attach_item"
+    private const val KIND_OBJECT_UUID = "object_uuid"
+    private const val MAX_LABEL_LEN = 64
+    private const val MAX_COORD = 64f
+    private val ZERO_UUID = UUID(0L, 0L)
+
+    @Serializable
+    private data class Vec3Dto(
+        val x: Double = 0.0,
+        val y: Double = 0.0,
+        val z: Double = 0.0,
+    )
+
+    @Serializable
+    private data class QuatDto(
+        val x: Double = 0.0,
+        val y: Double = 0.0,
+        val z: Double = 0.0,
+        val w: Double = 1.0,
+    )
+
+    @Serializable
+    private data class HudTapMacroDto(
+        val id: String,
+        val label: String,
+        val hudKind: String,
+        val hudId: String,
+        val hudLabel: String,
+        val childFullId: String? = null,
+        val childName: String? = null,
+        val relPos: Vec3Dto = Vec3Dto(),
+        val relRot: QuatDto = QuatDto(),
+        val faceIndex: Int = 0,
+        val hitPos: Vec3Dto = Vec3Dto(),
+        val uv: Vec3Dto = Vec3Dto(),
+        val st: Vec3Dto = Vec3Dto(),
+        val normal: Vec3Dto = Vec3Dto(),
+        val binormal: Vec3Dto = Vec3Dto(),
+        val pinned: Boolean = true,
+    )
+
+    @Serializable
+    private data class HudTapMacroEnvelopeDto(
+        val v: Int = SCHEMA_VERSION,
+        val macros: List<HudTapMacroDto> = emptyList(),
+    )
+
+    private fun sanitizeFloat(v: Float, defaultValue: Float, minValue: Float, maxValue: Float): Float = if (v.isFinite()) v.coerceIn(minValue, maxValue) else defaultValue
+
+    private fun Vec3.toDto(): Vec3Dto = Vec3Dto(
+        x = sanitizeFloat(x, 0f, -MAX_COORD, MAX_COORD).toDouble(),
+        y = sanitizeFloat(y, 0f, -MAX_COORD, MAX_COORD).toDouble(),
+        z = sanitizeFloat(z, 0f, -MAX_COORD, MAX_COORD).toDouble(),
+    )
+
+    private fun Vec3Dto.toVec3(): Vec3 = Vec3(
+        x = sanitizeFloat(x.toFloat(), 0f, -MAX_COORD, MAX_COORD),
+        y = sanitizeFloat(y.toFloat(), 0f, -MAX_COORD, MAX_COORD),
+        z = sanitizeFloat(z.toFloat(), 0f, -MAX_COORD, MAX_COORD),
+    )
+
+    private fun Quat.toDto(): QuatDto = QuatDto(
+        x = sanitizeFloat(x, 0f, -1f, 1f).toDouble(),
+        y = sanitizeFloat(y, 0f, -1f, 1f).toDouble(),
+        z = sanitizeFloat(z, 0f, -1f, 1f).toDouble(),
+        w = sanitizeFloat(w, 1f, -1f, 1f).toDouble(),
+    )
+
+    private fun QuatDto.toQuat(): Quat = Quat(
+        x = sanitizeFloat(x.toFloat(), 0f, -1f, 1f),
+        y = sanitizeFloat(y.toFloat(), 0f, -1f, 1f),
+        z = sanitizeFloat(z.toFloat(), 0f, -1f, 1f),
+        w = sanitizeFloat(w.toFloat(), 1f, -1f, 1f),
+    )
+
+    fun encode(macros: List<HudTapMacro>): String {
+        val deduplicated = LinkedHashMap<String, HudTapMacro>()
+        for (macro in macros) {
+            if (!macro.isDurable) continue
+            val cleanId = macro.id.trim().take(128)
+            val cleanLabel = macro.label.trim().take(MAX_LABEL_LEN)
+            if (cleanId.isEmpty() || cleanLabel.isEmpty()) continue
+            val uuid = when (val key = macro.hudKey) {
+                is HudStableKey.AttachItem -> key.attachItemId
+                is HudStableKey.ObjectUuid -> key.fullId
+                is HudStableKey.Local -> continue
+            }
+            if (uuid == ZERO_UUID) continue
+            deduplicated[cleanId] = macro.copy(
+                id = cleanId,
+                label = cleanLabel,
+                hudLabel = macro.hudLabel.trim().take(MAX_LABEL_LEN).ifEmpty { cleanLabel },
+                childName = macro.childName?.trim()?.takeIf { it.isNotEmpty() }?.take(MAX_LABEL_LEN),
+            )
+        }
+        val bounded = deduplicated.values.toList().takeLast(MAX_HUD_MACROS)
+        val dtos = bounded.mapNotNull { macro ->
+            val (kind, uuid) = when (val key = macro.hudKey) {
+                is HudStableKey.AttachItem -> KIND_ATTACH_ITEM to key.attachItemId
+                is HudStableKey.ObjectUuid -> KIND_OBJECT_UUID to key.fullId
+                is HudStableKey.Local -> return@mapNotNull null
+            }
+            HudTapMacroDto(
+                id = macro.id,
+                label = macro.label,
+                hudKind = kind,
+                hudId = uuid.toString(),
+                hudLabel = macro.hudLabel,
+                childFullId = macro.childFullId?.takeIf { it != ZERO_UUID }?.toString(),
+                childName = macro.childName,
+                relPos = macro.relativePosition.toDto(),
+                relRot = macro.relativeRotation.toDto(),
+                faceIndex = macro.faceIndex.coerceAtLeast(0),
+                hitPos = macro.hitPosition.toDto(),
+                uv = macro.uv.toDto(),
+                st = macro.st.toDto(),
+                normal = macro.normal.toDto(),
+                binormal = macro.binormal.toDto(),
+                pinned = macro.pinned,
+            )
+        }
+        return viewerStateJson.encodeToString(
+            HudTapMacroEnvelopeDto.serializer(),
+            HudTapMacroEnvelopeDto(v = SCHEMA_VERSION, macros = dtos),
+        )
+    }
+
+    fun decode(raw: String?): List<HudTapMacro> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val root = viewerStateJson.parseToJsonElement(raw) as? JsonObject ?: return emptyList()
+            val version = (root["v"] as? JsonPrimitive)?.intOrNull ?: SCHEMA_VERSION
+            if (version <= 0 || version > SCHEMA_VERSION) return emptyList()
+            val arr = root["macros"] as? JsonArray ?: return emptyList()
+            val out = LinkedHashMap<String, HudTapMacro>()
+            for (elem in arr) {
+                if (elem !is JsonObject) continue
+                val dto = runCatching {
+                    viewerStateJson.decodeFromJsonElement(HudTapMacroDto.serializer(), elem)
+                }.getOrNull() ?: continue
+                val cleanId = dto.id.trim().take(128)
+                val cleanLabel = dto.label.trim().take(MAX_LABEL_LEN)
+                if (cleanId.isEmpty() || cleanLabel.isEmpty()) continue
+                val hudUuid = runCatching { UUID.fromString(dto.hudId.trim()) }.getOrNull() ?: continue
+                if (hudUuid == ZERO_UUID) continue
+                val hudKey = when (dto.hudKind.trim()) {
+                    KIND_ATTACH_ITEM -> HudStableKey.AttachItem(hudUuid)
+                    KIND_OBJECT_UUID -> HudStableKey.ObjectUuid(hudUuid)
+                    else -> continue
+                }
+                val childUuid = dto.childFullId?.trim()?.takeIf { it.isNotEmpty() }?.let {
+                    runCatching { UUID.fromString(it) }.getOrNull()?.takeIf { u -> u != ZERO_UUID }
+                }
+                out[cleanId] = HudTapMacro(
+                    id = cleanId,
+                    label = cleanLabel,
+                    hudKey = hudKey,
+                    hudLabel = dto.hudLabel.trim().take(MAX_LABEL_LEN).ifEmpty { cleanLabel },
+                    childFullId = childUuid,
+                    childName = dto.childName?.trim()?.takeIf { it.isNotEmpty() }?.take(MAX_LABEL_LEN),
+                    relativePosition = dto.relPos.toVec3(),
+                    relativeRotation = dto.relRot.toQuat(),
+                    faceIndex = dto.faceIndex.coerceAtLeast(0),
+                    hitPosition = dto.hitPos.toVec3(),
+                    uv = dto.uv.toVec3(),
+                    st = dto.st.toVec3(),
+                    normal = dto.normal.toVec3(),
+                    binormal = dto.binormal.toVec3(),
+                    pinned = dto.pinned,
+                )
+            }
+            out.values.toList().takeLast(MAX_HUD_MACROS)
         }.getOrDefault(emptyList())
     }
 }
