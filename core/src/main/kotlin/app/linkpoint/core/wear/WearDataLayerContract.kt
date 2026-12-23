@@ -24,6 +24,8 @@ object WearDataLayerPaths {
     const val RADAR_NEARBY_DATA_PATH = "/linkpoint/radar/nearby"
     const val ROUTINES_STATE_DATA_PATH = "/linkpoint/routines/state"
     const val CAMERA_STATUS_DATA_PATH = "/linkpoint/camera/status"
+    const val OFFERS_PENDING_DATA_PATH = "/linkpoint/offers/pending"
+    const val OUTFITS_SAVED_DATA_PATH = "/linkpoint/outfits/saved"
 
     const val COMMAND_PATH_PREFIX = "/linkpoint/command/"
     const val CMD_TOGGLE_VOICE_MUTE = "${COMMAND_PATH_PREFIX}toggle_voice_mute"
@@ -36,6 +38,8 @@ object WearDataLayerPaths {
     const val CMD_STOP_QUICK_ROUTINE = "${COMMAND_PATH_PREFIX}stop_quick_routine"
     const val CMD_CAPTURE_SNAPSHOT = "${COMMAND_PATH_PREFIX}capture_snapshot"
     const val CMD_TRIGGER_HUD_MACRO = "${COMMAND_PATH_PREFIX}trigger_hud_macro"
+    const val CMD_RESPOND_TO_OFFER = "${COMMAND_PATH_PREFIX}respond_to_offer"
+    const val CMD_WEAR_SAVED_OUTFIT = "${COMMAND_PATH_PREFIX}wear_saved_outfit"
 }
 
 /**
@@ -58,6 +62,10 @@ object WearSyncBounds {
     const val MAX_ROUTINE_SUMMARY_CHARS = 120
     const val MAX_CAMERA_COUNTDOWN_SECONDS = 10
     const val MAX_STATUS_MESSAGE_CHARS = 160
+    const val MAX_PENDING_OFFERS = 8
+    const val MAX_OFFER_MESSAGE_CHARS = 120
+    const val MAX_SAVED_OUTFITS = 12
+    const val MAX_OUTFIT_NAME_CHARS = 64
 }
 
 /**
@@ -622,6 +630,258 @@ data class WearCameraStatusSnapshot(
 }
 
 /**
+ * Kind of pending Second Life offer synced over `/linkpoint/offers/pending`.
+ */
+enum class WearOfferKind {
+    LURE,
+    FRIEND,
+    INVENTORY,
+    GROUP_INVITE,
+    TELEPORT_REQUEST,
+    CONFERENCE_INVITE,
+    ;
+
+    companion object {
+        fun fromKey(raw: String?): WearOfferKind? = entries.firstOrNull { it.name.equals(raw?.trim(), ignoreCase = true) }
+    }
+}
+
+/**
+ * Compact pending offer card entry synced from phone to watch.
+ */
+data class WearPendingOfferItem(
+    val id: String,
+    val kind: WearOfferKind,
+    val fromName: String,
+    val messagePreview: String = "",
+    val detailLabel: String? = null,
+    val membershipFee: Int = 0,
+) {
+    val requiresAcceptConfirmation: Boolean
+        get() = kind == WearOfferKind.LURE || (kind == WearOfferKind.GROUP_INVITE && membershipFee > 0)
+
+    fun normalized(): WearPendingOfferItem = copy(
+        id = id.trim(),
+        fromName = fromName.trim().take(64),
+        messagePreview = messagePreview.trim().take(WearSyncBounds.MAX_OFFER_MESSAGE_CHARS),
+        detailLabel = detailLabel?.trim()?.takeIf { it.isNotEmpty() }?.take(64),
+        membershipFee = membershipFee.coerceAtLeast(0),
+    )
+}
+
+/**
+ * Bounded list of pending offers synced over `/linkpoint/offers/pending`.
+ */
+data class WearOffersSnapshot(
+    val connected: Boolean = false,
+    val offers: List<WearPendingOfferItem> = emptyList(),
+    val totalCount: Int = 0,
+    val updatedAtMs: Long = 0L,
+) {
+    fun normalized(): WearOffersSnapshot {
+        if (!connected) {
+            return EMPTY.copy(updatedAtMs = updatedAtMs.coerceAtLeast(0L))
+        }
+        val cleanOffers = offers.asSequence()
+            .map { it.normalized() }
+            .filter { it.id.isNotEmpty() && it.fromName.isNotEmpty() }
+            .distinctBy { it.id }
+            .take(WearSyncBounds.MAX_PENDING_OFFERS)
+            .toList()
+        return copy(
+            connected = true,
+            offers = cleanOffers,
+            totalCount = totalCount.coerceAtLeast(cleanOffers.size),
+            updatedAtMs = updatedAtMs.coerceAtLeast(0L),
+        )
+    }
+
+    fun contentEquals(other: WearOffersSnapshot): Boolean {
+        val a = normalized()
+        val b = other.normalized()
+        return a.connected == b.connected && a.totalCount == b.totalCount && a.offers == b.offers
+    }
+
+    fun toJsonString(): String {
+        val norm = normalized()
+        return buildJsonObject {
+            put("connected", norm.connected)
+            put("totalCount", norm.totalCount)
+            put("updatedAtMs", norm.updatedAtMs)
+            put(
+                "offers",
+                buildJsonArray {
+                    for (offer in norm.offers) {
+                        val _ = add(
+                            buildJsonObject {
+                                put("id", offer.id)
+                                put("kind", offer.kind.name)
+                                put("fromName", offer.fromName)
+                                put("messagePreview", offer.messagePreview)
+                                offer.detailLabel?.let { put("detailLabel", it) }
+                                put("membershipFee", offer.membershipFee)
+                            },
+                        )
+                    }
+                },
+            )
+        }.toString()
+    }
+
+    fun toPayloadBytes(): ByteArray = toJsonString().toByteArray(Charsets.UTF_8)
+
+    companion object {
+        val EMPTY = WearOffersSnapshot(connected = false, offers = emptyList(), totalCount = 0, updatedAtMs = 0L)
+
+        fun fromJsonString(raw: String?): WearOffersSnapshot {
+            if (raw.isNullOrBlank()) return EMPTY
+            val obj = parseJsonObjectOrNull(raw) ?: return EMPTY
+            val connected = obj.booleanField("connected") ?: false
+            val updatedAtMs = obj.longField("updatedAtMs") ?: 0L
+            if (!connected) {
+                return EMPTY.copy(updatedAtMs = updatedAtMs.coerceAtLeast(0L))
+            }
+            val arr = obj.arrayField("offers") ?: JsonArray(emptyList())
+            val parsed = arr.mapNotNull { elem ->
+                val item = elem as? JsonObject ?: return@mapNotNull null
+                val id = item.stringField("id")?.trim().orEmpty()
+                val kind = WearOfferKind.fromKey(item.stringField("kind")) ?: return@mapNotNull null
+                val fromName = item.stringField("fromName")?.trim().orEmpty()
+                if (id.isEmpty() || fromName.isEmpty()) return@mapNotNull null
+                WearPendingOfferItem(
+                    id = id,
+                    kind = kind,
+                    fromName = fromName,
+                    messagePreview = item.stringField("messagePreview").orEmpty(),
+                    detailLabel = item.stringField("detailLabel"),
+                    membershipFee = item.intField("membershipFee") ?: 0,
+                )
+            }
+            val totalCount = obj.intField("totalCount") ?: parsed.size
+            return WearOffersSnapshot(
+                connected = true,
+                offers = parsed,
+                totalCount = totalCount,
+                updatedAtMs = updatedAtMs,
+            ).normalized()
+        }
+
+        fun fromPayloadBytes(bytes: ByteArray?): WearOffersSnapshot = fromJsonString(bytes?.toString(Charsets.UTF_8))
+    }
+}
+
+/**
+ * Compact saved outfit folder entry synced over `/linkpoint/outfits/saved`.
+ */
+data class WearSavedOutfitItem(
+    val folderId: String,
+    val name: String,
+) {
+    fun normalized(): WearSavedOutfitItem = copy(
+        folderId = folderId.trim(),
+        name = name.trim().take(WearSyncBounds.MAX_OUTFIT_NAME_CHARS),
+    )
+}
+
+/**
+ * Bounded list of saved outfit folders and active outfit metadata synced from phone to watch.
+ */
+data class WearOutfitsSnapshot(
+    val connected: Boolean = false,
+    val activeOutfitId: String? = null,
+    val activeOutfitTitle: String? = null,
+    val outfits: List<WearSavedOutfitItem> = emptyList(),
+    val updatedAtMs: Long = 0L,
+) {
+    fun normalized(): WearOutfitsSnapshot {
+        if (!connected) {
+            return EMPTY.copy(updatedAtMs = updatedAtMs.coerceAtLeast(0L))
+        }
+        val cleanOutfits = outfits.asSequence()
+            .map { it.normalized() }
+            .filter { it.folderId.isNotEmpty() && it.name.isNotEmpty() }
+            .distinctBy { it.folderId }
+            .take(WearSyncBounds.MAX_SAVED_OUTFITS)
+            .toList()
+        return copy(
+            connected = true,
+            activeOutfitId = activeOutfitId?.trim()?.takeIf { it.isNotEmpty() },
+            activeOutfitTitle = activeOutfitTitle?.trim()?.takeIf { it.isNotEmpty() }?.take(WearSyncBounds.MAX_OUTFIT_NAME_CHARS),
+            outfits = cleanOutfits,
+            updatedAtMs = updatedAtMs.coerceAtLeast(0L),
+        )
+    }
+
+    fun contentEquals(other: WearOutfitsSnapshot): Boolean {
+        val a = normalized()
+        val b = other.normalized()
+        return a.connected == b.connected &&
+            a.activeOutfitId == b.activeOutfitId &&
+            a.activeOutfitTitle == b.activeOutfitTitle &&
+            a.outfits == b.outfits
+    }
+
+    fun toJsonString(): String {
+        val norm = normalized()
+        return buildJsonObject {
+            put("connected", norm.connected)
+            norm.activeOutfitId?.let { put("activeOutfitId", it) }
+            norm.activeOutfitTitle?.let { put("activeOutfitTitle", it) }
+            put("updatedAtMs", norm.updatedAtMs)
+            put(
+                "outfits",
+                buildJsonArray {
+                    for (outfit in norm.outfits) {
+                        val _ = add(
+                            buildJsonObject {
+                                put("folderId", outfit.folderId)
+                                put("name", outfit.name)
+                            },
+                        )
+                    }
+                },
+            )
+        }.toString()
+    }
+
+    fun toPayloadBytes(): ByteArray = toJsonString().toByteArray(Charsets.UTF_8)
+
+    companion object {
+        val EMPTY = WearOutfitsSnapshot(connected = false, outfits = emptyList(), updatedAtMs = 0L)
+
+        fun fromJsonString(raw: String?): WearOutfitsSnapshot {
+            if (raw.isNullOrBlank()) return EMPTY
+            val obj = parseJsonObjectOrNull(raw) ?: return EMPTY
+            val connected = obj.booleanField("connected") ?: false
+            val updatedAtMs = obj.longField("updatedAtMs") ?: 0L
+            if (!connected) {
+                return EMPTY.copy(updatedAtMs = updatedAtMs.coerceAtLeast(0L))
+            }
+            val arr = obj.arrayField("outfits") ?: JsonArray(emptyList())
+            val parsed = arr.mapNotNull { elem ->
+                val item = elem as? JsonObject ?: return@mapNotNull null
+                val folderId = item.stringField("folderId")?.trim().orEmpty()
+                val name = item.stringField("name")?.trim().orEmpty()
+                if (folderId.isEmpty() || name.isEmpty()) return@mapNotNull null
+                WearSavedOutfitItem(
+                    folderId = folderId,
+                    name = name,
+                )
+            }
+            return WearOutfitsSnapshot(
+                connected = true,
+                activeOutfitId = obj.stringField("activeOutfitId"),
+                activeOutfitTitle = obj.stringField("activeOutfitTitle"),
+                outfits = parsed,
+                updatedAtMs = updatedAtMs,
+            ).normalized()
+        }
+
+        fun fromPayloadBytes(bytes: ByteArray?): WearOutfitsSnapshot = fromJsonString(bytes?.toString(Charsets.UTF_8))
+    }
+}
+
+/**
  * Commands sent from the Wear OS companion app or Tile to the phone's `ViewerService`
  * via the Wearable `MessageClient`.
  */
@@ -649,6 +909,16 @@ sealed class WearCommand {
     data class CaptureSnapshot(val countdownSeconds: Int = 0) : WearCommand()
 
     data class TriggerHudMacro(val macroId: String) : WearCommand()
+
+    data class RespondToOffer(
+        val offerId: String,
+        val accept: Boolean,
+    ) : WearCommand()
+
+    data class WearSavedOutfit(
+        val folderId: String,
+        val replace: Boolean = true,
+    ) : WearCommand()
 
     fun toPathAndPayload(): Pair<String, ByteArray> = when (this) {
         ToggleVoiceMute -> WearDataLayerPaths.CMD_TOGGLE_VOICE_MUTE to ByteArray(0)
@@ -687,6 +957,22 @@ sealed class WearCommand {
         is TriggerHudMacro ->
             WearDataLayerPaths.CMD_TRIGGER_HUD_MACRO to
                 macroId.trim().toByteArray(Charsets.UTF_8)
+
+        is RespondToOffer -> {
+            val json = buildJsonObject {
+                put("offerId", offerId.trim())
+                put("accept", accept)
+            }.toString()
+            WearDataLayerPaths.CMD_RESPOND_TO_OFFER to json.toByteArray(Charsets.UTF_8)
+        }
+
+        is WearSavedOutfit -> {
+            val json = buildJsonObject {
+                put("folderId", folderId.trim())
+                put("replace", replace)
+            }.toString()
+            WearDataLayerPaths.CMD_WEAR_SAVED_OUTFIT to json.toByteArray(Charsets.UTF_8)
+        }
     }
 
     companion object {
@@ -742,6 +1028,26 @@ sealed class WearCommand {
             WearDataLayerPaths.CMD_TRIGGER_HUD_MACRO -> {
                 val macroId = payload?.toString(Charsets.UTF_8)?.trim()
                 if (macroId.isNullOrEmpty() || macroId.length > 128) null else TriggerHudMacro(macroId)
+            }
+
+            WearDataLayerPaths.CMD_RESPOND_TO_OFFER -> {
+                val obj = parseJsonObjectOrNull(payload?.toString(Charsets.UTF_8)) ?: return null
+                val offerId = obj.stringField("offerId")?.trim().orEmpty()
+                val accept = obj.booleanField("accept") ?: return null
+                if (offerId.isEmpty() || runCatching { UUID.fromString(offerId) }.isFailure) return null
+                RespondToOffer(offerId = offerId, accept = accept)
+            }
+
+            WearDataLayerPaths.CMD_WEAR_SAVED_OUTFIT -> {
+                val obj = parseJsonObjectOrNull(payload?.toString(Charsets.UTF_8)) ?: return null
+                val folderId = obj.stringField("folderId")?.trim().orEmpty()
+                if (folderId.isEmpty() || runCatching { UUID.fromString(folderId) }.isFailure) return null
+                val replace = if ("replace" in obj) {
+                    obj.booleanField("replace") ?: return null
+                } else {
+                    true
+                }
+                WearSavedOutfit(folderId = folderId, replace = replace)
             }
 
             else -> null

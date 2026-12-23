@@ -43,6 +43,12 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.time.Instant
+import java.time.ZoneId
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import java.util.Locale
+import java.util.TimeZone
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
@@ -665,6 +671,86 @@ class SnapshotJournalMapAndHubTest {
             .assertTextContains(expectedTsOlder, substring = true)
 
         val _ = store.clearAllGrids()
+    }
+
+    @Test
+    fun formatChipTimestampRespectsExplicitLocalesForDistinctAndSameDayEntries() {
+        val zoneId = ZoneId.systemDefault()
+        val morningMs = ZonedDateTime.of(2024, 6, 15, 9, 15, 0, 0, zoneId).toInstant().toEpochMilli()
+        val afternoonMs = ZonedDateTime.of(2024, 6, 15, 14, 45, 0, 0, zoneId).toInstant().toEpochMilli()
+        val nextDayMs = ZonedDateTime.of(2024, 6, 17, 9, 15, 0, 0, zoneId).toInstant().toEpochMilli()
+
+        for (locale in listOf(Locale.US, Locale.GERMANY, Locale.JAPAN)) {
+            val expectedDistinct = DateTimeFormatter.ofLocalizedDate(FormatStyle.SHORT)
+                .withLocale(locale)
+                .withZone(zoneId)
+                .format(Instant.ofEpochMilli(morningMs))
+            assertEquals(
+                expectedDistinct,
+                WorldMapPhotoMemoryLogic.formatChipTimestamp(
+                    capturedAtEpochMs = morningMs,
+                    allCapturedAtEpochMs = listOf(morningMs, nextDayMs),
+                    locale = locale,
+                ),
+            )
+
+            val expectedSameDayFirst = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT, FormatStyle.SHORT)
+                .withLocale(locale)
+                .withZone(zoneId)
+                .format(Instant.ofEpochMilli(morningMs))
+            val expectedSameDaySecond = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT, FormatStyle.SHORT)
+                .withLocale(locale)
+                .withZone(zoneId)
+                .format(Instant.ofEpochMilli(afternoonMs))
+
+            val actualSameDayFirst = WorldMapPhotoMemoryLogic.formatChipTimestamp(
+                capturedAtEpochMs = morningMs,
+                allCapturedAtEpochMs = listOf(morningMs, afternoonMs),
+                locale = locale,
+            )
+            val actualSameDaySecond = WorldMapPhotoMemoryLogic.formatChipTimestamp(
+                capturedAtEpochMs = afternoonMs,
+                allCapturedAtEpochMs = listOf(morningMs, afternoonMs),
+                locale = locale,
+            )
+
+            assertEquals(expectedSameDayFirst, actualSameDayFirst)
+            assertEquals(expectedSameDaySecond, actualSameDaySecond)
+            assertNotEquals(actualSameDayFirst, actualSameDaySecond)
+        }
+    }
+
+    @Test
+    fun formatChipTimestampDetectsSameLocalDayAcrossUtcDateBoundary() {
+        val previousTimeZone = TimeZone.getDefault()
+        try {
+            val laZone = ZoneId.of("America/Los_Angeles")
+            TimeZone.setDefault(TimeZone.getTimeZone(laZone))
+
+            // 2024-06-15 16:00 PDT and 2024-06-15 20:00 PDT fall on different UTC dates (June 15 vs June 16),
+            // but share the same local calendar date in America/Los_Angeles.
+            val firstMs = Instant.parse("2024-06-15T23:00:00Z").toEpochMilli()
+            val secondMs = Instant.parse("2024-06-16T03:00:00Z").toEpochMilli()
+            val allTimes = listOf(firstMs, secondMs)
+
+            val expectedFirst = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT, FormatStyle.SHORT)
+                .withLocale(Locale.GERMANY)
+                .withZone(laZone)
+                .format(Instant.ofEpochMilli(firstMs))
+            val expectedSecond = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT, FormatStyle.SHORT)
+                .withLocale(Locale.GERMANY)
+                .withZone(laZone)
+                .format(Instant.ofEpochMilli(secondMs))
+
+            val actualFirst = WorldMapPhotoMemoryLogic.formatChipTimestamp(firstMs, allTimes, Locale.GERMANY)
+            val actualSecond = WorldMapPhotoMemoryLogic.formatChipTimestamp(secondMs, allTimes, Locale.GERMANY)
+
+            assertEquals(expectedFirst, actualFirst)
+            assertEquals(expectedSecond, actualSecond)
+            assertNotEquals(actualFirst, actualSecond)
+        } finally {
+            TimeZone.setDefault(previousTimeZone)
+        }
     }
 
     @Test
