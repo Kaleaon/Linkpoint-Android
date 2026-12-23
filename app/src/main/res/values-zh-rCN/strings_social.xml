@@ -1516,6 +1516,10 @@
     <string name="social_voice_captions_error_recognizer_busy">设备端语音识别器正忙。</string>
     <string name="social_voice_captions_error_unavailable">实时字幕暂时不可用。</string>
     <string name="social_voice_captions_hide_cd">隐藏实时字幕</string>
+    <string name="social_voice_captions_layout_bar">仅字幕栏</string>
+    <string name="social_voice_captions_layout_both">同时显示</string>
+    <string name="social_voice_captions_layout_cd">字幕布局：%1$s。双击切换。</string>
+    <string name="social_voice_captions_layout_spatial">空间</string>
     <string name="social_voice_captions_listening">正在监听远端语音…</string>
     <string name="social_voice_captions_model_download_confirm">下载</string>
     <string name="social_voice_captions_model_download_dismiss">忽略</string>
@@ -1533,6 +1537,7 @@
     <string name="social_voice_captions_save_cd">保存语音文字记录</string>
     <string name="social_voice_captions_save_failed">无法保存文字记录</string>
     <string name="social_voice_captions_saved">已保存文字记录</string>
+    <string name="social_voice_captions_speaker_redacted">发言者</string>
     <string name="social_voice_captions_spoken_language_auto">应用默认</string>
     <string name="social_voice_captions_spoken_language_chip">语音：%1$s</string>
     <string name="social_voice_captions_spoken_language_label">语音语言</string>
