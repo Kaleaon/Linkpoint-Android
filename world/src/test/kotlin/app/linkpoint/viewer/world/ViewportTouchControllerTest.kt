@@ -844,4 +844,101 @@ class ViewportTouchControllerTest {
         controller.dispatchMouseUp(view, pointerId = 0, x = 290f, y = 260f)
         assertFalse(controller.isPointerGestureActive)
     }
+
+    @Test
+    fun hudLoupeModeActivatesImmediatelyAndCommitsOnReleaseWithoutChangingCamera() {
+        val rig = CameraRig().apply { yaw = 1.25f }
+        val events = mutableListOf<String>()
+        var hudGrabDownCount = 0
+        val controller = ViewportTouchController(
+            cameraRig = rig,
+            touchSlopPx = 16f,
+            isHudLoupeModeEnabled = { true },
+            canStartHudLoupeAt = { _, _, _ -> true },
+            onHudLoupeStart = { _, x, y ->
+                events += "start:$x,$y"
+                true
+            },
+            onHudLoupeMove = { _, x, y -> events += "move:$x,$y" },
+            onHudLoupeCommit = { _, x, y -> events += "commit:$x,$y" },
+            onHudLoupeCancel = { events += "cancel" },
+            onHudGrabDown = { _, _, _ ->
+                hudGrabDownCount++
+                true
+            },
+        )
+        val view = RecordingView()
+
+        controller.dispatchDown(v = view, pointerId = 0, x = 120f, y = 240f, eventTimeMs = 1_000L)
+        controller.dispatchMove(v = view, viewHeight = 1920) { pid ->
+            if (pid == 0) 135f to 255f else null
+        }
+        controller.dispatchUp(v = view, pointerId = 0, x = 135f, y = 255f, eventTimeMs = 1_080L)
+
+        assertEquals(0, hudGrabDownCount)
+        assertEquals(1.25f, rig.yaw, 1e-5f)
+        assertEquals(listOf("start:120.0,240.0", "move:135.0,255.0", "commit:135.0,255.0"), events)
+    }
+
+    @Test
+    fun hudQuickTapAndDragRemainUnchangedBelowLoupeHoldThreshold() {
+        val rig = CameraRig()
+        var loupeStarts = 0
+        var loupeCommits = 0
+        var hudGrabDowns = 0
+        var hudGrabMoves = 0
+        var hudGrabUps = 0
+        val scheduled = mutableListOf<Runnable>()
+        val controller = ViewportTouchController(
+            cameraRig = rig,
+            touchSlopPx = 16f,
+            hudLoupeLongPressMs = 320L,
+            postDelayedAction = { _, _, r -> scheduled += r },
+            cancelDelayedAction = { _, r -> scheduled.remove(r) },
+            isHudLoupeModeEnabled = { false },
+            canStartHudLoupeAt = { _, _, _ -> true },
+            onHudLoupeStart = { _, _, _ ->
+                loupeStarts++
+                true
+            },
+            onHudLoupeCommit = { _, _, _ -> loupeCommits++ },
+            onHudGrabDown = { _, _, _ ->
+                hudGrabDowns++
+                true
+            },
+            onHudGrabMove = { _, _, _ -> hudGrabMoves++ },
+            onHudGrabUp = { _, _, _ -> hudGrabUps++ },
+        )
+        val view = RecordingView()
+
+        // 1. Quick tap (released before hold timer fires) commits normal HUD grab down + up, never starts loupe.
+        controller.dispatchDown(v = view, pointerId = 0, x = 100f, y = 100f, eventTimeMs = 1_000L)
+        assertEquals(1, scheduled.size)
+        controller.dispatchUp(v = view, pointerId = 0, x = 102f, y = 101f, eventTimeMs = 1_120L)
+        assertTrue(scheduled.isEmpty())
+        assertEquals(0, loupeStarts)
+        assertEquals(1, hudGrabDowns)
+        assertEquals(1, hudGrabUps)
+
+        // 2. Immediate drag (> touchSlopPx before hold timer fires) cancels timer and falls through to normal HUD grab drag.
+        controller.dispatchDown(v = view, pointerId = 0, x = 100f, y = 100f, eventTimeMs = 2_000L)
+        assertEquals(1, scheduled.size)
+        controller.dispatchMove(v = view, viewHeight = 1920) { pid ->
+            if (pid == 0) 140f to 100f else null
+        }
+        assertTrue(scheduled.isEmpty())
+        controller.dispatchUp(v = view, pointerId = 0, x = 140f, y = 100f, eventTimeMs = 2_090L)
+        assertEquals(0, loupeStarts)
+        assertEquals(2, hudGrabDowns)
+        assertTrue(hudGrabMoves >= 1)
+        assertEquals(2, hudGrabUps)
+
+        // 3. Stationary hold (timer fires) activates loupe and commits on release.
+        controller.dispatchDown(v = view, pointerId = 0, x = 150f, y = 150f, eventTimeMs = 3_000L)
+        assertEquals(1, scheduled.size)
+        scheduled.removeAt(0).run()
+        assertEquals(1, loupeStarts)
+        controller.dispatchUp(v = view, pointerId = 0, x = 152f, y = 151f, eventTimeMs = 3_400L)
+        assertEquals(1, loupeCommits)
+    }
 }

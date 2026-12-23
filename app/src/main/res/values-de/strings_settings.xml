@@ -579,7 +579,10 @@
     <string name="settings_cache_operation_remove_running">%1$s wird entfernt…</string>
     <string name="settings_cache_refresh_stats_cd">Cache-Statistiken aktualisieren</string>
     <string name="settings_cache_settings_apply">Beantragen</string>
-    <string name="settings_cache_settings_auto_purged_older_asset_s">Auto-gespülte %1$s ältere Assets (%2$s) in dieser Sitzung.</string>
+    <plurals name="settings_cache_settings_auto_purged_older_asset_s">
+        <item quantity="one">%1$d älteres Asset (%2$s) in dieser Sitzung automatisch bereinigt.</item>
+        <item quantity="other">%1$d ältere Assets (%2$s) in dieser Sitzung automatisch bereinigt.</item>
+    </plurals>
     <string name="settings_cache_settings_automatic_disk_space_purging">Automatisches Disk-Space Purging</string>
     <string name="settings_cache_settings_automatically_evicts_older_cached_files" formatted="false">Automatisch evakuiert ältere zwischengespeicherte Dateien, wenn der freie Speicher unter den Schwellenwert fällt oder 90 % des Cache-Werts erreicht, wodurch der aktuelle Avatar glTF und die Texturen länger bleiben.</string>
     <string name="settings_cache_settings_cancel">Abbrechen</string>
@@ -1045,8 +1048,14 @@
     <string name="settings_estate_admin_terrain_xfer_download_init_timeout">Zeitüberschreitung beim Warten auf den Start des RAW-Geländedownloads durch den Simulator.</string>
     <string name="settings_estate_admin_terrain_xfer_download_packet_timeout">Zeitüberschreitung beim Empfangen von RAW-Geländeübertragungspaketen vom Simulator.</string>
     <string name="settings_estate_admin_terrain_xfer_download_size_exceeded">Der RAW-Geländedownload hat die maximal zulässige Größe überschritten.</string>
-    <string name="settings_estate_admin_terrain_xfer_download_size_exceeded_bytes">Der RAW-Geländedownload hat die maximal zulässige Größe überschritten (%1$d Bytes).</string>
-    <string name="settings_estate_admin_terrain_xfer_invalid_file_size">Die RAW-Geländedatei muss genau %1$d Bytes groß sein (%2$d Bytes erhalten).</string>
+    <plurals name="settings_estate_admin_terrain_xfer_download_size_exceeded_bytes">
+        <item quantity="one">Der RAW-Geländedownload hat die maximal zulässige Größe überschritten (%1$d Byte).</item>
+        <item quantity="other">Der RAW-Geländedownload hat die maximal zulässige Größe überschritten (%1$d Bytes).</item>
+    </plurals>
+    <plurals name="settings_estate_admin_terrain_xfer_invalid_file_size">
+        <item quantity="one">Die RAW-Geländedatei muss genau %1$d Bytes groß sein (%2$d Byte erhalten).</item>
+        <item quantity="other">Die RAW-Geländedatei muss genau %1$d Bytes groß sein (%2$d Bytes erhalten).</item>
+    </plurals>
     <string name="settings_estate_admin_terrain_xfer_session_disconnected">Die Sitzung wurde während der RAW-Geländeübertragung getrennt.</string>
     <string name="settings_estate_admin_terrain_xfer_simulator_aborted_download">Der Simulator hat den RAW-Geländedownload abgebrochen (Code %1$d).</string>
     <string name="settings_estate_admin_terrain_xfer_simulator_aborted_upload">Der Simulator hat den RAW-Geländeupload abgebrochen (Code %1$d).</string>
@@ -1653,6 +1662,14 @@
     <string name="settings_notify_incoming_voice_calls_summary_on">Aktiv — spielt in der App einen wiederholten Klingelton ab und nutzt im Hintergrund CallStyle, sofern „Nicht stören“ aus ist</string>
     <string name="settings_notify_incoming_voice_calls_title">Hinweise für eingehende Sprachanrufe</string>
     <string name="settings_outfit_bom_adds_alongside">Fügt neben bestehenden Anhängen am gewählten Punkt hinzu.</string>
+    <plurals name="settings_outfit_bom_dialogs_bom_layers_count">
+        <item quantity="one">%1$d BoM-Ebene</item>
+        <item quantity="other">%1$d BoM-Ebenen</item>
+    </plurals>
+    <plurals name="settings_outfit_bom_dialogs_classic_slots_bom_active">
+        <item quantity="one">%1$d klassischer Slot BoM-aktiv</item>
+        <item quantity="other">%1$d klassische Slots BoM-aktiv</item>
+    </plurals>
     <string name="settings_outfit_bom_dialogs_links_all_currently_worn_body">Verknüpft alle aktuell getragenen Körperteile, Wearables, BoM-Layer und Anhänge in einem neuen Ordner in My Outfits.</string>
     <string name="settings_outfit_bom_dialogs_outfit_name">Name des Ausrüstungsteils</string>
     <string name="settings_outfit_bom_dialogs_rebake">Rückruf</string>
@@ -1667,7 +1684,11 @@
     <string name="settings_outfit_bom_dialogs_shape_name">Name der Form</string>
     <string name="settings_outfit_bom_dialogs_take_off">Startabfahrt</string>
     <string name="settings_outfit_bom_dialogs_wearables_bakes_on_mesh">Wearables &amp; Bakes auf Mesh</string>
-    <string name="settings_outfit_bom_dialogs_wearables_bom_layers_classic_slot">%1$s Wearables (%2$s BoM-Layers) · %3$s klassischer Slot(s) BoM-aktiv</string>
+    <string name="settings_outfit_bom_dialogs_wearables_bom_layers_classic_slot">%1$s (%2$s) · %3$s</string>
+    <plurals name="settings_outfit_bom_dialogs_wearables_count">
+        <item quantity="one">%1$d Wearable</item>
+        <item quantity="other">%1$d Wearables</item>
+    </plurals>
     <string name="settings_outfit_bom_replaces_existing">Ersetzt bestehende Anhänge am gewählten Punkt.</string>
     <string name="settings_outfits_appearance_apply_uuid">UUID anwenden</string>
     <string name="settings_outfits_appearance_attachment">Anlage</string>
@@ -1762,7 +1783,10 @@
     <string name="settings_outfits_appearance_xml_export_failed">Form-XML konnte nicht exportiert werden: %1$s</string>
     <string name="settings_outfits_appearance_xml_export_success">Firestorm-kompatibles Form-XML exportiert</string>
     <string name="settings_outfits_appearance_xml_import">XML importieren</string>
-    <string name="settings_outfits_appearance_xml_import_applied">%1$d importierte Formschieber auf Entwurf angewendet</string>
+    <plurals name="settings_outfits_appearance_xml_import_applied">
+        <item quantity="one">%1$d importierten Formschieber auf Entwurf angewendet</item>
+        <item quantity="other">%1$d importierte Formschieber auf Entwurf angewendet</item>
+    </plurals>
     <string name="settings_outfits_appearance_xml_import_apply_button">Auf Entwurf anwenden (%1$d)</string>
     <string name="settings_outfits_appearance_xml_import_cancel">Abbrechen</string>
     <string name="settings_outfits_appearance_xml_import_category_header">%1$s (%2$d geändert)</string>

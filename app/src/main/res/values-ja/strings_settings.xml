@@ -563,7 +563,9 @@
     <string name="settings_cache_operation_remove_running">%1$s を削除しています…</string>
     <string name="settings_cache_refresh_stats_cd">キャッシュ統計を更新</string>
     <string name="settings_cache_settings_apply">申し込み</string>
-    <string name="settings_cache_settings_auto_purged_older_asset_s">このセッションで%1$sの古い資産(s)(%2$s)を自動購入しました。</string>
+    <plurals name="settings_cache_settings_auto_purged_older_asset_s">
+        <item quantity="other">このセッションで古いアセット %1$d 件（%2$s）を自動削除しました。</item>
+    </plurals>
     <string name="settings_cache_settings_automatic_disk_space_purging">自動ディスク スペースの浄化</string>
     <string name="settings_cache_settings_automatically_evicts_older_cached_files" formatted="false">閾値やキャッシュを下回る無料のストレージが90%に達すると、古いキャッシュされたファイルを自動的に軽減し、最近のアバターglTFとテクスチャを長持ちさせます。</string>
     <string name="settings_cache_settings_cancel">キャンセル</string>
@@ -1022,8 +1024,12 @@
     <string name="settings_estate_admin_terrain_xfer_download_init_timeout">シミュレーターが RAW 地形ダウンロードを開始するのを待機中にタイムアウトしました。</string>
     <string name="settings_estate_admin_terrain_xfer_download_packet_timeout">シミュレーターから RAW 地形転送パケットを受信中にタイムアウトしました。</string>
     <string name="settings_estate_admin_terrain_xfer_download_size_exceeded">RAW 地形ダウンロードが最大許容サイズを超えました。</string>
-    <string name="settings_estate_admin_terrain_xfer_download_size_exceeded_bytes">RAW 地形ダウンロードが最大許容サイズを超えました（%1$d バイト）。</string>
-    <string name="settings_estate_admin_terrain_xfer_invalid_file_size">RAW 地形ファイルは正確に %1$d バイトである必要があります（現在 %2$d バイト）。</string>
+    <plurals name="settings_estate_admin_terrain_xfer_download_size_exceeded_bytes">
+        <item quantity="other">RAW 地形ダウンロードが最大許容サイズを超えました（%1$d バイト）。</item>
+    </plurals>
+    <plurals name="settings_estate_admin_terrain_xfer_invalid_file_size">
+        <item quantity="other">RAW 地形ファイルは正確に %1$d バイトである必要があります（現在 %2$d バイト）。</item>
+    </plurals>
     <string name="settings_estate_admin_terrain_xfer_session_disconnected">RAW 地形の転送中にセッションが切断されました。</string>
     <string name="settings_estate_admin_terrain_xfer_simulator_aborted_download">シミュレーターが RAW 地形ダウンロードを中止しました（コード %1$d）。</string>
     <string name="settings_estate_admin_terrain_xfer_simulator_aborted_upload">シミュレーターが RAW 地形アップロードを中止しました（コード %1$d）。</string>
@@ -1613,6 +1619,12 @@
     <string name="settings_notify_incoming_voice_calls_summary_on">有効 — おやすみモードがオフのとき、アプリ内では着信音をループ再生し、バックグラウンドでは CallStyle で通知します</string>
     <string name="settings_notify_incoming_voice_calls_title">着信音声通話アラート</string>
     <string name="settings_outfit_bom_adds_alongside">選択した装着箇所の既存アタッチメントと併用して追加します。</string>
+    <plurals name="settings_outfit_bom_dialogs_bom_layers_count">
+        <item quantity="other">%1$d BoM レイヤー</item>
+    </plurals>
+    <plurals name="settings_outfit_bom_dialogs_classic_slots_bom_active">
+        <item quantity="other">BoM 有効クラシックスロット %1$d 件</item>
+    </plurals>
     <string name="settings_outfit_bom_dialogs_links_all_currently_worn_body">現在着用しているすべての身体部分、ウェアラブル、BOMレイヤー、およびMy Outfitsの新しいフォルダに添付ファイルへのリンク。</string>
     <string name="settings_outfit_bom_dialogs_outfit_name">アウトフィット名</string>
     <string name="settings_outfit_bom_dialogs_rebake">リベーク</string>
@@ -1627,7 +1639,10 @@
     <string name="settings_outfit_bom_dialogs_shape_name">形状の名前</string>
     <string name="settings_outfit_bom_dialogs_take_off">テイクオフ</string>
     <string name="settings_outfit_bom_dialogs_wearables_bakes_on_mesh">メッシュのウェアラブル&amp;ベーク</string>
-    <string name="settings_outfit_bom_dialogs_wearables_bom_layers_classic_slot">%1$sウェアラブル(%2$s BoMレイヤー)・%3$sクラシックスロット(s) BoM-active</string>
+    <string name="settings_outfit_bom_dialogs_wearables_bom_layers_classic_slot">%1$s（%2$s）· %3$s</string>
+    <plurals name="settings_outfit_bom_dialogs_wearables_count">
+        <item quantity="other">%1$d ウェアラブル</item>
+    </plurals>
     <string name="settings_outfit_bom_replaces_existing">選択した装着箇所の既存アタッチメントを置き換えます。</string>
     <string name="settings_outfits_appearance_apply_uuid">UUID を適用します。</string>
     <string name="settings_outfits_appearance_attachment">添付ファイル</string>
@@ -1720,7 +1735,9 @@
     <string name="settings_outfits_appearance_xml_export_failed">シェイプ XML をエクスポートできませんでした: %1$s</string>
     <string name="settings_outfits_appearance_xml_export_success">Firestorm 互換のシェイプ XML をエクスポートしました</string>
     <string name="settings_outfits_appearance_xml_import">XML をインポート</string>
-    <string name="settings_outfits_appearance_xml_import_applied">インポートした %1$d 件のシェイプスライダーを下書きに適用しました</string>
+    <plurals name="settings_outfits_appearance_xml_import_applied">
+        <item quantity="other">インポートした %1$d 件のシェイプスライダーを下書きに適用しました</item>
+    </plurals>
     <string name="settings_outfits_appearance_xml_import_apply_button">下書きに適用 (%1$d)</string>
     <string name="settings_outfits_appearance_xml_import_cancel">キャンセル</string>
     <string name="settings_outfits_appearance_xml_import_category_header">%1$s（%2$d 件変更）</string>
