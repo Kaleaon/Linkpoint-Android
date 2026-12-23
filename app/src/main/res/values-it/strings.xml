@@ -832,9 +832,6 @@
     <string name="inbound_share_login_ready_text_choose">Testo condiviso pronto per scegliere la destinazione dopo l\'accesso.</string>
     <string name="inbound_share_login_ready_texture_mode">Lo studio di caricamento texture si aprirà dopo l\'accesso.</string>
     <string name="inbound_share_preview_quoted">«%1$s»</string>
-    <string name="inbound_share_queue_progress">Foto %1$d di %2$d (%3$d completate)</string>
-    <string name="inbound_share_queue_skip">Salta</string>
-    <string name="inbound_share_queue_uploaded_cd">Caricata</string>
     <string name="inbound_share_recent_conversations">Conversazioni recenti</string>
     <string name="inbound_share_sheet_close_cd">Chiudi pannello di condivisione</string>
     <string name="inbound_share_sheet_title">Condividi su Linkpoint</string>

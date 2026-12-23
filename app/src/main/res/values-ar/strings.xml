@@ -898,9 +898,6 @@
     <string name="inbound_share_login_ready_text_choose">النص المشترك جاهز للتوجيه بعد تسجيل الدخول.</string>
     <string name="inbound_share_login_ready_texture_mode">سيفتح استوديو رفع الأنسجة بعد تسجيل الدخول.</string>
     <string name="inbound_share_preview_quoted">«%1$s»</string>
-    <string name="inbound_share_queue_progress">الصورة %1$d من %2$d (%3$d مكتمل)</string>
-    <string name="inbound_share_queue_skip">تخطي</string>
-    <string name="inbound_share_queue_uploaded_cd">تم الرفع</string>
     <string name="inbound_share_recent_conversations">المحادثات الأخيرة</string>
     <string name="inbound_share_sheet_close_cd">إغلاق ورقة المشاركة</string>
     <string name="inbound_share_sheet_title">المشاركة إلى Linkpoint</string>
