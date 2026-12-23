@@ -58,15 +58,18 @@ class BuildLogicPluginAdoptionGuardrailTest {
                 "use the shared BuildService types from build-logic instead."
         }
 
-        val isAndroidLibrary = ANDROID_LIBRARY_PLUGIN_REGEX.containsMatchIn(code)
+        val usesAndroidLibraryConvention = ANDROID_LIBRARY_CONVENTION_PLUGIN_REGEX.containsMatchIn(code)
+        val isAndroidLibrary = ANDROID_LIBRARY_PLUGIN_REGEX.containsMatchIn(code) || usesAndroidLibraryConvention
         val isCoreAndroidApp = moduleName == "app" && ANDROID_APPLICATION_PLUGIN_REGEX.containsMatchIn(code)
         if (isAndroidLibrary || isCoreAndroidApp) {
-            for (pluginId in REQUIRED_ANDROID_PLUGINS) {
-                val pattern = Regex("""\bid\s*\(\s*"${Regex.escape(pluginId)}"\s*\)""")
-                if (!pattern.containsMatchIn(code)) {
-                    violations +=
-                        "$moduleName/build.gradle.kts must apply id(\"$pluginId\") " +
-                        "to share build-logic BuildServices and helpers."
+            if (!usesAndroidLibraryConvention) {
+                for (pluginId in REQUIRED_ANDROID_PLUGINS) {
+                    val pattern = Regex("""\bid\s*\(\s*"${Regex.escape(pluginId)}"\s*\)""")
+                    if (!pattern.containsMatchIn(code)) {
+                        violations +=
+                            "$moduleName/build.gradle.kts must apply id(\"$pluginId\") " +
+                            "to share build-logic BuildServices and helpers."
+                    }
                 }
             }
             val compileLimiterPattern =
@@ -199,8 +202,28 @@ class BuildLogicPluginAdoptionGuardrailTest {
         )
     }
 
+    @Test
+    fun androidLibraryConventionPluginSatisfiesRequiredBuildLogicPlugins() {
+        val conventionScript =
+            """
+            plugins {
+                id("linkpoint.android-library")
+                alias(libs.plugins.android.library)
+            }
+            """.trimIndent()
+
+        val violations = validateModuleBuildScript("viewer-data", conventionScript)
+        assertTrue(
+            "Expected linkpoint.android-library convention plugin to satisfy guardrail, got: $violations",
+            violations.isEmpty(),
+        )
+    }
+
     private companion object {
         const val KOTLIN_COMPILE_LIMITER_PLUGIN_ID = "linkpoint.kotlin-compile-limiter"
+
+        val ANDROID_LIBRARY_CONVENTION_PLUGIN_REGEX =
+            Regex("""\bid\s*\(\s*"linkpoint\.android-library"\s*\)""")
 
         val REQUIRED_ANDROID_PLUGINS =
             listOf(

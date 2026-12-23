@@ -148,9 +148,16 @@ class MemoryTrimPipelineTest {
             assertTrue(hostSource.contains("session.trimNavigationCaches(tier)"))
 
             val trimSignalBefore = host.mapTileCacheTrimSignal.value
+            val poserTrimSeqBefore = host.poserCaptureTrimEvent.value.sequence
             host.trimMemory(MemoryTrimTier.MODERATE)
+            assertEquals(poserTrimSeqBefore + 1L, host.poserCaptureTrimEvent.value.sequence)
+            assertEquals(MemoryTrimTier.MODERATE, host.poserCaptureTrimEvent.value.tier)
             host.trimMemory(MemoryTrimTier.NORMAL)
+            assertEquals(poserTrimSeqBefore + 2L, host.poserCaptureTrimEvent.value.sequence)
+            assertEquals(MemoryTrimTier.NORMAL, host.poserCaptureTrimEvent.value.tier)
             host.trimMemory(MemoryTrimTier.AGGRESSIVE)
+            assertEquals(poserTrimSeqBefore + 3L, host.poserCaptureTrimEvent.value.sequence)
+            assertEquals(MemoryTrimTier.AGGRESSIVE, host.poserCaptureTrimEvent.value.tier)
 
             assertEquals(
                 "ViewerHost.trimMemory must signal map tile bitmap cache clears on each trim",

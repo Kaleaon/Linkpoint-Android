@@ -2988,7 +2988,7 @@ object LookResolver {
         val hudMacroStripSurfaceAlpha = if (isBrutalist) 1.0f else 0.82f
         val hudBannerBorderAlpha = if (isBrutalist) 1.0f else 0.85f
         val hudOverlayBorderAlpha = if (isBrutalist) 1.0f else 0.55f
-        val hudStatusIndicatorShape = if (usesWireframeHud) badgeShape else CircleShape
+        val hudStatusIndicatorShape = if (usesWireframeHud || look.card == CardStyle.CHAMFER) badgeShape else CircleShape
 
         return ResolvedLook(
             look = look,
