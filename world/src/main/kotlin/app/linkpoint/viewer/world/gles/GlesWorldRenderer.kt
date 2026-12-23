@@ -2416,9 +2416,7 @@ class GlesWorldRenderer(
                 allowRebuild = allowDynamicIblRebuild,
             )
         }
-        if (allowDynamicIblRebuild) {
-            val _ = skyIblManager?.pollAndUpload(allowDynamicUpload = true)
-        }
+        val _ = skyIblManager?.pollAndUpload(allowDynamicUpload = allowDynamicIblRebuild)
         val rippleConfig = resolveGlesWaterRippleConfig(
             deviceTier = deviceTier,
             presetLevel = currentGraphicsPreset().level,
