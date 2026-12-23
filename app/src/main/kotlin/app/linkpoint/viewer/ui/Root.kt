@@ -1077,6 +1077,7 @@ internal fun Main(
                                     mountWorldViewport = mountWorldViewport,
                                     toggleZen = toggleZen,
                                     worldViewport = worldViewport,
+                                    showMinimisedTray = false,
                                 )
                             } else if (useSplitCockpit) {
                                 RootSplitCockpitContent(

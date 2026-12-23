@@ -165,6 +165,7 @@ internal fun DesktopFloatersHost(
     toggleZen: () -> Unit,
     worldViewport: @Composable (Boolean, Boolean, () -> Unit, () -> Unit) -> Unit,
     modifier: Modifier = Modifier,
+    showMinimisedTray: Boolean = true,
     activeModalTitle: String? = null,
     onDismissModal: (() -> Unit)? = null,
     modalContent: (@Composable () -> Unit)? = null,
@@ -257,7 +258,7 @@ internal fun DesktopFloatersHost(
             }
 
             val minimisedFloaters = openEntries.filter { (_, panelState) -> panelState.minimised }
-            if (minimisedFloaters.isNotEmpty()) {
+            if (showMinimisedTray && minimisedFloaters.isNotEmpty()) {
                 val listSpacing = LocalLinkpointLook.current.listSpacing
                 Row(
                     modifier = Modifier
