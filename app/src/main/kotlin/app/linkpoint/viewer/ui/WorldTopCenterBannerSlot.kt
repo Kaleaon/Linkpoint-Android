@@ -11,6 +11,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
@@ -77,10 +79,9 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
     thumbDockBottomPadding: Dp = 0.dp,
 ) {
     val performHaptic = rememberHapticPerformer()
-    val bannerStartPadding = if (
-        androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.5f ||
-        androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 340
-    ) {
+    val density = LocalDensity.current
+    val containerWidthDp = with(density) { LocalWindowInfo.current.containerSize.width.toDp() }
+    val bannerStartPadding = if (density.fontScale >= 1.5f || containerWidthDp < 340.dp) {
         64.dp
     } else {
         12.dp

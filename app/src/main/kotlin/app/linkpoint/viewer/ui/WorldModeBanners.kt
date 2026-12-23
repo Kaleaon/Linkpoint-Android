@@ -23,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -33,6 +34,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -203,8 +205,9 @@ internal fun RenderFallbackModeBanner(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
-    val compactBanner = LocalDensity.current.fontScale >= 1.5f ||
-        androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 340
+    val density = LocalDensity.current
+    val containerWidthDp = with(density) { LocalWindowInfo.current.containerSize.width.toDp() }
+    val compactBanner = density.fontScale >= 1.5f || containerWidthDp < 340.dp
     val bannerColors = cs.opaqueContainerColors(ContainerTone.TERTIARY)
     val dismissButton: @Composable () -> Unit = {
         ThemedIconButton(
@@ -271,6 +274,18 @@ internal fun RenderFallbackModeBanner(
                     }
                 }
                 if (compactBanner) {
+                    ThemedIconButton(
+                        onClick = onOpenSettings,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("render_fallback_settings_button"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Nav.Settings,
+                            contentDescription = stringResource(R.string.render_fallback_settings_action),
+                            tint = bannerColors.content,
+                        )
+                    }
                     dismissButton()
                 }
             }

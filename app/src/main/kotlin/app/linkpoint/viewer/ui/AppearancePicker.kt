@@ -49,6 +49,8 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -448,8 +450,9 @@ fun AppearanceBottomSheet(
                         } else {
                             MaterialTheme.colorScheme.onSurfaceVariant
                         }
-                        val compactTabLayout = androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.5f ||
-                            androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 360
+                        val density = LocalDensity.current
+                        val containerWidthDp = with(density) { LocalWindowInfo.current.containerSize.width.toDp() }
+                        val compactTabLayout = density.fontScale >= 1.5f || containerWidthDp < 360.dp
                         Column(
                             modifier = Modifier
                                 .weight(1f)
