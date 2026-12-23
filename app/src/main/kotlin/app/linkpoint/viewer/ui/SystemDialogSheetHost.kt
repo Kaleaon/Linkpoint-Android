@@ -79,7 +79,9 @@ import app.linkpoint.core.model.ScriptDialog
 import app.linkpoint.core.model.ScriptPermissionPrompt
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.HingeSafeModalFrame
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ProvideModalTransitionAudioScope
@@ -238,6 +240,7 @@ fun AutoPilotFloatingChip(
 ) {
     if (autoPilot is AutoPilotState.Idle) return
     val cs = MaterialTheme.colorScheme
+    val bannerColors = cs.opaqueContainerColors(ContainerTone.SECONDARY)
     val label = when (autoPilot) {
         is AutoPilotState.Following ->
             stringResource(
@@ -262,8 +265,8 @@ fun AutoPilotFloatingChip(
             .testTag("autopilot_status_banner"),
         role = ThemedSurfaceRole.CARD,
         shape = LocalLinkpointLook.current.chipShape,
-        containerColor = cs.secondaryContainer.copy(alpha = 0.94f), // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
-        contentColor = cs.onSecondaryContainer,
+        containerColor = bannerColors.container,
+        contentColor = bannerColors.content,
         border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.55f)),
     ) {
         Row(

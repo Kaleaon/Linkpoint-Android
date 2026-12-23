@@ -929,10 +929,11 @@ class CameraMicLocalTextureComposeRobolectricTest {
             .performClick()
         composeRule.waitForIdle()
 
-        // Error stays visible, CameraX does not rebind, and Snap remains enabled for retry.
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        // Error stays visible with localized copy (never raw Throwable.message), CameraX does not rebind, and Snap remains enabled for retry.
         composeRule.onNodeWithTag("camera_capture_error")
             .assertIsDisplayed()
-            .assertTextEquals("Capture failed")
+            .assertTextEquals(app.getString(R.string.upload_camera_unavailable))
         assertEquals(1, bindCount)
         composeRule.onNodeWithTag("camera_capture_snap_btn")
             .assertIsEnabled()
@@ -964,10 +965,11 @@ class CameraMicLocalTextureComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         assertEquals(1, bindCount)
         composeRule.onNodeWithTag("camera_capture_error")
             .assertIsDisplayed()
-            .assertTextEquals("No camera available")
+            .assertTextEquals(app.getString(R.string.upload_camera_unavailable))
         composeRule.onNodeWithTag("camera_capture_snap_btn").assertIsNotEnabled()
     }
 

@@ -12,6 +12,8 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasTestTag
@@ -388,5 +390,137 @@ class GroupNoticeAttachmentPickerRobolectricTest {
         composeRule.waitForIdle()
         assertEquals(3, sendAttempts)
         assertEquals(1, dialogDismissed)
+    }
+
+    @Test
+    fun groupNoticeAttachmentPickerShowsRlvaGuardBannerAndBlocksEligibleItemsWhenShareRestricted() {
+        val rootId = UUID.randomUUID()
+        val root = InventoryFolder(id = rootId, parentId = null, name = "My Inventory", typeDefault = 8, version = 1)
+        val copyTransferItem = makeItem("Event Landmark", rootId)
+        val state = InventoryState(
+            rootId = rootId,
+            folders = mapOf(rootId to root),
+            items = mapOf(rootId to listOf(copyTransferItem)),
+            loaded = setOf(rootId),
+        )
+        val selected = mutableListOf<InventoryItem>()
+        var dismissed = 0
+
+        composeRule.setContent {
+            MaterialTheme {
+                GroupNoticeAttachmentPickerSheetContent(
+                    inv = state,
+                    isConnected = true,
+                    onFetchFolder = {},
+                    onSelectItem = { selected += it },
+                    onDismiss = { dismissed++ },
+                    rlvaAllowsShare = false,
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("group_notice_attachment_picker_guard_banner")
+            .assertIsDisplayed()
+            .assert(hasAnyDescendant(hasText("RLVa", substring = true, ignoreCase = true)))
+
+        val _ = composeRule.onNodeWithTag("group_notice_attachment_picker_item_${copyTransferItem.id}")
+            .assertTextContains("RLVa", substring = true, ignoreCase = true)
+            .performClick()
+        composeRule.waitForIdle()
+        assertTrue(selected.isEmpty())
+        assertEquals(0, dismissed)
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    fun postGroupNoticeDialogDisablesPickingBlocksAttachedDraftUnderRlvaAndSendsAfterClearingAttachment() {
+        val rootId = UUID.randomUUID()
+        val root = InventoryFolder(id = rootId, parentId = null, name = "My Inventory", typeDefault = 8, version = 1)
+        val landmark = makeItem("Club Rooftop", rootId)
+        val state = InventoryState(
+            rootId = rootId,
+            folders = mapOf(rootId to root),
+            items = mapOf(rootId to listOf(landmark)),
+            loaded = setOf(rootId),
+        )
+
+        var rlvaAllowsShare by mutableStateOf(true)
+        var sentAttachment: InventoryItem? = landmark
+        var sendAttempts = 0
+        var dismissed = 0
+
+        composeRule.setContent {
+            MaterialTheme {
+                PostGroupNoticeDialogContent(
+                    inv = state,
+                    onSendNotice = { _, _, attachment ->
+                        sendAttempts++
+                        sentAttachment = attachment
+                        Result.success(Unit)
+                    },
+                    onDismiss = { dismissed++ },
+                    rlvaAllowsShare = rlvaAllowsShare,
+                    attachmentPickerSheet = { onSelectItem, onDismissPicker ->
+                        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+                        ThemedBottomSheet(
+                            onDismissRequest = onDismissPicker,
+                            sheetState = sheetState,
+                            paneTitleText = "Attach Inventory Item",
+                            modifier = Modifier.testTag("group_notice_attachment_picker_sheet"),
+                        ) {
+                            GroupNoticeAttachmentPickerSheetContent(
+                                inv = state,
+                                isConnected = true,
+                                onFetchFolder = {},
+                                onSelectItem = onSelectItem,
+                                onDismiss = onDismissPicker,
+                                rlvaAllowsShare = rlvaAllowsShare,
+                            )
+                        }
+                    },
+                )
+            }
+        }
+
+        // Attach item while RLVa allows sharing.
+        composeRule.onNodeWithTag("group_post_notice_subject").performTextInput("RLVa Draft")
+        composeRule.onNodeWithTag("group_post_notice_body").performTextInput("Draft body")
+        val _ = composeRule.onNodeWithTag("group_post_notice_pick_attachment")
+            .assertIsEnabled()
+            .performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("group_notice_attachment_picker_item_${landmark.id}")
+            .assertIsDisplayed()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        // Activate @share=n mid-draft: attach button disables, RLVa notice displays, sending with attachment is blocked.
+        rlvaAllowsShare = false
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("group_post_notice_pick_attachment").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("group_post_notice_rlva_share_notice")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("RLVa", substring = true, ignoreCase = true)
+
+        val _ = composeRule.onNodeWithTag("group_post_notice_send").performClick()
+        composeRule.waitForIdle()
+        assertEquals(0, sendAttempts)
+        assertEquals(0, dismissed)
+        val _ = composeRule.onNodeWithTag("group_post_notice_error")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("RLVa", substring = true, ignoreCase = true)
+
+        // Clearing the attachment allows sending the text-only group notice.
+        val _ = composeRule.onNodeWithTag("group_post_notice_clear_attachment")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("group_post_notice_send").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, sendAttempts)
+        assertEquals(null, sentAttachment)
+        assertEquals(1, dismissed)
     }
 }

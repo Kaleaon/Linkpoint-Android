@@ -1,9 +1,12 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
 import app.linkpoint.core.model.DetectedRentalSignal
 import app.linkpoint.core.model.RentalDetectionSource
 import app.linkpoint.core.model.RentalNoticeKind
@@ -129,5 +132,65 @@ class LandWatchdogComposeRobolectricTest {
         assertEquals("lease-ui-1", teleportedId)
         assertEquals("lease-ui-1", exportedId)
         assertEquals("lease-ui-1", deletedId)
+    }
+
+    @Test
+    fun rentLeaseEditorDialogUsesNativeExpiryPickersAndNumericCycleInput() {
+        var savedLease: RentLeaseRecord? = null
+        val initialLease = RentLeaseRecord(
+            id = "lease-edit-1",
+            rentBoxName = "CasperLet #9",
+            parcelName = "Harbor Loft",
+            slurl = "https://maps.secondlife.com/secondlife/Harbor/128/64/25",
+            gridScope = "secondlife_agni",
+            expiryTimeUtcMs = 1_800_604_800_000L,
+            cycleDurationDays = 7,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                RentLeaseEditorDialog(
+                    initial = initialLease,
+                    defaultSlurl = "",
+                    defaultParcelName = "",
+                    onSave = { savedLease = it },
+                    onDismiss = {},
+                    zoneId = ZoneOffset.UTC,
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("rent_lease_editor_dialog").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("rent_lease_editor_expiry_date").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("rent_lease_editor_expiry_time").assertIsDisplayed()
+
+        // Open and confirm native DatePickerDialog for lease expiry.
+        val _ = composeRule.onNodeWithTag("rent_lease_editor_expiry_date").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("rent_lease_editor_expiry_date_dialog").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("rent_lease_editor_expiry_date_confirm").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("rent_lease_editor_expiry_date_dialog").assertDoesNotExist()
+
+        // Open and confirm native TimePicker dialog for lease expiry.
+        val _ = composeRule.onNodeWithTag("rent_lease_editor_expiry_time").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("rent_lease_editor_expiry_time_dialog").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("rent_lease_editor_expiry_time_confirm").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("rent_lease_editor_expiry_time_dialog").assertDoesNotExist()
+
+        // Verify cycle input filters non-digits and saves numeric value.
+        composeRule.onNodeWithTag("rent_lease_editor_cycle").performTextClearance()
+        composeRule.onNodeWithTag("rent_lease_editor_cycle").performTextInput("14d")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("rent_lease_editor_cycle").assertTextContains("14")
+
+        val _ = composeRule.onNodeWithTag("rent_lease_editor_save").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals("CasperLet #9", savedLease?.rentBoxName)
+        assertEquals(14, savedLease?.cycleDurationDays)
+        assertEquals(1_800_604_800_000L, savedLease?.expiryTimeUtcMs)
     }
 }
