@@ -1349,8 +1349,9 @@ fun NotecardEditorDialog(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = stringResource(
-                        R.string.commerce_inventory_shopping_too_bytes_utf_8,
+                    text = pluralStringResource(
+                        R.plurals.commerce_inventory_shopping_too_bytes_utf_8,
+                        NotecardParser.MAX_NOTECARD_BODY_BYTES,
                         byteCount,
                         NotecardParser.MAX_NOTECARD_BODY_BYTES,
                     ),

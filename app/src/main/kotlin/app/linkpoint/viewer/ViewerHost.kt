@@ -722,6 +722,7 @@ class ScreenSubViewRegistry(
         const val SCREEN_GRID_CONSOLE = "GRID_CONSOLE"
         const val SCREEN_SEARCH = "SEARCH"
         const val SCREEN_BUILD = "BUILD"
+        const val SCREEN_CALENDAR = "CALENDAR"
 
         /** All 21 canonical screen keys matching `CSUB` in linkpoint-design `constants.js`. */
         val CANONICAL_SCREENS: Set<String> = linkedSetOf(
@@ -1281,6 +1282,20 @@ class ScreenSubViewRegistry(
                     labelRes = R.string.enum_build_studio_tab_align,
                     shortLabelRes = R.string.shell_subview_build_align_short,
                     code = "08",
+                ),
+            ),
+            SCREEN_CALENDAR to listOf(
+                SubViewEntry(
+                    id = "events",
+                    labelRes = R.string.calendar_tab_events,
+                    shortLabelRes = R.string.calendar_tab_events,
+                    code = "01",
+                ),
+                SubViewEntry(
+                    id = "watchdog",
+                    labelRes = R.string.calendar_tab_land_watchdog,
+                    shortLabelRes = R.string.calendar_tab_land_watchdog_short,
+                    code = "02",
                 ),
             ),
         )

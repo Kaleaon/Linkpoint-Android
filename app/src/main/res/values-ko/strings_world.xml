@@ -13,7 +13,9 @@
     <string name="automation_custom_chip">사용자 지정</string>
     <string name="automation_custom_cooldown_label">사용자 지정 재사용 대기 (%1$d–%2$d초)</string>
     <string name="automation_custom_debounce_label">사용자 지정 지연 (%1$d–%2$d초)</string>
-    <string name="automation_custom_range_error">%1$d~%2$d초 사이의 정수를 입력하세요.</string>
+    <plurals name="automation_custom_range_error">
+        <item quantity="other">%1$d~%2$d초 사이의 정수를 입력하세요.</item>
+    </plurals>
     <string name="automation_custom_routine_default_name">사용자 지정 루틴</string>
     <string name="automation_custom_routines_heading">사용자 지정 루틴</string>
     <string name="automation_custom_seconds_chip">사용자 지정: %1$d초</string>
@@ -116,6 +118,11 @@
     <string name="automation_trigger_thermal">발열 제한</string>
     <string name="automation_undo_button">실행 취소</string>
     <string name="automation_update_step_button">단계 업데이트</string>
+    <string name="bom_layer_channel_clear_local_preview">미리보기 지우기</string>
+    <string name="bom_layer_channel_local_preview_active">로컬 미리보기 활성 (L$0, 클라이언트 전용)</string>
+    <string name="bom_layer_sketch_bom">BoM 스케치</string>
+    <string name="bom_layer_sketch_channel_action">%1$s에 스케치</string>
+    <string name="bom_layer_sketch_channel_subtitle">%1$s 실시간 클라이언트 전용 BoM 미리보기 · %2$d×%3$d px (한도 %4$d px)</string>
     <string name="enum_ao_slot_crouch">웅크리는 중</string>
     <string name="enum_ao_slot_crouch_short_label">(주)크라우</string>
     <string name="enum_ao_slot_crouch_walk">앉아서 걷는 중</string>
@@ -388,6 +395,8 @@
     <string name="land_watchdog_field_box_name">임대 박스 이름</string>
     <string name="land_watchdog_field_cycle_days">주기 (일)</string>
     <string name="land_watchdog_field_expiry">만료 (YYYY-MM-DD HH:MM)</string>
+    <string name="land_watchdog_field_expiry_date">만료 날짜</string>
+    <string name="land_watchdog_field_expiry_time">만료 시간</string>
     <string name="land_watchdog_field_parcel_name">구획 이름</string>
     <string name="land_watchdog_field_slurl">임대 박스 SLURL</string>
     <string name="land_watchdog_group_fallback">그룹 토지</string>
@@ -511,6 +520,24 @@
     <string name="render_fallback_vulkan_init_failed">Filament Vulkan는이 GPU (%1$s)에 초기화 할 수 없습니다. Filament는 자동으로 OpenGL ES로 전환했습니다.</string>
     <string name="render_fallback_vulkan_unavailable">Vulkan 1.1 + 하드웨어 지원은이 장치에서 사용할 수 없습니다. Filament는 자동으로 OpenGL ES로 전환됩니다.</string>
     <string name="render_fallback_vulkan_unsupported">이 장치는 Vulkan %1$d.%2$d를 보고, Linkpoint는 Vulkan 1.1+를 요구합니다. Filament는 OpenGL ES에 자동적으로 전환했습니다.</string>
+    <string name="sketchpad_brush_size_label">크기: %1$dpx</string>
+    <string name="sketchpad_clear_cd">스케치패드 캔버스 지우기</string>
+    <string name="sketchpad_color_swatch_cd">브러시 색상 %1$d 선택</string>
+    <string name="sketchpad_opacity_label">불투명도: %1$d%%</string>
+    <string name="sketchpad_promote_action">승격</string>
+    <string name="sketchpad_redo_cd">획 다시 실행</string>
+    <string name="sketchpad_reset_view_cd">확대/축소 및 이동 재설정</string>
+    <string name="sketchpad_resolution_status">캔버스: %1$d×%2$d px (등급 한도 %3$d px) · L$0 실시간 새로고침</string>
+    <string name="sketchpad_status_finger_fallback">터치로 그리기 · 두 손가락 이동/확대 · 실시간 새로고침: %1$d</string>
+    <string name="sketchpad_status_stylus_active">스타일러스 활성 (손바닥 무시, 손가락 이동/확대) · 실시간 새로고침: %1$d</string>
+    <string name="sketchpad_title">UV 텍스처 스케치패드</string>
+    <string name="sketchpad_tool_brush">브러시</string>
+    <string name="sketchpad_tool_eraser">지우개</string>
+    <string name="sketchpad_undo_cd">획 실행 취소</string>
+    <string name="sketchpad_uv_head">머리 UV</string>
+    <string name="sketchpad_uv_lower">하체 UV</string>
+    <string name="sketchpad_uv_none">UV 없음</string>
+    <string name="sketchpad_uv_upper">상체 UV</string>
     <string name="snapshot_preview_split_compare_cd">이전/이후 분할 커튼 전환</string>
     <string name="snapshot_preview_split_compare_toggle">A/B 분할</string>
     <string name="sound_audio_profile_glass_aqua">글래스 &amp; 아쿠아</string>
@@ -1368,6 +1395,7 @@
     <string name="world_build_studio_local_texture_apply_failed">이 프림 면에 로컬 텍스처를 적용할 수 없습니다.</string>
     <string name="world_build_studio_local_texture_badge">로컬 미리보기 · L$0</string>
     <string name="world_build_studio_local_texture_capture_camera">카메라 촬영</string>
+    <string name="world_build_studio_local_texture_edit_sketch">스케치패드에서 편집</string>
     <string name="world_build_studio_local_texture_empty">이 세션에는 아직 로컬 텍스처가 없습니다. 사진을 선택하거나 카메라로 촬영하여 이 프림 면에서 미리 보세요.</string>
     <string name="world_build_studio_local_texture_importing">텍스처 가져오는 중…</string>
     <string name="world_build_studio_local_texture_load_failed">선택한 이미지를 로컬 텍스처로 불러오지 못했습니다.</string>
@@ -1377,6 +1405,7 @@
     <string name="world_build_studio_local_texture_removed_status">로컬 텍스처 \"%1$s\"을(를) 제거했습니다.</string>
     <string name="world_build_studio_local_texture_revert">되돌리기</string>
     <string name="world_build_studio_local_texture_reverted_status">로컬 텍스처 미리보기를 서버 텍스처로 되돌렸습니다.</string>
+    <string name="world_build_studio_local_texture_sketchpad">스케치</string>
     <string name="world_build_studio_local_texture_subtitle">기기나 카메라의 이미지를 L$ 비용 없이 클라이언트 측에서 이 프림 면에 미리 봅니다. 업로드하기 전까지 로컬 텍스처는 본인에게만 보입니다.</string>
     <string name="world_build_studio_local_texture_title">로컬 텍스처 미리보기 (L$0)</string>
     <string name="world_build_studio_local_texture_undo">실행 취소</string>
@@ -2886,6 +2915,7 @@
     <string name="world_pose_stand_auto_stand">자동 스탠드</string>
     <string name="world_pose_stand_hud_ao_default_name">HUD AO</string>
     <string name="world_pose_stand_hud_ao_hint">스크립트된 HUD AO(%1$s)는 일시정지할 때까지 포즈 스탠드를 덮어쓸 수 있습니다.</string>
+    <string name="world_pose_stand_local_preview">로컬 미리보기 · %1$s</string>
     <string name="world_pose_stand_off">포즈 스탠드: 끔</string>
     <string name="world_pose_stand_on">포즈 스탠드: 켬</string>
     <string name="world_pose_stand_stance_arms_downward">팔 내리기</string>

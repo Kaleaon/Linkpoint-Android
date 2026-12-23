@@ -13,7 +13,11 @@
     <string name="automation_custom_chip">Personalizzato</string>
     <string name="automation_custom_cooldown_label">Attesa personalizzata (%1$d–%2$d s)</string>
     <string name="automation_custom_debounce_label">Ritardo personalizzato (%1$d–%2$d s)</string>
-    <string name="automation_custom_range_error">Inserisci un numero intero tra %1$d e %2$d secondi.</string>
+    <plurals name="automation_custom_range_error">
+        <item quantity="one">Inserisci un numero intero tra %1$d e %2$d secondo.</item>
+        <item quantity="many">Inserisci un numero intero tra %1$d e %2$d secondi.</item>
+        <item quantity="other">Inserisci un numero intero tra %1$d e %2$d secondi.</item>
+    </plurals>
     <string name="automation_custom_routine_default_name">Routine personalizzata</string>
     <string name="automation_custom_routines_heading">Routine personalizzate</string>
     <string name="automation_custom_seconds_chip">Pers.: %1$ds</string>
@@ -116,6 +120,11 @@
     <string name="automation_trigger_thermal">Termico</string>
     <string name="automation_undo_button">Annulla</string>
     <string name="automation_update_step_button">Aggiorna passaggio</string>
+    <string name="bom_layer_channel_clear_local_preview">Cancella anteprima</string>
+    <string name="bom_layer_channel_local_preview_active">Anteprima locale attiva (L$0, solo client)</string>
+    <string name="bom_layer_sketch_bom">Schizzo BoM</string>
+    <string name="bom_layer_sketch_channel_action">Disegna su %1$s</string>
+    <string name="bom_layer_sketch_channel_subtitle">Anteprima BoM locale dal vivo su %1$s · %2$d×%3$d px (limite %4$d px)</string>
     <string name="enum_ao_slot_crouch">Accovacciato</string>
     <string name="enum_ao_slot_crouch_short_label">Accovacciati</string>
     <string name="enum_ao_slot_crouch_walk">Camminata accovacciata</string>
@@ -388,6 +397,8 @@
     <string name="land_watchdog_field_box_name">Nome cassa d\'affitto</string>
     <string name="land_watchdog_field_cycle_days">Ciclo (g)</string>
     <string name="land_watchdog_field_expiry">Scadenza (YYYY-MM-DD HH:MM)</string>
+    <string name="land_watchdog_field_expiry_date">Data di scadenza</string>
+    <string name="land_watchdog_field_expiry_time">Ora di scadenza</string>
     <string name="land_watchdog_field_parcel_name">Nome parcella</string>
     <string name="land_watchdog_field_slurl">SLURL cassa d\'affitto</string>
     <string name="land_watchdog_group_fallback">Terreno del gruppo</string>
@@ -517,6 +528,24 @@
     <string name="render_fallback_vulkan_init_failed">Impossibile inizializzare Filament Vulkan su questa GPU (%1$s). Filament è passato automaticamente a OpenGL ES.</string>
     <string name="render_fallback_vulkan_unavailable">Il supporto hardware Vulkan 1.1+ non è disponibile su questo dispositivo. Filament è passato automaticamente a OpenGL ES.</string>
     <string name="render_fallback_vulkan_unsupported">Questo dispositivo segnala Vulkan %1$d.%2$d, mentre Linkpoint richiede Vulkan 1.1+. Filament è passato automaticamente a OpenGL ES.</string>
+    <string name="sketchpad_brush_size_label">Dimensione: %1$d px</string>
+    <string name="sketchpad_clear_cd">Cancella tela del blocco schizzi</string>
+    <string name="sketchpad_color_swatch_cd">Seleziona colore pennello %1$d</string>
+    <string name="sketchpad_opacity_label">Opacità: %1$d%%</string>
+    <string name="sketchpad_promote_action">Promuovi</string>
+    <string name="sketchpad_redo_cd">Ripeti tratto</string>
+    <string name="sketchpad_reset_view_cd">Ripristina zoom e panoramica</string>
+    <string name="sketchpad_resolution_status">Tela: %1$d×%2$d px (limite livello %3$d px) · Ricarica dal vivo L$0</string>
+    <string name="sketchpad_status_finger_fallback">Tocco disegna · 2 dita spostano/zoomano · Ricariche dal vivo: %1$d</string>
+    <string name="sketchpad_status_stylus_active">Stilo attivo (palmo ignorato, dito sposta/zooma) · Ricariche dal vivo: %1$d</string>
+    <string name="sketchpad_title">Blocco schizzi texture UV</string>
+    <string name="sketchpad_tool_brush">Pennello</string>
+    <string name="sketchpad_tool_eraser">Gomma</string>
+    <string name="sketchpad_undo_cd">Annulla tratto</string>
+    <string name="sketchpad_uv_head">UV testa</string>
+    <string name="sketchpad_uv_lower">UV inferiore</string>
+    <string name="sketchpad_uv_none">Nessuna UV</string>
+    <string name="sketchpad_uv_upper">UV superiore</string>
     <string name="snapshot_preview_split_compare_cd">Attiva o disattiva la tendina di confronto prima e dopo</string>
     <string name="snapshot_preview_split_compare_toggle">Dividi A/B</string>
     <string name="sound_audio_profile_glass_aqua">Vetro e Aqua</string>
@@ -1500,6 +1529,7 @@
     <string name="world_build_studio_local_texture_apply_failed">Impossibile applicare la texture locale a questa faccia del prim.</string>
     <string name="world_build_studio_local_texture_badge">Anteprima locale · L$0</string>
     <string name="world_build_studio_local_texture_capture_camera">Scatta foto</string>
+    <string name="world_build_studio_local_texture_edit_sketch">Modifica nel blocco schizzi</string>
     <string name="world_build_studio_local_texture_empty">Nessuna texture locale in questa sessione. Scegli una foto o scattane una con la fotocamera per vederla in anteprima su questa faccia.</string>
     <string name="world_build_studio_local_texture_importing">Importazione texture…</string>
     <string name="world_build_studio_local_texture_load_failed">Impossibile caricare l\'immagine selezionata come texture locale.</string>
@@ -1509,6 +1539,7 @@
     <string name="world_build_studio_local_texture_removed_status">Texture locale \"%1$s\" rimossa.</string>
     <string name="world_build_studio_local_texture_revert">Ripristina</string>
     <string name="world_build_studio_local_texture_reverted_status">Anteprima della texture locale ripristinata alla texture del server.</string>
+    <string name="world_build_studio_local_texture_sketchpad">Schizzo</string>
     <string name="world_build_studio_local_texture_subtitle">Visualizza in anteprima immagini dal dispositivo o dalla fotocamera su questa faccia senza costi in L$. Solo tu vedi le texture locali finché non le carichi.</string>
     <string name="world_build_studio_local_texture_title">Anteprima texture locale (L$0)</string>
     <string name="world_build_studio_local_texture_undo">Annulla</string>
@@ -3088,6 +3119,7 @@
     <string name="world_pose_stand_auto_stand">Posizione automatica</string>
     <string name="world_pose_stand_hud_ao_default_name">AO HUD</string>
     <string name="world_pose_stand_hud_ao_hint">Un AO HUD con script (%1$s) può sovrascrivere il supporto pose finché non viene messo in pausa.</string>
+    <string name="world_pose_stand_local_preview">Anteprima locale · %1$s</string>
     <string name="world_pose_stand_off">Supporto pose: No</string>
     <string name="world_pose_stand_on">Supporto pose: Sì</string>
     <string name="world_pose_stand_stance_arms_downward">Braccia in basso</string>
