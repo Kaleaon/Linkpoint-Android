@@ -9,15 +9,16 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AttachMoney
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Flag
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PersonRemove
 import androidx.compose.material.icons.filled.Place
-import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.QrCode2
+import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -39,6 +40,9 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.qr.ResidentPassSheet
+import app.linkpoint.viewer.ui.qr.ResidentPassSheetMode
+import app.linkpoint.viewer.ui.qr.rememberQrScannerLauncher
 import java.util.UUID
 
 @Composable
@@ -56,6 +60,7 @@ internal fun FriendDetailSheetContent(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val context = LocalContext.current
     val vipFriendIds by host.vipFriendIds.collectAsStateWithLifecycle()
     val isVip = friend.id in vipFriendIds
     val saved = contacts.any { it.id == friend.id.toString() }
@@ -74,7 +79,19 @@ internal fun FriendDetailSheetContent(
         statusLabel
     }
     var pendingFriendTp by remember(friend.id) { mutableStateOf<PendingTeleportPrompt?>(null) }
+    var showSharePassSheet by remember(friend.id) { mutableStateOf(false) }
     var friendShareFeedback by remember(friend.id) { mutableStateOf<AsyncActionFeedback>(AsyncActionFeedback.Idle) }
+    val copiedLinkMsg = stringResource(R.string.qr_copied_notice)
+    val sharePassLabel = stringResource(R.string.qr_action_share_pass)
+    val launchFriendQrScanner = rememberQrScannerLauncher(
+        onPayloadScanned = { payload ->
+            onClose()
+            val _ = host.handleScannedPairingPayload(payload)
+        },
+        onScanError = { message ->
+            friendShareFeedback = AsyncActionFeedback.Error(message)
+        },
+    )
     val shareFeedbackEvent by host.inventoryShareFeedback.collectAsStateWithLifecycle()
     var lastShareFeedbackSeq by remember(friend.id) { mutableLongStateOf(shareFeedbackEvent?.seq ?: 0L) }
     LaunchedEffect(shareFeedbackEvent, friend.id) {
@@ -90,6 +107,25 @@ internal fun FriendDetailSheetContent(
     }
 
     HostTeleportPromptDispatcher(host, pendingFriendTp) { pendingFriendTp = null }
+    if (showSharePassSheet && friend.id != Messages.NULL_UUID) {
+        ResidentPassSheet(
+            agentId = friend.id,
+            displayName = resolvedSetInfo.displayName(friend.name),
+            allowRequestLinden = friend.id == host.session.selfId,
+            initialMode = ResidentPassSheetMode.RESIDENT_PASS,
+            onCopyPayload = { payload, _ ->
+                val copied = copyTextToClipboard(context, sharePassLabel, payload)
+                if (copied) {
+                    friendShareFeedback = AsyncActionFeedback.Success(copiedLinkMsg)
+                }
+            },
+            onDismiss = { showSharePassSheet = false },
+            onScanQrClick = {
+                showSharePassSheet = false
+                launchFriendQrScanner()
+            },
+        )
+    }
     ThemedToolPanel(
         title = resolvedSetInfo.displayName(friend.name),
         subtitle = detailSubtitle,
@@ -225,7 +261,7 @@ internal fun FriendDetailSheetContent(
                     val shareLabel = stringResource(R.string.inventory_share_action_short)
                     ThemedHudChip(
                         label = shareLabel,
-                        icon = Icons.Filled.Share,
+                        icon = LinkpointIcons.Action.Share,
                         enabled = isConnected && friend.id != host.session.selfId && friend.id != Messages.NULL_UUID,
                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                             shareLabel,
@@ -238,7 +274,7 @@ internal fun FriendDetailSheetContent(
                     val profileLabel = stringResource(R.string.social_people_profile)
                     ThemedHudChip(
                         label = profileLabel,
-                        icon = Icons.Filled.Info,
+                        icon = LinkpointIcons.Status.Info,
                         enabled = friend.name != null,
                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                             profileLabel,
@@ -247,6 +283,26 @@ internal fun FriendDetailSheetContent(
                         ),
                         onClick = { onOpenProfile(friend.id, friend.name ?: "") },
                         modifier = Modifier.testTag("friend_profile_${friend.id}"),
+                    )
+                    ThemedHudChip(
+                        label = sharePassLabel,
+                        icon = Icons.Filled.QrCode2,
+                        enabled = friend.id != Messages.NULL_UUID,
+                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                            sharePassLabel,
+                            friend.name,
+                            residentFallback,
+                        ),
+                        onClick = { showSharePassSheet = true },
+                        modifier = Modifier.testTag("friend_share_pass_${friend.id}"),
+                    )
+                    val scanPassLabel = stringResource(R.string.qr_action_scan_pass)
+                    ThemedHudChip(
+                        label = scanPassLabel,
+                        icon = Icons.Filled.QrCodeScanner,
+                        accessibilityLabel = scanPassLabel,
+                        onClick = launchFriendQrScanner,
+                        modifier = Modifier.testTag("friend_scan_pass_${friend.id}"),
                     )
                     val saveContactLabel = stringResource(
                         if (saved) R.string.social_people_saved_contact else R.string.social_people_save_contact,

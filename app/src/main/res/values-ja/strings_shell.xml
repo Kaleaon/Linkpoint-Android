@@ -694,6 +694,8 @@
     <string name="privacy_shield_topbar_turn_off_action">プライバシー保護をオフにする</string>
     <string name="qr_action_close">QRシートを閉じる</string>
     <string name="qr_action_scan">QRをスキャン</string>
+    <string name="qr_action_scan_pass">パスをスキャン</string>
+    <string name="qr_action_share_pass">パスを共有</string>
     <string name="qr_action_show">QRを表示</string>
     <string name="qr_action_write_nfc">NFC タグに書き込む</string>
     <string name="qr_code_content_description">%1$sのQRコード</string>
@@ -720,6 +722,19 @@
     <string name="qr_nfc_waiting_body">書き込み可能な NFC タグを端末の背面に近づけてください。</string>
     <string name="qr_nfc_waiting_title">NFC タグの書き込み待機中</string>
     <string name="qr_nfc_write_success">NFC タグに書き込みました。</string>
+    <string name="qr_pass_copy_link">リンクをコピー</string>
+    <string name="qr_pass_mode_request_linden">L$を請求</string>
+    <string name="qr_pass_mode_resident">レジデントパス</string>
+    <string name="qr_pass_summary_amount">金額</string>
+    <string name="qr_pass_summary_group">グループ</string>
+    <string name="qr_pass_summary_link">招待リンク</string>
+    <string name="qr_pass_summary_memo">メモ</string>
+    <string name="qr_pass_summary_resident">レジデント</string>
+    <string name="qr_pass_summary_slurl">プロフィールSLurl</string>
+    <string name="qr_pay_amount_custom">カスタム</string>
+    <string name="qr_pay_custom_amount_label">カスタムL$金額</string>
+    <string name="qr_pay_guardrail_notice">スキャンした支払いは確認画面と生体認証を開きます。</string>
+    <string name="qr_pay_memo_placeholder">メモを追加…</string>
     <string name="qr_places_share_current_cd">現在地のQRコードを表示</string>
     <string name="qr_scan_confirm_apply">詳細を入力</string>
     <string name="qr_scan_confirm_local_region_body">入力前にLANログインURLと8桁の招待コードを確認してください。信頼できるWi-Fiネットワークでのみ接続してください。</string>
@@ -728,8 +743,10 @@
     <string name="qr_scan_error_non_lan">ローカルリージョンのQRコードが拒否されました：プライベートWi-Fi/LANアドレスのみ許可されます。</string>
     <string name="qr_scan_error_unrecognized">そのQRコードには対応するLinkpointのSLurlまたはペアリングコードが含まれていません。</string>
     <string name="qr_screen_capture_blocked">シークレット表示中は画面キャプチャがブロックされます</string>
+    <string name="qr_sheet_title_group_pass">グループパスを共有</string>
     <string name="qr_sheet_title_local_region">ローカルリージョンを共有</string>
     <string name="qr_sheet_title_mcp">MCPクライアントをペアリング</string>
+    <string name="qr_sheet_title_resident_pass">レジデントパスを共有</string>
     <string name="qr_sheet_title_slurl">目的地を共有</string>
     <string name="qr_summary_destination">目的地</string>
     <string name="qr_summary_endpoint">エンドポイント</string>
@@ -1411,7 +1428,10 @@
     <string name="shell_login_password_optional">パスワード(任意)</string>
     <string name="shell_login_password_saved_disclosure">保存されたパスワードとMFAハッシュはAndroid Keystoreで暗号化され、選択したグリッドにのみ送信されます。</string>
     <string name="shell_login_qr_destination_set">目的地を設定しました: %1$s</string>
+    <string name="shell_login_qr_group_signin_hint">サインインしてスキャンしたグループ招待を開いてください。</string>
     <string name="shell_login_qr_mcp_hint">MCP QRコードは外部AIクライアントでスキャンします。</string>
+    <string name="shell_login_qr_pass_signin_hint">サインインしてスキャンしたレジデントパスを開いてください。</string>
+    <string name="shell_login_qr_pay_signin_hint">サインインしてスキャンした L$ %1$d の支払いリクエストを確認してください。</string>
     <string name="shell_login_qr_routine_hint">ルーチントリガータグを実行するには先にサインインしてください。</string>
     <string name="shell_login_read_the_terms_of_service">%1$s サービスの利用規約を読む</string>
     <string name="shell_login_region_region_x_y_z">地域、地域/ x/y/z、またはSLurl</string>
@@ -1569,6 +1589,9 @@
         <item quantity="other">未読 %1$d 件</item>
     </plurals>
     <string name="shell_notification_web_link_clipboard_label">ウェブリンク</string>
+    <string name="shell_pipboy_telemetry_cell_cd">%1$s: %2$s</string>
+    <string name="shell_pipboy_telemetry_link_cd">%1$s: %2$s、信号強度 %3$d / %4$d</string>
+    <string name="shell_pipboy_telemetry_unavailable">利用不可</string>
     <string name="shell_reconnecting_action_unavailable">シミュレータへの接続を解除します。接続までお待ちください。</string>
     <string name="shell_reconnecting_simulator_notice">シミュレータへの再接続。 接続されるまで、シミュレータの動作が一時停止します。</string>
     <string name="shell_redo_action">やり直し</string>
@@ -1846,6 +1869,7 @@
     <string name="system_dialog_experience_permission_announcement">%1$s のエクスペリエンス権限リクエスト、オーナー %2$s。%3$s</string>
     <string name="system_dialog_experience_permission_explanation">このエクスペリエンスを許可すると、スクリプトが再確認なしでアバターのアニメーション、一時オブジェクトの装着、カメラ制御、テレポートを行えるようになります。</string>
     <string name="tab_chat">チャット</string>
+    <string name="tab_chat_compact">チャット</string>
     <string name="tab_friends">フレンド</string>
     <string name="tab_inventory">インベントリ</string>
     <string name="tab_inventory_rail">所持品</string>
@@ -1857,6 +1881,7 @@
     <string name="tab_outfits">アウトフィット</string>
     <string name="tab_parcel">区画</string>
     <string name="tab_people">ピープル</string>
+    <string name="tab_people_compact">ピープル</string>
     <string name="tab_radar">レーダー</string>
     <string name="tab_transactions">取引履歴</string>
     <string name="tab_world">ワールド</string>

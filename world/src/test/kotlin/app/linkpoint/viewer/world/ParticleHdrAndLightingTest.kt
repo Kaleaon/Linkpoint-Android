@@ -259,10 +259,38 @@ class ParticleHdrAndLightingTest {
                 "$fileName must gate scene depth sampling on uUseSceneDepth",
                 parsed.fragmentCode.contains("materialParams.uUseSceneDepth > 0.5"),
             )
-            assertTrue(
-                "$fileName must multiply baseColor by getExposure()",
-                parsed.fragmentCode.contains("getExposure()"),
-            )
+            when (fileName) {
+                "particle_multiply.mat" -> {
+                    assertFalse(
+                        "$fileName must omit getExposure() so multiply transmittance does not square HDR exposure",
+                        parsed.fragmentCode.contains("getExposure()"),
+                    )
+                    assertTrue(
+                        "$fileName must clamp transmittance RGB and alpha to [0, 1]",
+                        parsed.fragmentCode.contains("clamp(c.rgb, vec3(0.0), vec3(1.0))") &&
+                            parsed.fragmentCode.contains("clamp(c.a, 0.0, 1.0)"),
+                    )
+                }
+
+                "particle_screen.mat" -> {
+                    assertTrue(
+                        "$fileName must multiply baseColor by getExposure()",
+                        parsed.fragmentCode.contains("getExposure()"),
+                    )
+                    assertTrue(
+                        "$fileName must clamp exposed RGB and alpha to [0, 1] to prevent negative screen blend factors",
+                        parsed.fragmentCode.contains("clamp(c.rgb * getExposure() * alpha, vec3(0.0), vec3(1.0))") &&
+                            parsed.fragmentCode.contains("clamp(c.a, 0.0, 1.0)"),
+                    )
+                }
+
+                else -> {
+                    assertTrue(
+                        "$fileName must multiply baseColor by getExposure()",
+                        parsed.fragmentCode.contains("getExposure()"),
+                    )
+                }
+            }
         }
     }
 

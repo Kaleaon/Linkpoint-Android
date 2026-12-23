@@ -1,6 +1,5 @@
 package app.linkpoint.core.scene
 
-import kotlin.math.max
 import kotlin.math.min
 
 /*

@@ -122,6 +122,7 @@ class PhoneCatalogVisualSnapshotTest {
                 postureKind = DevicePostureKind.FLAT,
                 fontScale = 1.0f,
                 useSplitHost = false,
+                useShellChrome = true,
             ),
         )
     }
@@ -137,6 +138,7 @@ class PhoneCatalogVisualSnapshotTest {
                 postureKind = DevicePostureKind.FLAT,
                 fontScale = 1.0f,
                 useSplitHost = false,
+                useShellChrome = true,
             ),
         )
     }
@@ -152,6 +154,7 @@ class PhoneCatalogVisualSnapshotTest {
                 postureKind = DevicePostureKind.FLAT,
                 fontScale = 1.0f,
                 useSplitHost = false,
+                useShellChrome = true,
             ),
         )
     }
@@ -167,6 +170,7 @@ class PhoneCatalogVisualSnapshotTest {
                 postureKind = DevicePostureKind.FLAT,
                 fontScale = 1.5f,
                 useSplitHost = false,
+                useShellChrome = true,
             ),
         )
     }
