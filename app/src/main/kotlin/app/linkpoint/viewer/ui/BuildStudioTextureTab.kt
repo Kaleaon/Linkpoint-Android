@@ -964,7 +964,7 @@ private fun BuildStudioLegacyTextureCard(
             if (supportsInventoryBrowse || canOpenLocalTexturePicker) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     if (supportsInventoryBrowse) {
                         ThemedButton(
@@ -1005,7 +1005,7 @@ private fun BuildStudioLegacyTextureCard(
                 ) {
                     Column(
                         modifier = Modifier.fillMaxWidth().padding(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         Text(
                             text = stringResource(R.string.world_build_studio_local_texture_badge),
@@ -1016,7 +1016,7 @@ private fun BuildStudioLegacyTextureCard(
                         if (host != null || canRevertLocalTexture) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
                                 if (host != null) {
                                     ThemedButton(

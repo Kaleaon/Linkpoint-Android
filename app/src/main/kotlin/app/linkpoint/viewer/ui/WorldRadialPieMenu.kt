@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -90,6 +89,7 @@ import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.effectiveFontScale
+import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -824,9 +824,9 @@ internal fun WorldRadialPieMenuContent(
         val activeSliceStroke = cs.onPrimaryContainer.copy(alpha = 0.28f)
         val activeSliceText = cs.onPrimaryContainer
         val inactiveSliceColor = if (isFrostedSurface && !glassEnabled) {
-            cs.hudOverlaySurface().copy(alpha = 1f)
+            cs.hudOverlaySurface(look).copy(alpha = 1f)
         } else {
-            cs.hudOverlaySurface()
+            cs.hudOverlaySurface(look)
         }
         val inactiveSliceStroke = cs.onSurface.copy(alpha = 0.16f)
         val inactiveSliceText = cs.onSurface
@@ -1048,11 +1048,11 @@ internal fun WorldRadialPieMenuContent(
                 playInteractionSound = false,
                 role = ThemedSurfaceRole.CARD,
                 shape = look.buttonShape,
-                color = cs.surfaceContainer.copy(alpha = 0.94f),
+                color = cs.hudOverlaySurface(look),
                 contentColor = cs.onSurface,
                 border = resolveRadialPieButtonBorder(
                     look = look,
-                    fallbackColor = cs.outlineVariant.copy(alpha = 0.7f),
+                    fallbackColor = cs.hudOverlayBorderColor(look),
                 ),
                 modifier = Modifier
                     .align(Alignment.Center)
@@ -1112,11 +1112,11 @@ internal fun WorldRadialPieMenuContent(
             onClick = onMoreActions,
             role = ThemedSurfaceRole.CARD,
             shape = look.buttonShape,
-            color = cs.hudOverlaySurface(),
+            color = cs.hudOverlaySurface(look),
             contentColor = cs.onSurface,
             border = resolveRadialPieButtonBorder(
                 look = look,
-                fallbackColor = cs.outlineVariant.copy(alpha = 0.6f),
+                fallbackColor = cs.hudOverlayBorderColor(look),
             ),
             modifier = Modifier
                 .layout { measurable, constraints ->
@@ -1161,7 +1161,7 @@ internal fun WorldRadialPieMenuContent(
             Row(
                 modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing, Alignment.CenterHorizontally),
             ) {
                 Text(
                     text = moreActionsLabel,
@@ -1190,8 +1190,8 @@ internal fun WorldRadialPieMenuContent(
 internal fun resolveRadialPieButtonBorder(
     look: ResolvedLook,
     fallbackColor: Color,
-): BorderStroke? = if (look.usesRetroBevelChrome()) {
+): androidx.compose.foundation.BorderStroke? = if (look.usesRetroBevelChrome()) {
     null
 } else {
-    BorderStroke(1.dp, fallbackColor)
+    look.borderStroke(color = fallbackColor, width = 1.dp)
 }

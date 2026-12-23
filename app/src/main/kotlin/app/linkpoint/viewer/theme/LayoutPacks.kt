@@ -911,6 +911,13 @@ object LayoutPacks {
             paletteKey = "deco",
             labelRes = R.string.settings_theme_combo_art_deco_gold_label,
         ),
+        FeaturedDesignCombo(
+            id = "skeuomorph_cassette",
+            label = "Skeuomorph",
+            layoutKey = SKEUOMORPH.key,
+            paletteKey = "cassette",
+            labelRes = R.string.settings_theme_combo_skeuomorph_cassette_label,
+        ),
     )
 
     fun byKey(key: String?): LayoutPack {
@@ -1286,6 +1293,7 @@ enum class PaletteFamily(val label: String, @param:StringRes val labelRes: Int) 
     CONSOLE_AMBER("Console & Amber", labelRes = R.string.enum_palette_family_console_amber),
     METAL_JEWEL("Metal & Jewel", labelRes = R.string.enum_palette_family_metal_jewel),
     DAYLIGHT("Daylight", labelRes = R.string.enum_palette_family_daylight),
+    DYNAMIC("Dynamic", labelRes = R.string.enum_palette_family_dynamic),
 }
 
 /** Curated layout × palette pairing featured in Appearance Studio. */
@@ -1302,5 +1310,9 @@ data class FeaturedDesignCombo(
  * Palette families per docs/NEW-VERSION-DESIGN.md §7, following the design
  * repo's explicit FAMILIES table (palettes.js) for all 64 canonical palettes.
  */
-fun PaletteDef.family(): PaletteFamily = CanonicalPalettes.FAMILIES[key]
-    ?: if (light) PaletteFamily.DAYLIGHT else PaletteFamily.METAL_JEWEL
+fun PaletteDef.family(): PaletteFamily = when {
+    isDynamicPalette() -> PaletteFamily.DYNAMIC
+
+    else -> CanonicalPalettes.FAMILIES[key]
+        ?: if (light) PaletteFamily.DAYLIGHT else PaletteFamily.METAL_JEWEL
+}

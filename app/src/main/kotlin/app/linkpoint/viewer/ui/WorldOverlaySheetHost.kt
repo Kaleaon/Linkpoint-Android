@@ -60,6 +60,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.McpRuntimeStatus
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.audio.SoundRadarBlipKind
 import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.lens.VisualLensSessionTarget
@@ -81,8 +82,10 @@ import app.linkpoint.viewer.ui.lens.VisualLensHost
 import app.linkpoint.viewer.world.SnapshotCapture
 import app.linkpoint.viewer.world.VideoStopReason
 import app.linkpoint.viewer.world.ViewportVideoMediaStore
+import app.linkpoint.viewer.world.shared.ProjectedWorldLabelKind
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.util.UUID
 import kotlin.math.roundToInt
 
 @Composable
@@ -223,7 +226,58 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                 }
             }
 
+            val baseInlineBottomPadding = resolveDockedBottomCenterBandBottomPadding(
+                showMovementPad = showMovementPadForMode,
+                showActionCluster = hudVisibility.showActionCluster,
+                hudOverlayLayout = hudOverlayLayout,
+                isNarrowActionStack = isNarrowActionStack,
+                useDpad = movementControlStyle == MovementControlStyle.DPAD,
+                autoHideWhenIdle = bottomSlots.autoHideWhenIdle,
+                movementPadRevealed = movementPadRevealed,
+                joystickDiameter = joystickDiameter,
+                viewportWidthDp = maxWidth,
+                viewportHeightDp = maxHeight,
+                isCompactPhone = isCompactPhone,
+                imeVisible = imeVisible,
+                isSeated = isSeated,
+                isGroundSitting = isGroundSitting,
+                isFlying = isFlying,
+                hasWornHud = displayedHud != null && rlvaCanShowHud,
+                hudAdjustActive = hudEditLayoutMode,
+                actionChipMinHeight = actionChipMinHeight,
+                hudBottomClearance = bottomCenterClearance,
+                measuredMovementPadWidth = if (movementPadWidthPx > 0) with(density) { movementPadWidthPx.toDp() } else Dp.Unspecified,
+                measuredMovementPadHeight = with(density) { movementPadHeightPx.toDp() },
+                measuredActionClusterWidth = if (actionClusterWidthPx > 0) with(density) { actionClusterWidthPx.toDp() } else Dp.Unspecified,
+                measuredActionClusterHeight = with(density) { actionClusterHeightPx.toDp() },
+                extraHudPadH = extraHudPadH,
+                trailingDrawerClearance = trailingDrawerClearance,
+                centerBandWidth = WORLD_INLINE_STRIP_MAX_WIDTH,
+                isOneHandedActive = isOneHandedActive,
+                measuredUtilityRailHeight = with(density) { oneHandedUtilityRailHeightPx.toDp() },
+            )
+            val maxSafeInlineBottomPadding = (maxHeight - 120.dp).coerceAtLeast(0.dp)
+            val inlineBottomPadding = resolveWorldInlineSubViewBottomPadding(
+                baseBottomCenterPadding = baseInlineBottomPadding,
+                isSeated = isSeated,
+                hudMacroStripVisible = showMacroStrip,
+                macroStripBottomPadding = bottomCenterBandBottomPadding,
+            ).coerceAtMost(maxSafeInlineBottomPadding)
+            val effectiveInlineTopClearance = hudTopClearance +
+                if (miniMapState.visible) HUD_MINIMAP_COLLAPSED_PILL_HEIGHT + HUD_SLOT_VERTICAL_GUTTER else 0.dp
+            val availableInlineVerticalClearance = computeWorldInlineAvailableVerticalClearance(
+                viewportHeightDp = maxHeight,
+                topClearanceDp = effectiveInlineTopClearance,
+                inlineBottomPaddingDp = inlineBottomPadding,
+            )
+            val hasInlineVerticalClearance = hasWorldInlineOverlayVerticalClearance(
+                availableVerticalClearanceDp = availableInlineVerticalClearance,
+            )
+            val showInlineGfxReadoutStrip = canShowWorldInlineGfxReadoutStrip(
+                availableVerticalClearanceDp = availableInlineVerticalClearance,
+            )
             if (shouldShowWorldInlineSubViewOverlay(
+                    showInlineCamGfxOverlay = hudVisibility.showInlineCamGfxOverlay,
                     zenMode = zenMode,
                     isInPip = isInPip,
                     imeVisible = imeVisible,
@@ -232,42 +286,12 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                     hasSelectedPick = pick != null,
                     hasQuickTouchBanner = banner != null,
                     hud2dEditLayoutMode = hud2dEditLayoutMode,
+                    isOneHandedActive = isOneHandedActive,
+                    hudMacroStripVisible = showMacroStrip,
+                    hasMacroStripClearance = hasInlineVerticalClearance,
+                    hasVerticalClearance = hasInlineVerticalClearance,
                 )
             ) {
-                val baseInlineBottomPadding = resolveDockedBottomCenterBandBottomPadding(
-                    showMovementPad = showMovementPadForMode,
-                    showActionCluster = hudVisibility.showActionCluster,
-                    hudOverlayLayout = hudOverlayLayout,
-                    isNarrowActionStack = isNarrowActionStack,
-                    useDpad = movementControlStyle == MovementControlStyle.DPAD,
-                    autoHideWhenIdle = bottomSlots.autoHideWhenIdle,
-                    movementPadRevealed = movementPadRevealed,
-                    joystickDiameter = joystickDiameter,
-                    viewportWidthDp = maxWidth,
-                    viewportHeightDp = maxHeight,
-                    isCompactPhone = isCompactPhone,
-                    imeVisible = imeVisible,
-                    isSeated = isSeated,
-                    isGroundSitting = isGroundSitting,
-                    isFlying = isFlying,
-                    hasWornHud = displayedHud != null && rlvaCanShowHud,
-                    hudAdjustActive = hudEditLayoutMode,
-                    actionChipMinHeight = actionChipMinHeight,
-                    hudBottomClearance = bottomCenterClearance,
-                    measuredMovementPadWidth = if (movementPadWidthPx > 0) with(density) { movementPadWidthPx.toDp() } else Dp.Unspecified,
-                    measuredMovementPadHeight = with(density) { movementPadHeightPx.toDp() },
-                    measuredActionClusterWidth = if (actionClusterWidthPx > 0) with(density) { actionClusterWidthPx.toDp() } else Dp.Unspecified,
-                    measuredActionClusterHeight = with(density) { actionClusterHeightPx.toDp() },
-                    extraHudPadH = extraHudPadH,
-                    trailingDrawerClearance = trailingDrawerClearance,
-                    isOneHandedActive = isOneHandedActive,
-                    measuredUtilityRailHeight = with(density) { oneHandedUtilityRailHeightPx.toDp() },
-                )
-                val maxSafeInlineBottomPadding = (maxHeight - 120.dp).coerceAtLeast(0.dp)
-                val inlineBottomPadding = resolveWorldInlineSubViewBottomPadding(
-                    baseBottomCenterPadding = baseInlineBottomPadding,
-                    isSeated = isSeated,
-                ).coerceAtMost(maxSafeInlineBottomPadding)
                 WorldInlineSubViewOverlayHost(
                     host = host,
                     worldSubView = worldSubView,
@@ -290,6 +314,7 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                             host.session.bodyYawRadians,
                         )
                     },
+                    showGfxReadoutStrip = showInlineGfxReadoutStrip,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .padding(
@@ -420,8 +445,40 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                                 DisposableEffect(Unit) {
                                     onDispose { liveCaptionHeightPxState.intValue = 0 }
                                 }
+                                val projectedLabelsForCaptions by renderer.projectedWorldLabels.collectAsStateWithLifecycle()
+                                val radarBlipsForCaptions by host.soundController.radarBlips.collectAsStateWithLifecycle()
+                                val positionedSpeakerIds = remember(
+                                    projectedLabelsForCaptions,
+                                    radarBlipsForCaptions,
+                                    effectiveShowVoiceCaptionBubbles,
+                                    effectiveShowEdgeVoiceCaptionPills,
+                                ) {
+                                    if (!effectiveShowVoiceCaptionBubbles && !effectiveShowEdgeVoiceCaptionPills) {
+                                        emptySet()
+                                    } else {
+                                        val ids = LinkedHashSet<UUID>()
+                                        if (effectiveShowVoiceCaptionBubbles) {
+                                            for (label in projectedLabelsForCaptions) {
+                                                if (label.kind == ProjectedWorldLabelKind.VOICE_CAPTION_BUBBLE) {
+                                                    val id = label.avatarFullId ?: continue
+                                                    val _ = ids.add(id)
+                                                }
+                                            }
+                                        }
+                                        if (effectiveShowEdgeVoiceCaptionPills) {
+                                            for (blip in radarBlipsForCaptions) {
+                                                if (blip.kind == SoundRadarBlipKind.VOICE && !blip.captionText.isNullOrBlank()) {
+                                                    val id = blip.sourceId ?: continue
+                                                    val _ = ids.add(id)
+                                                }
+                                            }
+                                        }
+                                        ids
+                                    }
+                                }
                                 VoiceLiveCaptionOverlay(
                                     host = host,
+                                    positionedSpeakerIds = positionedSpeakerIds,
                                     modifier = Modifier
                                         .onSizeChanged { liveCaptionHeightPxState.intValue = it.height }
                                         .alpha(if (hudEditLayoutMode) 0.45f else 1f),
@@ -455,6 +512,12 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                                         applyOverlayState(currentOverlayState().setChatMiniFeedExpanded(expanded))
                                     },
                                     onInputBarHeightChanged = { chatInputBarHeightPxState.intValue = it },
+                                    onOpenCommandPaletteVoice = {
+                                        selectedPick = null
+                                        camControlsExpanded = false
+                                        commandPaletteStartVoice = true
+                                        activeTool = ActiveWorldTool.COMMAND_PALETTE
+                                    },
                                     modifier = Modifier
                                         .then(
                                             if (chatMiniFeedExpanded) {
@@ -548,6 +611,8 @@ private fun WorldScreenState.WorldHudActionClusterContent(
                 },
                 hudLowerOffsetActive = hudLowerOffsetActive,
                 onToggleHudLowerOffset = { hudLowerOffsetActive = !hudLowerOffsetActive },
+                inlineCamGfxOverlayVisible = hudVisibility.showInlineCamGfxOverlay,
+                onToggleInlineCamGfxOverlay = host::toggleHudInlineCamGfxOverlayVisible,
             )
         }
     }
@@ -754,7 +819,7 @@ internal fun WorldScreenState.WorldDockedToolContent(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .testTag("world_camera_controls_panel"),
-                                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                                     ) {
                                         WorldCameraControlsSheetContent(
                                             host = host,
@@ -768,6 +833,8 @@ internal fun WorldScreenState.WorldDockedToolContent(
                                             zoomOutInteraction = zoomOutInteraction,
                                             zoomInInteraction = zoomInInteraction,
                                             localHoverHeight = localHoverHeight,
+                                            inlineCamGfxOverlayVisible = hudVisibility.showInlineCamGfxOverlay,
+                                            onInlineCamGfxOverlayVisibleChange = host::setHudInlineCamGfxOverlayVisible,
                                         )
                                     }
                                 }
@@ -1137,7 +1204,7 @@ internal fun WorldDockedViewportHostFrame(
                 ) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
                         ThemedSheetDragHandle(
                             style = handleStyle,
@@ -1145,7 +1212,7 @@ internal fun WorldDockedViewportHostFrame(
                             secondaryColor = cs.secondary,
                         )
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.padding(bottom = 4.dp),
                         ) {
@@ -1311,7 +1378,29 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
         with(metrics) {
             // Bottom Sheet: Camera Modes & Categorized World Tools Modal Sheets (never top-anchored)
             if (!zenMode && pick == null) {
-                if (!showSnapshotPreview && activeTool.presentationMode == WorldToolPresentationMode.MODAL_SHEET) {
+                if (!showSnapshotPreview && activeTool == ActiveWorldTool.COMMAND_PALETTE) {
+                    WorldCommandPaletteSheet(
+                        host = host,
+                        startVoiceOnOpen = commandPaletteStartVoice,
+                        onDismiss = {
+                            commandPaletteStartVoice = false
+                            activeTool = ActiveWorldTool.NONE
+                        },
+                        onDispatchShortcutAction = { actionId ->
+                            dispatchCommandPaletteShortcut(
+                                actionId = actionId,
+                                host = host,
+                                onOpenMoreDestination = onOpenMoreDestination,
+                                onOpenWorldMap = onOpenWorldMap,
+                                onOpenWorldTool = { tool -> openTool(tool) },
+                            )
+                        },
+                        modifier = Modifier.predictiveBackSheetPreview(
+                            progress = worldBackPreviewState.progress,
+                            reducedMotion = worldReducedMotion,
+                        ),
+                    )
+                } else if (!showSnapshotPreview && activeTool.presentationMode == WorldToolPresentationMode.MODAL_SHEET) {
                     val toolSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
                     val isToolsMenu = activeTool == ActiveWorldTool.TOOLS_MENU
                     val modalToolPaneTitle = when (activeTool) {

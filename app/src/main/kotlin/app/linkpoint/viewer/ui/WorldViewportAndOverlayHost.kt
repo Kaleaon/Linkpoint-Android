@@ -38,6 +38,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.world.shared.SharedHudControlCoordinator
 import kotlinx.coroutines.launch
 
@@ -611,16 +612,22 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     )
                 }
                 val radarSuppressed = zenMode || capturing360 || dockedViewportHostActive
-                LaunchedEffect(host.soundController, radarSuppressed) {
+                LaunchedEffect(host.soundController, radarSuppressed, effectiveShowEdgeVoiceCaptionPills) {
                     host.soundController.setRadarOverlaySuppressed(radarSuppressed)
+                    host.soundController.setVoiceCaptionRadarActive(effectiveShowEdgeVoiceCaptionPills)
                 }
                 SoundRadarOverlay(
                     blipsFlow = host.soundController.radarBlips,
-                    visible = !radarSuppressed && audioSettings.isSoundRadarActive,
+                    visible = !radarSuppressed && (audioSettings.isSoundRadarActive || effectiveShowEdgeVoiceCaptionPills),
                     hudTopClearance = hudTopClearance,
                     hudBottomClearance = stackedHudBottomClearance,
                     extraHudPadH = extraHudPadH,
                     trailingDrawerClearance = trailingDrawerClearance,
+                    projectedWorldLabelsFlow = renderer.projectedWorldLabels,
+                    showRadarRing = audioSettings.isSoundRadarActive,
+                    showEdgeVoiceCaptionPills = effectiveShowEdgeVoiceCaptionPills,
+                    allowVoiceSpeakerNames = allowAvatarNames && !privacyShield.isActive,
+                    allowVoiceCaptions = rlvaCanReceiveChat && !privacyShield.isActive,
                 )
                 if (showArPassthroughHud) {
                     val videoState = renderer.videoRecordingState.collectAsStateWithLifecycle().value
@@ -683,6 +690,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                             confirmLabel = stringResource(R.string.world_hud_macro_save_button),
                             onConfirm = { label -> savePendingHudMacro(label) },
                             onDismiss = { pendingMacroDraftHit = null },
+                            textFieldModifier = Modifier.worldTextInputFocus(host.worldInput),
                         )
                     }
                 }

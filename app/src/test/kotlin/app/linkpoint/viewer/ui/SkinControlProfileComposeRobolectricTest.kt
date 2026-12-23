@@ -67,6 +67,7 @@ import app.linkpoint.viewer.theme.SwitchControlStyle
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.components.HairlineSliderTrackColors
+import app.linkpoint.viewer.ui.components.MacAquaSliderOrbColors
 import app.linkpoint.viewer.ui.components.PanelLeadingBadge
 import app.linkpoint.viewer.ui.components.PanelLeadingDecoration
 import app.linkpoint.viewer.ui.components.SheetDragHandleStyle
@@ -82,6 +83,9 @@ import app.linkpoint.viewer.ui.components.ThemedSheetDragHandle
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.resolveHairlineSliderTrackColors
+import app.linkpoint.viewer.ui.components.resolveLcarsCheckboxColors
+import app.linkpoint.viewer.ui.components.resolveMacAquaSliderOrbColors
+import app.linkpoint.viewer.ui.components.resolveSegmentedPillTrackGeometry
 import app.linkpoint.viewer.ui.components.resolveSkeuomorphHighlightColor
 import app.linkpoint.viewer.ui.components.resolveSkeuomorphRecessedLighting
 import app.linkpoint.viewer.ui.components.resolveStargateCheckboxColors
@@ -90,6 +94,7 @@ import app.linkpoint.viewer.ui.components.resolveStargateSliderThumbColors
 import app.linkpoint.viewer.ui.components.resolveStargateSwitchColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -178,6 +183,7 @@ class SkinControlProfileComposeRobolectricTest {
             LayoutPacks.ORBITAL.key to "login_header_orbital",
             LayoutPacks.MAC_AQUA.key to "login_header_mac_aqua",
             LayoutPacks.M3_EXPRESSIVE.key to "login_header_m3_expressive",
+            LayoutPacks.SKEUOMORPH.key to "login_header_skeuomorph",
         )
         app.host.setLayout(packToTag.first().first)
 
@@ -522,14 +528,21 @@ class SkinControlProfileComposeRobolectricTest {
 
     @Test
     fun macAquaSliderThumbRendersWithGlassEnabledAndDisabled() {
-        val palette = Palettes.ALL.first()
         val macAquaPack = LayoutPacks.MAC_AQUA
         assertEquals(SliderThumbStyle.AQUA_ORB, LookResolver.controlProfileFor(macAquaPack).sliderThumbStyle)
 
+        val paletteKeys = listOf("aqua_pinstripe", "paper")
+        var activePaletteKey by mutableStateOf(paletteKeys.first())
         var glassEnabled by mutableStateOf(true)
+        var capturedOrbColors by mutableStateOf<MacAquaSliderOrbColors?>(null)
         composeRule.setContent {
-            LinkpointTheme(palette = palette, layout = macAquaPack) {
+            LinkpointTheme(palette = Palettes.requireByKey(activePaletteKey), layout = macAquaPack) {
                 CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                    capturedOrbColors = resolveMacAquaSliderOrbColors(
+                        colorScheme = MaterialTheme.colorScheme,
+                        specularHighlight = LocalLinkpoint.current.specularHighlight,
+                        glassEnabled = glassEnabled,
+                    )
                     SkinSlider(
                         value = 0.5f,
                         onValueChange = {},
@@ -538,22 +551,39 @@ class SkinControlProfileComposeRobolectricTest {
             }
         }
 
-        for (enabled in listOf(true, false)) {
-            composeRule.runOnUiThread {
-                glassEnabled = enabled
+        for (paletteKey in paletteKeys) {
+            for (enabled in listOf(true, false)) {
+                composeRule.runOnUiThread {
+                    activePaletteKey = paletteKey
+                    glassEnabled = enabled
+                }
+                composeRule.waitForIdle()
+                val thumbNode = composeRule.onNodeWithTag("skin_slider_thumb_aqua", useUnmergedTree = true)
+                val _ = thumbNode.assertExists()
+                val bounds = thumbNode.getBoundsInRoot()
+                assertTrue(
+                    "Expected non-zero width for skin_slider_thumb_aqua ($paletteKey, glassEnabled=$enabled, got ${bounds.right - bounds.left})",
+                    (bounds.right - bounds.left) > 0.dp,
+                )
+                assertTrue(
+                    "Expected non-zero height for skin_slider_thumb_aqua ($paletteKey, glassEnabled=$enabled, got ${bounds.bottom - bounds.top})",
+                    (bounds.bottom - bounds.top) > 0.dp,
+                )
+                val orb = requireNotNull(capturedOrbColors)
+                val orbPeak = if (enabled) orb.orbGel.specularPeakSurface else orb.orbGel.base.copy(alpha = 1f)
+                assertTrue(
+                    "Slider orb border contrast < 3.0 ($paletteKey, glassEnabled=$enabled)",
+                    ColorContrast.contrastRatio(orb.border, orb.orbGel.base) >= ColorContrast.WCAG_AA_CHROME,
+                )
+                assertTrue(
+                    "Slider orb border peak contrast < 3.0 ($paletteKey, glassEnabled=$enabled)",
+                    ColorContrast.contrastRatio(orb.border, orbPeak) >= ColorContrast.WCAG_AA_CHROME,
+                )
+                if (!enabled) {
+                    assertEquals(1f, orb.orbGel.base.alpha, 1e-6f)
+                    assertEquals(1f, orb.border.alpha, 1e-6f)
+                }
             }
-            composeRule.waitForIdle()
-            val thumbNode = composeRule.onNodeWithTag("skin_slider_thumb_aqua", useUnmergedTree = true)
-            val _ = thumbNode.assertExists()
-            val bounds = thumbNode.getBoundsInRoot()
-            assertTrue(
-                "Expected non-zero width for skin_slider_thumb_aqua when glassEnabled=$enabled (got ${bounds.right - bounds.left})",
-                (bounds.right - bounds.left) > 0.dp,
-            )
-            assertTrue(
-                "Expected non-zero height for skin_slider_thumb_aqua when glassEnabled=$enabled (got ${bounds.bottom - bounds.top})",
-                (bounds.bottom - bounds.top) > 0.dp,
-            )
         }
     }
 
@@ -1379,6 +1409,163 @@ class SkinControlProfileComposeRobolectricTest {
                 val bounds = composeRule.onNodeWithTag(tag, useUnmergedTree = true).assertExists().getBoundsInRoot()
                 assertTrue("Expected positive width for $tag (enabled=$enabledState)", (bounds.right - bounds.left) > 0.dp)
                 assertTrue("Expected positive height for $tag (enabled=$enabledState)", (bounds.bottom - bounds.top) > 0.dp)
+            }
+        }
+    }
+
+    @Test
+    fun lcarsSegmentedPillSliderRoundsFilledCountsAndClampsNarrowWidths() {
+        val expectedCounts = listOf(
+            0.0f to 0,
+            0.09f to 1,
+            0.59f to 6,
+            0.99f to 10,
+            1.0f to 10,
+        )
+        for ((fraction, expectedFilled) in expectedCounts) {
+            val geometry = resolveSegmentedPillTrackGeometry(
+                trackWidthPx = 200f,
+                trackHeightPx = 14f,
+                segments = 10,
+                nominalGapPx = 4f,
+                nominalHeightPx = 12f,
+                fraction = fraction,
+            )
+            assertNotNull("Expected non-null geometry at fraction=$fraction", geometry)
+            assertEquals(
+                "Expected rounded filled segment count at fraction=$fraction",
+                expectedFilled,
+                geometry!!.filledCount,
+            )
+        }
+
+        assertNull(
+            resolveSegmentedPillTrackGeometry(
+                trackWidthPx = 0f,
+                trackHeightPx = 14f,
+                segments = 10,
+                nominalGapPx = 4f,
+                nominalHeightPx = 12f,
+                fraction = 0.5f,
+            ),
+        )
+        assertNull(
+            resolveSegmentedPillTrackGeometry(
+                trackWidthPx = 200f,
+                trackHeightPx = 0f,
+                segments = 10,
+                nominalGapPx = 4f,
+                nominalHeightPx = 12f,
+                fraction = 0.5f,
+            ),
+        )
+
+        val widthsToTest = listOf(1f, 5f, 10f, 20f, 35f, 36f, 40f, 100f, 240f)
+        for (trackWidthPx in widthsToTest) {
+            val geometry = resolveSegmentedPillTrackGeometry(
+                trackWidthPx = trackWidthPx,
+                trackHeightPx = 14f,
+                segments = 10,
+                nominalGapPx = 12f,
+                nominalHeightPx = 16f,
+                fraction = 0.59f,
+            )
+            assertNotNull("Expected valid geometry for trackWidthPx=$trackWidthPx", geometry)
+            val g = geometry!!
+            assertTrue("Expected positive segmentWidthPx for width=$trackWidthPx", g.segmentWidthPx > 0f)
+            assertTrue("Expected non-negative gapPx for width=$trackWidthPx", g.gapPx >= 0f)
+            assertTrue(
+                "Expected segmentHeightPx (${g.segmentHeightPx}) <= trackHeightPx (14f)",
+                g.segmentHeightPx <= 14f,
+            )
+            val lastRightEdge = (g.segments - 1) * (g.segmentWidthPx + g.gapPx) + g.segmentWidthPx
+            assertTrue(
+                "Expected rightmost segment edge ($lastRightEdge) <= trackWidthPx ($trackWidthPx)",
+                lastRightEdge <= trackWidthPx + 1e-3f,
+            )
+        }
+
+        val narrowWidths = listOf(0.dp, 4.dp, 16.dp, 200.dp)
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.LCARS) {
+                Column {
+                    for ((index, width) in narrowWidths.withIndex()) {
+                        Box(modifier = Modifier.width(width)) {
+                            SkinSlider(
+                                value = 0.59f,
+                                onValueChange = {},
+                                modifier = Modifier.testTag("lcars_narrow_slider_$index"),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        for (index in narrowWidths.indices) {
+            val _ = composeRule.onNodeWithTag("lcars_narrow_slider_$index").assertExists()
+        }
+    }
+
+    @Test
+    fun lcarsPillControlsShareContrastAndBorderWidthTokens() {
+        val profile = LookResolver.controlProfileFor(LayoutPacks.LCARS)
+        assertEquals(SwitchControlStyle.LCARS_PILL, profile.switchStyle)
+        assertEquals(CheckboxControlStyle.LCARS_PILL, profile.checkboxStyle)
+        assertEquals(RadioControlStyle.LCARS_PILL, profile.radioStyle)
+        assertEquals(SliderTrackStyle.SEGMENTED_PILLS, profile.sliderTrackStyle)
+
+        for (palette in Palettes.ALL) {
+            val colorScheme = buildLinkpointColorScheme(palette, LayoutPacks.LCARS)
+            val checkedColors = resolveLcarsCheckboxColors(colorScheme, checked = true)
+            val uncheckedColors = resolveLcarsCheckboxColors(colorScheme, checked = false)
+
+            assertEquals(
+                "LCARS checkbox checked fill must use primary for ${palette.key}",
+                colorScheme.primary,
+                checkedColors.boxFill,
+            )
+            assertEquals(
+                "LCARS checkbox unchecked fill must match LCARS switch/radio surfaceContainerHigh for ${palette.key}",
+                colorScheme.surfaceContainerHigh,
+                uncheckedColors.boxFill,
+            )
+            val ratio = ColorContrast.contrastRatio(checkedColors.checkTint, checkedColors.boxFill)
+            assertTrue(
+                "LCARS checkbox checkmark contrast ($ratio) must meet WCAG AA text (>= ${ColorContrast.WCAG_AA_TEXT}) for ${palette.key}",
+                ratio >= ColorContrast.WCAG_AA_TEXT,
+            )
+        }
+
+        val customBorderPack = LayoutPacks.LCARS.copy(key = "lcars_custom_border", borderWidth = 2.dp)
+        var activePack by mutableStateOf(LayoutPacks.LCARS)
+        var activeChecked by mutableStateOf(true)
+        var capturedBorderWidth by mutableStateOf(0.dp)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack) {
+                capturedBorderWidth = LocalLinkpointLook.current.controlBorderWidth
+                Column {
+                    SkinSwitchIndicator(checked = activeChecked, enabled = true)
+                    SkinCheckboxIndicator(checked = activeChecked, enabled = true)
+                    SkinRadioIndicator(selected = activeChecked, enabled = true)
+                }
+            }
+        }
+
+        for ((pack, expectedBorderWidth) in listOf(LayoutPacks.LCARS to 1.dp, customBorderPack to 2.dp)) {
+            for (checked in listOf(true, false)) {
+                composeRule.runOnUiThread {
+                    activePack = pack
+                    activeChecked = checked
+                }
+                composeRule.waitForIdle()
+                assertEquals(expectedBorderWidth, capturedBorderWidth)
+                for (tag in listOf("skin_switch_lcars", "skin_checkbox_lcars", "skin_radio_lcars")) {
+                    val bounds = composeRule.onNodeWithTag(tag, useUnmergedTree = true).assertExists().getBoundsInRoot()
+                    assertTrue("Expected positive width for $tag (checked=$checked)", (bounds.right - bounds.left) > 0.dp)
+                    assertTrue("Expected positive height for $tag (checked=$checked)", (bounds.bottom - bounds.top) > 0.dp)
+                }
             }
         }
     }

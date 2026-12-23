@@ -91,7 +91,7 @@
             * (material.baseColor.rgb / 3.14159265)
             * (1.0 - material.metallic) * material.ambientOcclusion;
         postAdd += amblitTerm;
-#ifndef TERRAIN_SKIP_LOCAL_BOX_PROBE
+#if !defined(TERRAIN_SKIP_LOCAL_BOX_PROBE) && !defined(PBR_LIT_SKIP_LOCAL_BOX_PROBE)
         // Oriented box-projected local reflection probe parallax:
         // When an enclosing box probe (probe.isBox) is active, intersect the reflection
         // ray with the oriented probe box in local coordinates, sample the prefiltered

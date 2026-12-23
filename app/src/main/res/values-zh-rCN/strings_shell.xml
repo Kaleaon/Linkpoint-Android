@@ -30,13 +30,27 @@
     <string name="calendar_tab_events">活动</string>
     <string name="calendar_tab_land_watchdog">土地监控</string>
     <string name="calendar_tab_land_watchdog_short">监控</string>
+    <string name="custom_grid_accounts_intact_note">已保存的账号和缓存将保持不变。</string>
     <string name="custom_grid_allow_cleartext_detail">OpenSim 网格通常通过明文 http:// 提供登录和功能 URL。仅为你信任的网格启用；Second Life 始终保持 HTTPS。</string>
     <string name="custom_grid_allow_cleartext_title">允许此网格使用明文 http://</string>
     <string name="custom_grid_allow_insecure_tls_detail">用于自签名 https:// 的 OpenSim 服务器：仅对此网格跳过证书和主机名验证。</string>
     <string name="custom_grid_allow_insecure_tls_title">允许此网格使用未验证的 TLS</string>
+    <string name="custom_grid_cache_namespace_notice">已保存的账号仍保持关联。更改端点主机或端口将使用新的缓存命名空间。</string>
+    <string name="custom_grid_edit_subtitle">更新连接详情或刷新 /get_grid_info，不会丢失已保存的账号。</string>
+    <string name="custom_grid_edit_title">编辑自定义网格</string>
+    <string name="custom_grid_info_destinations_label">目的地：</string>
+    <string name="custom_grid_info_help_label">帮助：</string>
+    <string name="custom_grid_info_password_label">密码：</string>
+    <string name="custom_grid_info_register_label">注册：</string>
+    <string name="custom_grid_info_splash_label">启动页：</string>
     <string name="custom_grid_nearby_heading">附近的网格</string>
     <string name="custom_grid_nearby_item_cd">选择位于 %2$s 的附近网格 %1$s</string>
     <string name="custom_grid_nearby_scanning">正在搜索 Wi-Fi 网络…</string>
+    <string name="custom_grid_refresh_failed_error">无法访问此网格的 /get_grid_info。</string>
+    <string name="custom_grid_refresh_info">刷新网格信息</string>
+    <string name="custom_grid_refresh_success">网格信息已刷新。</string>
+    <string name="custom_grid_resolved_info_title">已解析的网格信息</string>
+    <string name="custom_grid_save_changes">保存更改</string>
     <string name="desktop_floater_close_cd">关闭 %1$s</string>
     <string name="desktop_floater_geometry_cd">移动或调整 %1$s 大小</string>
     <string name="desktop_floater_geometry_done">完成</string>
@@ -745,6 +759,7 @@
     <string name="parcel_prim_usage_label">Prims %1$s / %2$s (英语).</string>
     <string name="parcel_prim_usage_meter_cd">地块图元使用量</string>
     <string name="parcel_shared_media_title">共享媒体</string>
+    <string name="persistent_map_mini_footer">正北朝上 · 视距 %1$dm</string>
     <string name="privacy_shield_redacted_notification_body">隐私护盾开启时已隐藏</string>
     <string name="privacy_shield_redacted_notification_title">私密通知</string>
     <string name="privacy_shield_redacted_spoken_group_chat">新的群组消息</string>
@@ -1269,7 +1284,9 @@
     <string name="shell_desktop_shortcut_build_move">移动</string>
     <string name="shell_desktop_shortcut_build_rotate">旋转</string>
     <string name="shell_desktop_shortcut_build_stretch">拉伸</string>
-    <string name="shell_desktop_shortcut_cycle_side_pane">切换侧边窗格</string>
+    <string name="shell_desktop_shortcut_command_palette">命令面板</string>
+    <string name="shell_desktop_shortcut_cycle_side_pane">切换窗口与窗格</string>
+    <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">反向切换窗口与窗格</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">诊断与统计</string>
     <string name="shell_desktop_shortcut_friends">好友</string>
     <string name="shell_desktop_shortcut_group_build_mode">建造模式</string>
@@ -1474,6 +1491,7 @@
     <string name="shell_login_cyberpunk_grid_access">NETLINK // 全球资源信息数据库</string>
     <string name="shell_login_delete_grid_cd">删除 %1$s</string>
     <string name="shell_login_destination">目标:%1$s</string>
+    <string name="shell_login_edit_grid_cd">编辑 %1$s</string>
     <string name="shell_login_enter_a_valid_region_name">输入有效的区域名称、 区域/ x/y/ z, 或 SLurl</string>
     <string name="shell_login_enter_an_opensim_login_uri">输入 OpenSim 登录 URI 。 Linkpoint 检查 / get_grid_info 自动输入, 如果无法访问则返回登录 URI 。</string>
     <string name="shell_login_expressive_viewer">特别意见</string>
@@ -1869,6 +1887,7 @@
     <plurals name="shell_update_download_detail_incomplete">
         <item quantity="other">下载不完整：已获取 %2$d 字节中的 %1$d 字节</item>
     </plurals>
+    <string name="shell_update_download_detail_insufficient_storage">可用存储空间不足（需要 %1$s，可用 %2$s）</string>
     <string name="shell_update_downloading_indeterminate">正在下载 Linkpoint %1$s…</string>
     <string name="shell_update_downloading_progress">%1$d%%, Linkpoint %2$s 中标</string>
     <string name="shell_update_downloading_title">正在下载更新</string>
@@ -1928,6 +1947,7 @@
     <string name="split_detail_label_distance">距离</string>
     <string name="split_detail_label_flags">标志</string>
     <string name="split_detail_label_folders">文件夹</string>
+    <string name="split_detail_label_heading">朝向</string>
     <string name="split_detail_label_items">物品</string>
     <string name="split_detail_label_nearby_objects">附近物体</string>
     <string name="split_detail_label_position">位置</string>

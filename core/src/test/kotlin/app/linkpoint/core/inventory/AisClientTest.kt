@@ -6,6 +6,7 @@ import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.model.InventoryItemPropertiesUpdate
 import app.linkpoint.core.model.InventoryPermissions
 import app.linkpoint.core.model.InventorySaleType
+import app.linkpoint.core.net.Messages
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -645,6 +646,117 @@ class AisClientTest {
                 listOf(
                     AisLinkRequest("t-1", name = "A"),
                     AisLinkRequest("t-2", name = "B"),
+                ),
+            ),
+        )
+    }
+
+    @Test
+    fun testCreateLinksDoesNotBindConflictingTargetIdOrNullUuidInPass2Fallback() = runBlocking {
+        // 1) JSON response with partial match + unused entries carrying conflicting target_id / linked_id
+        val conflictingJson = """
+            {
+              "_embedded": {
+                "links": [
+                  {"item_id": "aaaa0000-0000-4000-8000-000000000001", "target_id": "11110000-0000-4000-8000-000000000001"},
+                  {"item_id": "aaaa0000-0000-4000-8000-000000000099", "target_id": "99990000-0000-4000-8000-000000000099"},
+                  {"item_id": "aaaa0000-0000-4000-8000-000000000088", "linked_id": "88880000-0000-4000-8000-000000000088"}
+                ]
+              }
+            }
+        """.trimIndent()
+        val jsonClient = AisClient(FakeAisTransport { _, _, _, _ -> AisHttpResponse(201, conflictingJson) }, "https://grid.example/ais")
+        assertEquals(
+            listOf("aaaa0000-0000-4000-8000-000000000001", null, null),
+            jsonClient.createLinks(
+                "cof-1",
+                listOf(
+                    AisLinkRequest("11110000-0000-4000-8000-000000000001", name = "Item 1"),
+                    AisLinkRequest("11110000-0000-4000-8000-000000000002", name = "Item 2"),
+                    AisLinkRequest("11110000-0000-4000-8000-000000000003", name = "Item 3"),
+                ),
+            ),
+        )
+
+        // 2) LLSD XML response with only an unrelated linked_id entry -> unmatched requests stay null
+        val conflictingLlsd = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <llsd>
+              <map>
+                <key>_embedded</key>
+                <map>
+                  <key>links</key>
+                  <map>
+                    <key>aaaa0000-0000-4000-8000-000000000099</key>
+                    <map>
+                      <key>item_id</key>
+                      <uuid>aaaa0000-0000-4000-8000-000000000099</uuid>
+                      <key>linked_id</key>
+                      <uuid>99990000-0000-4000-8000-000000000099</uuid>
+                    </map>
+                  </map>
+                </map>
+              </map>
+            </llsd>
+        """.trimIndent()
+        val llsdClient = AisClient(FakeAisTransport { _, _, _, _ -> AisHttpResponse(201, conflictingLlsd) }, "https://grid.example/ais")
+        assertEquals(
+            listOf(null, null),
+            llsdClient.createLinks(
+                "cof-1",
+                listOf(
+                    AisLinkRequest("11110000-0000-4000-8000-000000000001", name = "Item 1"),
+                    AisLinkRequest("11110000-0000-4000-8000-000000000002", name = "Item 2"),
+                ),
+            ),
+        )
+
+        // 3) Mixed response: Pass 2 skips conflicting entry, uses targetless entry, leaves remaining unmatched as null
+        val mixedJson = """
+            {
+              "_embedded": {
+                "links": [
+                  {"item_id": "aaaa0000-0000-4000-8000-000000000099", "target_id": "99990000-0000-4000-8000-000000000099"},
+                  {"item_id": "aaaa0000-0000-4000-8000-000000000001", "target_id": "11110000-0000-4000-8000-000000000001"},
+                  {"item_id": "aaaa0000-0000-4000-8000-000000000002"}
+                ]
+              }
+            }
+        """.trimIndent()
+        val mixedClient = AisClient(FakeAisTransport { _, _, _, _ -> AisHttpResponse(201, mixedJson) }, "https://grid.example/ais")
+        assertEquals(
+            listOf("aaaa0000-0000-4000-8000-000000000001", "aaaa0000-0000-4000-8000-000000000002", null),
+            mixedClient.createLinks(
+                "cof-1",
+                listOf(
+                    AisLinkRequest("11110000-0000-4000-8000-000000000001", name = "Item 1"),
+                    AisLinkRequest("11110000-0000-4000-8000-000000000002", name = "Item 2"),
+                    AisLinkRequest("11110000-0000-4000-8000-000000000003", name = "Item 3"),
+                ),
+            ),
+        )
+
+        // 4) NULL_UUID is rejected in both Pass 1 and Pass 2, and a Pass 1 NULL_UUID match does not steal a targetless entry
+        val nullUuidJson = """
+            {
+              "_embedded": {
+                "links": [
+                  {"item_id": "${Messages.NULL_UUID}", "target_id": "11110000-0000-4000-8000-000000000001"},
+                  {"item_id": "${Messages.NULL_UUID}"},
+                  {"item_id": "aaaa0000-0000-4000-8000-000000000003"}
+                ]
+              }
+            }
+        """.trimIndent()
+        val nullUuidClient = AisClient(FakeAisTransport { _, _, _, _ -> AisHttpResponse(201, nullUuidJson) }, "https://grid.example/ais")
+        assertEquals(
+            listOf(null, null, "aaaa0000-0000-4000-8000-000000000003"),
+            nullUuidClient.createLinks(
+                "cof-1",
+                listOf(
+                    AisLinkRequest("11110000-0000-4000-8000-000000000001", name = "Item 1"),
+                    AisLinkRequest("11110000-0000-4000-8000-000000000002", name = "Item 2"),
+                    AisLinkRequest("11110000-0000-4000-8000-000000000003", name = "Item 3"),
                 ),
             ),
         )

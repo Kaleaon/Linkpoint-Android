@@ -78,6 +78,7 @@ import app.linkpoint.viewer.setCinematicLookSplitRatio
 import app.linkpoint.viewer.setCinematicLookSplitWipeEnabled
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.ui.components.LinkpointUiAudio
 import app.linkpoint.viewer.ui.components.SliderHapticTracker
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -369,6 +370,7 @@ internal fun ViewportLookCompareOverlay(
     beforeLabel: String?,
     onSplitRatioChange: (Float) -> Unit,
     modifier: Modifier = Modifier,
+    badgeInsetModifier: Modifier = Modifier,
 ) {
     if (!visible) return
     SplitWipeDividerChrome(
@@ -380,8 +382,10 @@ internal fun ViewportLookCompareOverlay(
         handleTestTag = "viewport_look_compare_handle",
         beforeBadgeTestTag = "viewport_look_compare_before_badge",
         afterBadgeTestTag = "viewport_look_compare_after_badge",
-        applySafeAreaToBadges = true,
         modifier = modifier.fillMaxSize(),
+        badgeInsetModifier = Modifier
+            .worldHudOverlayInsetPadding(LocalShellOverlayInsets.current)
+            .then(badgeInsetModifier),
     )
 }
 
@@ -448,8 +452,8 @@ private fun SplitWipeDividerChrome(
     handleTestTag: String,
     beforeBadgeTestTag: String,
     afterBadgeTestTag: String,
-    applySafeAreaToBadges: Boolean = false,
     modifier: Modifier = Modifier,
+    badgeInsetModifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -494,27 +498,27 @@ private fun SplitWipeDividerChrome(
 
         // Non-touch-intercepting Before / After badges pinned near the physical top-left / top-right corners
         // to match the physical left-to-right clipRect and Filament sub-viewport geometry in RTL locales.
-        val badgeSafeAreaModifier = if (applySafeAreaToBadges) {
-            Modifier.viewportOverlayTopSafeAreaPadding()
-        } else {
-            Modifier
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(badgeInsetModifier),
+            contentAlignment = AbsoluteAlignment.TopLeft,
+        ) {
+            SplitBadgePill(
+                text = beforeLabel,
+                modifier = Modifier
+                    .align(AbsoluteAlignment.TopLeft)
+                    .padding(8.dp)
+                    .testTag(beforeBadgeTestTag),
+            )
+            SplitBadgePill(
+                text = afterLabel,
+                modifier = Modifier
+                    .align(AbsoluteAlignment.TopRight)
+                    .padding(8.dp)
+                    .testTag(afterBadgeTestTag),
+            )
         }
-        SplitBadgePill(
-            text = beforeLabel,
-            modifier = Modifier
-                .align(AbsoluteAlignment.TopLeft)
-                .then(badgeSafeAreaModifier)
-                .padding(8.dp)
-                .testTag(beforeBadgeTestTag),
-        )
-        SplitBadgePill(
-            text = afterLabel,
-            modifier = Modifier
-                .align(AbsoluteAlignment.TopRight)
-                .then(badgeSafeAreaModifier)
-                .padding(8.dp)
-                .testTag(afterBadgeTestTag),
-        )
 
         // Vertical divider line with subtle scrim halo for legibility over bright skies.
         Box(
@@ -586,7 +590,7 @@ private fun SplitWipeDividerChrome(
             ThemedSurface(
                 modifier = Modifier.size(32.dp),
                 shape = look.badgeShape,
-                containerColor = cs.surfaceContainerLowest.copy(alpha = 0.92f),
+                containerColor = cs.surfaceContainerLowest.copy(alpha = look.hudOverlaySurfaceAlpha),
                 contentColor = cs.primary,
                 borderColor = cs.primary,
             ) {
@@ -612,13 +616,13 @@ private fun SplitBadgePill(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    val shape = LocalLinkpointLook.current.badgeShape
+    val look = LocalLinkpointLook.current
     ThemedSurface(
         modifier = modifier,
-        shape = shape,
-        containerColor = cs.surfaceContainerLowest.copy(alpha = 0.82f),
+        shape = look.badgeShape,
+        containerColor = cs.surfaceContainerLowest.copy(alpha = look.hudOverlaySurfaceAlpha),
         contentColor = cs.onSurface,
-        borderColor = cs.outlineVariant.copy(alpha = 0.6f),
+        borderColor = cs.hudOverlayBorderColor(look),
     ) {
         Box(modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
             Text(

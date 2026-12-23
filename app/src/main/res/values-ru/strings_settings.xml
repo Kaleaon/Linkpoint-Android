@@ -295,6 +295,7 @@
     <string name="enum_palette_family_all">Все</string>
     <string name="enum_palette_family_console_amber">Консоль и янтарь</string>
     <string name="enum_palette_family_daylight">Дневной свет</string>
+    <string name="enum_palette_family_dynamic">Динамическая</string>
     <string name="enum_palette_family_metal_jewel">Металл и самоцвет</string>
     <string name="enum_palette_family_terminal_neon">Терминал и неон</string>
     <string name="enum_parcel_admin_tab_access">Доступ и возврат</string>
@@ -694,6 +695,7 @@
     <string name="settings_cache_shared_bug_reports_label">Диагностические отчёты об ошибках</string>
     <string name="settings_cache_shared_build_studio_projects_label">Проекты Build Studio</string>
     <string name="settings_cache_shared_chat_logs_label">Устаревшие журналы чата</string>
+    <string name="settings_cache_shared_exports_label">Общие экспорты</string>
     <string name="settings_cache_shared_filamat_cache_label">Скомпилированные материалы шейдеров</string>
     <string name="settings_cache_shared_hop_itineraries_label">Маршруты переходов</string>
     <string name="settings_cache_shared_linden_ledger_label">Журнал транзакций L$</string>
@@ -709,7 +711,9 @@
     <string name="settings_cache_shared_studio_local_textures_label">Локальные текстуры Build Studio</string>
     <string name="settings_cache_shared_track_journal_label">Журнал треков</string>
     <string name="settings_cache_shared_translation_models_label">Офлайн-пакеты языков перевода (ML Kit)</string>
+    <string name="settings_cache_shared_ui_sounds_label">Кэш звуков интерфейса</string>
     <string name="settings_cache_shared_unknown_contributor_label">Прочее хранилище приложения</string>
+    <string name="settings_cache_shared_update_apks_label">Пакеты обновлений приложения</string>
     <string name="settings_cache_shared_webview_overhead_label">Общие накладные расходы WebView</string>
     <string name="settings_cache_size_gb">%1$d ГБ</string>
     <string name="settings_cache_size_mb">%1$d МБ</string>
@@ -2420,6 +2424,7 @@
     <string name="settings_settings_theme_style_tagline_all">Все отобранные цветовые пакеты из каждой группы пресетов</string>
     <string name="settings_settings_theme_style_tagline_console_amber">Палитры LCARS, тёплый янтарь, алый и тактическое командование</string>
     <string name="settings_settings_theme_style_tagline_daylight">Хорошо читаемые светлые темы: бумага, аэро, гражданская и ледниковая</string>
+    <string name="settings_settings_theme_style_tagline_dynamic">Адаптивные цвета Material You на основе обоев устройства</string>
     <string name="settings_settings_theme_style_tagline_metal_jewel">Глубокие драгоценные тона с золотом, серебром, бронзой и платиной</string>
     <string name="settings_settings_theme_style_tagline_terminal_neon">Контрастные тёмные темы: телеметрия, фосфор и неон</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>
@@ -2446,6 +2451,7 @@
     <string name="settings_theme_combo_mojave_amber_label">Янтарь Мохаве</string>
     <string name="settings_theme_combo_pipboy_3000_label">Pip-Boy 3000</string>
     <string name="settings_theme_combo_psp_xmb_wave_label">PSP XMB</string>
+    <string name="settings_theme_combo_skeuomorph_cassette_label">Скевоморфизм</string>
     <string name="settings_theme_combo_stargate_atlantis_label">Атлантида</string>
     <string name="settings_theme_combo_terminal_ink_label">Чернильный терминал</string>
     <string name="settings_theme_combo_win95_desktop_label">Windows 95</string>

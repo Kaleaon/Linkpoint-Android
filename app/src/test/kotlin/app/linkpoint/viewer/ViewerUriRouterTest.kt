@@ -1,6 +1,7 @@
 package app.linkpoint.viewer
 
 import app.linkpoint.core.login.Grid
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.tools.PairingPayload
 import app.linkpoint.core.tools.PairingPayloadCodec
 import app.linkpoint.core.tools.SlurlDestination
@@ -541,5 +542,40 @@ class ViewerUriRouterTest {
 
         val groupNoticeCard = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/GroupNoticeCard.kt").readText()
         assertTrue(groupNoticeCard.contains("LinkifiedMessageText("))
+    }
+
+    @Test
+    fun viewerHostUriRouterTreatsConnectingAndReconnectingAsDisconnectedAndQueuesPasses() {
+        assertFalse(isViewerUriRouterConnected(ConnectionState.DISCONNECTED))
+        assertFalse(isViewerUriRouterConnected(ConnectionState.CONNECTING))
+        assertFalse(isViewerUriRouterConnected(ConnectionState.RECONNECTING))
+        assertFalse(isViewerUriRouterConnected(ConnectionState.LOGGING_OUT))
+        assertTrue(isViewerUriRouterConnected(ConnectionState.CONNECTED))
+
+        val passUri = PairingPayloadCodec.encodeResidentPass(agentId, "Luna Resident")!!
+        val groupUri = PairingPayloadCodec.encodeGroupInvite(groupId, "Builders Collective")!!
+        val payUri = PairingPayloadCodec.encodePaymentRequest(agentId, 120, "Spoofed Name", "Tip")!!
+
+        for (state in listOf(ConnectionState.CONNECTING, ConnectionState.RECONNECTING)) {
+            val target = FakeRouteTarget(isConnected = isViewerUriRouterConnected(state))
+            val router = ViewerUriRouter(target)
+
+            assertTrue(router.route(groupUri))
+            assertEquals(PairingPayload.GroupInvite(groupId, "Builders Collective"), target.disconnectedPassOrPayment)
+            assertNull(target.groupInvite)
+
+            target.disconnectedPassOrPayment = null
+            assertTrue(router.route(passUri))
+            assertEquals(PairingPayload.ResidentPass(agentId, "Luna Resident"), target.disconnectedPassOrPayment)
+            assertNull(target.residentPass)
+
+            target.disconnectedPassOrPayment = null
+            assertTrue(router.route(payUri))
+            assertEquals(
+                PairingPayload.PaymentRequest(agentId, "Spoofed Name", 120, "Tip"),
+                target.disconnectedPassOrPayment,
+            )
+            assertNull(target.paymentRequest)
+        }
     }
 }

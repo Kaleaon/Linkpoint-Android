@@ -274,6 +274,7 @@
     <string name="enum_palette_family_all">全部( A)</string>
     <string name="enum_palette_family_console_amber">控制台与琥珀</string>
     <string name="enum_palette_family_daylight">日光</string>
+    <string name="enum_palette_family_dynamic">动态</string>
     <string name="enum_palette_family_metal_jewel">金属与宝石</string>
     <string name="enum_palette_family_terminal_neon">终端与霓虹</string>
     <string name="enum_parcel_admin_tab_access">访问与归还</string>
@@ -637,6 +638,7 @@
     <string name="settings_cache_shared_bug_reports_label">诊断错误报告</string>
     <string name="settings_cache_shared_build_studio_projects_label">构建工作室项目</string>
     <string name="settings_cache_shared_chat_logs_label">旧版聊天记录</string>
+    <string name="settings_cache_shared_exports_label">共享导出文件</string>
     <string name="settings_cache_shared_filamat_cache_label">已编译着色器材质</string>
     <string name="settings_cache_shared_hop_itineraries_label">跳转行程</string>
     <string name="settings_cache_shared_linden_ledger_label">L$ 交易账本</string>
@@ -652,7 +654,9 @@
     <string name="settings_cache_shared_studio_local_textures_label">构建工作室本地纹理</string>
     <string name="settings_cache_shared_track_journal_label">曲目日志</string>
     <string name="settings_cache_shared_translation_models_label">离线翻译语言包 (ML Kit)</string>
+    <string name="settings_cache_shared_ui_sounds_label">界面音效缓存</string>
     <string name="settings_cache_shared_unknown_contributor_label">其他应用存储</string>
+    <string name="settings_cache_shared_update_apks_label">应用更新安装包</string>
     <string name="settings_cache_shared_webview_overhead_label">共享 WebView 开销</string>
     <string name="settings_cache_size_gb">%1$d GB</string>
     <string name="settings_cache_size_mb">%1$d MB</string>
@@ -2249,6 +2253,7 @@
     <string name="settings_settings_theme_style_tagline_all">所有预设组中的精选色彩包</string>
     <string name="settings_settings_theme_style_tagline_console_amber">LCARS、暖琥珀、绯红与战术指挥调色板</string>
     <string name="settings_settings_theme_style_tagline_daylight">高可读性的纸张、Aero、市政与冰川浅色主题</string>
+    <string name="settings_settings_theme_style_tagline_dynamic">根据设备壁纸自适应采样的 Material You 配色</string>
     <string name="settings_settings_theme_style_tagline_metal_jewel">深邃宝石色调配金、银、铜与铂金</string>
     <string name="settings_settings_theme_style_tagline_terminal_neon">高对比度遥测、荧光与霓虹深色主题</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>
@@ -2275,6 +2280,7 @@
     <string name="settings_theme_combo_mojave_amber_label">莫哈韦琥珀</string>
     <string name="settings_theme_combo_pipboy_3000_label">Pip-Boy 3000</string>
     <string name="settings_theme_combo_psp_xmb_wave_label">PSP XMB</string>
+    <string name="settings_theme_combo_skeuomorph_cassette_label">拟物化</string>
     <string name="settings_theme_combo_stargate_atlantis_label">亚特兰蒂斯</string>
     <string name="settings_theme_combo_terminal_ink_label">墨韵终端</string>
     <string name="settings_theme_combo_win95_desktop_label">Windows 95</string>

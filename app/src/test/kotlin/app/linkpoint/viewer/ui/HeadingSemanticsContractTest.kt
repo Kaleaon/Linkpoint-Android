@@ -32,7 +32,15 @@ class HeadingSemanticsContractTest {
         val candidates = listOf(File(relPath), File("app", relPath))
         val file = candidates.firstOrNull { it.exists() }
             ?: error("Could not locate $relPath from ${File(".").absolutePath}")
-        return file.readText()
+        val files = when (file.name) {
+            "MapScreen.kt" -> listOf(
+                file,
+                File(file.parentFile, "MapInspectorTeleportHeader.kt"),
+            )
+
+            else -> listOf(file)
+        }
+        return files.joinToString("\n") { it.readText() }
     }
 
     @Test
