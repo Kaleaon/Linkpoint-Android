@@ -1583,7 +1583,8 @@ internal fun resolveThemedSurfaceStyle(
 
             ThemedSurfaceRole.TILE -> if (
                 look.surfaceTreatment == SurfaceTreatment.FROSTED ||
-                look.surfaceTreatment == SurfaceTreatment.GLOSS
+                look.surfaceTreatment == SurfaceTreatment.GLOSS ||
+                look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN
             ) {
                 look.cardTonalElevation
             } else {
@@ -1601,7 +1602,8 @@ internal fun resolveThemedSurfaceStyle(
 
             ThemedSurfaceRole.TILE -> if (
                 look.surfaceTreatment == SurfaceTreatment.FROSTED ||
-                look.surfaceTreatment == SurfaceTreatment.GLOSS
+                look.surfaceTreatment == SurfaceTreatment.GLOSS ||
+                look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN
             ) {
                 look.cardShadowElevation
             } else {
