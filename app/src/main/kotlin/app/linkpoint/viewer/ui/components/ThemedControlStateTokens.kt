@@ -436,6 +436,9 @@ internal enum class RetroBevelPolarity {
 internal fun ResolvedLook.usesRetroBevelChrome(): Boolean = surfaceTreatment == SurfaceTreatment.BEVEL &&
     (navChrome == NavChrome.WINAMP_CLASSIC || navChrome == NavChrome.WIN95_CLASSIC)
 
+internal fun ResolvedLook.usesSkeuomorphTactileBevel(): Boolean = surfaceTreatment == SurfaceTreatment.BEVEL &&
+    navChrome == NavChrome.SKEUOMORPH
+
 internal fun resolveRetroBevelPolarity(
     selectedOrChecked: Boolean = false,
     pressed: Boolean = false,

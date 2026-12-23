@@ -70,6 +70,7 @@ object LayoutInvariantChecker {
     private const val TOUCH_TARGET_TOLERANCE_DP = 0.5f
     private const val SIBLING_OVERLAP_TOLERANCE_DP = 2.0f
     private const val TEXT_OVERFLOW_TOLERANCE_DP = 2.0f
+    internal const val MIN_PRIMARY_SCROLL_VIEWPORT_HEIGHT_DP = 72.0f
 
     private const val SPLIT_PRIMARY_PANE_TAG = "non_world_split_primary_pane"
     private const val SPLIT_SECONDARY_PANE_TAG = "non_world_split_secondary_pane"
@@ -347,8 +348,9 @@ object LayoutInvariantChecker {
         val isPannable = scope.inPannableViewport ||
             (nodeTag != null && nodeTag.startsWith("map_tile_"))
         val nodeHasHScroll = nodeConfig.getOrNull(SemanticsProperties.HorizontalScrollAxisRange) != null
-        val nodeHasVScroll = nodeConfig.getOrNull(SemanticsProperties.VerticalScrollAxisRange) != null ||
-            nodeConfig.getOrNull(SemanticsProperties.CollectionInfo) != null
+        val nodeHasVerticalScrollAxis = nodeConfig.getOrNull(SemanticsProperties.VerticalScrollAxisRange) != null
+        val nodeHasCollectionInfo = nodeConfig.getOrNull(SemanticsProperties.CollectionInfo) != null
+        val nodeHasVScroll = nodeHasVerticalScrollAxis || nodeHasCollectionInfo
         val hasHScroll = scope.inHorizontalScroll || isPannable || nodeHasHScroll
         val hasVScroll = scope.inVerticalScroll || isPannable || nodeHasVScroll
 
@@ -358,6 +360,13 @@ object LayoutInvariantChecker {
             pxPerDp = scope.pxPerDp,
             primaryControlTags = scope.primaryControlTags,
         )
+        val isPrimaryVerticalScrollContainer = nodeHasVerticalScrollAxis &&
+            nodeHasCollectionInfo &&
+            !metrics.hasEditableText &&
+            !isPannable &&
+            !scope.inVerticalScroll &&
+            !scope.inHorizontalScroll &&
+            !scope.inOverlayOptOut
 
         val currentScope = scope.copy(
             inHorizontalScroll = hasHScroll,
@@ -367,7 +376,12 @@ object LayoutInvariantChecker {
         )
 
         if (node.parent != null) {
-            checkCollapsedNodeRule(metrics, currentScope, violations)
+            checkCollapsedNodeRule(
+                metrics = metrics,
+                scope = currentScope,
+                isPrimaryVerticalScrollContainer = isPrimaryVerticalScrollContainer,
+                violations = violations,
+            )
             if (metrics.isVisible) {
                 checkHorizontalBoundsRule(metrics, currentScope, violations)
                 checkVerticalClippingRule(metrics, currentScope, violations)
@@ -438,9 +452,25 @@ object LayoutInvariantChecker {
     private fun checkCollapsedNodeRule(
         metrics: NodeMetrics,
         scope: TraversalScope,
+        isPrimaryVerticalScrollContainer: Boolean,
         violations: MutableList<LayoutInvariantViolation>,
     ) {
         if (scope.inPannableViewport) return
+        if (isPrimaryVerticalScrollContainer &&
+            scope.config.viewportHeightDp >= 300f &&
+            (metrics.heightDp <= 0f || metrics.visibleHeightDp < MIN_PRIMARY_SCROLL_VIEWPORT_HEIGHT_DP)
+        ) {
+            violations += makeViolation(
+                scope = scope,
+                rule = LayoutInvariantRule.COLLAPSED_NODE,
+                nodeDescriptor = metrics.descriptor,
+                detail = "crushed primary vertical scroll viewport on ${metrics.descriptor} " +
+                    "(height=${formatDp(metrics.heightDp)}dp, " +
+                    "visibleHeight=${formatDp(metrics.visibleHeightDp)}dp, " +
+                    "minRequired=${formatDp(MIN_PRIMARY_SCROLL_VIEWPORT_HEIGHT_DP)}dp)",
+            )
+            return
+        }
         val isTrackedControl = metrics.isInteractive ||
             metrics.hasNonBlankText ||
             metrics.hasEditableText ||
@@ -940,41 +970,14 @@ object LayoutInvariantChecker {
         sidePaneVisible: Boolean,
         addViolation: (LayoutInvariantRule, String, String) -> Unit,
     ) {
-        val hingeNodes = composeRule.onAllNodesWithTag("posture_hinge_spacer", useUnmergedTree = true).fetchSemanticsNodes()
-        if (hingeNodes.isEmpty()) {
-            addViolation(
-                LayoutInvariantRule.STRUCTURAL,
-                "tag='posture_hinge_spacer'",
-                "TABLETOP posture missing 'posture_hinge_spacer'",
-            )
-            return
-        }
         val primaryBounds = composeRule
             .onNodeWithTag(SPLIT_PRIMARY_PANE_TAG, useUnmergedTree = true)
             .getUnclippedBoundsInRoot()
-        val hingeBounds = composeRule
-            .onNodeWithTag("posture_hinge_spacer", useUnmergedTree = true)
-            .getUnclippedBoundsInRoot()
-
-        if (hingeBounds.height.value < DEFAULT_MIN_CREASE_GAP_DP - 1f) {
-            addViolation(
-                LayoutInvariantRule.STRUCTURAL,
-                "tag='posture_hinge_spacer'",
-                "TABLETOP hinge spacer shorter than minimum crease gap ($hingeBounds)",
-            )
-        }
         if (primaryBounds.height.value <= 0f) {
             addViolation(
                 LayoutInvariantRule.COLLAPSED_NODE,
                 "tag='$SPLIT_PRIMARY_PANE_TAG'",
                 "TABLETOP primary pane has zero height ($primaryBounds)",
-            )
-        }
-        if (primaryBounds.bottom.value > hingeBounds.top.value + OVERFLOW_TOLERANCE_DP) {
-            addViolation(
-                LayoutInvariantRule.VERTICAL_CLIPPING,
-                "tag='$SPLIT_PRIMARY_PANE_TAG'",
-                "TABLETOP primary pane intersects hinge (primary=$primaryBounds, hinge=$hingeBounds)",
             )
         }
 
@@ -999,13 +1002,6 @@ object LayoutInvariantChecker {
                 "TABLETOP toggle bar shorter than 48dp minimum ($toggleBounds)",
             )
         }
-        if (toggleBounds.top.value < hingeBounds.bottom.value - OVERFLOW_TOLERANCE_DP) {
-            addViolation(
-                LayoutInvariantRule.VERTICAL_CLIPPING,
-                "tag='non_world_side_pane_toggle'",
-                "TABLETOP toggle bar intersects hinge (toggle=$toggleBounds, hinge=$hingeBounds)",
-            )
-        }
         if (toggleBounds.bottom.value > viewportHeightDp + OVERFLOW_TOLERANCE_DP) {
             addViolation(
                 LayoutInvariantRule.VERTICAL_CLIPPING,
@@ -1014,54 +1010,109 @@ object LayoutInvariantChecker {
             )
         }
 
+        val hingeNodes = composeRule.onAllNodesWithTag("posture_hinge_spacer", useUnmergedTree = true).fetchSemanticsNodes()
         val secondaryNodes = composeRule
             .onAllNodesWithTag(SPLIT_SECONDARY_PANE_TAG, useUnmergedTree = true)
             .fetchSemanticsNodes()
-        if (sidePaneVisible) {
-            if (secondaryNodes.isEmpty()) {
+
+        if (!sidePaneVisible) {
+            if (hingeNodes.isNotEmpty()) {
+                addViolation(
+                    LayoutInvariantRule.STRUCTURAL,
+                    "tag='posture_hinge_spacer'",
+                    "collapsed TABLETOP posture unexpectedly rendered 'posture_hinge_spacer'",
+                )
+            }
+            if (secondaryNodes.isNotEmpty()) {
                 addViolation(
                     LayoutInvariantRule.STRUCTURAL,
                     "tag='$SPLIT_SECONDARY_PANE_TAG'",
-                    "expanded TABLETOP posture missing '$SPLIT_SECONDARY_PANE_TAG'",
-                )
-                return
-            }
-            val secondaryBounds = composeRule
-                .onNodeWithTag(SPLIT_SECONDARY_PANE_TAG, useUnmergedTree = true)
-                .getUnclippedBoundsInRoot()
-            if (secondaryBounds.height.value <= 0f) {
-                addViolation(
-                    LayoutInvariantRule.COLLAPSED_NODE,
-                    "tag='$SPLIT_SECONDARY_PANE_TAG'",
-                    "TABLETOP secondary pane has zero height ($secondaryBounds)",
+                    "collapsed TABLETOP posture unexpectedly rendered '$SPLIT_SECONDARY_PANE_TAG'",
                 )
             }
-            if (secondaryBounds.top.value < hingeBounds.bottom.value - OVERFLOW_TOLERANCE_DP) {
-                addViolation(
-                    LayoutInvariantRule.VERTICAL_CLIPPING,
-                    "tag='$SPLIT_SECONDARY_PANE_TAG'",
-                    "TABLETOP secondary pane intersects hinge (secondary=$secondaryBounds, hinge=$hingeBounds)",
-                )
-            }
-            if (secondaryBounds.bottom.value > toggleBounds.top.value + OVERFLOW_TOLERANCE_DP) {
+            if (primaryBounds.bottom.value > toggleBounds.top.value + OVERFLOW_TOLERANCE_DP) {
                 addViolation(
                     LayoutInvariantRule.SIBLING_OVERLAP,
-                    "tag='$SPLIT_SECONDARY_PANE_TAG'",
-                    "TABLETOP secondary pane overlaps toggle bar (secondary=$secondaryBounds, toggle=$toggleBounds)",
+                    "tag='$SPLIT_PRIMARY_PANE_TAG'",
+                    "collapsed TABLETOP primary pane overlaps toggle bar (primary=$primaryBounds, toggle=$toggleBounds)",
                 )
             }
-            if (secondaryBounds.bottom.value > viewportHeightDp + OVERFLOW_TOLERANCE_DP) {
-                addViolation(
-                    LayoutInvariantRule.VERTICAL_CLIPPING,
-                    "tag='$SPLIT_SECONDARY_PANE_TAG'",
-                    "TABLETOP secondary pane overflows viewport (secondary=$secondaryBounds, viewportHeightDp=$viewportHeightDp)",
-                )
-            }
-        } else if (secondaryNodes.isNotEmpty()) {
+            return
+        }
+
+        if (hingeNodes.isEmpty()) {
+            addViolation(
+                LayoutInvariantRule.STRUCTURAL,
+                "tag='posture_hinge_spacer'",
+                "TABLETOP posture missing 'posture_hinge_spacer'",
+            )
+            return
+        }
+        val hingeBounds = composeRule
+            .onNodeWithTag("posture_hinge_spacer", useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+
+        if (hingeBounds.height.value < DEFAULT_MIN_CREASE_GAP_DP - 1f) {
+            addViolation(
+                LayoutInvariantRule.STRUCTURAL,
+                "tag='posture_hinge_spacer'",
+                "TABLETOP hinge spacer shorter than minimum crease gap ($hingeBounds)",
+            )
+        }
+        if (primaryBounds.bottom.value > hingeBounds.top.value + OVERFLOW_TOLERANCE_DP) {
+            addViolation(
+                LayoutInvariantRule.VERTICAL_CLIPPING,
+                "tag='$SPLIT_PRIMARY_PANE_TAG'",
+                "TABLETOP primary pane intersects hinge (primary=$primaryBounds, hinge=$hingeBounds)",
+            )
+        }
+        if (toggleBounds.top.value < hingeBounds.bottom.value - OVERFLOW_TOLERANCE_DP) {
+            addViolation(
+                LayoutInvariantRule.VERTICAL_CLIPPING,
+                "tag='non_world_side_pane_toggle'",
+                "TABLETOP toggle bar intersects hinge (toggle=$toggleBounds, hinge=$hingeBounds)",
+            )
+        }
+
+        if (secondaryNodes.isEmpty()) {
             addViolation(
                 LayoutInvariantRule.STRUCTURAL,
                 "tag='$SPLIT_SECONDARY_PANE_TAG'",
-                "collapsed TABLETOP posture unexpectedly rendered '$SPLIT_SECONDARY_PANE_TAG'",
+                "expanded TABLETOP posture missing '$SPLIT_SECONDARY_PANE_TAG'",
+            )
+            return
+        }
+        val secondaryBounds = composeRule
+            .onNodeWithTag(SPLIT_SECONDARY_PANE_TAG, useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+        if (secondaryBounds.height.value <= 0f) {
+            addViolation(
+                LayoutInvariantRule.COLLAPSED_NODE,
+                "tag='$SPLIT_SECONDARY_PANE_TAG'",
+                "TABLETOP secondary pane has zero height ($secondaryBounds)",
+            )
+        }
+        if (secondaryBounds.top.value < hingeBounds.bottom.value - OVERFLOW_TOLERANCE_DP) {
+            addViolation(
+                LayoutInvariantRule.VERTICAL_CLIPPING,
+                "tag='$SPLIT_SECONDARY_PANE_TAG'",
+                "TABLETOP secondary pane intersects hinge (secondary=$secondaryBounds, hinge=$hingeBounds)",
+            )
+        }
+        if (toggleBounds.top.value < secondaryBounds.top.value - OVERFLOW_TOLERANCE_DP ||
+            toggleBounds.bottom.value > secondaryBounds.bottom.value + OVERFLOW_TOLERANCE_DP
+        ) {
+            addViolation(
+                LayoutInvariantRule.VERTICAL_CLIPPING,
+                "tag='non_world_side_pane_toggle'",
+                "TABLETOP expanded collapse button outside secondary pane (secondary=$secondaryBounds, toggle=$toggleBounds)",
+            )
+        }
+        if (secondaryBounds.bottom.value > viewportHeightDp + OVERFLOW_TOLERANCE_DP) {
+            addViolation(
+                LayoutInvariantRule.VERTICAL_CLIPPING,
+                "tag='$SPLIT_SECONDARY_PANE_TAG'",
+                "TABLETOP secondary pane overflows viewport (secondary=$secondaryBounds, viewportHeightDp=$viewportHeightDp)",
             )
         }
     }

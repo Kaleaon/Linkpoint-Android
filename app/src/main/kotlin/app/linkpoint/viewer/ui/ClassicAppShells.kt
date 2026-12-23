@@ -57,6 +57,7 @@ import app.linkpoint.viewer.ui.components.XmbSilkWaveBackdrop
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
+import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.macAquaGel
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossColors
@@ -297,11 +298,15 @@ internal fun WinampClassicShell(
                     }
 
                     if (state.isDesktopMode) {
+                        val winampMenuHeight = app.linkpoint.viewer.theme.LookResolver.resolveDesktopMenuBarChrome(
+                            desktopAdaptation = state.look.desktopAdaptation,
+                            isSharpBevel = true,
+                        ).height
                         Row(
                             modifier = Modifier
                                 .testTag("shell_winamp_desktop_menu_bar")
                                 .fillMaxWidth()
-                                .heightIn(min = DESKTOP_MENU_BAR_HEIGHT)
+                                .heightIn(min = winampMenuHeight)
                                 .background(cs.surfaceContainer)
                                 .bevel3DFrame(sunken = false, doubleBevel = false)
                                 .padding(horizontal = 6.dp, vertical = 2.dp),
@@ -688,7 +693,11 @@ internal fun Win95ClassicShell(
                                     .background(cs.surface)
                                     .padding(horizontal = 6.dp, vertical = 2.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                                horizontalArrangement = if (state.isDesktopMode) {
+                                    Arrangement.spacedBy(state.look.densityTokens.listSpacing)
+                                } else {
+                                    Arrangement.SpaceBetween
+                                },
                             ) {
                                 if (state.isDesktopMode) {
                                     DesktopMenuButtonsRow(
@@ -697,14 +706,19 @@ internal fun Win95ClassicShell(
                                             .weight(1f)
                                             .heightIn(min = 28.dp),
                                     )
+                                    DesktopMenuTelemetryStrip(state = state)
+                                    HeaderActionIcons(
+                                        state = state.copy(isUltraCompactWidth = true),
+                                        forceCollapseSecondary = true,
+                                    )
                                 } else {
                                     Win95MenuBarStrip(
                                         state = state,
                                         itemSpacing = (panelGap * 0.5f).coerceIn(2.dp, 6.dp),
                                         modifier = Modifier.weight(1f),
                                     )
+                                    HeaderActionIcons(state)
                                 }
-                                HeaderActionIcons(state)
                             }
                         }
                     }
@@ -1018,7 +1032,9 @@ private fun Win95MenuBarStrip(
                     frameModifier = Modifier.bevel3DFrame(sunken = expanded, doubleBevel = false),
                     interactionSource = interactionSource,
                     labelStyle = MaterialTheme.typography.labelSmall,
-                    modifier = Modifier.testTag("win95_menu_${section.testTagKey}"),
+                    modifier = Modifier
+                        .linkpointBringIntoViewOnFocus()
+                        .testTag("win95_menu_${section.testTagKey}"),
                 )
 
                 ThemedDropdownMenu(

@@ -1,0 +1,484 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.width
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.RecentInteractionSource
+import app.linkpoint.core.RecentPerson
+import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.Friend
+import app.linkpoint.core.model.FriendRights
+import app.linkpoint.core.model.GroupChatEntry
+import app.linkpoint.core.model.GroupInfo
+import app.linkpoint.core.model.GroupSessionParticipant
+import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.NearbyAvatar
+import app.linkpoint.core.model.RegionInfo
+import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.ScreenSubViewRegistry
+import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LayoutPack
+import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
+import app.linkpoint.viewer.theme.Palettes
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
+import java.util.UUID
+
+/**
+ * Regression suite verifying that hosted non-world screens do not open nested internal horizontal
+ * two-pane splits while [NonWorldSplitHost] shows its 44% secondary pane on `1280x800` landscape
+ * tablets, and restore their internal two-pane layouts when the host side pane is collapsed.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w1280dp-h800dp-land")
+class TabletNonWorldSplitNestingRobolectricTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    @Suppress("UNCHECKED_CAST")
+    private fun <T> setSessionFlow(session: ViewerSession, fieldName: String, value: T) {
+        val field = ViewerSession::class.java.getDeclaredField(fieldName)
+        field.isAccessible = true
+        (field.get(session) as MutableStateFlow<T>).value = value
+    }
+
+    private fun advanceFrames(count: Int = 6) {
+        repeat(count) {
+            ShadowLooper.idleMainLooper()
+            Snapshot.sendApplyNotifications()
+            composeRule.mainClock.advanceTimeByFrame()
+        }
+    }
+
+    @Composable
+    private fun TabletSplitHostFixture(
+        host: ViewerHost,
+        destination: NavDestination,
+        sidePaneVisible: Boolean,
+        selectionState: NonWorldSplitSelectionState,
+        layout: LayoutPack = LayoutPacks.DEFAULT,
+        content: @Composable () -> Unit,
+    ) {
+        val density = LocalDensity.current
+        val widthPx = with(density) { 1280.dp.toPx() }
+        val heightPx = with(density) { 800.dp.toPx() }
+        CompositionLocalProvider(
+            LocalWindowLayoutClass provides classifyWindowLayout(widthDp = 1280f, heightDp = 800f),
+            LocalDecorativeMotionAllowed provides false,
+        ) {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = layout) {
+                Box(Modifier.fillMaxSize()) {
+                    NonWorldSplitHost(
+                        host = host,
+                        destination = destination,
+                        splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+                        posture = WindowPostureState.FLAT,
+                        containerOriginInWindow = Offset.Zero,
+                        containerWidthPx = widthPx,
+                        containerHeightPx = heightPx,
+                        paneMode = PersistentSidePaneMode.BOTH,
+                        onCyclePaneMode = {},
+                        onSelectPaneMode = {},
+                        sidePaneVisible = sidePaneVisible,
+                        selectionState = selectionState,
+                        primaryContent = content,
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    fun mapScreen_suppressesInternalSplitUnderActiveHostAndRestoresWhenCollapsed() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+        setSessionFlow(
+            host.session,
+            "_region",
+            RegionInfo(
+                name = "Ahern",
+                access = 13,
+                handle = (1000L * 256L shl 32) or (1000L * 256L),
+            ),
+        )
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_MAP, "world")
+        val selectionState = NonWorldSplitSelectionState()
+        var sidePaneVisible by mutableStateOf(true)
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            TabletSplitHostFixture(
+                host = host,
+                destination = NavDestination.MAP,
+                sidePaneVisible = sidePaneVisible,
+                selectionState = selectionState,
+            ) {
+                MapScreen(host = host)
+            }
+        }
+        advanceFrames()
+
+        // Active host split pane: MapScreen stays single-pane (portrait footer visible).
+        val _ = composeRule.onNodeWithTag("map_portrait_footer").assertIsDisplayed()
+
+        // Collapsing host side pane restores MapScreen's internal two-pane split.
+        composeRule.runOnUiThread { sidePaneVisible = false }
+        advanceFrames()
+        composeRule.onNodeWithTag("map_portrait_footer").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("world_map_canvas").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("map_inspector_scroll").assertIsDisplayed()
+    }
+
+    @Test
+    fun radarScreen_suppressesInternalSplitUnderActiveHostAndRestoresWhenCollapsed() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+        setSessionFlow(host.session, "_agentPosition", Vec3(128f, 128f, 25f))
+        setSessionFlow(
+            host.session,
+            "_nearby",
+            listOf(
+                NearbyAvatar(
+                    id = UUID.fromString("00000000-0000-0000-0000-000000000301"),
+                    name = "Nearby Resident",
+                    x = 135,
+                    y = 130,
+                    z = 25,
+                    distance = 7.3,
+                ),
+            ),
+        )
+        val selectionState = NonWorldSplitSelectionState()
+        var sidePaneVisible by mutableStateOf(true)
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            TabletSplitHostFixture(
+                host = host,
+                destination = NavDestination.RADAR,
+                sidePaneVisible = sidePaneVisible,
+                selectionState = selectionState,
+            ) {
+                RadarScreen(host = host)
+            }
+        }
+        advanceFrames()
+
+        composeRule.onNodeWithTag("radar_two_pane_row").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("radar_portrait_plot_container").assertIsDisplayed()
+
+        composeRule.runOnUiThread { sidePaneVisible = false }
+        advanceFrames()
+        val _ = composeRule.onNodeWithTag("radar_two_pane_row").assertIsDisplayed()
+    }
+
+    @Test
+    fun friendsScreen_suppressesInternalSplitUnderActiveHostAndRestoresWhenCollapsed() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        val friendId = UUID.fromString("00000000-0000-0000-0000-000000000401")
+        setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+        setSessionFlow(
+            host.session,
+            "_friends",
+            listOf(
+                Friend(
+                    id = friendId,
+                    name = "Alice Resident",
+                    online = true,
+                    rightsGiven = FriendRights.ONLINE,
+                    rightsHas = FriendRights.ONLINE,
+                ),
+            ),
+        )
+        val selectionState = NonWorldSplitSelectionState()
+        var sidePaneVisible by mutableStateOf(true)
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            TabletSplitHostFixture(
+                host = host,
+                destination = NavDestination.FRIENDS,
+                sidePaneVisible = sidePaneVisible,
+                selectionState = selectionState,
+            ) {
+                FriendsScreen(host = host)
+            }
+        }
+        advanceFrames()
+
+        val _ = composeRule.onNodeWithTag("friend_row_$friendId").performClick()
+        advanceFrames()
+
+        composeRule.onNodeWithTag("friends_primary_pane").assertDoesNotExist()
+        composeRule.onNodeWithTag("friends_detail_pane").assertDoesNotExist()
+
+        composeRule.runOnUiThread { sidePaneVisible = false }
+        advanceFrames()
+
+        val _ = composeRule.onNodeWithTag("friends_primary_pane").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("friends_detail_pane").assertIsDisplayed()
+    }
+
+    @Test
+    fun recentPeopleScreen_suppressesInternalSplitUnderActiveHostAndRestoresWhenCollapsed() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        val personId = UUID.fromString("00000000-0000-0000-0000-000000000501")
+        setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+        host.session.hydrateRecentPeople(
+            listOf(
+                RecentPerson(
+                    id = personId,
+                    name = "Charlie Recent",
+                    source = RecentInteractionSource.NEARBY,
+                    lastSeenAtMs = System.currentTimeMillis(),
+                ),
+            ),
+        )
+        val selectionState = NonWorldSplitSelectionState()
+        var sidePaneVisible by mutableStateOf(true)
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            TabletSplitHostFixture(
+                host = host,
+                destination = NavDestination.FRIENDS,
+                sidePaneVisible = sidePaneVisible,
+                selectionState = selectionState,
+            ) {
+                RecentPeopleScreen(host = host)
+            }
+        }
+        advanceFrames()
+
+        val _ = composeRule.onNodeWithTag("recent_person_row_$personId").performClick()
+        advanceFrames()
+
+        // Active host split pane: list stays full-width inside the 56% primary pane (no inline right-hand split).
+        val activeListBounds = composeRule.onNodeWithTag("recent_people_list").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected recent_people_list to occupy full 56% primary pane (>= 600dp), got ${activeListBounds.width}",
+            activeListBounds.width >= 600.dp,
+        )
+
+        // Collapsing host side pane restores the inline side-by-side detail panel.
+        composeRule.runOnUiThread { sidePaneVisible = false }
+        advanceFrames()
+
+        val expandedListBounds = composeRule.onNodeWithTag("recent_people_list").getUnclippedBoundsInRoot()
+        val detailBounds = composeRule.onNodeWithTag("recent_person_detail_sheet").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected inline detail panel (${detailBounds.left}) beside list (${expandedListBounds.right})",
+            detailBounds.left >= expandedListBounds.right - 2.dp,
+        )
+    }
+
+    @Test
+    fun groupsChat_suppressesInternalRosterSplitUnderActiveHostAndRestoresWhenCollapsed() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        val groupId = UUID.fromString("00000000-0000-0000-0000-000000000601")
+        val memberId = UUID.fromString("00000000-0000-0000-0000-000000000602")
+        setSessionFlow(host.session, "_state", ConnectionState.DISCONNECTED)
+        setSessionFlow(
+            host.session,
+            "_groups",
+            listOf(GroupInfo(id = groupId, name = "Builders Guild", acceptNotices = true)),
+        )
+        setSessionFlow(
+            host.session,
+            "_groupChat",
+            mapOf(
+                groupId to listOf(
+                    GroupChatEntry(
+                        id = 1L,
+                        groupId = groupId,
+                        fromId = memberId,
+                        fromName = "Alice Builder",
+                        text = "Hello builders!",
+                        timestampMs = 1_700_000_000_000L,
+                    ),
+                ),
+            ),
+        )
+        setSessionFlow(
+            host.session,
+            "_groupSessionRosters",
+            mapOf(
+                groupId to mapOf(
+                    memberId to GroupSessionParticipant(agentId = memberId, name = "Alice Builder"),
+                ),
+            ),
+        )
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "group")
+        val selectionState = NonWorldSplitSelectionState()
+        var sidePaneVisible by mutableStateOf(true)
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            TabletSplitHostFixture(
+                host = host,
+                destination = NavDestination.CHAT,
+                sidePaneVisible = sidePaneVisible,
+                selectionState = selectionState,
+            ) {
+                ChatScreen(host = host)
+            }
+        }
+        advanceFrames()
+
+        val _ = composeRule.onNodeWithTag("group_thread_chip_$groupId").performClick()
+        advanceFrames()
+        val _ = composeRule.onNodeWithTag("group_roster_toggle").performClick()
+        advanceFrames()
+
+        composeRule.onNodeWithTag("group_transcript_pane").assertDoesNotExist()
+        composeRule.onNodeWithTag("group_roster_pane").assertDoesNotExist()
+
+        composeRule.runOnUiThread { sidePaneVisible = false }
+        advanceFrames()
+
+        val _ = composeRule.onNodeWithTag("group_transcript_pane").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("group_roster_pane").assertIsDisplayed()
+    }
+
+    @Test
+    fun offlineBuildStudio_suppressesInternalSplitUnderActiveHostAndRestoresWhenCollapsed() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        val state = OfflineBuildStudioState()
+        val selectionState = NonWorldSplitSelectionState()
+        var sidePaneVisible by mutableStateOf(true)
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            TabletSplitHostFixture(
+                host = host,
+                destination = NavDestination.MORE,
+                sidePaneVisible = sidePaneVisible,
+                selectionState = selectionState,
+            ) {
+                OfflineBuildStudioScreen(
+                    state = state,
+                    host = host,
+                )
+            }
+        }
+        advanceFrames()
+
+        val _ = composeRule.onNodeWithTag("offline_build_split_compact").assertIsDisplayed()
+        composeRule.onNodeWithTag("offline_build_split_expanded").assertDoesNotExist()
+
+        composeRule.runOnUiThread { sidePaneVisible = false }
+        advanceFrames()
+
+        val _ = composeRule.onNodeWithTag("offline_build_split_expanded").assertIsDisplayed()
+        composeRule.onNodeWithTag("offline_build_split_compact").assertDoesNotExist()
+    }
+
+    @Test
+    fun pipBoyInventory_routesTapToHostDetailInspectorSuppressesDuplicateInspectorAndRestoresWhenCollapsed() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        val rootId = UUID.fromString("00000000-0000-4000-8000-000000000701")
+        val lockerId = UUID.fromString("00000000-0000-4000-8000-000000000702")
+        val jumpsuitId = UUID.fromString("20000000-0000-4000-8000-000000000703")
+        val jumpsuit = InventoryItem(
+            id = jumpsuitId,
+            parentId = lockerId,
+            name = "Vault Jumpsuit",
+            assetType = InventoryActionLogic.ASSET_CLOTHING,
+            invType = 5,
+            description = "Standard issue Vault 101 jumpsuit",
+            assetId = null,
+            ownerMask = InventoryItem.PERM_COPY or InventoryItem.PERM_MODIFY,
+        )
+        setSessionFlow(
+            host.session,
+            "_inventory",
+            InventoryState(
+                rootId = rootId,
+                folders = linkedMapOf(
+                    rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                    lockerId to InventoryFolder(lockerId, rootId, "Gear Locker", -1, 1),
+                ),
+                items = linkedMapOf(
+                    lockerId to listOf(jumpsuit),
+                ),
+                loaded = setOf(rootId, lockerId),
+            ),
+        )
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+        val selectionState = NonWorldSplitSelectionState()
+        var sidePaneVisible by mutableStateOf(true)
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            TabletSplitHostFixture(
+                host = host,
+                destination = NavDestination.INVENTORY,
+                sidePaneVisible = sidePaneVisible,
+                selectionState = selectionState,
+                layout = LayoutPacks.PIP_BOY,
+            ) {
+                InventoryScreen(host = host)
+            }
+        }
+        advanceFrames()
+
+        // Host split active: neither wide nor compact Pip-Boy inspector pane renders.
+        composeRule.onNodeWithTag("inventory_pipboy_inspector_pane").assertDoesNotExist()
+        composeRule.onNodeWithTag("inventory_pipboy_inspector_dock").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("detail_inspector_inventory").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("detail_inspector_empty").assertIsDisplayed()
+
+        // Open folder and tap item -> populates InventoryDetailInspector in the 44% secondary pane.
+        val _ = composeRule.onNodeWithText("Gear Locker").performClick()
+        advanceFrames()
+        val _ = composeRule.onNodeWithText("Vault Jumpsuit").performClick()
+        advanceFrames()
+
+        assertEquals(jumpsuitId, selectionState.selectedInventoryItemId)
+        composeRule.onNodeWithTag("detail_inspector_empty").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("detail_inventory_item_name")
+            .assertIsDisplayed()
+            .assertTextContains("Vault Jumpsuit", substring = true)
+        composeRule.onNodeWithTag("inventory_pipboy_inspector_pane").assertDoesNotExist()
+        composeRule.onNodeWithTag("inventory_pipboy_inspector_dock").assertDoesNotExist()
+
+        // Collapsing host side pane restores Pip-Boy's internal side-by-side inspector pane.
+        composeRule.runOnUiThread { sidePaneVisible = false }
+        advanceFrames()
+
+        val _ = composeRule.onNodeWithTag("inventory_pipboy_inspector_pane").assertIsDisplayed()
+        composeRule.onNodeWithTag("detail_inspector_inventory").assertDoesNotExist()
+    }
+}
