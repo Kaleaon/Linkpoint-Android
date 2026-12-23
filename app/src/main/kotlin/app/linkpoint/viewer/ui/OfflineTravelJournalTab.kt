@@ -23,11 +23,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Login
 import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.PhotoCamera
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -59,6 +55,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.SnapshotJournalEntry
 import app.linkpoint.viewer.data.SnapshotJournalStore
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -129,7 +126,7 @@ internal fun OfflineTravelJournalTab(
             onValueChange = { searchQuery = it },
             label = { Text(stringResource(R.string.offline_hub_journal_search_label)) },
             placeholder = { Text(stringResource(R.string.offline_hub_journal_search_placeholder)) },
-            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+            leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
             trailingIcon = if (searchQuery.isNotEmpty()) {
                 {
                     ThemedIconButton(
@@ -387,7 +384,7 @@ private fun OfflineJournalEntryCard(
                     )
                 } else {
                     Icon(
-                        imageVector = Icons.Filled.PhotoCamera,
+                        imageVector = LinkpointIcons.Media.Camera,
                         contentDescription = null,
                         tint = cs.onSurfaceVariant,
                         modifier = Modifier
@@ -465,7 +462,7 @@ private fun OfflineJournalEntryCard(
                                 .testTag("offline_hub_journal_copy_slurl_${entry.id}"),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.ContentCopy,
+                                imageVector = LinkpointIcons.Action.Copy,
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp),
                             )
@@ -486,7 +483,7 @@ private fun OfflineJournalEntryCard(
                                 .testTag("offline_hub_journal_share_slurl_${entry.id}"),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Share,
+                                imageVector = LinkpointIcons.Action.Share,
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp),
                             )

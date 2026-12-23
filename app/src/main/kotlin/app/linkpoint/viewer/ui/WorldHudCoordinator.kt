@@ -45,6 +45,8 @@ internal val HUD_MINIMAP_CHROME_HEIGHT: Dp = 124.dp
 internal val HUD_MINIMAP_PANNED_RECENTER_HEIGHT: Dp = 54.dp
 internal val HUD_MINIMAP_COLLAPSED_PILL_HEIGHT: Dp = 48.dp
 internal val HUD_STAND_BUTTON_WIDTH: Dp = 128.dp
+internal val HUD_MACRO_STRIP_MAX_WIDTH: Dp = 380.dp
+internal val HUD_MACRO_STRIP_FALLBACK_HEIGHT: Dp = 56.dp
 internal val HUD_BOTTOM_CLUSTER_EDGE_PADDING: Dp = 12.dp
 internal val HUD_SHORT_JOYSTICK_DIAMETER: Dp = 88.dp
 internal val HUD_COMPACT_JOYSTICK_DIAMETER: Dp = 96.dp
@@ -1377,6 +1379,7 @@ internal fun resolveDockedBottomCenterBandBottomPadding(
     measuredActionClusterHeight: Dp,
     extraHudPadH: Dp,
     trailingDrawerClearance: Dp,
+    centerBandWidth: Dp = HUD_STAND_BUTTON_WIDTH,
     isOneHandedActive: Boolean = false,
     measuredUtilityRailHeight: Dp = 0.dp,
 ): Dp {
@@ -1465,11 +1468,84 @@ internal fun resolveDockedBottomCenterBandBottomPadding(
             fallbackActionClusterWidth
         },
         clusterEdgePadding = HUD_BOTTOM_CLUSTER_EDGE_PADDING + extraHudPadH,
+        centerBandWidth = centerBandWidth,
         trailingOcclusionWidthDp = trailingDrawerClearance,
         movementPadVisible = movementPadAtBottom,
         actionClusterVisible = actionClusterAtBottom,
         isOneHandedActive = isOneHandedActive,
         measuredUtilityRailHeight = effectiveUtilityRailHeight,
+    )
+}
+
+/**
+ * Pure visibility predicate for [HudMacroStripOverlay], aligning its suppression guards with
+ * bottom HUD controls (`!imeVisible`, `!hud2dEditLayoutMode`, `!effectiveOneHandedMode.isActive`)
+ * and preventing overlap with AR passthrough, active picks, or docked bottom sheets.
+ */
+internal fun shouldShowHudMacroStrip(
+    zenMode: Boolean,
+    anyOverlayOpen: Boolean,
+    hudLoupeActive: Boolean,
+    hudMacroStripVisible: Boolean,
+    hasMacros: Boolean,
+    recordModeEnabled: Boolean,
+    imeVisible: Boolean,
+    hud2dEditLayoutMode: Boolean,
+    effectiveOneHandedMode: OneHandedHudMode,
+    showArPassthroughHud: Boolean = false,
+    hasSelectedPick: Boolean = false,
+    dockedBottomSheetActive: Boolean = false,
+): Boolean = !zenMode &&
+    !showArPassthroughHud &&
+    !anyOverlayOpen &&
+    !hudLoupeActive &&
+    !imeVisible &&
+    !hud2dEditLayoutMode &&
+    !effectiveOneHandedMode.isActive &&
+    !hasSelectedPick &&
+    !dockedBottomSheetActive &&
+    hudMacroStripVisible &&
+    (hasMacros || recordModeEnabled)
+
+/**
+ * Computes the viewport-space dp bounding box of [HudMacroStripOverlay] when docked at the bottom
+ * of [WorldDockedOverlayBand], using measured dimensions when available and falling back to
+ * [HUD_MACRO_STRIP_MAX_WIDTH] x [HUD_MACRO_STRIP_FALLBACK_HEIGHT].
+ */
+internal fun computeHudMacroStripBounds(
+    viewportWidthDp: Dp,
+    viewportHeightDp: Dp,
+    bottomPaddingDp: Dp,
+    extraHudPadH: Dp = 0.dp,
+    trailingDrawerClearance: Dp = 0.dp,
+    measuredWidthDp: Dp = Dp.Unspecified,
+    measuredHeightDp: Dp = Dp.Unspecified,
+): HudRect {
+    val safeW = viewportWidthDp.coerceAtLeast(0.dp)
+    val safeH = viewportHeightDp.coerceAtLeast(0.dp)
+    val startPadding = HUD_BOTTOM_CLUSTER_EDGE_PADDING + extraHudPadH.coerceAtLeast(0.dp)
+    val endPadding = maxOf(startPadding, trailingDrawerClearance.coerceAtLeast(0.dp))
+    val availableWidth = (safeW - startPadding - endPadding).coerceAtLeast(0.dp)
+    val rawWidth = if (measuredWidthDp != Dp.Unspecified && measuredWidthDp > 0.dp) {
+        measuredWidthDp
+    } else {
+        HUD_MACRO_STRIP_MAX_WIDTH
+    }
+    val effectiveWidth = minOf(rawWidth, availableWidth)
+    val effectiveHeight = if (measuredHeightDp != Dp.Unspecified && measuredHeightDp > 0.dp) {
+        measuredHeightDp
+    } else {
+        HUD_MACRO_STRIP_FALLBACK_HEIGHT
+    }
+    val left = startPadding + (availableWidth - effectiveWidth) * 0.5f
+    val right = left + effectiveWidth
+    val bottom = (safeH - bottomPaddingDp.coerceAtLeast(0.dp)).coerceIn(0.dp, safeH)
+    val top = (bottom - effectiveHeight).coerceAtLeast(0.dp)
+    return HudRect(
+        left = left.value,
+        top = top.value,
+        right = right.value,
+        bottom = bottom.value,
     )
 }
 
