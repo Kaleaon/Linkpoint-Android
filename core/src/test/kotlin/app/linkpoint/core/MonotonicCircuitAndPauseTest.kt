@@ -1380,12 +1380,14 @@ class MonotonicCircuitAndPauseTest {
                 // Advancing past the original 10s delay and calling completePendingBackgroundPause again must not duplicate.
                 fakeMono.advanceBy(15_000L)
                 session.completePendingBackgroundPause()
-                delay(120)
+                fakeMono.awaitNoWaiters()
                 assertEquals(listOf(1), sim.agentPauses.distinct())
 
                 // After logout (DISCONNECTED), completePendingBackgroundPause remains a safe no-op.
+                // Logout also flushes the FIFO circuit through FakeSim before returning, confirming no duplicate AgentPause arrived.
                 session.logout()
                 assertEquals(ConnectionState.DISCONNECTED, session.state.value)
+                assertEquals(listOf(1), sim.agentPauses.distinct())
                 session.completePendingBackgroundPause()
                 assertFalse(session.agentPaused.value)
             } finally {
