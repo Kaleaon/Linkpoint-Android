@@ -16,7 +16,6 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import app.linkpoint.viewer.ui.components.applyLiquidGlassOverlayTint
 
 /**
  * Semantic slider track geometry driven by [ResolvedLook.sliderTrackStyle].
@@ -198,6 +197,156 @@ enum class PreviewCardChrome {
 }
 
 /**
+ * Exhaustive semantic leading indicator for [app.linkpoint.viewer.ui.PresetGroupHeaderStrip],
+ * resolved per [NavChrome] by [LookResolver.presetGroupHeaderIndicatorFor].
+ */
+enum class PresetGroupHeaderIndicator {
+    LCARS_PILL_CAP,
+    TERMINAL_COLONS,
+    PIP_BOY_BRACKETS,
+    STARGATE_CHEVRON,
+    VERTICAL_RULE,
+    METRO_BAR,
+    MAC_AQUA_GEL,
+    FRUTIGER_AERO_GLOSS,
+    CYBERPUNK_SLASH,
+    M3_EXPRESSIVE_PILL,
+    WINAMP_LED_BAR,
+    WIN95_BEVEL_SQUARE,
+    ORBITAL_BEACON,
+    BRUTALIST_BLOCK,
+    TACTILE_DOT,
+    SOFT_BADGE_DOT,
+}
+
+/**
+ * Exhaustive semantic leading header badge for `ThemedToolPanel`, resolved per [NavChrome]
+ * by [LookResolver.toolPanelChromeFor].
+ */
+enum class ToolPanelLeadingBadge {
+    NONE,
+    ORBITAL_DOT,
+    STARGATE_CHEVRON,
+    WINAMP_BAR,
+    MAC_AQUA_TRAFFIC_LIGHTS,
+    M3_PILL,
+    PSP_DOT,
+    CYBERPUNK_BRACKET,
+    ART_DECO_DIAMOND,
+}
+
+/**
+ * Exhaustive semantic corner-frame ornament applied on top of surface treatments in
+ * `themedChromeSurfaceDecoration`, resolved per [NavChrome] by [LookResolver.toolPanelChromeFor].
+ */
+enum class SurfaceCornerFrame {
+    NONE,
+    PIP_BOY_BRACKETS,
+    STARGATE_TACTICAL_FRAME,
+    CYBERPUNK_CORNER_TICKS,
+}
+
+/**
+ * Immutable shared tool panel chrome tokens resolved exhaustively for every [NavChrome] pack.
+ */
+@Immutable
+data class ToolPanelChromeTokens(
+    val leadingBadge: ToolPanelLeadingBadge,
+    val topStripHeight: Dp,
+    val surfaceCornerFrame: SurfaceCornerFrame,
+)
+
+/**
+ * Exhaustive semantic inactive foreground/background color pairing for `ThemedHudChip`,
+ * resolved per [NavChrome] by [LookResolver.hudChipChromeFor].
+ */
+enum class HudChipInactiveColorRole {
+    ACCENT_ON_BACKGROUND,
+    ON_SURFACE_ON_CONTAINER_LOW,
+    ACCENT_ON_CONTAINER_LOW,
+    ON_SURFACE_ON_CONTAINER_HIGH,
+    FROSTED_ON_SURFACE_ON_CONTAINER_HIGH,
+}
+
+/**
+ * Exhaustive semantic border color policy for `ThemedHudChip`, resolved per [NavChrome]
+ * by [LookResolver.hudChipChromeFor].
+ */
+enum class HudChipBorderColorRole {
+    ACCENT_ALWAYS,
+    OUTLINE_VARIANT_ALWAYS,
+    ACCENT_WHEN_ACTIVE,
+    FROSTED_ACCENT_WHEN_ACTIVE,
+}
+
+/**
+ * Immutable shared HUD chip chrome tokens resolved exhaustively for every [NavChrome] pack.
+ */
+@Immutable
+data class HudChipChromeTokens(
+    val inactiveColorRole: HudChipInactiveColorRole,
+    val activeCueThickness: Dp,
+    val borderColorRole: HudChipBorderColorRole,
+)
+
+/**
+ * Exhaustive semantic divider treatment under `ThemedSectionTitle`, resolved per [NavChrome]
+ * by [LookResolver.sectionTitleChromeFor].
+ */
+enum class SectionTitleDividerKind {
+    NONE,
+    SINGLE,
+    DOUBLE_EDITORIAL,
+    ART_DECO_RULE,
+}
+
+/**
+ * Exhaustive semantic typography & casing role for `ThemedSectionTitle`, resolved per [NavChrome]
+ * by [LookResolver.sectionTitleChromeFor].
+ */
+enum class SectionTitleTypographyRole {
+    LABEL_LARGE,
+    METRO_LIGHT_LOWERCASE,
+}
+
+/**
+ * Exhaustive semantic leading indicator for `ThemedSectionTitle`, resolved per [NavChrome]
+ * by [LookResolver.sectionTitleChromeFor].
+ */
+enum class SectionTitleLeadingIndicator {
+    NONE,
+    LCARS_PILL_CAP,
+    CIRCLE_DOT,
+    STARGATE_CHEVRON,
+    ART_DECO_DIAMOND,
+    TERMINAL_PROMPT,
+    WINAMP_LED_DOT,
+    M3_EXPRESSIVE_PILL,
+    CYBERPUNK_CHAMFER,
+    METRO_BAR,
+}
+
+/**
+ * Exhaustive semantic title color role for `ThemedSectionTitle`, resolved per [NavChrome]
+ * by [LookResolver.sectionTitleChromeFor].
+ */
+enum class SectionTitleColorRole {
+    PRIMARY,
+    SECONDARY,
+}
+
+/**
+ * Immutable shared section title chrome tokens resolved exhaustively for every [NavChrome] pack.
+ */
+@Immutable
+data class SectionTitleChromeTokens(
+    val dividerKind: SectionTitleDividerKind,
+    val typographyRole: SectionTitleTypographyRole,
+    val leadingIndicator: SectionTitleLeadingIndicator,
+    val titleColorRole: SectionTitleColorRole,
+)
+
+/**
  * Semantic surface treatment descriptor resolved from [NavChrome] per `skin-contracts.v1.json`.
  */
 enum class SurfaceTreatment {
@@ -246,6 +395,8 @@ data class ResolvedDensityTokens(
     val menuItemHorizontalPadding: Dp,
     val menuItemVerticalPadding: Dp,
     val rowVerticalPadding: Dp,
+    val microSpacing: Dp,
+    val compactSpacing: Dp,
     val listSpacing: Dp,
     val screenPadding: Dp,
     val cardPadding: Dp,
@@ -605,6 +756,8 @@ data class ResolvedLook(
     val inputUnfocusedBorder: Color,
     val inputTextColor: Color,
     val inputPlaceholderColor: Color,
+    val inputFocusedLabelColor: Color,
+    val inputSupportingTextColor: Color,
     // Toggle / slider control tokens (WCAG 2.2 AA chrome verified)
     val controlTrackOn: Color,
     val controlTrackOff: Color,
@@ -629,10 +782,14 @@ data class ResolvedLook(
     val liquidGlassSecondaryForeground: Color,
     val liquidGlassRimBorder: Color,
     val liquidGlassActivePillBorder: Color,
-    // Profile, login, and preview card chrome tokens
+    // Profile, login, preview card, and shared chrome tokens
     val avatarClipShape: Shape,
     val loginHeaderStyle: LoginHeaderStyle,
     val previewCardChrome: PreviewCardChrome,
+    val presetGroupHeaderIndicator: PresetGroupHeaderIndicator,
+    val toolPanelChrome: ToolPanelChromeTokens,
+    val hudChipChrome: HudChipChromeTokens,
+    val sectionTitleChrome: SectionTitleChromeTokens,
     // Spacing, profiles & typography flags
     val spacingUnit: Dp,
     val listSpacing: Dp,
@@ -666,6 +823,8 @@ data class ResolvedLook(
     val paletteOverlayColor: Color = Color.Unspecified,
     val paletteOverlayOpacity: Float = 0f,
     val paletteOverlayBlendMode: String? = null,
+    val isLight: Boolean = false,
+    val specularHighlight: Color = Color.White,
     val lcars: LcarsChromeTokens = LcarsChromeTokens(),
     val desktopAdaptation: DesktopAdaptation = DesktopAdaptation.DEFAULT,
     val floaterChromeStates: ResolvedFloaterChromeStates? = null,
@@ -724,6 +883,15 @@ data class ResolvedLook(
  * and `>= 3.0:1` for chrome borders/controls) on every resolved surface pair.
  */
 object LookResolver {
+
+    /**
+     * Constructs a semantic [BorderStroke] from non-composable style resolvers, avoiding raw
+     * `BorderStroke(...)` calls in UI helper code.
+     */
+    fun borderStroke(
+        color: Color,
+        width: Dp = 1.dp,
+    ): BorderStroke = BorderStroke(width, color)
 
     /** Resolves semantic surface treatment descriptor from [LayoutPack.navChrome] per `skin-contracts.v1.json`. */
     fun surfaceTreatmentFor(layout: LayoutPack): SurfaceTreatment = when (layout.navChrome) {
@@ -989,6 +1157,8 @@ object LookResolver {
             menuItemHorizontalPadding = 10.dp,
             menuItemVerticalPadding = 6.dp,
             rowVerticalPadding = 6.dp,
+            microSpacing = 2.dp,
+            compactSpacing = 4.dp,
             listSpacing = 6.dp,
             screenPadding = 8.dp,
             cardPadding = 8.dp,
@@ -1004,6 +1174,8 @@ object LookResolver {
             menuItemHorizontalPadding = 14.dp,
             menuItemVerticalPadding = 8.dp,
             rowVerticalPadding = 10.dp,
+            microSpacing = 4.dp,
+            compactSpacing = 6.dp,
             listSpacing = 10.dp,
             screenPadding = 12.dp,
             cardPadding = 12.dp,
@@ -1019,6 +1191,8 @@ object LookResolver {
             menuItemHorizontalPadding = 18.dp,
             menuItemVerticalPadding = 12.dp,
             rowVerticalPadding = 14.dp,
+            microSpacing = 6.dp,
+            compactSpacing = 8.dp,
             listSpacing = 14.dp,
             screenPadding = 16.dp,
             cardPadding = 16.dp,
@@ -1039,6 +1213,8 @@ object LookResolver {
         return when {
             layout.navChrome == NavChrome.SWISS_GRID -> base.copy(
                 rowVerticalPadding = 16.dp,
+                microSpacing = 4.dp,
+                compactSpacing = 8.dp,
                 listSpacing = 16.dp,
                 screenPadding = 16.dp,
                 cardPadding = 16.dp,
@@ -1046,12 +1222,16 @@ object LookResolver {
             )
 
             layout.navChrome == NavChrome.FRUTIGER_AERO -> base.copy(
+                microSpacing = 4.dp,
+                compactSpacing = 8.dp,
                 listSpacing = layout.look.gap,
                 screenPadding = layout.spacingUnit,
                 cardPadding = layout.spacingUnit,
             )
 
             layout.navChrome == NavChrome.BOTTOM_TERMINAL -> base.copy(
+                microSpacing = 3.dp,
+                compactSpacing = 6.dp,
                 listSpacing = layout.look.gap,
             )
 
@@ -1715,6 +1895,335 @@ object LookResolver {
         -> PreviewCardChrome.STANDARD
     }
 
+    /**
+     * Exhaustively resolves the [PresetGroupHeaderIndicator] for every [NavChrome] layout pack.
+     * Uses an exhaustive `when (layout.navChrome)` with no `else` branch so adding a new
+     * layout pack fails compilation until its preset group header indicator is explicitly configured.
+     */
+    fun presetGroupHeaderIndicatorFor(layout: LayoutPack): PresetGroupHeaderIndicator = presetGroupHeaderIndicatorFor(layout.navChrome)
+
+    /** Exhaustively resolves the [PresetGroupHeaderIndicator] for a [NavChrome] pack. */
+    fun presetGroupHeaderIndicatorFor(navChrome: NavChrome): PresetGroupHeaderIndicator = when (navChrome) {
+        NavChrome.LCARS_SPLIT_FRAME -> PresetGroupHeaderIndicator.LCARS_PILL_CAP
+
+        NavChrome.BOTTOM_TERMINAL -> PresetGroupHeaderIndicator.TERMINAL_COLONS
+
+        NavChrome.PIP_BOY -> PresetGroupHeaderIndicator.PIP_BOY_BRACKETS
+
+        NavChrome.STARGATE_COMMAND -> PresetGroupHeaderIndicator.STARGATE_CHEVRON
+
+        NavChrome.LEFT_RAIL,
+        NavChrome.BOTTOM_EDITORIAL,
+        NavChrome.SWISS_GRID,
+        -> PresetGroupHeaderIndicator.VERTICAL_RULE
+
+        NavChrome.TOP_PIVOT -> PresetGroupHeaderIndicator.METRO_BAR
+
+        NavChrome.MAC_AQUA -> PresetGroupHeaderIndicator.MAC_AQUA_GEL
+
+        NavChrome.FRUTIGER_AERO -> PresetGroupHeaderIndicator.FRUTIGER_AERO_GLOSS
+
+        NavChrome.CYBERPUNK -> PresetGroupHeaderIndicator.CYBERPUNK_SLASH
+
+        NavChrome.M3_EXPRESSIVE -> PresetGroupHeaderIndicator.M3_EXPRESSIVE_PILL
+
+        NavChrome.WINAMP_CLASSIC -> PresetGroupHeaderIndicator.WINAMP_LED_BAR
+
+        NavChrome.WIN95_CLASSIC -> PresetGroupHeaderIndicator.WIN95_BEVEL_SQUARE
+
+        NavChrome.ORBITAL_HUD,
+        NavChrome.PSP_XMB,
+        -> PresetGroupHeaderIndicator.ORBITAL_BEACON
+
+        NavChrome.BRUTALIST -> PresetGroupHeaderIndicator.BRUTALIST_BLOCK
+
+        NavChrome.SKEUOMORPH -> PresetGroupHeaderIndicator.TACTILE_DOT
+
+        NavChrome.BOTTOM_DOCK,
+        NavChrome.COMPACT_DOCK,
+        NavChrome.LIQUID_GLASS,
+        -> PresetGroupHeaderIndicator.SOFT_BADGE_DOT
+    }
+
+    /**
+     * Exhaustively resolves [ToolPanelChromeTokens] for every [NavChrome] layout pack.
+     * Uses an exhaustive `when (navChrome)` with no `else` branch so adding a new layout pack
+     * fails compilation until its tool panel chrome tokens are explicitly configured.
+     */
+    fun toolPanelChromeFor(layout: LayoutPack): ToolPanelChromeTokens = toolPanelChromeFor(layout.navChrome)
+
+    /** Exhaustively resolves [ToolPanelChromeTokens] for a [NavChrome] pack. */
+    fun toolPanelChromeFor(navChrome: NavChrome): ToolPanelChromeTokens = when (navChrome) {
+        NavChrome.ORBITAL_HUD -> ToolPanelChromeTokens(
+            leadingBadge = ToolPanelLeadingBadge.ORBITAL_DOT,
+            topStripHeight = 0.dp,
+            surfaceCornerFrame = SurfaceCornerFrame.NONE,
+        )
+
+        NavChrome.STARGATE_COMMAND -> ToolPanelChromeTokens(
+            leadingBadge = ToolPanelLeadingBadge.STARGATE_CHEVRON,
+            topStripHeight = 0.dp,
+            surfaceCornerFrame = SurfaceCornerFrame.STARGATE_TACTICAL_FRAME,
+        )
+
+        NavChrome.WINAMP_CLASSIC -> ToolPanelChromeTokens(
+            leadingBadge = ToolPanelLeadingBadge.WINAMP_BAR,
+            topStripHeight = 0.dp,
+            surfaceCornerFrame = SurfaceCornerFrame.NONE,
+        )
+
+        NavChrome.MAC_AQUA -> ToolPanelChromeTokens(
+            leadingBadge = ToolPanelLeadingBadge.MAC_AQUA_TRAFFIC_LIGHTS,
+            topStripHeight = 0.dp,
+            surfaceCornerFrame = SurfaceCornerFrame.NONE,
+        )
+
+        NavChrome.M3_EXPRESSIVE -> ToolPanelChromeTokens(
+            leadingBadge = ToolPanelLeadingBadge.M3_PILL,
+            topStripHeight = 0.dp,
+            surfaceCornerFrame = SurfaceCornerFrame.NONE,
+        )
+
+        NavChrome.PSP_XMB -> ToolPanelChromeTokens(
+            leadingBadge = ToolPanelLeadingBadge.PSP_DOT,
+            topStripHeight = 0.dp,
+            surfaceCornerFrame = SurfaceCornerFrame.NONE,
+        )
+
+        NavChrome.CYBERPUNK -> ToolPanelChromeTokens(
+            leadingBadge = ToolPanelLeadingBadge.CYBERPUNK_BRACKET,
+            topStripHeight = 0.dp,
+            surfaceCornerFrame = SurfaceCornerFrame.CYBERPUNK_CORNER_TICKS,
+        )
+
+        NavChrome.LEFT_RAIL -> ToolPanelChromeTokens(
+            leadingBadge = ToolPanelLeadingBadge.ART_DECO_DIAMOND,
+            topStripHeight = 0.dp,
+            surfaceCornerFrame = SurfaceCornerFrame.NONE,
+        )
+
+        NavChrome.TOP_PIVOT,
+        NavChrome.SWISS_GRID,
+        -> ToolPanelChromeTokens(
+            leadingBadge = ToolPanelLeadingBadge.NONE,
+            topStripHeight = 4.dp,
+            surfaceCornerFrame = SurfaceCornerFrame.NONE,
+        )
+
+        NavChrome.PIP_BOY -> ToolPanelChromeTokens(
+            leadingBadge = ToolPanelLeadingBadge.NONE,
+            topStripHeight = 2.dp,
+            surfaceCornerFrame = SurfaceCornerFrame.PIP_BOY_BRACKETS,
+        )
+
+        NavChrome.BOTTOM_DOCK,
+        NavChrome.BOTTOM_TERMINAL,
+        NavChrome.LCARS_SPLIT_FRAME,
+        NavChrome.BOTTOM_EDITORIAL,
+        NavChrome.COMPACT_DOCK,
+        NavChrome.LIQUID_GLASS,
+        NavChrome.WIN95_CLASSIC,
+        NavChrome.FRUTIGER_AERO,
+        NavChrome.BRUTALIST,
+        NavChrome.SKEUOMORPH,
+        -> ToolPanelChromeTokens(
+            leadingBadge = ToolPanelLeadingBadge.NONE,
+            topStripHeight = 0.dp,
+            surfaceCornerFrame = SurfaceCornerFrame.NONE,
+        )
+    }
+
+    /**
+     * Exhaustively resolves [HudChipChromeTokens] for every [NavChrome] layout pack.
+     * Uses an exhaustive `when (navChrome)` with no `else` branch so adding a new layout pack
+     * fails compilation until its HUD chip chrome tokens are explicitly configured.
+     */
+    fun hudChipChromeFor(layout: LayoutPack): HudChipChromeTokens = hudChipChromeFor(layout.navChrome)
+
+    /** Exhaustively resolves [HudChipChromeTokens] for a [NavChrome] pack. */
+    fun hudChipChromeFor(navChrome: NavChrome): HudChipChromeTokens = when (navChrome) {
+        NavChrome.LCARS_SPLIT_FRAME -> HudChipChromeTokens(
+            inactiveColorRole = HudChipInactiveColorRole.ACCENT_ON_BACKGROUND,
+            activeCueThickness = 2.dp,
+            borderColorRole = HudChipBorderColorRole.ACCENT_ALWAYS,
+        )
+
+        NavChrome.BOTTOM_TERMINAL -> HudChipChromeTokens(
+            inactiveColorRole = HudChipInactiveColorRole.ACCENT_ON_BACKGROUND,
+            activeCueThickness = 1.dp,
+            borderColorRole = HudChipBorderColorRole.ACCENT_WHEN_ACTIVE,
+        )
+
+        NavChrome.PIP_BOY -> HudChipChromeTokens(
+            inactiveColorRole = HudChipInactiveColorRole.ACCENT_ON_BACKGROUND,
+            activeCueThickness = 2.dp,
+            borderColorRole = HudChipBorderColorRole.ACCENT_WHEN_ACTIVE,
+        )
+
+        NavChrome.STARGATE_COMMAND -> HudChipChromeTokens(
+            inactiveColorRole = HudChipInactiveColorRole.ON_SURFACE_ON_CONTAINER_LOW,
+            activeCueThickness = 2.dp,
+            borderColorRole = HudChipBorderColorRole.ACCENT_WHEN_ACTIVE,
+        )
+
+        NavChrome.CYBERPUNK -> HudChipChromeTokens(
+            inactiveColorRole = HudChipInactiveColorRole.ACCENT_ON_CONTAINER_LOW,
+            activeCueThickness = 2.dp,
+            borderColorRole = HudChipBorderColorRole.ACCENT_WHEN_ACTIVE,
+        )
+
+        NavChrome.TOP_PIVOT -> HudChipChromeTokens(
+            inactiveColorRole = HudChipInactiveColorRole.ON_SURFACE_ON_CONTAINER_HIGH,
+            activeCueThickness = 3.dp,
+            borderColorRole = HudChipBorderColorRole.ACCENT_WHEN_ACTIVE,
+        )
+
+        NavChrome.BRUTALIST -> HudChipChromeTokens(
+            inactiveColorRole = HudChipInactiveColorRole.ON_SURFACE_ON_CONTAINER_HIGH,
+            activeCueThickness = 1.dp,
+            borderColorRole = HudChipBorderColorRole.ACCENT_WHEN_ACTIVE,
+        )
+
+        NavChrome.LEFT_RAIL,
+        NavChrome.BOTTOM_EDITORIAL,
+        -> HudChipChromeTokens(
+            inactiveColorRole = HudChipInactiveColorRole.ON_SURFACE_ON_CONTAINER_HIGH,
+            activeCueThickness = 2.dp,
+            borderColorRole = HudChipBorderColorRole.OUTLINE_VARIANT_ALWAYS,
+        )
+
+        NavChrome.BOTTOM_DOCK,
+        NavChrome.ORBITAL_HUD,
+        NavChrome.LIQUID_GLASS,
+        NavChrome.PSP_XMB,
+        -> HudChipChromeTokens(
+            inactiveColorRole = HudChipInactiveColorRole.FROSTED_ON_SURFACE_ON_CONTAINER_HIGH,
+            activeCueThickness = 2.dp,
+            borderColorRole = HudChipBorderColorRole.FROSTED_ACCENT_WHEN_ACTIVE,
+        )
+
+        NavChrome.COMPACT_DOCK,
+        NavChrome.M3_EXPRESSIVE,
+        NavChrome.WINAMP_CLASSIC,
+        NavChrome.WIN95_CLASSIC,
+        NavChrome.FRUTIGER_AERO,
+        NavChrome.MAC_AQUA,
+        NavChrome.SWISS_GRID,
+        NavChrome.SKEUOMORPH,
+        -> HudChipChromeTokens(
+            inactiveColorRole = HudChipInactiveColorRole.ON_SURFACE_ON_CONTAINER_HIGH,
+            activeCueThickness = 2.dp,
+            borderColorRole = HudChipBorderColorRole.ACCENT_WHEN_ACTIVE,
+        )
+    }
+
+    /**
+     * Exhaustively resolves [SectionTitleChromeTokens] for every [NavChrome] layout pack.
+     * Uses an exhaustive `when (navChrome)` with no `else` branch so adding a new layout pack
+     * fails compilation until its section title chrome tokens are explicitly configured.
+     */
+    fun sectionTitleChromeFor(layout: LayoutPack): SectionTitleChromeTokens = sectionTitleChromeFor(layout.navChrome)
+
+    /** Exhaustively resolves [SectionTitleChromeTokens] for a [NavChrome] pack. */
+    fun sectionTitleChromeFor(navChrome: NavChrome): SectionTitleChromeTokens = when (navChrome) {
+        NavChrome.LCARS_SPLIT_FRAME -> SectionTitleChromeTokens(
+            dividerKind = SectionTitleDividerKind.NONE,
+            typographyRole = SectionTitleTypographyRole.LABEL_LARGE,
+            leadingIndicator = SectionTitleLeadingIndicator.LCARS_PILL_CAP,
+            titleColorRole = SectionTitleColorRole.SECONDARY,
+        )
+
+        NavChrome.ORBITAL_HUD,
+        NavChrome.PSP_XMB,
+        -> SectionTitleChromeTokens(
+            dividerKind = SectionTitleDividerKind.NONE,
+            typographyRole = SectionTitleTypographyRole.LABEL_LARGE,
+            leadingIndicator = SectionTitleLeadingIndicator.CIRCLE_DOT,
+            titleColorRole = SectionTitleColorRole.PRIMARY,
+        )
+
+        NavChrome.STARGATE_COMMAND -> SectionTitleChromeTokens(
+            dividerKind = SectionTitleDividerKind.NONE,
+            typographyRole = SectionTitleTypographyRole.LABEL_LARGE,
+            leadingIndicator = SectionTitleLeadingIndicator.STARGATE_CHEVRON,
+            titleColorRole = SectionTitleColorRole.PRIMARY,
+        )
+
+        NavChrome.LEFT_RAIL -> SectionTitleChromeTokens(
+            dividerKind = SectionTitleDividerKind.ART_DECO_RULE,
+            typographyRole = SectionTitleTypographyRole.LABEL_LARGE,
+            leadingIndicator = SectionTitleLeadingIndicator.ART_DECO_DIAMOND,
+            titleColorRole = SectionTitleColorRole.PRIMARY,
+        )
+
+        NavChrome.BOTTOM_TERMINAL,
+        NavChrome.PIP_BOY,
+        -> SectionTitleChromeTokens(
+            dividerKind = SectionTitleDividerKind.NONE,
+            typographyRole = SectionTitleTypographyRole.LABEL_LARGE,
+            leadingIndicator = SectionTitleLeadingIndicator.TERMINAL_PROMPT,
+            titleColorRole = SectionTitleColorRole.PRIMARY,
+        )
+
+        NavChrome.WINAMP_CLASSIC -> SectionTitleChromeTokens(
+            dividerKind = SectionTitleDividerKind.NONE,
+            typographyRole = SectionTitleTypographyRole.LABEL_LARGE,
+            leadingIndicator = SectionTitleLeadingIndicator.WINAMP_LED_DOT,
+            titleColorRole = SectionTitleColorRole.PRIMARY,
+        )
+
+        NavChrome.M3_EXPRESSIVE -> SectionTitleChromeTokens(
+            dividerKind = SectionTitleDividerKind.NONE,
+            typographyRole = SectionTitleTypographyRole.LABEL_LARGE,
+            leadingIndicator = SectionTitleLeadingIndicator.M3_EXPRESSIVE_PILL,
+            titleColorRole = SectionTitleColorRole.PRIMARY,
+        )
+
+        NavChrome.CYBERPUNK -> SectionTitleChromeTokens(
+            dividerKind = SectionTitleDividerKind.NONE,
+            typographyRole = SectionTitleTypographyRole.LABEL_LARGE,
+            leadingIndicator = SectionTitleLeadingIndicator.CYBERPUNK_CHAMFER,
+            titleColorRole = SectionTitleColorRole.PRIMARY,
+        )
+
+        NavChrome.TOP_PIVOT -> SectionTitleChromeTokens(
+            dividerKind = SectionTitleDividerKind.NONE,
+            typographyRole = SectionTitleTypographyRole.METRO_LIGHT_LOWERCASE,
+            leadingIndicator = SectionTitleLeadingIndicator.METRO_BAR,
+            titleColorRole = SectionTitleColorRole.PRIMARY,
+        )
+
+        NavChrome.BOTTOM_EDITORIAL -> SectionTitleChromeTokens(
+            dividerKind = SectionTitleDividerKind.DOUBLE_EDITORIAL,
+            typographyRole = SectionTitleTypographyRole.LABEL_LARGE,
+            leadingIndicator = SectionTitleLeadingIndicator.NONE,
+            titleColorRole = SectionTitleColorRole.PRIMARY,
+        )
+
+        NavChrome.WIN95_CLASSIC,
+        NavChrome.SWISS_GRID,
+        -> SectionTitleChromeTokens(
+            dividerKind = SectionTitleDividerKind.SINGLE,
+            typographyRole = SectionTitleTypographyRole.LABEL_LARGE,
+            leadingIndicator = SectionTitleLeadingIndicator.NONE,
+            titleColorRole = SectionTitleColorRole.PRIMARY,
+        )
+
+        NavChrome.BOTTOM_DOCK,
+        NavChrome.COMPACT_DOCK,
+        NavChrome.LIQUID_GLASS,
+        NavChrome.FRUTIGER_AERO,
+        NavChrome.MAC_AQUA,
+        NavChrome.BRUTALIST,
+        NavChrome.SKEUOMORPH,
+        -> SectionTitleChromeTokens(
+            dividerKind = SectionTitleDividerKind.NONE,
+            typographyRole = SectionTitleTypographyRole.LABEL_LARGE,
+            leadingIndicator = SectionTitleLeadingIndicator.NONE,
+            titleColorRole = SectionTitleColorRole.PRIMARY,
+        )
+    }
+
     /** Resolves card drop-shadow elevation for [layout] from its canonical card style and shadow policy. */
     private fun cardShadowElevationFor(layout: LayoutPack): Dp = if (layout.shadowPolicy == ShadowPolicy.NONE) {
         0.dp
@@ -1943,7 +2452,6 @@ object LookResolver {
             cornerStyle == DesktopCornerStyle.SHARP
         val isChamferFrame = layout.look.card == CardStyle.CHAMFER
         val isStargateTacticalFrame = layout.navChrome == NavChrome.STARGATE_COMMAND
-        val isCyberpunkCornerTicksFrame = layout.navChrome == NavChrome.CYBERPUNK
         val isMacAquaChrome = !isEditorialPress &&
             !isBevelFrame &&
             !isSweepDesk &&
@@ -1951,6 +2459,7 @@ object LookResolver {
             !isStargateTacticalFrame &&
             (layout.navChrome == NavChrome.MAC_AQUA || isAquaPorcelainTreatment)
         val windowSurface = if (isMacAquaChrome) colorScheme.surfaceContainerLowest else colorScheme.surface
+        val isCyberpunkCornerTicksFrame = layout.navChrome == NavChrome.CYBERPUNK
         val isArtDecoRuleLayout = layout.look.head == HeadStyle.RULE && layout.look.card == CardStyle.RULE
         val isGeometricStepped = !isEditorialPress &&
             (isArtDecoRuleLayout || rawHeaderStyle == DesktopHeaderStyle.GEOMETRIC_STEPPED) &&
@@ -2521,7 +3030,7 @@ object LookResolver {
             null
         }
         fun withPaletteOverlay(baseTint: Color): Color = if (paletteOverlayEnabled) {
-            applyLiquidGlassOverlayTint(
+            ColorContrast.applyLiquidGlassOverlayTint(
                 tint = baseTint,
                 overlayColor = paletteOverlayColor,
                 overlayOpacity = paletteOverlayOpacity,
@@ -2531,18 +3040,15 @@ object LookResolver {
             baseTint
         }
         val frostedCardEnvelope = if (isFrosted) {
-            val frostedCardTint = ColorContrast.resolveLiquidGlassTint(
-                baseTint = withPaletteOverlay(cardContrastSurface),
+            ColorContrast.frostedControlCompositeEnvelope(
+                baseSurface = cardContrastSurface,
                 alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
                 highlight = extra.specularHighlight,
                 isLight = extra.isLight,
                 refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
-            )
-            listOf(cardContrastSurface) + ColorContrast.liquidGlassCompositeEnvelope(
-                tint = frostedCardTint,
-                highlight = extra.specularHighlight,
-                isLight = extra.isLight,
-                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                overlayColor = paletteOverlayColor,
+                overlayOpacity = paletteOverlayOpacity,
+                overlayBlendMode = paletteOverlayBlendMode,
             )
         } else {
             emptyList()
@@ -2962,17 +3468,41 @@ object LookResolver {
             SegStyle.PIVOT, SegStyle.TEXT -> Color.Transparent
         }
         val segActiveFg = when (look.seg) {
-            SegStyle.FILL -> chipActiveFg
+            SegStyle.FILL -> if (isFrosted) {
+                val segActiveEnvelope = ColorContrast.frostedControlCompositeEnvelope(
+                    baseSurface = segActiveBg,
+                    alpha = ColorContrast.LIQUID_GLASS_SEGMENTED_ACTIVE_ALPHA,
+                    highlight = extra.specularHighlight,
+                    isLight = ColorContrast.isLightSurface(segActiveBg),
+                    refractionStrength = ColorContrast.LIQUID_GLASS_SEGMENTED_REFRACTION,
+                    overlayColor = paletteOverlayColor,
+                    overlayOpacity = paletteOverlayOpacity,
+                    overlayBlendMode = paletteOverlayBlendMode,
+                )
+                ColorContrast.ensureMinContrastAgainstAll(
+                    chipActiveFg,
+                    segActiveEnvelope,
+                    ColorContrast.WCAG_AA_TEXT,
+                )
+            } else {
+                chipActiveFg
+            }
 
-            SegStyle.PIVOT, SegStyle.TEXT -> if (isGloss) {
-                ColorContrast.ensureMinContrastAgainstBoth(
+            SegStyle.PIVOT, SegStyle.TEXT -> when {
+                isFrosted -> ColorContrast.ensureMinContrastAgainstAll(
+                    colorScheme.primary,
+                    listOf(colorScheme.surface) + frostedCardEnvelope,
+                    ColorContrast.WCAG_AA_TEXT,
+                )
+
+                isGloss -> ColorContrast.ensureMinContrastAgainstBoth(
                     colorScheme.primary,
                     colorScheme.surface,
                     ColorContrast.aeroGlossCompositedSurface(colorScheme.surface, glossHighlight),
                     ColorContrast.WCAG_AA_TEXT,
                 )
-            } else {
-                ColorContrast.ensureMinContrast(
+
+                else -> ColorContrast.ensureMinContrast(
                     colorScheme.primary,
                     colorScheme.surface,
                     ColorContrast.WCAG_AA_TEXT,
@@ -2984,29 +3514,33 @@ object LookResolver {
             SegStyle.PIVOT, SegStyle.TEXT -> Color.Transparent
         }
         val segInactiveRefBg = if (segInactiveBg == Color.Transparent) colorScheme.surface else segInactiveBg
-        val frostedSegInactiveEnvelope = if (isFrosted) {
-            val frostedSegTint = ColorContrast.resolveLiquidGlassTint(
-                baseTint = withPaletteOverlay(segInactiveRefBg),
-                alpha = 0.72f,
-                highlight = extra.specularHighlight,
-                isLight = extra.isLight,
-                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
-            )
-            listOf(segInactiveRefBg) + frostedCardEnvelope + ColorContrast.liquidGlassCompositeEnvelope(
-                tint = frostedSegTint,
-                highlight = extra.specularHighlight,
-                isLight = extra.isLight,
-                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
-            )
-        } else {
-            emptyList()
-        }
         val segInactiveFg = when {
-            isFrosted -> ColorContrast.ensureMinContrastAgainstAll(
-                colorScheme.onSurfaceVariant,
-                frostedSegInactiveEnvelope,
-                ColorContrast.WCAG_AA_TEXT,
-            )
+            isFrosted -> {
+                val segInactiveEnvelope = ColorContrast.frostedControlCompositeEnvelope(
+                    baseSurface = segInactiveRefBg,
+                    alpha = ColorContrast.LIQUID_GLASS_SEGMENTED_INACTIVE_ALPHA,
+                    highlight = extra.specularHighlight,
+                    isLight = extra.isLight,
+                    refractionStrength = ColorContrast.LIQUID_GLASS_SEGMENTED_REFRACTION,
+                    overlayColor = paletteOverlayColor,
+                    overlayOpacity = paletteOverlayOpacity,
+                    overlayBlendMode = paletteOverlayBlendMode,
+                ) + ColorContrast.frostedControlCompositeEnvelope(
+                    baseSurface = segInactiveRefBg,
+                    alpha = ColorContrast.LIQUID_GLASS_SEGMENTED_INACTIVE_ALPHA,
+                    highlight = extra.specularHighlight,
+                    isLight = extra.isLight,
+                    refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                    overlayColor = paletteOverlayColor,
+                    overlayOpacity = paletteOverlayOpacity,
+                    overlayBlendMode = paletteOverlayBlendMode,
+                ) + frostedCardEnvelope
+                ColorContrast.ensureMinContrastAgainstAll(
+                    colorScheme.onSurfaceVariant,
+                    segInactiveEnvelope,
+                    ColorContrast.WCAG_AA_TEXT,
+                )
+            }
 
             isGloss -> ColorContrast.ensureMinContrastAgainstBoth(
                 colorScheme.onSurfaceVariant,
@@ -3029,20 +3563,17 @@ object LookResolver {
             CardStyle.CRT -> colorScheme.background
             else -> colorScheme.surfaceContainerLowest
         }
-        val frostedInputEnvelope = if (isFrosted) {
-            val frostedInputTint = ColorContrast.resolveLiquidGlassTint(
-                baseTint = withPaletteOverlay(inputContainer),
-                alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+        val inputFrostedEnvelope = if (isFrosted) {
+            ColorContrast.frostedControlCompositeEnvelope(
+                baseSurface = inputContainer,
+                alpha = ColorContrast.LIQUID_GLASS_INPUT_ALPHA,
                 highlight = extra.specularHighlight,
                 isLight = extra.isLight,
-                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
-            )
-            listOf(inputContainer) + frostedCardEnvelope + ColorContrast.liquidGlassCompositeEnvelope(
-                tint = frostedInputTint,
-                highlight = extra.specularHighlight,
-                isLight = extra.isLight,
-                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
-            )
+                refractionStrength = ColorContrast.LIQUID_GLASS_INPUT_REFRACTION,
+                overlayColor = paletteOverlayColor,
+                overlayOpacity = paletteOverlayOpacity,
+                overlayBlendMode = paletteOverlayBlendMode,
+            ) + frostedCardEnvelope
         } else {
             emptyList()
         }
@@ -3050,7 +3581,7 @@ object LookResolver {
         val inputFocusedBorder = if (isFrosted) {
             ColorContrast.ensureMinContrastAgainstAll(
                 colorScheme.primary,
-                frostedInputEnvelope,
+                inputFrostedEnvelope,
                 ColorContrast.WCAG_AA_CHROME,
             )
         } else {
@@ -3063,7 +3594,7 @@ object LookResolver {
         val inputUnfocusedBorder = if (isFrosted) {
             ColorContrast.ensureMinContrastAgainstAll(
                 rawInputUnfocusedBorder,
-                frostedInputEnvelope,
+                inputFrostedEnvelope,
                 ColorContrast.WCAG_AA_CHROME,
             )
         } else {
@@ -3076,7 +3607,7 @@ object LookResolver {
         val inputTextColor = if (isFrosted) {
             ColorContrast.ensureMinContrastAgainstAll(
                 colorScheme.onSurface,
-                frostedInputEnvelope,
+                inputFrostedEnvelope,
                 ColorContrast.WCAG_AA_TEXT,
             )
         } else {
@@ -3089,7 +3620,33 @@ object LookResolver {
         val inputPlaceholderColor = if (isFrosted) {
             ColorContrast.ensureMinContrastAgainstAll(
                 colorScheme.onSurfaceVariant,
-                frostedInputEnvelope,
+                inputFrostedEnvelope,
+                ColorContrast.WCAG_AA_TEXT,
+            )
+        } else {
+            ColorContrast.ensureMinContrast(
+                colorScheme.onSurfaceVariant,
+                inputContainer,
+                ColorContrast.WCAG_AA_TEXT,
+            )
+        }
+        val inputFocusedLabelColor = if (isFrosted) {
+            ColorContrast.ensureMinContrastAgainstAll(
+                colorScheme.primary,
+                inputFrostedEnvelope,
+                ColorContrast.WCAG_AA_TEXT,
+            )
+        } else {
+            ColorContrast.ensureMinContrast(
+                colorScheme.primary,
+                inputContainer,
+                ColorContrast.WCAG_AA_TEXT,
+            )
+        }
+        val inputSupportingTextColor = if (isFrosted) {
+            ColorContrast.ensureMinContrastAgainstAll(
+                colorScheme.onSurfaceVariant,
+                inputFrostedEnvelope,
                 ColorContrast.WCAG_AA_TEXT,
             )
         } else {
@@ -3220,6 +3777,8 @@ object LookResolver {
             inputUnfocusedBorder = inputUnfocusedBorder,
             inputTextColor = inputTextColor,
             inputPlaceholderColor = inputPlaceholderColor,
+            inputFocusedLabelColor = inputFocusedLabelColor,
+            inputSupportingTextColor = inputSupportingTextColor,
             controlTrackOn = controlTrackOn,
             controlTrackOff = controlTrackOff,
             controlThumbOn = controlThumbOn,
@@ -3244,6 +3803,10 @@ object LookResolver {
             avatarClipShape = avatarClipShapeFor(layout),
             loginHeaderStyle = loginHeaderStyleFor(layout),
             previewCardChrome = previewCardChromeFor(layout),
+            presetGroupHeaderIndicator = presetGroupHeaderIndicatorFor(layout),
+            toolPanelChrome = toolPanelChromeFor(layout),
+            hudChipChrome = hudChipChromeFor(layout),
+            sectionTitleChrome = sectionTitleChromeFor(layout),
             spacingUnit = layout.spacingUnit,
             listSpacing = densityTokens.listSpacing,
             densityTokens = densityTokens,
@@ -3274,6 +3837,8 @@ object LookResolver {
             paletteOverlayColor = paletteOverlayColor,
             paletteOverlayOpacity = paletteOverlayOpacity,
             paletteOverlayBlendMode = paletteOverlayBlendMode,
+            isLight = extra.isLight,
+            specularHighlight = extra.specularHighlight,
             lcars = lcarsTokens,
             desktopAdaptation = resolvedDesktopAdaptation,
             floaterChromeStates = floaterChromeStates,

@@ -2737,7 +2737,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("topbar_more_actions_button").assertExists()
 
-        // World split cockpit mounts side-by-side at 56/44 on portrait tablets
+        // World split cockpit stacks vertically at full width in PORTRAIT_STACKED on portrait tablets
         composeRule.runOnUiThread {
             fontScaleOverride = 1.0f
             showSplitCockpitPreview = true
@@ -2745,12 +2745,17 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("stub_world_viewport").assertExists()
         val _ = composeRule.onNodeWithTag("adaptive_split_cockpit_pane").assertExists()
+        composeRule.onNodeWithTag("posture_hinge_spacer").assertDoesNotExist()
         val worldBounds = composeRule.onNodeWithTag("stub_world_viewport").getUnclippedBoundsInRoot()
         val dockedBounds = composeRule.onNodeWithTag("adaptive_split_cockpit_pane").getUnclippedBoundsInRoot()
-        val totalWidth = worldBounds.width.value + dockedBounds.width.value
-        assertTrue("Split cockpit panes must be side-by-side", dockedBounds.left >= worldBounds.right - 2.dp)
-        val worldRatio = worldBounds.width.value / totalWidth
-        assertTrue("Expected ~0.56 world weight ratio, got $worldRatio", worldRatio in 0.52f..0.60f)
+        val totalHeight = worldBounds.height.value + dockedBounds.height.value
+        assertTrue(
+            "Portrait tablet split cockpit panes must stack vertically",
+            dockedBounds.top >= worldBounds.bottom - 2.dp,
+        )
+        assertEquals(worldBounds.width.value, dockedBounds.width.value, 2f)
+        val worldHeightRatio = worldBounds.height.value / totalHeight
+        assertTrue("Expected ~0.56 world height ratio, got $worldHeightRatio", worldHeightRatio in 0.52f..0.60f)
     }
 
     @Test

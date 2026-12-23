@@ -433,7 +433,9 @@ internal fun FloaterWindowFrame(
                         drawRim = false,
                     )
 
-                    isMacAqua && !isMacAquaChrome -> Modifier.macAquaPinstripe(
+                    isMacAquaChrome -> Modifier.macAquaPinstripe()
+
+                    isMacAqua -> Modifier.macAquaPinstripe(
                         base = titleBarBackground,
                         stripeColor = chrome.titleBarForeground,
                     )
@@ -530,8 +532,8 @@ internal fun FloaterWindowFrame(
                         .heightIn(min = headerHeightDp)
                         .height(IntrinsicSize.Min)
                         .then(
-                            if (isMacAquaChrome) {
-                                Modifier.macAquaPinstripe()
+                            if (isMacAquaChrome || isMacAqua) {
+                                Modifier
                             } else {
                                 Modifier.background(titleBarBackground)
                             },

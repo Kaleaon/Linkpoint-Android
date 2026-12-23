@@ -546,43 +546,6 @@ internal fun resolveDesktopTaskbarFocusIndicatorShape(look: ResolvedLook): Shape
     else -> CircleShape
 }
 
-/**
- * Resolves the default shape for [DesktopTaskbarWindowPill] and [DesktopTaskbarToggleButton]
- * from [look], using `look.desktopAdaptation.taskbar.buttonRadius` under [SurfaceTreatment.GLOSS]
- * and preserving [defaultShape] for non-gloss themes.
- */
-internal fun resolveDesktopTaskbarControlShape(
-    look: ResolvedLook,
-    defaultShape: Shape,
-): Shape = if (look.surfaceTreatment == SurfaceTreatment.GLOSS) {
-    RoundedCornerShape(look.desktopAdaptation.taskbar.buttonRadius)
-} else {
-    defaultShape
-}
-
-/**
- * Resolves WCAG 2.2 AA content color for glossed desktop taskbar controls against both the
- * opaque base [containerColor] and the peak Frutiger Aero specular highlight surface.
- */
-internal fun resolveDesktopTaskbarControlContentColor(
-    containerColor: Color,
-    preferredContentColor: Color,
-    alternateContentColor: Color,
-    colorScheme: ColorScheme,
-    extra: LinkpointColors? = null,
-    applyGlossTreatment: Boolean,
-): Color {
-    if (!applyGlossTreatment) return preferredContentColor
-    val highlight = resolveFrutigerAeroGlossColors(colorScheme, extra).highlight
-    return ColorContrast.bestOnGlossedColor(
-        base = containerColor,
-        highlight = highlight,
-        preferred = preferredContentColor,
-        alternate = alternateContentColor,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
-    )
-}
-
 internal data class MacAquaControlGelColors(
     val base: Color,
     val highlight: Color,
@@ -623,6 +586,43 @@ internal fun resolveMacAquaControlGelColors(
 }
 
 /**
+ * Resolves the default shape for [DesktopTaskbarWindowPill] and [DesktopTaskbarToggleButton]
+ * from [look], using `look.desktopAdaptation.taskbar.buttonRadius` under [SurfaceTreatment.GLOSS]
+ * and preserving [defaultShape] for non-gloss themes.
+ */
+internal fun resolveDesktopTaskbarControlShape(
+    look: ResolvedLook,
+    defaultShape: Shape,
+): Shape = if (look.surfaceTreatment == SurfaceTreatment.GLOSS) {
+    RoundedCornerShape(look.desktopAdaptation.taskbar.buttonRadius)
+} else {
+    defaultShape
+}
+
+/**
+ * Resolves WCAG 2.2 AA content color for glossed desktop taskbar controls against both the
+ * opaque base [containerColor] and the peak Frutiger Aero specular highlight surface.
+ */
+internal fun resolveDesktopTaskbarControlContentColor(
+    containerColor: Color,
+    preferredContentColor: Color,
+    alternateContentColor: Color,
+    colorScheme: ColorScheme,
+    extra: LinkpointColors? = null,
+    applyGlossTreatment: Boolean,
+): Color {
+    if (!applyGlossTreatment) return preferredContentColor
+    val highlight = resolveFrutigerAeroGlossColors(colorScheme, extra).highlight
+    return ColorContrast.bestOnGlossedColor(
+        base = containerColor,
+        highlight = highlight,
+        preferred = preferredContentColor,
+        alternate = alternateContentColor,
+        minRatio = ColorContrast.WCAG_AA_TEXT,
+    )
+}
+
+/**
  * Shared accessible taskbar window pill exposing [Role.Button], selection state, localized
  * window state description (`Active window`, `Open`, or `Minimized`), and non-color visual cues
  * (leading focus marker + semibold text + resolved active border for focused windows, minimize
@@ -648,15 +648,15 @@ internal fun DesktopTaskbarWindowPill(
     val look = LocalLinkpointLook.current
     val compactGap = (look.densityTokens.listSpacing / 2).coerceAtLeast(2.dp)
     val interactionSource = remember { MutableInteractionSource() }
-    val applyGlossTreatment = frameModifier == null && look.surfaceTreatment == SurfaceTreatment.GLOSS
     val useAquaGel = look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN && isFocused && frameModifier == null
     val aquaGel = if (useAquaGel) resolveMacAquaControlGelColors(cs, lp.specularHighlight) else null
-    val baseContainerColor = when {
+    val applyGlossTreatment = frameModifier == null && look.surfaceTreatment == SurfaceTreatment.GLOSS
+    val pillContainerColor = when {
+        useAquaGel -> Color.Transparent
         isFocused -> cs.primaryContainer
         isMinimized -> cs.surfaceContainerLow
         else -> cs.surfaceContainerHigh
     }
-    val pillContainerColor = if (useAquaGel) Color.Transparent else baseContainerColor
     val preferredContentColor = when {
         isFocused -> cs.onPrimaryContainer
         isMinimized -> cs.onSurfaceVariant
@@ -668,7 +668,7 @@ internal fun DesktopTaskbarWindowPill(
         else -> cs.onBackground
     }
     val pillContentColor = aquaGel?.contentColor ?: resolveDesktopTaskbarControlContentColor(
-        containerColor = baseContainerColor,
+        containerColor = pillContainerColor,
         preferredContentColor = preferredContentColor,
         alternateContentColor = alternateContentColor,
         colorScheme = cs,
@@ -795,13 +795,16 @@ internal fun DesktopTaskbarToggleButton(
     val look = LocalLinkpointLook.current
     val compactGap = (look.densityTokens.listSpacing / 2).coerceAtLeast(2.dp)
     val interactionSource = remember { MutableInteractionSource() }
-    val applyGlossTreatment = frameModifier == null && look.surfaceTreatment == SurfaceTreatment.GLOSS
     val useAquaGel = look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN && active && frameModifier == null
     val aquaGel = if (useAquaGel) resolveMacAquaControlGelColors(cs, lp.specularHighlight) else null
-    val baseContainerColor = if (active) cs.primaryContainer else cs.surfaceContainerHigh
-    val containerColor = if (useAquaGel) Color.Transparent else baseContainerColor
+    val applyGlossTreatment = frameModifier == null && look.surfaceTreatment == SurfaceTreatment.GLOSS
+    val containerColor = when {
+        useAquaGel -> Color.Transparent
+        active -> cs.primaryContainer
+        else -> cs.surfaceContainerHigh
+    }
     val contentColor = aquaGel?.contentColor ?: resolveDesktopTaskbarControlContentColor(
-        containerColor = baseContainerColor,
+        containerColor = containerColor,
         preferredContentColor = if (active) cs.onPrimaryContainer else cs.onSurface,
         alternateContentColor = if (active) cs.onSurface else cs.onBackground,
         colorScheme = cs,
