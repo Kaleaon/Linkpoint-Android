@@ -191,7 +191,7 @@ fun OutfitsAppearanceScreen(
     ResponsiveScreenContainer(
         modifier = modifier.fillMaxSize(),
         maxWidth = 840.dp,
-        contentPadding = PaddingValues(0.dp),
+        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: inner outfits and layer manager views own scroll insets
         contentModifier = Modifier.testTag("outfits_screen_content"),
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
@@ -2315,7 +2315,7 @@ internal fun SavedOutfitLookbookCard(
         modifier = modifier.testTag("outfit_card_${folder.id}"),
         border = if (isActiveOutfit) LocalLinkpointLook.current.borderStroke(cs.primary, width = 2.dp) else null,
         accentBarColor = if (isActiveOutfit) cs.primary else null,
-        contentPadding = PaddingValues(0.dp),
+        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: full-bleed thumbnail header at top of outfit card
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),

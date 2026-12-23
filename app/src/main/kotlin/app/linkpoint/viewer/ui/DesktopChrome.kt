@@ -140,7 +140,7 @@ internal fun DesktopMenuBar(
                 .fillMaxHeight()
                 .padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             DesktopMenuButtonsRow(
                 desktopChrome = state.desktopChrome,
@@ -206,7 +206,7 @@ internal fun DesktopMenuButtonsRow(
             }
             .testTag("desktop_menu_buttons_row"),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp), // guardrail-allow-literal-spacing: tight micro-gap between compact inline elements
     ) {
         menus.forEachIndexed { index, menuId ->
             val isOpen = navState.openMenu == menuId
@@ -327,7 +327,7 @@ internal fun DesktopMenuButtonsRow(
                                     .padding(horizontal = 10.dp, vertical = 4.dp)
                                     .testTag("desktop_menu_item_${item.id}"),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
                                 if (item.checked != null) {
                                     Box(
@@ -397,7 +397,7 @@ internal fun DesktopMenuTelemetryStrip(
             .fillMaxHeight()
             .testTag("desktop_menu_status_strip"),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         Text(
             text = balanceLabel,
@@ -517,7 +517,7 @@ internal fun DesktopTaskbar(
                 .fillMaxHeight()
                 .padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             // 1. Inline Nearby Chat form (260dp to 340dp wide, 26dp input height, SAY submit)
             Row(
@@ -624,7 +624,7 @@ internal fun DesktopTaskbar(
                     .horizontalScroll(rememberScrollState())
                     .testTag("desktop_taskbar_floater_pills"),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 openFloaters.forEach { floater ->
                     val pillContainerColor = when {
@@ -669,7 +669,7 @@ internal fun DesktopTaskbar(
                             .padding(horizontal = 8.dp)
                             .testTag("desktop_floater_pill_${floater.id}_$stateKey"),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         Text(
                             text = if (floater.isMinimized) "▪ ${floater.title}" else floater.title,
@@ -710,7 +710,7 @@ internal fun DesktopTaskbar(
                     .padding(horizontal = 8.dp)
                     .testTag("desktop_taskbar_cam_hud_toggle"),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Icon(
                     imageVector = Icons.Filled.Videocam,
@@ -735,7 +735,7 @@ internal fun DesktopTaskbar(
                     .horizontalScroll(rememberScrollState())
                     .testTag("desktop_taskbar_dock_buttons"),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 desktop.dockButtons.forEach { btn ->
                     Box(

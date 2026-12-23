@@ -851,7 +851,7 @@ internal fun AoNotecardImportStatus(
             label = stringResource(R.string.world_world_ao_importing_notecard),
             labelStyle = MaterialTheme.typography.bodySmall,
             labelColor = cs.primary,
-            contentPadding = PaddingValues(0.dp),
+            contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: compact inline loading indicator inside padded drawer
             modifier = Modifier.testTag("ao_notecard_importing"),
         )
     }
