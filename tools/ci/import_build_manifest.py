@@ -19,6 +19,7 @@ IMPORT_BUILD_PREFIXES: tuple[str, ...] = (
     "app/src/debug/",
     "build-logic/",
     "core/src/main/",
+    "core/src/mcpSchema/",
     "viewer-contracts/src/main/",
     "world/src/main/",
     "viewer-data/src/main/",

@@ -181,10 +181,11 @@ class GlesUniformBuffers {
             out[45] = ambientColor[1]
             out[46] = ambientColor[2]
             out[47] = 0f
-            val posCount = minOf(lightPosRange.size, GlesShaderCatalog.MAX_POINT_LIGHTS * 4)
+            val maxLightFloats = GlesShaderCatalog.MAX_POINT_LIGHTS_ES3 * 4
+            val posCount = minOf(lightPosRange.size, maxLightFloats)
             lightPosRange.copyInto(out, destinationOffset = 48, startIndex = 0, endIndex = posCount)
-            val colCount = minOf(lightColorInt.size, GlesShaderCatalog.MAX_POINT_LIGHTS * 4)
-            lightColorInt.copyInto(out, destinationOffset = 80, startIndex = 0, endIndex = colCount)
+            val colCount = minOf(lightColorInt.size, maxLightFloats)
+            lightColorInt.copyInto(out, destinationOffset = 48 + maxLightFloats, startIndex = 0, endIndex = colCount)
         }
 
         /**
