@@ -347,6 +347,8 @@ data class LcarsChromeTokens(
     val worldBadgeHorizontalPadding: Dp = 8.dp,
     val worldBadgeVerticalPadding: Dp = 6.dp,
     val hudSurfaceBorderWidth: Dp = 1.5.dp,
+    val sliderSegmentGap: Dp = 4.dp,
+    val sliderSegmentHeight: Dp = 12.dp,
     val hudChipInactiveAlpha: Float = 0.85f,
     val pillShape: Shape = RoundedCornerShape(999.dp),
     val worldBadgeShape: Shape = RoundedCornerShape(
@@ -951,6 +953,8 @@ object LookResolver {
             worldBadgeHorizontalPadding = density.cardPadding,
             worldBadgeVerticalPadding = density.rowVerticalPadding,
             hudSurfaceBorderWidth = (1.5.dp * scale).coerceAtLeast(1.dp),
+            sliderSegmentGap = 4.dp * scale,
+            sliderSegmentHeight = (12.dp * scale).coerceAtMost(14.dp),
             worldBadgeShape = RoundedCornerShape(
                 topStart = medium,
                 bottomStart = medium,

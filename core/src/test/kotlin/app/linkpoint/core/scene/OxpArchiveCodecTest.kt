@@ -222,6 +222,133 @@ class OxpArchiveCodecTest {
     }
 
     @Test
+    fun `write enforces maxPrims maxEntries maxEntryBytes and maxTotalUncompressedBytes before writing`() {
+        val tex1 = UUID.randomUUID()
+        val tex2 = UUID.randomUUID()
+
+        // 1. maxPrims exceeded
+        val manyPrims = OxpArchive(
+            name = "Too Many Prims",
+            linkset = List(4) { idx -> OxpPrim(linkNumber = idx + 1, isRoot = idx == 0, name = "Prim $idx") },
+        )
+        val primOut = ByteArrayOutputStream()
+        try {
+            val _ = OxpArchiveCodec.write(manyPrims, primOut, limits = OxpReadLimits(maxPrims = 3))
+            fail("Expected PrimLimitExceeded")
+        } catch (e: OxpCodecException) {
+            assertTrue(e.failure is OxpParseFailure.PrimLimitExceeded)
+            assertEquals(0, primOut.size())
+        }
+
+        // 2. maxEntries exceeded (manifest.xml + 2 assets = 3 entries > maxEntries = 2)
+        val multiAssetArchive = OxpArchive(
+            name = "Too Many Entries",
+            linkset = listOf(OxpPrim(name = "Box")),
+            assets = mapOf(
+                tex1 to OxpBundledAsset(tex1, OxpArchiveCodec.ASSET_TYPE_TEXTURE, "A", "j2c", ByteArray(128) { 1 }),
+                tex2 to OxpBundledAsset(tex2, OxpArchiveCodec.ASSET_TYPE_TEXTURE, "B", "j2c", ByteArray(128) { 2 }),
+            ),
+        )
+        val entryCountOut = ByteArrayOutputStream()
+        try {
+            val _ = OxpArchiveCodec.write(multiAssetArchive, entryCountOut, limits = OxpReadLimits(maxEntries = 2))
+            fail("Expected ZipEntryLimitExceeded")
+        } catch (e: OxpCodecException) {
+            assertTrue(e.failure is OxpParseFailure.ZipEntryLimitExceeded)
+            assertEquals(0, entryCountOut.size())
+        }
+
+        // 3. maxEntryBytes exceeded on asset
+        val assetSizeOut = ByteArrayOutputStream()
+        val bigAssetArchive = OxpArchive(
+            name = "Big Asset",
+            linkset = listOf(OxpPrim(name = "Box")),
+            assets = mapOf(
+                tex1 to OxpBundledAsset(tex1, OxpArchiveCodec.ASSET_TYPE_TEXTURE, "Huge", "j2c", ByteArray(4096) { 3 }),
+            ),
+        )
+        try {
+            val _ = OxpArchiveCodec.write(bigAssetArchive, assetSizeOut, limits = OxpReadLimits(maxEntryBytes = 2048L))
+            fail("Expected EntrySizeLimitExceeded for asset")
+        } catch (e: OxpCodecException) {
+            assertTrue(e.failure is OxpParseFailure.EntrySizeLimitExceeded)
+            assertEquals(0, assetSizeOut.size())
+        }
+
+        // 4. maxEntryBytes exceeded on manifest.xml
+        val manifestSizeOut = ByteArrayOutputStream()
+        try {
+            val _ = OxpArchiveCodec.write(manyPrims, manifestSizeOut, limits = OxpReadLimits(maxEntryBytes = 64L))
+            fail("Expected EntrySizeLimitExceeded for manifest")
+        } catch (e: OxpCodecException) {
+            val failure = e.failure
+            assertTrue(failure is OxpParseFailure.EntrySizeLimitExceeded)
+            assertEquals(OxpArchiveCodec.MANIFEST_ENTRY, (failure as OxpParseFailure.EntrySizeLimitExceeded).entryName)
+            assertEquals(0, manifestSizeOut.size())
+        }
+
+        // 5. maxTotalUncompressedBytes exceeded
+        val totalSizeOut = ByteArrayOutputStream()
+        try {
+            val _ = OxpArchiveCodec.write(
+                multiAssetArchive,
+                totalSizeOut,
+                limits = OxpReadLimits(maxEntryBytes = 64L * 1024L, maxTotalUncompressedBytes = 512L),
+            )
+            fail("Expected TotalSizeLimitExceeded")
+        } catch (e: OxpCodecException) {
+            assertTrue(e.failure is OxpParseFailure.TotalSizeLimitExceeded)
+            assertEquals(0, totalSizeOut.size())
+        }
+    }
+
+    @Test
+    fun `round trips legacy Blinn-Phong materials in archive manifest`() {
+        val matId = UUID.fromString("12345678-1234-1234-1234-1234567890ab")
+        val normId = UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")
+        val specId = UUID.fromString("11111111-2222-3333-4444-555555555555")
+        val legacyMat = LegacyMaterial(
+            diffuseAlphaMode = LegacyAlphaMode.MASK,
+            alphaMaskCutoff = 128,
+            normMap = normId,
+            normTransform = TextureTransform(offsetU = 0.25f, offsetV = -0.5f, scaleU = 2f, scaleV = 3f, rotation = 0.5f),
+            specMap = specId,
+            specTransform = TextureTransform(offsetU = 0.1f, offsetV = 0.2f, scaleU = 1.5f, scaleV = 1.5f, rotation = 0.25f),
+            specColorR = 0.8f,
+            specColorG = 0.6f,
+            specColorB = 0.4f,
+            specColorA = 1f,
+            specExp = 90,
+            envIntensity = 42,
+        )
+        val archive = OxpArchive(
+            name = "Legacy Mat Prim",
+            linkset = listOf(
+                OxpPrim(
+                    name = "BlinnPhongBox",
+                    textures = TextureEntry(
+                        default = FaceAppearance(
+                            textureId = FaceAppearance.BLANK_ID,
+                            color = floatArrayOf(1f, 1f, 1f, 1f),
+                            repeatU = 1f,
+                            repeatV = 1f,
+                            glow = 0f,
+                            materialId = matId,
+                        ),
+                        faces = emptyMap(),
+                    ),
+                ),
+            ),
+            legacyMaterials = mapOf(matId to legacyMat),
+        )
+
+        val decoded = OxpArchiveCodec.readBytes(OxpArchiveCodec.writeToBytes(archive))
+        val roundTripped = decoded.legacyMaterials[matId]
+        assertEquals(legacyMat, roundTripped)
+        assertEquals(matId, decoded.linkset.first().textures?.default?.materialId)
+    }
+
+    @Test
     fun `round trips coordinate_space marker and preserves missing client on third-party archives`() {
         val markedArchive = OxpArchive(
             name = "Marked Region Build",
