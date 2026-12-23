@@ -14656,6 +14656,164 @@ class ViewerHost(
         grid
     }
 
+    suspend fun updateCustomGrid(
+        existingKey: String,
+        rawUri: String,
+        customLabel: String = "",
+        allowCleartextCaps: Boolean = false,
+        allowInsecureTls: Boolean = false,
+    ): Grid = withContext(Dispatchers.IO) {
+        val cleanKey = existingKey.trim().lowercase(Locale.US)
+        require(cleanKey.isNotEmpty()) { "Custom grid key cannot be blank." }
+        require(cleanKey !in Grid.PRESET_KEYS) { "Preset grids cannot be edited." }
+        val existingGrid = prefs.loadCustomGrids().firstOrNull {
+            it.key.trim().lowercase(Locale.US) == cleanKey
+        } ?: throw IllegalArgumentException("Custom grid not found: $existingKey")
+
+        val normalized = LoginClient.normalizeLoginUri(rawUri)
+        val _ = EndpointPolicy.requireHttpsOrLoopback(normalized, allowCleartext = allowCleartextCaps)
+        val probePolicy = EndpointPolicy.forGrid(
+            allowsLocal = EndpointPolicy.isExplicitLocalUrl(normalized) || allowCleartextCaps,
+            allowCleartextCaps = allowCleartextCaps,
+            allowInsecureTls = allowInsecureTls,
+        )
+        val probeHttp = OkHttpViewerHttp(endpointPolicy = probePolicy)
+        val resolved = LoginClient.resolveCustomGrid(
+            probeHttp,
+            rawUri,
+            customLabel,
+            allowCleartextCaps = allowCleartextCaps,
+            allowInsecureTls = allowInsecureTls,
+        )
+        val sameLoginUrl = resolved.loginUrl.equals(existingGrid.loginUrl, ignoreCase = true)
+        val probedMetadataAvailable = resolved.gridInfoUrl.isNotEmpty()
+        val updatedGrid = existingGrid.copy(
+            label = resolved.label,
+            loginUrl = resolved.loginUrl,
+            splashUrl = if (probedMetadataAvailable) {
+                resolved.splashUrl
+            } else if (sameLoginUrl) {
+                existingGrid.splashUrl
+            } else {
+                ""
+            },
+            destinationsUrl = if (probedMetadataAvailable) {
+                resolved.destinationsUrl
+            } else if (sameLoginUrl) {
+                existingGrid.destinationsUrl
+            } else {
+                ""
+            },
+            gridInfoUrl = if (probedMetadataAvailable) {
+                resolved.gridInfoUrl
+            } else if (sameLoginUrl) {
+                existingGrid.gridInfoUrl
+            } else {
+                ""
+            },
+            registerUrl = if (probedMetadataAvailable) {
+                resolved.registerUrl
+            } else if (sameLoginUrl) {
+                existingGrid.registerUrl
+            } else {
+                ""
+            },
+            passwordUrl = if (probedMetadataAvailable) {
+                resolved.passwordUrl
+            } else if (sameLoginUrl) {
+                existingGrid.passwordUrl
+            } else {
+                ""
+            },
+            helpUrl = if (probedMetadataAvailable) {
+                resolved.helpUrl
+            } else if (sameLoginUrl) {
+                existingGrid.helpUrl
+            } else {
+                ""
+            },
+            allowCleartextCaps = allowCleartextCaps,
+            allowInsecureTls = allowInsecureTls,
+        )
+        val updatedList = prefs.updateCustomGrid(existingGrid.key, updatedGrid)
+        customGrids.value = updatedList
+        val isSelectedOrActive = prefs.gridKey.trim().lowercase(Locale.US) == cleanKey ||
+            _activeGrid.value.key.trim().lowercase(Locale.US) == cleanKey
+        if (isSelectedOrActive) {
+            if (!isLindenSessionActiveOrReconnecting()) {
+                retainedGrid = null
+            }
+            syncActiveGridSelection()
+        } else {
+            refreshActiveGrid()
+        }
+        updatedList.firstOrNull { it.key.trim().lowercase(Locale.US) == cleanKey } ?: updatedGrid
+    }
+
+    suspend fun refreshCustomGrid(
+        existingKey: String,
+        rawUri: String? = null,
+        customLabel: String? = null,
+        allowCleartextCaps: Boolean? = null,
+        allowInsecureTls: Boolean? = null,
+    ): Grid = withContext(Dispatchers.IO) {
+        val cleanKey = existingKey.trim().lowercase(Locale.US)
+        require(cleanKey.isNotEmpty()) { "Custom grid key cannot be blank." }
+        require(cleanKey !in Grid.PRESET_KEYS) { "Preset grids cannot be edited." }
+        val existingGrid = prefs.loadCustomGrids().firstOrNull {
+            it.key.trim().lowercase(Locale.US) == cleanKey
+        } ?: throw IllegalArgumentException("Custom grid not found: $existingKey")
+
+        val effectiveUri = rawUri?.trim()?.takeIf { it.isNotEmpty() } ?: existingGrid.loginUrl
+        val effectiveLabel = customLabel ?: existingGrid.label
+        val effectiveCleartext = allowCleartextCaps ?: existingGrid.allowCleartextCaps
+        val effectiveInsecureTls = allowInsecureTls ?: existingGrid.allowInsecureTls
+
+        val normalized = LoginClient.normalizeLoginUri(effectiveUri)
+        val _ = EndpointPolicy.requireHttpsOrLoopback(normalized, allowCleartext = effectiveCleartext)
+        val probePolicy = EndpointPolicy.forGrid(
+            allowsLocal = EndpointPolicy.isExplicitLocalUrl(normalized) || effectiveCleartext,
+            allowCleartextCaps = effectiveCleartext,
+            allowInsecureTls = effectiveInsecureTls,
+        )
+        val probeHttp = OkHttpViewerHttp(endpointPolicy = probePolicy)
+        val resolved = LoginClient.resolveCustomGrid(
+            probeHttp,
+            effectiveUri,
+            effectiveLabel,
+            allowCleartextCaps = effectiveCleartext,
+            allowInsecureTls = effectiveInsecureTls,
+        )
+        if (resolved.gridInfoUrl.isEmpty()) {
+            throw IllegalStateException("Could not fetch /get_grid_info from $normalized")
+        }
+        val refreshedGrid = existingGrid.copy(
+            label = resolved.label,
+            loginUrl = resolved.loginUrl,
+            splashUrl = resolved.splashUrl,
+            destinationsUrl = resolved.destinationsUrl,
+            gridInfoUrl = resolved.gridInfoUrl,
+            registerUrl = resolved.registerUrl,
+            passwordUrl = resolved.passwordUrl,
+            helpUrl = resolved.helpUrl,
+            allowCleartextCaps = effectiveCleartext,
+            allowInsecureTls = effectiveInsecureTls,
+        )
+        val updatedList = prefs.updateCustomGrid(existingGrid.key, refreshedGrid)
+        customGrids.value = updatedList
+        val isSelectedOrActive = prefs.gridKey.trim().lowercase(Locale.US) == cleanKey ||
+            _activeGrid.value.key.trim().lowercase(Locale.US) == cleanKey
+        if (isSelectedOrActive) {
+            if (!isLindenSessionActiveOrReconnecting()) {
+                retainedGrid = null
+            }
+            syncActiveGridSelection()
+        } else {
+            refreshActiveGrid()
+        }
+        updatedList.firstOrNull { it.key.trim().lowercase(Locale.US) == cleanKey } ?: refreshedGrid
+    }
+
     fun deleteCustomGrid(key: String) {
         val cleanKey = key.trim().lowercase(Locale.US)
         if (cleanKey.isEmpty()) return
