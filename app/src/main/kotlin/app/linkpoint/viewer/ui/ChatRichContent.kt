@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
@@ -60,6 +59,7 @@ import app.linkpoint.core.QueuedChatStatus
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.GroupChatEntry
+import app.linkpoint.core.model.GroupMember
 import app.linkpoint.core.model.GroupSessionParticipant
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.PendingOffer
@@ -67,6 +67,7 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.core.tools.Contact
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.tools.SlurlParser
+import app.linkpoint.core.voice.VoiceParticipant
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
@@ -92,6 +93,7 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
+import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -255,12 +257,16 @@ internal data class GroupRosterParticipant(
     val isTextMuted: Boolean = false,
     val isVoiceMuted: Boolean = false,
     val isLiveSessionMember: Boolean = false,
+    val roleTitle: String? = null,
+    val isOwner: Boolean = false,
+    val isVoiceSpeaking: Boolean = false,
 )
 
 /**
  * Derives the active Group Participant Roster by merging live simulator session participants
  * (`ChatterBoxSessionAgentListUpdates`) with recent group speakers, enriched with friends,
- * nearby radar avatars, saved contacts, resolved names, and personal mute list.
+ * nearby radar avatars, saved contacts, resolved names, personal mute list, group member
+ * role/owner metadata, and active voice channel speaking state.
  */
 internal fun buildGroupRosterParticipants(
     lines: List<GroupChatEntry>,
@@ -273,9 +279,12 @@ internal fun buildGroupRosterParticipants(
     knownNames: Map<UUID, String> = emptyMap(),
     locale: Locale = Locale.getDefault(),
     context: android.content.Context? = null,
+    groupMembers: List<GroupMember> = emptyList(),
+    voiceParticipants: Map<UUID, VoiceParticipant> = emptyMap(),
 ): List<GroupRosterParticipant> {
     val friendById = friends.associateBy { it.id }
     val nearbyById = nearby.associateBy { it.id }
+    val memberById = groupMembers.associateBy { it.agentId }
     val contactIds = contacts.mapTo(HashSet()) { it.id }
     val counts = LinkedHashMap<UUID, Int>()
     val names = LinkedHashMap<UUID, String>()
@@ -304,6 +313,7 @@ internal fun buildGroupRosterParticipants(
         val isLive = live != null
         val friend = friendById[id]
         val nearbyAvatar = nearbyById[id]
+        val member = memberById[id]
         val isNearby = nearbyAvatar != null
         val resolvedName = live?.name?.takeIf { it.isNotBlank() && it != "—" }
             ?: names[id]
@@ -326,6 +336,9 @@ internal fun buildGroupRosterParticipants(
             isTextMuted = live?.isTextMuted == true,
             isVoiceMuted = live?.isVoiceMuted == true,
             isLiveSessionMember = isLive,
+            roleTitle = member?.title?.trim()?.takeIf { it.isNotEmpty() && it != "—" },
+            isOwner = member?.isOwner == true,
+            isVoiceSpeaking = voiceParticipants[id]?.speaking == true,
         )
     }.sortedWith(
         compareByDescending<GroupRosterParticipant> { it.isModerator }
@@ -823,6 +836,9 @@ internal fun GroupRosterPanel(
     moderationError: String? = null,
     onDismissError: (() -> Unit)? = null,
     onToggleGroupMute: ((UUID, Boolean, Boolean) -> Unit)? = null,
+    canEject: Boolean = false,
+    pendingEjectIds: Set<UUID> = emptySet(),
+    onRequestEject: ((UUID, String) -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -849,6 +865,9 @@ internal fun GroupRosterPanel(
     val openProfileLabel = stringResource(R.string.social_chat_open_profile)
     val blockPersonallyLabel = stringResource(R.string.social_chat_group_roster_block_personally)
     val unblockPersonallyLabel = stringResource(R.string.social_chat_group_roster_unblock_personally)
+    val ejectMemberLabel = stringResource(R.string.group_eject_confirm_action)
+    val ownerBadgeLabel = stringResource(R.string.group_member_owner_badge)
+    val speakingBadgeLabel = stringResource(R.string.social_voice_badge_speaking)
 
     val filteredParticipants = remember(participants, selectedFilter, pendingMuteOverrides) {
         when (selectedFilter) {
@@ -1019,103 +1038,107 @@ internal fun GroupRosterPanel(
                                                 modifier = Modifier.size(20.dp),
                                             )
                                         }
-                                    } else if (canModerate && onToggleGroupMute != null) {
-                                        val textMuteCd = stringResource(
-                                            if (effectiveTextMuted) {
-                                                R.string.social_chat_group_roster_unmute_text_cd
-                                            } else {
-                                                R.string.social_chat_group_roster_mute_text_cd
-                                            },
-                                            p.name,
-                                        )
-                                        val textMuteState = when {
-                                            isPending -> stateUpdatingLabel
-                                            effectiveTextMuted -> stateMutedLabel
-                                            else -> stateUnmutedLabel
-                                        }
-                                        ThemedIconButton(
-                                            onClick = {
-                                                onToggleGroupMute(p.id, !effectiveTextMuted, effectiveVoiceMuted)
-                                            },
-                                            enabled = !isPending,
-                                            colors = if (effectiveTextMuted) {
-                                                IconButtonDefaults.iconButtonColors(
-                                                    containerColor = warnColor.copy(alpha = 0.16f),
-                                                    contentColor = warnColor,
-                                                )
-                                            } else {
-                                                IconButtonDefaults.iconButtonColors(
-                                                    contentColor = cs.onSurfaceVariant,
-                                                )
-                                            },
-                                            modifier = Modifier
-                                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                                .semantics { stateDescription = textMuteState }
-                                                .testTag("group_roster_mute_text_${p.id}"),
-                                        ) {
-                                            Icon(
-                                                imageVector = if (effectiveTextMuted) {
-                                                    Icons.Filled.CommentsDisabled
+                                    } else if ((canModerate && onToggleGroupMute != null) || (canEject && onRequestEject != null)) {
+                                        if (canModerate && onToggleGroupMute != null) {
+                                            val textMuteCd = stringResource(
+                                                if (effectiveTextMuted) {
+                                                    R.string.social_chat_group_roster_unmute_text_cd
                                                 } else {
-                                                    Icons.Filled.ChatBubbleOutline
+                                                    R.string.social_chat_group_roster_mute_text_cd
                                                 },
-                                                contentDescription = textMuteCd,
-                                                modifier = Modifier.size(20.dp),
+                                                p.name,
                                             )
+                                            val textMuteState = when {
+                                                isPending -> stateUpdatingLabel
+                                                effectiveTextMuted -> stateMutedLabel
+                                                else -> stateUnmutedLabel
+                                            }
+                                            ThemedIconButton(
+                                                onClick = {
+                                                    onToggleGroupMute(p.id, !effectiveTextMuted, effectiveVoiceMuted)
+                                                },
+                                                enabled = !isPending,
+                                                colors = if (effectiveTextMuted) {
+                                                    IconButtonDefaults.iconButtonColors(
+                                                        containerColor = warnColor.copy(alpha = 0.16f),
+                                                        contentColor = warnColor,
+                                                    )
+                                                } else {
+                                                    IconButtonDefaults.iconButtonColors(
+                                                        contentColor = cs.onSurfaceVariant,
+                                                    )
+                                                },
+                                                modifier = Modifier
+                                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                                    .semantics { stateDescription = textMuteState }
+                                                    .testTag("group_roster_mute_text_${p.id}"),
+                                            ) {
+                                                Icon(
+                                                    imageVector = if (effectiveTextMuted) {
+                                                        Icons.Filled.CommentsDisabled
+                                                    } else {
+                                                        Icons.Filled.ChatBubbleOutline
+                                                    },
+                                                    contentDescription = textMuteCd,
+                                                    modifier = Modifier.size(20.dp),
+                                                )
+                                            }
+
+                                            val voiceMuteCd = stringResource(
+                                                if (effectiveVoiceMuted) {
+                                                    R.string.social_chat_group_roster_unmute_voice_cd
+                                                } else {
+                                                    R.string.social_chat_group_roster_mute_voice_cd
+                                                },
+                                                p.name,
+                                            )
+                                            val voiceMuteState = when {
+                                                isPending -> stateUpdatingLabel
+                                                effectiveVoiceMuted -> stateMutedLabel
+                                                else -> stateUnmutedLabel
+                                            }
+                                            ThemedIconButton(
+                                                onClick = {
+                                                    onToggleGroupMute(p.id, effectiveTextMuted, !effectiveVoiceMuted)
+                                                },
+                                                enabled = !isPending,
+                                                colors = if (effectiveVoiceMuted) {
+                                                    IconButtonDefaults.iconButtonColors(
+                                                        containerColor = warnColor.copy(alpha = 0.16f),
+                                                        contentColor = warnColor,
+                                                    )
+                                                } else {
+                                                    IconButtonDefaults.iconButtonColors(
+                                                        contentColor = cs.onSurfaceVariant,
+                                                    )
+                                                },
+                                                modifier = Modifier
+                                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                                    .semantics { stateDescription = voiceMuteState }
+                                                    .testTag("group_roster_mute_voice_${p.id}"),
+                                            ) {
+                                                Icon(
+                                                    imageVector = if (effectiveVoiceMuted) {
+                                                        Icons.Filled.MicOff
+                                                    } else {
+                                                        LinkpointIcons.Media.VoiceMic
+                                                    },
+                                                    contentDescription = voiceMuteCd,
+                                                    modifier = Modifier.size(20.dp),
+                                                )
+                                            }
                                         }
 
-                                        val voiceMuteCd = stringResource(
-                                            if (effectiveVoiceMuted) {
-                                                R.string.social_chat_group_roster_unmute_voice_cd
-                                            } else {
-                                                R.string.social_chat_group_roster_mute_voice_cd
-                                            },
-                                            p.name,
-                                        )
-                                        val voiceMuteState = when {
-                                            isPending -> stateUpdatingLabel
-                                            effectiveVoiceMuted -> stateMutedLabel
-                                            else -> stateUnmutedLabel
-                                        }
-                                        ThemedIconButton(
-                                            onClick = {
-                                                onToggleGroupMute(p.id, effectiveTextMuted, !effectiveVoiceMuted)
-                                            },
-                                            enabled = !isPending,
-                                            colors = if (effectiveVoiceMuted) {
-                                                IconButtonDefaults.iconButtonColors(
-                                                    containerColor = warnColor.copy(alpha = 0.16f),
-                                                    contentColor = warnColor,
-                                                )
-                                            } else {
-                                                IconButtonDefaults.iconButtonColors(
-                                                    contentColor = cs.onSurfaceVariant,
-                                                )
-                                            },
-                                            modifier = Modifier
-                                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                                .semantics { stateDescription = voiceMuteState }
-                                                .testTag("group_roster_mute_voice_${p.id}"),
-                                        ) {
-                                            Icon(
-                                                imageVector = if (effectiveVoiceMuted) {
-                                                    Icons.Filled.MicOff
-                                                } else {
-                                                    LinkpointIcons.Media.VoiceMic
-                                                },
-                                                contentDescription = voiceMuteCd,
-                                                modifier = Modifier.size(20.dp),
-                                            )
-                                        }
-
-                                        ThemedOverflowActionMenu(
-                                            actions = listOf(
+                                        val menuActions = buildList {
+                                            add(
                                                 OverflowMenuAction(
                                                     label = openProfileLabel,
                                                     icon = LinkpointIcons.Avatar.Profile,
                                                     testTag = "group_roster_profile_${p.id}",
                                                     onClick = { onOpenProfile(p.id, p.name) },
                                                 ),
+                                            )
+                                            add(
                                                 OverflowMenuAction(
                                                     label = if (p.isBlocked) unblockPersonallyLabel else blockPersonallyLabel,
                                                     icon = LinkpointIcons.Action.BlockBan,
@@ -1123,7 +1146,23 @@ internal fun GroupRosterPanel(
                                                     testTag = "group_roster_block_${p.id}",
                                                     onClick = { onToggleBlock(p.id, p.name, p.isBlocked) },
                                                 ),
-                                            ),
+                                            )
+                                            if (canEject && onRequestEject != null && !p.isOwner) {
+                                                add(
+                                                    OverflowMenuAction(
+                                                        label = ejectMemberLabel,
+                                                        icon = LinkpointIcons.Avatar.RemoveBlock,
+                                                        enabled = p.id !in pendingEjectIds,
+                                                        destructive = true,
+                                                        testTag = "group_roster_eject_${p.id}",
+                                                        onClick = { onRequestEject(p.id, p.name) },
+                                                    ),
+                                                )
+                                            }
+                                        }
+
+                                        ThemedOverflowActionMenu(
+                                            actions = menuActions,
                                             contentDescription = stringResource(
                                                 R.string.social_chat_group_roster_more_options_cd,
                                                 p.name,
@@ -1176,17 +1215,44 @@ internal fun GroupRosterPanel(
                                     Box(
                                         modifier = Modifier
                                             .size(10.dp)
-                                            .clip(CircleShape)
+                                            .clip(LocalLinkpointLook.current.hudStatusIndicatorShape)
                                             .background(if (p.isOnline) okColor else cs.outlineVariant),
                                     )
                                 },
                                 headlineContent = {
-                                    Text(
-                                        text = p.name,
-                                        fontWeight = FontWeight.Medium,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
+                                    val roleBadgeLabel = p.roleTitle?.trim()?.takeIf { it.isNotEmpty() }
+                                        ?: if (p.isOwner) ownerBadgeLabel else null
+                                    ThemedFlowActionRow(
+                                        horizontalSpacing = 6.dp,
+                                        verticalSpacing = 4.dp,
+                                        itemVerticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            text = p.name,
+                                            fontWeight = FontWeight.Medium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        if (roleBadgeLabel != null) {
+                                            ThemedStatusBadge(
+                                                label = roleBadgeLabel,
+                                                tone = if (p.isOwner) {
+                                                    StatusBadgeTone.PRIMARY
+                                                } else {
+                                                    StatusBadgeTone.NEUTRAL
+                                                },
+                                                modifier = Modifier.testTag("group_roster_role_${p.id}"),
+                                            )
+                                        }
+                                        if (p.isVoiceSpeaking) {
+                                            ThemedStatusBadge(
+                                                label = speakingBadgeLabel,
+                                                icon = LinkpointIcons.Media.VoiceMic,
+                                                tone = StatusBadgeTone.POSITIVE,
+                                                modifier = Modifier.testTag("group_roster_voice_${p.id}"),
+                                            )
+                                        }
+                                    }
                                 },
                                 supportingContent = {
                                     Text(

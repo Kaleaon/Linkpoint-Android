@@ -294,12 +294,21 @@ internal object DesktopShortcutCatalog {
             sheetLabelRes = R.string.shell_desktop_shortcut_diagnostics_stats,
         ),
         DesktopShortcutEntry(
-            action = null,
+            action = DesktopMenuAction.CycleWindowOrPaneForward,
             labelRes = R.string.shell_desktop_shortcut_cycle_side_pane,
             chord = KeyChord(KeyEvent.KEYCODE_TAB, ctrl = true),
             sheetGroup = DesktopShortcutSheetGroup.FLOATERS_AND_WINDOWS,
             sheetLabelRes = R.string.shell_desktop_shortcut_cycle_side_pane,
-            dispatchInCompose = false,
+            dispatchInCompose = true,
+            reservesChord = true,
+        ),
+        DesktopShortcutEntry(
+            action = DesktopMenuAction.CycleWindowOrPaneBackward,
+            labelRes = R.string.shell_desktop_shortcut_cycle_windows_panes_reverse,
+            chord = KeyChord(KeyEvent.KEYCODE_TAB, shift = true, ctrl = true),
+            sheetGroup = DesktopShortcutSheetGroup.FLOATERS_AND_WINDOWS,
+            sheetLabelRes = R.string.shell_desktop_shortcut_cycle_windows_panes_reverse,
+            dispatchInCompose = true,
             reservesChord = true,
         ),
     )
