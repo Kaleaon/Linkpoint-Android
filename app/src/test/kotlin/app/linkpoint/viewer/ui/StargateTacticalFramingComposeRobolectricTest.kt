@@ -376,12 +376,8 @@ class StargateTacticalFramingComposeRobolectricTest {
             val _ = composeRule.onNodeWithTag("non_world_split_host").assertIsDisplayed()
             val _ = composeRule.onNodeWithTag("non_world_split_primary_pane").assertIsDisplayed()
             val _ = composeRule.onNodeWithTag("non_world_split_secondary_pane").assertIsDisplayed()
-            val accentBounds = composeRule.onNodeWithTag("non_world_split_stargate_chevron_accent", useUnmergedTree = true)
-                .fetchSemanticsNode().boundsInRoot
-            assertTrue(
-                "Expected non_world_split_stargate_chevron_accent visible bounds for ${targetPalette.key}, got $accentBounds",
-                accentBounds.width > 0f && accentBounds.height > 0f,
-            )
+            // Expanded WIDE_HORIZONTAL folds collapse into the header and omits the 48dp side rail
+            composeRule.onNodeWithTag("non_world_split_stargate_chevron_accent").assertDoesNotExist()
             val toggleNode = composeRule.onNodeWithTag("non_world_side_pane_toggle")
                 .assertIsDisplayed()
                 .assertWidthIsAtLeast(48.dp)
@@ -390,6 +386,24 @@ class StargateTacticalFramingComposeRobolectricTest {
             pumpFrames()
             expectedClicks++
             assertEquals("Side pane toggle callback must fire for ${targetPalette.key}/stargate", expectedClicks, toggleClicks)
+
+            // Collapsed WIDE_HORIZONTAL mounts the 48dp restore rail with Stargate chevron accent
+            composeRule.runOnUiThread { sidePaneVisible = false }
+            pumpFrames()
+            val accentBounds = composeRule.onNodeWithTag("non_world_split_stargate_chevron_accent", useUnmergedTree = true)
+                .fetchSemanticsNode().boundsInRoot
+            assertTrue(
+                "Expected non_world_split_stargate_chevron_accent visible bounds for ${targetPalette.key}, got $accentBounds",
+                accentBounds.width > 0f && accentBounds.height > 0f,
+            )
+            val restoreNode = composeRule.onNodeWithTag("non_world_side_pane_toggle")
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+            val _ = restoreNode.performClick()
+            pumpFrames()
+            expectedClicks++
+            assertEquals("Side pane restore callback must fire for ${targetPalette.key}/stargate", expectedClicks, toggleClicks)
 
             // Tabletop hinge spacer renders Stargate chevron accent while side pane is visible
             composeRule.runOnUiThread {
