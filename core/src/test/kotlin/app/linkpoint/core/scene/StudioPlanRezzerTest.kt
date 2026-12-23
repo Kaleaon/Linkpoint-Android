@@ -12,9 +12,17 @@ import app.linkpoint.core.model.ParcelFlags
 import app.linkpoint.core.model.ParcelGroupPowers
 import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.core.model.PrimPreset
+import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.model.UploadedAssetResult
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Received
+import app.linkpoint.core.sim.LocalScenePrim
+import app.linkpoint.core.sim.PfsAssetKind
+import app.linkpoint.core.sim.PfsBundledAsset
+import app.linkpoint.core.sim.PfsManifest
+import app.linkpoint.core.sim.PfsReadLimits
+import app.linkpoint.core.sim.PrimforgeProject
+import app.linkpoint.core.sim.PrimforgeProjectCodec
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,9 +30,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.nio.file.Files
 import java.util.UUID
 
 class StudioPlanRezzerTest {
@@ -39,6 +51,9 @@ class StudioPlanRezzerTest {
     ) : StudioPlanRezSession {
         override val state = MutableStateFlow(initialState)
         override val parcel = MutableStateFlow(initialParcel)
+        override val region = MutableStateFlow<RegionInfo?>(
+            RegionInfo(name = "Sandbox Region", access = 21, handle = 0x10002000L),
+        )
         override val agentPosition = MutableStateFlow<Vec3?>(Vec3(128f, 128f, 25f))
         override val activeGroupId = MutableStateFlow(initialActiveGroupId)
         override val groups = MutableStateFlow(initialGroups)
@@ -52,8 +67,11 @@ class StudioPlanRezzerTest {
         val sentAddFlags = ArrayList<Long>()
         val inspectedLocalIds = ArrayList<Long>()
         val deselectedLocalIds = ArrayList<Long>()
+        val appliedFaceMaterials = ArrayList<Triple<UUID, Int, UUID>>()
+        var flushedMaterialBatches: Int = 0
         var nextLocalId: Long = 1001L
         var uploadFeePerTexture: Int = 10
+        var uploadFeePerMaterial: Int = 10
         var onRezPrim: ((Int, Long) -> Unit)? = null
         var onInspectObject: ((Long) -> Unit)? = null
         var autoEmitObjectUpdate: Boolean = true
@@ -92,6 +110,51 @@ class StudioPlanRezzerTest {
                 inventoryItemId = UUID.randomUUID(),
                 folderId = UUID.randomUUID(),
             )
+        }
+
+        override suspend fun requestMaterialUploadQuote(
+            name: String,
+            description: String,
+        ): AssetUploadQuote {
+            callLog += "quoteMat:$name"
+            return AssetUploadQuote(
+                assetType = "material",
+                inventoryType = "material",
+                assetTypeCode = 57,
+                invTypeCode = 26,
+                folderId = UUID.randomUUID(),
+                name = name,
+                description = description,
+                nextOwnerMask = 581632,
+                uploaderUrl = "https://example.invalid/upload-material",
+                uploadPrice = uploadFeePerMaterial,
+            )
+        }
+
+        override suspend fun uploadMaterialAsset(
+            name: String,
+            gltfMaterialBytes: ByteArray,
+            description: String,
+            quote: AssetUploadQuote?,
+        ): UploadedAssetResult {
+            callLog += "uploadMat:$name"
+            return UploadedAssetResult(
+                assetId = UUID.fromString("bbbbbbbb-cccc-4ddd-8eee-${String.format("%012d", callLog.size)}"),
+                inventoryItemId = UUID.randomUUID(),
+                folderId = UUID.randomUUID(),
+            )
+        }
+
+        override fun queueFaceMaterialApply(objectId: UUID, side: Int, assetId: UUID): Boolean {
+            callLog += "matFace:$objectId:$side:$assetId"
+            appliedFaceMaterials += Triple(objectId, side, assetId)
+            return true
+        }
+
+        override suspend fun flushMaterialUpdates(): Boolean {
+            callLog += "matFlush"
+            flushedMaterialBatches += 1
+            return true
         }
 
         override fun rezPrim(preset: PrimPreset, addFlags: Long): Vec3? {
@@ -196,6 +259,22 @@ class StudioPlanRezzerTest {
             sentTextureEntries += localId to textureEntry
         }
 
+        override fun updateObjectPhysics(localId: Long, physics: ObjectPhysicsData) {
+            callLog += "physics:$localId:${physics.physicsShapeType}"
+        }
+
+        override fun updateObjectReflectionProbe(localId: Long, params: ReflectionProbeParams?) {
+            callLog += "probe:$localId:${params != null}"
+        }
+
+        override fun updateObjectAnimesh(localId: Long, enabled: Boolean) {
+            callLog += "animesh:$localId:$enabled"
+        }
+
+        override fun updateObjectClickAction(localId: Long, clickAction: Int) {
+            callLog += "clickAction:$localId:$clickAction"
+        }
+
         override fun linkObjects(localIds: List<Long>) {
             callLog += "link:${localIds.joinToString(",")}"
             sentLinkCalls += localIds
@@ -203,52 +282,100 @@ class StudioPlanRezzerTest {
     }
 
     @Test
-    fun codecRoundTripsMultiPrimPlanWithFeaturesAndLocalTextures() {
+    fun codecRoundTripsBinaryPfsZipArchiveWithFullPrimProperties() {
         val localTexId = UUID.fromString("4c504c54-4c54-4000-8000-000000000042")
-        val plan = StudioPlan(
-            name = "Bench Set",
-            rootIndex = 1,
+        val matId = UUID.fromString("99999999-8888-4777-8666-555555555555")
+        val material = GltfMaterial(
+            baseColor = floatArrayOf(0.8f, 0.4f, 0.2f, 1f),
+            metallicFactor = 0.7f,
+            roughnessFactor = 0.3f,
+            textures = mapOf(TextureSlot.BASE_COLOR to localTexId),
+        )
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-bench-1", projectName = "Bench Set"),
+            regionName = "Bench Set",
             prims = listOf(
-                StudioPlanPrim(
+                LocalScenePrim(
+                    localId = 10L,
                     name = "Seat",
-                    description = "Oak plank",
-                    preset = PrimPreset.BOX,
-                    params = PrimParams(profileHollow = 0.25f),
-                    positionOffset = Vec3(0f, 0f, 0.5f),
+                    x = 128f,
+                    y = 128f,
+                    z = 25.5f,
+                    sx = 2f,
+                    sy = 0.6f,
+                    sz = 0.1f,
+                    parentId = 20L,
+                    linkOrder = 1,
                     rotation = Quat.fromEulerDegrees(0f, 0f, 45f),
-                    scale = Vec3(2f, 0.6f, 0.1f),
-                    flags = StudioPlanFlags(isPhantom = true, castShadows = true),
-                    light = LightParams.DEFAULT,
-                    flexible = FlexibleParams(softness = 3, wind = 0.5f),
+                    params = PrimParams(profileHollow = 0.25f),
                     textures = TextureEntry(
                         default = FaceAppearance(localTexId, floatArrayOf(1f, 0.9f, 0.8f, 1f), 2f, 1f, 0.1f),
                         faces = mapOf(1 to FaceAppearance(FaceAppearance.BLANK_ID, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f)),
                     ),
+                    materialIds = listOf(matId),
+                    light = LightParams.DEFAULT,
+                    flexible = FlexibleParams(softness = 3, wind = 0.5f),
+                    physicsData = ObjectPhysicsData(
+                        physicsShapeType = ObjectPhysicsData.PHYSICS_SHAPE_CONVEX_HULL,
+                        density = 800f,
+                        friction = 0.7f,
+                        restitution = 0.2f,
+                        gravityMultiplier = 1f,
+                    ),
+                    reflectionProbe = ReflectionProbeParams(ambiance = 0.4f, clipDistance = 12f, isBox = true),
+                    isAnimesh = true,
+                    clickAction = ClickAction.SIT,
+                    updateFlags = StudioPlanFlags(isPhantom = true, castShadows = true).toUpdateFlags(),
+                    text = "Welcome Seat",
                 ),
-                StudioPlanPrim(name = "Base", preset = PrimPreset.CYLINDER),
+                LocalScenePrim(
+                    localId = 20L,
+                    name = "Base",
+                    x = 128f,
+                    y = 128f,
+                    z = 25f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 0.5f,
+                    parentId = 0L,
+                    linkOrder = 0,
+                    params = PrimParams(
+                        pathCurve = PrimPreset.CYLINDER.pathCurve,
+                        profileCurve = PrimPreset.CYLINDER.profileCurve,
+                    ),
+                ),
             ),
-            localTextures = listOf(
-                StudioPlanLocalTexture(
-                    localTextureId = localTexId,
-                    name = "Oak Grain",
-                    imageBytes = byteArrayOf(1, 2, 3, 4),
+            pbrMaterials = mapOf(matId to material),
+            assets = mapOf(
+                localTexId to PfsBundledAsset(
+                    id = localTexId,
+                    extension = "png",
+                    bytes = byteArrayOf(1, 2, 3, 4),
+                    kind = PfsAssetKind.TEXTURE,
                 ),
             ),
         )
 
-        val encoded = StudioPlanCodec.encode(plan)
-        val decoded = StudioPlanCodec.parse(encoded)
+        val zipBytes = ByteArrayOutputStream().also { out ->
+            val _ = PrimforgeProjectCodec.write(project, out)
+        }.toByteArray()
 
-        assertEquals(plan.name, decoded.name)
-        assertEquals(1, decoded.rootIndex)
+        val decoded = StudioPlanCodec.readProject(ByteArrayInputStream(zipBytes))
+        assertEquals("proj-bench-1", decoded.manifest.projectId)
+        assertEquals("Bench Set", decoded.manifest.projectName)
         assertEquals(2, decoded.prims.size)
+        assertEquals(1, decoded.rootPrimIndex())
         assertEquals("Seat", decoded.prims[0].name)
-        assertEquals("Oak plank", decoded.prims[0].description)
         assertEquals(0.25f, decoded.prims[0].params.profileHollow, 1e-6f)
-        assertTrue(decoded.prims[0].flags.isPhantom)
-        assertEquals(3, decoded.prims[0].flexible?.softness)
-        assertEquals(listOf(localTexId), decoded.referencedLocalTextureIds())
-        assertEquals(plan.localTextures, decoded.localTextures)
+        assertEquals(listOf(matId), decoded.prims[0].materialIds)
+        assertEquals(ObjectPhysicsData.PHYSICS_SHAPE_CONVEX_HULL, decoded.prims[0].physicsData?.physicsShapeType)
+        assertEquals(true, decoded.prims[0].reflectionProbe?.isBox)
+        assertTrue(decoded.prims[0].isAnimesh)
+        assertEquals(ClickAction.SIT, decoded.prims[0].clickAction)
+        assertEquals("Welcome Seat", decoded.prims[0].text)
+        assertEquals(listOf(localTexId), decoded.referencedUploadableTextureIds())
+        assertEquals(listOf(matId), decoded.referencedUploadableMaterialIds())
+        assertNotNull(decoded.pbrMaterials[matId])
     }
 
     @Test
@@ -319,6 +446,91 @@ class StudioPlanRezzerTest {
         )
         assertTrue(groupAllowed.canRez)
         assertEquals(50, groupAllowed.remainingPrims)
+    }
+
+    @Test
+    fun preflightPreservesAllBlockersAndAttachesAdvisoryLandImpactAndOfflineBudget() {
+        val complexPlan = StudioPlan(
+            name = "Twisted Arch",
+            prims = List(4) { idx ->
+                StudioPlanPrim(
+                    name = "Torus $idx",
+                    preset = PrimPreset.TORUS,
+                    params = PrimParams(
+                        pathCurve = 0x20,
+                        profileCurve = 0,
+                        profileHollow = 0.5f,
+                        twist = 0.9f,
+                    ),
+                    scale = Vec3(2f, 2f, 2f),
+                )
+            },
+        )
+        val expectedEstimate = OfflineLandImpactEstimator.estimateStudioPlan(complexPlan)
+        assertTrue(
+            "Expected twisted torus plan LI (${expectedEstimate.landImpact}) to exceed prim count (4)",
+            expectedEstimate.landImpact > complexPlan.prims.size,
+        )
+
+        // Disconnected + RLVa restricted + null parcel: preserves blockers and still returns advisory LI + budget.
+        val offlineResult = evaluateStudioPlanPreflight(
+            connectionState = ConnectionState.DISCONNECTED,
+            parcel = null,
+            selfId = SELF_ID,
+            activeGroupId = null,
+            groups = emptyList(),
+            rlvaAllowsRez = false,
+            plan = complexPlan,
+            targetParcelBudget = 10,
+        )
+        assertFalse(offlineResult.canRez)
+        assertTrue(StudioPlanPreflightBlocker.NotConnected in offlineResult.blockers)
+        assertTrue(StudioPlanPreflightBlocker.RlvaRezRestricted in offlineResult.blockers)
+        assertTrue(StudioPlanPreflightBlocker.ParcelUnavailable in offlineResult.blockers)
+        assertEquals(expectedEstimate, offlineResult.advisoryLandImpact)
+        assertTrue(offlineResult.offlineBudgetEvaluation!!.isOverBudget)
+        assertTrue(offlineResult.hasAdvisoryLandImpactWarning)
+        assertFalse(offlineResult.exceedsConnectedRemainingCapacity)
+
+        // Empty plan still emits EmptyPlan blocker with zero advisory Land Impact.
+        val emptyResult = evaluateStudioPlanPreflight(
+            connectionState = ConnectionState.CONNECTED,
+            parcel = defaultParcel(ownerId = SELF_ID, parcelFlags = ParcelFlags.CREATE_OBJECTS, maxPrims = 100, totalPrims = 10),
+            selfId = SELF_ID,
+            activeGroupId = null,
+            groups = emptyList(),
+            rlvaAllowsRez = true,
+            plan = StudioPlan(name = "Empty", prims = emptyList()),
+            targetParcelBudget = 117,
+        )
+        assertFalse(emptyResult.canRez)
+        assertTrue(StudioPlanPreflightBlocker.EmptyPlan in emptyResult.blockers)
+        assertEquals(0, emptyResult.advisoryLandImpact.landImpact)
+        assertFalse(emptyResult.hasAdvisoryLandImpactWarning)
+
+        // Connected parcel has enough raw prim slots (10 >= 4) so canRez is true,
+        // but advisory Land Impact exceeds remaining parcel capacity (expectedEstimate.landImpact > 10),
+        // surfacing an advisory warning without replacing connected capacity checks.
+        val tightParcel = defaultParcel(
+            ownerId = SELF_ID,
+            parcelFlags = ParcelFlags.CREATE_OBJECTS,
+            maxPrims = 100,
+            totalPrims = 90,
+        )
+        val connectedWarning = evaluateStudioPlanPreflight(
+            connectionState = ConnectionState.CONNECTED,
+            parcel = tightParcel,
+            selfId = SELF_ID,
+            activeGroupId = null,
+            groups = emptyList(),
+            rlvaAllowsRez = true,
+            plan = complexPlan,
+        )
+        assertTrue(connectedWarning.canRez)
+        assertEquals(10, connectedWarning.remainingPrims)
+        assertEquals(expectedEstimate, connectedWarning.advisoryLandImpact)
+        assertTrue(connectedWarning.exceedsConnectedRemainingCapacity)
+        assertTrue(connectedWarning.hasAdvisoryLandImpactWarning)
     }
 
     @Test
@@ -1068,6 +1280,264 @@ class StudioPlanRezzerTest {
         assertEquals(listOf("rezPrim:BOX->1001"), session.callLog)
         assertTrue(session.sentLinkCalls.isEmpty())
         assertTrue(session.deselectedLocalIds.isEmpty())
+    }
+
+    @Test
+    fun readProjectEnforcesPfsReadLimitsAndLegacyJsonFallback() {
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-limit", projectName = "Too Many Prims"),
+            prims = List(4) { idx ->
+                LocalScenePrim(localId = (idx + 1).toLong(), name = "P$idx", x = 128f, y = 128f, z = 25f, sx = 1f, sy = 1f, sz = 1f)
+            },
+        )
+        val zipBytes = ByteArrayOutputStream().also { PrimforgeProjectCodec.write(project, it) }.toByteArray()
+        val limitErr = runCatching {
+            StudioPlanCodec.readProject(ByteArrayInputStream(zipBytes), limits = PfsReadLimits(maxPrims = 2))
+        }.exceptionOrNull() as? StudioPlanParseException
+        assertEquals(StudioPlanParseFailure.InvalidArchive, limitErr?.failure)
+
+        val legacyJson = """{"version":1,"name":"Legacy Bench","prims":[{"name":"Plank"}]}"""
+        val legacyProject = StudioPlanCodec.readProject(ByteArrayInputStream(legacyJson.toByteArray(Charsets.UTF_8)))
+        assertEquals("Legacy Bench", legacyProject.manifest.projectName)
+        assertEquals(1, legacyProject.prims.size)
+        assertEquals("Plank", legacyProject.prims[0].name)
+    }
+
+    @Test
+    fun preflightCompatibilitySummaryDeterministicallyWarnsForNonWireProperties() {
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-compat", projectName = "FX Fountain"),
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 1L,
+                    name = "Sign",
+                    x = 128f,
+                    y = 128f,
+                    z = 25f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    text = "Click to sit",
+                ),
+                LocalScenePrim(
+                    localId = 2L,
+                    name = "Waterfall",
+                    x = 128f,
+                    y = 129f,
+                    z = 25f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 2f,
+                    textureAnim = TextureAnimParams(mode = 1, face = 0, sizeX = 1, sizeY = 1, start = 0f, length = 1f, rate = 2f),
+                    particles = ParticleParams(
+                        partFlags = 0L,
+                        pattern = 1,
+                        maxAge = 0f,
+                        startAge = 0f,
+                        innerAngle = 0f,
+                        outerAngle = 0.5f,
+                        burstRate = 0.1f,
+                        burstRadius = 0.2f,
+                        burstSpeedMin = 0.5f,
+                        burstSpeedMax = 1.0f,
+                        burstPartCount = 4,
+                        angularVelocity = Vec3.ZERO,
+                        partAcceleration = Vec3(0f, 0f, -1f),
+                        textureId = Llsd.NIL_UUID,
+                        targetId = Llsd.NIL_UUID,
+                        dataFlags = 0L,
+                        partMaxAge = 2f,
+                        startColor = floatArrayOf(1f, 1f, 1f, 1f),
+                        endColor = floatArrayOf(1f, 1f, 1f, 0f),
+                        startScaleX = 0.2f,
+                        startScaleY = 0.2f,
+                        endScaleX = 0.4f,
+                        endScaleY = 0.4f,
+                    ),
+                ),
+            ),
+        )
+
+        val summary = evaluateProjectCompatibility(project)
+        assertTrue(summary.hasWarnings)
+        assertEquals(
+            listOf(
+                StudioPlanCompatibilityWarningKind.HOVER_TEXT,
+                StudioPlanCompatibilityWarningKind.PARTICLES,
+                StudioPlanCompatibilityWarningKind.TEXTURE_ANIMATION,
+            ),
+            summary.warnings.map { it.kind },
+        )
+        assertEquals(listOf("Sign"), summary.warnings[0].affectedPrimNames)
+        assertEquals(listOf("Waterfall"), summary.warnings[1].affectedPrimNames)
+        assertEquals(listOf("Waterfall"), summary.warnings[2].affectedPrimNames)
+    }
+
+    @Test
+    fun rezzingPrimforgeProjectAppliesPbrMaterialsPhysicsProbesAnimeshAndClickActions() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val manifestStore = InMemoryStudioBuildSyncManifestStore()
+        val coordinator = StudioPlanRezCoordinator(
+            session = session,
+            manifestStore = manifestStore,
+            accountScope = "agni_builder",
+        )
+        val matId = UUID.fromString("12345678-1111-4222-8333-444444444444")
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-pbr", projectName = "PBR Shrine"),
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 1L,
+                    name = "Altar",
+                    x = 128f,
+                    y = 128f,
+                    z = 25f,
+                    sx = 2f,
+                    sy = 1f,
+                    sz = 1f,
+                    materialIds = listOf(matId),
+                    physicsData = ObjectPhysicsData(physicsShapeType = ObjectPhysicsData.PHYSICS_SHAPE_CONVEX_HULL),
+                    reflectionProbe = ReflectionProbeParams(ambiance = 0.5f, clipDistance = 8f, isBox = true),
+                    isAnimesh = true,
+                    clickAction = ClickAction.SIT,
+                ),
+            ),
+            pbrMaterials = mapOf(matId to GltfMaterial(metallicFactor = 0.9f, roughnessFactor = 0.2f)),
+        )
+
+        val quote = coordinator.quoteAssetUploads(project)
+        assertEquals(10, quote.totalUploadPrice)
+        assertEquals(1, quote.materialQuotesByLocalId.size)
+
+        val outcome = coordinator.rezOrReconcileProject(
+            project = project,
+            uploadBundledAssets = true,
+            prequotedMaterialUploads = quote.materialQuotesByLocalId,
+        )
+        assertTrue("Expected Completed, got $outcome", outcome is StudioPlanRezOutcome.Completed)
+        val completed = outcome as StudioPlanRezOutcome.Completed
+        assertEquals(1, completed.rezzedCount)
+        assertEquals(1, completed.uploadedMaterialsCount)
+        assertTrue(session.callLog.any { it.startsWith("uploadMat:") })
+        assertTrue(session.callLog.any { it == "physics:1001:${ObjectPhysicsData.PHYSICS_SHAPE_CONVEX_HULL}" })
+        assertTrue(session.callLog.any { it == "probe:1001:true" })
+        assertTrue(session.callLog.any { it == "animesh:1001:true" })
+        assertTrue(session.callLog.any { it == "clickAction:1001:${ClickAction.SIT}" })
+        assertEquals(1, session.appliedFaceMaterials.size)
+        assertEquals(1, session.flushedMaterialBatches)
+
+        val savedManifest = coordinator.loadManifest(project)
+        assertNotNull(savedManifest)
+        assertEquals(1, savedManifest!!.prims.size)
+        assertEquals(true, savedManifest.prims[1L]?.isLinksetRoot)
+    }
+
+    @Test
+    fun midRezDisconnectPersistsManifestAndRetryResumesWithoutDuplicates() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val manifestStore = InMemoryStudioBuildSyncManifestStore()
+        val coordinator = StudioPlanRezCoordinator(
+            session = session,
+            manifestStore = manifestStore,
+            accountScope = "agni_builder",
+        )
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-resume", projectName = "Three Prims"),
+            prims = listOf(
+                LocalScenePrim(localId = 1L, name = "Root", x = 128f, y = 128f, z = 25f, sx = 1f, sy = 1f, sz = 1f, parentId = 0L),
+                LocalScenePrim(localId = 2L, name = "Left", x = 129f, y = 128f, z = 25f, sx = 1f, sy = 1f, sz = 1f, parentId = 1L),
+                LocalScenePrim(localId = 3L, name = "Right", x = 127f, y = 128f, z = 25f, sx = 1f, sy = 1f, sz = 1f, parentId = 1L),
+            ),
+        )
+
+        // Disconnect after 1st prim is confirmed, before 2nd prim starts.
+        session.onRezPrim = { count, _ ->
+            if (count == 2) {
+                session.state.value = ConnectionState.DISCONNECTED
+            }
+        }
+        val firstOutcome = coordinator.rezOrReconcileProject(project)
+        assertTrue("Expected Interrupted, got $firstOutcome", firstOutcome is StudioPlanRezOutcome.Interrupted)
+        assertEquals(2, coordinator.loadManifest(project)?.prims?.size)
+
+        // Reconnect and retry -> already-rezzed prims 1 and 2 are skipped; only prim 3 is rezzed, then all 3 linked.
+        session.onRezPrim = null
+        session.state.value = ConnectionState.CONNECTED
+        val rezCallsBeforeResume = session.callLog.count { it.startsWith("rezPrim:") }
+        assertEquals(2, rezCallsBeforeResume)
+
+        val resumeOutcome = coordinator.rezOrReconcileProject(project)
+        assertTrue("Expected Completed, got $resumeOutcome", resumeOutcome is StudioPlanRezOutcome.Completed)
+        val completed = resumeOutcome as StudioPlanRezOutcome.Completed
+        assertEquals(1, completed.rezzedCount)
+        assertEquals(2, completed.skippedCount)
+        assertTrue(completed.linked)
+        assertEquals(3, session.callLog.count { it.startsWith("rezPrim:") })
+        assertEquals(listOf(listOf(1001L, 1002L, 1003L)), session.sentLinkCalls)
+    }
+
+    @Test
+    fun editingPreviouslyRezzedProjectUpdatesChangedPrimsInPlaceAndFlagsRemoteDriftAsConflict() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val tempDir = Files.createTempDirectory("sync-manifest-test").toFile()
+        val manifestStore = FileStudioBuildSyncManifestStore(tempDir)
+        val coordinator = StudioPlanRezCoordinator(
+            session = session,
+            manifestStore = manifestStore,
+            accountScope = "agni_builder",
+        )
+        val primA = LocalScenePrim(localId = 1L, name = "Wall A", x = 128f, y = 128f, z = 25f, sx = 2f, sy = 0.2f, sz = 3f, parentId = 0L)
+        val primB = LocalScenePrim(localId = 2L, name = "Wall B", x = 130f, y = 128f, z = 25f, sx = 2f, sy = 0.2f, sz = 3f, parentId = 1L)
+        val initialProject = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-reconcile", projectName = "Studio Room"),
+            prims = listOf(primA, primB),
+        )
+
+        val first = coordinator.rezOrReconcileProject(initialProject)
+        assertTrue(first is StudioPlanRezOutcome.Completed)
+        assertEquals(2, session.callLog.count { it.startsWith("rezPrim:") })
+
+        // Edit only primB locally -> primA skipped, primB updated in place, zero new rezPrim calls.
+        val editedProject = initialProject.copy(
+            prims = listOf(
+                primA,
+                primB.copy(sz = 4.5f, clickAction = ClickAction.OPEN),
+            ),
+        )
+        val updateOutcome = coordinator.rezOrReconcileProject(editedProject)
+        assertTrue("Expected Completed, got $updateOutcome", updateOutcome is StudioPlanRezOutcome.Completed)
+        val updated = updateOutcome as StudioPlanRezOutcome.Completed
+        assertEquals(0, updated.rezzedCount)
+        assertEquals(1, updated.updatedCount)
+        assertEquals(1, updated.skippedCount)
+        assertEquals(2, session.callLog.count { it.startsWith("rezPrim:") })
+        assertTrue(session.callLog.any { it == "clickAction:1002:${ClickAction.OPEN}" })
+
+        // Simulate remote edit to live primA in SceneStore -> must pause with ConflictDetected!
+        val liveA = session.scene.get(1001L)!!
+        session.emitSimObject(
+            localId = liveA.localId,
+            fullId = liveA.fullId!!,
+            position = Vec3(140f, 140f, 30f),
+        )
+        val conflictOutcome = coordinator.rezOrReconcileProject(editedProject)
+        assertTrue("Expected ConflictDetected, got $conflictOutcome", conflictOutcome is StudioPlanRezOutcome.ConflictDetected)
+        val conflict = conflictOutcome as StudioPlanRezOutcome.ConflictDetected
+        assertEquals(1, conflict.conflicts.size)
+        assertEquals(1L, conflict.conflicts[0].prim.localId)
+
+        // Explicit OVERWRITE_REMOTE applies the local edit to the conflicted prim.
+        val overwriteOutcome = coordinator.rezOrReconcileProject(
+            project = editedProject,
+            conflictResolution = StudioBuildConflictResolution.OVERWRITE_REMOTE,
+        )
+        assertTrue("Expected Completed, got $overwriteOutcome", overwriteOutcome is StudioPlanRezOutcome.Completed)
+        assertEquals(1, (overwriteOutcome as StudioPlanRezOutcome.Completed).updatedCount)
+
+        // Account scope isolation: a different account sees no manifest.
+        assertTrue(manifestStore.listForAccount("agni_other").isEmpty())
+        assertEquals(1, manifestStore.listForAccount("agni_builder").size)
+        val _ = tempDir.deleteRecursively()
     }
 
     companion object {

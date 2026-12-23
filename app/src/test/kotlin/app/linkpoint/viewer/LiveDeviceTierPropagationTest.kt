@@ -8,6 +8,7 @@ import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.DiskSpacePolicy
+import app.linkpoint.core.image.StudioLocalAssetStore
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.PaymentDirection
@@ -27,6 +28,7 @@ import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.search.AppSearchIndexManager
 import app.linkpoint.viewer.search.AppSearchSessionBackend
 import app.linkpoint.viewer.search.AppSearchStorageKind
+import app.linkpoint.viewer.ui.AndroidLocalTexturePngCodec
 import app.linkpoint.viewer.ui.awaitSharedRenderBackendProbe
 import app.linkpoint.viewer.ui.components.buildStudioTrimEvent
 import app.linkpoint.viewer.world.ActiveRenderEngineRegistry
@@ -48,9 +50,11 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -716,7 +720,7 @@ class LiveDeviceTierPropagationTest {
     }
 
     @Test
-    fun `awaitSharedRenderBackendProbe awaits completing probe job and falls back cleanly on bounded timeout`() = runBlocking {
+    fun `awaitSharedRenderBackendProbe awaits completing probe job and falls back cleanly on bounded timeout`() = runTest {
         // 1. Completing job: awaits until finished and reuses the updated RenderBackendStatus.
         val statusFlow = MutableStateFlow(
             RenderBackendStatus(
@@ -725,8 +729,7 @@ class LiveDeviceTierPropagationTest {
                 vulkanCapability = VulkanCapabilityInfo(gpuRenderer = ""),
             ),
         )
-        val probeJob = launch(Dispatchers.Default) {
-            delay(20L)
+        val probeJob = launch {
             statusFlow.value = RenderBackendStatus(
                 detectedGlesMajor = 3,
                 detectedGlesMinor = 2,
@@ -749,7 +752,7 @@ class LiveDeviceTierPropagationTest {
 
         // 2. Stalled job: returns after bounded timeout with existing non-blocking status.
         val gate = CompletableDeferred<Unit>()
-        val stalledJob = launch(Dispatchers.Default) {
+        val stalledJob = launch {
             gate.await()
         }
         val fallbackStatus = RenderBackendStatus(
@@ -823,6 +826,67 @@ class LiveDeviceTierPropagationTest {
             val seqBefore = host.buildStudioTrimEvent.value.sequence
             host.trimMemory(MemoryTrimTier.NORMAL)
             assertEquals(seqBefore + 1L, host.buildStudioTrimEvent.value.sequence)
+        } finally {
+            host.close()
+        }
+    }
+
+    @Test
+    fun studioLocalAssetsColdStartIsLazyContributorReportsUsagePreservesOnManualClearAndReclaimsUnderLowDisk() {
+        val app = ApplicationProvider.getApplicationContext<LinkpointApp>()
+        val studioDir = File(File(app.filesDir, "studio_local_assets"), "default")
+        val seedStore = StudioLocalAssetStore.forDeviceTier(
+            projectDir = studioDir,
+            deviceTier = DeviceTier.CONSTRAINED,
+            pngCodec = AndroidLocalTexturePngCodec,
+        )
+        val rgba = ByteArray(16 * 16 * 4) { idx -> (idx * 7 and 0xFF).toByte() }
+        val (seeded, _) = seedStore.register("Persisted Cold Asset", 16, 16, rgba, false)
+        val orphanTmp = File(seedStore.assetsDir, "cold-orphan.png.tmp").apply {
+            writeBytes(ByteArray(2048) { 0x42 })
+        }
+
+        val host = ViewerHost(app, Prefs(app))
+        try {
+            // Cold start must NOT eagerly read manifest.json from disk.
+            assertFalse(
+                "ViewerHost cold start must not eagerly load studioLocalAssetStore",
+                host.studioLocalAssetStore.isLoaded,
+            )
+
+            // AssetCacheManager overview reports studio_local_textures bytes without triggering manifest load.
+            val overviewBefore = host.caches.overview()
+            val studioBytesBefore =
+                overviewBefore.externalContributorBytes[AssetCacheManager.CONTRIBUTOR_STUDIO_LOCAL_TEXTURES] ?: 0L
+            assertTrue(
+                "Expected studio_local_textures contributor to report persisted texture bytes",
+                studioBytesBefore >= seedStore.pngFileFor(seeded.id).length(),
+            )
+            assertFalse(
+                "AssetCacheManager.overview() must not deserialize manifest.json",
+                host.studioLocalAssetStore.isLoaded,
+            )
+
+            // Manual cache clear preserves studio_local_textures (PRESERVED_ON_MANUAL_CLEAR).
+            host.caches.clearAll()
+            assertTrue(seedStore.pngFileFor(seeded.id).isFile)
+
+            // Under low-disk pressure, autoPurgeIfNeeded reclaims orphan .tmp files while preserving persisted PNGs.
+            host.caches.setDiskSpacePolicy(
+                DiskSpacePolicy(
+                    minFreeDiskBytes = Long.MAX_VALUE / 4L,
+                    autoPurgeEnabled = true,
+                ),
+            )
+            val _ = host.caches.autoPurgeIfNeeded(forceSweep = true)
+            assertFalse(orphanTmp.exists())
+            assertTrue(seedStore.pngFileFor(seeded.id).isFile)
+
+            // First synthetic UUID lookup lazily loads persisted entries once.
+            val resolvedEntry = host.resolveLocalTextureEntry(seeded.id)
+            assertNotNull(resolvedEntry)
+            assertEquals("Persisted Cold Asset", resolvedEntry!!.displayName)
+            assertTrue(host.studioLocalAssetStore.isLoaded)
         } finally {
             host.close()
         }

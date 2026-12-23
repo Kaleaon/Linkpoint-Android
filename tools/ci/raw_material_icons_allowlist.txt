@@ -201,7 +201,6 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/components/LinkifiedMessageText.kt 6
 app/src/main/kotlin/app/linkpoint/viewer/ui/components/LinkpointAsyncStateView.kt 4
 app/src/main/kotlin/app/linkpoint/viewer/ui/components/ParcelAudioBar.kt 9
 app/src/main/kotlin/app/linkpoint/viewer/ui/components/QuickReplyToastHost.kt 4
-app/src/main/kotlin/app/linkpoint/viewer/ui/components/SkinNativeControls.kt 19
 app/src/main/kotlin/app/linkpoint/viewer/ui/components/StatePrimitives.kt 5
 app/src/main/kotlin/app/linkpoint/viewer/ui/components/TeleportHistoryDropdown.kt 10
 app/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedCommerceConfirmationDialog.kt 1

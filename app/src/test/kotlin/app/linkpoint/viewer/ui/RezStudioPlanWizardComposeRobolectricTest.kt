@@ -33,16 +33,23 @@ import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.model.ParcelFlags
 import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.core.model.PrimPreset
+import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.model.UploadedAssetResult
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Received
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FlexibleParams
+import app.linkpoint.core.scene.InMemoryStudioBuildSyncManifestStore
 import app.linkpoint.core.scene.LightImageParams
 import app.linkpoint.core.scene.LightParams
+import app.linkpoint.core.scene.ObjectPhysicsData
+import app.linkpoint.core.scene.ParticleParams
 import app.linkpoint.core.scene.PrimParams
+import app.linkpoint.core.scene.ReflectionProbeParams
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.StudioBuildSyncManifest
+import app.linkpoint.core.scene.StudioBuildSyncPrimRecord
 import app.linkpoint.core.scene.StudioPlan
 import app.linkpoint.core.scene.StudioPlanCodec
 import app.linkpoint.core.scene.StudioPlanLocalTexture
@@ -50,6 +57,10 @@ import app.linkpoint.core.scene.StudioPlanPrim
 import app.linkpoint.core.scene.StudioPlanRezSession
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.canonicalRegionIdentity
+import app.linkpoint.core.sim.LocalScenePrim
+import app.linkpoint.core.sim.PfsManifest
+import app.linkpoint.core.sim.PrimforgeProject
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -80,6 +91,9 @@ class RezStudioPlanWizardComposeRobolectricTest {
     ) : StudioPlanRezSession {
         override val state = MutableStateFlow(ConnectionState.CONNECTED)
         override val parcel = MutableStateFlow(initialParcel)
+        override val region = MutableStateFlow<RegionInfo?>(
+            RegionInfo(name = "Sandbox", access = 0, handle = 123456L),
+        )
         override val agentPosition = MutableStateFlow<Vec3?>(Vec3(128f, 128f, 25f))
         override val selfId: UUID = SELF_ID
         override val activeGroupId = MutableStateFlow<UUID?>(null)
@@ -122,6 +136,33 @@ class RezStudioPlanWizardComposeRobolectricTest {
             folderId = UUID.randomUUID(),
         )
 
+        override suspend fun requestMaterialUploadQuote(
+            name: String,
+            description: String,
+        ): AssetUploadQuote = AssetUploadQuote(
+            assetType = "material",
+            inventoryType = "material",
+            assetTypeCode = 57,
+            invTypeCode = 25,
+            folderId = UUID.randomUUID(),
+            name = name,
+            description = description,
+            nextOwnerMask = 581632,
+            uploaderUrl = "https://example.invalid/upload-material",
+            uploadPrice = 10,
+        )
+
+        override suspend fun uploadMaterialAsset(
+            name: String,
+            gltfMaterialBytes: ByteArray,
+            description: String,
+            quote: AssetUploadQuote?,
+        ): UploadedAssetResult = UploadedAssetResult(
+            assetId = UUID.fromString("87654321-4321-4321-8321-ba0987654321"),
+            inventoryItemId = UUID.randomUUID(),
+            folderId = UUID.randomUUID(),
+        )
+
         override fun rezPrim(preset: PrimPreset, addFlags: Long): Vec3? {
             rezCalls += 1
             val assigned = nextLocalId++
@@ -154,6 +195,12 @@ class RezStudioPlanWizardComposeRobolectricTest {
         override fun updateObjectLightImage(localId: Long, params: LightImageParams?) {}
         override fun updateObjectFlexible(localId: Long, params: FlexibleParams?) {}
         override fun updateObjectTextureEntry(localId: Long, textureEntry: TextureEntry) {}
+        override fun queueFaceMaterialApply(objectId: UUID, side: Int, assetId: UUID): Boolean = true
+        override suspend fun flushMaterialUpdates(): Boolean = true
+        override fun updateObjectPhysics(localId: Long, physics: ObjectPhysicsData) {}
+        override fun updateObjectReflectionProbe(localId: Long, params: ReflectionProbeParams?) {}
+        override fun updateObjectAnimesh(localId: Long, enabled: Boolean) {}
+        override fun updateObjectClickAction(localId: Long, clickAction: Int) {}
         override fun linkObjects(localIds: List<Long>) {
             linkedCalls += localIds
         }
@@ -319,6 +366,245 @@ class RezStudioPlanWizardComposeRobolectricTest {
         assertTrue(session.linkedCalls.isEmpty())
     }
 
+    @Test
+    fun preflightShowsCompatibilityWarningsForNonWireEditableProperties() {
+        val sandboxParcel = ParcelInfo(
+            localId = 1,
+            name = "Open Sandbox",
+            description = "",
+            areaSqm = 4096,
+            ownerId = SELF_ID,
+            maxPrims = 500,
+            totalPrims = 10,
+            musicUrl = "",
+            mediaUrl = "",
+            parcelFlags = ParcelFlags.CREATE_OBJECTS,
+        )
+        val session = FakeUiRezSession(sandboxParcel)
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-compat", projectName = "Fountain"),
+            regionName = "Sandbox",
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 1L,
+                    name = "Basin",
+                    x = 128f,
+                    y = 128f,
+                    z = 25f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    text = "Click for water",
+                    particles = ParticleParams(
+                        partFlags = 0L,
+                        pattern = 1,
+                        maxAge = 0f,
+                        startAge = 0f,
+                        innerAngle = 0f,
+                        outerAngle = 0.5f,
+                        burstRate = 0.1f,
+                        burstRadius = 0.2f,
+                        burstSpeedMin = 0.5f,
+                        burstSpeedMax = 1.0f,
+                        burstPartCount = 4,
+                        angularVelocity = Vec3.ZERO,
+                        partAcceleration = Vec3(0f, 0f, -1f),
+                        textureId = UUID(0L, 0L),
+                        targetId = UUID(0L, 0L),
+                        dataFlags = 0L,
+                        partMaxAge = 2f,
+                        startColor = floatArrayOf(1f, 1f, 1f, 1f),
+                        endColor = floatArrayOf(1f, 1f, 1f, 0f),
+                        startScaleX = 0.2f,
+                        startScaleY = 0.2f,
+                        endScaleX = 0.4f,
+                        endScaleY = 0.4f,
+                    ),
+                ),
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                RezStudioPlanWizardDialog(
+                    rezSession = session,
+                    rlvaAllowsRez = true,
+                    onDismiss = {},
+                    initialProject = project,
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("rez_studio_plan_compat_warning_0").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("rez_studio_plan_compat_warning_1").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("rez_studio_plan_rez_button").assertIsEnabled()
+    }
+
+    @Test
+    fun conflictDetectedShowsSkipAndOverwriteActionsAndResumes() {
+        val sandboxParcel = ParcelInfo(
+            localId = 1,
+            name = "Open Sandbox",
+            description = "",
+            areaSqm = 4096,
+            ownerId = SELF_ID,
+            maxPrims = 500,
+            totalPrims = 10,
+            musicUrl = "",
+            mediaUrl = "",
+            parcelFlags = ParcelFlags.CREATE_OBJECTS,
+        )
+        val session = FakeUiRezSession(sandboxParcel)
+        session.emitPrimUpdate(localId = 5001L)
+        val liveObj = session.scene.get(5001L)!!
+        val manifestStore = InMemoryStudioBuildSyncManifestStore()
+        val regionIdentity = canonicalRegionIdentity(session.region.value)
+        manifestStore.save(
+            StudioBuildSyncManifest(
+                accountScope = "agni_builder",
+                projectId = "proj-conflict",
+                projectName = "Statue",
+                regionId = regionIdentity,
+                prims = mapOf(
+                    1L to StudioBuildSyncPrimRecord(
+                        localPrimId = 1L,
+                        gridFullId = liveObj.fullId.toString(),
+                        lastGridLocalId = 5001L,
+                        lastSyncedPropertyHash = "stale-hash-indicating-remote-drift",
+                        lastLivePropertyHash = "stale-live-hash-indicating-remote-drift",
+                        isLinksetRoot = true,
+                    ),
+                ),
+            ),
+        )
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-conflict", projectName = "Statue"),
+            regionName = "Sandbox",
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 1L,
+                    name = "Statue",
+                    x = 128f,
+                    y = 128f,
+                    z = 25f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                ),
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                RezStudioPlanWizardDialog(
+                    rezSession = session,
+                    rlvaAllowsRez = true,
+                    onDismiss = {},
+                    initialProject = project,
+                    manifestStore = manifestStore,
+                    accountScope = "agni_builder",
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("rez_studio_plan_rez_button").assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("rez_studio_plan_conflict_skip_button").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("rez_studio_plan_conflict_overwrite_button").performScrollTo().assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("rez_studio_plan_outcome_banner").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun disconnectedReviewShowsAdvisoryLandImpactAndBudgetWarningWhileBlockingRez() {
+        val session = FakeUiRezSession(initialParcel = null)
+        session.state.value = ConnectionState.DISCONNECTED
+        val complexPlan = StudioPlan(
+            name = "Twisted Arch",
+            prims = List(3) { idx ->
+                StudioPlanPrim(
+                    name = "Torus $idx",
+                    preset = PrimPreset.TORUS,
+                    params = PrimParams(
+                        pathCurve = 0x20,
+                        profileCurve = 0,
+                        profileHollow = 0.5f,
+                        twist = 0.9f,
+                    ),
+                    scale = Vec3(2f, 2f, 2f),
+                )
+            },
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                RezStudioPlanWizardDialog(
+                    rezSession = session,
+                    rlvaAllowsRez = true,
+                    onDismiss = {},
+                    initialPlan = complexPlan,
+                    initialTargetParcelBudget = 5,
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("rez_studio_plan_advisory_li").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("rez_studio_plan_advisory_weights").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("rez_studio_plan_budget_status").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("rez_studio_plan_advisory_li_warning").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("rez_studio_plan_blocker_0").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("rez_studio_plan_rez_button").assertIsNotEnabled()
+    }
+
+    @Test
+    fun connectedPreflightShowsAdvisoryLandImpactWarningWhenEstimateExceedsRemainingCapacity() {
+        val tightParcel = ParcelInfo(
+            localId = 1,
+            name = "Small Parcel",
+            description = "",
+            areaSqm = 512,
+            ownerId = SELF_ID,
+            maxPrims = 100,
+            totalPrims = 92, // 8 remaining slots: raw prim count (3) fits, but twisted tori LI > 8
+            musicUrl = "",
+            mediaUrl = "",
+            parcelFlags = ParcelFlags.CREATE_OBJECTS,
+        )
+        val session = FakeUiRezSession(tightParcel)
+        val complexPlan = StudioPlan(
+            name = "Twisted Fountain",
+            prims = List(3) { idx ->
+                StudioPlanPrim(
+                    name = "Torus $idx",
+                    preset = PrimPreset.TORUS,
+                    params = PrimParams(
+                        pathCurve = 0x20,
+                        profileCurve = 0,
+                        profileHollow = 0.5f,
+                        twist = 0.9f,
+                    ),
+                    scale = Vec3(2f, 2f, 2f),
+                )
+            },
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                RezStudioPlanWizardDialog(
+                    rezSession = session,
+                    rlvaAllowsRez = true,
+                    onDismiss = {},
+                    initialPlan = complexPlan,
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("rez_studio_plan_advisory_li").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("rez_studio_plan_advisory_li_warning").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("rez_studio_plan_rez_button").assertIsEnabled()
+    }
     private class FakeStudioPlanSafProvider : ContentProvider() {
         var openFileCount: Int = 0
         var queryBehavior: (Uri) -> Cursor? = { null }

@@ -105,9 +105,27 @@
     <string name="chat_ai_thread_resume">استئناف المساعدة بالذكاء الاصطناعي في هذه المحادثة</string>
     <string name="chat_ai_tier_aicore">ملخص ذكاء اصطناعي على الجهاز</string>
     <string name="chat_ai_tier_extractive">أبرز النقاط على الجهاز</string>
+    <string name="chat_conference_add_participant">إضافة مشارك</string>
+    <string name="chat_conference_add_participants">إضافة مشاركين</string>
+    <string name="chat_conference_add_participants_subtitle">دعوة مقيمين إلى هذا المؤتمر</string>
+    <string name="chat_conference_add_to_conference">إضافة إلى مؤتمر</string>
     <string name="chat_conference_decline">رفض</string>
     <string name="chat_conference_empty_transcript">لا توجد رسائل في هذا المؤتمر بعد.</string>
+    <string name="chat_conference_escalate_note">يبدأ مؤتمراً جديداً مع %1$s والمقيمين المحددين. تبقى محادثتك الفردية كما هي.</string>
+    <string name="chat_conference_escalate_start_failed">تعذر بدء المؤتمر في الوقت الحالي.</string>
+    <string name="chat_conference_escalate_subtitle">بدء مؤتمر جديد مع %1$s</string>
+    <string name="chat_conference_invite_action">دعوة</string>
+    <string name="chat_conference_invite_action_count">دعوة (%1$d)</string>
+    <string name="chat_conference_invite_failed">تعذرت دعوة المشاركين المحددين.</string>
     <string name="chat_conference_invite_from">بدعوة من %1$s</string>
+    <plurals name="chat_conference_invite_sent">
+        <item quantity="zero">تمت دعوة %1$d مشارك</item>
+        <item quantity="one">تمت دعوة %1$d مشارك</item>
+        <item quantity="two">تمت دعوة %1$d مشاركين</item>
+        <item quantity="few">تمت دعوة %1$d مشاركين</item>
+        <item quantity="many">تمت دعوة %1$d مشاركاً</item>
+        <item quantity="other">تمت دعوة %1$d مشارك</item>
+    </plurals>
     <string name="chat_conference_invite_title">دعوة إلى مؤتمر</string>
     <string name="chat_conference_join">انضمام</string>
     <string name="chat_conference_leave">مغادرة</string>
@@ -119,10 +137,16 @@
         <item quantity="many">%1$d مشاركاً</item>
         <item quantity="other">%1$d مشارك</item>
     </plurals>
+    <string name="chat_conference_picker_empty">لم يتم العثور على مقيمين مطابقين.</string>
+    <string name="chat_conference_picker_empty_initial">لا يوجد مقيمون قريبون أو أصدقاء مؤهلون متاحون.</string>
+    <string name="chat_conference_picker_remove_chip_cd">إزالة %1$s</string>
+    <string name="chat_conference_picker_search_placeholder">ابحث في الأصدقاء أو القريبين أو الدليل</string>
     <string name="chat_conference_roster">المشاركون</string>
     <string name="chat_conference_roster_empty">لا يوجد مشاركون مدرجون بعد.</string>
     <string name="chat_conference_roster_title">المشاركون في المؤتمر</string>
     <string name="chat_conference_session_ended">انتهت جلسة المؤتمر هذه.</string>
+    <string name="chat_conference_start_action">بدء مؤتمر</string>
+    <string name="chat_conference_start_action_count">بدء مؤتمر (%1$d)</string>
     <string name="chat_conference_tap_to_open">اضغط لفتح المؤتمر</string>
     <string name="chat_group_empty">لا مجموعات بعد، انضموا إلى مجموعة أو انتظروا الشبكة لإرسال قائمة المجموعات</string>
     <plurals name="chat_group_notice_count">
@@ -516,6 +540,9 @@
     <string name="radar_action_freeze">تجميد</string>
     <string name="radar_action_moderation">الإشراف</string>
     <string name="radar_action_mute_owner">كتم المالك</string>
+    <string name="radar_always_render_toggle_enable">العرض الدائم</string>
+    <string name="radar_always_render_toggle_enable_cd">عرض %1$s دائماً بكامل التفاصيل</string>
+    <string name="radar_always_render_toggle_restore_cd">استعادة العرض التلقائي لـ %1$s</string>
     <string name="radar_arc_badge_jellydoll_label">ARC %1$s · JD</string>
     <string name="radar_arc_badge_label">ARC %1$s</string>
     <plurals name="radar_avatar_census">

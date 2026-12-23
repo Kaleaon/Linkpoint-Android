@@ -59,6 +59,7 @@ import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.macAquaGel
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
+import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossColors
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroOuterRimColor
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -374,7 +375,7 @@ private fun LiveWinampEqVisualizer(
                 .distinctUntilChanged()
         }
         val collectedFps by fpsFlow.collectAsStateWithLifecycle(
-            initialValue = state.host.latestWorldStats.value.fps.takeIf { it > 0 },
+            initialValue = null,
         )
         collectedFps
     }
@@ -872,7 +873,7 @@ internal fun resolveFrutigerAeroChromeBase(
 ): Color = color.copy(alpha = if (glassEnabled) glassAlpha else 1f)
 
 @Composable
-private fun FrutigerAeroStartOrb(
+internal fun FrutigerAeroStartOrb(
     selected: Boolean,
     glassEnabled: Boolean,
     rimWidth: Dp,
@@ -1069,6 +1070,7 @@ private fun Win95MenuBarStrip(
                             ThemedDropdownMenuItem(
                                 text = { Text(stringResource(R.string.tab_chat)) },
                                 selected = state.isDestinationActive(NavDestination.CHAT),
+                                playInteractionSound = false,
                                 onClick = {
                                     openMenu = null
                                     state.onSelectDestination(NavDestination.CHAT)
@@ -1078,6 +1080,7 @@ private fun Win95MenuBarStrip(
                             ThemedDropdownMenuItem(
                                 text = { Text(stringResource(R.string.tab_inventory)) },
                                 selected = state.isDestinationActive(NavDestination.INVENTORY),
+                                playInteractionSound = false,
                                 onClick = {
                                     openMenu = null
                                     state.onSelectDestination(NavDestination.INVENTORY)
@@ -1090,6 +1093,7 @@ private fun Win95MenuBarStrip(
                             ThemedDropdownMenuItem(
                                 text = { Text(stringResource(R.string.tab_world_rail)) },
                                 selected = state.isDestinationActive(NavDestination.WORLD),
+                                playInteractionSound = false,
                                 onClick = {
                                     openMenu = null
                                     state.onSelectDestination(NavDestination.WORLD)
@@ -1099,6 +1103,7 @@ private fun Win95MenuBarStrip(
                             ThemedDropdownMenuItem(
                                 text = { Text(stringResource(R.string.tab_map)) },
                                 selected = state.isDestinationActive(NavDestination.MAP),
+                                playInteractionSound = false,
                                 onClick = {
                                     openMenu = null
                                     state.onSelectDestination(NavDestination.MAP)
@@ -1108,6 +1113,7 @@ private fun Win95MenuBarStrip(
                             ThemedDropdownMenuItem(
                                 text = { Text(stringResource(R.string.tab_radar)) },
                                 selected = state.isDestinationActive(NavDestination.RADAR),
+                                playInteractionSound = false,
                                 onClick = {
                                     openMenu = null
                                     state.onSelectDestination(NavDestination.RADAR)
@@ -1117,6 +1123,7 @@ private fun Win95MenuBarStrip(
                             ThemedDropdownMenuItem(
                                 text = { Text(stringResource(R.string.tab_friends)) },
                                 selected = state.isDestinationActive(NavDestination.FRIENDS),
+                                playInteractionSound = false,
                                 onClick = {
                                     openMenu = null
                                     state.onSelectDestination(NavDestination.FRIENDS)
@@ -1129,6 +1136,7 @@ private fun Win95MenuBarStrip(
                             ThemedDropdownMenuItem(
                                 text = { Text(stringResource(R.string.shell_classic_menu_more_hub)) },
                                 selected = state.isDestinationActive(NavDestination.MORE),
+                                playInteractionSound = false,
                                 onClick = {
                                     openMenu = null
                                     state.onSelectDestination(NavDestination.MORE)
@@ -1212,6 +1220,7 @@ internal fun FrutigerAeroShell(
     val look = state.look
     val glassEnabled = LocalGlassEffectsEnabled.current
     val aeroColors = resolveFrutigerAeroShellContrastColors(cs, lp.specularHighlight)
+    val aeroGlossColors = resolveFrutigerAeroGlossColors(cs, lp)
     val navShape = look.navIndicatorShape
     val spacingUnit = layout.spacingUnit
     val listSpacing = look.listSpacing
@@ -1249,8 +1258,8 @@ internal fun FrutigerAeroShell(
                     .clip(railContainerShape)
                     .frutigerAeroGloss(
                         base = resolveFrutigerAeroChromeBase(cs.surfaceContainerHigh, 0.86f, glassEnabled),
-                        accent = cs.secondary,
-                        highlight = cs.onSurface,
+                        accent = aeroGlossColors.accent,
+                        highlight = aeroGlossColors.highlight,
                         cornerRadius = layout.cornerLarge,
                         glassEnabled = glassEnabled,
                     )
@@ -1313,8 +1322,8 @@ internal fun FrutigerAeroShell(
                                 if (active) {
                                     Modifier.frutigerAeroGloss(
                                         base = resolveFrutigerAeroChromeBase(cs.primaryContainer, 0.88f, glassEnabled), // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
-                                        accent = cs.secondary,
-                                        highlight = cs.onSurface,
+                                        accent = aeroGlossColors.accent,
+                                        highlight = aeroGlossColors.highlight,
                                         cornerRadius = layout.navIndicatorRadius.topStart,
                                         glassEnabled = glassEnabled,
                                     )
@@ -1422,8 +1431,8 @@ internal fun FrutigerAeroShell(
                             .clip(headerContainerShape)
                             .frutigerAeroGloss(
                                 base = resolveFrutigerAeroChromeBase(cs.surfaceContainerHigh, 0.88f, glassEnabled),
-                                accent = cs.secondary,
-                                highlight = cs.onSurface,
+                                accent = aeroGlossColors.accent,
+                                highlight = aeroGlossColors.highlight,
                                 cornerRadius = layout.cornerMedium,
                                 glassEnabled = glassEnabled,
                             )
@@ -1447,8 +1456,8 @@ internal fun FrutigerAeroShell(
                         .clip(railContainerShape)
                         .frutigerAeroGloss(
                             base = resolveFrutigerAeroChromeBase(cs.surfaceContainerHigh, 0.88f, glassEnabled),
-                            accent = cs.secondary,
-                            highlight = cs.onSurface,
+                            accent = aeroGlossColors.accent,
+                            highlight = aeroGlossColors.highlight,
                             cornerRadius = layout.cornerLarge,
                             glassEnabled = glassEnabled,
                         )
@@ -1483,8 +1492,8 @@ internal fun FrutigerAeroShell(
                                     if (active) {
                                         Modifier.frutigerAeroGloss(
                                             base = resolveFrutigerAeroChromeBase(cs.primaryContainer, 0.86f, glassEnabled), // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
-                                            accent = cs.secondary,
-                                            highlight = cs.onSurface,
+                                            accent = aeroGlossColors.accent,
+                                            highlight = aeroGlossColors.highlight,
                                             cornerRadius = layout.navIndicatorRadius.topStart,
                                             glassEnabled = glassEnabled,
                                         )

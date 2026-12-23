@@ -1558,9 +1558,8 @@ private fun RoutineBuilderSheet(
                 }
 
                 AutomationStepKind.PRESENCE -> {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ThemedFlowActionRow(
+                        horizontalSpacing = 6.dp,
                     ) {
                         for (opt in listOf("online", "away", "busy")) {
                             ThemedChip(
@@ -3395,6 +3394,10 @@ private fun formatTriggerDescription(
         AutomationTriggerType.NETWORK_WIFI -> stringResource(R.string.automation_trigger_desc_network_wifi)
 
         AutomationTriggerType.NETWORK_CELLULAR -> stringResource(R.string.automation_trigger_desc_network_cellular)
+
+        AutomationTriggerType.CAR_MODE_CONNECTED -> stringResource(R.string.automation_trigger_desc_car_connected)
+
+        AutomationTriggerType.CAR_MODE_DISCONNECTED -> stringResource(R.string.automation_trigger_desc_car_disconnected)
     }
 
     if (rule.conditions.isEmpty()) return primary
@@ -3430,6 +3433,8 @@ private fun triggerTypeLabel(type: AutomationTriggerType): String = when (type) 
     AutomationTriggerType.BLUETOOTH_AUDIO_DISCONNECTED -> stringResource(R.string.automation_trigger_bt_disconnected)
     AutomationTriggerType.NETWORK_WIFI -> stringResource(R.string.automation_trigger_network_wifi)
     AutomationTriggerType.NETWORK_CELLULAR -> stringResource(R.string.automation_trigger_network_cellular)
+    AutomationTriggerType.CAR_MODE_CONNECTED -> stringResource(R.string.automation_trigger_car_connected)
+    AutomationTriggerType.CAR_MODE_DISCONNECTED -> stringResource(R.string.automation_trigger_car_disconnected)
 }
 
 private tailrec fun Context.findActivityForRoutineNfc(): Activity? = when (this) {

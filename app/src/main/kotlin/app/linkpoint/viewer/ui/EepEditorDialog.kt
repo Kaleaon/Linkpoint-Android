@@ -33,7 +33,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -289,8 +288,8 @@ fun EepEditorDialog(
     onToggleCollapsedOverride: (() -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
-    val parcel by host.session.parcel.collectAsState()
-    val region by host.session.region.collectAsState()
+    val parcel by host.session.parcel.collectAsStateWithLifecycle()
+    val region by host.session.region.collectAsStateWithLifecycle()
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
     val envLockedByRlva = remember(rlvaEnabled, rlvaRestrictions) {
@@ -1020,9 +1019,8 @@ private fun EepEditorPinnedFooter(
                 )
             }
         }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ThemedFlowActionRow(
+            horizontalSpacing = 6.dp,
         ) {
             ThemedButton(
                 onClick = onLoadInventory,
@@ -1030,7 +1028,6 @@ private fun EepEditorPinnedFooter(
                 variant = ThemedButtonVariant.OUTLINED,
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
                 modifier = Modifier
-                    .weight(1.25f)
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("eep_load_inventory_button"),
             ) {
@@ -1048,7 +1045,6 @@ private fun EepEditorPinnedFooter(
                 variant = ThemedButtonVariant.OUTLINED,
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
                 modifier = Modifier
-                    .weight(0.85f)
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("eep_open_save_dialog_button"),
             ) {
@@ -1066,7 +1062,6 @@ private fun EepEditorPinnedFooter(
                 variant = ThemedButtonVariant.OUTLINED,
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
                 modifier = Modifier
-                    .weight(0.9f)
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("eep_revert_local"),
             ) {

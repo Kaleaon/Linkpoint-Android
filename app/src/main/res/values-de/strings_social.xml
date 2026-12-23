@@ -81,9 +81,23 @@
     <string name="chat_ai_thread_resume">KI-Hilfe in diesem Chat fortsetzen</string>
     <string name="chat_ai_tier_aicore">KI-Zusammenfassung auf dem Gerät</string>
     <string name="chat_ai_tier_extractive">Highlights auf dem Gerät</string>
+    <string name="chat_conference_add_participant">Teilnehmer hinzufügen</string>
+    <string name="chat_conference_add_participants">Teilnehmer hinzufügen</string>
+    <string name="chat_conference_add_participants_subtitle">Bewohner zu dieser Konferenz einladen</string>
+    <string name="chat_conference_add_to_conference">Zu Konferenz hinzufügen</string>
     <string name="chat_conference_decline">Ablehnen</string>
     <string name="chat_conference_empty_transcript">Noch keine Nachrichten in dieser Konferenz.</string>
+    <string name="chat_conference_escalate_note">Startet eine neue Konferenz mit %1$s und den ausgewählten Bewohnern. Deine 1:1-IM bleibt erhalten.</string>
+    <string name="chat_conference_escalate_start_failed">Konferenz konnte derzeit nicht gestartet werden.</string>
+    <string name="chat_conference_escalate_subtitle">Neue Konferenz mit %1$s starten</string>
+    <string name="chat_conference_invite_action">Einladen</string>
+    <string name="chat_conference_invite_action_count">Einladen (%1$d)</string>
+    <string name="chat_conference_invite_failed">Ausgewählte Teilnehmer konnten nicht eingeladen werden.</string>
     <string name="chat_conference_invite_from">Eingeladen von %1$s</string>
+    <plurals name="chat_conference_invite_sent">
+        <item quantity="one">%1$d Teilnehmer eingeladen</item>
+        <item quantity="other">%1$d Teilnehmer eingeladen</item>
+    </plurals>
     <string name="chat_conference_invite_title">Konferenzeinladung</string>
     <string name="chat_conference_join">Beitreten</string>
     <string name="chat_conference_leave">Verlassen</string>
@@ -91,10 +105,16 @@
         <item quantity="one">%1$d Teilnehmer</item>
         <item quantity="other">%1$d Teilnehmer</item>
     </plurals>
+    <string name="chat_conference_picker_empty">Keine passenden Bewohner gefunden.</string>
+    <string name="chat_conference_picker_empty_initial">Keine geeigneten Bewohner in der Nähe oder Freunde verfügbar.</string>
+    <string name="chat_conference_picker_remove_chip_cd">%1$s entfernen</string>
+    <string name="chat_conference_picker_search_placeholder">Freunde, Umgebung oder Verzeichnis durchsuchen</string>
     <string name="chat_conference_roster">Teilnehmer</string>
     <string name="chat_conference_roster_empty">Noch keine Teilnehmer aufgeführt.</string>
     <string name="chat_conference_roster_title">Konferenzteilnehmer</string>
     <string name="chat_conference_session_ended">Diese Konferenzsitzung wurde beendet.</string>
+    <string name="chat_conference_start_action">Konferenz starten</string>
+    <string name="chat_conference_start_action_count">Konferenz starten (%1$d)</string>
     <string name="chat_conference_tap_to_open">Tippen, um Konferenz zu öffnen</string>
     <string name="chat_group_empty">Noch keine Gruppen. Treten Sie einer Gruppe bei oder warten Sie, bis das Raster Ihre Gruppenliste sendet.</string>
     <plurals name="chat_group_notice_count">
@@ -276,10 +296,10 @@
     <string name="inventory_pipboy_action_more">MEHR</string>
     <string name="inventory_pipboy_action_open">ÖFFNEN</string>
     <string name="inventory_pipboy_action_remove">ENTFERNEN</string>
-    <string name="inventory_pipboy_action_teleport">TELEPORT</string>
+    <string name="inventory_pipboy_action_teleport">TELEPORTIEREN</string>
     <string name="inventory_pipboy_action_wear">TRAGEN</string>
-    <string name="inventory_pipboy_cmd_filter">FILTER</string>
-    <string name="inventory_pipboy_cmd_filter_active">FILTER(%1$d)</string>
+    <string name="inventory_pipboy_cmd_filter">FILTERN</string>
+    <string name="inventory_pipboy_cmd_filter_active">FILTERN(%1$d)</string>
     <string name="inventory_pipboy_cmd_find">SUCHE</string>
     <string name="inventory_pipboy_cmd_sort_alpha">A-Z</string>
     <string name="inventory_pipboy_cmd_sort_newest">NEU</string>
@@ -296,7 +316,7 @@
     <string name="inventory_pipboy_state_attached">ANGEHÄNGT</string>
     <string name="inventory_pipboy_state_attached_point">ANGEHÄNGT (%1$s)</string>
     <string name="inventory_pipboy_state_folder">ORDNER</string>
-    <string name="inventory_pipboy_state_link">LINK</string>
+    <string name="inventory_pipboy_state_link">VERKNÜPFUNG</string>
     <string name="inventory_pipboy_state_stored">GELAGERT</string>
     <string name="inventory_pipboy_state_unequipped">%1$s (NICHT GETRAGEN)</string>
     <string name="inventory_pipboy_state_worn">GETRAGEN (%1$s)</string>
@@ -428,6 +448,9 @@
     <string name="radar_action_freeze">Einfrieren</string>
     <string name="radar_action_moderation">Moderieren</string>
     <string name="radar_action_mute_owner">Besitzer stummschalten</string>
+    <string name="radar_always_render_toggle_enable">Immer rendern</string>
+    <string name="radar_always_render_toggle_enable_cd">%1$s immer vollständig darstellen</string>
+    <string name="radar_always_render_toggle_restore_cd">Automatisches Rendern für %1$s wiederherstellen</string>
     <string name="radar_arc_badge_jellydoll_label">ARC %1$s · JD</string>
     <string name="radar_arc_badge_label">ARC %1$s</string>
     <plurals name="radar_avatar_census">

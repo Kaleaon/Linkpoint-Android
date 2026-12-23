@@ -48,7 +48,7 @@ class GridSearchPeopleSocialActionsComposeRobolectricTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    private val testScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
     private var activeCircuit: Circuit? = null
 
     private val selfId = UUID.fromString("11111111-1111-4111-8111-111111111111")

@@ -87,9 +87,24 @@
     <string name="chat_ai_thread_resume">Riprendi assistenza IA in questa chat</string>
     <string name="chat_ai_tier_aicore">Riepilogo IA sul dispositivo</string>
     <string name="chat_ai_tier_extractive">Punti salienti sul dispositivo</string>
+    <string name="chat_conference_add_participant">Aggiungi partecipante</string>
+    <string name="chat_conference_add_participants">Aggiungi partecipanti</string>
+    <string name="chat_conference_add_participants_subtitle">Invita residenti a questa conferenza</string>
+    <string name="chat_conference_add_to_conference">Aggiungi a conferenza</string>
     <string name="chat_conference_decline">Rifiuta</string>
     <string name="chat_conference_empty_transcript">Nessun messaggio in questa conferenza ancora.</string>
+    <string name="chat_conference_escalate_note">Avvia una nuova conferenza con %1$s e i residenti selezionati. Il tuo IM 1:1 rimane intatto.</string>
+    <string name="chat_conference_escalate_start_failed">Impossibile avviare la conferenza in questo momento.</string>
+    <string name="chat_conference_escalate_subtitle">Avvia una nuova conferenza con %1$s</string>
+    <string name="chat_conference_invite_action">Invita</string>
+    <string name="chat_conference_invite_action_count">Invita (%1$d)</string>
+    <string name="chat_conference_invite_failed">Impossibile invitare i partecipanti selezionati.</string>
     <string name="chat_conference_invite_from">Invitato da %1$s</string>
+    <plurals name="chat_conference_invite_sent">
+        <item quantity="one">%1$d partecipante invitato</item>
+        <item quantity="many">%1$d partecipanti invitati</item>
+        <item quantity="other">%1$d partecipanti invitati</item>
+    </plurals>
     <string name="chat_conference_invite_title">Invito alla conferenza</string>
     <string name="chat_conference_join">Partecipa</string>
     <string name="chat_conference_leave">Esci</string>
@@ -98,10 +113,16 @@
         <item quantity="many">%1$d partecipanti</item>
         <item quantity="other">%1$d partecipanti</item>
     </plurals>
+    <string name="chat_conference_picker_empty">Nessun residente corrispondente trovato.</string>
+    <string name="chat_conference_picker_empty_initial">Nessun residente vicino o amico idoneo disponibile.</string>
+    <string name="chat_conference_picker_remove_chip_cd">Rimuovi %1$s</string>
+    <string name="chat_conference_picker_search_placeholder">Cerca amici, vicini o directory</string>
     <string name="chat_conference_roster">Partecipanti</string>
     <string name="chat_conference_roster_empty">Nessun partecipante elencato ancora.</string>
     <string name="chat_conference_roster_title">Partecipanti alla conferenza</string>
     <string name="chat_conference_session_ended">Questa sessione di conferenza è terminata.</string>
+    <string name="chat_conference_start_action">Avvia conferenza</string>
+    <string name="chat_conference_start_action_count">Avvia conferenza (%1$d)</string>
     <string name="chat_conference_tap_to_open">Tocca per aprire la conferenza</string>
     <string name="chat_group_empty">Nessun gruppo ancora. Unisciti a un gruppo o attendi che la grid invii l\'elenco dei tuoi gruppi.</string>
     <plurals name="chat_group_notice_count">
@@ -291,7 +312,7 @@
     <string name="inventory_pipboy_action_more">ALTRO</string>
     <string name="inventory_pipboy_action_open">APRI</string>
     <string name="inventory_pipboy_action_remove">RIMUOVI</string>
-    <string name="inventory_pipboy_action_teleport">TELEPORT</string>
+    <string name="inventory_pipboy_action_teleport">TELETRASPORTO</string>
     <string name="inventory_pipboy_action_wear">INDOSSA</string>
     <string name="inventory_pipboy_cmd_filter">FILTRO</string>
     <string name="inventory_pipboy_cmd_filter_active">FILTRO(%1$d)</string>
@@ -301,7 +322,7 @@
     <string name="inventory_pipboy_inspector_collapse_cd">Comprimi ispettore telemetria oggetto</string>
     <string name="inventory_pipboy_inspector_empty">SELEZIONA UN OGGETTO O CARTELLA PER LA TELEMETRIA</string>
     <string name="inventory_pipboy_inspector_expand_cd">Espandi ispettore telemetria oggetto</string>
-    <string name="inventory_pipboy_inspector_field_desc">DESC</string>
+    <string name="inventory_pipboy_inspector_field_desc">DESCR.</string>
     <string name="inventory_pipboy_inspector_field_layer">STATO</string>
     <string name="inventory_pipboy_inspector_field_path">PERCORSO</string>
     <string name="inventory_pipboy_inspector_field_perms">PERMESSI</string>
@@ -311,7 +332,7 @@
     <string name="inventory_pipboy_state_attached">COLLEGATO</string>
     <string name="inventory_pipboy_state_attached_point">COLLEGATO (%1$s)</string>
     <string name="inventory_pipboy_state_folder">CARTELLA</string>
-    <string name="inventory_pipboy_state_link">LINK</string>
+    <string name="inventory_pipboy_state_link">COLLEGAMENTO</string>
     <string name="inventory_pipboy_state_stored">ARCHIVIATO</string>
     <string name="inventory_pipboy_state_unequipped">%1$s (NON INDOSSATO)</string>
     <string name="inventory_pipboy_state_worn">INDOSSATO (%1$s)</string>
@@ -450,6 +471,9 @@
     <string name="radar_action_freeze">Blocca</string>
     <string name="radar_action_moderation">Moderazione</string>
     <string name="radar_action_mute_owner">Silenzia proprietario</string>
+    <string name="radar_always_render_toggle_enable">Renderizza sempre</string>
+    <string name="radar_always_render_toggle_enable_cd">Renderizza sempre %1$s con tutti i dettagli</string>
+    <string name="radar_always_render_toggle_restore_cd">Ripristina il rendering automatico per %1$s</string>
     <string name="radar_arc_badge_jellydoll_label">ARC %1$s · JD</string>
     <string name="radar_arc_badge_label">ARC %1$s</string>
     <plurals name="radar_avatar_census">
@@ -675,6 +699,7 @@
     <string name="social_chat_lure_from">Da %1$s</string>
     <plurals name="social_chat_many_typing">
         <item quantity="one">%1$s e %2$d altra persona stanno scrivendo…</item>
+        <item quantity="many">%1$s e altre %2$d persone stanno scrivendo…</item>
         <item quantity="other">%1$s e altre %2$d persone stanno scrivendo…</item>
     </plurals>
     <string name="social_chat_mention_chip_cd">Menziona %1$s</string>

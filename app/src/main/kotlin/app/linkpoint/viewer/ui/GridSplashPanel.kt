@@ -48,6 +48,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.net.toUri
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.login.DestinationKind
 import app.linkpoint.core.login.Grid
@@ -442,7 +443,7 @@ fun GridSplashPanel(
             stringResource(R.string.shell_grid_destinations_webview_cd, grid.label)
         }
         val webController = rememberSlurlWebViewController()
-        val appLanguageTag by host.appLanguageTag.collectAsState()
+        val appLanguageTag by host.appLanguageTag.collectAsStateWithLifecycle()
         AccessibleModalOverlayHost(
             paneTitle = dialogTitle,
             onDismiss = { openWebDialogTab = null },

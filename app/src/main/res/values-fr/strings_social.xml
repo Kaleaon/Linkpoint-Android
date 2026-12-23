@@ -87,9 +87,24 @@
     <string name="chat_ai_thread_resume">Reprendre l\'aide IA dans ce chat</string>
     <string name="chat_ai_tier_aicore">Résumé IA sur l\'appareil</string>
     <string name="chat_ai_tier_extractive">Points clés sur l\'appareil</string>
+    <string name="chat_conference_add_participant">Ajouter un participant</string>
+    <string name="chat_conference_add_participants">Ajouter des participants</string>
+    <string name="chat_conference_add_participants_subtitle">Inviter des résidents à cette conférence</string>
+    <string name="chat_conference_add_to_conference">Ajouter à une conférence</string>
     <string name="chat_conference_decline">Refuser</string>
     <string name="chat_conference_empty_transcript">Aucun message dans cette conférence pour le moment.</string>
+    <string name="chat_conference_escalate_note">Démarre une nouvelle conférence avec %1$s et les résidents sélectionnés. Votre MI 1:1 reste intact.</string>
+    <string name="chat_conference_escalate_start_failed">Impossible de démarrer la conférence pour le moment.</string>
+    <string name="chat_conference_escalate_subtitle">Démarrer une nouvelle conférence avec %1$s</string>
+    <string name="chat_conference_invite_action">Inviter</string>
+    <string name="chat_conference_invite_action_count">Inviter (%1$d)</string>
+    <string name="chat_conference_invite_failed">Impossible d\'inviter les participants sélectionnés.</string>
     <string name="chat_conference_invite_from">Invité par %1$s</string>
+    <plurals name="chat_conference_invite_sent">
+        <item quantity="one">%1$d participant invité</item>
+        <item quantity="many">%1$d participants invités</item>
+        <item quantity="other">%1$d participants invités</item>
+    </plurals>
     <string name="chat_conference_invite_title">Invitation à une conférence</string>
     <string name="chat_conference_join">Rejoindre</string>
     <string name="chat_conference_leave">Quitter</string>
@@ -98,10 +113,16 @@
         <item quantity="many">%1$d participants</item>
         <item quantity="other">%1$d participants</item>
     </plurals>
+    <string name="chat_conference_picker_empty">Aucun résident correspondant trouvé.</string>
+    <string name="chat_conference_picker_empty_initial">Aucun résident proche ou ami éligible disponible.</string>
+    <string name="chat_conference_picker_remove_chip_cd">Retirer %1$s</string>
+    <string name="chat_conference_picker_search_placeholder">Rechercher amis, proximité ou annuaire</string>
     <string name="chat_conference_roster">Participants</string>
     <string name="chat_conference_roster_empty">Aucun participant répertorié pour le moment.</string>
     <string name="chat_conference_roster_title">Participants à la conférence</string>
     <string name="chat_conference_session_ended">Cette session de conférence est terminée.</string>
+    <string name="chat_conference_start_action">Démarrer la conférence</string>
+    <string name="chat_conference_start_action_count">Démarrer la conférence (%1$d)</string>
     <string name="chat_conference_tap_to_open">Appuyez pour ouvrir la conférence</string>
     <string name="chat_group_empty">Pas encore de groupe. Rejoignez un groupe ou attendez que la grille envoie votre liste de groupe.</string>
     <plurals name="chat_group_notice_count">
@@ -301,11 +322,11 @@
     <string name="inventory_pipboy_inspector_collapse_cd">Réduire l\'inspecteur de télémétrie</string>
     <string name="inventory_pipboy_inspector_empty">SÉLECTIONNEZ UN OBJET OU DOSSIER POUR LA TÉLÉMÉTRIE</string>
     <string name="inventory_pipboy_inspector_expand_cd">Développer l\'inspecteur de télémétrie</string>
-    <string name="inventory_pipboy_inspector_field_desc">DESC</string>
+    <string name="inventory_pipboy_inspector_field_desc">DESCR.</string>
     <string name="inventory_pipboy_inspector_field_layer">ÉTAT</string>
     <string name="inventory_pipboy_inspector_field_path">CHEMIN</string>
-    <string name="inventory_pipboy_inspector_field_perms">PERMS</string>
-    <string name="inventory_pipboy_inspector_field_type">TYPE</string>
+    <string name="inventory_pipboy_inspector_field_perms">DROITS</string>
+    <string name="inventory_pipboy_inspector_field_type">CATÉGORIE</string>
     <string name="inventory_pipboy_inspector_heading">TÉLÉMÉTRIE</string>
     <string name="inventory_pipboy_inspector_no_target">AUCUNE CIBLE</string>
     <string name="inventory_pipboy_state_attached">ATTACHÉ</string>
@@ -450,6 +471,9 @@
     <string name="radar_action_freeze">Figer</string>
     <string name="radar_action_moderation">Modération</string>
     <string name="radar_action_mute_owner">Ignorer le propriétaire</string>
+    <string name="radar_always_render_toggle_enable">Toujours afficher</string>
+    <string name="radar_always_render_toggle_enable_cd">Toujours afficher %1$s en détail complet</string>
+    <string name="radar_always_render_toggle_restore_cd">Restaurer le rendu automatique pour %1$s</string>
     <string name="radar_arc_badge_jellydoll_label">ARC %1$s · JD</string>
     <string name="radar_arc_badge_label">ARC %1$s</string>
     <plurals name="radar_avatar_census">
@@ -675,6 +699,7 @@
     <string name="social_chat_lure_from">À partir de %1$s</string>
     <plurals name="social_chat_many_typing">
         <item quantity="one">%1$s et %2$d autre personne écrivent…</item>
+        <item quantity="many">%1$s et %2$d autres personnes écrivent…</item>
         <item quantity="other">%1$s et %2$d autres personnes écrivent…</item>
     </plurals>
     <string name="social_chat_mention_chip_cd">Mentionner %1$s</string>
@@ -1216,7 +1241,7 @@
     <string name="social_presence_status_chip_action">Statut de présence %1$s. Appuyez pour modifier.</string>
     <string name="social_presence_status_chip_action_auto_response">Statut de présence %1$s, réponse automatique active. Appuyez pour modifier.</string>
     <string name="social_presence_status_section">Statut de présence</string>
-    <string name="social_presence_sync_android_dnd_summary">Passe en Occupé lorsque Ne pas déranger s\'active et revient en En ligne à la fin sauf réglage manuel</string>
+    <string name="social_presence_sync_android_dnd_summary">Passe en Occupé lorsque Ne pas déranger s\'active et repasse au statut En ligne à la fin sauf réglage manuel</string>
     <string name="social_presence_sync_android_dnd_title">Synchroniser Ne pas déranger Android avec Occupé SL</string>
     <string name="social_presence_vip_skip_auto_reply_summary">Ne pas envoyer de réponse automatique Occupé aux amis VIP favoris</string>
     <string name="social_presence_vip_skip_auto_reply_title">Ignorer la réponse auto Occupé pour les amis VIP</string>

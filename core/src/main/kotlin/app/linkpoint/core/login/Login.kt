@@ -68,6 +68,22 @@ data class Grid(
     val worldTicket: String = "",
     /** Worlds only: deterministic generation seed for a local/offline world. */
     val worldSeed: Long = 0L,
+    /**
+     * Per-grid cleartext opt-in: this grid may use plain `http://` login, seed,
+     * and capability URLs verbatim (the OpenSim default; capability URLs are
+     * opaque and the official viewer never rewrites their scheme). Set only by
+     * explicit user choice for custom grids, or for known OpenSim presets;
+     * always false for Second Life (Agni/Aditi), where only the official
+     * ViewerAsset CDN path is cleartext. Never a global loosening.
+     */
+    val allowCleartextCaps: Boolean = false,
+    /**
+     * Per-grid unverified-TLS opt-in (official viewer's `NoVerifySSLCert`
+     * equivalent) for self-signed OpenSim `https://` endpoints: certificate
+     * chain and hostname verification are skipped only for this grid.
+     * Explicit user choice for custom grids only; default strict.
+     */
+    val allowInsecureTls: Boolean = false,
 ) {
     val isCustom: Boolean get() = key !in PRESET_KEYS
 
@@ -115,6 +131,8 @@ data class Grid(
             splashUrl = "https://www.osgrid.org/index.php/welcome",
             destinationsUrl = "https://www.osgrid.org/index.php/destinations",
             gridInfoUrl = "https://login.osgrid.org/get_grid_info",
+            // Known OpenSim grid: region caps are commonly plain http://.
+            allowCleartextCaps = true,
         )
         val KITELY = Grid(
             key = "kitely",
@@ -123,11 +141,13 @@ data class Grid(
             splashUrl = "https://www.kitely.com/virtual-world-news",
             destinationsUrl = "https://www.kitely.com/search",
             gridInfoUrl = "https://login.kitely.com/get_grid_info",
+            allowCleartextCaps = true,
         )
         val LOCAL = Grid(
             key = "local",
             label = "On-device Local Region",
             loginUrl = "http://127.0.0.1:${app.linkpoint.core.sim.LocalGridServer.DEFAULT_HTTP_PORT}/login",
+            allowCleartextCaps = true,
         )
 
         /** Offline manifold planet (Track B0): no account, no password, seed-generated. */
@@ -198,7 +218,9 @@ data class Grid(
                     transactionHistoryUrl = LoginClient.sanitizeOptionalHttpsUrl(g.transactionHistoryUrl),
                     registerUrl = LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(g.registerUrl),
                     passwordUrl = LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(g.passwordUrl),
-                    helpUrl = LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(g.helpUrl),
+                    helpUrl = LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(g.helpUrl, allowCleartext = g.allowCleartextCaps),
+                    allowCleartextCaps = g.allowCleartextCaps,
+                    allowInsecureTls = g.allowInsecureTls,
                 )
             }.take(MAX_CUSTOM_GRIDS)
         }
@@ -605,6 +627,7 @@ object LoginClient {
         initialUrl: String,
         candidateUrl: String,
         endpointPolicy: EndpointPolicy = EndpointPolicy.PUBLIC_ONLY,
+        allowCleartext: Boolean = false,
     ): String {
         fun blocked(detail: String, typedReason: LoginFailureReason): Nothing = throw LoginFailure("redirect_blocked", "redirect_blocked", false, detail, typedReason = typedReason)
 
@@ -621,7 +644,7 @@ object LoginClient {
 
         val initialScheme = initialUri.scheme.lowercase()
         val candidateScheme = candidateUri.scheme.lowercase()
-        if (initialScheme == "https" && candidateScheme != "https") {
+        if (initialScheme == "https" && candidateScheme != "https" && !allowCleartext) {
             blocked("Blocked login redirect downgrading HTTPS to HTTP", LoginFailureReason.RedirectHttpsDowngrade)
         }
 
@@ -672,7 +695,10 @@ object LoginClient {
         endpointPolicy: EndpointPolicy = EndpointPolicy.PUBLIC_ONLY,
     ): LoginResult = try {
         require(maxResponseBytes >= 0) { "maxResponseBytes must be non-negative: $maxResponseBytes" }
-        val initialUrl = EndpointPolicy.requireHttpsOrLoopback(req.grid.loginUrl).toASCIIString()
+        val initialUrl = EndpointPolicy.requireHttpsOrLoopback(
+            req.grid.loginUrl,
+            allowCleartext = req.grid.allowCleartextCaps,
+        ).toASCIIString()
         kotlinx.coroutines.withTimeout(overallTimeoutMs) {
             var url = initialUrl
             var params = buildParams(req)
@@ -723,7 +749,12 @@ object LoginClient {
                     "indeterminate" -> {
                         // The grid redirects the login to another service, with extra options to request.
                         val next = map["next_url"]?.toString() ?: throw describeFailure(map)
-                        url = validateLoginRedirectTarget(initialUrl, next, endpointPolicy)
+                        url = validateLoginRedirectTarget(
+                            initialUrl,
+                            next,
+                            endpointPolicy,
+                            allowCleartext = req.grid.allowCleartextCaps,
+                        )
                         val extra = (map["next_options"] as? List<*>)?.mapNotNull { it?.toString() }.orEmpty()
                         params = params + ("options" to extra.ifEmpty { OPTIONS })
                     }
@@ -989,10 +1020,12 @@ object LoginClient {
      * Validate an optional grid metadata URL, requiring `https://` for all non-loopback hosts
      * while permitting `http://` only for exact loopback literals.
      */
-    fun sanitizeOptionalHttpsOrLoopbackUrl(raw: String): String {
+    fun sanitizeOptionalHttpsOrLoopbackUrl(raw: String, allowCleartext: Boolean = false): String {
         val trimmed = raw.trim()
         if (trimmed.isEmpty()) return ""
-        val uri = runCatching { EndpointPolicy.requireHttpsOrLoopback(trimmed) }.getOrNull() ?: return ""
+        val uri = runCatching {
+            EndpointPolicy.requireHttpsOrLoopback(trimmed, allowCleartext = allowCleartext)
+        }.getOrNull() ?: return ""
         if (uri.rawUserInfo != null) return ""
         return trimmed
     }
@@ -1013,7 +1046,7 @@ object LoginClient {
     }
 
     /** Parse an OpenSim `/get_grid_info` XML response, returning null if malformed or not `<gridinfo>`. */
-    fun parseGridInfoXml(xml: String): ProbedGridInfo? {
+    fun parseGridInfoXml(xml: String, allowCleartext: Boolean = false): ProbedGridInfo? {
         val trimmed = xml.trim()
         if (trimmed.isEmpty()) return null
         val doc = try {
@@ -1033,13 +1066,14 @@ object LoginClient {
         } else {
             ""
         }
-        val welcome = sanitizeOptionalHttpsOrLoopbackUrl(fields["welcome"].orEmpty())
+        val welcome = sanitizeOptionalHttpsOrLoopbackUrl(fields["welcome"].orEmpty(), allowCleartext)
         val destinations = sanitizeOptionalHttpsOrLoopbackUrl(
             fields["destination"]?.takeIf { it.isNotBlank() } ?: fields["destinations"].orEmpty(),
+            allowCleartext,
         )
-        val register = sanitizeOptionalHttpsOrLoopbackUrl(fields["register"].orEmpty())
-        val password = sanitizeOptionalHttpsOrLoopbackUrl(fields["password"].orEmpty())
-        val help = sanitizeOptionalHttpsOrLoopbackUrl(fields["help"].orEmpty())
+        val register = sanitizeOptionalHttpsOrLoopbackUrl(fields["register"].orEmpty(), allowCleartext)
+        val password = sanitizeOptionalHttpsOrLoopbackUrl(fields["password"].orEmpty(), allowCleartext)
+        val help = sanitizeOptionalHttpsOrLoopbackUrl(fields["help"].orEmpty(), allowCleartext)
         return ProbedGridInfo(
             gridNick = fields["gridnick"].orEmpty(),
             gridName = fields["gridname"].orEmpty(),
@@ -1056,11 +1090,17 @@ object LoginClient {
      * Normalize [rawUri], probe `/get_grid_info` for `gridnick`, `gridname`, and `login`, and
      * fall back to the normalized [rawUri] as `loginUrl` when `/get_grid_info` returns 404 or fails.
      */
-    suspend fun resolveCustomGrid(http: Http, rawUri: String, customLabel: String = ""): Grid {
+    suspend fun resolveCustomGrid(
+        http: Http,
+        rawUri: String,
+        customLabel: String = "",
+        allowCleartextCaps: Boolean = false,
+        allowInsecureTls: Boolean = false,
+    ): Grid {
         val fallbackLoginUrl = normalizeLoginUri(rawUri)
-        val _ = EndpointPolicy.requireHttpsOrLoopback(fallbackLoginUrl)
+        val _ = EndpointPolicy.requireHttpsOrLoopback(fallbackLoginUrl, allowCleartext = allowCleartextCaps)
         val probeUrl = gridInfoUrlFor(fallbackLoginUrl)
-        val _ = EndpointPolicy.requireHttpsOrLoopback(probeUrl)
+        val _ = EndpointPolicy.requireHttpsOrLoopback(probeUrl, allowCleartext = allowCleartextCaps)
         val probed = runCatching {
             val response = http.get(
                 probeUrl,
@@ -1068,14 +1108,14 @@ object LoginClient {
                 10_000,
                 maxResponseBytes = MAX_GRID_INFO_RESPONSE_BYTES,
             )
-            if (response.ok) parseGridInfoXml(response.text) else null
+            if (response.ok) parseGridInfoXml(response.text, allowCleartext = allowCleartextCaps) else null
         }.onFailure { error ->
             if (error is CancellationException) throw error
         }.getOrNull()
         val resolvedLoginUrl = probed?.loginUrl?.takeIf { it.isNotEmpty() }?.let { candidate ->
-            validateLoginRedirectTarget(fallbackLoginUrl, candidate)
+            validateLoginRedirectTarget(fallbackLoginUrl, candidate, allowCleartext = allowCleartextCaps)
         } ?: fallbackLoginUrl
-        val _ = EndpointPolicy.requireHttpsOrLoopback(resolvedLoginUrl)
+        val _ = EndpointPolicy.requireHttpsOrLoopback(resolvedLoginUrl, allowCleartext = allowCleartextCaps)
         val label = customLabel.trim()
             .ifEmpty { probed?.gridName.orEmpty() }
             .ifEmpty { probed?.gridNick.orEmpty() }
@@ -1092,6 +1132,8 @@ object LoginClient {
             registerUrl = probed?.registerUrl.orEmpty(),
             passwordUrl = probed?.passwordUrl.orEmpty(),
             helpUrl = probed?.helpUrl.orEmpty(),
+            allowCleartextCaps = allowCleartextCaps,
+            allowInsecureTls = allowInsecureTls,
         )
     }
 }

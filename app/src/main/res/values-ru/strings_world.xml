@@ -152,6 +152,8 @@
     <string name="automation_trigger_battery_thermal">Батарея / Нагрев</string>
     <string name="automation_trigger_bt_connected">Bluetooth подключен</string>
     <string name="automation_trigger_bt_disconnected">Bluetooth отключен</string>
+    <string name="automation_trigger_car_connected">Android Auto подключен</string>
+    <string name="automation_trigger_car_disconnected">Android Auto отключен</string>
     <string name="automation_trigger_cat_device">Устройство</string>
     <string name="automation_trigger_cat_location">Локация</string>
     <string name="automation_trigger_cat_schedule">Расписание</string>
@@ -167,6 +169,8 @@
     <string name="automation_trigger_desc_bt_connected_device">Триггер: При подключении Bluetooth-аудио (%1$s)</string>
     <string name="automation_trigger_desc_bt_disconnected">Триггер: При отключении Bluetooth-аудио</string>
     <string name="automation_trigger_desc_bt_disconnected_device">Триггер: При отключении Bluetooth-аудио (%1$s)</string>
+    <string name="automation_trigger_desc_car_connected">При подключении Android Auto</string>
+    <string name="automation_trigger_desc_car_disconnected">При отключении Android Auto</string>
     <string name="automation_trigger_desc_crowd_high" tools:ignore="PluralsCandidate">Триггер: Рядом не менее %1$d аватаров</string>
     <string name="automation_trigger_desc_crowd_low" tools:ignore="PluralsCandidate">Триггер: Рядом не более %1$d аватаров</string>
     <string name="automation_trigger_desc_friend_nearby_any">Триггер: Когда любой друг появляется рядом</string>
@@ -643,10 +647,14 @@
     <string name="render_fallback_vulkan_unsupported">Устройство сообщает Vulkan %1$d.%2$d, а для Linkpoint требуется Vulkan 1.1+. Filament автоматически переключился на OpenGL ES.</string>
     <string name="sketchpad_brush_size_label">Размер: %1$d px</string>
     <string name="sketchpad_clear_cd">Очистить холст блокнота</string>
+    <string name="sketchpad_clear_undo_action">Отменить</string>
+    <string name="sketchpad_cleared_undo_banner">Холст очищен</string>
     <string name="sketchpad_color_swatch_cd">Выбрать цвет кисти %1$d</string>
     <string name="sketchpad_opacity_label">Непрозрачность: %1$d%%</string>
     <string name="sketchpad_promote_action">Опубликовать</string>
     <string name="sketchpad_redo_cd">Повторить штрих</string>
+    <string name="sketchpad_reload_error">Не удалось обновить предпросмотр текстуры в реальном времени. Ваши штрихи сохранены — повторите попытку.</string>
+    <string name="sketchpad_reload_retry_action">Повторить</string>
     <string name="sketchpad_reset_view_cd">Сбросить масштаб и сдвиг</string>
     <string name="sketchpad_resolution_status">Холст: %1$d×%2$d px (лимит %3$d px) · Обновление L$0</string>
     <string name="sketchpad_status_finger_fallback">Касание рисует · 2 пальца сдвиг/масштаб · Обновлений: %1$d</string>
@@ -905,6 +913,7 @@
     <string name="world_action_arc_triage_within_limit">В пределах</string>
     <string name="world_action_attach_blocked_rlva">Прикрепление заблокировано RLVa</string>
     <string name="world_action_attached_object">Прикреплено: %1$s</string>
+    <string name="world_action_backup_object_chip">Резервная копия объекта</string>
     <string name="world_action_build_chip">Строить</string>
     <string name="world_action_buy_linden">Купить за L$%1$d</string>
     <string name="world_action_buy_linden_price">Купить за L$%1$d</string>
@@ -1397,17 +1406,23 @@
     <string name="world_build_edit_kind_shape">Форма</string>
     <string name="world_build_edit_kind_texture">Текстура</string>
     <string name="world_build_edit_kind_transform">Трансформация</string>
+    <string name="world_build_import_oxp_linkset">Импорт связки (.oxp)</string>
     <string name="world_build_move_to_inventory_cd">Переместить предмет в инвентарь</string>
     <string name="world_build_redo_kind_applied">Повторено изменение: %1$s</string>
     <string name="world_build_redo_kind_cd">Повторить: %1$s</string>
     <string name="world_build_refresh_contents_cd">Обновить содержимое</string>
     <string name="world_build_remove_item_cd">Удалить элемент</string>
+    <string name="world_build_rez_studio_plan_advisory_li_label">Оценка Land Impact (справочно): ~%1$d LI</string>
+    <string name="world_build_rez_studio_plan_advisory_li_note">Только справочная оценка; при подключении официальным значением является GetObjectCost симулятора.</string>
+    <string name="world_build_rez_studio_plan_advisory_weights_label">Справочные веса — Загрузка: %1$s · Физика: %2$s · Сервер: %3$s</string>
     <string name="world_build_rez_studio_plan_blocker_capacity">Недостаточно примов на участке: нужно %1$d, свободно %2$d.</string>
     <string name="world_build_rez_studio_plan_blocker_create_denied">На этом участке запрещено создавать объекты.</string>
     <string name="world_build_rez_studio_plan_blocker_disconnected">Переподключитесь к региону перед созданием плана студии.</string>
     <string name="world_build_rez_studio_plan_blocker_empty">В этом плане студии нет примов для создания.</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">Ожидание данных активного участка от симулятора.</string>
     <string name="world_build_rez_studio_plan_blocker_rlva">Создание объектов сейчас ограничено правилами RLVa.</string>
+    <string name="world_build_rez_studio_plan_budget_label">Целевой бюджет: %1$d LI (осталось %2$d)</string>
+    <string name="world_build_rez_studio_plan_budget_over_warning">Справочная оценка (~%1$d LI) превышает целевой бюджет (%2$d LI) на %3$d LI.</string>
     <string name="world_build_rez_studio_plan_cancel_button">Отмена</string>
     <plurals name="world_build_rez_studio_plan_cancelled_summary">
         <item quantity="one">Создание отменено. В мире уже создан %1$d прим. Удалите частично созданные примы перед повтором.</item>
@@ -1419,6 +1434,30 @@
     <string name="world_build_rez_studio_plan_capacity_unknown">Ёмкость примов: требуется %1$d / свободно —</string>
     <string name="world_build_rez_studio_plan_change_file">Сменить план</string>
     <string name="world_build_rez_studio_plan_close_button">Закрыть</string>
+    <plurals name="world_build_rez_studio_plan_compat_hover_text">
+        <item quantity="one">У %1$d примов есть всплывающий текст, который нельзя синхронизировать по протоколу; он будет пропущен.</item>
+        <item quantity="few">У %1$d примов есть всплывающий текст, который нельзя синхронизировать по протоколу; он будет пропущен.</item>
+        <item quantity="many">У %1$d примов есть всплывающий текст, который нельзя синхронизировать по протоколу; он будет пропущен.</item>
+        <item quantity="other">У %1$d примов есть всплывающий текст, который нельзя синхронизировать по протоколу; он будет пропущен.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_particles">
+        <item quantity="one">У %1$d примов есть система частиц, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
+        <item quantity="few">У %1$d примов есть система частиц, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
+        <item quantity="many">У %1$d примов есть система частиц, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
+        <item quantity="other">У %1$d примов есть система частиц, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_sculpt">
+        <item quantity="one">У %1$d примов используется скульпт-геометрия, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
+        <item quantity="few">У %1$d примов используется скульпт-геометрия, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
+        <item quantity="many">У %1$d примов используется скульпт-геометрия, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
+        <item quantity="other">У %1$d примов используется скульпт-геометрия, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_texture_anim">
+        <item quantity="one">У %1$d примов есть анимация текстур, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
+        <item quantity="few">У %1$d примов есть анимация текстур, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
+        <item quantity="many">У %1$d примов есть анимация текстур, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
+        <item quantity="other">У %1$d примов есть анимация текстур, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_completed_linked">
         <item quantity="one">Создан и связан %1$d прим.</item>
         <item quantity="few">Создано и связано %1$d прима.</item>
@@ -1437,6 +1476,15 @@
         <item quantity="many">Создано %1$d примов.</item>
         <item quantity="other">Создано %1$d примов.</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_conflict_overwrite_button">Перезаписать удалённые</string>
+    <string name="world_build_rez_studio_plan_conflict_skip_button">Пропустить конфликты</string>
+    <plurals name="world_build_rez_studio_plan_conflict_summary">
+        <item quantity="one">После последней синхронизации в мире изменено примов: %1$d. Выберите действие.</item>
+        <item quantity="few">После последней синхронизации в мире изменено примов: %1$d. Выберите действие.</item>
+        <item quantity="many">После последней синхронизации в мире изменено примов: %1$d. Выберите действие.</item>
+        <item quantity="other">После последней синхронизации в мире изменено примов: %1$d. Выберите действие.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_connected_li_warning">Справочная оценка (~%1$d LI) превышает свободную ёмкость участка (%2$d). Проверьте GetObjectCost после создания.</string>
     <string name="world_build_rez_studio_plan_empty_hint">Выберите сохранённый файл PrimForge Studio (.pfs), чтобы проверить права участка и стоимость загрузки.</string>
     <string name="world_build_rez_studio_plan_error_open_file">Не удалось открыть выбранный файл.</string>
     <string name="world_build_rez_studio_plan_error_too_large">Файл плана студии превышает лимит в %1$d МБ.</string>
@@ -1464,6 +1512,7 @@
         <item quantity="many">Отключено перед связыванием %1$d созданных примов.</item>
         <item quantity="other">Отключено перед связыванием %1$d созданных примов.</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_interrupted_before_material_upload">Соединение разорвано перед загрузкой PBR-материала %1$d из %2$d.</string>
     <string name="world_build_rez_studio_plan_interrupted_before_texture_upload">Отключено перед загрузкой текстуры %1$d из %2$d.</string>
     <string name="world_build_rez_studio_plan_interrupted_connection_lost">Соединение потеряно во время создания.</string>
     <plurals name="world_build_rez_studio_plan_interrupted_summary">
@@ -1481,6 +1530,7 @@
     </plurals>
     <string name="world_build_rez_studio_plan_parcel_label">Участок: %1$s</string>
     <string name="world_build_rez_studio_plan_parse_empty_file">Файл плана студии пуст.</string>
+    <string name="world_build_rez_studio_plan_parse_invalid_archive">Недопустимый или нечитаемый архив проекта студии .pfs.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_json">Некорректный JSON в плане студии .pfs.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_local_texture_id">В записи локальной текстуры отсутствует корректный UUID localTextureId.</string>
     <plurals name="world_build_rez_studio_plan_parse_root_index_out_of_range">
@@ -1490,11 +1540,19 @@
         <item quantity="other">Индекс корневого прима %1$d вне диапазона для %2$d примов.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_parse_unsupported_version">Неподдерживаемая версия схемы .pfs: %1$d (ожидается %2$d).</string>
+    <plurals name="world_build_rez_studio_plan_pbr_material_count">
+        <item quantity="one">PBR-материалов: %1$d</item>
+        <item quantity="few">PBR-материалов: %1$d</item>
+        <item quantity="many">PBR-материалов: %1$d</item>
+        <item quantity="other">PBR-материалов: %1$d</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_permission_allowed">Создание объектов: Разрешено</string>
     <string name="world_build_rez_studio_plan_permission_denied">Создание объектов: Запрещено</string>
     <string name="world_build_rez_studio_plan_phase_linking">Связывание набора: %1$s</string>
     <string name="world_build_rez_studio_plan_phase_rezzing">Создание прима %1$d из %2$d: %3$s</string>
+    <string name="world_build_rez_studio_plan_phase_updating">Обновление прима %1$d из %2$d: %3$s</string>
     <string name="world_build_rez_studio_plan_phase_uploading">Загрузка текстуры %1$d из %2$d: %3$s</string>
+    <string name="world_build_rez_studio_plan_phase_uploading_materials">Загрузка PBR-материала %1$d из %2$d: %3$s</string>
     <string name="world_build_rez_studio_plan_pick_file">Выбрать план .pfs</string>
     <plurals name="world_build_rez_studio_plan_prim_count">
         <item quantity="one">%1$d прим</item>
@@ -1503,10 +1561,18 @@
         <item quantity="other">%1$d примов</item>
     </plurals>
     <string name="world_build_rez_studio_plan_progress_step">Шаг %1$d из %2$d</string>
+    <string name="world_build_rez_studio_plan_queue_offline_button">В очередь синхронизации</string>
+    <string name="world_build_rez_studio_plan_queued_offline_status">«%1$s» добавлен в исходящие для синхронизации при переподключении.</string>
     <string name="world_build_rez_studio_plan_quote_button">Оценить стоимость загрузки</string>
     <string name="world_build_rez_studio_plan_quote_error">Не удалось оценить стоимость загрузки: %1$s</string>
     <string name="world_build_rez_studio_plan_quote_total">Ориентировочная стоимость загрузки: L$%1$d</string>
     <string name="world_build_rez_studio_plan_quoting">Оценка стоимости загрузки текстур…</string>
+    <plurals name="world_build_rez_studio_plan_reconciled_summary">
+        <item quantity="one">Синхронизировано примов: %1$d (обновлено: %2$d, пропущено: %3$d).</item>
+        <item quantity="few">Синхронизировано примов: %1$d (обновлено: %2$d, пропущено: %3$d).</item>
+        <item quantity="many">Синхронизировано примов: %1$d (обновлено: %2$d, пропущено: %3$d).</item>
+        <item quantity="other">Синхронизировано примов: %1$d (обновлено: %2$d, пропущено: %3$d).</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_rez_button">Создать план</string>
     <string name="world_build_rez_studio_plan_section_plan">Выбранный план</string>
     <string name="world_build_rez_studio_plan_section_preflight">Проверка участка</string>
@@ -3185,6 +3251,122 @@
     <string name="world_outfit_lookbook_wear">Надеть</string>
     <string name="world_outfit_replace_chip">Заменить</string>
     <string name="world_outfits_refresh_cd">Обновить образы</string>
+    <string name="world_oxp_backup_auditing">Проверка прав и содержимого связки…</string>
+    <string name="world_oxp_backup_badge_blocked">Экспорт заблокирован</string>
+    <string name="world_oxp_backup_badge_full">Полный экспорт разрешён</string>
+    <string name="world_oxp_backup_badge_partial">Частичный экспорт (ограниченные исключены)</string>
+    <string name="world_oxp_backup_blocked_banner">Ни один прим в связке не соответствует правилам экспорта сети.</string>
+    <string name="world_oxp_backup_cancel_button">Отмена</string>
+    <string name="world_oxp_backup_cancelled_summary">Экспорт отменён (загружено %1$d из %2$d ресурсов).</string>
+    <string name="world_oxp_backup_checklist_section">Проверка прав</string>
+    <string name="world_oxp_backup_close_button">Закрыть</string>
+    <string name="world_oxp_backup_completed_summary">Сохранено %1$d примов, %2$d ресурсов и %3$d элементов в архив .oxp.</string>
+    <string name="world_oxp_backup_completed_with_skips">Исключено %1$d ограниченных ресурсов и %2$d элементов содержимого.</string>
+    <string name="world_oxp_backup_deny_missing_export_perm">Отсутствует право экспорта OpenSim</string>
+    <string name="world_oxp_backup_deny_missing_full_perms">Нет полных прав Изменить/Копировать/Передать</string>
+    <string name="world_oxp_backup_deny_missing_metadata">Права объекта не загружены</string>
+    <string name="world_oxp_backup_deny_not_creator">Создано другим жителем</string>
+    <string name="world_oxp_backup_deny_not_owner">Не принадлежит вам</string>
+    <string name="world_oxp_backup_deny_unsupported_asset">Неподдерживаемый тип ресурса для экспорта .oxp</string>
+    <string name="world_oxp_backup_export_button">Экспорт .oxp</string>
+    <string name="world_oxp_backup_failed_summary">Ошибка экспорта (загружено %1$d из %2$d ресурсов): %3$s</string>
+    <string name="world_oxp_backup_include_contents_summary">Включить разрешённые скрипты, заметки, звуки и анимации</string>
+    <string name="world_oxp_backup_include_contents_title">Включить содержимое объекта</string>
+    <string name="world_oxp_backup_interrupted_summary">Соединение прервано при экспорте (загружено %1$d из %2$d ресурсов).</string>
+    <string name="world_oxp_backup_item_permitted">Разрешено</string>
+    <string name="world_oxp_backup_open_output_error">Не удалось открыть файл назначения для записи.</string>
+    <string name="world_oxp_backup_phase_auditing">Проверка примов: %1$s</string>
+    <string name="world_oxp_backup_phase_downloading">Загрузка %1$d/%2$d: %3$s</string>
+    <string name="world_oxp_backup_phase_inventory">Получение содержимого: %1$s</string>
+    <string name="world_oxp_backup_phase_writing">Сжатие архива .oxp v2…</string>
+    <string name="world_oxp_backup_restricted_section">Исключённые ограниченные элементы</string>
+    <string name="world_oxp_backup_subtitle">Экспорт разрешённых примов, ресурсов и содержимого в Firestorm .oxp v2</string>
+    <string name="world_oxp_backup_summary_counts">%1$d/%2$d примов · %3$d/%4$d ресурсов · %5$d/%6$d элементов разрешено</string>
+    <string name="world_oxp_backup_title">Резервная копия объекта (.oxp)</string>
+    <plurals name="world_oxp_count_materials">
+        <item quantity="one">%1$d материал PBR</item>
+        <item quantity="few">%1$d материала PBR</item>
+        <item quantity="many">%1$d материалов PBR</item>
+        <item quantity="other">%1$d материала PBR</item>
+    </plurals>
+    <plurals name="world_oxp_count_notecards">
+        <item quantity="one">%1$d заметка</item>
+        <item quantity="few">%1$d заметки</item>
+        <item quantity="many">%1$d заметок</item>
+        <item quantity="other">%1$d заметки</item>
+    </plurals>
+    <plurals name="world_oxp_count_prims">
+        <item quantity="one">%1$d прим</item>
+        <item quantity="few">%1$d прима</item>
+        <item quantity="many">%1$d примов</item>
+        <item quantity="other">%1$d прима</item>
+    </plurals>
+    <plurals name="world_oxp_count_scripts">
+        <item quantity="one">%1$d скрипт</item>
+        <item quantity="few">%1$d скрипта</item>
+        <item quantity="many">%1$d скриптов</item>
+        <item quantity="other">%1$d скрипта</item>
+    </plurals>
+    <plurals name="world_oxp_count_sounds">
+        <item quantity="one">%1$d звук</item>
+        <item quantity="few">%1$d звука</item>
+        <item quantity="many">%1$d звуков</item>
+        <item quantity="other">%1$d звука</item>
+    </plurals>
+    <plurals name="world_oxp_count_textures">
+        <item quantity="one">%1$d текстура</item>
+        <item quantity="few">%1$d текстуры</item>
+        <item quantity="many">%1$d текстур</item>
+        <item quantity="other">%1$d текстуры</item>
+    </plurals>
+    <string name="world_oxp_import_archive_section">Сводка архива</string>
+    <string name="world_oxp_import_badge_full_permitted">Полный экспорт разрешён</string>
+    <string name="world_oxp_import_cancel_button">Отмена</string>
+    <string name="world_oxp_import_cancelled_summary">Импорт отменён после %1$d примов, %2$d загрузок и %3$d элементов.</string>
+    <string name="world_oxp_import_capacity_label">Лимит примов:</string>
+    <string name="world_oxp_import_capacity_needed">нужно %1$d</string>
+    <string name="world_oxp_import_capacity_remaining"> / свободно %1$d</string>
+    <string name="world_oxp_import_capacity_remaining_unknown"> / свободно —</string>
+    <string name="world_oxp_import_change_file">Сменить файл</string>
+    <string name="world_oxp_import_close_button">Закрыть</string>
+    <string name="world_oxp_import_completed_linked">Импортировано %1$d связанных примов (загружено %2$d ресурсов, восстановлено %3$d элементов).</string>
+    <string name="world_oxp_import_completed_unlinked">Импортировано %1$d примов (загружено %2$d ресурсов, восстановлено %3$d элементов).</string>
+    <string name="world_oxp_import_confirm_fee_accept">Подтвердить L$ %1$d и импортировать</string>
+    <string name="world_oxp_import_confirm_fee_cancel">Назад</string>
+    <string name="world_oxp_import_confirm_fee_message">Загрузка %1$d вложенных ресурсов в эту сеть оценена в L$ %2$d. Подтвердите для загрузки и создания %3$d примов.</string>
+    <string name="world_oxp_import_confirm_fee_title">Подтвердите плату за загрузку</string>
+    <string name="world_oxp_import_cross_grid_section">Межсетевые ресурсы</string>
+    <string name="world_oxp_import_empty_hint">Выберите архив Firestorm .oxp v2 для просмотра примов, ресурсов и стоимости загрузки.</string>
+    <string name="world_oxp_import_error_empty">Архив пуст.</string>
+    <string name="world_oxp_import_error_invalid_manifest">Манифест архива не является корректным LLSD XML.</string>
+    <string name="world_oxp_import_error_invalid_zip">Файл не является корректным сжатым ZIP-архивом .oxp.</string>
+    <string name="world_oxp_import_error_missing_manifest">В архиве отсутствует манифест LLSD.</string>
+    <string name="world_oxp_import_error_open_file">Не удалось открыть выбранный архив.</string>
+    <string name="world_oxp_import_error_safety_limit">Архив превышает лимиты безопасности распаковки.</string>
+    <string name="world_oxp_import_error_unsupported_version">Неподдерживаемая версия формата .oxp: %1$d (макс. %2$d).</string>
+    <string name="world_oxp_import_estimated_fee_label">Оценка стоимости загрузки:</string>
+    <string name="world_oxp_import_estimated_fee_unquoted">Не оценено</string>
+    <string name="world_oxp_import_estimated_fee_value">L$ %1$d</string>
+    <string name="world_oxp_import_failed_summary">Ошибка импорта после %1$d примов: %2$s</string>
+    <string name="world_oxp_import_interrupted_summary">Разрыв связи после %1$d примов, %2$d загрузок и %3$d элементов.</string>
+    <string name="world_oxp_import_load_error">Не удалось загрузить архив .oxp: %1$s</string>
+    <string name="world_oxp_import_parcel_label">Участок: %1$s</string>
+    <string name="world_oxp_import_permission_allowed">Создание объектов: Разрешено</string>
+    <string name="world_oxp_import_permission_denied">Создание объектов: Запрещено</string>
+    <string name="world_oxp_import_phase_linking">Связывание %1$s…</string>
+    <string name="world_oxp_import_phase_restoring">Восстановление элемента %1$d/%2$d: %3$s</string>
+    <string name="world_oxp_import_phase_rezzing">Создание прима %1$d/%2$d: %3$s</string>
+    <string name="world_oxp_import_phase_uploading">Загрузка ресурса %1$d/%2$d: %3$s</string>
+    <string name="world_oxp_import_pick_file">Выбрать файл .oxp</string>
+    <string name="world_oxp_import_preflight_section">Проверка участка</string>
+    <string name="world_oxp_import_quote_error">Ошибка расчёта стоимости загрузки: %1$s</string>
+    <string name="world_oxp_import_quoting">Расчёт…</string>
+    <string name="world_oxp_import_refresh_quote">Обновить расчёт</string>
+    <string name="world_oxp_import_restore_scripts_toggle">Восстановить скрипты и заметки</string>
+    <string name="world_oxp_import_rez_button">Импортировать и создать</string>
+    <string name="world_oxp_import_subtitle">Восстановить резервную копию Firestorm .oxp v2 с ресурсами и содержимым</string>
+    <string name="world_oxp_import_title">Импорт связки (.oxp)</string>
+    <string name="world_oxp_import_upload_assets_toggle">Загружать вложенные ресурсы и содержимое</string>
     <string name="world_parcel_flag_allow_all_object_entry">Разрешить вход объектов</string>
     <string name="world_parcel_flag_allow_damage">Разрешить урон (бой)</string>
     <string name="world_parcel_flag_allow_fly">Разрешить полёт</string>
@@ -3419,7 +3601,7 @@
     <string name="world_planet_leave_confirm_title">Выйти из мира?</string>
     <string name="world_pose_stand_ao_paused">AO на паузе</string>
     <string name="world_pose_stand_auto_stand">Автостойка</string>
-    <string name="world_pose_stand_hud_ao_default_name">HUD AO</string>
+    <string name="world_pose_stand_hud_ao_default_name">AO для HUD</string>
     <string name="world_pose_stand_hud_ao_hint">Скриптовый HUD AO (%1$s) может перекрывать стойку поз, пока не поставлен на паузу.</string>
     <string name="world_pose_stand_local_preview">Локальный предпросмотр · %1$s</string>
     <string name="world_pose_stand_off">Стойка поз: выкл.</string>

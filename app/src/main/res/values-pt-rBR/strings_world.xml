@@ -151,6 +151,8 @@
     <string name="automation_trigger_battery_thermal">Bateria / Térmico</string>
     <string name="automation_trigger_bt_connected">Bluetooth conectado</string>
     <string name="automation_trigger_bt_disconnected">Bluetooth desconectado</string>
+    <string name="automation_trigger_car_connected">Android Auto conectado</string>
+    <string name="automation_trigger_car_disconnected">Android Auto desconectado</string>
     <string name="automation_trigger_cat_device">Dispositivo</string>
     <string name="automation_trigger_cat_location">Local</string>
     <string name="automation_trigger_cat_schedule">Horário</string>
@@ -166,6 +168,8 @@
     <string name="automation_trigger_desc_bt_connected_device">Gatilho: Quando o áudio Bluetooth conectar (%1$s)</string>
     <string name="automation_trigger_desc_bt_disconnected">Gatilho: Quando o áudio Bluetooth desconectar</string>
     <string name="automation_trigger_desc_bt_disconnected_device">Gatilho: Quando o áudio Bluetooth desconectar (%1$s)</string>
+    <string name="automation_trigger_desc_car_connected">Quando o Android Auto conectar</string>
+    <string name="automation_trigger_desc_car_disconnected">Quando o Android Auto desconectar</string>
     <string name="automation_trigger_desc_crowd_high" tools:ignore="PluralsCandidate">Gatilho: Multidão atinge %1$d+ avatares</string>
     <string name="automation_trigger_desc_crowd_low" tools:ignore="PluralsCandidate">Gatilho: Multidão cai para %1$d avatares ou menos</string>
     <string name="automation_trigger_desc_friend_nearby_any">Gatilho: Quando qualquer amigo chegar por perto</string>
@@ -639,10 +643,14 @@
     <string name="render_fallback_vulkan_unsupported">Este dispositivo relata Vulkan %1$d.%2$d, enquanto Linkpoint requer Vulkan 1.1+. Filament automaticamente mudou para OpenGL ES.</string>
     <string name="sketchpad_brush_size_label">Tamanho: %1$d px</string>
     <string name="sketchpad_clear_cd">Limpar tela do bloco de rascunho</string>
+    <string name="sketchpad_clear_undo_action">Desfazer</string>
+    <string name="sketchpad_cleared_undo_banner">Tela limpa</string>
     <string name="sketchpad_color_swatch_cd">Selecionar cor do pincel %1$d</string>
     <string name="sketchpad_opacity_label">Opacidade: %1$d%%</string>
     <string name="sketchpad_promote_action">Promover</string>
     <string name="sketchpad_redo_cd">Refazer traço</string>
+    <string name="sketchpad_reload_error">Não foi possível atualizar a prévia da textura ao vivo. Seus traços estão salvos — tente novamente.</string>
+    <string name="sketchpad_reload_retry_action">Tentar novamente</string>
     <string name="sketchpad_reset_view_cd">Redefinir zoom e deslocamento</string>
     <string name="sketchpad_resolution_status">Tela: %1$d×%2$d px (limite do nível %3$d px) · Recarga ao vivo L$0</string>
     <string name="sketchpad_status_finger_fallback">Toque desenha · 2 dedos movem/ampliam · Recargas ao vivo: %1$d</string>
@@ -889,6 +897,7 @@
     <string name="world_action_arc_triage_within_limit">Dentro do limite</string>
     <string name="world_action_attach_blocked_rlva">Anexação bloqueada por RLVa</string>
     <string name="world_action_attached_object">Anexado %1$s</string>
+    <string name="world_action_backup_object_chip">Fazer backup do objeto</string>
     <string name="world_action_build_chip">Construir</string>
     <string name="world_action_buy_linden">Compre L$%1$d</string>
     <string name="world_action_buy_linden_price">Comprar L$%1$d</string>
@@ -1346,17 +1355,23 @@
     <string name="world_build_edit_kind_shape">Forma</string>
     <string name="world_build_edit_kind_texture">Textura</string>
     <string name="world_build_edit_kind_transform">Transformação</string>
+    <string name="world_build_import_oxp_linkset">Importar conjunto (.oxp)</string>
     <string name="world_build_move_to_inventory_cd">Mover item para o inventário</string>
     <string name="world_build_redo_kind_applied">Edição de %1$s refeita</string>
     <string name="world_build_redo_kind_cd">Refazer %1$s</string>
     <string name="world_build_refresh_contents_cd">Atualizar conteúdos</string>
     <string name="world_build_remove_item_cd">Remover item</string>
+    <string name="world_build_rez_studio_plan_advisory_li_label">Land Impact est. (orientativo): ~%1$d LI</string>
+    <string name="world_build_rez_studio_plan_advisory_li_note">Apenas estimativa orientativa; o GetObjectCost do simulador é oficial quando conectado.</string>
+    <string name="world_build_rez_studio_plan_advisory_weights_label">Pesos orientativos — Download: %1$s · Física: %2$s · Servidor: %3$s</string>
     <string name="world_build_rez_studio_plan_blocker_capacity">Capacidade de prims insuficiente: o plano precisa de %1$d, o terreno tem %2$d restantes.</string>
     <string name="world_build_rez_studio_plan_blocker_create_denied">Este terreno não permite criar objetos aqui.</string>
     <string name="world_build_rez_studio_plan_blocker_disconnected">Reconecte-se a uma região antes de materializar um plano de estúdio.</string>
     <string name="world_build_rez_studio_plan_blocker_empty">Este plano de estúdio não contém prims para materializar.</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">Aguardando detalhes do terreno ativo do simulador.</string>
     <string name="world_build_rez_studio_plan_blocker_rlva">A criação de objetos está restrita pelo RLVa no momento.</string>
+    <string name="world_build_rez_studio_plan_budget_label">Orçamento alvo: %1$d LI (%2$d restantes)</string>
+    <string name="world_build_rez_studio_plan_budget_over_warning">A estimativa orientativa (~%1$d LI) excede o orçamento alvo (%2$d LI) em %3$d LI.</string>
     <string name="world_build_rez_studio_plan_cancel_button">Cancelar</string>
     <plurals name="world_build_rez_studio_plan_cancelled_summary">
         <item quantity="one">Materialização cancelada. %1$d prim já foi materializado no mundo. Exclua os prims parciais antes de tentar novamente.</item>
@@ -1367,6 +1382,22 @@
     <string name="world_build_rez_studio_plan_capacity_unknown">Capacidade de prims: %1$d necessários / — restantes</string>
     <string name="world_build_rez_studio_plan_change_file">Alterar plano</string>
     <string name="world_build_rez_studio_plan_close_button">Fechar</string>
+    <plurals name="world_build_rez_studio_plan_compat_hover_text">
+        <item quantity="one">%1$d prim tem texto flutuante que não pode ser sincronizado via protocolo e será omitido.</item>
+        <item quantity="other">%1$d prims têm texto flutuante que não pode ser sincronizado via protocolo e será omitido.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_particles">
+        <item quantity="one">%1$d prim tem sistema de partículas que não pode ser sincronizado via protocolo e será omitido.</item>
+        <item quantity="other">%1$d prims têm sistemas de partículas que não podem ser sincronizados via protocolo e serão omitidos.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_sculpt">
+        <item quantity="one">%1$d prim usa geometria sculpt que não pode ser sincronizada via protocolo e será omitida.</item>
+        <item quantity="other">%1$d prims usam geometria sculpt que não pode ser sincronizada via protocolo e será omitida.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_texture_anim">
+        <item quantity="one">%1$d prim tem animação de textura que não pode ser sincronizada via protocolo e será omitida.</item>
+        <item quantity="other">%1$d prims têm animações de textura que não podem ser sincronizadas via protocolo e serão omitidas.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_completed_linked">
         <item quantity="one">%1$d prim materializado e vinculado.</item>
         <item quantity="many">%1$d prims materializados e vinculados.</item>
@@ -1382,6 +1413,13 @@
         <item quantity="many">%1$d prims materializados.</item>
         <item quantity="other">%1$d prims materializados.</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_conflict_overwrite_button">Sobrescrever remoto</string>
+    <string name="world_build_rez_studio_plan_conflict_skip_button">Ignorar conflitos</string>
+    <plurals name="world_build_rez_studio_plan_conflict_summary">
+        <item quantity="one">%1$d prim foi editado no mundo desde a última sincronização. Escolha como prosseguir.</item>
+        <item quantity="other">%1$d prims foram editados no mundo desde a última sincronização. Escolha como prosseguir.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_connected_li_warning">A estimativa orientativa (~%1$d LI) excede a capacidade restante da parcela (%2$d). Verifique GetObjectCost após rezzar.</string>
     <string name="world_build_rez_studio_plan_empty_hint">Selecione um arquivo PrimForge Studio (.pfs) salvo para verificar as permissões do terreno e taxas de envio.</string>
     <string name="world_build_rez_studio_plan_error_open_file">Não foi possível abrir o arquivo selecionado.</string>
     <string name="world_build_rez_studio_plan_error_too_large">O arquivo do plano do estúdio excede o limite de %1$d MB.</string>
@@ -1406,6 +1444,7 @@
         <item quantity="many">Desconectado antes de vincular %1$d prims materializados.</item>
         <item quantity="other">Desconectado antes de vincular %1$d prims materializados.</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_interrupted_before_material_upload">Desconectado antes do envio do material PBR %1$d de %2$d.</string>
     <string name="world_build_rez_studio_plan_interrupted_before_texture_upload">Desconectado antes do envio da textura %1$d de %2$d.</string>
     <string name="world_build_rez_studio_plan_interrupted_connection_lost">Conexão perdida durante a materialização.</string>
     <plurals name="world_build_rez_studio_plan_interrupted_summary">
@@ -1421,6 +1460,7 @@
     </plurals>
     <string name="world_build_rez_studio_plan_parcel_label">Terreno: %1$s</string>
     <string name="world_build_rez_studio_plan_parse_empty_file">O arquivo do plano de estúdio está vazio.</string>
+    <string name="world_build_rez_studio_plan_parse_invalid_archive">Arquivo de projeto de estúdio .pfs inválido ou ilegível.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_json">JSON inválido no plano de estúdio .pfs.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_local_texture_id">Uma entrada de textura local não possui um UUID localTextureId válido.</string>
     <plurals name="world_build_rez_studio_plan_parse_root_index_out_of_range">
@@ -1429,11 +1469,17 @@
         <item quantity="other">O índice do prim raiz %1$d está fora do intervalo para %2$d prims.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_parse_unsupported_version">Versão de esquema .pfs não suportada %1$d (esperada %2$d).</string>
+    <plurals name="world_build_rez_studio_plan_pbr_material_count">
+        <item quantity="one">%1$d material PBR</item>
+        <item quantity="other">%1$d materiais PBR</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_permission_allowed">Criação de objetos: Permitida</string>
     <string name="world_build_rez_studio_plan_permission_denied">Criação de objetos: Negada</string>
     <string name="world_build_rez_studio_plan_phase_linking">Vinculando conjunto: %1$s</string>
     <string name="world_build_rez_studio_plan_phase_rezzing">Materializando prim %1$d de %2$d: %3$s</string>
+    <string name="world_build_rez_studio_plan_phase_updating">Atualizando prim %1$d de %2$d: %3$s</string>
     <string name="world_build_rez_studio_plan_phase_uploading">Enviando textura %1$d de %2$d: %3$s</string>
+    <string name="world_build_rez_studio_plan_phase_uploading_materials">Enviando material PBR %1$d de %2$d: %3$s</string>
     <string name="world_build_rez_studio_plan_pick_file">Escolher plano .pfs</string>
     <plurals name="world_build_rez_studio_plan_prim_count">
         <item quantity="one">%1$d prim</item>
@@ -1441,10 +1487,16 @@
         <item quantity="other">%1$d prims</item>
     </plurals>
     <string name="world_build_rez_studio_plan_progress_step">Etapa %1$d de %2$d</string>
+    <string name="world_build_rez_studio_plan_queue_offline_button">Enfileirar para sincronizar</string>
+    <string name="world_build_rez_studio_plan_queued_offline_status">\"%1$s\" enfileirado na caixa de saída para sincronizar ao reconectar.</string>
     <string name="world_build_rez_studio_plan_quote_button">Cotar taxas de envio</string>
     <string name="world_build_rez_studio_plan_quote_error">Não foi possível cotar as taxas de envio: %1$s</string>
     <string name="world_build_rez_studio_plan_quote_total">Taxa estimada de envio: L$%1$d</string>
     <string name="world_build_rez_studio_plan_quoting">Cotando taxas de envio de texturas…</string>
+    <plurals name="world_build_rez_studio_plan_reconciled_summary">
+        <item quantity="one">%1$d prim sincronizado (%2$d atualizado, %3$d ignorado).</item>
+        <item quantity="other">%1$d prims sincronizados (%2$d atualizados, %3$d ignorados).</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_rez_button">Materializar plano</string>
     <string name="world_build_rez_studio_plan_section_plan">Plano selecionado</string>
     <string name="world_build_rez_studio_plan_section_preflight">Verificação do terreno</string>
@@ -3081,6 +3133,116 @@
     <string name="world_outfit_lookbook_wear">Vestir</string>
     <string name="world_outfit_replace_chip">Substituir</string>
     <string name="world_outfits_refresh_cd">Atualizar visuais</string>
+    <string name="world_oxp_backup_auditing">Inspecionando permissões e conteúdo do conjunto…</string>
+    <string name="world_oxp_backup_badge_blocked">Exportação bloqueada</string>
+    <string name="world_oxp_backup_badge_full">Exportação completa permitida</string>
+    <string name="world_oxp_backup_badge_partial">Exportação parcial (restritos excluídos)</string>
+    <string name="world_oxp_backup_blocked_banner">Nenhum prim neste conjunto atende às regras de permissão de exportação da grade.</string>
+    <string name="world_oxp_backup_cancel_button">Cancelar</string>
+    <string name="world_oxp_backup_cancelled_summary">Exportação cancelada (%1$d de %2$d recursos baixados).</string>
+    <string name="world_oxp_backup_checklist_section">Auditoria de permissões</string>
+    <string name="world_oxp_backup_close_button">Fechar</string>
+    <string name="world_oxp_backup_completed_summary">Salvos %1$d prims, %2$d recursos e %3$d conteúdos no arquivo .oxp.</string>
+    <string name="world_oxp_backup_completed_with_skips">Excluídos %1$d recursos restritos e %2$d itens de conteúdo restritos.</string>
+    <string name="world_oxp_backup_deny_missing_export_perm">Permissão de exportação do OpenSim ausente</string>
+    <string name="world_oxp_backup_deny_missing_full_perms">Permissões completas de Modificar/Copiar/Transferir ausentes</string>
+    <string name="world_oxp_backup_deny_missing_metadata">Permissões do objeto não carregadas</string>
+    <string name="world_oxp_backup_deny_not_creator">Criado por outro residente</string>
+    <string name="world_oxp_backup_deny_not_owner">Não pertence a você</string>
+    <string name="world_oxp_backup_deny_unsupported_asset">Tipo de recurso não suportado para exportação .oxp</string>
+    <string name="world_oxp_backup_export_button">Exportar .oxp</string>
+    <string name="world_oxp_backup_failed_summary">Falha na exportação (%1$d de %2$d recursos baixados): %3$s</string>
+    <string name="world_oxp_backup_include_contents_summary">Incluir scripts, notas, sons e animações permitidos</string>
+    <string name="world_oxp_backup_include_contents_title">Incluir conteúdo do objeto</string>
+    <string name="world_oxp_backup_interrupted_summary">Desconectado durante a exportação (%1$d de %2$d recursos baixados).</string>
+    <string name="world_oxp_backup_item_permitted">Permitido</string>
+    <string name="world_oxp_backup_open_output_error">Não foi possível abrir o arquivo de destino para gravação.</string>
+    <string name="world_oxp_backup_phase_auditing">Inspecionando prims: %1$s</string>
+    <string name="world_oxp_backup_phase_downloading">Baixando %1$d/%2$d: %3$s</string>
+    <string name="world_oxp_backup_phase_inventory">Obtendo conteúdo: %1$s</string>
+    <string name="world_oxp_backup_phase_writing">Compactando arquivo .oxp v2…</string>
+    <string name="world_oxp_backup_restricted_section">Itens restritos excluídos</string>
+    <string name="world_oxp_backup_subtitle">Exportar prims, recursos e conteúdos permitidos para Firestorm .oxp v2</string>
+    <string name="world_oxp_backup_summary_counts">%1$d/%2$d prims · %3$d/%4$d recursos · %5$d/%6$d conteúdos permitidos</string>
+    <string name="world_oxp_backup_title">Backup de objeto (.oxp)</string>
+    <plurals name="world_oxp_count_materials">
+        <item quantity="one">%1$d material PBR</item>
+        <item quantity="many">%1$d materiais PBR</item>
+        <item quantity="other">%1$d materiais PBR</item>
+    </plurals>
+    <plurals name="world_oxp_count_notecards">
+        <item quantity="one">%1$d nota</item>
+        <item quantity="many">%1$d notas</item>
+        <item quantity="other">%1$d notas</item>
+    </plurals>
+    <plurals name="world_oxp_count_prims">
+        <item quantity="one">%1$d prim</item>
+        <item quantity="many">%1$d prims</item>
+        <item quantity="other">%1$d prims</item>
+    </plurals>
+    <plurals name="world_oxp_count_scripts">
+        <item quantity="one">%1$d script</item>
+        <item quantity="many">%1$d scripts</item>
+        <item quantity="other">%1$d scripts</item>
+    </plurals>
+    <plurals name="world_oxp_count_sounds">
+        <item quantity="one">%1$d som</item>
+        <item quantity="many">%1$d sons</item>
+        <item quantity="other">%1$d sons</item>
+    </plurals>
+    <plurals name="world_oxp_count_textures">
+        <item quantity="one">%1$d textura</item>
+        <item quantity="many">%1$d texturas</item>
+        <item quantity="other">%1$d texturas</item>
+    </plurals>
+    <string name="world_oxp_import_archive_section">Resumo do arquivo</string>
+    <string name="world_oxp_import_badge_full_permitted">Exportação completa permitida</string>
+    <string name="world_oxp_import_cancel_button">Cancelar</string>
+    <string name="world_oxp_import_cancelled_summary">Importação cancelada após %1$d prims, %2$d envios e %3$d itens.</string>
+    <string name="world_oxp_import_capacity_label">Capacidade de prims:</string>
+    <string name="world_oxp_import_capacity_needed">%1$d necessários</string>
+    <string name="world_oxp_import_capacity_remaining"> / %1$d restantes</string>
+    <string name="world_oxp_import_capacity_remaining_unknown"> / — restantes</string>
+    <string name="world_oxp_import_change_file">Alterar arquivo</string>
+    <string name="world_oxp_import_close_button">Fechar</string>
+    <string name="world_oxp_import_completed_linked">Importados %1$d prims vinculados (%2$d recursos enviados, %3$d itens restaurados).</string>
+    <string name="world_oxp_import_completed_unlinked">Importados %1$d prims (%2$d recursos enviados, %3$d itens restaurados).</string>
+    <string name="world_oxp_import_confirm_fee_accept">Confirmar L$ %1$d e importar</string>
+    <string name="world_oxp_import_confirm_fee_cancel">Voltar</string>
+    <string name="world_oxp_import_confirm_fee_message">Enviar %1$d recursos incluídos para esta grade custa L$ %2$d. Confirme para iniciar o envio e criar %3$d prims.</string>
+    <string name="world_oxp_import_confirm_fee_title">Confirmar taxa de envio</string>
+    <string name="world_oxp_import_cross_grid_section">Recursos entre grades</string>
+    <string name="world_oxp_import_empty_hint">Selecione um arquivo Firestorm .oxp v2 para visualizar prims, recursos e taxas de envio.</string>
+    <string name="world_oxp_import_error_empty">O arquivo está vazio.</string>
+    <string name="world_oxp_import_error_invalid_manifest">O manifesto do arquivo não é um XML LLSD válido.</string>
+    <string name="world_oxp_import_error_invalid_zip">O arquivo não é um ZIP .oxp compactado válido.</string>
+    <string name="world_oxp_import_error_missing_manifest">O arquivo não contém um manifesto LLSD.</string>
+    <string name="world_oxp_import_error_open_file">Não foi possível abrir o arquivo selecionado.</string>
+    <string name="world_oxp_import_error_safety_limit">O arquivo excede os limites de segurança de descompactação.</string>
+    <string name="world_oxp_import_error_unsupported_version">Versão de formato .oxp não suportada: %1$d (máx. %2$d).</string>
+    <string name="world_oxp_import_estimated_fee_label">Taxa de envio estimada:</string>
+    <string name="world_oxp_import_estimated_fee_unquoted">Não cotado</string>
+    <string name="world_oxp_import_estimated_fee_value">L$ %1$d</string>
+    <string name="world_oxp_import_failed_summary">Falha na importação após %1$d prims: %2$s</string>
+    <string name="world_oxp_import_interrupted_summary">Desconectado após %1$d prims, %2$d envios e %3$d itens.</string>
+    <string name="world_oxp_import_load_error">Não foi possível carregar o arquivo .oxp: %1$s</string>
+    <string name="world_oxp_import_parcel_label">Terreno: %1$s</string>
+    <string name="world_oxp_import_permission_allowed">Criação de objetos: Permitida</string>
+    <string name="world_oxp_import_permission_denied">Criação de objetos: Negada</string>
+    <string name="world_oxp_import_phase_linking">Vinculando %1$s…</string>
+    <string name="world_oxp_import_phase_restoring">Restaurando item %1$d/%2$d: %3$s</string>
+    <string name="world_oxp_import_phase_rezzing">Criando prim %1$d/%2$d: %3$s</string>
+    <string name="world_oxp_import_phase_uploading">Enviando recurso %1$d/%2$d: %3$s</string>
+    <string name="world_oxp_import_pick_file">Escolher arquivo .oxp</string>
+    <string name="world_oxp_import_preflight_section">Verificação do terreno</string>
+    <string name="world_oxp_import_quote_error">Falha ao cotar taxa de envio: %1$s</string>
+    <string name="world_oxp_import_quoting">Cotando…</string>
+    <string name="world_oxp_import_refresh_quote">Atualizar cotação</string>
+    <string name="world_oxp_import_restore_scripts_toggle">Restaurar scripts e notas</string>
+    <string name="world_oxp_import_rez_button">Importar e criar</string>
+    <string name="world_oxp_import_subtitle">Restaurar um backup Firestorm .oxp v2 com recursos e conteúdo</string>
+    <string name="world_oxp_import_title">Importar conjunto (.oxp)</string>
+    <string name="world_oxp_import_upload_assets_toggle">Enviar recursos e conteúdos incluídos</string>
     <string name="world_parcel_flag_allow_all_object_entry">Permitir entrada de objetos</string>
     <string name="world_parcel_flag_allow_damage">Permitir dano (combate)</string>
     <string name="world_parcel_flag_allow_fly">Permitir voar</string>
