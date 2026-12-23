@@ -34,7 +34,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -57,6 +56,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.BucketStats
 import app.linkpoint.core.cache.CacheBucket
@@ -377,14 +377,14 @@ internal fun LazyListScope.storageAndCacheSettingsItems(
     val showPrefs = mode != CacheSectionMode.CACHE
     val showCache = mode != CacheSectionMode.PREFS
     item(key = "setting_storage_cache_panel") {
-        val overview by host.cacheOverview.collectAsState()
-        val cacheOperationState by host.cacheOperationState.collectAsState()
+        val overview by host.cacheOverview.collectAsStateWithLifecycle()
+        val cacheOperationState by host.cacheOperationState.collectAsStateWithLifecycle()
         val isCacheBusy = cacheOperationState is CacheOperationState.Running
-        val activeGridLabel by host.activeGridDisplayLabel.collectAsState()
-        val customGrids by host.customGrids.collectAsState()
-        val limitMb by host.cacheTotalLimitMb.collectAsState()
-        val savedPwdCount by host.savedPasswordCount.collectAsState()
-        val paletteKey by host.palette.collectAsState()
+        val activeGridLabel by host.activeGridDisplayLabel.collectAsStateWithLifecycle()
+        val customGrids by host.customGrids.collectAsStateWithLifecycle()
+        val limitMb by host.cacheTotalLimitMb.collectAsStateWithLifecycle()
+        val savedPwdCount by host.savedPasswordCount.collectAsStateWithLifecycle()
+        val paletteKey by host.palette.collectAsStateWithLifecycle()
         var sliderMb by remember(limitMb) { mutableIntStateOf(limitMb) }
         var confirmClearCurrentGrid by remember { mutableStateOf(false) }
         var confirmClearAllGrids by remember { mutableStateOf(false) }
@@ -1005,7 +1005,7 @@ private fun CacheCachedGridsPanel(
     onRequestClearGrid: (GridCacheSummary) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val customGrids by host.customGrids.collectAsState()
+    val customGrids by host.customGrids.collectAsStateWithLifecycle()
     val gridCount = overview.gridEntries.size
     val totalGridBytes = overview.gridEntries.sumOf { it.bytesUsed.coerceAtLeast(0L) }
     val totalReclaimableGridBytes = overview.gridEntries.sumOf { it.reclaimableBytes.coerceAtLeast(0L) }
@@ -1114,9 +1114,9 @@ private fun CacheBackgroundMaintenancePanel(
     isCacheBusy: Boolean,
 ) {
     val cs = MaterialTheme.colorScheme
-    val autoPurgeEnabled by host.cacheAutoPurgeEnabled.collectAsState()
-    val minFreeMb by host.cacheMinFreeDiskMb.collectAsState()
-    val bgTelemetry by host.backgroundCacheTelemetry.collectAsState()
+    val autoPurgeEnabled by host.cacheAutoPurgeEnabled.collectAsStateWithLifecycle()
+    val minFreeMb by host.cacheMinFreeDiskMb.collectAsStateWithLifecycle()
+    val bgTelemetry by host.backgroundCacheTelemetry.collectAsStateWithLifecycle()
     val view = LocalView.current
     val hapticsEnabled = LocalHapticsEnabled.current
 

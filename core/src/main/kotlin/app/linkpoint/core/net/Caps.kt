@@ -137,6 +137,8 @@ object Caps {
         val caps: Map<String, String>,
         val simulatorFeatures: Map<String, Any?>? = null,
         val droppedCleartextCount: Int = 0,
+        /** Names (never URLs/tokens) of caps dropped for cleartext, for the user notice. */
+        val droppedCleartextCaps: List<String> = emptyList(),
     )
 
     // Small fixed-shape capability replies (SetDisplayName, SimulatorFeatures,
@@ -159,7 +161,9 @@ object Caps {
         endpointPolicy: EndpointPolicy = EndpointPolicy.PUBLIC_ONLY,
         maxResponseBytes: Int = MAX_SEED_RESPONSE_BYTES,
     ): SeedResult {
-        val _ = EndpointPolicy.requireHttpsOrLoopback(seedUrl)
+        // Seed URL verbatim: https normally, http only for loopback or a grid
+        // the user explicitly opted into cleartext caps (OpenSim default).
+        val _ = endpointPolicy.requireHttpsOrLoopbackOrGridOptIn(seedUrl)
         val seedUri = endpointPolicy.validateUrl(seedUrl, allowUnresolvedHost = true)
         val hostAllowedCache = HashMap<String, Boolean>()
         hostAllowedCache["${seedUri.scheme.lowercase()}:${normalizeHost(seedUri.host)}"] = true
@@ -174,7 +178,7 @@ object Caps {
         if (r.status == 404 || r.status == 410) throw CapabilityGoneException(r.status, "Seed capability")
         if (!r.ok) throw HttpStatusException(r.status, "Seed capability answered HTTP ${r.status}")
         val map = Llsd.parseXml(r.body).asLlsdMap() ?: return SeedResult(emptyMap(), null)
-        var droppedCleartextCount = 0
+        val droppedCleartextCaps = ArrayList<String>()
         val caps = map.mapNotNull { (k, v) ->
             val url = v as? String ?: return@mapNotNull null
             val parsedUri = try {
@@ -182,11 +186,22 @@ object Caps {
             } catch (_: Exception) {
                 return@mapNotNull null
             }
+            // Capability URLs are opaque and used verbatim (official viewer):
+            // never scheme-rewrite. Cleartext caps are kept only for loopback,
+            // a per-grid cleartext opt-in, or the one official cleartext path —
+            // ViewerAsset on Linden Lab's own asset CDN
+            // (http://asset-cdn.glb.agni.lindenlab.com on Agni), without which
+            // sound/material/EEP asset fetch dies on Second Life.
+            val isOfficialViewerAssetCleartext = k == "ViewerAsset" &&
+                EndpointPolicy.isTrustedGridHost(parsedUri.host)
             val uri = try {
-                EndpointPolicy.requireHttpsOrLoopback(url)
+                EndpointPolicy.requireHttpsOrLoopback(
+                    url,
+                    allowCleartext = endpointPolicy.allowCleartextCaps || isOfficialViewerAssetCleartext,
+                )
             } catch (_: IllegalArgumentException) {
                 if (parsedUri.scheme.equals("http", ignoreCase = true) && !EndpointPolicy.isLoopbackHost(parsedUri.host)) {
-                    droppedCleartextCount++
+                    droppedCleartextCaps += k
                 }
                 return@mapNotNull null
             }
@@ -205,7 +220,7 @@ object Caps {
             if (allowed) k to url else null
         }.toMap()
         val inlineFeatures = map["SimulatorFeatures"].asLlsdMap()
-        return SeedResult(caps, inlineFeatures, droppedCleartextCount)
+        return SeedResult(caps, inlineFeatures, droppedCleartextCaps.size, droppedCleartextCaps)
     }
 
     suspend fun fetch(

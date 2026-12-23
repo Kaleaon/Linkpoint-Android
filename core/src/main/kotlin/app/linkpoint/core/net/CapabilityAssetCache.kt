@@ -15,6 +15,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.util.UUID
@@ -348,6 +349,28 @@ internal class CapabilityAssetCache<T>(
         return result
     }
 
+    /**
+     * Drop the RAM entry and any disk-cached raw bytes for [id]. Called when
+     * decoding cached/downloaded bytes fails: poisoned bytes must not be
+     * served again on the next request (official viewer deletes the cache
+     * entry and retries the network).
+     */
+    fun evict(id: UUID) {
+        val d = cache[id]
+        if (d != null && d.isCompletedSuccess() && cache.remove(id, d)) {
+            bumpCompletionVersion()
+        }
+        synchronized(lruLock) {
+            lruBytes.remove(id)?.let { totalCachedBytes = (totalCachedBytes - it).coerceAtLeast(0L) }
+        }
+        val dc = diskCache?.takeIf { it.enabled } ?: return
+        // DiskByteCache.removeKeys is a bounded file delete; run it off the
+        // caller's thread via the cache scope so render/decode paths never stall.
+        scope.launch(ioDispatcher) {
+            runCatching { dc.removeKeys(listOf("${cacheKeyPrefix}_$id")) }
+        }
+    }
+
     fun release(id: UUID) {
         val d = cache[id] ?: return
         if (d.isCompletedSuccess()) {
@@ -449,10 +472,11 @@ internal class CapabilityAssetCache<T>(
         return if (base > cap / factor) cap else (base * factor).coerceAtMost(cap)
     }
 
-    private fun isPermanentMissingAssetError(err: Throwable): Boolean = err is HttpStatusException && (err.status == 404 || err.status == 410)
-
     private fun canRetryFailure(id: UUID, err: Throwable, forceRetry: Boolean): Boolean {
-        if (isPermanentMissingAssetError(err)) return false
+        // 404/410 used to be permanent even under forceRetry, so an asset the
+        // grid later created (or a region re-entry with a fresh cap) stayed
+        // missing for the session. It now cools down like other failures and
+        // forceRetry always wins.
         if (forceRetry) return true
         val state = synchronized(lruLock) { transientFailures[id] } ?: return true
         val elapsed = clock() - state.failedAtMs
@@ -514,13 +538,7 @@ internal class CapabilityAssetCache<T>(
                 throw CancellationException("CapabilityAssetCache reset for grid switch")
             }
             runCatching {
-                val diskBytes = diskCache?.takeIf { it.enabled }?.let { dc ->
-                    withContext(ioDispatcher) { dc.get(cacheKey) }
-                }
-                val body = if (diskBytes != null) {
-                    telemetry.recordDiskHit()
-                    diskBytes
-                } else {
+                suspend fun downloadBody(): Pair<ByteArray, Long?> {
                     telemetry.recordMiss()
                     if (generation.get() != reqGen) {
                         throw CancellationException("CapabilityAssetCache reset for grid switch")
@@ -573,21 +591,59 @@ internal class CapabilityAssetCache<T>(
                     if (generation.get() != reqGen) {
                         throw CancellationException("CapabilityAssetCache reset for grid switch")
                     }
+                    return downloaded to expectedDirGen
+                }
+
+                fun decodeBody(body: ByteArray): T {
+                    val decodeStartNs = System.nanoTime()
+                    val decoded = DiagnosticsTrace.section("Linkpoint.AssetDecode.$label") {
+                        decode(body)
+                    }
+                    telemetry.recordDecodeNanos(System.nanoTime() - decodeStartNs)
+                    return decoded
+                }
+
+                val diskBytes = diskCache?.takeIf { it.enabled }?.let { dc ->
+                    withContext(ioDispatcher) { dc.get(cacheKey) }
+                }
+                val decoded = if (diskBytes != null) {
+                    telemetry.recordDiskHit()
+                    try {
+                        decodeBody(diskBytes)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (decodeError: Throwable) {
+                        // Poisoned disk entry: evict it and retry the network
+                        // once (official viewer deletes the cache entry on
+                        // decode failure instead of serving it forever).
+                        diskCache?.takeIf { it.enabled }?.let { dc ->
+                            withContext(ioDispatcher) { dc.removeKeys(listOf(cacheKey)) }
+                        }
+                        if (cap == null && capability() == null) throw decodeError
+                        val (downloaded, expectedDirGen) = downloadBody()
+                        val fresh = decodeBody(downloaded)
+                        diskCache?.takeIf { it.enabled }?.let { dc ->
+                            withContext(ioDispatcher) {
+                                dc.put(cacheKey, downloaded, expectedDirGeneration = expectedDirGen)
+                            }
+                        }
+                        fresh
+                    }
+                } else {
+                    val (downloaded, expectedDirGen) = downloadBody()
+                    // Decode BEFORE persisting: raw bytes that fail to decode
+                    // must never reach the disk cache (cache poisoning).
+                    val fresh = decodeBody(downloaded)
+                    if (generation.get() != reqGen) {
+                        throw CancellationException("CapabilityAssetCache reset for grid switch")
+                    }
                     diskCache?.takeIf { it.enabled }?.let { dc ->
                         withContext(ioDispatcher) {
                             dc.put(cacheKey, downloaded, expectedDirGeneration = expectedDirGen)
                         }
                     }
-                    downloaded
+                    fresh
                 }
-                if (generation.get() != reqGen) {
-                    throw CancellationException("CapabilityAssetCache reset for grid switch")
-                }
-                val decodeStartNs = System.nanoTime()
-                val decoded = DiagnosticsTrace.section("Linkpoint.AssetDecode.$label") {
-                    decode(body)
-                }
-                telemetry.recordDecodeNanos(System.nanoTime() - decodeStartNs)
                 if (generation.get() != reqGen) {
                     throw CancellationException("CapabilityAssetCache reset for grid switch")
                 }
@@ -604,15 +660,11 @@ internal class CapabilityAssetCache<T>(
                 synchronized(lruLock) {
                     if (generation.get() == reqGen && FailureTombstone.isCacheable(err)) {
                         val _ = failures.record(id, err)
-                        if (isPermanentMissingAssetError(err)) {
-                            val _ = transientFailures.remove(id)
-                        } else {
-                            val prevAttempts = transientFailures[id]?.attempts ?: 0
-                            transientFailures[id] = TransientFailureState(
-                                failedAtMs = clock(),
-                                attempts = prevAttempts + 1,
-                            )
-                        }
+                        val prevAttempts = transientFailures[id]?.attempts ?: 0
+                        transientFailures[id] = TransientFailureState(
+                            failedAtMs = clock(),
+                            attempts = prevAttempts + 1,
+                        )
                     }
                 }
                 val _ = cache.remove(id, job)
