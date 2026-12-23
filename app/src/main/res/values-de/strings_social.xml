@@ -276,11 +276,19 @@
         <item quantity="other">%1$d getragene Gegenstände oder Ordner mit getragenen Gegenständen werden übersprungen.</item>
     </plurals>
     <string name="inventory_demo_trash_dialog_title">Demos in den Papierkorb verschieben?</string>
+    <string name="inventory_filter_date_days">Tage</string>
+    <string name="inventory_filter_date_hours">Stunden</string>
+    <string name="inventory_filter_date_newer_than">Neuer als</string>
+    <string name="inventory_filter_date_older_than">Älter als</string>
     <string name="inventory_filter_more_types_helper">Die Auswahl eines weiteren Typs setzt den Kategoriefilter zurück.</string>
     <string name="inventory_filter_section_category">Kategorie (Einzelauswahl)</string>
+    <string name="inventory_filter_section_date">Datum</string>
     <string name="inventory_filter_section_more_types">Weitere Typen (Mehrfachauswahl)</string>
     <string name="inventory_filter_section_permissions">Berechtigungen (Mehrfachauswahl)</string>
     <string name="inventory_filter_section_scope">Bereich</string>
+    <string name="inventory_filter_since_logoff">Seit Abmeldung</string>
+    <string name="inventory_filter_since_logoff_fallback_summary">Noch keine vorherige Abmeldung; aktuelle Anmeldezeit wird verwendet.</string>
+    <string name="inventory_filter_since_logoff_summary">Seit Ende der vorherigen Sitzung</string>
     <plurals name="inventory_filters_active_cd">
         <item quantity="one">Filter, %1$d aktiv</item>
         <item quantity="other">Filter, %1$d aktiv</item>
@@ -427,6 +435,10 @@
         <item quantity="one">%1$d ungelesene Benachrichtigung</item>
         <item quantity="other">%1$d ungelesene Benachrichtigungen</item>
     </plurals>
+    <string name="notif_vip_dnd_override_active">Das Umgehen von Bitte nicht stören ist in den Android-Kanaleinstellungen aktiviert.</string>
+    <string name="notif_vip_dnd_override_open_settings">Kanaleinstellungen öffnen</string>
+    <string name="notif_vip_dnd_override_required_body">VIP-Freundes-IMs umgehen den In-World-Beschäftigt-Modus, aber Android erfordert die Aktivierung von Bitte nicht stören umgehen in den System-Kanaleinstellungen.</string>
+    <string name="notif_vip_dnd_override_required_title">Android Bitte nicht stören-Ausnahme ist aus</string>
     <string name="notif_world_alert_fallback">Weltwarnung</string>
     <string name="outfits_attachment_actions_cd">Anhang-Optionen</string>
     <string name="outfits_worn_attachment_attach_to">Anhängen an…</string>

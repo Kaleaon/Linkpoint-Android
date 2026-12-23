@@ -5,6 +5,7 @@ import androidx.annotation.StringRes
 import androidx.core.content.edit
 import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.login.AccountKey
+import app.linkpoint.core.lsl.LslPreprocessorConfig
 import app.linkpoint.core.scene.BuildCoordinateFrame
 import app.linkpoint.core.scene.BuildGridSettings
 import app.linkpoint.viewer.voice.VoiceCaptionDisplayMode
@@ -254,6 +255,11 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec(Prefs.KEY_BUILD_GRID_DECIMAL_PRECISION, SettingsCategory.APPEARANCE_UI, PrefValueType.INT))
         add(ExactPrefKeySpec(Prefs.KEY_BUILD_STRETCH_BOTH_SIDES, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_BUILD_STRETCH_TEXTURES, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(Prefs.KEY_LSL_PREPROCESSOR_ENABLED, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(Prefs.KEY_LSL_PREPROC_OPTIMIZER, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(Prefs.KEY_LSL_PREPROC_SWITCH, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(Prefs.KEY_LSL_PREPROC_LAZY_LISTS, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(Prefs.KEY_LSL_PREPROC_LOCAL_INCLUDE_URI, SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
 
         // ---- Graphics & Phototools ----
         add(ExactPrefKeySpec("render_engine_backend", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.STRING))
@@ -448,6 +454,9 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec(Prefs.KEY_RADAR_ALERT_LOCAL_CHAT, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_RADAR_ALERT_TOAST, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_RADAR_ALERT_SOUND, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(Prefs.KEY_FRIEND_PRESENCE_TOAST, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(Prefs.KEY_FRIEND_PRESENCE_LOCAL_CHAT, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(Prefs.KEY_FRIEND_PRESENCE_SOUND, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_KEYWORD_ALERTS_ENABLED, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_KEYWORD_ALERTS_LIST, SettingsCategory.SOCIAL_AO, PrefValueType.STRING))
         add(ExactPrefKeySpec(Prefs.KEY_KEYWORD_ALERTS_INCLUDE_AVATAR_NAME, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
@@ -591,5 +600,24 @@ fun Prefs.saveBuildGridSettings(settings: BuildGridSettings) {
         putInt(Prefs.KEY_BUILD_GRID_DECIMAL_PRECISION, clean.decimalPrecision)
         putBoolean(Prefs.KEY_BUILD_STRETCH_BOTH_SIDES, clean.stretchBothSides)
         putBoolean(Prefs.KEY_BUILD_STRETCH_TEXTURES, clean.stretchTextures)
+    }
+}
+
+fun Prefs.loadLslPreprocessorConfig(): LslPreprocessorConfig = LslPreprocessorConfig(
+    enabled = sp.getBoolean(Prefs.KEY_LSL_PREPROCESSOR_ENABLED, false),
+    optimizerEnabled = sp.getBoolean(Prefs.KEY_LSL_PREPROC_OPTIMIZER, false),
+    switchStatementEnabled = sp.getBoolean(Prefs.KEY_LSL_PREPROC_SWITCH, false),
+    lazyListsEnabled = sp.getBoolean(Prefs.KEY_LSL_PREPROC_LAZY_LISTS, false),
+    localIncludeFolderUri = sp.getString(Prefs.KEY_LSL_PREPROC_LOCAL_INCLUDE_URI, null),
+).sanitized()
+
+fun Prefs.saveLslPreprocessorConfig(config: LslPreprocessorConfig) {
+    val clean = config.sanitized()
+    sp.edit {
+        putBoolean(Prefs.KEY_LSL_PREPROCESSOR_ENABLED, clean.enabled)
+        putBoolean(Prefs.KEY_LSL_PREPROC_OPTIMIZER, clean.optimizerEnabled)
+        putBoolean(Prefs.KEY_LSL_PREPROC_SWITCH, clean.switchStatementEnabled)
+        putBoolean(Prefs.KEY_LSL_PREPROC_LAZY_LISTS, clean.lazyListsEnabled)
+        putString(Prefs.KEY_LSL_PREPROC_LOCAL_INCLUDE_URI, clean.localIncludeFolderUri.orEmpty())
     }
 }

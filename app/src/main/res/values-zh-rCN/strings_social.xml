@@ -261,11 +261,19 @@
         <item quantity="other">将跳过 %1$d 个正在穿戴的项目或包含穿戴项目的文件夹。</item>
     </plurals>
     <string name="inventory_demo_trash_dialog_title">将试用版移至回收站？</string>
+    <string name="inventory_filter_date_days">天</string>
+    <string name="inventory_filter_date_hours">小时</string>
+    <string name="inventory_filter_date_newer_than">晚于</string>
+    <string name="inventory_filter_date_older_than">早于</string>
     <string name="inventory_filter_more_types_helper">选择额外类型将清除分类筛选。</string>
     <string name="inventory_filter_section_category">分类（单选）</string>
+    <string name="inventory_filter_section_date">日期</string>
     <string name="inventory_filter_section_more_types">更多类型（多选）</string>
     <string name="inventory_filter_section_permissions">权限（多选）</string>
     <string name="inventory_filter_section_scope">范围</string>
+    <string name="inventory_filter_since_logoff">自上次注销以来</string>
+    <string name="inventory_filter_since_logoff_fallback_summary">尚无上次注销记录；使用当前登录时间。</string>
+    <string name="inventory_filter_since_logoff_summary">自上次会话结束以来</string>
     <plurals name="inventory_filters_active_cd">
         <item quantity="other">筛选，已启用 %1$d 项</item>
     </plurals>
@@ -404,6 +412,10 @@
     <plurals name="notif_unread_notifications_count">
         <item quantity="other">%1$d 条未读通知</item>
     </plurals>
+    <string name="notif_vip_dnd_override_active">已在 Android 通知渠道设置中启用勿扰模式例外。</string>
+    <string name="notif_vip_dnd_override_open_settings">打开渠道设置</string>
+    <string name="notif_vip_dnd_override_required_body">VIP 好友私聊可绕过世界内忙碌状态，但 Android 需要在系统渠道设置中启用“忽略勿扰模式”才能在设备勿扰时提醒。</string>
+    <string name="notif_vip_dnd_override_required_title">Android 勿扰模式例外已关闭</string>
     <string name="notif_world_alert_fallback">世界提醒</string>
     <string name="outfits_attachment_actions_cd">附件选项</string>
     <string name="outfits_worn_attachment_attach_to">附加到…</string>

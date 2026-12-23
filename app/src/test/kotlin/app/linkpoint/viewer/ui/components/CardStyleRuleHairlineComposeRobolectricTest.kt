@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
@@ -24,13 +25,22 @@ import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.KeywordAlertStyleResolver
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.buildLinkpointColorScheme
+import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.AppearanceBottomSheet
 import app.linkpoint.viewer.ui.LoginCardShell
+import app.linkpoint.viewer.ui.NotificationAlertSeverity
+import app.linkpoint.viewer.ui.resolveChatTranscriptRowSurfaceStyle
+import app.linkpoint.viewer.ui.resolveEffectiveTranscriptBodyColor
+import app.linkpoint.viewer.ui.resolveNotificationCardSurfaceStyle
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -359,165 +369,410 @@ class CardStyleRuleHairlineComposeRobolectricTest {
     }
 
     @Test
-    fun themedSurfaceAndThemedCardInSwissGridSuppressHairlinesForExplicitBorderAndOptOut() {
-        var explicitSurfaceBorder: BorderStroke? = null
-        var explicitSurfaceRule: ThemedCardRuleStyle? = null
-        var optOutSurfaceBorder: BorderStroke? = BorderStroke(1.dp, Color.Magenta)
-        var optOutSurfaceRule: ThemedCardRuleStyle? = null
+    fun themedSurfaceAndThemedCardInRuleLayoutsRouteSolidBorderAndRespectOptOutAndGradientBrushes() {
+        val rulePacks = listOf(LayoutPacks.SWISS, LayoutPacks.byKey("art_deco"))
+        for (pack in rulePacks) {
+            val palette = Palettes.byKey("ink")
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val look = LookResolver.resolve(pack, cs, extra)
+            val solidBorder = BorderStroke(2.dp, cs.primary)
+            val gradientBorder = BorderStroke(2.dp, Brush.linearGradient(listOf(cs.primary, cs.secondary)))
+            val expectedPrimaryTint = ColorContrast.ensureMinContrast(
+                cs.primary,
+                look.cardContrastSurface,
+                ColorContrast.WCAG_AA_CHROME,
+            )
+            val expectedAccentTint = ColorContrast.ensureMinContrast(
+                cs.error,
+                look.cardContrastSurface,
+                ColorContrast.WCAG_AA_CHROME,
+            )
 
-        var explicitCardBorder: BorderStroke? = null
-        var explicitCardRule: ThemedCardRuleStyle? = null
-        var optOutCardBorder: BorderStroke? = BorderStroke(1.dp, Color.Magenta)
-        var optOutCardRule: ThemedCardRuleStyle? = null
-        var expectedExplicitBorder: BorderStroke? = null
+            // 1. SolidColor BorderStroke routes to top hairline rule with surfaceBorder == null
+            val (routedSurfaceStyle, routedSurfacePolicy) = resolveThemedSurfacePolicy(
+                look = look,
+                colorScheme = cs,
+                glassEnabled = false,
+                role = ThemedSurfaceRole.CARD,
+                border = solidBorder,
+                useDefaultBorder = true,
+            )
+            val routedSurfaceRule = resolveThemedSurfaceRuleStyle(
+                look = look,
+                role = ThemedSurfaceRole.CARD,
+                useDefaultBorder = true,
+                border = solidBorder,
+                borderColor = null,
+                colorScheme = cs,
+            )
+            assertNull("${pack.key}: CARD ThemedSurface must omit style border for routed SolidColor", routedSurfaceStyle.border)
+            assertNull("${pack.key}: CARD ThemedSurface must omit surfaceBorder for routed SolidColor", routedSurfacePolicy.surfaceBorder)
+            assertEquals(1.dp, routedSurfaceRule.topRuleWidth)
+            assertEquals(0.dp, routedSurfaceRule.bottomRuleWidth)
+            assertEquals(expectedPrimaryTint, routedSurfaceRule.ruleColor)
+            assertTrue(
+                ColorContrast.contrastRatio(routedSurfaceRule.ruleColor, look.cardContrastSurface) >= ColorContrast.WCAG_AA_CHROME,
+            )
 
+            val routedCardPolicy = resolveThemedCardSurfacePolicy(
+                look = look,
+                colorScheme = cs,
+                glassEnabled = false,
+                border = solidBorder,
+                useDefaultBorder = true,
+            )
+            val routedCardRule = resolveThemedCardRuleStyle(
+                look = look,
+                accentBarColor = null,
+                colorScheme = cs,
+                useDefaultBorder = true,
+                border = solidBorder,
+                borderColor = null,
+            )
+            assertNull("${pack.key}: ThemedCard must omit surfaceBorder for routed SolidColor", routedCardPolicy.surfaceBorder)
+            assertEquals(1.dp, routedCardRule.topRuleWidth)
+            assertEquals(0.dp, routedCardRule.bottomRuleWidth)
+            assertEquals(expectedPrimaryTint, routedCardRule.ruleColor)
+
+            // 2. accentBarColor takes precedence over routed SolidColor BorderStroke
+            val accentOverSolidRule = resolveThemedCardRuleStyle(
+                look = look,
+                accentBarColor = cs.error,
+                colorScheme = cs,
+                useDefaultBorder = true,
+                border = solidBorder,
+                borderColor = cs.secondary,
+            )
+            assertEquals(1.dp, accentOverSolidRule.topRuleWidth)
+            assertEquals(0.dp, accentOverSolidRule.bottomRuleWidth)
+            assertEquals(expectedAccentTint, accentOverSolidRule.ruleColor)
+
+            // 3. Explicit opt-out (allowRuleBorderRouting = false) preserves 4-sided border and zeroes rule
+            val (_, optOutRoutingSurfacePolicy) = resolveThemedSurfacePolicy(
+                look = look,
+                colorScheme = cs,
+                glassEnabled = false,
+                role = ThemedSurfaceRole.CARD,
+                border = solidBorder,
+                useDefaultBorder = true,
+                allowRuleBorderRouting = false,
+            )
+            val optOutRoutingSurfaceRule = resolveThemedSurfaceRuleStyle(
+                look = look,
+                role = ThemedSurfaceRole.CARD,
+                useDefaultBorder = true,
+                border = solidBorder,
+                borderColor = null,
+                colorScheme = cs,
+                allowRuleBorderRouting = false,
+            )
+            assertEquals(solidBorder, optOutRoutingSurfacePolicy.surfaceBorder)
+            assertEquals(0.dp, optOutRoutingSurfaceRule.topRuleWidth)
+            assertEquals(Color.Transparent, optOutRoutingSurfaceRule.ruleColor)
+
+            val optOutRoutingCardPolicy = resolveThemedCardSurfacePolicy(
+                look = look,
+                colorScheme = cs,
+                glassEnabled = false,
+                border = solidBorder,
+                useDefaultBorder = true,
+                allowRuleBorderRouting = false,
+            )
+            val optOutRoutingCardRule = resolveThemedCardRuleStyle(
+                look = look,
+                accentBarColor = cs.error,
+                colorScheme = cs,
+                useDefaultBorder = true,
+                border = solidBorder,
+                borderColor = cs.error,
+                allowRuleBorderRouting = false,
+            )
+            assertEquals(solidBorder, optOutRoutingCardPolicy.surfaceBorder)
+            assertEquals(0.dp, optOutRoutingCardRule.topRuleWidth)
+            assertEquals(Color.Transparent, optOutRoutingCardRule.ruleColor)
+
+            // 4. Non-SolidColor gradient Brush preserves 4-sided border and zeroes rule
+            val (_, gradientSurfacePolicy) = resolveThemedSurfacePolicy(
+                look = look,
+                colorScheme = cs,
+                glassEnabled = false,
+                role = ThemedSurfaceRole.CARD,
+                border = gradientBorder,
+                useDefaultBorder = true,
+            )
+            val gradientSurfaceRule = resolveThemedSurfaceRuleStyle(
+                look = look,
+                role = ThemedSurfaceRole.CARD,
+                useDefaultBorder = true,
+                border = gradientBorder,
+                borderColor = null,
+                colorScheme = cs,
+            )
+            assertEquals(gradientBorder, gradientSurfacePolicy.surfaceBorder)
+            assertEquals(0.dp, gradientSurfaceRule.topRuleWidth)
+            assertEquals(Color.Transparent, gradientSurfaceRule.ruleColor)
+
+            val gradientCardPolicy = resolveThemedCardSurfacePolicy(
+                look = look,
+                colorScheme = cs,
+                glassEnabled = false,
+                border = gradientBorder,
+                useDefaultBorder = true,
+            )
+            val gradientCardRule = resolveThemedCardRuleStyle(
+                look = look,
+                accentBarColor = cs.error,
+                colorScheme = cs,
+                useDefaultBorder = true,
+                border = gradientBorder,
+                borderColor = cs.error,
+            )
+            assertEquals(gradientBorder, gradientCardPolicy.surfaceBorder)
+            assertEquals(0.dp, gradientCardRule.topRuleWidth)
+            assertEquals(Color.Transparent, gradientCardRule.ruleColor)
+
+            // 5. useDefaultBorder = false suppresses rules and keeps explicit border untouched
+            val (_, noDefaultBorderSurfacePolicy) = resolveThemedSurfacePolicy(
+                look = look,
+                colorScheme = cs,
+                glassEnabled = false,
+                role = ThemedSurfaceRole.CARD,
+                border = solidBorder,
+                useDefaultBorder = false,
+            )
+            val noDefaultBorderSurfaceRule = resolveThemedSurfaceRuleStyle(
+                look = look,
+                role = ThemedSurfaceRole.CARD,
+                useDefaultBorder = false,
+                border = solidBorder,
+                borderColor = null,
+                colorScheme = cs,
+            )
+            assertEquals(solidBorder, noDefaultBorderSurfacePolicy.surfaceBorder)
+            assertEquals(0.dp, noDefaultBorderSurfaceRule.topRuleWidth)
+            assertEquals(Color.Transparent, noDefaultBorderSurfaceRule.ruleColor)
+
+            // 6. Non-CARD roles (BADGE, PANEL, TILE) preserve 4-sided SolidColor borders
+            for (nonCardRole in listOf(ThemedSurfaceRole.BADGE, ThemedSurfaceRole.PANEL, ThemedSurfaceRole.TILE)) {
+                val (_, nonCardPolicy) = resolveThemedSurfacePolicy(
+                    look = look,
+                    colorScheme = cs,
+                    glassEnabled = false,
+                    role = nonCardRole,
+                    border = solidBorder,
+                    useDefaultBorder = true,
+                )
+                val nonCardRule = resolveThemedSurfaceRuleStyle(
+                    look = look,
+                    role = nonCardRole,
+                    useDefaultBorder = true,
+                    border = solidBorder,
+                    borderColor = null,
+                    colorScheme = cs,
+                )
+                assertEquals("${pack.key} $nonCardRole must preserve 4-sided border", solidBorder, nonCardPolicy.surfaceBorder)
+                assertEquals(0.dp, nonCardRule.topRuleWidth)
+            }
+        }
+
+        // Compose smoke test for routed SolidColor, opt-out, and gradient brush
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.byKey("ink"), layout = LayoutPacks.SWISS) {
-                val look = LocalLinkpointLook.current
                 val cs = MaterialTheme.colorScheme
-                val explicit = BorderStroke(2.dp, cs.primary)
-                expectedExplicitBorder = explicit
-
-                val (_, expSurfPolicy) = resolveThemedSurfacePolicy(
-                    look = look,
-                    colorScheme = cs,
-                    glassEnabled = false,
-                    role = ThemedSurfaceRole.CARD,
-                    border = explicit,
-                    useDefaultBorder = true,
-                )
-                explicitSurfaceBorder = expSurfPolicy.surfaceBorder
-                explicitSurfaceRule = resolveThemedSurfaceRuleStyle(
-                    look = look,
-                    role = ThemedSurfaceRole.CARD,
-                    useDefaultBorder = true,
-                    border = explicit,
-                    borderColor = null,
-                    colorScheme = cs,
-                )
-
-                val (_, optOutSurfPolicy) = resolveThemedSurfacePolicy(
-                    look = look,
-                    colorScheme = cs,
-                    glassEnabled = false,
-                    role = ThemedSurfaceRole.CARD,
-                    border = null,
-                    borderColor = null,
-                    useDefaultBorder = false,
-                )
-                optOutSurfaceBorder = optOutSurfPolicy.surfaceBorder
-                optOutSurfaceRule = resolveThemedSurfaceRuleStyle(
-                    look = look,
-                    role = ThemedSurfaceRole.CARD,
-                    useDefaultBorder = false,
-                    border = null,
-                    borderColor = null,
-                    colorScheme = cs,
-                )
-
-                val expCardPolicy = resolveThemedCardSurfacePolicy(
-                    look = look,
-                    colorScheme = cs,
-                    glassEnabled = false,
-                    border = explicit,
-                    useDefaultBorder = true,
-                )
-                explicitCardBorder = expCardPolicy.surfaceBorder
-                explicitCardRule = resolveThemedCardRuleStyle(
-                    look = look,
-                    accentBarColor = cs.error,
-                    colorScheme = cs,
-                    useDefaultBorder = true,
-                    border = explicit,
-                    borderColor = cs.error,
-                )
-
-                val optOutCardPolicy = resolveThemedCardSurfacePolicy(
-                    look = look,
-                    colorScheme = cs,
-                    glassEnabled = false,
-                    border = null,
-                    borderColor = null,
-                    useDefaultBorder = false,
-                )
-                optOutCardBorder = optOutCardPolicy.surfaceBorder
-                optOutCardRule = resolveThemedCardRuleStyle(
-                    look = look,
-                    accentBarColor = cs.error,
-                    colorScheme = cs,
-                    useDefaultBorder = false,
-                    border = null,
-                    borderColor = cs.error,
-                )
-
+                val solid = BorderStroke(1.dp, cs.primary)
+                val gradient = BorderStroke(1.dp, Brush.linearGradient(listOf(cs.primary, cs.secondary)))
                 Column {
                     ThemedSurface(
                         role = ThemedSurfaceRole.CARD,
-                        border = explicit,
+                        border = solid,
                         modifier = Modifier
                             .width(220.dp)
-                            .testTag("swiss_surface_explicit_border"),
+                            .testTag("swiss_surface_routed_solid"),
                     ) {
-                        Text("Explicit border surface")
+                        Text("Routed solid border surface")
                     }
                     ThemedSurface(
                         role = ThemedSurfaceRole.CARD,
-                        useDefaultBorder = false,
+                        border = solid,
+                        allowRuleBorderRouting = false,
                         modifier = Modifier
                             .width(220.dp)
-                            .testTag("swiss_surface_opt_out"),
+                            .testTag("swiss_surface_opt_out_routing"),
                     ) {
-                        Text("Opt-out border surface")
+                        Text("Opt-out routing surface")
                     }
                     ThemedCard(
-                        border = explicit,
+                        border = solid,
+                        accentBarColor = cs.error,
                         modifier = Modifier
                             .width(220.dp)
-                            .testTag("swiss_card_explicit_border"),
+                            .testTag("swiss_card_routed_solid_accent"),
                     ) {
-                        Text("Explicit border card")
+                        Text("Routed solid + accent card")
                     }
                     ThemedCard(
-                        useDefaultBorder = false,
+                        border = gradient,
                         modifier = Modifier
                             .width(220.dp)
-                            .testTag("swiss_card_opt_out"),
+                            .testTag("swiss_card_gradient_border"),
                     ) {
-                        Text("Opt-out border card")
+                        Text("Gradient border card")
                     }
                 }
             }
         }
         composeRule.waitForIdle()
 
-        val _ = composeRule.onNodeWithTag("swiss_surface_explicit_border").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("swiss_surface_opt_out").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("swiss_card_explicit_border").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("swiss_card_opt_out").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("swiss_surface_routed_solid").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("swiss_surface_opt_out_routing").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("swiss_card_routed_solid_accent").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("swiss_card_gradient_border").assertIsDisplayed()
+    }
 
-        val resolvedExplicitSurfaceRule = requireNotNull(explicitSurfaceRule)
-        val resolvedOptOutSurfaceRule = requireNotNull(optOutSurfaceRule)
-        val resolvedExplicitCardRule = requireNotNull(explicitCardRule)
-        val resolvedOptOutCardRule = requireNotNull(optOutCardRule)
+    @Test
+    fun notificationCardAndChatTranscriptRowsUseRuleGroundAndTopHairlineInSwissAndArtDeco() {
+        val rulePacks = listOf(LayoutPacks.SWISS, LayoutPacks.byKey("art_deco"))
+        for (pack in rulePacks) {
+            val palette = Palettes.byKey("ink")
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val look = LookResolver.resolve(pack, cs, extra)
 
-        assertEquals(expectedExplicitBorder, explicitSurfaceBorder)
-        assertEquals(0.dp, resolvedExplicitSurfaceRule.topRuleWidth)
-        assertEquals(0.dp, resolvedExplicitSurfaceRule.bottomRuleWidth)
-        assertEquals(Color.Transparent, resolvedExplicitSurfaceRule.ruleColor)
+            // NotificationCard styles
+            val unreadNotif = resolveNotificationCardSurfaceStyle(
+                look = look,
+                colorScheme = cs,
+                isActive = true,
+                isUnread = true,
+                isCautionCard = false,
+                alertSeverity = null,
+            )
+            assertEquals(Color.Transparent, unreadNotif.containerColor)
+            assertNull(unreadNotif.border)
+            assertEquals(cs.primary, unreadNotif.accentBarColor)
+            val unreadNotifRule = resolveThemedCardRuleStyle(
+                look = look,
+                accentBarColor = unreadNotif.accentBarColor,
+                containerColor = unreadNotif.containerColor,
+                colorScheme = cs,
+                border = unreadNotif.border,
+            )
+            assertEquals(1.dp, unreadNotifRule.topRuleWidth)
+            assertEquals(0.dp, unreadNotifRule.bottomRuleWidth)
+            assertTrue(
+                ColorContrast.contrastRatio(unreadNotifRule.ruleColor, look.cardContrastSurface) >= ColorContrast.WCAG_AA_CHROME,
+            )
 
-        assertNull(optOutSurfaceBorder)
-        assertEquals(0.dp, resolvedOptOutSurfaceRule.topRuleWidth)
-        assertEquals(0.dp, resolvedOptOutSurfaceRule.bottomRuleWidth)
-        assertEquals(Color.Transparent, resolvedOptOutSurfaceRule.ruleColor)
+            val cautionNotif = resolveNotificationCardSurfaceStyle(
+                look = look,
+                colorScheme = cs,
+                isActive = true,
+                isUnread = true,
+                isCautionCard = true,
+                alertSeverity = NotificationAlertSeverity.CRITICAL,
+            )
+            assertEquals(Color.Transparent, cautionNotif.containerColor)
+            assertNull(cautionNotif.border)
+            assertEquals(cs.error, cautionNotif.accentBarColor)
 
-        assertEquals(expectedExplicitBorder, explicitCardBorder)
-        assertEquals(0.dp, resolvedExplicitCardRule.topRuleWidth)
-        assertEquals(0.dp, resolvedExplicitCardRule.bottomRuleWidth)
-        assertEquals(Color.Transparent, resolvedExplicitCardRule.ruleColor)
+            // ChatTranscriptRow styles
+            val alertStyle = KeywordAlertStyleResolver.resolveFromAccent(
+                rawAccent = extra.warn,
+                baseSurface = cs.surfaceContainer,
+                onSurface = cs.onSurface,
+            )
+            val standardChat = resolveChatTranscriptRowSurfaceStyle(
+                look = look,
+                colorScheme = cs,
+                bubbleBg = cs.surfaceContainer,
+                bubbleBorder = cs.outlineVariant.copy(alpha = 0.45f),
+                resolvedAlertStyle = alertStyle,
+                isKeywordMatch = false,
+                isHistorical = false,
+                isActiveSearchMessage = false,
+            )
+            assertEquals(Color.Transparent, standardChat.containerColor)
+            assertNull(standardChat.border)
+            assertNull(standardChat.borderColor)
+            assertTrue(standardChat.useDefaultBorder)
+            val standardChatRule = resolveThemedSurfaceRuleStyle(
+                look = look,
+                role = ThemedSurfaceRole.CARD,
+                useDefaultBorder = standardChat.useDefaultBorder,
+                border = standardChat.border,
+                borderColor = standardChat.borderColor,
+                containerColor = standardChat.containerColor,
+                colorScheme = cs,
+            )
+            assertEquals(1.dp, standardChatRule.topRuleWidth)
+            assertEquals(0.dp, standardChatRule.bottomRuleWidth)
+            assertEquals(look.headerDividerColor, standardChatRule.ruleColor)
 
-        assertNull(optOutCardBorder)
-        assertEquals(0.dp, resolvedOptOutCardRule.topRuleWidth)
-        assertEquals(0.dp, resolvedOptOutCardRule.bottomRuleWidth)
-        assertEquals(Color.Transparent, resolvedOptOutCardRule.ruleColor)
+            val keywordChat = resolveChatTranscriptRowSurfaceStyle(
+                look = look,
+                colorScheme = cs,
+                bubbleBg = alertStyle.bubbleSurface,
+                bubbleBorder = alertStyle.bubbleBorder,
+                resolvedAlertStyle = alertStyle,
+                isKeywordMatch = true,
+                isHistorical = false,
+                isActiveSearchMessage = false,
+            )
+            assertEquals(Color.Transparent, keywordChat.containerColor)
+            assertNull(keywordChat.border)
+            assertNotNull(keywordChat.borderColor)
+            assertTrue(keywordChat.useDefaultBorder)
+            val keywordChatRule = resolveThemedSurfaceRuleStyle(
+                look = look,
+                role = ThemedSurfaceRole.CARD,
+                useDefaultBorder = keywordChat.useDefaultBorder,
+                border = keywordChat.border,
+                borderColor = keywordChat.borderColor,
+                containerColor = keywordChat.containerColor,
+                colorScheme = cs,
+            )
+            assertEquals(1.dp, keywordChatRule.topRuleWidth)
+            assertTrue(
+                ColorContrast.contrastRatio(keywordChatRule.ruleColor, look.cardContrastSurface) >= ColorContrast.WCAG_AA_CHROME,
+            )
+            val keywordBodyColor = resolveEffectiveTranscriptBodyColor(
+                look = look,
+                colorScheme = cs,
+                resolvedAlertStyle = alertStyle,
+                isKeywordMatch = true,
+                isHistorical = false,
+            )
+            assertTrue(
+                ColorContrast.contrastRatio(keywordBodyColor, cs.surface) >= ColorContrast.WCAG_AA_TEXT,
+            )
+
+            val activeSearchChat = resolveChatTranscriptRowSurfaceStyle(
+                look = look,
+                colorScheme = cs,
+                bubbleBg = cs.surfaceContainer,
+                bubbleBorder = cs.outlineVariant.copy(alpha = 0.45f),
+                resolvedAlertStyle = alertStyle,
+                isKeywordMatch = false,
+                isHistorical = false,
+                isActiveSearchMessage = true,
+            )
+            assertEquals(Color.Transparent, activeSearchChat.containerColor)
+            assertNull(activeSearchChat.border)
+            assertEquals(cs.secondary, activeSearchChat.borderColor)
+            val activeSearchRule = resolveThemedSurfaceRuleStyle(
+                look = look,
+                role = ThemedSurfaceRole.CARD,
+                useDefaultBorder = activeSearchChat.useDefaultBorder,
+                border = activeSearchChat.border,
+                borderColor = activeSearchChat.borderColor,
+                containerColor = activeSearchChat.containerColor,
+                colorScheme = cs,
+            )
+            assertEquals(1.dp, activeSearchRule.topRuleWidth)
+            assertTrue(
+                ColorContrast.contrastRatio(activeSearchRule.ruleColor, look.cardContrastSurface) >= ColorContrast.WCAG_AA_CHROME,
+            )
+        }
     }
 }

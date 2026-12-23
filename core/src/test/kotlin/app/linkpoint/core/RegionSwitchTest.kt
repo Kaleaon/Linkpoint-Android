@@ -1468,6 +1468,128 @@ class RegionSwitchTest {
         }
     }
 
+    @Test fun crossedRegionClearsPriorParentLocalIdSoSameNumericParentIdSatisfiesGraceWindow() = runBlocking {
+        FakeSim("West", 1000, 1001).use { west ->
+            FakeSim("East", 1001, 1001).use { east ->
+                val caps = Caps()
+                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+                val nowMs = AtomicLong(1_000L)
+                val s = ViewerSession(
+                    caps.http(),
+                    scope,
+                    monotonicClock = { nowMs.get() },
+                    eventQueueBaseBackoffMs = 20L,
+                    endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                    eventQueueMinHeldPollMs = 0L,
+                    sitTransitionGraceMs = 3_000L,
+                )
+                try {
+                    s.connect(login(west, caps.seed("west")))
+                    val _ = s.region.awaitStateValue(what = "West region") { it?.takeIf { r -> r.name == "West" } }
+
+                    val seatAId = UUID.randomUUID()
+                    val seatBId = UUID.randomUUID()
+                    val eyeOffsetA = Vec3(0f, -3.5f, 1.5f)
+                    val atOffsetA = Vec3(0f, 1.2f, 0.4f)
+                    val eyeOffsetB = Vec3(0f, -6.0f, 2.5f)
+                    val atOffsetB = Vec3(0f, 2.0f, 0.8f)
+
+                    s.scene.putForTest(
+                        SimObject(
+                            localId = 99L,
+                            fullId = seatAId,
+                            parentId = 0L,
+                            pcode = PCode.PRIM,
+                            position = Vec3(250f, 128f, 30f),
+                            scale = Vec3(1f, 1f, 1f),
+                            rotation = Quat.IDENTITY,
+                        ),
+                    )
+                    s.scene.putForTest(
+                        SimObject(
+                            localId = 100L,
+                            fullId = seatBId,
+                            parentId = 0L,
+                            pcode = PCode.PRIM,
+                            position = Vec3(252f, 128f, 30f),
+                            scale = Vec3(1f, 1f, 1f),
+                            rotation = Quat.IDENTITY,
+                        ),
+                    )
+
+                    assertTrue(s.sitOn(seatAId))
+                    val sitRespA = WireWriter()
+                        .uuid(seatAId)
+                        .bool(false)
+                        .vec3(0f, 0f, 0.5f)
+                        .quat(0f, 0f, 0f)
+                        .vec3(eyeOffsetA.x, eyeOffsetA.y, eyeOffsetA.z)
+                        .vec3(atOffsetA.x, atOffsetA.y, atOffsetA.z)
+                        .bool(false)
+                    west.inject(Outgoing(Msg.AvatarSitResponse, sitRespA.toByteArray(), reliable = true))
+                    val camA = s.sitCamera.awaitStateValue(what = "seat A camera") { it }
+                    assertEquals(seatAId, camA.targetId)
+
+                    s.scene.putForTest(
+                        SimObject(
+                            localId = 42L,
+                            fullId = west.agent,
+                            parentId = 99L,
+                            pcode = PCode.AVATAR,
+                            position = Vec3(250f, 128f, 30f),
+                            scale = Vec3(0.5f, 0.5f, 1.8f),
+                            rotation = Quat.IDENTITY,
+                        ),
+                    )
+                    s.followOwnAvatar()
+                    val _ = s.isSeated.awaitState(what = "seated on seat A in West") { it }
+
+                    // Start a staged seat switch to seat B (recording priorParentLocalId = 99L) without reparenting.
+                    assertTrue(s.sitOn(seatBId))
+                    val sitRespB = WireWriter()
+                        .uuid(seatBId)
+                        .bool(false)
+                        .vec3(0f, 0f, 0.5f)
+                        .quat(0f, 0f, 0f)
+                        .vec3(eyeOffsetB.x, eyeOffsetB.y, eyeOffsetB.z)
+                        .vec3(atOffsetB.x, atOffsetB.y, atOffsetB.z)
+                        .bool(true)
+                    west.inject(Outgoing(Msg.AvatarSitResponse, sitRespB.toByteArray(), reliable = true))
+                    s.followOwnAvatar()
+                    assertEquals(camA, s.sitCamera.value)
+
+                    // Cross into East; destination region reuses numeric localId 99L for the vehicle.
+                    caps.queue("west").add(simEvent("CrossedRegion", "RegionData", east, caps.seed("east")))
+                    val _ = s.region.awaitStateValue(what = "East region") { it?.takeIf { r -> r.name == "East" } }
+                    assertNull(s.scene.findByFullId(west.agent))
+
+                    s.scene.putForTest(
+                        SimObject(
+                            localId = 142L,
+                            fullId = west.agent,
+                            parentId = 99L,
+                            pcode = PCode.AVATAR,
+                            position = Vec3(2f, 128f, 30f),
+                            scale = Vec3(0.5f, 0.5f, 1.8f),
+                            rotation = Quat.IDENTITY,
+                        ),
+                    )
+                    s.followOwnAvatar()
+
+                    // Advance past grace window: new region's parentId 99L must have satisfied the crossing cleanly.
+                    val _ = nowMs.addAndGet(4_000L)
+                    s.followOwnAvatar()
+                    assertTrue(s.isSeated.value)
+                    assertEquals(camA, s.sitCamera.value)
+                    assertFalse(s.sitCamera.value?.forceMouselook == true)
+                } finally {
+                    s.logout()
+                    scope.cancel()
+                }
+            }
+        }
+    }
+
     @Test fun crossedRegionClearsSitStateAndCameraAfterGraceExpiresWhenUnseated() = runBlocking {
         FakeSim("West", 1000, 1001).use { west ->
             FakeSim("East", 1001, 1001).use { east ->
@@ -2079,6 +2201,251 @@ class RegionSwitchTest {
                 } finally {
                     s.logout()
                     scope.cancel()
+                }
+            }
+        }
+    }
+
+    private fun gatedChildCircuitFactory(
+        childPort: Int,
+        gateChildSends: java.util.concurrent.atomic.AtomicBoolean,
+        childSendBlocked: CompletableDeferred<Unit>,
+        allowChildSend: java.util.concurrent.CountDownLatch,
+        onChildCircuitCreated: (app.linkpoint.core.net.Circuit) -> Unit,
+    ): (CoroutineScope, String, Int) -> app.linkpoint.core.net.Circuit = { circuitScope, host, port ->
+        val socketFactory: () -> java.net.DatagramSocket = if (port == childPort) {
+            {
+                app.linkpoint.core.net.GatedSendUdpSocket(
+                    gate = gateChildSends,
+                    sendBlocked = childSendBlocked,
+                    allowSend = allowChildSend,
+                )
+            }
+        } else {
+            app.linkpoint.core.net.GatedSendUdpSocket.unblockedFactory()
+        }
+        app.linkpoint.core.net.Circuit(
+            scope = circuitScope,
+            remote = java.net.InetSocketAddress(host, port),
+            endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            socketFactory = socketFactory,
+        ).also { created ->
+            if (port == childPort) {
+                onChildCircuitCreated(created)
+            }
+        }
+    }
+
+    @Test fun cancellingEnterSimulatorDuringChildFlushStillClosesChildrenAndStartsCaps() = runBlocking {
+        FakeSim("RegionA", 1000, 1001).use { regionA ->
+            FakeSim("Neighbor", 1000, 1002).use { neighbor ->
+                FakeSim("RegionB", 1001, 1001).use { regionB ->
+                    val caps = Caps()
+                    val scope = CoroutineScope(coroutineContext + SupervisorJob())
+                    val gateChildSends = java.util.concurrent.atomic.AtomicBoolean(false)
+                    val childSendBlocked = CompletableDeferred<Unit>()
+                    val allowChildSend = java.util.concurrent.CountDownLatch(1)
+                    var neighborCircuit: app.linkpoint.core.net.Circuit? = null
+                    val s = ViewerSession(
+                        caps.http(),
+                        scope,
+                        eventQueueBaseBackoffMs = 20L,
+                        endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                        eventQueueMinHeldPollMs = 0L,
+                        circuitFactory = gatedChildCircuitFactory(
+                            childPort = neighbor.socket.localPort,
+                            gateChildSends = gateChildSends,
+                            childSendBlocked = childSendBlocked,
+                            allowChildSend = allowChildSend,
+                            onChildCircuitCreated = { neighborCircuit = it },
+                        ),
+                    )
+                    try {
+                        s.childCircuitFlushTimeoutMs = 5_000L
+                        s.connect(login(regionA, caps.seed("a")))
+                        val _ = s.region.awaitStateValue(what = "RegionA") { it?.takeIf { r -> r.name == "RegionA" } }
+                        val originCircuit = checkNotNull(s.currentCircuit)
+
+                        caps.queue("a").add(enableSimulator(neighbor))
+                        neighbor.awaitCondition(timeoutMs = 3_000, what = "neighbor child circuit") {
+                            it.circuitCodeCount >= 1 && s.hasChildCircuit("127.0.0.1", neighbor.socket.localPort)
+                        }
+                        val childCircuit = checkNotNull(neighborCircuit)
+
+                        // Block the child circuit's sendLoop on the arrival AgentUpdate so enterSimulator
+                        // suspends inside awaitSendQueueDrain after closing RegionA's circuit.
+                        gateChildSends.set(true)
+                        val entryJob = scope.launch {
+                            s.enterSimulator(
+                                ip = "127.0.0.1",
+                                port = regionB.socket.localPort,
+                                seedCapability = caps.seed("b"),
+                                clearFlight = false,
+                                isRegionCrossing = true,
+                                restorePreviousOnCancel = true,
+                            )
+                        }
+
+                        withTimeout(5_000) { childSendBlocked.await() }
+                        regionB.awaitCondition(timeoutMs = 5_000, what = "RegionA circuit closed before child flush") {
+                            originCircuit.isClosed
+                        }
+
+                        // Cancel while suspended in child flush, then unblock the child socket send.
+                        entryJob.cancel()
+                        allowChildSend.countDown()
+                        entryJob.join()
+
+                        assertTrue("enterSimulator must propagate cancellation after finalization", entryJob.isCancelled)
+                        assertEquals("departed child circuits must be closed", 0, s.childCircuitCount)
+                        assertTrue("neighbor child circuit must be closed", childCircuit.isClosed)
+                        val eq = s.capabilities.awaitStateValue(timeoutMs = 5_000, what = "RegionB EventQueueGet") {
+                            it["EventQueueGet"]?.takeIf { url -> url == caps.eq("b") }
+                        }
+                        assertEquals(caps.eq("b"), eq)
+                    } finally {
+                        allowChildSend.countDown()
+                        s.logout()
+                        scope.cancel()
+                    }
+                }
+            }
+        }
+    }
+
+    @Test fun supersededCrossingDuringChildFlushFollowedByTimeoutRestoresDestinationWithActiveCaps() = runBlocking {
+        FakeSim("RegionA", 1000, 1001).use { regionA ->
+            FakeSim("Neighbor", 1000, 1002).use { neighbor ->
+                FakeSim("RegionB", 1001, 1001).use { regionB ->
+                    FakeSim("RegionC", 1002, 1001).use { regionC ->
+                        // RegionC drops all handshakes so the superseding crossing times out and restores RegionB.
+                        regionC.ignoreFirstClients = 10
+                        val caps = Caps()
+                        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+                        val gateChildSends = java.util.concurrent.atomic.AtomicBoolean(false)
+                        val childSendBlocked = CompletableDeferred<Unit>()
+                        val allowChildSend = java.util.concurrent.CountDownLatch(1)
+                        var neighborCircuit: app.linkpoint.core.net.Circuit? = null
+                        val s = ViewerSession(
+                            caps.http(),
+                            scope,
+                            handshakeTimeoutMs = 250L,
+                            eventQueueBaseBackoffMs = 20L,
+                            endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                            eventQueueMinHeldPollMs = 0L,
+                            circuitFactory = gatedChildCircuitFactory(
+                                childPort = neighbor.socket.localPort,
+                                gateChildSends = gateChildSends,
+                                childSendBlocked = childSendBlocked,
+                                allowChildSend = allowChildSend,
+                                onChildCircuitCreated = { neighborCircuit = it },
+                            ),
+                        )
+                        val notices = s.notices.recordIn(scope)
+                        try {
+                            s.childCircuitFlushTimeoutMs = 5_000L
+                            s.connect(login(regionA, caps.seed("a")))
+                            val _ = s.region.awaitStateValue(what = "RegionA") { it?.takeIf { r -> r.name == "RegionA" } }
+                            val originCircuit = checkNotNull(s.currentCircuit)
+
+                            caps.queue("a").add(enableSimulator(neighbor))
+                            neighbor.awaitCondition(timeoutMs = 3_000, what = "neighbor child circuit") {
+                                it.circuitCodeCount >= 1 && s.hasChildCircuit("127.0.0.1", neighbor.socket.localPort)
+                            }
+                            val childCircuit = checkNotNull(neighborCircuit)
+
+                            gateChildSends.set(true)
+                            caps.queue("a").add(simEvent("CrossedRegion", "RegionData", regionB, caps.seed("b")))
+
+                            withTimeout(5_000) { childSendBlocked.await() }
+                            regionB.awaitCondition(timeoutMs = 5_000, what = "RegionA closed and RegionB active") {
+                                originCircuit.isClosed && s.region.value?.name == "RegionB"
+                            }
+
+                            // Supersede the A->B handoff while it is suspended in child flush; C will time out.
+                            regionB.inject(udpCrossedRegionPacket(regionA.agent, regionC, caps.seed("c")))
+                            regionB.awaitCondition(timeoutMs = 5_000, what = "RegionC handoff queued") {
+                                s.regionHandoffCoordinator.inFlightDestination()?.port == regionC.socket.localPort
+                            }
+
+                            allowChildSend.countDown()
+
+                            val err = notices.awaitStateValue(timeoutMs = 5_000, what = "RegionC crossing failure notice") { list ->
+                                list.filterIsInstance<ViewerNotice.Error>().firstOrNull()
+                            }
+                            assertTrue(err.text, err.text.contains("Crossing into the next region failed"))
+                            assertEquals("departed child circuits must be closed", 0, s.childCircuitCount)
+                            assertTrue("neighbor child circuit must be closed", childCircuit.isClosed)
+                            assertEquals("RegionB", s.region.value?.name)
+                            assertEquals(ConnectionState.CONNECTED, s.state.value)
+                            val eq = s.capabilities.awaitStateValue(timeoutMs = 5_000, what = "RegionB EventQueueGet") {
+                                it["EventQueueGet"]?.takeIf { url -> url == caps.eq("b") }
+                            }
+                            assertEquals(caps.eq("b"), eq)
+                            s.sendChat("still in B")
+                            val _ = regionB.awaitChat { it == "still in B" }
+                        } finally {
+                            allowChildSend.countDown()
+                            s.logout()
+                            scope.cancel()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test fun stalledChildSocketDuringFinalizationIsBoundedByFlushTimeout() = runBlocking {
+        FakeSim("RegionA", 1000, 1001).use { regionA ->
+            FakeSim("Neighbor", 1000, 1002).use { neighbor ->
+                FakeSim("RegionB", 1001, 1001).use { regionB ->
+                    val caps = Caps()
+                    val scope = CoroutineScope(coroutineContext + SupervisorJob())
+                    val gateChildSends = java.util.concurrent.atomic.AtomicBoolean(false)
+                    val childSendBlocked = CompletableDeferred<Unit>()
+                    val allowChildSend = java.util.concurrent.CountDownLatch(1)
+                    var neighborCircuit: app.linkpoint.core.net.Circuit? = null
+                    val s = ViewerSession(
+                        caps.http(),
+                        scope,
+                        eventQueueBaseBackoffMs = 20L,
+                        endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                        eventQueueMinHeldPollMs = 0L,
+                        circuitFactory = gatedChildCircuitFactory(
+                            childPort = neighbor.socket.localPort,
+                            gateChildSends = gateChildSends,
+                            childSendBlocked = childSendBlocked,
+                            allowChildSend = allowChildSend,
+                            onChildCircuitCreated = { neighborCircuit = it },
+                        ),
+                    )
+                    try {
+                        s.childCircuitFlushTimeoutMs = 100L
+                        s.connect(login(regionA, caps.seed("a")))
+                        val _ = s.region.awaitStateValue(what = "RegionA") { it?.takeIf { r -> r.name == "RegionA" } }
+
+                        caps.queue("a").add(enableSimulator(neighbor))
+                        neighbor.awaitCondition(timeoutMs = 3_000, what = "neighbor child circuit") {
+                            it.circuitCodeCount >= 1 && s.hasChildCircuit("127.0.0.1", neighbor.socket.localPort)
+                        }
+                        val childCircuit = checkNotNull(neighborCircuit)
+
+                        // Leave allowChildSend unreleased so the neighbor socket stays stalled past the flush timeout.
+                        gateChildSends.set(true)
+                        caps.queue("a").add(simEvent("CrossedRegion", "RegionData", regionB, caps.seed("b")))
+
+                        withTimeout(5_000) { childSendBlocked.await() }
+                        val eq = s.capabilities.awaitStateValue(timeoutMs = 5_000, what = "RegionB EventQueueGet despite stalled child") {
+                            it["EventQueueGet"]?.takeIf { url -> url == caps.eq("b") }
+                        }
+                        assertEquals(caps.eq("b"), eq)
+                        assertEquals("departed child circuits must be closed after flush timeout", 0, s.childCircuitCount)
+                        assertTrue("neighbor child circuit must be closed", childCircuit.isClosed)
+                    } finally {
+                        allowChildSend.countDown()
+                        s.logout()
+                        scope.cancel()
+                    }
                 }
             }
         }

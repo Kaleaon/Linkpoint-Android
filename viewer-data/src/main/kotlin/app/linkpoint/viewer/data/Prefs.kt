@@ -63,6 +63,12 @@ class Prefs(
     private val baseKeepWorldSceneInBackground: Boolean = defaultKeepWorldSceneInBackground
     private val startedWithEmptyPrefs: Boolean = !LayoutPackPrefsMigration.hasLegacyPrefs(sp)
 
+    init {
+        if (startedWithEmptyPrefs) {
+            LayoutPackPrefsMigration.markFreshInstallMigrated(sp)
+        }
+    }
+
     constructor(
         sp: SharedPreferences,
         hardwareTier: DeviceHardwareTier,
@@ -896,6 +902,9 @@ class Prefs(
         const val KEY_RADAR_ALERT_LOCAL_CHAT = "radar_alert_local_chat"
         const val KEY_RADAR_ALERT_TOAST = "radar_alert_toast"
         const val KEY_RADAR_ALERT_SOUND = "radar_alert_sound"
+        const val KEY_FRIEND_PRESENCE_TOAST = "friend_presence_toast"
+        const val KEY_FRIEND_PRESENCE_LOCAL_CHAT = "friend_presence_local_chat"
+        const val KEY_FRIEND_PRESENCE_SOUND = "friend_presence_sound"
         internal const val KEY_NOTIFY_TONE_PREFIX = "notify_tone_"
         const val KEY_NOTIFY_REVISION_PREFIX = "notify_channel_rev_"
         const val KEY_RETIRED_NOTIFICATION_CHANNELS = "retired_notification_channels"
@@ -935,6 +944,7 @@ class Prefs(
         internal const val KEY_OUTFIT_PINNED_PREFIX = "outfit_pinned_v1_"
         internal const val KEY_PROTECTED_FOLDERS_V1_PREFIX = "protected_folders_v1_"
         internal const val KEY_VIP_FRIENDS_V1_PREFIX = "vip_friends_v1_"
+        internal const val KEY_LAST_LOGOFF_EPOCH_SEC_V1_PREFIX = "last_logoff_epoch_sec_v1_"
         const val KEY_CONTACT_SETS_V1_PREFIX = "contact_sets_v1_"
         const val KEY_RECENT_PEOPLE_V1_PREFIX = "recent_people_v1_"
         internal const val KEY_OUTFIT_METADATA_PREFIX = "outfit_metadata_v1_"
@@ -948,6 +958,11 @@ class Prefs(
         const val KEY_BUILD_GRID_DECIMAL_PRECISION = "build_grid_decimal_precision"
         const val KEY_BUILD_STRETCH_BOTH_SIDES = "build_stretch_both_sides"
         const val KEY_BUILD_STRETCH_TEXTURES = "build_stretch_textures"
+        const val KEY_LSL_PREPROCESSOR_ENABLED = "lsl_preprocessor_enabled"
+        const val KEY_LSL_PREPROC_OPTIMIZER = "lsl_preproc_optimizer"
+        const val KEY_LSL_PREPROC_SWITCH = "lsl_preproc_switch"
+        const val KEY_LSL_PREPROC_LAZY_LISTS = "lsl_preproc_lazy_lists"
+        const val KEY_LSL_PREPROC_LOCAL_INCLUDE_URI = "lsl_preproc_local_include_uri"
         const val KEY_HUD_SHOW_TOP_ESSENTIALS_BAR = "hud_show_top_essentials_bar"
         const val KEY_HUD_SHOW_MOVEMENT_PAD = "hud_show_movement_pad"
         const val KEY_HUD_SHOW_ACTION_CLUSTER = "hud_show_action_cluster"
@@ -1144,6 +1159,7 @@ class Prefs(
                 matchesAccountScopedKey(storedKey, KEY_OUTFIT_PINNED_PREFIX, scopes) ||
                 matchesAccountScopedKey(storedKey, KEY_PROTECTED_FOLDERS_V1_PREFIX, scopes) ||
                 matchesAccountScopedKey(storedKey, KEY_VIP_FRIENDS_V1_PREFIX, scopes) ||
+                matchesAccountScopedKey(storedKey, KEY_LAST_LOGOFF_EPOCH_SEC_V1_PREFIX, scopes) ||
                 matchesAccountScopedKey(storedKey, KEY_CONTACT_SETS_V1_PREFIX, scopes) ||
                 matchesAccountScopedKey(storedKey, KEY_RECENT_PEOPLE_V1_PREFIX, scopes) ||
                 matchesAccountScopedKey(storedKey, KEY_OUTFIT_METADATA_PREFIX, scopes) ||
@@ -1324,7 +1340,7 @@ class Prefs(
 
     /** Maximum decoded texture dimension in pixels ({128, 256, 512, 1024}, tier-aware default). */
     var maxTextureDimension: Int
-        get() = app.linkpoint.viewer.world.WorldRenderOptimization.clampMaxTextureDimension(
+        get() = app.linkpoint.viewer.world.RenderSettingBounds.clampMaxTextureDimension(
             sp.getInt(
                 "max_texture_dimension",
                 deviceTierDefaults.maxTextureDimension,
@@ -1333,7 +1349,7 @@ class Prefs(
         set(v) = sp.edit {
             putInt(
                 "max_texture_dimension",
-                app.linkpoint.viewer.world.WorldRenderOptimization.clampMaxTextureDimension(v),
+                app.linkpoint.viewer.world.RenderSettingBounds.clampMaxTextureDimension(v),
             )
         }
 
@@ -1370,13 +1386,13 @@ class Prefs(
             "draw_distance_meters",
             deviceTierDefaults.drawDistanceMeters,
         ).coerceIn(
-            app.linkpoint.viewer.world.WorldRenderOptimization.MIN_DRAW_DISTANCE_METERS,
-            app.linkpoint.viewer.world.WorldRenderOptimization.MAX_DRAW_DISTANCE_METERS,
+            app.linkpoint.viewer.world.RenderSettingBounds.MIN_DRAW_DISTANCE_METERS,
+            app.linkpoint.viewer.world.RenderSettingBounds.MAX_DRAW_DISTANCE_METERS,
         )
         set(v) = sp.edit {
             putFloat(
                 "draw_distance_meters",
-                app.linkpoint.viewer.world.WorldRenderOptimization.clampDrawDistance(v),
+                app.linkpoint.viewer.world.RenderSettingBounds.clampDrawDistance(v),
             )
         }
 
@@ -1386,13 +1402,13 @@ class Prefs(
             "max_drawn_objects",
             deviceTierDefaults.maxDrawnObjects,
         ).coerceIn(
-            app.linkpoint.viewer.world.WorldRenderOptimization.MIN_DRAWN_OBJECTS,
-            app.linkpoint.viewer.world.WorldRenderOptimization.MAX_DRAWN_OBJECTS,
+            app.linkpoint.viewer.world.RenderSettingBounds.MIN_DRAWN_OBJECTS,
+            app.linkpoint.viewer.world.RenderSettingBounds.MAX_DRAWN_OBJECTS,
         )
         set(v) = sp.edit {
             putInt(
                 "max_drawn_objects",
-                app.linkpoint.viewer.world.WorldRenderOptimization.clampMaxObjects(v),
+                app.linkpoint.viewer.world.RenderSettingBounds.clampMaxObjects(v),
             )
         }
 
@@ -1402,13 +1418,13 @@ class Prefs(
             "mesh_lod_factor",
             deviceTierDefaults.lodFactor,
         ).coerceIn(
-            app.linkpoint.viewer.world.WorldRenderOptimization.MIN_LOD_FACTOR,
-            app.linkpoint.viewer.world.WorldRenderOptimization.MAX_LOD_FACTOR,
+            app.linkpoint.viewer.world.RenderSettingBounds.MIN_LOD_FACTOR,
+            app.linkpoint.viewer.world.RenderSettingBounds.MAX_LOD_FACTOR,
         )
         set(v) = sp.edit {
             putFloat(
                 "mesh_lod_factor",
-                app.linkpoint.viewer.world.WorldRenderOptimization.clampLodFactor(v),
+                app.linkpoint.viewer.world.RenderSettingBounds.clampLodFactor(v),
             )
         }
 
@@ -2036,6 +2052,31 @@ class Prefs(
         get() = sp.getBoolean(KEY_SCRIPT_DEBUG_CLEAR_ON_CLOSE, false)
         set(v) = sp.edit { putBoolean(KEY_SCRIPT_DEBUG_CLEAR_ON_CLOSE, v) }
 
+    /** Enable the Firestorm-compatible LSL preprocessor on script preview, save, and bulk recompile. */
+    var lslPreprocessorEnabled: Boolean
+        get() = sp.getBoolean(KEY_LSL_PREPROCESSOR_ENABLED, false)
+        set(v) = sp.edit { putBoolean(KEY_LSL_PREPROCESSOR_ENABLED, v) }
+
+    /** Strip unreachable top-level globals and user functions during LSL preprocessing. */
+    var lslPreprocOptimizer: Boolean
+        get() = sp.getBoolean(KEY_LSL_PREPROC_OPTIMIZER, false)
+        set(v) = sp.edit { putBoolean(KEY_LSL_PREPROC_OPTIMIZER, v) }
+
+    /** Enable Firestorm-compatible `switch()` statement lowering during LSL preprocessing. */
+    var lslPreprocSwitch: Boolean
+        get() = sp.getBoolean(KEY_LSL_PREPROC_SWITCH, false)
+        set(v) = sp.edit { putBoolean(KEY_LSL_PREPROC_SWITCH, v) }
+
+    /** Enable Firestorm-compatible lazy-list (`list[idx]`, `list[idx] = val`) lowering during LSL preprocessing. */
+    var lslPreprocLazyLists: Boolean
+        get() = sp.getBoolean(KEY_LSL_PREPROC_LAZY_LISTS, false)
+        set(v) = sp.edit { putBoolean(KEY_LSL_PREPROC_LAZY_LISTS, v) }
+
+    /** Optional persisted Android SAF tree URI used to resolve local `#include` files. */
+    var lslPreprocLocalIncludeUri: String
+        get() = sp.getString(KEY_LSL_PREPROC_LOCAL_INCLUDE_URI, "") ?: ""
+        set(v) = sp.edit { putString(KEY_LSL_PREPROC_LOCAL_INCLUDE_URI, v.trim()) }
+
     /** Post notifications for incoming inventory offers while backgrounded. */
     var notifyInventoryOffers: Boolean
         get() = sp.getBoolean(KEY_NOTIFY_INVENTORY_OFFERS, true)
@@ -2090,6 +2131,21 @@ class Prefs(
     var radarAlertSound: Boolean
         get() = sp.getBoolean(KEY_RADAR_ALERT_SOUND, true)
         set(v) = sp.edit { putBoolean(KEY_RADAR_ALERT_SOUND, v) }
+
+    /** Show non-modal floating toasts when friends come online or go offline. */
+    var friendPresenceToast: Boolean
+        get() = sp.getBoolean(KEY_FRIEND_PRESENCE_TOAST, true)
+        set(v) = sp.edit { putBoolean(KEY_FRIEND_PRESENCE_TOAST, v) }
+
+    /** Post friend online and offline presence notices as system messages in Local Chat. */
+    var friendPresenceLocalChat: Boolean
+        get() = sp.getBoolean(KEY_FRIEND_PRESENCE_LOCAL_CHAT, false)
+        set(v) = sp.edit { putBoolean(KEY_FRIEND_PRESENCE_LOCAL_CHAT, v) }
+
+    /** Play a foreground chime when a friend comes online. */
+    var friendPresenceSound: Boolean
+        get() = sp.getBoolean(KEY_FRIEND_PRESENCE_SOUND, true)
+        set(v) = sp.edit { putBoolean(KEY_FRIEND_PRESENCE_SOUND, v) }
 
     /** Play looping ringtone in-app and post CallStyle alerts when backgrounded for incoming voice calls. */
     var notifyIncomingVoiceCalls: Boolean
@@ -3649,6 +3705,29 @@ class Prefs(
         val safeScope = ChatLogStore.sanitizeKey(accountScope)
         if (safeScope.isEmpty()) return
         sp.edit { remove("$KEY_CONTACT_SETS_V1_PREFIX$safeScope") }
+    }
+
+    /** Per-account Unix epoch second when the previous session ended, or null if none recorded. */
+    fun getLastLogoffEpochSec(accountScope: String): Long? {
+        val safeScope = ChatLogStore.sanitizeKey(accountScope)
+        if (safeScope.isEmpty()) return null
+        val key = "$KEY_LAST_LOGOFF_EPOCH_SEC_V1_PREFIX$safeScope"
+        if (!sp.contains(key)) return null
+        return sp.getLong(key, 0L).takeIf { it > 0L }
+    }
+
+    /** Persists the Unix epoch second when [accountScope] logged off or disconnected without reconnect. */
+    fun setLastLogoffEpochSec(accountScope: String, epochSec: Long) {
+        val safeScope = ChatLogStore.sanitizeKey(accountScope)
+        if (safeScope.isEmpty()) return
+        val key = "$KEY_LAST_LOGOFF_EPOCH_SEC_V1_PREFIX$safeScope"
+        sp.edit {
+            if (epochSec > 0L) {
+                putLong(key, epochSec)
+            } else {
+                remove(key)
+            }
+        }
     }
 
     /** Per-account starred/VIP friend UUIDs allowed to break through Do Not Disturb. */

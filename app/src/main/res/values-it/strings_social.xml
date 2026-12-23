@@ -291,11 +291,19 @@
         <item quantity="other">%1$d elementi indossati o cartelle contenenti elementi indossati verranno ignorati.</item>
     </plurals>
     <string name="inventory_demo_trash_dialog_title">Spostare le demo nel cestino?</string>
+    <string name="inventory_filter_date_days">Giorni</string>
+    <string name="inventory_filter_date_hours">Ore</string>
+    <string name="inventory_filter_date_newer_than">Più recente di</string>
+    <string name="inventory_filter_date_older_than">Più vecchio di</string>
     <string name="inventory_filter_more_types_helper">Selezionare un tipo aggiuntivo azzera il filtro di categoria.</string>
     <string name="inventory_filter_section_category">Categoria (selezione singola)</string>
+    <string name="inventory_filter_section_date">Data</string>
     <string name="inventory_filter_section_more_types">Altri tipi (selezione multipla)</string>
     <string name="inventory_filter_section_permissions">Permessi (selezione multipla)</string>
     <string name="inventory_filter_section_scope">Ambito</string>
+    <string name="inventory_filter_since_logoff">Dalla disconnessione</string>
+    <string name="inventory_filter_since_logoff_fallback_summary">Nessuna disconnessione precedente; uso l\'ora di accesso corrente.</string>
+    <string name="inventory_filter_since_logoff_summary">Dalla fine della sessione precedente</string>
     <plurals name="inventory_filters_active_cd">
         <item quantity="one">Filtri, %1$d attivo</item>
         <item quantity="many">Filtri, %1$d attivi</item>
@@ -450,6 +458,10 @@
         <item quantity="many">%1$d notifiche non lette</item>
         <item quantity="other">%1$d notifiche non lette</item>
     </plurals>
+    <string name="notif_vip_dnd_override_active">La deroga a Non disturbare è attiva nelle impostazioni del canale Android.</string>
+    <string name="notif_vip_dnd_override_open_settings">Apri impostazioni canale</string>
+    <string name="notif_vip_dnd_override_required_body">Gli IM degli amici VIP ignorano la modalità Occupato nel mondo, ma Android richiede di attivare Ignora Non disturbare nelle impostazioni di sistema del canale.</string>
+    <string name="notif_vip_dnd_override_required_title">La deroga a Non disturbare di Android è disattivata</string>
     <string name="notif_world_alert_fallback">Avviso del mondo</string>
     <string name="outfits_attachment_actions_cd">Opzioni accessorio</string>
     <string name="outfits_worn_attachment_attach_to">Collega a…</string>

@@ -508,7 +508,9 @@ internal class UnreadNotificationStore(
         val cleanText = text.trim().take(MAX_LINE_LENGTH)
         if (cleanText.isEmpty()) return null
         val cleanSender = senderName.trim().ifEmpty { "You" }
-        convo.deliveryChannel = convo.baseChannel
+        if (convo.deliveryChannel != BackgroundNotificationChannel.VIP_FRIEND_IM) {
+            convo.deliveryChannel = convo.baseChannel
+        }
         convo.totalUnreadCount = 0
         convo.burstLines.clear()
         convo.lines.addLast(
@@ -921,6 +923,7 @@ internal interface BackgroundNotificationPoster {
         revision: Int,
         expectedToneUri: String?,
     ): Boolean = true
+    fun canChannelBypassDnd(channel: BackgroundNotificationChannel): Boolean = false
     fun postConversation(snapshot: UnreadConversationSnapshot, onlyAlertOnce: Boolean = false)
     fun postSummary(snapshot: UnreadSummarySnapshot)
     fun cancel(notificationId: Int)
@@ -1157,6 +1160,14 @@ internal class AndroidBackgroundNotificationPoster(
         revision: Int,
         expectedToneUri: String?,
     ): Boolean = currentChannelSoundMatchesWithContext(context, channel, revision, expectedToneUri)
+
+    override fun canChannelBypassDnd(channel: BackgroundNotificationChannel): Boolean {
+        ensureChannelsRegistered()
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return false
+        val existing = runCatching { nm.getNotificationChannel(activeChannelId(channel)) }.getOrNull()
+            ?: return false
+        return existing.canBypassDnd()
+    }
 
     private fun currentChannelSoundMatchesWithContext(
         targetContext: Context,
@@ -2038,11 +2049,20 @@ internal class AndroidBackgroundNotificationPoster(
 
         internal fun reconnectRequestCodeFor(notificationId: Int): Int = RECONNECT_REQUEST_CODE_OFFSET + notificationId
 
+        /**
+         * Resolves the logical [BackgroundNotificationChannel] for an inline direct-reply update or
+         * error notification, preserving [BackgroundNotificationChannel.VIP_FRIEND_IM] from
+         * [snapshot], [DirectReplyRequest.target], or [DirectReplyRequest.channelId] before falling
+         * back to [DirectReplyTarget.toNotificationChannel].
+         */
         internal fun resolveDirectReplyChannel(
             request: DirectReplyRequest,
             snapshot: UnreadConversationSnapshot? = null,
         ): BackgroundNotificationChannel {
-            if (snapshot?.baseChannel == BackgroundNotificationChannel.VIP_FRIEND_IM) {
+            if (
+                snapshot?.baseChannel == BackgroundNotificationChannel.VIP_FRIEND_IM ||
+                snapshot?.deliveryChannel == BackgroundNotificationChannel.VIP_FRIEND_IM
+            ) {
                 return BackgroundNotificationChannel.VIP_FRIEND_IM
             }
             val targetChannel = request.target.toNotificationChannel()
@@ -2052,7 +2072,7 @@ internal class AndroidBackgroundNotificationPoster(
             if (request.target is DirectReplyTarget.PrivateIm && ChatDirectReply.isVipFriendChannelId(request.channelId)) {
                 return BackgroundNotificationChannel.VIP_FRIEND_IM
             }
-            return snapshot?.baseChannel ?: targetChannel
+            return snapshot?.deliveryChannel ?: targetChannel
         }
 
         internal fun resolveDirectReplyTarget(snapshot: UnreadConversationSnapshot): DirectReplyTarget? {
@@ -2224,9 +2244,12 @@ class BackgroundNotificationManager internal constructor(
 
     @Volatile
     private var initialChannelRegistrationJob: Job? = null
-    private val foregroundCleanup = ForegroundNotificationCleanupCoordinator(
+    private val notificationIpcQueue = SerializedNotificationIpcQueue(
         scope = scope,
         ioDispatcher = ioDispatcher,
+    )
+    private val foregroundCleanup = ForegroundNotificationCleanupCoordinator(
+        ipcQueue = notificationIpcQueue,
         poster = poster,
         store = store,
         openBubbleConversationKeys = ::openBubbleConversationKeys,
@@ -2238,6 +2261,8 @@ class BackgroundNotificationManager internal constructor(
     internal suspend fun awaitInitialChannelRegistration() {
         initialChannelRegistrationJob?.join()
     }
+
+    internal suspend fun awaitPendingIpc() = notificationIpcQueue.awaitIdle()
 
     internal suspend fun awaitForegroundCleanup() = foregroundCleanup.await()
 
@@ -2284,6 +2309,14 @@ class BackgroundNotificationManager internal constructor(
         expectedToneUri = expectedToneUri,
     )
 
+    /**
+     * Returns `true` when Android's live `NotificationChannel` for [channel] currently has
+     * Do Not Disturb override enabled (`NotificationChannel.canBypassDnd()`).
+     */
+    fun canChannelBypassDnd(
+        channel: BackgroundNotificationChannel = BackgroundNotificationChannel.VIP_FRIEND_IM,
+    ): Boolean = poster.canChannelBypassDnd(channel)
+
     internal fun isChatBubblesEnabled(): Boolean = notifyChatBubbles.value
 
     fun start() {
@@ -2315,7 +2348,9 @@ class BackgroundNotificationManager internal constructor(
             val _ = openBubbleConversationsByToken.put(token, conversationKey)
         }
         if (store.markConversationRead(conversationKey)) {
-            syncSummary()
+            notificationIpcQueue.enqueue {
+                syncSummary()
+            }
         }
     }
 
@@ -2341,12 +2376,8 @@ class BackgroundNotificationManager internal constructor(
     /** Called on logout, disconnect, or account switch. Never cancels [ViewerService] ID `1`. */
     fun cancelAllBackgroundNotifications(clearPendingReplies: Boolean = true) {
         foregroundCleanup.cancel()
-        val ids = store.clearAll()
-        for (id in ids) {
-            if (id != NotificationIdAllocator.FOREGROUND_SERVICE_NOTIFICATION_ID) {
-                poster.cancel(id)
-            }
-        }
+        val idsToCancel = store.clearAll()
+            .filter { it != NotificationIdAllocator.FOREGROUND_SERVICE_NOTIFICATION_ID }
         synchronized(seenWorldAlertKeys) {
             seenWorldAlertKeys.clear()
         }
@@ -2355,6 +2386,13 @@ class BackgroundNotificationManager internal constructor(
         }
         if (clearPendingReplies) {
             clearTrackedDirectReplies()
+        }
+        if (idsToCancel.isNotEmpty()) {
+            notificationIpcQueue.enqueue {
+                for (id in idsToCancel) {
+                    poster.cancel(id)
+                }
+            }
         }
     }
 
@@ -2389,8 +2427,12 @@ class BackgroundNotificationManager internal constructor(
     internal fun clearConversation(conversationKey: String) {
         clearAlertCooldown(conversationKey)
         val removedId = store.clearConversation(conversationKey) ?: return
-        poster.cancel(removedId)
-        syncSummary()
+        notificationIpcQueue.enqueue {
+            if (removedId != NotificationIdAllocator.FOREGROUND_SERVICE_NOTIFICATION_ID) {
+                poster.cancel(removedId)
+            }
+            syncSummary()
+        }
     }
 
     /**
@@ -2403,8 +2445,11 @@ class BackgroundNotificationManager internal constructor(
         val hadTracked = key != null && store.snapshotFor(key) != null
         if (key != null && hadTracked) {
             clearConversation(key)
-        } else {
-            poster.cancel(request.notificationId)
+        } else if (request.notificationId != NotificationIdAllocator.FOREGROUND_SERVICE_NOTIFICATION_ID) {
+            val notificationId = request.notificationId
+            notificationIpcQueue.enqueue {
+                poster.cancel(notificationId)
+            }
         }
     }
 

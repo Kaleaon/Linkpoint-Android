@@ -306,11 +306,19 @@
         <item quantity="other">%1$d надетых предметов или папок с надетыми предметами будут пропущены.</item>
     </plurals>
     <string name="inventory_demo_trash_dialog_title">Переместить демо в корзину?</string>
+    <string name="inventory_filter_date_days">Дни</string>
+    <string name="inventory_filter_date_hours">Часы</string>
+    <string name="inventory_filter_date_newer_than">Новее чем</string>
+    <string name="inventory_filter_date_older_than">Старше чем</string>
     <string name="inventory_filter_more_types_helper">Выбор дополнительного типа сбрасывает фильтр категории.</string>
     <string name="inventory_filter_section_category">Категория (один выбор)</string>
+    <string name="inventory_filter_section_date">Дата</string>
     <string name="inventory_filter_section_more_types">Другие типы (множественный выбор)</string>
     <string name="inventory_filter_section_permissions">Права (множественный выбор)</string>
     <string name="inventory_filter_section_scope">Область</string>
+    <string name="inventory_filter_since_logoff">С момента выхода</string>
+    <string name="inventory_filter_since_logoff_fallback_summary">Предыдущего выхода нет; используется время текущего входа.</string>
+    <string name="inventory_filter_since_logoff_summary">С окончания предыдущей сессии</string>
     <plurals name="inventory_filters_active_cd">
         <item quantity="one">Фильтры, активно: %1$d</item>
         <item quantity="few">Фильтры, активно: %1$d</item>
@@ -473,6 +481,10 @@
         <item quantity="many">%1$d непрочитанных уведомлений</item>
         <item quantity="other">%1$d непрочитанного уведомления</item>
     </plurals>
+    <string name="notif_vip_dnd_override_active">Обход режима Не беспокоить включён в настройках канала Android.</string>
+    <string name="notif_vip_dnd_override_open_settings">Открыть настройки канала</string>
+    <string name="notif_vip_dnd_override_required_body">ЛС от VIP-друзей обходят статус Занят в мире, но Android требует включить Игнорировать Не беспокоить в системных настройках канала.</string>
+    <string name="notif_vip_dnd_override_required_title">Обход режима Не беспокоить в Android отключён</string>
     <string name="notif_world_alert_fallback">Оповещение мира</string>
     <string name="outfits_attachment_actions_cd">Параметры крепления</string>
     <string name="outfits_worn_attachment_attach_to">Прикрепить к…</string>
