@@ -306,7 +306,6 @@ class UiSemanticTokenGuardrailTest {
         "LanguagePicker.kt",
         "LindenPaymentModal.kt",
         "LindenSpendGuardrailUi.kt",
-        "LslScriptEditorDialog.kt",
         "McpHudOverlays.kt",
         "MeshAssetIntegrityScannerPanel.kt",
         "MeshUploadDialog.kt",
