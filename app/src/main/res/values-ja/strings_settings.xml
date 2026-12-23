@@ -518,6 +518,8 @@
         <item quantity="other">%2$d 件のグリッドに %1$s を保存中</item>
     </plurals>
     <string name="settings_cache_cached_grids_title">キャッシュ済みグリッド</string>
+    <string name="settings_cache_chart_active_grid_external_label">アクティブグリッドデータ</string>
+    <string name="settings_cache_chart_inactive_grids_label">他のグリッド</string>
     <string name="settings_cache_confirm_clear_bucket_message">%1$s ですべてのキャッシュされたファイルを削除します。必要に応じてアセットを再ダウンロードします。</string>
     <string name="settings_cache_confirm_clear_bucket_title">%1$sキャッシュをクリア?</string>
     <string name="settings_cache_confirm_switch_root_action">スイッチ&amp;ワイプ</string>
@@ -600,6 +602,7 @@
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">旅行ジャーナルのサムネイル</string>
     <string name="settings_cache_shared_storage_subtitle">すべてのグリッドで %1$s を共有</string>
     <string name="settings_cache_shared_storage_title">共有アプリストレージ</string>
+    <string name="settings_cache_shared_track_journal_label">トラックジャーナル</string>
     <string name="settings_cache_shared_translation_models_label">オフライン翻訳言語パック (ML Kit)</string>
     <string name="settings_cache_shared_unknown_contributor_label">その他のアプリストレージ</string>
     <string name="settings_cache_shared_webview_overhead_label">共有 WebView オーバーヘッド</string>
@@ -607,7 +610,7 @@
     <string name="settings_cache_size_mb">%1$d MB</string>
     <string name="settings_cache_storage_panel_subtitle">%1$s · %3$s中 %2$s使用</string>
     <plurals name="settings_cache_storage_panel_subtitle_multigrid">
-        <item quantity="other">%1$s · %3$s中 %2$s使用 (%5$dグリッド合計 %4$s)</item>
+        <item quantity="other">%1$s (%4$s) · %3$s中 %2$s使用 (%5$dグリッド)</item>
     </plurals>
     <string name="settings_cache_storage_panel_title">ストレージ・キャッシュ (最大100 GB)・認証情報</string>
     <string name="settings_cache_switch_root_target_external">アプリ専用の外部ストレージ</string>

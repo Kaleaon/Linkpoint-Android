@@ -681,7 +681,7 @@ fun MoreScreen(
         val metroTileColors = metroMoreTileColorPairs(cs)
         val fontScale = LocalDensity.current.fontScale
         val cacheBytesUsed =
-            cacheOverview.allGridsBytesUsed.coerceAtLeast(cacheOverview.totalBytesUsed)
+            cacheOverview.enforcedGlobalBytesUsed.coerceAtLeast(cacheOverview.totalBytesUsed)
 
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val availableWidth =
