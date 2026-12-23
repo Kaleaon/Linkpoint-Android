@@ -350,6 +350,7 @@ internal class ArCoreFilamentSceneLayer(
         cameraStreamHeight = 0
 
         eglBridge.destroy()
+        activeShadowOpacity = DEFAULT_SHADOW_OPACITY
         hasUploadedUvs = false
         initialized = false
     }
