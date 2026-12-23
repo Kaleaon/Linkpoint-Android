@@ -38,6 +38,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -90,22 +91,27 @@ internal data class DesktopTaskbarWidthCaps(
  * Computes responsive width caps for the unweighted Nearby Chat form and dock buttons strip in
  * [DesktopTaskbar] so the weighted floater-pills strip always retains visible width.
  */
-internal fun resolveDesktopTaskbarWidthCaps(taskbarWidth: Dp): DesktopTaskbarWidthCaps {
+internal fun resolveDesktopTaskbarWidthCaps(
+    taskbarWidth: Dp,
+    fontScale: Float = 1f,
+): DesktopTaskbarWidthCaps {
     val chatMinWidth = if (taskbarWidth >= DESKTOP_TASKBAR_WIDE_BREAKPOINT) {
         DESKTOP_CHAT_INPUT_MIN_WIDTH
     } else {
         (taskbarWidth * 0.24f).coerceIn(140.dp, DESKTOP_CHAT_INPUT_MIN_WIDTH)
     }
     val chatMaxWidth = if (taskbarWidth >= DESKTOP_TASKBAR_WIDE_BREAKPOINT) {
-        DESKTOP_CHAT_INPUT_MAX_WIDTH
+        (taskbarWidth * 0.25f).coerceIn(DESKTOP_CHAT_INPUT_MIN_WIDTH, DESKTOP_CHAT_INPUT_MAX_WIDTH)
     } else {
         (taskbarWidth * 0.28f).coerceIn(160.dp, DESKTOP_CHAT_INPUT_MAX_WIDTH)
     }
+    val camHudReserve = DESKTOP_TASKBAR_CAM_HUD_RESERVE +
+        ((fontScale - 1f).coerceAtLeast(0f) * 60f).dp
     val dockMaxWidth = (
         taskbarWidth -
             chatMaxWidth -
             DESKTOP_FLOATER_PILLS_MIN_WIDTH -
-            DESKTOP_TASKBAR_CAM_HUD_RESERVE -
+            camHudReserve -
             DESKTOP_TASKBAR_HORIZONTAL_OVERHEAD
         ).coerceAtLeast(160.dp)
     return DesktopTaskbarWidthCaps(
@@ -283,7 +289,6 @@ internal fun DesktopMenuButtonsRow(
                             )
                         }
                     },
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                     modifier = Modifier
                         .testTag("desktop_menu_header_${menuId.testTagKey}"),
                 )
@@ -485,7 +490,8 @@ internal fun DesktopTaskbar(
             .fillMaxWidth()
             .imePadding(),
     ) {
-        val widthCaps = resolveDesktopTaskbarWidthCaps(maxWidth)
+        val fontScale = LocalDensity.current.fontScale
+        val widthCaps = resolveDesktopTaskbarWidthCaps(maxWidth, fontScale = fontScale)
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
