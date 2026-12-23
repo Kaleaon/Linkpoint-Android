@@ -262,7 +262,9 @@
     <string name="avatar_render_settings_always_show_friends_title">始终正常显示好友</string>
     <string name="avatar_render_settings_clear_all">全部清除</string>
     <string name="avatar_render_settings_clear_all_confirm">全部清除</string>
-    <string name="avatar_render_settings_clear_all_message">要移除此网格中已保存的全部 %1$d 条居民渲染覆盖设置吗？</string>
+    <plurals name="avatar_render_settings_clear_all_message">
+        <item quantity="other">确定要移除此网格中已保存的全部 %1$d 项居民渲染覆盖设置吗？</item>
+    </plurals>
     <string name="avatar_render_settings_clear_all_title">清除所有化身渲染覆盖设置？</string>
     <string name="avatar_render_settings_empty_filtered_subtitle">请尝试其他名称、UUID 或筛选条件。</string>
     <string name="avatar_render_settings_empty_filtered_title">没有匹配的居民</string>
@@ -277,7 +279,9 @@
     <string name="avatar_render_settings_open_button">化身渲染设置</string>
     <string name="avatar_render_settings_open_button_with_count">化身渲染设置（%1$d）</string>
     <string name="avatar_render_settings_search_placeholder">搜索居民名称或 UUID</string>
-    <string name="avatar_render_settings_updated_days_ago">%1$d 天前更新</string>
+    <plurals name="avatar_render_settings_updated_days_ago">
+        <item quantity="other">%1$d 天前更新</item>
+    </plurals>
     <string name="avatar_render_settings_updated_last_week">上周更新</string>
     <string name="avatar_render_settings_updated_on">更新于 %1$s</string>
     <string name="avatar_render_settings_updated_today">今天更新</string>
@@ -12160,7 +12164,9 @@
     <string name="world_oxp_import_estimated_fee_label">预计上传费用：</string>
     <string name="world_oxp_import_estimated_fee_unquoted">未报价</string>
     <string name="world_oxp_import_estimated_fee_value">L$ %1$d</string>
-    <string name="world_oxp_import_failed_summary">导入 %1$d 个图元后失败：%2$s</string>
+    <plurals name="world_oxp_import_failed_summary">
+        <item quantity="other">导入 %1$d 个图元后失败：%2$s</item>
+    </plurals>
     <string name="world_oxp_import_interrupted_summary">已在 %1$d 个图元、%2$d 项上传和 %3$d 项内容后断开连接。</string>
     <string name="world_oxp_import_load_error">无法加载 .oxp 归档：%1$s</string>
     <string name="world_oxp_import_parcel_label">地块：%1$s</string>

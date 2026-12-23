@@ -268,7 +268,12 @@
     <string name="avatar_render_settings_always_show_friends_title">Всегда показывать друзей обычно</string>
     <string name="avatar_render_settings_clear_all">Очистить все</string>
     <string name="avatar_render_settings_clear_all_confirm">Очистить все</string>
-    <string name="avatar_render_settings_clear_all_message">Удалить все %1$d сохранённых переопределений отрисовки для этого грида?</string>
+    <plurals name="avatar_render_settings_clear_all_message">
+        <item quantity="one">Удалить %1$d сохранённое исключение отрисовки резидента для этой сети?</item>
+        <item quantity="few">Удалить все %1$d сохранённых исключения отрисовки резидентов для этой сети?</item>
+        <item quantity="many">Удалить все %1$d сохранённых исключений отрисовки резидентов для этой сети?</item>
+        <item quantity="other">Удалить все %1$d сохранённых исключений отрисовки резидентов для этой сети?</item>
+    </plurals>
     <string name="avatar_render_settings_clear_all_title">Очистить все переопределения отрисовки аватаров?</string>
     <string name="avatar_render_settings_empty_filtered_subtitle">Попробуйте другое имя, UUID или фильтр.</string>
     <string name="avatar_render_settings_empty_filtered_title">Подходящие резиденты не найдены</string>
@@ -283,7 +288,12 @@
     <string name="avatar_render_settings_open_button">Настройки отрисовки аватаров</string>
     <string name="avatar_render_settings_open_button_with_count">Настройки отрисовки аватаров (%1$d)</string>
     <string name="avatar_render_settings_search_placeholder">Поиск имени резидента или UUID</string>
-    <string name="avatar_render_settings_updated_days_ago">Обновлено %1$d дн. назад</string>
+    <plurals name="avatar_render_settings_updated_days_ago">
+        <item quantity="one">Обновлено %1$d день назад</item>
+        <item quantity="few">Обновлено %1$d дня назад</item>
+        <item quantity="many">Обновлено %1$d дней назад</item>
+        <item quantity="other">Обновлено %1$d дня назад</item>
+    </plurals>
     <string name="avatar_render_settings_updated_last_week">Обновлено на прошлой неделе</string>
     <string name="avatar_render_settings_updated_on">Обновлено %1$s</string>
     <string name="avatar_render_settings_updated_today">Обновлено сегодня</string>
@@ -13348,7 +13358,12 @@
     <string name="world_oxp_import_estimated_fee_label">Оценка стоимости загрузки:</string>
     <string name="world_oxp_import_estimated_fee_unquoted">Не оценено</string>
     <string name="world_oxp_import_estimated_fee_value">L$ %1$d</string>
-    <string name="world_oxp_import_failed_summary">Ошибка импорта после %1$d примов: %2$s</string>
+    <plurals name="world_oxp_import_failed_summary">
+        <item quantity="one">Ошибка импорта после %1$d прима: %2$s</item>
+        <item quantity="few">Ошибка импорта после %1$d примов: %2$s</item>
+        <item quantity="many">Ошибка импорта после %1$d примов: %2$s</item>
+        <item quantity="other">Ошибка импорта после %1$d примов: %2$s</item>
+    </plurals>
     <string name="world_oxp_import_interrupted_summary">Разрыв связи после %1$d примов, %2$d загрузок и %3$d элементов.</string>
     <string name="world_oxp_import_load_error">Не удалось загрузить архив .oxp: %1$s</string>
     <string name="world_oxp_import_parcel_label">Участок: %1$s</string>

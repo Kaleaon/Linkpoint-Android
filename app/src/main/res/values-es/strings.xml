@@ -266,7 +266,11 @@
     <string name="avatar_render_settings_always_show_friends_title">Mostrar siempre a los amigos normalmente</string>
     <string name="avatar_render_settings_clear_all">Borrar todo</string>
     <string name="avatar_render_settings_clear_all_confirm">Borrar todo</string>
-    <string name="avatar_render_settings_clear_all_message">¿Eliminar las %1$d anulaciones de renderizado por residente guardadas para esta red?</string>
+    <plurals name="avatar_render_settings_clear_all_message">
+        <item quantity="one">¿Eliminar %1$d excepción de renderizado por residente guardada para esta cuadrícula?</item>
+        <item quantity="many">¿Eliminar las %1$d excepciones de renderizado por residente guardadas para esta cuadrícula?</item>
+        <item quantity="other">¿Eliminar las %1$d excepciones de renderizado por residente guardadas para esta cuadrícula?</item>
+    </plurals>
     <string name="avatar_render_settings_clear_all_title">¿Borrar todas las anulaciones de renderizado de avatares?</string>
     <string name="avatar_render_settings_empty_filtered_subtitle">Prueba con otro nombre, UUID o filtro.</string>
     <string name="avatar_render_settings_empty_filtered_title">No hay residentes coincidentes</string>
@@ -281,7 +285,11 @@
     <string name="avatar_render_settings_open_button">Ajustes de renderizado de avatares</string>
     <string name="avatar_render_settings_open_button_with_count">Ajustes de renderizado de avatares (%1$d)</string>
     <string name="avatar_render_settings_search_placeholder">Buscar nombre de residente o UUID</string>
-    <string name="avatar_render_settings_updated_days_ago">Actualizado hace %1$d días</string>
+    <plurals name="avatar_render_settings_updated_days_ago">
+        <item quantity="one">Actualizado hace %1$d día</item>
+        <item quantity="many">Actualizado hace %1$d días</item>
+        <item quantity="other">Actualizado hace %1$d días</item>
+    </plurals>
     <string name="avatar_render_settings_updated_last_week">Actualizado la semana pasada</string>
     <string name="avatar_render_settings_updated_on">Actualizado el %1$s</string>
     <string name="avatar_render_settings_updated_today">Actualizado hoy</string>
@@ -12945,7 +12953,11 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_oxp_import_estimated_fee_label">Tarifa de carga estimada:</string>
     <string name="world_oxp_import_estimated_fee_unquoted">Sin cotizar</string>
     <string name="world_oxp_import_estimated_fee_value">L$ %1$d</string>
-    <string name="world_oxp_import_failed_summary">Error al importar tras %1$d prims: %2$s</string>
+    <plurals name="world_oxp_import_failed_summary">
+        <item quantity="one">Error al importar tras %1$d prim: %2$s</item>
+        <item quantity="many">Error al importar tras %1$d prims: %2$s</item>
+        <item quantity="other">Error al importar tras %1$d prims: %2$s</item>
+    </plurals>
     <string name="world_oxp_import_interrupted_summary">Desconectado tras %1$d prims, %2$d cargas y %3$d elementos.</string>
     <string name="world_oxp_import_load_error">No se pudo cargar el archivo .oxp: %1$s</string>
     <string name="world_oxp_import_parcel_label">Parcela: %1$s</string>
