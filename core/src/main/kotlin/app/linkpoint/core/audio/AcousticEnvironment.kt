@@ -104,6 +104,23 @@ object AcousticEnvironmentResolver {
         listenerPosition: Vec3,
         objects: List<SimObject>,
         waterHeight: Float,
+    ): EnclosureEstimate = estimateEnclosure(
+        listenerPosition = listenerPosition,
+        waterHeight = waterHeight,
+    ) { visit ->
+        for (i in 0 until objects.size) {
+            visit(objects[i])
+        }
+    }
+
+    /**
+     * Allocation-free coarse AABB scan over nearby non-phantom solid root prims visited via
+     * [forEachObject] (e.g. `SceneStore.forEachObject`), avoiding intermediate snapshot list copies.
+     */
+    fun estimateEnclosure(
+        listenerPosition: Vec3,
+        waterHeight: Float,
+        forEachObject: ((SimObject) -> Unit) -> Unit,
     ): EnclosureEstimate {
         if (!listenerPosition.x.isFinite() || !listenerPosition.y.isFinite() || !listenerPosition.z.isFinite()) {
             return EnclosureEstimate.OPEN_AIR
@@ -121,15 +138,14 @@ object AcousticEnvironmentResolver {
         var distPosY = Float.POSITIVE_INFINITY
         var distNegY = Float.POSITIVE_INFINITY
 
-        for (i in 0 until objects.size) {
-            val obj = objects[i]
-            if (obj.isAvatar || obj.parentId != 0L) continue
-            if ((obj.updateFlags and FLAG_PHANTOM) != 0L) continue
+        forEachObject { obj ->
+            if (obj.isAvatar || obj.parentId != 0L) return@forEachObject
+            if ((obj.updateFlags and FLAG_PHANTOM) != 0L) return@forEachObject
 
             val sx = obj.scale.x
             val sy = obj.scale.y
             val sz = obj.scale.z
-            if (!sx.isFinite() || !sy.isFinite() || !sz.isFinite()) continue
+            if (!sx.isFinite() || !sy.isFinite() || !sz.isFinite()) return@forEachObject
 
             val dx = obj.position.x - listenerPosition.x
             val dy = obj.position.y - listenerPosition.y
