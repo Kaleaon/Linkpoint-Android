@@ -1639,7 +1639,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="other">Enviar relatório de erro (%1$d salvos)</item>
     </plurals>
     <string name="shell_login_settings">Configurações</string>
-    <string name="shell_login_sgc_dialing_console_grid_link">CONSOLE DE DIALIZAÇÃO DE SGC // LINK GRID</string>
+    <string name="shell_login_sgc_dialing_console_grid_link">CONSOLE DE DISCAGEM SGC // LINK DE GRID</string>
     <string name="shell_login_show_password_cd">Mostrar senha</string>
     <string name="shell_login_skeuomorph_grid_access">Linkpoint · Grelha de entrada</string>
     <string name="shell_login_sound">Som</string>
