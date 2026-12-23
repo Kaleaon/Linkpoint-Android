@@ -32,9 +32,11 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
@@ -42,9 +44,11 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.LinkpointNavChromeShell
 import app.linkpoint.viewer.ui.NavDestination
 import app.linkpoint.viewer.ui.ShellChromeState
+import app.linkpoint.viewer.ui.VirtualTouchJoystick
 import app.linkpoint.viewer.ui.WorldChatBar
 import app.linkpoint.viewer.ui.WorldRadialPieMenuContent
 import app.linkpoint.viewer.ui.WorldZenToggleButton
+import app.linkpoint.viewer.ui.resolveJoystickContrastColors
 import app.linkpoint.viewer.ui.resolveRadialPieSlices
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -54,7 +58,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
+import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 /**
  * Behavioral Robolectric Compose tests verifying that when [LocalGlassEffectsEnabled] is `false`,
@@ -407,5 +414,232 @@ class LiquidGlassDisabledFallbackRobolectricTest {
         composeRule.runOnUiThread { glassEnabled = false }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("world_radial_ring_frosted_backdrop").assertDoesNotExist()
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test
+    fun virtualTouchJoystick_drawsOpaqueBaseFillWhenFrostedGlassDisabled() {
+        var glassEnabled by mutableStateOf(false)
+        var expectedOpaqueBaseFill by mutableStateOf(Color.Unspecified)
+        var idleOpaqueAlpha = 0f
+        var pressedOpaqueAlpha = 0f
+        var capturedView: View? = null
+        val contrastingBackdrop = Color(0xFFFF00FF)
+
+        composeRule.setContent {
+            capturedView = LocalView.current
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.LIQUID_GLASS) {
+                val cs = MaterialTheme.colorScheme
+                val lp = LocalLinkpoint.current
+                expectedOpaqueBaseFill = cs.surface.copy(alpha = 1f)
+                idleOpaqueAlpha = resolveJoystickContrastColors(
+                    colorScheme = cs,
+                    extra = lp,
+                    isPressed = false,
+                    isRunDetent = false,
+                    opaqueBaseFill = true,
+                ).baseFill.alpha
+                pressedOpaqueAlpha = resolveJoystickContrastColors(
+                    colorScheme = cs,
+                    extra = lp,
+                    isPressed = true,
+                    isRunDetent = false,
+                    opaqueBaseFill = true,
+                ).baseFill.alpha
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                    Box(
+                        modifier = Modifier
+                            .size(180.dp)
+                            .background(contrastingBackdrop),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        VirtualTouchJoystick(
+                            horizontalMode = JoystickHorizontalMode.TURN,
+                            onStateChanged = {},
+                            modifier = Modifier.testTag("disabled_glass_virtual_joystick"),
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertEquals("Idle opaqueBaseFill must resolve to alpha = 1f", 1f, idleOpaqueAlpha, 0.001f)
+        assertEquals("Pressed opaqueBaseFill must resolve to alpha = 1f", 1f, pressedOpaqueAlpha, 0.001f)
+        composeRule.onNodeWithTag("virtual_touch_joystick_frosted_backdrop").assertDoesNotExist()
+
+        val rootView = requireNotNull(capturedView)
+        val expectedArgb = expectedOpaqueBaseFill.toArgb()
+        val disabledBitmap = renderNodeToBitmap(rootView, "disabled_glass_virtual_joystick")
+        try {
+            // Sample along the 45-degree diagonal between runRingRadius (~0.255*dim) and outerRadius (0.46*dim),
+            // away from cardinal direction ticks and the center knob.
+            val sampleOffset = (disabledBitmap.width * 0.255f).roundToInt()
+            val sampleX = disabledBitmap.width / 2 + sampleOffset
+            val sampleY = disabledBitmap.height / 2 + sampleOffset
+            val sampledPixel = disabledBitmap.getPixel(sampleX, sampleY)
+            assertEquals(
+                "VirtualTouchJoystick base fill must be opaque with zero backdrop bleed when glass is disabled",
+                expectedArgb,
+                sampledPixel,
+            )
+        } finally {
+            disabledBitmap.recycle()
+        }
+
+        composeRule.runOnUiThread { glassEnabled = true }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("virtual_touch_joystick_frosted_backdrop").assertExists()
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test
+    fun worldRadialPieMenu_drawsOpaqueDisabledSlicesWhenFrostedGlassDisabled() {
+        var expectedDisabledFill by mutableStateOf(Color.Unspecified)
+        var capturedView: View? = null
+        val contrastingBackdrop = Color(0xFFFF00FF)
+        val slices = resolveRadialPieSlices(
+            isAvatar = false,
+            hasTargetId = true,
+            isSelfAvatar = false,
+            hasOwnerProfileId = true,
+            canPerformWorldInventoryActions = true,
+            isMuted = false,
+            touchBlockedByRlva = true,
+            sitBlockedByRlva = true,
+        )
+
+        composeRule.setContent {
+            capturedView = LocalView.current
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.LIQUID_GLASS) {
+                expectedDisabledFill = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 1f)
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides false) {
+                    Box(
+                        modifier = Modifier
+                            .size(412.dp, 892.dp)
+                            .background(contrastingBackdrop),
+                    ) {
+                        WorldRadialPieMenuContent(
+                            targetName = "Bench",
+                            anchorXPx = 206f,
+                            anchorYPx = 446f,
+                            slices = slices,
+                            onSelectAction = {},
+                            onMoreActions = {},
+                            onDismiss = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_radial_ring").assertIsDisplayed()
+        composeRule.onNodeWithTag("world_radial_ring_frosted_backdrop").assertDoesNotExist()
+
+        val bitmap = renderNodeToBitmap(requireNotNull(capturedView), "world_radial_ring")
+        try {
+            // Slice 0 (TOUCH, disabled via touchBlockedByRlva=true) spans -112.5 deg to -67.5 deg.
+            // Sample at -104 deg and 80% of the radial band, well clear of the centered slice label.
+            val cx = bitmap.width * 0.5f
+            val cy = bitmap.height * 0.5f
+            val outerR = bitmap.width * 0.5f
+            val innerR = bitmap.width * (46f / 216f)
+            val sampleR = innerR + (outerR - innerR) * 0.80f
+            val sampleRad = -104.0 * PI / 180.0
+            val sampleX = (cx + sampleR * cos(sampleRad)).roundToInt().coerceIn(0, bitmap.width - 1)
+            val sampleY = (cy + sampleR * sin(sampleRad)).roundToInt().coerceIn(0, bitmap.height - 1)
+            val sampledPixel = bitmap.getPixel(sampleX, sampleY)
+            assertEquals(
+                "Disabled radial slice must render opaque surfaceContainerLowest with zero backdrop bleed",
+                expectedDisabledFill.toArgb(),
+                sampledPixel,
+            )
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test
+    fun themedSurfaceTile_withTranslucentContainerOverrideRendersOpaqueWhenGlassDisabled() {
+        var backdropColor by mutableStateOf(Color(0xFF00FF00))
+        var expectedOpaqueFill by mutableStateOf(Color.Unspecified)
+        var capturedView: View? = null
+
+        composeRule.setContent {
+            capturedView = LocalView.current
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.LIQUID_GLASS) {
+                val cs = MaterialTheme.colorScheme
+                expectedOpaqueFill = cs.surfaceContainerLow.copy(alpha = 1f)
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides false) {
+                    Box(
+                        modifier = Modifier
+                            .size(180.dp)
+                            .background(backdropColor),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            ThemedSurface(
+                                role = ThemedSurfaceRole.TILE,
+                                containerColor = cs.surfaceContainerLow.copy(alpha = 0.85f),
+                                contentColor = cs.onSurfaceVariant,
+                                modifier = Modifier
+                                    .size(64.dp)
+                                    .testTag("disabled_glass_translucent_override_tile"),
+                            ) {
+                                Box(Modifier.fillMaxSize())
+                            }
+                            ThemedSurface(
+                                role = ThemedSurfaceRole.TILE,
+                                containerColor = cs.surfaceContainerLow.copy(alpha = 0.85f),
+                                contentColor = cs.onSurfaceVariant,
+                                tonalElevation = 0.dp,
+                                modifier = Modifier
+                                    .size(64.dp)
+                                    .testTag("disabled_glass_translucent_override_flat_tile"),
+                            ) {
+                                Box(Modifier.fillMaxSize())
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val rootView = requireNotNull(capturedView)
+        val tileOverGreen = renderNodeToBitmap(rootView, "disabled_glass_translucent_override_tile")
+        val flatTileOverGreen = renderNodeToBitmap(rootView, "disabled_glass_translucent_override_flat_tile")
+        val greenCenterPixel = try {
+            tileOverGreen.getPixel(tileOverGreen.width / 2, tileOverGreen.height / 2)
+        } finally {
+            tileOverGreen.recycle()
+        }
+        val flatCenterPixel = try {
+            flatTileOverGreen.getPixel(flatTileOverGreen.width / 2, flatTileOverGreen.height / 2)
+        } finally {
+            flatTileOverGreen.recycle()
+        }
+
+        composeRule.runOnUiThread { backdropColor = Color(0xFFFF00FF) }
+        composeRule.waitForIdle()
+        val tileOverMagenta = renderNodeToBitmap(rootView, "disabled_glass_translucent_override_tile")
+        val magentaCenterPixel = try {
+            tileOverMagenta.getPixel(tileOverMagenta.width / 2, tileOverMagenta.height / 2)
+        } finally {
+            tileOverMagenta.recycle()
+        }
+
+        assertEquals(
+            "ThemedSurface tile with translucent override must have zero backdrop bleed when glass is disabled",
+            greenCenterPixel,
+            magentaCenterPixel,
+        )
+        assertEquals(
+            "Flat ThemedSurface tile with translucent override must match opaque alpha = 1f surfaceContainerLow",
+            expectedOpaqueFill.toArgb(),
+            flatCenterPixel,
+        )
     }
 }

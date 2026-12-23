@@ -14,20 +14,28 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.createBitmap
@@ -41,6 +49,9 @@ import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ResolvedFloaterChrome
+import app.linkpoint.viewer.ui.components.DesktopWindowGeometryPopover
+import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -554,6 +565,173 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         assertEquals(1, shadeClicks)
         assertEquals(1, minimiseClicks)
         assertEquals(1, closeClicks)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun floaterEscapeCloseAndTitlebarDoubleTapEmitExpectedAudioCues() {
+        var canClose by mutableStateOf(true)
+        var shadeCalls = 0
+        var closeCalls = 0
+        val sounds = mutableListOf<UiInteractionSound>()
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalUiAudioFeedback provides { sounds += it }) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("ink"),
+                    layout = LayoutPacks.POLISHED,
+                ) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        FloaterWindowFrame(
+                            panelId = "audio_test",
+                            title = "Audio Test",
+                            rect = LpRect(40, 40, 420, 300),
+                            viewport = LpViewport(1280, 800),
+                            stackIndex = 1,
+                            isFocused = true,
+                            shaded = false,
+                            canMinimise = true,
+                            canClose = canClose,
+                            onFocus = {},
+                            onRectChange = {},
+                            onToggleShade = { shadeCalls++ },
+                            onMinimise = {},
+                            onClose = { closeCalls++ },
+                        ) {
+                            Text(text = "Body", modifier = Modifier.testTag("audio_body_text"))
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Escape close emits DRAWER_CLOSE when canClose is true.
+        val floaterNode = composeRule.onNodeWithTag("desktop_floater_audio_test")
+        val _ = floaterNode.requestFocus()
+        composeRule.waitForIdle()
+        val _ = floaterNode.performKeyInput { pressKey(Key.Escape) }
+        composeRule.waitForIdle()
+        assertEquals(1, closeCalls)
+        assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), sounds)
+
+        // Escape stays silent when canClose is false.
+        sounds.clear()
+        composeRule.runOnIdle { canClose = false }
+        composeRule.waitForIdle()
+        val _ = floaterNode.performKeyInput { pressKey(Key.Escape) }
+        composeRule.waitForIdle()
+        assertEquals(1, closeCalls)
+        assertTrue(sounds.isEmpty())
+
+        // Titlebar double-tap emits SELECTION_TICK and toggles shade.
+        val _ = composeRule.onNodeWithTag("floater_titlebar_audio_test").performTouchInput {
+            doubleClick(position = Offset(24f, centerY))
+        }
+        composeRule.waitForIdle()
+        assertEquals(1, shadeCalls)
+        assertEquals(listOf(UiInteractionSound.SELECTION_TICK), sounds)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun geometryPopoverDismissalEmitsDrawerCloseOnceAcrossDoneAndEscapePaths() {
+        val sounds = mutableListOf<UiInteractionSound>()
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalUiAudioFeedback provides { sounds += it }) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("ink"),
+                    layout = LayoutPacks.POLISHED,
+                ) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        FloaterWindowFrame(
+                            panelId = "geo_audio",
+                            title = "Geometry Audio",
+                            rect = LpRect(40, 40, 420, 300),
+                            viewport = LpViewport(1280, 800),
+                            stackIndex = 1,
+                            isFocused = true,
+                            shaded = false,
+                            canMinimise = true,
+                            canClose = true,
+                            onFocus = {},
+                            onRectChange = {},
+                            onToggleShade = {},
+                            onMinimise = {},
+                            onClose = {},
+                        ) {
+                            Text(text = "Body")
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Open geometry popover and dismiss via Done button: only DRAWER_CLOSE (no BUTTON_TAP).
+        val _ = composeRule.onNodeWithTag("floater_geometry_geo_audio").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("floater_geometry_popover_geo_audio").assertIsDisplayed()
+
+        sounds.clear()
+        val _ = composeRule.onNodeWithTag("floater_geometry_done_geo_audio").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("floater_geometry_popover_geo_audio").assertDoesNotExist()
+        assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), sounds)
+
+        // Reopen geometry popover and dismiss via Escape: single DRAWER_CLOSE.
+        val _ = composeRule.onNodeWithTag("floater_geometry_geo_audio").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("floater_geometry_popover_geo_audio").assertIsDisplayed()
+
+        sounds.clear()
+        val _ = composeRule.onNodeWithTag("floater_geometry_popover_geo_audio").performKeyInput {
+            pressKey(Key.Escape)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("floater_geometry_popover_geo_audio").assertDoesNotExist()
+        assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), sounds)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun geometryPopoverOneShotDismissGuardPreventsDuplicateDrawerClose() {
+        val sounds = mutableListOf<UiInteractionSound>()
+        var dismissCalls = 0
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalUiAudioFeedback provides { sounds += it }) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("ink"),
+                    layout = LayoutPacks.POLISHED,
+                ) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        DesktopWindowGeometryPopover(
+                            panelId = "oneshot",
+                            windowTitle = "One Shot",
+                            rect = LpRect(40, 40, 360, 280),
+                            viewport = LpViewport(1280, 800),
+                            onFocus = {},
+                            onRectChange = {},
+                            onReset = {},
+                            onDismiss = { dismissCalls++ },
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Trigger Escape followed by Done while popover remains composed: DRAWER_CLOSE fires once.
+        val _ = composeRule.onNodeWithTag("floater_geometry_popover_oneshot").performKeyInput {
+            pressKey(Key.Escape)
+        }
+        val _ = composeRule.onNodeWithTag("floater_geometry_done_oneshot").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(1, dismissCalls)
+        assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), sounds)
     }
 
     @Test
