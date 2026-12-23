@@ -202,6 +202,8 @@
     <string name="core_login_xmlrpc_fault">خطأ XML-RPC في خادم تسجيل الدخول: %1$s</string>
     <string name="core_notice_ancestor_contains_protected_folder">يحتوي المجلد %1$s على المجلد المحمي %2$s ولا يمكن تعديله.</string>
     <string name="core_notice_ancestor_contains_worn_item">يحتوي المجلد %1$s على العنصر المرتدى %2$s ولا يمكن نقله إلى سلة المهملات. انزعه أو افصله أولاً.</string>
+    <string name="core_notice_ancestor_contains_worn_item_delete">يحتوي المجلد %1$s على العنصر المرتدى %2$s ولا يمكن حذفه. انزعه أو افصله أولاً.</string>
+    <string name="core_notice_ancestor_contains_worn_item_empty">يحتوي المجلد %1$s على العنصر المرتدى %2$s ولا يمكن إفراغه. انزعه أو افصله أولاً.</string>
     <plurals name="core_notice_broken_outfit_links_skipped">
         <item quantity="zero">تم تخطي %1$d روابط معطلة في الزي.</item>
         <item quantity="one">تم تخطي رابط معطل واحد (%1$d) في الزي.</item>
@@ -456,6 +458,8 @@
     <string name="core_notice_user_folder_cannot_empty">لا يمكن إفراغ المجلد المحمي %1$s. قم بإلغاء حمايته أولًا.</string>
     <string name="core_notice_user_folder_protected">لا يمكن تعديل المجلد المحمي %1$s. قم بإلغاء حمايته أولًا.</string>
     <string name="core_notice_wearables_syncing">لا تزال الملابس قيد المزامنة مع الخادم. حاول مرة أخرى بعد لحظة.</string>
+    <string name="core_notice_worn_item_cannot_delete">العنصر %1$s مرتدى حالياً ولا يمكن حذفه. انزعه أو افصله أولاً.</string>
+    <string name="core_notice_worn_item_cannot_delete_generic">لا يمكن حذف العناصر المرتداة. انزع العنصر أو افصله أولاً.</string>
     <string name="core_notice_worn_item_cannot_trash">العنصر %1$s مرتدى حالياً ولا يمكن نقله إلى سلة المهملات. انزعه أو افصله أولاً.</string>
     <string name="core_notice_worn_item_cannot_trash_generic">لا يمكن نقل العناصر المرتداة إلى سلة المهملات. انزع العنصر أو افصله أولاً.</string>
     <string name="core_recovery_attempts_progress">المحاولة %1$d من %2$d</string>
@@ -911,6 +915,18 @@
     <string name="hop_itinerary_cross_grid_confirm">الانتقال على أي حال</string>
     <string name="hop_itinerary_cross_grid_title">تحذير محطة عبر شبكة أخرى</string>
     <string name="hop_itinerary_default_name">جولتي</string>
+    <string name="hop_itinerary_delete_confirm_active_warning">%1$s هذه الجولة نشطة حالياً وسيتوقف تشغيلها.</string>
+    <plurals name="hop_itinerary_delete_confirm_message">
+        <item quantity="zero">حذف «%1$s»؟ يمكنك التراجع عن هذا فوراً.</item>
+        <item quantity="one">حذف «%1$s» ومحطتها الواحدة (%2$d)؟ يمكنك التراجع عن هذا فوراً.</item>
+        <item quantity="two">حذف «%1$s» ومحطتيها (%2$d)؟ يمكنك التراجع عن هذا فوراً.</item>
+        <item quantity="few">حذف «%1$s» ومحطاتها الـ %2$d؟ يمكنك التراجع عن هذا فوراً.</item>
+        <item quantity="many">حذف «%1$s» ومحطاتها الـ %2$d؟ يمكنك التراجع عن هذا فوراً.</item>
+        <item quantity="other">حذف «%1$s» ومحطاتها الـ %2$d؟ يمكنك التراجع عن هذا فوراً.</item>
+    </plurals>
+    <string name="hop_itinerary_delete_confirm_message_empty">حذف «%1$s»؟ يمكنك التراجع عن هذا فوراً.</string>
+    <string name="hop_itinerary_delete_confirm_title">حذف جولة التنقل؟</string>
+    <string name="hop_itinerary_deleted_undo_message">تم حذف الجولة «%1$s»</string>
     <string name="hop_itinerary_empty_hint">أنشئ جولة تنقل أو استورد قائمة SLURL أو رمز QR مشتركاً لجدولة عدة انتقالات.</string>
     <string name="hop_itinerary_hud_collapse_cd">طي شريط الجولة</string>
     <string name="hop_itinerary_hud_completed">اكتملت الجولة</string>
@@ -948,6 +964,7 @@
     <string name="hop_itinerary_start_tour">بدء الجولة</string>
     <string name="hop_itinerary_stop_actions_cd">إجراءات المحطة %1$s</string>
     <string name="hop_itinerary_stop_deferred_tag"> · مؤجلة</string>
+    <string name="hop_itinerary_stop_removed_undo_message">تمت إزالة المحطة «%1$s»</string>
     <string name="hop_itinerary_teleport_stop_cd">الانتقال إلى %1$s</string>
     <string name="hover_height_decrease_cd">ارتفاع أقل من القفزة بمقدار 0.01 متر</string>
     <string name="hover_height_increase_cd">ارتفاع مرفأ الرفع عند 0.01 متر</string>
@@ -1342,6 +1359,9 @@
     <string name="inventory_multi_select_done">طريقة اختيار المخرج</string>
     <string name="inventory_multi_select_select_all">اختيار جميع</string>
     <string name="inventory_multi_select_toggle">البنود المختارة</string>
+    <string name="inventory_nav_back_cd">رجوع</string>
+    <string name="inventory_nav_forward_cd">تقدم</string>
+    <string name="inventory_nav_target_missing">المجلد السابق لم يعد متاحا.</string>
     <string name="inventory_open_folder_action">فتح المجلد</string>
     <string name="inventory_open_item_action">فتح العنصر</string>
     <string name="inventory_picker_root_my_inventory">مخزوني</string>
@@ -1399,6 +1419,8 @@
     <string name="inventory_protected_folders_unprotect_cd">إلغاء حماية %1$s</string>
     <string name="inventory_quick_recents_collapse_cd">طي العناصر الأخيرة</string>
     <string name="inventory_quick_recents_expand_cd">توسيع العناصر الأخيرة</string>
+    <string name="inventory_redo_applied">تمت إعادة %1$s</string>
+    <string name="inventory_redo_target_missing">تعذرت الإعادة: العنصر أو المجلد لم يعد موجودا.</string>
     <string name="inventory_search_placeholder">فتش كل المخزون…</string>
     <string name="inventory_section_library">المكتبة</string>
     <string name="inventory_section_marketplace">قوائم Marketplace</string>
@@ -1477,6 +1499,14 @@
     <string name="inventory_tab_recent">حديثة</string>
     <string name="inventory_tab_worn">المُرتدى</string>
     <string name="inventory_takeoff_failed">تعذر خلع %1$s. يرجى المحاولة مرة أخرى.</string>
+    <string name="inventory_undo_action_move">النقل</string>
+    <string name="inventory_undo_action_rename">إعادة التسمية</string>
+    <string name="inventory_undo_action_trash">النقل إلى المهملات</string>
+    <string name="inventory_undo_applied">تم التراجع عن %1$s</string>
+    <string name="inventory_undo_moved">تم نقل %1$s</string>
+    <string name="inventory_undo_renamed">تمت إعادة التسمية إلى %1$s</string>
+    <string name="inventory_undo_target_missing">تعذر التراجع: العنصر أو المجلد لم يعد موجودا.</string>
+    <string name="inventory_undo_trashed">تم نقل %1$s إلى المهملات</string>
     <string name="inventory_unprotect_folder">إلغاء حماية المجلد</string>
     <string name="link_manager_action_clean_up">تنظيف</string>
     <string name="link_manager_affected_folders">الأزياء والمجلدات المتأثرة (%1$d)</string>

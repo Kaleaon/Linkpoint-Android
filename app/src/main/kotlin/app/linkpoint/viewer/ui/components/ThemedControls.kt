@@ -881,7 +881,7 @@ internal fun resolveThemedTextFieldColors(
     forceOpaqueContainer: Boolean = false,
 ): TextFieldColors {
     val stateTokens = ThemedControlStateTokens.resolve(look, colorScheme)
-    val suppressFlatOutline = look.retroControlBevel.enabled || useFrostedGlass
+    val suppressFlatOutline = look.retroControlBevel.enabled || useFrostedGlass || look.look.card == CardStyle.TONAL
     val focusedContainer = when {
         useFrostedGlass -> Color.Transparent
         forceOpaqueContainer -> look.inputContainer.copy(alpha = 1f)
@@ -1555,7 +1555,7 @@ internal fun resolveThemedFilterChipBorder(
     look: ResolvedLook,
     colorScheme: ColorScheme,
     stateTokens: ThemedControlStateTokens = ThemedControlStateTokens.resolve(look, colorScheme),
-): BorderStroke? = if (look.retroControlBevel.enabled) {
+): BorderStroke? = if (look.retroControlBevel.enabled || look.look.card == CardStyle.TONAL) {
     null
 } else {
     FilterChipDefaults.filterChipBorder(
@@ -1600,7 +1600,7 @@ internal fun resolveThemedAssistChipBorder(
     look: ResolvedLook,
     colorScheme: ColorScheme,
     stateTokens: ThemedControlStateTokens = ThemedControlStateTokens.resolve(look, colorScheme),
-): BorderStroke? = if (look.retroControlBevel.enabled) {
+): BorderStroke? = if (look.retroControlBevel.enabled || look.look.card == CardStyle.TONAL) {
     null
 } else {
     AssistChipDefaults.assistChipBorder(
@@ -2578,8 +2578,8 @@ fun ThemedSurface(
     applySurfaceTreatment: Boolean = true,
     contentPadding: PaddingValues = PaddingValues(0.dp),
     allowSurfaceTreatment: Boolean = true,
-    enabled: Boolean = true,
     allowRuleBorderRouting: Boolean = true,
+    enabled: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val look = LocalLinkpointLook.current
@@ -3223,7 +3223,7 @@ fun ThemedIconButton(
                 content = content,
             )
         } else if (minSize < 40.dp) {
-            val contentColor = if (enabled) containerStyle.contentColor else baseColors.disabledContentColor
+            val contentColor = if (enabled) containerStyle.contentColor else resolvedDisabledContentColor
             Box(
                 modifier = sizedModifier
                     .clip(buttonShape)
