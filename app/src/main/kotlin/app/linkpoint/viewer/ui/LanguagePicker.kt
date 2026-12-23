@@ -20,7 +20,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,6 +36,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.locale.AppLanguages
@@ -64,8 +64,8 @@ fun LanguagePickerSheet(
     host: ViewerHost,
     onDismiss: () -> Unit,
 ) {
-    val activeLayout by host.activeLayoutPack.collectAsState()
-    val selectedTag by host.appLanguageTag.collectAsState()
+    val activeLayout by host.activeLayoutPack.collectAsStateWithLifecycle()
+    val selectedTag by host.appLanguageTag.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val cs = MaterialTheme.colorScheme

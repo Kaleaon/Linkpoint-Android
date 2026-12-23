@@ -13,7 +13,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -28,6 +27,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.chat.AutoReplaceEdit
 import app.linkpoint.core.chat.AutoReplaceSuppression
 import app.linkpoint.core.chat.ChatAutoReplaceEngine
@@ -65,9 +65,9 @@ internal fun rememberChatAutoReplaceController(
     isLocalChat: Boolean,
     resetKey: Any = Unit,
 ): ChatAutoReplaceController {
-    val autoReplaceEnabled by host.chatAutoReplaceEnabled.collectAsState()
-    val autoReplaceLists by host.chatAutoReplaceLists.collectAsState()
-    val commandLineEnabled by host.chatBarCommandLineEnabled.collectAsState()
+    val autoReplaceEnabled by host.chatAutoReplaceEnabled.collectAsStateWithLifecycle()
+    val autoReplaceLists by host.chatAutoReplaceLists.collectAsStateWithLifecycle()
+    val commandLineEnabled by host.chatBarCommandLineEnabled.collectAsStateWithLifecycle()
 
     var fieldValue by remember(resetKey) {
         mutableStateOf(TextFieldValue(text = text, selection = TextRange(text.length)))
