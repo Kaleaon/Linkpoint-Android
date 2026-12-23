@@ -98,7 +98,7 @@ enum class GraphicsPreset(
         ssaoQuality = SsaoQuality.OFF,
         ssrEnabled = false,
         maxFilamentLocalLights = 6,
-        maxGlesLocalLights = 2,
+        maxGlesLocalLights = 4,
         maxParticles = 256,
         maxWeatherDrops = 256,
         anisotropyLevel = 0f,
@@ -136,7 +136,7 @@ enum class GraphicsPreset(
         ssaoQuality = SsaoQuality.LOW,
         ssrEnabled = false,
         maxFilamentLocalLights = 10,
-        maxGlesLocalLights = 4,
+        maxGlesLocalLights = 8,
         maxParticles = 512,
         maxWeatherDrops = 384,
         anisotropyLevel = 2f,
@@ -173,7 +173,7 @@ enum class GraphicsPreset(
         ssaoQuality = SsaoQuality.MEDIUM,
         ssrEnabled = false,
         maxFilamentLocalLights = 16,
-        maxGlesLocalLights = 6,
+        maxGlesLocalLights = 12,
         maxParticles = 1024,
         maxWeatherDrops = 640,
         anisotropyLevel = 4f,
@@ -206,7 +206,7 @@ enum class GraphicsPreset(
         ssaoQuality = SsaoQuality.MEDIUM,
         ssrEnabled = false,
         maxFilamentLocalLights = 20,
-        maxGlesLocalLights = 7,
+        maxGlesLocalLights = 16,
         maxParticles = 1280,
         maxWeatherDrops = 768,
         anisotropyLevel = 4f,
@@ -239,7 +239,7 @@ enum class GraphicsPreset(
         ssaoQuality = SsaoQuality.HIGH,
         ssrEnabled = true,
         maxFilamentLocalLights = 24,
-        maxGlesLocalLights = 8,
+        maxGlesLocalLights = 24,
         maxParticles = 1536,
         maxWeatherDrops = 1024,
         anisotropyLevel = 8f,
@@ -273,7 +273,7 @@ enum class GraphicsPreset(
         ssaoQuality = SsaoQuality.HIGH,
         ssrEnabled = true,
         maxFilamentLocalLights = 24,
-        maxGlesLocalLights = 8,
+        maxGlesLocalLights = 24,
         maxParticles = 1536,
         maxWeatherDrops = 1024,
         anisotropyLevel = 8f,
@@ -307,7 +307,7 @@ enum class GraphicsPreset(
         ssaoQuality = SsaoQuality.HIGH,
         ssrEnabled = true,
         maxFilamentLocalLights = 24,
-        maxGlesLocalLights = 8,
+        maxGlesLocalLights = 24,
         maxParticles = 1536,
         maxWeatherDrops = 1024,
         anisotropyLevel = 8f,
@@ -1562,6 +1562,7 @@ object WorldRenderOptimization {
         hud: Boolean = false,
         allowLitBlend: Boolean = true,
         allowLit: Boolean = true,
+        isUnlit: Boolean = false,
     ): FilamentFaceShader {
         if (hud) {
             return when {
@@ -1574,13 +1575,13 @@ object WorldRenderOptimization {
             ResolvedAlphaKind.HIDDEN -> FilamentFaceShader.HIDDEN
 
             ResolvedAlphaKind.OPAQUE ->
-                if (fullbright || !allowLit) FilamentFaceShader.UNLIT_OPAQUE else FilamentFaceShader.OPAQUE_LIT
+                if (fullbright || isUnlit || !allowLit) FilamentFaceShader.UNLIT_OPAQUE else FilamentFaceShader.OPAQUE_LIT
 
             ResolvedAlphaKind.MASK ->
-                if (fullbright || !allowLit) FilamentFaceShader.UNLIT_MASK else FilamentFaceShader.MASKED_LIT
+                if (fullbright || isUnlit || !allowLit) FilamentFaceShader.UNLIT_MASK else FilamentFaceShader.MASKED_LIT
 
             ResolvedAlphaKind.BLEND ->
-                if (!fullbright && allowLit && allowLitBlend) FilamentFaceShader.BLEND_LIT else FilamentFaceShader.UNLIT_BLEND
+                if (!fullbright && !isUnlit && allowLit && allowLitBlend) FilamentFaceShader.BLEND_LIT else FilamentFaceShader.UNLIT_BLEND
         }
     }
 
@@ -1608,6 +1609,7 @@ object WorldRenderOptimization {
         pbrAlphaCutoff: Float = 0.5f,
         hasBlendSkinnedShader: Boolean = true,
         allowLitBlend: Boolean = true,
+        isUnlit: Boolean = false,
     ): Boolean {
         val resolvedAlpha = AlphaResolver.resolve(
             hud = false,
@@ -1628,6 +1630,7 @@ object WorldRenderOptimization {
                 glow = glow,
                 hud = false,
                 allowLitBlend = allowLitBlend,
+                isUnlit = isUnlit,
             )
         ) {
             FilamentFaceShader.HIDDEN, FilamentFaceShader.MASKED_LIT -> !hasMaskedSkinnedShader

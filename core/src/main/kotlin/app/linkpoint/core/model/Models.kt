@@ -7084,6 +7084,17 @@ data class LandTierSummary(
         get() = if (allowedSqm > 0) (committedSqm.toFloat() / allowedSqm.toFloat()).coerceIn(0f, 1f) else 0f
 }
 
+/** Typed error state for personal land holdings and group land/accounting requests. */
+sealed interface LandRequestError {
+    /** The simulator did not reply before the request timeout expired. */
+    data object TimedOut : LandRequestError
+
+    /** Caller-supplied localized or custom error message (for example offline dispatch failures). */
+    data class Custom(
+        val message: String,
+    ) : LandRequestError
+}
+
 /**
  * Aggregated My Land overview state combining:
  * - personal owned parcels (`PlacesQuery` / `PlacesReply` with `DFQ_AGENT_OWNED = 0x08`)
@@ -7100,7 +7111,7 @@ data class LandHoldingsState(
     val loading: Boolean = false,
     val complete: Boolean = false,
     val hasReceivedReply: Boolean = false,
-    val error: String? = null,
+    val error: LandRequestError? = null,
 )
 
 /** Per-group parcel listing state assembled from `PlacesQuery` / `PlacesReply` (Low 29/30). */
@@ -7111,7 +7122,7 @@ data class GroupParcelsState(
     val loading: Boolean = false,
     val complete: Boolean = false,
     val hasReceivedReply: Boolean = false,
-    val error: String? = null,
+    val error: LandRequestError? = null,
 )
 
 /** Sub-views inside the Group L$ Accounting section. */
@@ -7215,9 +7226,9 @@ data class GroupAccountingState(
     val loadingSummary: Boolean = false,
     val loadingDetails: Boolean = false,
     val loadingTransactions: Boolean = false,
-    val summaryError: String? = null,
-    val detailsError: String? = null,
-    val transactionsError: String? = null,
+    val summaryError: LandRequestError? = null,
+    val detailsError: LandRequestError? = null,
+    val transactionsError: LandRequestError? = null,
 )
 
 /** Role title available to the current resident in a group (`GroupTitlesReply`, Low 376). */
