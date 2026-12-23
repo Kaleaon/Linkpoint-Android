@@ -7204,7 +7204,7 @@ class ViewerHost(
                 hardwarePttActive to standbyNeeded
             }.collect { (hardwarePttActive, standbyNeeded) ->
                 if (!hardwarePttActive) {
-                    releaseHardwarePttHold()
+                    releaseHardwarePttHold(clearToggleDownTracking = true)
                 }
                 backgroundHeadsetPttStandbyActive.value = standbyNeeded
             }
@@ -7814,13 +7814,14 @@ class ViewerHost(
         session.voice.pttEnabled.value &&
         voiceHardwarePttBinding.value == HardwarePttBinding.HEADSET_HOOK
 
-    internal fun releaseHardwarePttHold() {
+    internal fun releaseHardwarePttHold(clearToggleDownTracking: Boolean = false) {
         val voice = session.voice
         val isHoldModeActive = voice.pttEnabled.value &&
             !voice.pttToggleMode.value &&
             voice.pttActive.value
         val _ = hardwarePttKeyRouter.releaseHold(
             isHoldModePttActive = isHoldModeActive,
+            clearToggleDownTracking = clearToggleDownTracking,
             onSetUserPttState = voice::setUserPttState,
         )
     }
@@ -7830,11 +7831,13 @@ class ViewerHost(
         router = hardwarePttKeyRouter,
         binding = voiceHardwarePttBinding.value,
         voice = session.voice,
+        context = app,
+        hapticsEnabled = hapticFeedbackEnabled.value,
     )
 
     fun setVoiceHardwarePttBinding(binding: HardwarePttBinding) {
         if (voiceHardwarePttBinding.value != binding) {
-            releaseHardwarePttHold()
+            releaseHardwarePttHold(clearToggleDownTracking = true)
         }
         prefs.voiceHardwarePttBinding = binding
         voiceHardwarePttBinding.value = binding
