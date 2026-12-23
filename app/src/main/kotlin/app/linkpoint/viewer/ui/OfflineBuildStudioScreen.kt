@@ -102,7 +102,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.util.UUID
 
 internal data class OfflineBuildUndoRedoUiState(
     val canUndo: Boolean,
