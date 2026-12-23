@@ -26,6 +26,16 @@
         <item quantity="other">%1$d временных</item>
     </plurals>
     <string name="blacklist_type_all">Все типы</string>
+    <string name="calendar_duration_custom_label">Своё (мин)</string>
+    <string name="calendar_duration_label">Длительность</string>
+    <string name="calendar_duration_minutes_chip">%1$d мин</string>
+    <string name="calendar_picker_confirm">ОК</string>
+    <string name="calendar_share_ics_short">Поделиться .ics</string>
+    <string name="calendar_start_date_label">Дата начала</string>
+    <string name="calendar_start_time_label">Время начала</string>
+    <string name="calendar_tab_events">События</string>
+    <string name="calendar_tab_land_watchdog">Контроль земли</string>
+    <string name="calendar_tab_land_watchdog_short">Контроль</string>
     <string name="custom_grid_nearby_heading">Гриды поблизости</string>
     <string name="custom_grid_nearby_item_cd">Выбрать ближайший грид %1$s по адресу %2$s</string>
     <string name="custom_grid_nearby_scanning">Поиск в сети Wi-Fi…</string>
@@ -149,7 +159,8 @@
     <string name="event_action_reminder_set">Напоминание задано</string>
     <string name="event_action_save_to_calendar">Сохранить в календарь</string>
     <string name="event_error_share_failed">Не удалось поделиться событием календаря на этом устройстве.</string>
-    <string name="event_planner_manual_form_title">Создать событие вручную</string>
+    <string name="event_planner_new_event_action">Новое событие</string>
+    <string name="event_planner_new_event_title">Новое событие</string>
     <string name="event_planner_reminder_meta">%1$s · Напоминание за %2$d мин</string>
     <string name="event_planner_upcoming_empty">Запланированных напоминаний пока нет. Добавьте напоминание из поиска по гриду или объявления группы.</string>
     <string name="event_planner_upcoming_title">Предстоящие события</string>
@@ -347,6 +358,31 @@
     <string name="notif_channel_event_reminders_name">Напоминания о событиях</string>
     <string name="notif_channel_mcp_approvals_desc">Приоритетные уведомления для одобрения, отклонения или продления запросов инструментов MCP-агента в фоновом режиме или режиме «картинка в картинке»</string>
     <string name="notif_channel_mcp_approvals_name">Одобрения MCP</string>
+    <plurals name="offline_build_delete_snackbar_message">
+        <item quantity="one">Удалён %1$d прим</item>
+        <item quantity="few">Удалено %1$d прима</item>
+        <item quantity="many">Удалено %1$d примов</item>
+        <item quantity="other">Удалено %1$d примов</item>
+    </plurals>
+    <string name="offline_build_edit_kind_create">Создание прима</string>
+    <string name="offline_build_edit_kind_delete">Удаление прима</string>
+    <string name="offline_build_edit_kind_nudge">Сдвиг</string>
+    <string name="offline_build_edit_kind_position">Позиция</string>
+    <string name="offline_build_edit_kind_prim_params">Параметры формы</string>
+    <string name="offline_build_edit_kind_rotation">Поворот</string>
+    <string name="offline_build_edit_kind_scale">Масштаб</string>
+    <plurals name="offline_build_history_redo_applied">
+        <item quantity="one">Повторено: %1$s (%2$d прим)</item>
+        <item quantity="few">Повторено: %1$s (%2$d прима)</item>
+        <item quantity="many">Повторено: %1$s (%2$d примов)</item>
+        <item quantity="other">Повторено: %1$s (%2$d примов)</item>
+    </plurals>
+    <plurals name="offline_build_history_undo_applied">
+        <item quantity="one">Отменено: %1$s (%2$d прим)</item>
+        <item quantity="few">Отменено: %1$s (%2$d прима)</item>
+        <item quantity="many">Отменено: %1$s (%2$d примов)</item>
+        <item quantity="other">Отменено: %1$s (%2$d примов)</item>
+    </plurals>
     <string name="offline_build_shape_box">Куб</string>
     <string name="offline_build_shape_cylinder">Цилиндр</string>
     <string name="offline_build_shape_prism">Призма</string>
@@ -357,7 +393,12 @@
     <string name="offline_build_studio_delete">Удалить</string>
     <string name="offline_build_studio_empty_scene">В локальной сцене пока нет примов. Нажмите «Создать прим», чтобы начать.</string>
     <string name="offline_build_studio_position_section">Позиция (м)</string>
-    <string name="offline_build_studio_prim_count">%1$d примов · %2$d выбрано</string>
+    <plurals name="offline_build_studio_prim_count">
+        <item quantity="one">%1$d прим · %2$d выбрано</item>
+        <item quantity="few">%1$d прима · %2$d выбрано</item>
+        <item quantity="many">%1$d примов · %2$d выбрано</item>
+        <item quantity="other">%1$d примов · %2$d выбрано</item>
+    </plurals>
     <string name="offline_build_studio_select_all">Выбрать все</string>
     <string name="offline_build_studio_subtitle">Локальная мастерская примов · Без аккаунта и сети</string>
     <string name="offline_build_studio_title">Офлайн-студия строительства</string>
@@ -906,7 +947,12 @@
     <string name="shell_bug_report_inverted_repeat_faces">Грани с инверсией повторов TextureEntry: %1$s</string>
     <string name="shell_bug_report_last_upload_error">Последняя ошибка отправки: %1$s</string>
     <string name="shell_bug_report_linkpoint_crashed_during_your_previous">В прошлом сеансе Linkpoint аварийно завершился. Пароли, токены, ID сеанса, URL возможностей и публичные IP были автоматически удалены.</string>
-    <string name="shell_bug_report_lod_face_s_v_t">%1$s · LOD %2$s · %3$s гран. · %4$sv / %5$st</string>
+    <plurals name="shell_bug_report_lod_face_s_v_t">
+        <item quantity="one">%1$s · LOD %2$s · %3$d грань · %4$sv / %5$st</item>
+        <item quantity="few">%1$s · LOD %2$s · %3$d грани · %4$sv / %5$st</item>
+        <item quantity="many">%1$s · LOD %2$s · %3$d граней · %4$sv / %5$st</item>
+        <item quantity="other">%1$s · LOD %2$s · %3$d граней · %4$sv / %5$st</item>
+    </plurals>
     <string name="shell_bug_report_long_stack_trace_will_be">Длинная трассировка стека будет сокращена под ограничения URL GitHub; полный очищенный отчёт также автоматически скопируется в буфер обмена.</string>
     <string name="shell_bug_report_manual_general">Общее</string>
     <string name="shell_bug_report_manual_notes_title">Ручной отчёт об ошибке (%1$s)</string>
@@ -1131,6 +1177,12 @@
     <string name="shell_design_pack_sgc">SGC</string>
     <string name="shell_desktop_cam_hud">HUD КАМ</string>
     <string name="shell_desktop_floater_open">Открыть</string>
+    <string name="shell_desktop_menu_build">Строительство</string>
+    <string name="shell_desktop_menu_edit">Правка</string>
+    <string name="shell_desktop_menu_file">Файл</string>
+    <string name="shell_desktop_menu_help">Справка</string>
+    <string name="shell_desktop_menu_view">Вид</string>
+    <string name="shell_desktop_menu_world">Мир</string>
     <string name="shell_desktop_nearby_chat_placeholder">Чат рядом…</string>
     <string name="shell_desktop_say_button">СКАЗАТЬ</string>
     <string name="shell_desktop_theme_studio">Студия тем</string>
@@ -1469,11 +1521,9 @@
     <string name="shell_more_contact_deleted_undo">Контакт «%1$s» удалён</string>
     <string name="shell_more_controller_l_stick_move_r">Геймпад: Л-стик движение · П-стик камера · Прыжок %1$s · Полёт %2$s</string>
     <string name="shell_more_copy">Копировать</string>
-    <string name="shell_more_create_and_share_ics">Создать и поделиться .ics</string>
     <string name="shell_more_developer_settings_3d_hud_log">Настройки разработчика (3D HUD: %1$s · Экспорт лога: %2$s · Произв.: %3$s)</string>
     <string name="shell_more_filter_blocked_residents_objects">Фильтр заблокированных жителей, объектов и звуков</string>
     <string name="shell_more_invite_code">Код приглашения: %1$s</string>
-    <string name="shell_more_length_in_minutes">Длительность в минутах</string>
     <string name="shell_more_links">Ссылки</string>
     <string name="shell_more_mute_all_channels_off">Все каналы заглушения отключены. Эта запись фактически не заглушена, пока вы снова не включите канал или не разблокируете её.</string>
     <string name="shell_more_mute_flag_particles">Частицы</string>
@@ -1484,10 +1534,8 @@
     <string name="shell_more_note">Заметка</string>
     <string name="shell_more_remove">Удалить</string>
     <string name="shell_more_return_to_tab">Вернуться к «%1$s»</string>
-    <string name="shell_more_start_local_e_g_2026" tools:ignore="TypographyDashes">Начало (местное, напр. 2026-11-05 19:30)</string>
     <string name="shell_more_the_share_address_appears_after">Адрес для подключения появится после запуска сервера. Гости вводят его как URL входа пользовательского грида.</string>
     <string name="shell_more_title">Название</string>
-    <string name="shell_more_turn_an_event_you_read">Превратите событие из группового уведомления в файл календаря для любого приложения.</string>
     <string name="shell_more_unblock">Разблокировать</string>
     <string name="shell_more_username_id_or_address">Имя пользователя, ID или адрес</string>
     <string name="shell_more_visual_game_controller_key_mapping">Визуальная раскладка геймпада и клавиш (по умолчанию SL)</string>
@@ -1725,10 +1773,25 @@
     <string name="shell_update_checking">Проверка обновлений…</string>
     <string name="shell_update_dismiss">Закрыть</string>
     <string name="shell_update_download_detail_checksum">Загрузка не прошла проверку контрольной суммы SHA-256</string>
-    <string name="shell_update_download_detail_exceeded">Загрузка превысила максимально допустимый размер %1$d байт</string>
-    <string name="shell_update_download_detail_exceeds">Загрузка превышает максимально допустимый размер %1$d байт</string>
+    <plurals name="shell_update_download_detail_exceeded">
+        <item quantity="one">Загрузка превысила максимально допустимый размер %1$d байт</item>
+        <item quantity="few">Загрузка превысила максимально допустимый размер %1$d байта</item>
+        <item quantity="many">Загрузка превысила максимально допустимый размер %1$d байт</item>
+        <item quantity="other">Загрузка превысила максимально допустимый размер %1$d байта</item>
+    </plurals>
+    <plurals name="shell_update_download_detail_exceeds">
+        <item quantity="one">Загрузка превышает максимально допустимый размер %1$d байт</item>
+        <item quantity="few">Загрузка превышает максимально допустимый размер %1$d байта</item>
+        <item quantity="many">Загрузка превышает максимально допустимый размер %1$d байт</item>
+        <item quantity="other">Загрузка превышает максимально допустимый размер %1$d байта</item>
+    </plurals>
     <string name="shell_update_download_detail_http">Ошибка загрузки (HTTP %1$d)</string>
-    <string name="shell_update_download_detail_incomplete">Загрузка неполная: получено %1$d из %2$d байт</string>
+    <plurals name="shell_update_download_detail_incomplete">
+        <item quantity="one">Загрузка неполная: получено %1$d из %2$d байта</item>
+        <item quantity="few">Загрузка неполная: получено %1$d из %2$d байт</item>
+        <item quantity="many">Загрузка неполная: получено %1$d из %2$d байт</item>
+        <item quantity="other">Загрузка неполная: получено %1$d из %2$d байта</item>
+    </plurals>
     <string name="shell_update_downloading_indeterminate">Загрузка Linkpoint %1$s…</string>
     <string name="shell_update_downloading_progress">%1$d%% от Linkpoint %2$s</string>
     <string name="shell_update_downloading_title">Загрузка обновления</string>
@@ -1770,6 +1833,16 @@
     <string name="split_detail_empty_outfits">Выберите сохранённый наряд, чтобы просмотреть состав и действия.</string>
     <string name="split_detail_empty_parcel">Сведения об участке ещё не загружены.</string>
     <string name="split_detail_empty_transactions">Выберите транзакцию, чтобы просмотреть квитанцию и действия.</string>
+    <string name="split_detail_inventory_rename_failed">Не удалось переименовать «%1$s»</string>
+    <string name="split_detail_inventory_renamed_notice">Переименовано в «%1$s»</string>
+    <string name="split_detail_inventory_restore_failed">Не удалось восстановить «%1$s»</string>
+    <string name="split_detail_inventory_restored_notice">«%1$s» восстановлено</string>
+    <string name="split_detail_inventory_rez_failed">Не удалось разместить «%1$s»</string>
+    <string name="split_detail_inventory_rezzed_notice">«%1$s» размещено</string>
+    <string name="split_detail_inventory_trash_confirm_body">Переместить «%1$s» в корзину?</string>
+    <string name="split_detail_inventory_trash_failed">Не удалось переместить «%1$s» в корзину</string>
+    <string name="split_detail_inventory_trashed_notice">«%1$s» перемещено в корзину</string>
+    <string name="split_detail_inventory_wear_failed">Не удалось надеть «%1$s»</string>
     <string name="split_detail_label_area">Площадь</string>
     <string name="split_detail_label_balance">Баланс</string>
     <string name="split_detail_label_blocked_objects">Объекты</string>
@@ -1786,6 +1859,23 @@
     <string name="split_detail_label_transactions">Транзакции</string>
     <string name="split_detail_label_type">Тип</string>
     <string name="split_detail_label_worn">Надето</string>
+    <string name="split_detail_mute_restore_failed">Не удалось восстановить блокировку для «%1$s»</string>
+    <string name="split_detail_mute_restored_notice">Блокировка для «%1$s» восстановлена</string>
+    <string name="split_detail_mute_unblock_failed">Не удалось разблокировать «%1$s»</string>
+    <string name="split_detail_mute_unblocked_notice">«%1$s» разблокировано</string>
+    <string name="split_detail_object_mute_failed">Не удалось заглушить «%1$s»</string>
+    <string name="split_detail_object_muted_notice">«%1$s» заглушено</string>
+    <string name="split_detail_object_sat_notice">Посадка на «%1$s»</string>
+    <string name="split_detail_object_sit_failed">Не удалось сесть на «%1$s»</string>
+    <string name="split_detail_object_take_failed">Не удалось забрать «%1$s»</string>
+    <string name="split_detail_object_taken_notice">«%1$s» взято в инвентарь</string>
+    <string name="split_detail_object_touch_failed">Не удалось коснуться «%1$s»</string>
+    <string name="split_detail_object_touched_notice">Касание «%1$s»</string>
+    <string name="split_detail_object_unmute_failed">Не удалось снять заглушение с «%1$s»</string>
+    <string name="split_detail_object_unmuted_notice">Заглушение снято с «%1$s»</string>
+    <string name="split_detail_outfit_action_add">Добавить к образу</string>
+    <string name="split_detail_outfit_action_remove">Снять образ</string>
+    <string name="split_detail_outfit_action_wear">Надеть образ</string>
     <string name="split_detail_rename_label">Новое имя</string>
     <string name="state_block_loading_progress_cd">Ход загрузки</string>
     <string name="system_dialog_experience_allow">Разрешить</string>

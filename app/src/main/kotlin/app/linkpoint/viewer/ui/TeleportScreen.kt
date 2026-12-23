@@ -1,0 +1,1157 @@
+package app.linkpoint.viewer.ui
+
+import android.content.ClipData
+import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Dialpad
+import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.toClipEntry
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.TeleportHistoryEntry
+import app.linkpoint.core.model.TeleportPhase
+import app.linkpoint.core.net.MapBlockInfo
+import app.linkpoint.core.tools.MapTiles
+import app.linkpoint.core.tools.RegionRatingKind
+import app.linkpoint.core.tools.ResolvedLandmark
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ScreenSubViewRegistry
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.input.WorldInputController
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.BlockKeypadDialog
+import app.linkpoint.viewer.ui.components.LinkpointStateBlock
+import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
+import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.RegionHealthBadge
+import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.worldTextInputFocus
+import kotlinx.coroutines.launch
+import java.util.UUID
+
+internal data class TeleportLandmarkMetadata(
+    val health: MapTiles.RegionHealth,
+    val rating: RegionRatingKind?,
+    val avatarCount: Int?,
+)
+
+/**
+ * Pure metadata resolver for landmark and history cards.
+ * Strictly respects [MapTiles.REGION_HEALTH_FRESHNESS_MS] and never fabricates maturity,
+ * avatar count, or capacity when [block] is absent, stale, or water/nonexistent.
+ */
+internal fun resolveTeleportLandmarkMetadata(
+    block: MapBlockInfo?,
+    fetchedAtMs: Long,
+    nowMs: Long = System.currentTimeMillis(),
+): TeleportLandmarkMetadata {
+    val health = MapTiles.regionHealth(block, fetchedAtMs, nowMs)
+    if (block == null || !MapTiles.showsDestinationBadge(health)) {
+        return TeleportLandmarkMetadata(
+            health = MapTiles.RegionHealth.UNKNOWN,
+            rating = null,
+            avatarCount = null,
+        )
+    }
+    val rating = MapTiles.ratingKind(block.access).takeIf {
+        it == RegionRatingKind.GENERAL ||
+            it == RegionRatingKind.MODERATE ||
+            it == RegionRatingKind.ADULT
+    }
+    val avatarCount = if (health == MapTiles.RegionHealth.ONLINE && block.agents >= 0) {
+        block.agents
+    } else {
+        null
+    }
+    return TeleportLandmarkMetadata(
+        health = health,
+        rating = rating,
+        avatarCount = avatarCount,
+    )
+}
+
+internal fun resolveTeleportLandmarkBlock(
+    item: InventoryItem,
+    inv: InventoryState,
+    resolvedLandmarks: Map<UUID, ResolvedLandmark>,
+    mapBlocks: Map<Pair<Int, Int>, MapBlockInfo>,
+): MapBlockInfo? {
+    val target = inv.resolveItem(item)
+    val resolved = resolvedLandmarks[item.id] ?: resolvedLandmarks[target.id] ?: return null
+    val gx = resolved.gridX
+    val gy = resolved.gridY
+    if (gx != null && gy != null) {
+        mapBlocks[gx to gy]?.let { return it }
+    }
+    val regionName = resolved.regionName?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    return mapBlocks.values.firstOrNull { it.name.equals(regionName, ignoreCase = true) }
+}
+
+internal fun resolveTeleportHistoryBlock(
+    entry: TeleportHistoryEntry,
+    mapBlocks: Map<Pair<Int, Int>, MapBlockInfo>,
+): MapBlockInfo? {
+    if (entry.regionHandle != 0L) {
+        mapBlocks[entry.gridX to entry.gridY]?.let { return it }
+    }
+    val regionName = entry.regionName.trim().takeIf { it.isNotEmpty() } ?: return null
+    return mapBlocks.values.firstOrNull { it.name.equals(regionName, ignoreCase = true) }
+}
+
+@StringRes
+private fun regionRatingLabelRes(rating: RegionRatingKind): Int = when (rating) {
+    RegionRatingKind.GENERAL -> R.string.settings_maturity_option_general
+    RegionRatingKind.MODERATE -> R.string.settings_maturity_option_moderate
+    RegionRatingKind.ADULT -> R.string.settings_maturity_option_adult
+    RegionRatingKind.OFFLINE -> R.string.world_map_sim_status_offline
+    RegionRatingKind.WATER -> R.string.world_map_sim_status_water
+    RegionRatingKind.UNKNOWN -> R.string.settings_maturity_option_general
+}
+
+private const val CATEGORY_ALL = "__all__"
+private const val CATEGORY_FAVORITES = "__favorites__"
+
+/**
+ * Dedicated Teleport screen routed from `MoreScreen.TELEPORT` with `LANDMARK` and `HISTORY`
+ * sub-views, top SLURL resolver card, [BlockKeypadDialog], live landmark metadata badges, and
+ * inline [TeleportRecoverySheet].
+ */
+@Composable
+internal fun TeleportScreen(
+    host: ViewerHost,
+    onOpenMaturitySettings: () -> Unit = {},
+) {
+    val look = LocalLinkpointLook.current
+    val density = look.densityTokens
+    val context = LocalContext.current
+    val clipboard = LocalClipboard.current
+    val snack = LocalSnackbarHostState.current
+    val scope = rememberCoroutineScope()
+
+    val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
+    val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_TELEPORT] ?: "landmark"
+
+    val sessionState by host.session.state.collectAsStateWithLifecycle()
+    val isConnected = sessionState == ConnectionState.CONNECTED
+    val currentRegion by host.session.region.collectAsStateWithLifecycle()
+    val currentPosition by host.session.agentPosition.collectAsStateWithLifecycle()
+    val teleportState by host.session.teleportSession.collectAsStateWithLifecycle()
+    val accountMaturity by host.session.accountMaturity.collectAsStateWithLifecycle()
+    val hopItineraryState by host.hopItineraryController.state.collectAsStateWithLifecycle()
+    val canSkipAndRetryLater = remember(teleportState, hopItineraryState) {
+        host.hopItineraryController.canSkipAndRetryLater(teleportState)
+    }
+
+    val inv by host.session.inventory.collectAsStateWithLifecycle()
+    val favorites by host.session.favoriteLandmarks.collectAsStateWithLifecycle()
+    val allLandmarks by host.session.allLandmarks.collectAsStateWithLifecycle()
+    val resolvedLandmarks by host.session.resolvedLandmarks.collectAsStateWithLifecycle()
+    val mapBlocks by host.session.mapBlocks.collectAsStateWithLifecycle()
+    val mapBlocksFetchedAtMs by host.session.mapBlocksFetchedAtMs.collectAsStateWithLifecycle()
+    val recentLocations by host.recentTeleportLocations.collectAsStateWithLifecycle()
+
+    val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val hideLocation = remember(rlvaEnabled, rlvaRestrictions, privacyShield.isActive) {
+        privacyShield.effectiveHideLocation(
+            rlvaHidesLocation = rlvaEnabled && !host.session.rlva.canShowLocation(),
+        )
+    }
+    val canLocationTeleport = PlacesUiLogic.canExecuteLocationTeleport(
+        connectionState = sessionState,
+        rlvaEnabled = rlvaEnabled,
+        canTeleportLocation = host.session.rlva.canTeleportLocation(),
+    )
+    val landmarkTeleportAllowed = !rlvaEnabled || host.session.rlva.canTeleportLandmark()
+    val canSaveHere = PlacesUiLogic.canSaveLandmarkHere(isConnected, currentRegion?.name)
+    val canTeleportHome = isConnected && canLocationTeleport && landmarkTeleportAllowed
+
+    LaunchedEffect(isConnected) {
+        if (isConnected) {
+            val _ = runConnectedSessionAction(host.session) {
+                host.session.loadPlacesFolders()
+                host.session.resolveLandmarksForMap()
+            }
+        }
+    }
+    LaunchedEffect(isConnected, favorites.size, allLandmarks.size) {
+        if (isConnected && (favorites.isNotEmpty() || allLandmarks.isNotEmpty())) {
+            val _ = runConnectedSessionAction(host.session) {
+                host.session.resolveLandmarksForMap()
+            }
+        }
+    }
+
+    var slurlInput by rememberSaveable { mutableStateOf("") }
+    var slurlError by rememberSaveable { mutableStateOf<String?>(null) }
+    var statusMessage by rememberSaveable { mutableStateOf<String?>(null) }
+    var statusIsError by rememberSaveable { mutableStateOf(false) }
+    var showKeypad by rememberSaveable { mutableStateOf(false) }
+    var selectedCategory by rememberSaveable { mutableStateOf(CATEGORY_ALL) }
+
+    val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
+    val homeSetSuccessMsg = stringResource(R.string.world_map_home_set_success)
+    val homeSetFailedMsg = stringResource(R.string.world_map_home_set_failed)
+    val invalidSlurlMsg = stringResource(R.string.world_places_invalid_slurl)
+    val slurlCopiedMsg = stringResource(R.string.world_places_slurl_copied)
+    val pendingMsg = stringResource(R.string.world_places_landmark_pending)
+    val unresolvedMsg = stringResource(R.string.world_places_landmark_unresolved)
+
+    val favoriteTargetIds = remember(favorites, inv) {
+        buildSet {
+            favorites.forEach { fav ->
+                add(fav.id)
+                add(inv.resolveItem(fav).id)
+            }
+        }
+    }
+    val landmarkTree = remember(inv) { inv.extractLandmarkFolderTree() }
+    val folderNamesByItemId = remember(landmarkTree) { landmarkTree.folderPathByItemId }
+    val categoryPills = remember(landmarkTree) {
+        buildList {
+            add(CATEGORY_ALL to null)
+            add(CATEGORY_FAVORITES to null)
+            landmarkTree.subfolders.forEach { folder ->
+                val label = folder.name.trim()
+                if (label.isNotEmpty()) {
+                    add(folder.path to label)
+                }
+            }
+        }
+    }
+    val displayedLandmarks = remember(allLandmarks, favorites, favoriteTargetIds, selectedCategory, folderNamesByItemId, inv) {
+        when (selectedCategory) {
+            CATEGORY_ALL -> allLandmarks
+
+            CATEGORY_FAVORITES -> favorites.ifEmpty {
+                allLandmarks.filter { item ->
+                    item.id in favoriteTargetIds || inv.resolveItem(item).id in favoriteTargetIds
+                }
+            }
+
+            else -> allLandmarks.filter { item ->
+                val path = folderNamesByItemId[item.id].orEmpty()
+                path.equals(selectedCategory, ignoreCase = true) ||
+                    path.startsWith("$selectedCategory/", ignoreCase = true)
+            }
+        }
+    }
+    val historySections = remember(recentLocations) {
+        PlacesUiLogic.groupHistoryByDate(recentLocations)
+    }
+
+    fun copyLandmarkSlurl(item: InventoryItem) {
+        val target = PlacesUiLogic.resolveEditableLandmarkTarget(item, inv)
+        val cached = resolvedLandmarks[item.id] ?: resolvedLandmarks[target.id]
+        val immediate = PlacesUiLogic.formatLandmarkSlurl(cached, fallbackItem = null)
+        if (immediate != null) {
+            scope.launch {
+                clipboard.setClipEntry(ClipData.newPlainText("SLurl", immediate.second).toClipEntry())
+                snack?.showSnackbar(slurlCopiedMsg)
+            }
+            statusIsError = false
+            statusMessage = slurlCopiedMsg
+            return
+        }
+        scope.launch {
+            val resolved = PlacesUiLogic.resolveLandmarkDestination(
+                item = item,
+                inv = inv,
+                resolvedLandmarks = resolvedLandmarks,
+                mapBlocks = mapBlocks,
+                currentRegion = currentRegion,
+                fetchLandmarkAsset = host.session::fetchLandmarkAsset,
+            )
+            if (resolved != null) {
+                clipboard.setClipEntry(ClipData.newPlainText("SLurl", resolved.slurl).toClipEntry())
+                snack?.showSnackbar(slurlCopiedMsg)
+                statusIsError = false
+                statusMessage = slurlCopiedMsg
+            } else {
+                statusIsError = true
+                statusMessage = if (PlacesUiLogic.isPendingResolution(cached)) pendingMsg else unresolvedMsg
+            }
+        }
+    }
+
+    fun previewLandmarkOnMap(item: InventoryItem) {
+        val target = PlacesUiLogic.resolveEditableLandmarkTarget(item, inv)
+        val cached = resolvedLandmarks[item.id] ?: resolvedLandmarks[target.id]
+        val cachedRegion = cached?.regionName?.takeIf { it.isNotBlank() }
+        if (cachedRegion != null) {
+            statusMessage = null
+            host.previewRegionOnMap(cachedRegion)
+            return
+        }
+        scope.launch {
+            val resolved = PlacesUiLogic.resolveLandmarkDestination(
+                item = item,
+                inv = inv,
+                resolvedLandmarks = resolvedLandmarks,
+                mapBlocks = mapBlocks,
+                currentRegion = currentRegion,
+                fetchLandmarkAsset = host.session::fetchLandmarkAsset,
+            )
+            if (resolved != null) {
+                statusMessage = null
+                host.previewRegionOnMap(resolved.destination.region)
+            } else {
+                statusIsError = true
+                statusMessage = if (PlacesUiLogic.isPendingResolution(cached)) pendingMsg else unresolvedMsg
+            }
+        }
+    }
+
+    val triggerResolveAndTeleport: () -> Unit = {
+        val target = PlacesUiLogic.parseQuickTeleportInput(slurlInput)
+        if (target != null && canLocationTeleport) {
+            slurlError = null
+            statusMessage = null
+            scope.launch {
+                val _ = runConnectedSessionAction(
+                    session = host.session,
+                    disconnectedMessage = disconnectedMsg,
+                    onDisconnected = {
+                        statusIsError = true
+                        statusMessage = it
+                    },
+                ) {
+                    host.session.teleport(target.region, target.x, target.y, target.z)
+                }
+            }
+        } else if (target == null) {
+            slurlError = invalidSlurlMsg
+            statusIsError = true
+            statusMessage = null
+        }
+    }
+
+    ResponsiveScreenContainer {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("teleport_screen"),
+            contentPadding = PaddingValues(horizontal = density.cardPadding, vertical = density.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+        ) {
+            if (!isConnected) {
+                item(key = "teleport_reconnecting_banner") {
+                    SimulatorReconnectingBanner(testTag = "teleport_reconnecting_banner")
+                }
+            }
+
+            // Top SLURL Resolver Card
+            item(key = "teleport_resolver_card") {
+                TeleportSlurlResolverCard(
+                    currentRegionName = currentRegion?.name,
+                    currentX = currentPosition?.x?.toInt(),
+                    currentY = currentPosition?.y?.toInt(),
+                    currentZ = currentPosition?.z?.toInt(),
+                    hideLocation = hideLocation,
+                    canTeleportHome = canTeleportHome,
+                    canSetHome = canSaveHere,
+                    canLocationTeleport = canLocationTeleport,
+                    slurlInput = slurlInput,
+                    slurlError = slurlError,
+                    statusMessage = statusMessage,
+                    statusIsError = statusIsError,
+                    worldInput = host.worldInput,
+                    onSlurlChange = {
+                        slurlInput = it
+                        slurlError = null
+                        statusMessage = null
+                    },
+                    onTeleportHome = {
+                        if (canTeleportHome) {
+                            val _ = runConnectedSessionAction(
+                                session = host.session,
+                                disconnectedMessage = disconnectedMsg,
+                                onDisconnected = {
+                                    statusIsError = true
+                                    statusMessage = it
+                                },
+                            ) {
+                                host.session.teleportHome()
+                            }
+                        }
+                    },
+                    onSetHomeHere = {
+                        var ok = false
+                        if (runConnectedSessionAction(
+                                session = host.session,
+                                disconnectedMessage = disconnectedMsg,
+                                onDisconnected = {
+                                    statusIsError = true
+                                    statusMessage = it
+                                },
+                            ) {
+                                ok = host.session.setHomeHere()
+                            }
+                        ) {
+                            statusIsError = !ok
+                            statusMessage = if (ok) homeSetSuccessMsg else homeSetFailedMsg
+                        }
+                    },
+                    onOpenKeypad = { showKeypad = true },
+                    onResolveAndTeleport = triggerResolveAndTeleport,
+                )
+            }
+
+            // Inline TeleportRecoverySheet beneath SLURL bar when teleport fails
+            val activeFailure = teleportState?.takeIf { it.phase == TeleportPhase.FAILED }
+            if (activeFailure != null) {
+                item(key = "teleport_recovery_sheet") {
+                    TeleportRecoverySheet(
+                        teleport = activeFailure,
+                        accountMaturity = accountMaturity,
+                        hideLocation = hideLocation,
+                        canSkipAndRetryLater = canSkipAndRetryLater,
+                        onRetry = { host.session.retryTeleport() },
+                        onTeleportHome = { host.session.teleportHome() },
+                        onDismiss = { host.session.cancelTeleportSession() },
+                        onCancelAutoRetry = { host.session.cancelTeleportAutoRetry() },
+                        onRaiseMaturityAndRetry = { host.raiseAccountMaturityAndRetryTeleport() },
+                        onOpenMaturitySettings = {
+                            host.session.cancelTeleportSession()
+                            host.openSettingsTargetKey.value = SETTINGS_MATURITY_PANEL_KEY
+                            onOpenMaturitySettings()
+                        },
+                        onSkipAndRetryLater = {
+                            val _ = host.hopItineraryController.skipAndRetryLaterCurrentStop()
+                        },
+                    )
+                }
+            }
+
+            if (activeSubView == "history") {
+                if (historySections.isEmpty()) {
+                    item(key = "teleport_history_empty") {
+                        LinkpointStateBlock(
+                            message = stringResource(R.string.world_places_empty_history),
+                            scrollable = false,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("teleport_history_empty_state"),
+                        )
+                    }
+                } else {
+                    historySections.forEach { section ->
+                        item(key = "teleport_history_header_${section.bucket.name}") {
+                            val headerLabel = when (section.bucket) {
+                                HistoryDateBucket.TODAY -> stringResource(R.string.world_places_history_section_today)
+                                HistoryDateBucket.YESTERDAY -> stringResource(R.string.world_places_history_section_yesterday)
+                                HistoryDateBucket.EARLIER -> stringResource(R.string.world_places_history_section_earlier)
+                            }
+                            ThemedSectionTitle(
+                                title = headerLabel,
+                                fillMaxWidth = true,
+                                modifier = Modifier.testTag("teleport_history_section_${section.bucket.name.lowercase()}"),
+                            )
+                        }
+                        items(
+                            items = section.entries,
+                            key = { "history_${it.regionName}_${it.x}_${it.y}_${it.z}_${it.timestampMs}" },
+                        ) { entry ->
+                            val block = resolveTeleportHistoryBlock(entry, mapBlocks)
+                            val metadata = resolveTeleportLandmarkMetadata(block, mapBlocksFetchedAtMs)
+                            TeleportHistoryCard(
+                                entry = entry,
+                                hideLocation = hideLocation,
+                                canTeleport = canLocationTeleport,
+                                metadata = metadata,
+                                onTeleport = {
+                                    if (canLocationTeleport) {
+                                        host.teleportToHistoryLocation(entry)
+                                    }
+                                },
+                            )
+                        }
+                    }
+                    item(key = "teleport_clear_history") {
+                        Box(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentAlignment = Alignment.CenterEnd,
+                        ) {
+                            ThemedButton(
+                                onClick = {
+                                    if (snack != null) {
+                                        clearRecentTeleportHistoryWithUndo(host, context, snack)
+                                    } else {
+                                        host.clearRecentTeleportLocations()
+                                    }
+                                },
+                                variant = ThemedButtonVariant.TEXT,
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("teleport_clear_history_button"),
+                            ) {
+                                Text(stringResource(R.string.world_places_clear_history))
+                            }
+                        }
+                    }
+                }
+            } else {
+                // LANDMARK sub-view: category filter pills + landmark cards
+                item(key = "teleport_landmark_filters") {
+                    LazyRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("teleport_category_filters"),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        items(
+                            items = categoryPills,
+                            key = { it.first },
+                        ) { (key, customLabel) ->
+                            val label = customLabel ?: when (key) {
+                                CATEGORY_FAVORITES -> stringResource(R.string.teleport_screen_filter_favorites)
+                                else -> stringResource(R.string.teleport_screen_filter_all)
+                            }
+                            val pillTag = when (key) {
+                                CATEGORY_ALL -> "teleport_filter_all"
+                                CATEGORY_FAVORITES -> "teleport_filter_favorites"
+                                else -> "teleport_filter_${key.lowercase().replace(' ', '_')}"
+                            }
+                            ThemedChip(
+                                selected = selectedCategory == key,
+                                onClick = { selectedCategory = key },
+                                label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag(pillTag),
+                            )
+                        }
+                    }
+                }
+
+                if (displayedLandmarks.isEmpty()) {
+                    item(key = "teleport_landmarks_empty") {
+                        LinkpointStateBlock(
+                            message = stringResource(
+                                if (selectedCategory == CATEGORY_FAVORITES) {
+                                    R.string.world_places_empty_favorites
+                                } else {
+                                    R.string.world_places_empty_landmarks
+                                },
+                            ),
+                            scrollable = false,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("teleport_landmarks_empty_state"),
+                        )
+                    }
+                } else {
+                    items(
+                        items = displayedLandmarks,
+                        key = { "landmark_${it.id}" },
+                    ) { item ->
+                        val resolved = PlacesUiLogic.resolveCachedLandmarkDestination(
+                            item = item,
+                            inv = inv,
+                            resolvedLandmarks = resolvedLandmarks,
+                        )
+                        val block = resolveTeleportLandmarkBlock(item, inv, resolvedLandmarks, mapBlocks)
+                        val metadata = resolveTeleportLandmarkMetadata(block, mapBlocksFetchedAtMs)
+                        val targetItem = inv.resolveItem(item)
+                        val isPinned = item.id in favoriteTargetIds || targetItem.id in favoriteTargetIds
+                        val canTogglePin = isConnected && PlacesUiLogic.canToggleLandmarkFavorite(item, inv)
+                        val assetId = targetItem.assetId ?: item.assetId
+
+                        TeleportLandmarkCard(
+                            item = item,
+                            resolvedDestination = resolved,
+                            metadata = metadata,
+                            isPinned = isPinned,
+                            canTogglePin = canTogglePin,
+                            canTeleport = isConnected && landmarkTeleportAllowed && assetId != null,
+                            hideLocation = hideLocation,
+                            onTogglePin = {
+                                if (canTogglePin) {
+                                    if (isPinned) {
+                                        host.session.unpinLandmarkFromFavorites(item.id)
+                                    } else {
+                                        host.session.pinLandmarkToFavorites(item.id)
+                                    }
+                                }
+                            },
+                            onTeleport = {
+                                if (assetId != null && landmarkTeleportAllowed) {
+                                    val _ = runConnectedSessionAction(
+                                        session = host.session,
+                                        disconnectedMessage = disconnectedMsg,
+                                        onDisconnected = {
+                                            statusIsError = true
+                                            statusMessage = it
+                                        },
+                                    ) {
+                                        host.session.teleportToLandmark(assetId, item.name)
+                                    }
+                                }
+                            },
+                            onShowOnMap = { previewLandmarkOnMap(item) },
+                            onCopySlurl = { copyLandmarkSlurl(item) },
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (showKeypad) {
+        BlockKeypadDialog(
+            currentSlurl = slurlInput,
+            defaultRegion = currentRegion?.name.orEmpty(),
+            onConfirmSlurl = { updatedSlurl ->
+                slurlInput = updatedSlurl
+                slurlError = null
+                statusMessage = null
+                showKeypad = false
+            },
+            onDismiss = { showKeypad = false },
+        )
+    }
+}
+
+@Composable
+private fun TeleportSlurlResolverCard(
+    currentRegionName: String?,
+    currentX: Int?,
+    currentY: Int?,
+    currentZ: Int?,
+    hideLocation: Boolean,
+    canTeleportHome: Boolean,
+    canSetHome: Boolean,
+    canLocationTeleport: Boolean,
+    slurlInput: String,
+    slurlError: String?,
+    statusMessage: String?,
+    statusIsError: Boolean,
+    worldInput: WorldInputController,
+    onSlurlChange: (String) -> Unit,
+    onTeleportHome: () -> Unit,
+    onSetHomeHere: () -> Unit,
+    onOpenKeypad: () -> Unit,
+    onResolveAndTeleport: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val density = look.densityTokens
+    val monoFont = look.monoFontFamily
+    val regionDisplay = if (hideLocation) {
+        stringResource(R.string.teleport_screen_location_masked)
+    } else {
+        currentRegionName?.takeIf { it.isNotBlank() } ?: "—"
+    }
+    val coordsDisplay = if (hideLocation || currentX == null || currentY == null || currentZ == null) {
+        null
+    } else {
+        "<$currentX, $currentY, $currentZ>"
+    }
+
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        shape = look.cardShape,
+        containerColor = cs.surfaceContainer,
+        border = look.borderStroke(cs.outlineVariant),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("teleport_resolver_card"),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(density.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
+            ) {
+                Text(
+                    text = stringResource(R.string.teleport_screen_current_region_label, regionDisplay),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("teleport_current_region"),
+                )
+                if (coordsDisplay != null) {
+                    Text(
+                        text = coordsDisplay,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = monoFont,
+                        ),
+                        color = cs.primary,
+                        maxLines = 1,
+                        modifier = Modifier.testTag("teleport_current_coords"),
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+            ) {
+                ThemedButton(
+                    onClick = onTeleportHome,
+                    enabled = canTeleportHome,
+                    variant = ThemedButtonVariant.TONAL,
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("teleport_home_button"),
+                ) {
+                    Text(
+                        text = stringResource(R.string.world_map_teleport_home),
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                ThemedButton(
+                    onClick = onSetHomeHere,
+                    enabled = canSetHome,
+                    variant = ThemedButtonVariant.TONAL,
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("teleport_set_home_button"),
+                ) {
+                    Text(
+                        text = stringResource(R.string.teleport_screen_set_home_here),
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
+            ThemedTextField(
+                value = slurlInput,
+                onValueChange = onSlurlChange,
+                label = {
+                    Text(
+                        text = stringResource(R.string.dest_teleport_slurl_label),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                placeholder = {
+                    Text(
+                        text = stringResource(R.string.teleport_screen_slurl_placeholder),
+                        fontFamily = monoFont,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                isError = slurlError != null,
+                errorMessage = slurlError,
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .worldTextInputFocus(worldInput)
+                    .testTag("teleport_slurl_input"),
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ThemedButton(
+                    onClick = onOpenKeypad,
+                    variant = ThemedButtonVariant.TONAL,
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("teleport_keypad_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Dialpad,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(R.string.teleport_screen_keypad_coords),
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                ThemedButton(
+                    onClick = onResolveAndTeleport,
+                    enabled = canLocationTeleport && slurlInput.isNotBlank(),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = cs.primary,
+                        contentColor = cs.onPrimary,
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("teleport_resolve_button"),
+                ) {
+                    Text(
+                        text = stringResource(R.string.teleport_screen_resolve_teleport),
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
+            if (!statusMessage.isNullOrBlank()) {
+                Text(
+                    text = statusMessage,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (statusIsError) cs.error else cs.primary,
+                    modifier = Modifier.testTag("teleport_status_message"),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun TeleportLandmarkCard(
+    item: InventoryItem,
+    resolvedDestination: ResolvedLandmarkDestination?,
+    metadata: TeleportLandmarkMetadata,
+    isPinned: Boolean,
+    canTogglePin: Boolean,
+    canTeleport: Boolean,
+    hideLocation: Boolean,
+    onTogglePin: () -> Unit,
+    onTeleport: () -> Unit,
+    onShowOnMap: () -> Unit,
+    onCopySlurl: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val density = look.densityTokens
+    val monoFont = look.monoFontFamily
+    val coordsLabel = when {
+        hideLocation -> stringResource(R.string.teleport_screen_location_masked)
+
+        resolvedDestination != null -> {
+            val dest = resolvedDestination.destination
+            "${dest.region} <${dest.x}, ${dest.y}, ${dest.z}>"
+        }
+
+        else -> null
+    }
+
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        shape = look.cardShape,
+        containerColor = cs.surfaceContainer,
+        border = look.borderStroke(cs.outlineVariant),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("teleport_landmark_card_${item.id}"),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(density.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(density.listSpacing / 4),
+                ) {
+                    Text(
+                        text = item.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = cs.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (coordsLabel != null) {
+                        Text(
+                            text = coordsLabel,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = monoFont,
+                            ),
+                            color = cs.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag("teleport_landmark_coords_${item.id}"),
+                        )
+                    }
+                }
+                ThemedIconButton(
+                    onClick = onTogglePin,
+                    enabled = canTogglePin,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("teleport_landmark_pin_${item.id}"),
+                ) {
+                    Icon(
+                        imageVector = if (isPinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
+                        contentDescription = stringResource(
+                            if (isPinned) {
+                                R.string.teleport_screen_unpin_landmark_cd
+                            } else {
+                                R.string.teleport_screen_pin_landmark_cd
+                            },
+                            item.name,
+                        ),
+                        tint = if (isPinned) cs.primary else cs.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+
+            TeleportMetadataBadgesRow(
+                metadata = metadata,
+                tagPrefix = "teleport_landmark",
+                itemKey = item.id.toString(),
+            )
+
+            ThemedFlowActionRow(
+                horizontalSpacing = 8.dp,
+                verticalSpacing = 8.dp,
+            ) {
+                ThemedButton(
+                    onClick = onTeleport,
+                    enabled = canTeleport,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = cs.primary,
+                        contentColor = cs.onPrimary,
+                    ),
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("teleport_landmark_tp_${item.id}"),
+                ) {
+                    Text(
+                        text = stringResource(R.string.more_teleport_label),
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+                ThemedButton(
+                    onClick = onShowOnMap,
+                    variant = ThemedButtonVariant.TONAL,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("teleport_landmark_map_${item.id}"),
+                ) {
+                    Text(stringResource(R.string.world_places_action_show_on_map))
+                }
+                ThemedButton(
+                    onClick = onCopySlurl,
+                    variant = ThemedButtonVariant.TONAL,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("teleport_landmark_copy_${item.id}"),
+                ) {
+                    Text(stringResource(R.string.world_places_action_copy_slurl))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TeleportHistoryCard(
+    entry: TeleportHistoryEntry,
+    hideLocation: Boolean,
+    canTeleport: Boolean,
+    metadata: TeleportLandmarkMetadata,
+    onTeleport: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val density = look.densityTokens
+    val monoFont = look.monoFontFamily
+    val coordsLabel = if (hideLocation) {
+        stringResource(R.string.teleport_screen_location_masked)
+    } else {
+        "${entry.regionName} <${entry.x.toInt()}, ${entry.y.toInt()}, ${entry.z.toInt()}>"
+    }
+    val timestampLabel = remember(entry.timestampMs) {
+        if (entry.timestampMs > 0L) LocaleFormatters.formatLocalizedShortTime(entry.timestampMs) else "—"
+    }
+
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        shape = look.cardShape,
+        containerColor = cs.surfaceContainer,
+        border = look.borderStroke(cs.outlineVariant),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("teleport_history_card_${entry.regionName}_${entry.timestampMs}"),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(density.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(density.listSpacing / 4),
+                ) {
+                    Text(
+                        text = if (hideLocation) stringResource(R.string.teleport_screen_location_masked) else entry.regionName,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = cs.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = coordsLabel,
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = monoFont),
+                        color = cs.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Text(
+                    text = timestampLabel,
+                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = monoFont),
+                    color = cs.onSurfaceVariant,
+                )
+            }
+
+            TeleportMetadataBadgesRow(
+                metadata = metadata,
+                tagPrefix = "teleport_history",
+                itemKey = "${entry.regionName}_${entry.timestampMs}",
+            )
+
+            ThemedButton(
+                onClick = onTeleport,
+                enabled = canTeleport,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = cs.primary,
+                    contentColor = cs.onPrimary,
+                ),
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("teleport_history_tp_${entry.regionName}_${entry.timestampMs}"),
+            ) {
+                Text(
+                    text = stringResource(R.string.more_teleport_label),
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TeleportMetadataBadgesRow(
+    metadata: TeleportLandmarkMetadata,
+    tagPrefix: String,
+    itemKey: String,
+) {
+    val hasHealth = MapTiles.showsDestinationBadge(metadata.health)
+    if (metadata.rating == null && metadata.avatarCount == null && !hasHealth) return
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    ThemedFlowActionRow(
+        horizontalSpacing = 6.dp,
+        verticalSpacing = 6.dp,
+    ) {
+        metadata.rating?.let { rating ->
+            ThemedSurface(
+                role = ThemedSurfaceRole.CARD,
+                shape = look.tileShape,
+                containerColor = cs.surfaceContainerHigh,
+                border = look.borderStroke(cs.outlineVariant),
+                modifier = Modifier.testTag("${tagPrefix}_maturity_$itemKey"),
+            ) {
+                Text(
+                    text = stringResource(regionRatingLabelRes(rating)),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                )
+            }
+        }
+        metadata.avatarCount?.let { agents ->
+            ThemedSurface(
+                role = ThemedSurfaceRole.CARD,
+                shape = look.tileShape,
+                containerColor = cs.surfaceContainerHigh,
+                border = look.borderStroke(cs.outlineVariant),
+                modifier = Modifier.testTag("${tagPrefix}_agents_$itemKey"),
+            ) {
+                Text(
+                    text = stringResource(R.string.teleport_screen_agents_in_region, agents),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                )
+            }
+        }
+        if (hasHealth) {
+            RegionHealthBadge(
+                health = metadata.health,
+                testTag = "${tagPrefix}_health_$itemKey",
+            )
+        }
+    }
+}
