@@ -917,12 +917,12 @@ class WorldInputTest {
             }
         }
 
-        val seenDesktopChords = HashMap<KeyChord, String>()
+        val seenDesktopChords = HashMap<KeyChord, Int>()
         for (entry in app.linkpoint.viewer.ui.DesktopShortcutCatalog.ALL) {
             val chord = entry.chord ?: continue
-            val previous = seenDesktopChords.put(chord, entry.label)
+            val previous = seenDesktopChords.put(chord, entry.labelRes)
             assertEquals(
-                "Duplicate DesktopShortcutCatalog chord ${chord.displayLabel()} between $previous and ${entry.label}",
+                "Duplicate DesktopShortcutCatalog chord ${chord.displayLabel()} between $previous and ${entry.labelRes}",
                 null,
                 previous,
             )
@@ -932,7 +932,7 @@ class WorldInputTest {
             for (chord in chords) {
                 val conflict = app.linkpoint.viewer.ui.DesktopShortcutCatalog.findConflict(action, chord)
                 assertEquals(
-                    "Default WorldAction.$action chord ${chord.displayLabel()} collides with desktop shortcut ${conflict?.label}",
+                    "Default WorldAction.$action chord ${chord.displayLabel()} collides with desktop shortcut ${conflict?.labelRes}",
                     null,
                     conflict,
                 )

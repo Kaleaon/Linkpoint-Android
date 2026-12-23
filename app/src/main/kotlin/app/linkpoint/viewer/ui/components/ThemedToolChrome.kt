@@ -1840,6 +1840,7 @@ fun ThemedToolPanel(
     playCloseSound: Boolean = !embeddedInSheet && !LocalModalTransitionAudioActive.current,
     playToggleSound: Boolean = true,
     fillHeight: Boolean = false,
+    weightBody: Boolean = false,
     bodyPaddingOverride: PaddingValues? = null,
     bodySpacingOverride: Dp? = null,
     content: @Composable ColumnScope.() -> Unit,

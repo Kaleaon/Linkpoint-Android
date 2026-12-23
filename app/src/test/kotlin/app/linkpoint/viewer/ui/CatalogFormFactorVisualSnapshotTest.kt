@@ -35,6 +35,7 @@ import java.util.TimeZone
  * completeness guardrail test ([CatalogVisualSnapshotCompletenessTest]).
  */
 object CatalogVisualSnapshotSpec {
+    const val BUCKET_FLIP_PHONE_320DP = "flip_phone_320dp"
     const val BUCKET_COMPACT_PHONE_360DP = "compact_phone_360dp"
     const val BUCKET_COMPACT_PHONE_360DP_LIGHT = "compact_phone_360dp_light"
     const val BUCKET_FOLDABLE_BOOK_600DP = "foldable_book_600dp"
@@ -56,10 +57,11 @@ object CatalogVisualSnapshotSpec {
     }
 
     /**
-     * The four required dark form-factor and posture buckets captured for every canonical screen in
+     * The five required dark form-factor and posture buckets captured for every canonical screen in
      * [CatalogScreenRegistry.ENTRIES].
      */
     val REQUIRED_FORM_FACTOR_BUCKETS: List<String> = listOf(
+        BUCKET_FLIP_PHONE_320DP,
         BUCKET_COMPACT_PHONE_360DP,
         BUCKET_FOLDABLE_BOOK_600DP,
         BUCKET_FOLDABLE_TABLETOP_600DP,
@@ -213,6 +215,27 @@ class CatalogFormFactorVisualSnapshotTest {
         val entry = CatalogScreenRegistry.BY_ID[id]
         assertNotNull("Representative screen '$id' missing from CatalogScreenRegistry.BY_ID", entry)
         entry!!
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h533dp")
+    fun flipPhone320dpAll23CanonicalScreensSnapshots() {
+        val entries = CatalogScreenRegistry.ENTRIES
+        assertEquals("Expected 23 canonical screens in CatalogScreenRegistry.ENTRIES", 23, entries.size)
+        captureCatalogEntries(
+            entries = entries,
+            config = FormFactorMatrixConfig(
+                name = CatalogVisualSnapshotSpec.BUCKET_FLIP_PHONE_320DP,
+                viewportWidthDp = 320f,
+                viewportHeightDp = 533f,
+                postureKind = DevicePostureKind.FLAT,
+                fontScale = 1.0f,
+                useSplitHost = false,
+                useShellChrome = true,
+                keypadActive = true,
+            ),
+            bucket = CatalogVisualSnapshotSpec.BUCKET_FLIP_PHONE_320DP,
+        )
     }
 
     @Test

@@ -80,6 +80,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -753,15 +754,15 @@ fun InventoryTexturePreviewDialog(
             }
 
             if (previewBitmap != null) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                ThemedFlowActionRow(
+                    horizontalSpacing = 6.dp,
+                    itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Row(
+                    ThemedFlowActionRow(
                         modifier = Modifier.selectableGroup(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalSpacing = 6.dp,
+                        itemVerticalAlignment = Alignment.CenterVertically,
+                        fillMaxWidth = false,
                     ) {
                         for (preset in listOf(1f, 2f, 4f)) {
                             ThemedHudChip(
@@ -776,7 +777,6 @@ fun InventoryTexturePreviewDialog(
                             )
                         }
                     }
-                    Spacer(Modifier.weight(1f))
                     ThemedHudChip(
                         label = stringResource(R.string.commerce_inv_alpha_chip),
                         icon = Icons.Filled.GridOn,

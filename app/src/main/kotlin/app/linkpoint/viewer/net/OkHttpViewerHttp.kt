@@ -24,7 +24,12 @@ import okhttp3.Response
 import java.io.IOException
 import java.net.InetAddress
 import java.net.URI
+import java.security.SecureRandom
+import java.security.cert.X509Certificate
 import java.util.concurrent.TimeUnit
+import javax.net.ssl.SSLContext
+import javax.net.ssl.TrustManager
+import javax.net.ssl.X509TrustManager
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
@@ -117,11 +122,37 @@ class OkHttpViewerHttp @JvmOverloads constructor(
         .connectionSpecs(listOf(ConnectionSpec.MODERN_TLS))
         .build()
 
+    /**
+     * Unverified-TLS client used ONLY while the active grid has the user's
+     * explicit `allowInsecureTls` opt-in (self-signed OpenSim https, official
+     * viewer's `NoVerifySSLCert`): chain and hostname verification are both
+     * skipped, matching the official viewer (which never checks hostname).
+     * Default grids never touch this client.
+     */
+    internal val insecureTlsPolicyClient: OkHttpClient by lazy {
+        val trustAll = object : X509TrustManager {
+            override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) = Unit
+            override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) = Unit
+            override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
+        }
+        val sslContext = SSLContext.getInstance("TLS").apply {
+            init(null, arrayOf<TrustManager>(trustAll), SecureRandom())
+        }
+        httpsPolicyClient.newBuilder()
+            .sslSocketFactory(sslContext.socketFactory, trustAll)
+            .hostnameVerifier { _, _ -> true }
+            .build()
+    }
+
     internal val activeConnectionPool: ConnectionPool
         get() = policyClient.connectionPool
 
     private fun clientFor(isHttps: Boolean, timeoutMs: Int, connectWriteTimeoutMs: Int): OkHttpClient {
-        val base = if (isHttps) httpsPolicyClient else policyClient
+        val base = when {
+            isHttps && endpointPolicy.allowInsecureTls -> insecureTlsPolicyClient
+            isHttps -> httpsPolicyClient
+            else -> policyClient
+        }
         return if (
             base.callTimeoutMillis == timeoutMs &&
             base.connectTimeoutMillis == connectWriteTimeoutMs &&
@@ -309,17 +340,42 @@ class OkHttpViewerHttp @JvmOverloads constructor(
                     if (redirects >= MAX_REDIRECTS) {
                         throw IOException("Too many HTTP redirects (max $MAX_REDIRECTS)")
                     }
+                    // https -> http downgrade: followed (preserving Range /
+                    // Accept and other headers) only for this grid's cleartext
+                    // opt-in, or a GET to Linden Lab's own hosts, whose
+                    // official ViewerAsset CDN path is plain HTTP. Otherwise
+                    // blocked as before.
+                    val redirectTargetHost = runCatching {
+                        currentUri.resolve(hopResult.location.trim()).host
+                    }.getOrNull()
+                    val allowDowngrade = endpointPolicy.allowCleartextCaps ||
+                        (currentMethod == "GET" && EndpointPolicy.isTrustedGridHost(redirectTargetHost))
                     val nextUri = endpointPolicy.validateRedirectUri(
                         currentMethod,
                         currentUri,
                         hopResult.location,
+                        allowHttpsDowngrade = allowDowngrade,
                     )
-                    if (!nextUri.host.equals(currentUri.host, ignoreCase = true)) {
+                    val sameHost = nextUri.host.equals(currentUri.host, ignoreCase = true)
+                    if (!sameHost) {
                         currentHeaders = currentHeaders.filterKeys { k ->
                             !k.equals("Authorization", ignoreCase = true) && !k.equals("Cookie", ignoreCase = true)
                         }
                     }
-                    if (hopResult.status == 303 || ((hopResult.status == 301 || hopResult.status == 302) && currentMethod == "POST")) {
+                    if (currentMethod == "POST" && hopResult.status in setOf(301, 302, 303)) {
+                        // A cap POST must never silently become a bodyless GET
+                        // (curl's default, which breaks LLSD cap calls). Same-host
+                        // redirects (incl. http -> https proxy upgrades) preserve
+                        // method and body like 307/308; cross-host ones are an
+                        // error the caller can retry against the original URL.
+                        if (!sameHost) {
+                            throw IOException(
+                                "Blocked cross-host HTTP ${hopResult.status} redirect for POST " +
+                                    "from ${currentUri.host} to ${nextUri.host}; retry the original URL",
+                            )
+                        }
+                        // preserve currentMethod/currentBody/currentContentType
+                    } else if (hopResult.status == 303 || ((hopResult.status == 301 || hopResult.status == 302) && currentMethod == "POST")) {
                         currentMethod = "GET"
                         currentBody = null
                         currentContentType = null

@@ -245,6 +245,37 @@ object BuiltInRoutines {
         ),
     )
 
+    val COMMUTE_MODE = QuickRoutine(
+        id = "commute_mode",
+        name = "Commute Mode",
+        summary = "Away presence, low graphics preset, and spoken readout for driving",
+        icon = QuickRoutineIcon.MUSIC_NOTE,
+        steps = listOf(
+            QuickRoutineStep(
+                label = "Away Presence",
+                toolName = "send_social_message",
+                arguments = buildJsonObject {
+                    put("mode", "presence")
+                    put("presence", "away")
+                },
+            ),
+            QuickRoutineStep(
+                label = "Low Graphics",
+                toolName = "configure_viewer_settings",
+                arguments = buildJsonObject {
+                    put("graphicsPreset", "low")
+                    put("drawDistanceMeters", 64)
+                    put("miniMapVisible", false)
+                },
+            ),
+            QuickRoutineStep(
+                label = "Enable Spoken Readout",
+                toolName = "configure_viewer_settings",
+                arguments = buildJsonObject { put("spokenReadoutEnabled", true) },
+            ),
+        ),
+    )
+
     val ALL: List<QuickRoutine> = listOf(
         PHOTO_STUDIO,
         CLUB_ARRIVAL,
@@ -252,6 +283,7 @@ object BuiltInRoutines {
         STEALTH_AWAY,
         SAFETY_CHECK,
         PRIVACY_SHIELD,
+        COMMUTE_MODE,
     )
 
     fun byId(id: String): QuickRoutine? = ALL.firstOrNull { it.id == id }
