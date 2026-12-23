@@ -724,15 +724,12 @@ class GridWebViewStorageRobolectricTest {
             "SharedMediaSheet.kt",
         )
         val uiDir = locateRepoDir(uiRootRelPath)
-        val tripleQuote = "\"\"\""
-        val commentOrStringRegex =
-            Regex("""$tripleQuote[\s\S]*?$tripleQuote|"(?:\\.|[^"\\])*"|//[^\n]*|/\*[\s\S]*?\*/""")
         val webViewCallRegex = Regex("""\b(?:WebView|SlurlWebView|createWebView)\s*\(""")
         val actualWebViewCallSiteFiles = uiDir.walkTopDown()
             .filter { it.isFile && it.extension == "kt" }
             .filter { file ->
                 val relPath = "$uiRootRelPath/${file.relativeTo(uiDir).invariantSeparatorsPath}"
-                val strippedSource = commentOrStringRegex.replace(readRepoFile(relPath), "")
+                val strippedSource = stripKotlinCommentsAndStrings(readRepoFile(relPath))
                 webViewCallRegex.find(strippedSource) != null
             }
             .map { it.relativeTo(uiDir).invariantSeparatorsPath }
@@ -743,6 +740,58 @@ class GridWebViewStorageRobolectricTest {
             expectedWebViewCallSiteFiles,
             actualWebViewCallSiteFiles,
         )
+    }
+
+    private fun stripKotlinCommentsAndStrings(src: String): String {
+        val sb = StringBuilder(src.length)
+        var i = 0
+        val n = src.length
+        while (i < n) {
+            val c = src[i]
+            if (c == '/' && i + 1 < n && src[i + 1] == '/') {
+                i += 2
+                while (i < n && src[i] != '\n') i++
+            } else if (c == '/' && i + 1 < n && src[i + 1] == '*') {
+                i += 2
+                var depth = 1
+                while (i < n && depth > 0) {
+                    if (src[i] == '/' && i + 1 < n && src[i + 1] == '*') {
+                        depth++
+                        i += 2
+                    } else if (src[i] == '*' && i + 1 < n && src[i + 1] == '/') {
+                        depth--
+                        i += 2
+                    } else {
+                        i++
+                    }
+                }
+            } else if (c == '"' && i + 2 < n && src[i + 1] == '"' && src[i + 2] == '"') {
+                i += 3
+                while (i < n) {
+                    if (src[i] == '"' && i + 2 < n && src[i + 1] == '"' && src[i + 2] == '"') {
+                        i += 3
+                        break
+                    }
+                    i++
+                }
+            } else if (c == '"') {
+                i++
+                while (i < n) {
+                    if (src[i] == '\\' && i + 1 < n) {
+                        i += 2
+                    } else if (src[i] == '"') {
+                        i++
+                        break
+                    } else {
+                        i++
+                    }
+                }
+            } else {
+                sb.append(c)
+                i++
+            }
+        }
+        return sb.toString()
     }
 
     private fun locateRepoDir(relPath: String): File {
