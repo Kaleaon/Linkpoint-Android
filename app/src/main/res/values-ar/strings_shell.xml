@@ -322,6 +322,7 @@
     <string name="mcp_bridge_relay_status_disconnected">غير متصل</string>
     <string name="mcp_bridge_relay_status_off">متوقف</string>
     <string name="mcp_bridge_relay_status_reconnecting_retry">إعادة الاتصال (%1$s)… · إعادة المحاولة خلال %2$d ث</string>
+    <string name="mcp_bridge_relay_status_waiting_for_network">غير متصل بالإنترنت · بانتظار الشبكة</string>
     <string name="mcp_bridge_relay_token_matches_bearer">يجب أن يكون رمز تسجيل المرحّل منفصلاً عن رمز Bearer المحلي لـ MCP.</string>
     <string name="mcp_bridge_relay_token_too_short">يجب أن يتكون رمز تسجيل المرحّل من 16 حرفًا على الأقل.</string>
     <string name="mcp_bridge_relay_validation_blocked_metadata_host">تم حظر مضيف الارتباط المحلي أو بيانات تعريف السحابة.</string>
@@ -507,6 +508,8 @@
     <string name="offline_build_shape_sphere">كرة</string>
     <string name="offline_build_shape_torus">حلقة</string>
     <string name="offline_build_studio_alpha">الشفافية</string>
+    <string name="offline_build_studio_blank_texture">فارغ</string>
+    <string name="offline_build_studio_clear_texture">مسح</string>
     <string name="offline_build_studio_create_prim">إنشاء مجسم</string>
     <string name="offline_build_studio_delete">حذف</string>
     <string name="offline_build_studio_empty_scene">لا توجد مجسمات في المشهد المحلي بعد. اضغط إنشاء مجسم للبدء.</string>
@@ -521,6 +524,7 @@
     </plurals>
     <string name="offline_build_studio_select_all">تحديد الكل</string>
     <string name="offline_build_studio_subtitle">مساحة عمل محلية · لا يتطلب حساباً أو اتصالاً</string>
+    <string name="offline_build_studio_texture_label">الخامة: %1$s</string>
     <string name="offline_build_studio_title">استوديو البناء دون اتصال</string>
     <string name="offline_build_studio_viewport_cd">منفذ العرض 3D لاستوديو البناء دون اتصال</string>
     <string name="offline_build_studio_viewport_fallback_body">معاينة 3D متوقفة مؤقتاً أو غير متاحة على هذا الجهاز. تظل عناصر التحكم الرقمية للكائن والخامة والمحاذاة نشطة بالكامل.</string>
@@ -700,7 +704,7 @@
     </plurals>
     <string name="offline_outbox_banner_title">صندوق الصادر جاهز</string>
     <string name="offline_outbox_build_dialog_edit_title">تعديل البناء المؤجل</string>
-    <string name="offline_outbox_build_fee_cap_label">حد رسوم الرفع المعتمد (L$)</string>
+    <string name="offline_outbox_build_fee_cap_label">حد رسوم الرفع المعتمد (⁦L$⁩)</string>
     <string name="offline_outbox_build_overwrite_conflicts_label">الكتابة فوق التعديلات البعيدة عند التعارض</string>
     <string name="offline_outbox_build_upload_assets_label">رفع الخامات ومواد PBR المضمنة</string>
     <string name="offline_outbox_compose_notecard">مسودة ملاحظة جديدة</string>
@@ -717,7 +721,7 @@
     <string name="offline_outbox_im_dialog_title">إضافة رد فوري للقائمة</string>
     <string name="offline_outbox_im_queued_status">تمت إضافة رد فوري إلى %1$s في القائمة.</string>
     <string name="offline_outbox_item_build_any_region">المنطقة الحالية</string>
-    <string name="offline_outbox_item_build_subtitle">المنطقة: %1$s · حد الرسوم: L$%2$d</string>
+    <string name="offline_outbox_item_build_subtitle">المنطقة: %1$s · حد الرسوم: ⁦L$%2$d⁩</string>
     <string name="offline_outbox_item_build_subtitle_no_fee_cap">المنطقة: %1$s · الرفع المجاني فقط</string>
     <string name="offline_outbox_item_build_title">بناء · %1$s</string>
     <string name="offline_outbox_item_im_title">رسالة فورية إلى %1$s</string>
