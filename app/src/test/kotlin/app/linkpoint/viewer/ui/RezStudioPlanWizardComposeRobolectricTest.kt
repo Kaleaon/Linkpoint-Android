@@ -29,6 +29,7 @@ import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.GroupInfo
+import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.model.ParcelFlags
 import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.core.model.PrimPreset
@@ -41,6 +42,7 @@ import app.linkpoint.core.scene.LightImageParams
 import app.linkpoint.core.scene.LightParams
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.StudioPlan
 import app.linkpoint.core.scene.StudioPlanCodec
 import app.linkpoint.core.scene.StudioPlanLocalTexture
@@ -85,6 +87,7 @@ class RezStudioPlanWizardComposeRobolectricTest {
         override val rlvaAllowsRez: Boolean = true
         override val localTextures = LocalTextureRegistry()
         override val scene = SceneStore()
+        override val objectProperties = MutableStateFlow<Map<UUID, ObjectPropertiesInfo>>(emptyMap())
 
         val linkedCalls = ArrayList<List<Long>>()
         var autoEmitObjectUpdate: Boolean = true
@@ -119,18 +122,22 @@ class RezStudioPlanWizardComposeRobolectricTest {
             folderId = UUID.randomUUID(),
         )
 
-        override fun rezPrim(preset: PrimPreset): Boolean {
+        override fun rezPrim(preset: PrimPreset, addFlags: Long): Vec3? {
             rezCalls += 1
             val assigned = nextLocalId++
+            val target = agentPosition.value ?: Vec3(128f, 128f, 25f)
             if (autoEmitObjectUpdate) {
-                emitPrimUpdate(assigned)
+                emitPrimUpdate(assigned, updateFlags = addFlags)
             }
             onRezPrim?.invoke(rezCalls, assigned)
-            return true
+            return target
         }
 
-        fun emitPrimUpdate(localId: Long) {
-            scene.process(Received(Msg.ObjectUpdate, minimalFullObjectUpdate(localId)))
+        override fun inspectObject(localId: Long) {}
+        override fun deselectObject(localId: Long) {}
+
+        fun emitPrimUpdate(localId: Long, updateFlags: Long = SimObject.FLAGS_CREATE_SELECTED) {
+            scene.process(Received(Msg.ObjectUpdate, minimalFullObjectUpdate(localId, updateFlags = updateFlags)))
         }
 
         override fun updateObjectShape(localId: Long, params: PrimParams) {}
@@ -466,7 +473,10 @@ class RezStudioPlanWizardComposeRobolectricTest {
         private val OTHER_ID: UUID = UUID.fromString("22222222-2222-4222-8222-222222222222")
 
         /** Minimal valid `ObjectUpdate` payload containing one `PCode.PRIM` object with [localId]. */
-        private fun minimalFullObjectUpdate(localId: Long): ByteArray {
+        private fun minimalFullObjectUpdate(
+            localId: Long,
+            updateFlags: Long = SimObject.FLAGS_CREATE_SELECTED,
+        ): ByteArray {
             val out = java.io.ByteArrayOutputStream()
             fun u8(v: Int) = out.write(v and 0xFF)
             fun u16(v: Int) {
@@ -511,7 +521,7 @@ class RezStudioPlanWizardComposeRobolectricTest {
             out.write(objData.array())
             // ParentID (u32), UpdateFlags (u32)
             u32(0)
-            u32(0)
+            u32(updateFlags)
             // Path/Profile shape params (19 bytes)
             u8(0x10) // PathCurve
             u8(1) // ProfileCurve

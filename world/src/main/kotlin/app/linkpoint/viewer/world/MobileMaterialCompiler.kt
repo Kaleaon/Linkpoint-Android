@@ -929,6 +929,6 @@ object MobileMaterialCompiler {
 
     private fun sha256Short(input: String): String {
         val digest = MessageDigest.getInstance("SHA-256").digest(input.toByteArray(Charsets.UTF_8))
-        return digest.take(8).joinToString("") { "%02x".format(it) }
+        return digest.toHexString(0, 8)
     }
 }

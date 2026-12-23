@@ -703,6 +703,7 @@ internal fun SettingsScreen(
     onOpenBugReports: () -> Unit = {},
     onOpenDeveloperSettings: () -> Unit = {},
     onOpenSoundNotifications: () -> Unit = {},
+    onOpenAvatarRenderSettings: () -> Unit = {},
     onEdit2dHudLayout: (() -> Unit)? = host::requestHud2dEditLayoutMode,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -1209,6 +1210,7 @@ internal fun SettingsScreen(
                                 GraphicsSettingsPanel(
                                     host = host,
                                     presetGroup = activeGroup,
+                                    onOpenAvatarRenderSettings = onOpenAvatarRenderSettings,
                                     collapsible = descriptor.collapsible,
                                     expanded = panelExpanded,
                                     onToggleExpanded = togglePanel,
