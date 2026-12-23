@@ -31,16 +31,24 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.CanonicalLayoutPacks
+import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
 import app.linkpoint.viewer.theme.MotionProfile
 import app.linkpoint.viewer.theme.MotionResolver
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.buildLinkpointColorScheme
+import app.linkpoint.viewer.theme.opaqueContainerColors
+import app.linkpoint.viewer.ui.components.StargateChevronSegmentCache
 import app.linkpoint.viewer.ui.components.StargateChevronTelemetryAccent
 import app.linkpoint.viewer.ui.components.resolveStargateChevronSegments
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -397,5 +405,90 @@ class StargateChevronStripComposeRobolectricTest {
             assertTrue("Expected positive segment width, got $segment", segment.width > 0f)
             assertTrue("Expected segment within [0, 14], got $segment", segment.left >= -0.01f && segment.right <= 14.01f)
         }
+    }
+
+    @Test
+    fun stargateTabChromeAndChevronHighlightsMeetWcagContrastAcrossAllPalettes() {
+        assertTrue("Expected at least 64 palettes", Palettes.ALL.size >= 64)
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, LayoutPacks.STARGATE)
+            val activeSurface = cs.opaqueContainerColors(ContainerTone.PRIMARY).container
+
+            val railInactiveSurface = cs.surfaceContainer.copy(alpha = 1f)
+            val railColors = resolveStargateTabChromeColors(
+                colorScheme = cs,
+                activeSurface = activeSurface,
+                inactiveSurface = railInactiveSurface,
+            )
+            assertTrue(
+                "Stargate rail active border contrast < 3.0 for ${palette.key}",
+                ColorContrast.contrastRatio(railColors.activeBorder, activeSurface) >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "Stargate rail inactive border contrast < 3.0 for ${palette.key}",
+                ColorContrast.contrastRatio(railColors.inactiveBorder, railInactiveSurface) >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "Stargate rail inactive lock bar contrast < 3.0 for ${palette.key}",
+                ColorContrast.contrastRatio(railColors.inactiveLockBar, railInactiveSurface) >= ColorContrast.WCAG_AA_CHROME,
+            )
+
+            val dockInactiveSurface = cs.surfaceContainerLow.copy(alpha = 1f)
+            val dockColors = resolveStargateTabChromeColors(
+                colorScheme = cs,
+                activeSurface = activeSurface,
+                inactiveSurface = dockInactiveSurface,
+            )
+            assertTrue(
+                "Stargate dock active border contrast < 3.0 for ${palette.key}",
+                ColorContrast.contrastRatio(dockColors.activeBorder, activeSurface) >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "Stargate dock inactive border contrast < 3.0 for ${palette.key}",
+                ColorContrast.contrastRatio(dockColors.inactiveBorder, dockInactiveSurface) >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "Stargate dock inactive lock bar contrast < 3.0 for ${palette.key}",
+                ColorContrast.contrastRatio(dockColors.inactiveLockBar, dockInactiveSurface) >= ColorContrast.WCAG_AA_CHROME,
+            )
+
+            val stripColors = resolveStargateChevronStripColors(cs, surfaceBackground = dockInactiveSurface)
+            assertTrue(
+                "Stargate active chevron highlight contrast < 3.0 for ${palette.key}",
+                ColorContrast.contrastRatio(stripColors.activeHighlight, stripColors.active) >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "Stargate engaged chevron highlight contrast < 3.0 for ${palette.key}",
+                ColorContrast.contrastRatio(stripColors.engagedHighlight, stripColors.engaged) >= ColorContrast.WCAG_AA_CHROME,
+            )
+        }
+    }
+
+    @Test
+    fun stargateChevronSegmentCache_reusesListAcrossIdenticalRedrawsAndInvalidatesOnKeyChange() {
+        val cache = StargateChevronSegmentCache()
+        val initial = cache.getOrCompute(totalWidth = 280f, count = 7, preferredGapPx = 12f, isRtl = false)
+        val repeated = cache.getOrCompute(totalWidth = 280f, count = 7, preferredGapPx = 12f, isRtl = false)
+        assertSame("Expected identical redraw keys to reuse cached segment list instance", initial, repeated)
+        assertEquals(resolveStargateChevronSegments(280f, 7, 12f, false), initial)
+
+        val resized = cache.getOrCompute(totalWidth = 320f, count = 7, preferredGapPx = 12f, isRtl = false)
+        assertNotSame("Expected width change to invalidate cached segments", initial, resized)
+        assertEquals(resolveStargateChevronSegments(320f, 7, 12f, false), resized)
+
+        val recounted = cache.getOrCompute(totalWidth = 320f, count = 5, preferredGapPx = 12f, isRtl = false)
+        assertNotSame("Expected count change to invalidate cached segments", resized, recounted)
+        assertEquals(resolveStargateChevronSegments(320f, 5, 12f, false), recounted)
+
+        val regapped = cache.getOrCompute(totalWidth = 320f, count = 5, preferredGapPx = 8f, isRtl = false)
+        assertNotSame("Expected preferredGapPx change to invalidate cached segments", recounted, regapped)
+        assertEquals(resolveStargateChevronSegments(320f, 5, 8f, false), regapped)
+
+        val rtlFlipped = cache.getOrCompute(totalWidth = 320f, count = 5, preferredGapPx = 8f, isRtl = true)
+        assertNotSame("Expected layoutDirection RTL flip to invalidate cached segments", regapped, rtlFlipped)
+        assertEquals(resolveStargateChevronSegments(320f, 5, 8f, true), rtlFlipped)
+
+        val rtlRepeated = cache.getOrCompute(totalWidth = 320f, count = 5, preferredGapPx = 8f, isRtl = true)
+        assertSame("Expected repeated RTL redraw to reuse cached segment list instance", rtlFlipped, rtlRepeated)
     }
 }
