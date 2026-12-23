@@ -67,8 +67,8 @@ EXPECTED_BUILD_CACHE_SPECS = {
         ["app-debug-", "app-build-", "core-"],
     ),
     "app-macrobenchmark": (
-        "app-debug",
-        ["app-debug-", "app-build-", "core-"],
+        "app-build",
+        ["app-build-", "core-"],
     ),
     "import-build-compile": (
         "app-debug",
@@ -809,7 +809,12 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             "refresh-baseline: JVM benchmark refresh must pass include-ndk: false to setup-android-sdk",
         )
 
-        self._assert_read_only_refresh_gradle_caches("refresh-baseline", steps, "benchmarks")
+        self._assert_read_only_refresh_gradle_caches(
+            "refresh-baseline",
+            steps,
+            "benchmarks",
+            build_cache_scopes=("app-debug", "app-build", "core"),
+        )
 
     def test_app_lint_debug_runs_in_parallel_job_independent_of_unit_tests(self) -> None:
         steps = self._jobs["app-test-and-lint"]["steps"]
@@ -1711,6 +1716,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             "refresh-pss-soak-baseline",
             steps,
             "app-instrumentation",
+            build_cache_scopes=("app-debug", "app-build", "core"),
         )
         self._assert_refresh_ccache_wiring(
             "refresh-pss-soak-baseline",
@@ -1781,6 +1787,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             "refresh-thermal-stability-baseline",
             steps,
             "app-instrumentation",
+            build_cache_scopes=("app-debug", "app-build", "core"),
         )
         self._assert_refresh_ccache_wiring(
             "refresh-thermal-stability-baseline",

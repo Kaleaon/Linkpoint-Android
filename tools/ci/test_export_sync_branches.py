@@ -1168,12 +1168,17 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertIn("gradle-home-cache-excludes: caches/build-cache-1", verify_section)
         self.assertIn("actions/cache/restore@", verify_section)
         self.assertIn(
-            "key: gradle-build-cache-v2-${{ runner.os }}-app-build-${{ github.sha }}-${{ github.run_attempt }}",
+            "key: gradle-build-cache-v2-${{ runner.os }}-app-debug-${{ github.sha }}-${{ github.run_attempt }}",
             verify_section,
         )
-        self.assertIn("gradle-build-cache-v2-${{ runner.os }}-app-build-", verify_section)
-        self.assertIn("gradle-build-cache-v2-${{ runner.os }}-app-instrumentation-", verify_section)
-        self.assertIn("gradle-build-cache-v2-${{ runner.os }}-core-", verify_section)
+        self.assertIn(
+            "          restore-keys: |\n"
+            "            gradle-build-cache-v2-${{ runner.os }}-app-debug-\n"
+            "            gradle-build-cache-v2-${{ runner.os }}-app-build-\n"
+            "            gradle-build-cache-v2-${{ runner.os }}-core-\n",
+            verify_section,
+        )
+        self.assertNotIn("gradle-build-cache-v2-${{ runner.os }}-app-instrumentation-", text)
         self.assertNotIn("actions/cache@", text)
         self.assertNotIn("gradle-build-cache-v2-${{ runner.os }}-import-build-sync", text)
         self.assertEqual(
