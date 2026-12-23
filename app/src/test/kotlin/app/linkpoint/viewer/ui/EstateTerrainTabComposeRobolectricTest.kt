@@ -73,7 +73,7 @@ class EstateTerrainTabComposeRobolectricTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    private val testScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
     private var activeCircuit: Circuit? = null
     private var receiverSocket: DatagramSocket? = null
 

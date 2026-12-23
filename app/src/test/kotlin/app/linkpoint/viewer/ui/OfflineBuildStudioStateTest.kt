@@ -6,6 +6,7 @@ import app.linkpoint.core.scene.AlignMode
 import app.linkpoint.core.scene.BuildCoordinateFrame
 import app.linkpoint.core.scene.BuildGridSettings
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.ParcelBudgetPreset
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.TransformAxis
 import app.linkpoint.core.scene.Vec3
@@ -377,6 +378,50 @@ class OfflineBuildStudioStateTest {
 
         val torus = state.updateShapePreset(prim.localId, OfflinePrimShapePreset.TORUS)!!
         assertEquals(OfflinePrimShapePreset.TORUS, OfflinePrimShapePreset.fromParams(torus.params))
+    }
+
+    @Test
+    fun advisoryLandImpactAndTargetParcelBudgetUpdateAcrossSceneMutations() {
+        val state = OfflineBuildStudioState()
+        assertEquals(0, state.advisoryLandImpactEstimate().landImpact)
+        assertEquals(null, state.parcelBudgetEvaluation())
+
+        // Preset and custom target budget handling
+        state.applyParcelBudgetPreset(ParcelBudgetPreset.PARCEL_512)
+        assertEquals(117, state.targetParcelBudget)
+        assertFalse(state.parcelBudgetEvaluation()!!.isOverBudget)
+
+        state.updateTargetParcelBudget(0)
+        assertEquals(null, state.targetParcelBudget)
+        state.updateTargetParcelBudget(-5)
+        assertEquals(null, state.targetParcelBudget)
+        state.updateTargetParcelBudget(3)
+        assertEquals(3, state.targetParcelBudget)
+
+        val prim = state.createPrim(OfflinePrimShapePreset.BOX)
+        val boxEstimate = state.advisoryLandImpactEstimate()
+        assertEquals(1, boxEstimate.landImpact)
+        assertFalse(state.parcelBudgetEvaluation()!!.isOverBudget)
+
+        // Switching to twisted hollowed torus raises physics weight and exceeds budget of 3
+        val _ = state.updateShapePreset(prim.localId, OfflinePrimShapePreset.TORUS)
+        val _ = state.updatePrimParams(prim.localId) {
+            it.copy(profileHollow = 0.6f, twist = 0.9f)
+        }
+        val complexEstimate = state.advisoryLandImpactEstimate()
+        assertTrue(complexEstimate.physicsWeight > boxEstimate.physicsWeight)
+        assertTrue(complexEstimate.landImpact > 3)
+        assertTrue(state.parcelBudgetEvaluation()!!.isOverBudget)
+
+        // Undo reverts parameter edit and drops physics weight
+        val _ = state.undo()
+        val simplifiedEstimate = state.advisoryLandImpactEstimate()
+        assertTrue(simplifiedEstimate.physicsWeight < complexEstimate.physicsWeight)
+
+        // Clear budget removes evaluation
+        state.clearTargetParcelBudget()
+        assertEquals(null, state.targetParcelBudget)
+        assertEquals(null, state.parcelBudgetEvaluation())
     }
 
     @Test

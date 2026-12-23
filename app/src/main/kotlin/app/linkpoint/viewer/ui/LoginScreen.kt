@@ -11,7 +11,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.Login
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Build
@@ -26,12 +25,9 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Key
-import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -52,7 +48,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -96,8 +91,6 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.disconnectBannerActions
-import app.linkpoint.viewer.locale.AppLanguages
-import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.security.BiometricAuthResult
 import app.linkpoint.viewer.security.BiometricGate
 import app.linkpoint.viewer.security.BiometricGatePolicy
@@ -118,7 +111,6 @@ import app.linkpoint.viewer.security.findActivity
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
-import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
@@ -127,7 +119,6 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LoginHeaderStyle
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
-import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.localizedName
@@ -139,7 +130,6 @@ import app.linkpoint.viewer.ui.components.LcarsElbowHeader
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
-import app.linkpoint.viewer.ui.components.MasterAudioMuteButton
 import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
 import app.linkpoint.viewer.ui.components.ThemedArtDecoRuleHeader
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -3006,157 +2996,6 @@ private fun ColumnScope.LoginSubmitAndFooterSection(
         color = cs.onSurfaceVariant,
         modifier = Modifier.testTag("login_linden_disclosure"),
     )
-}
-
-@Composable
-private fun LoginTopBar(
-    host: ViewerHost,
-    maxWidth: Dp,
-    wrapTopBar: Boolean,
-    paletteKey: String,
-    layoutKey: String,
-    appLanguageTag: String,
-    onOpenLanguagePicker: () -> Unit,
-    onOpenSound: () -> Unit,
-    onOpenAppearance: () -> Unit,
-    onOpenSettings: () -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    val context = LocalContext.current
-    val audioSettings by host.audioSettings.collectAsStateWithLifecycle()
-    val topBarModifier = Modifier
-        .widthIn(max = maxWidth)
-        .fillMaxWidth()
-        .testTag("login_top_bar")
-    val masterMuteButton: @Composable () -> Unit = {
-        MasterAudioMuteButton(
-            muted = audioSettings.masterMuted,
-            onToggle = host::toggleMasterMute,
-            modifier = Modifier.testTag("login_master_mute_button"),
-        )
-    }
-    val configuration = LocalConfiguration.current
-    val systemLocale = remember(context, configuration) {
-        AppLocaleController.resolveSystemLocale(context)
-    }
-    val activeLanguage = remember(appLanguageTag, systemLocale) {
-        AppLanguages.resolveActive(appLanguageTag, systemLocale)
-    }
-    val languagePillCode = remember(appLanguageTag, systemLocale) {
-        AppLanguages.pillCode(appLanguageTag, systemLocale)
-    }
-    val languageButtonCd = stringResource(R.string.shell_login_language_cd, activeLanguage.nativeName)
-    val languageButton: @Composable () -> Unit = {
-        ThemedButton(
-            onClick = onOpenLanguagePicker,
-            variant = ThemedButtonVariant.OUTLINED,
-            contentPadding = LocalLinkpointLook.current.densityTokens.cardContentPadding,
-            modifier = Modifier
-                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                .semantics { contentDescription = languageButtonCd }
-                .testTag("login_language_button"),
-        ) {
-            Icon(
-                imageVector = Icons.Filled.Language,
-                contentDescription = null,
-                tint = cs.primary,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(Modifier.width(6.dp))
-            Text(
-                text = languagePillCode,
-                style = MaterialTheme.typography.labelMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                softWrap = false,
-            )
-        }
-    }
-    val soundButton: @Composable () -> Unit = {
-        ThemedButton(
-            onClick = onOpenSound,
-            variant = ThemedButtonVariant.OUTLINED,
-            contentPadding = LocalLinkpointLook.current.densityTokens.cardContentPadding,
-            modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("login_sound_button"),
-        ) {
-            Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(6.dp))
-            Text(
-                text = stringResource(R.string.shell_login_sound),
-                style = MaterialTheme.typography.labelMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                softWrap = false,
-            )
-        }
-    }
-    val appearanceButton: @Composable (Modifier) -> Unit = { btnMod ->
-        ThemedButton(
-            onClick = onOpenAppearance,
-            contentPadding = LocalLinkpointLook.current.densityTokens.cardContentPadding,
-            modifier = btnMod
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("login_appearance_button"),
-            variant = ThemedButtonVariant.OUTLINED,
-        ) {
-            Icon(Icons.Filled.Palette, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(6.dp))
-            Text(
-                text = "${LayoutPacks.byKey(layoutKey).localizedName()} · ${Palettes.byKey(paletteKey).localizedName()}",
-                style = MaterialTheme.typography.labelMedium,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-    val settingsButton: @Composable () -> Unit = {
-        ThemedButton(
-            onClick = onOpenSettings,
-            contentPadding = LocalLinkpointLook.current.densityTokens.cardContentPadding,
-            modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("login_settings_button"),
-            variant = ThemedButtonVariant.TONAL,
-        ) {
-            Icon(Icons.Filled.Settings, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(6.dp))
-            Text(
-                text = stringResource(R.string.shell_login_settings),
-                style = MaterialTheme.typography.labelMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                softWrap = false,
-            )
-        }
-    }
-    if (wrapTopBar) {
-        FlowRow(
-            modifier = topBarModifier,
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            masterMuteButton()
-            languageButton()
-            soundButton()
-            appearanceButton(Modifier)
-            settingsButton()
-        }
-    } else {
-        Row(
-            modifier = topBarModifier,
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            masterMuteButton()
-            languageButton()
-            soundButton()
-            appearanceButton(Modifier.weight(1f, fill = false))
-            settingsButton()
-        }
-    }
 }
 
 @Composable

@@ -677,6 +677,10 @@ class ParcelAudioMediaLibraryService : MediaLibraryService() {
         flags: Int,
         startId: Int,
     ): Int {
+        // Invoke super with a null intent to satisfy MediaSessionService's @CallSuper
+        // contract without triggering Media3's duplicate media-button dispatch or
+        // long-lived notification ownership (handled by routeStartIntent below).
+        val _ = super.onStartCommand(null, flags, startId)
         promoteTransientForeground()
         try {
             routeStartIntent(intent)
