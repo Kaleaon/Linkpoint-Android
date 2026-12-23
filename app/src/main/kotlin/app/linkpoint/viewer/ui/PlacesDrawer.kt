@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -1950,19 +1951,16 @@ private fun ColumnScope.PlacesFavoritesTabContent(
 ) {
     val showTileGrid = tileView && !favoritesReorderMode
     val controlsRow: @Composable () -> Unit = {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Box(modifier = Modifier.weight(1f)) {
-                ThemedSwitchRow(
-                    title = stringResource(R.string.world_places_favorites_bar_toggle),
-                    checked = showFavoritesBar,
-                    onCheckedChange = { host.setShowFavoritesBar(it) },
-                    modifier = Modifier.testTag("places_favorites_bar_switch"),
-                )
-            }
+        val fontScale = LocalDensity.current.fontScale
+        val switchControl: @Composable () -> Unit = {
+            ThemedSwitchRow(
+                title = stringResource(R.string.world_places_favorites_bar_toggle),
+                checked = showFavoritesBar,
+                onCheckedChange = { host.setShowFavoritesBar(it) },
+                modifier = Modifier.testTag("places_favorites_bar_switch"),
+            )
+        }
+        val viewModeChip: @Composable () -> Unit = {
             ThemedHudChip(
                 label = stringResource(
                     if (showTileGrid) R.string.world_places_view_mode_list else R.string.world_places_view_mode_tiles,
@@ -1975,6 +1973,8 @@ private fun ColumnScope.PlacesFavoritesTabContent(
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("places_view_mode_toggle"),
             )
+        }
+        val reorderButton: @Composable () -> Unit = {
             if (favorites.size > 1 || favoritesReorderMode) {
                 ThemedButton(
                     onClick = { onFavoritesReorderModeChange(!favoritesReorderMode) },
@@ -2005,6 +2005,37 @@ private fun ColumnScope.PlacesFavoritesTabContent(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                }
+            }
+        }
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val useSingleRow = maxWidth >= 480.dp && fontScale < 1.5f
+            if (useSingleRow) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Box(modifier = Modifier.weight(1f)) {
+                        switchControl()
+                    }
+                    viewModeChip()
+                    reorderButton()
+                }
+            } else {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    switchControl()
+                    ThemedFlowActionRow(
+                        horizontalSpacing = 8.dp,
+                        verticalSpacing = 8.dp,
+                        fillMaxWidth = true,
+                    ) {
+                        viewModeChip()
+                        reorderButton()
+                    }
                 }
             }
         }
