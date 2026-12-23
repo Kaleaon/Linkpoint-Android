@@ -1,0 +1,873 @@
+# Canonical Second Life LSL & SLua API Catalog (derived from secondlife/lsl-definitions)
+# Format:
+#   F	<lslName>	<returnType>	<type name, ...>
+#   SF	<sluaName>	<returnType>	<type name, ...>
+#   C	<name>	<type>
+#   E	<name>	<type name, ...>
+F	llAbs	integer	integer val
+F	llAcos	float	float val
+F	llAddToLandBanList	void	key avatar, float hours
+F	llAddToLandPassList	void	key avatar, float hours
+F	llAdjustSoundVolume	void	float volume
+F	llAgentInExperience	integer	key agent
+F	llAllowInventoryDrop	void	integer add
+F	llAngleBetween	float	rotation a, rotation b
+F	llApplyImpulse	void	vector force, integer local
+F	llApplyRotationalImpulse	void	vector force, integer local
+F	llAsin	float	float val
+F	llAtan2	float	float y, float x
+F	llAttachToAvatar	void	integer attach_point
+F	llAttachToAvatarTemp	void	integer attach_point
+F	llAvatarOnLinkSitTarget	key	integer link
+F	llAvatarOnSitTarget	key	
+F	llAxes2Rot	rotation	vector fwd, vector left, vector up
+F	llAxisAngle2Rot	rotation	vector axis, float angle
+F	llBase64ToInteger	integer	string str
+F	llBase64ToString	string	string str
+F	llBreakAllLinks	void	
+F	llBreakLink	void	integer linknum
+F	llCSV2List	list	string src
+F	llCastRay	list	vector start, vector end, list params
+F	llCeil	integer	float val
+F	llChar	string	integer code
+F	llClearCameraParams	void	
+F	llClearLinkMedia	integer	integer link, integer face
+F	llClearPrimMedia	integer	integer face
+F	llCloseRemoteDataChannel	void	key channel
+F	llCloud	float	vector offset
+F	llCollisionFilter	void	string name, key id, integer accept
+F	llCollisionSound	void	string impact_sound, float impact_volume
+F	llCollisionSprite	void	string impact_sprite
+F	llComputeHash	string	string message, string algorithm
+F	llCos	float	float theta
+F	llCreateCharacter	void	list options
+F	llCreateKeyValue	key	string k, string v
+F	llCreateLink	void	key target, integer parent
+F	llDamage	void	key target, float damage, integer type
+F	llDataSizeKeyValue	key	
+F	llDeleteCharacter	void	
+F	llDeleteKeyValue	key	string k
+F	llDeleteSubList	list	list src, integer start, integer end
+F	llDeleteSubString	string	string src, integer start, integer end
+F	llDerezObject	integer	key id, integer flag
+F	llDetachFromAvatar	void	
+F	llDetectedGrab	vector	integer number
+F	llDetectedGroup	integer	integer number
+F	llDetectedKey	key	integer number
+F	llDetectedLinkNumber	integer	integer number
+F	llDetectedName	string	integer number
+F	llDetectedOwner	key	integer number
+F	llDetectedPos	vector	integer number
+F	llDetectedRezzer	key	integer number
+F	llDetectedRot	rotation	integer number
+F	llDetectedTouchBinormal	vector	integer number
+F	llDetectedTouchFace	integer	integer number
+F	llDetectedTouchNormal	vector	integer number
+F	llDetectedTouchPos	vector	integer number
+F	llDetectedTouchST	vector	integer number
+F	llDetectedTouchUV	vector	integer number
+F	llDetectedType	integer	integer number
+F	llDetectedVel	vector	integer number
+F	llDialog	void	key avatar, string message, list buttons, integer channel
+F	llDie	void	
+F	llDumpList2String	string	list src, string separator
+F	llEdgeOfWorld	integer	vector pos, vector dir
+F	llEjectFromLand	void	key avatar
+F	llEmail	void	string address, string subject, string message
+F	llEscapeURL	string	string url
+F	llEuler2Rot	rotation	vector v
+F	llEvade	void	key target, list options
+F	llExecCharacterCmd	void	integer cmd, list options
+F	llFabs	float	float val
+F	llFindNotecardTextCount	integer	string name, string pattern, list options
+F	llFindNotecardTextSync	list	string name, string pattern, integer start, integer count, list options
+F	llFleeFrom	void	vector position, float distance, list options
+F	llFloor	integer	float val
+F	llForceMouselook	void	integer mouselook
+F	llFrand	float	float mag
+F	llGenerateKey	key	
+F	llGetAccel	vector	
+F	llGetAgentInfo	integer	key id
+F	llGetAgentLanguage	string	key avatar
+F	llGetAgentList	list	integer scope, list options
+F	llGetAgentSize	vector	key id
+F	llGetAlpha	float	integer face
+F	llGetAndResetTime	float	
+F	llGetAnimation	string	key id
+F	llGetAnimationList	list	key id
+F	llGetAnimationOverride	string	string anim_state
+F	llGetAttached	integer	
+F	llGetAttachedList	list	key agent
+F	llGetAttachedListFiltered	list	key agent, list options
+F	llGetBoundingBox	list	key object
+F	llGetCameraAspect	float	
+F	llGetCameraFOV	float	
+F	llGetCameraPos	vector	
+F	llGetCameraRot	rotation	
+F	llGetCenterOfMass	vector	
+F	llGetClosestNavPoint	list	vector point, list options
+F	llGetColor	vector	integer face
+F	llGetCreator	key	
+F	llGetDate	string	
+F	llGetDayLength	integer	
+F	llGetDayOffset	integer	
+F	llGetDisplayName	string	key id
+F	llGetEnergy	float	
+F	llGetEnv	string	string name
+F	llGetEnvironment	list	vector pos, list params
+F	llGetExperienceDetails	list	key experience_id
+F	llGetExperienceErrorMessage	string	integer value
+F	llGetForce	vector	
+F	llGetFreeMemory	integer	
+F	llGetFreeURLs	integer	
+F	llGetGMTclock	float	
+F	llGetGeometricCenter	vector	
+F	llGetHTTPHeader	string	key request_id, string header
+F	llGetHealth	float	key id
+F	llGetInventoryAcquireTime	string	string item
+F	llGetInventoryCreator	key	string item
+F	llGetInventoryDesc	string	string item
+F	llGetInventoryKey	key	string name
+F	llGetInventoryName	string	integer type, integer number
+F	llGetInventoryNumber	integer	integer type
+F	llGetInventoryPermMask	integer	string item, integer category
+F	llGetInventoryType	integer	string name
+F	llGetKey	key	
+F	llGetLandOwnerAt	key	vector pos
+F	llGetLinkKey	key	integer linknum
+F	llGetLinkMedia	list	integer link, integer face, list params
+F	llGetLinkName	string	integer linknum
+F	llGetLinkNumber	integer	
+F	llGetLinkNumberOfSides	integer	integer link
+F	llGetLinkPrimitiveParams	list	integer linknumber, list rules
+F	llGetLinkSitFlags	integer	integer link
+F	llGetListEntryType	integer	list src, integer index
+F	llGetListLength	integer	list src
+F	llGetLocalPos	vector	
+F	llGetLocalRot	rotation	
+F	llGetMass	float	
+F	llGetMassMKS	float	
+F	llGetMaxScaleFactor	float	
+F	llGetMemoryLimit	integer	
+F	llGetMinScaleFactor	float	
+F	llGetMoonDirection	vector	
+F	llGetMoonRotation	rotation	
+F	llGetNextEmail	void	string address, string subject
+F	llGetNotecardLine	key	string name, integer line
+F	llGetNotecardLineSync	string	string name, integer line
+F	llGetNumberOfNotecardLines	key	string name
+F	llGetNumberOfPrims	integer	
+F	llGetNumberOfSides	integer	
+F	llGetObjectAnimationNames	list	
+F	llGetObjectDesc	string	
+F	llGetObjectDetails	list	key id, list params
+F	llGetObjectLinkKey	key	key id, integer link
+F	llGetObjectMass	float	key id
+F	llGetObjectName	string	
+F	llGetObjectPermMask	integer	integer mask
+F	llGetObjectPrimCount	integer	key object_id
+F	llGetOmega	vector	
+F	llGetOwner	key	
+F	llGetOwnerKey	key	key id
+F	llGetParcelDetails	list	vector pos, list params
+F	llGetParcelFlags	integer	vector pos
+F	llGetParcelMaxPrims	integer	vector pos, integer sim_wide
+F	llGetParcelMusicURL	string	
+F	llGetParcelPrimCount	integer	vector pos, integer category, integer sim_wide
+F	llGetParcelPrimOwners	list	vector pos
+F	llGetPermissions	integer	
+F	llGetPermissionsKey	key	
+F	llGetPhysicsMaterial	list	
+F	llGetPos	vector	
+F	llGetPrimMediaParams	list	integer face, list params
+F	llGetPrimitiveParams	list	list params
+F	llGetRegionAgentCount	integer	
+F	llGetRegionCorner	vector	
+F	llGetRegionDayLength	integer	
+F	llGetRegionDayOffset	integer	
+F	llGetRegionFPS	float	
+F	llGetRegionFlags	integer	
+F	llGetRegionMoonDirection	vector	
+F	llGetRegionMoonRotation	rotation	
+F	llGetRegionName	string	
+F	llGetRegionSunDirection	vector	
+F	llGetRegionSunRotation	rotation	
+F	llGetRegionTimeDilation	float	
+F	llGetRegionTimeOfDay	float	
+F	llGetRenderMaterial	string	integer face
+F	llGetRootPosition	vector	
+F	llGetRootRotation	rotation	
+F	llGetRot	rotation	
+F	llGetSPMaxMemory	integer	
+F	llGetScale	vector	
+F	llGetScriptName	string	
+F	llGetScriptState	integer	string name
+F	llGetSimStats	float	integer stat_type
+F	llGetSimulatorHostname	string	
+F	llGetStartParameter	integer	
+F	llGetStaticPath	list	vector start, vector end, float radius, list params
+F	llGetStatus	integer	integer status
+F	llGetSubString	string	string src, integer start, integer end
+F	llGetSunDirection	vector	
+F	llGetSunRotation	rotation	
+F	llGetTexture	string	integer face
+F	llGetTextureOffset	vector	integer face
+F	llGetTextureRot	float	integer side
+F	llGetTextureScale	vector	integer side
+F	llGetTime	float	
+F	llGetTimeOfDay	float	
+F	llGetTimestamp	string	
+F	llGetTorque	vector	
+F	llGetUnixTime	integer	
+F	llGetUsedMemory	integer	
+F	llGetUsername	string	key id
+F	llGetVel	vector	
+F	llGetVisualParams	list	key id, list params
+F	llGetWallclock	float	
+F	llGiveAgentInventory	integer	key agent, string folder, list inventory, list options
+F	llGiveInventory	void	key destination, string inventory
+F	llGiveInventoryList	void	key target, string folder, list inventory
+F	llGiveMoney	integer	key destination, integer amount
+F	llGround	float	vector offset
+F	llGroundContour	vector	vector offset
+F	llGroundNormal	vector	vector offset
+F	llGroundRepel	void	float height, integer water, float tau
+F	llGroundSlope	vector	vector offset
+F	llHMAC	string	string private_key, string msg, string algorithm
+F	llHTTPRequest	key	string url, list parameters, string body
+F	llHTTPResponse	void	key request_id, integer status, string body
+F	llHash	integer	string val
+F	llInsertString	string	string dst, integer position, string src
+F	llInstantMessage	void	key user, string message
+F	llIntegerToBase64	string	integer number
+F	llIsFriend	integer	key agent_id
+F	llJson2List	list	string json
+F	llJsonGetValue	string	string json, list specifiers
+F	llJsonSetValue	string	string json, list specifiers, string value
+F	llJsonValueType	string	string json, list specifiers
+F	llKey2Name	string	key id
+F	llKeyCountKeyValue	key	
+F	llKeysKeyValue	key	integer first, integer count
+F	llLinkAdjustSoundVolume	void	integer link, float volume
+F	llLinkParticleSystem	void	integer linknumber, list rules
+F	llLinkPlaySound	void	integer link, string sound, float volume, integer flags
+F	llLinkSetSoundQueueing	void	integer link, integer queue
+F	llLinkSetSoundRadius	void	integer link, float radius
+F	llLinkSitTarget	void	integer link, vector offset, rotation rot
+F	llLinkStopSound	void	integer link
+F	llLinksetDataAvailable	integer	
+F	llLinksetDataCountFound	integer	string pattern
+F	llLinksetDataCountKeys	integer	
+F	llLinksetDataDelete	integer	string name
+F	llLinksetDataDeleteFound	list	string pattern, string pass
+F	llLinksetDataDeleteProtected	integer	string name, string pass
+F	llLinksetDataFindKeys	list	string pattern, integer start, integer count
+F	llLinksetDataListKeys	list	integer start, integer count
+F	llLinksetDataRead	string	string name
+F	llLinksetDataReadProtected	string	string name, string pass
+F	llLinksetDataReset	void	
+F	llLinksetDataWrite	integer	string name, string value
+F	llLinksetDataWriteProtected	integer	string name, string value, string pass
+F	llList2CSV	string	list src
+F	llList2Float	float	list src, integer index
+F	llList2Integer	integer	list src, integer index
+F	llList2Json	string	string type, list values
+F	llList2Key	key	list src, integer index
+F	llList2List	list	list src, integer start, integer end
+F	llList2ListSlice	list	list src, integer start, integer end, integer stride, integer slice_index
+F	llList2ListStrided	list	list src, integer start, integer end, integer stride
+F	llList2Rot	rotation	list src, integer index
+F	llList2String	string	list src, integer index
+F	llList2Vector	vector	list src, integer index
+F	llListFindList	integer	list src, list test
+F	llListFindListNext	integer	list src, list test, integer instance
+F	llListFindStrided	integer	list src, list test, integer start, integer end, integer stride
+F	llListInsertList	list	list dest, list src, integer start
+F	llListRandomize	list	list src, integer stride
+F	llListReplaceList	list	list dest, list src, integer start, integer end
+F	llListSort	list	list src, integer stride, integer ascending
+F	llListSortStrided	list	list src, integer stride, integer stride_index, integer ascending
+F	llListStatistics	float	integer operation, list src
+F	llListen	integer	integer channel, string name, key id, string msg
+F	llListenControl	void	integer number, integer active
+F	llListenRemove	void	integer number
+F	llLoadURL	void	key avatar, string message, string url
+F	llLog	float	float val
+F	llLog10	float	float val
+F	llLookAt	void	vector target, float strength, float damping
+F	llLoopSound	void	string sound, float volume
+F	llLoopSoundMaster	void	string sound, float volume
+F	llLoopSoundSlave	void	string sound, float volume
+F	llMD5String	string	string src, integer nonce
+F	llManageEstateAccess	integer	integer action, key avatar
+F	llMapBeacon	void	string region_name, vector pos, list options
+F	llMapDestination	void	string simname, vector pos, vector look_at
+F	llMessageLinked	void	integer linknum, integer num, string str, key id
+F	llMinEventDelay	void	float delay
+F	llModPow	integer	integer a, integer b, integer c
+F	llModifyLand	void	integer action, integer brush
+F	llMoveToTarget	void	vector target, float tau
+F	llName2Key	key	string name
+F	llNavigateTo	void	vector point, list options
+F	llOffsetTexture	void	float u, float v, integer face
+F	llOpenFloater	integer	string title, string url, list params
+F	llOpenRemoteDataChannel	void	
+F	llOrd	integer	string val, integer index
+F	llOverMyLand	integer	key id
+F	llOwnerSay	void	string msg
+F	llParcelMediaCommandList	void	list command
+F	llParcelMediaQuery	list	list query
+F	llParseString2List	list	string src, list separators, list spacers
+F	llParseStringKeepNulls	list	string src, list separators, list spacers
+F	llParticleSystem	void	list rules
+F	llPassCollisions	void	integer pass
+F	llPassTouches	void	integer pass
+F	llPatrolPoints	void	list points, list options
+F	llPlaySound	void	string sound, float volume
+F	llPlaySoundSlave	void	string sound, float volume
+F	llPow	float	float base, float exponent
+F	llPreloadSound	void	string sound
+F	llPursue	void	key target, list options
+F	llPushObject	void	key id, vector impulse, vector ang_impulse, integer local
+F	llReadKeyValue	key	string k
+F	llRegionSay	void	integer channel, string msg
+F	llRegionSayTo	void	key target, integer channel, string msg
+F	llReleaseControls	void	
+F	llReleaseURL	void	string url
+F	llRemoteDataReply	void	key channel, key message_id, string sdata, integer idata
+F	llRemoteLoadScriptPin	void	key target, string name, integer pin, integer running, integer start_param
+F	llRemoveFromLandBanList	void	key avatar
+F	llRemoveFromLandPassList	void	key avatar
+F	llRemoveInventory	void	string item
+F	llRemoveVehicleFlags	void	integer flags
+F	llReplaceAgentEnvironment	integer	key agent_id, float transition, string environment
+F	llReplaceEnvironment	integer	vector position, string environment, integer track_no, integer day_length, integer day_offset
+F	llReplaceSubString	string	string src, string pattern, string replacement_pattern, integer count
+F	llRequestAgentData	key	key id, integer data
+F	llRequestDisplayName	key	key id
+F	llRequestExperiencePermissions	void	key agent, string name
+F	llRequestInventoryData	key	string name
+F	llRequestPermissions	void	key agent, integer perm
+F	llRequestSecureURL	key	
+F	llRequestSimulatorData	key	string simulator, integer data
+F	llRequestURL	key	
+F	llRequestUserKey	key	string name
+F	llRequestUsername	key	key id
+F	llResetAnimationOverride	void	string anim_state
+F	llResetLandBanList	void	
+F	llResetLandPassList	void	
+F	llResetOtherScript	void	string name
+F	llResetScript	void	
+F	llResetTime	void	
+F	llReturnObjectsByID	integer	list objects
+F	llReturnObjectsByOwner	integer	key owner, integer scope
+F	llRezAtRoot	void	string inventory, vector pos, vector vel, rotation rot, integer param
+F	llRezObject	void	string inventory, vector pos, vector vel, rotation rot, integer param
+F	llRezObjectWithParams	key	string inventory, list params
+F	llRot2Angle	float	rotation rot
+F	llRot2Axis	vector	rotation rot
+F	llRot2Euler	vector	rotation q
+F	llRot2Fwd	vector	rotation q
+F	llRot2Left	vector	rotation q
+F	llRot2Up	vector	rotation q
+F	llRotBetween	rotation	vector v1, vector v2
+F	llRotLookAt	void	rotation target, float strength, float damping
+F	llRotTarget	integer	rotation rot, float error
+F	llRotTargetRemove	void	integer number
+F	llRotateTexture	void	float angle, integer face
+F	llRound	integer	float val
+F	llSHA1String	string	string src
+F	llSHA256String	string	string src
+F	llSameGroup	integer	key id
+F	llSay	void	integer channel, string msg
+F	llScaleByFactor	integer	float scaling_factor
+F	llScaleTexture	void	float u, float v, integer face
+F	llScriptDanger	integer	vector pos
+F	llScriptProfiler	void	integer flags
+F	llSendRemoteData	key	key channel, string dest, integer idata, string sdata
+F	llSensor	void	string name, key id, integer type, float range, float arc
+F	llSensorRemove	void	
+F	llSensorRepeat	void	string name, key id, integer type, float range, float arc, float rate
+F	llSetAgentEnvironment	integer	key agent_id, float transition, list params
+F	llSetAgentRot	void	rotation rot, integer flags
+F	llSetAlpha	void	float alpha, integer face
+F	llSetAngularVelocity	void	vector force, integer local
+F	llSetAnimationOverride	void	string anim_state, string anim
+F	llSetBuoyancy	void	float buoyancy
+F	llSetCameraAtOffset	void	vector offset
+F	llSetCameraEyeOffset	void	vector offset
+F	llSetCameraParams	void	list rules
+F	llSetClickAction	void	integer action
+F	llSetColor	void	vector color, integer face
+F	llSetContentType	void	key request_id, integer content_type
+F	llSetDamage	void	float damage
+F	llSetEnvironment	integer	vector position, list params
+F	llSetForce	void	vector force, integer local
+F	llSetForceAndTorque	void	vector force, vector torque, integer local
+F	llSetHoverHeight	void	float height, integer water, float tau
+F	llSetKeyframedMotion	void	list keyframes, list options
+F	llSetLinkAlpha	void	integer linknumber, float alpha, integer face
+F	llSetLinkCamera	void	integer link, vector eye, vector at
+F	llSetLinkColor	void	integer linknumber, vector color, integer face
+F	llSetLinkGLTFOverrides	void	integer link, integer face, list options
+F	llSetLinkMedia	integer	integer link, integer face, list params
+F	llSetLinkPrimitiveParams	void	integer linknumber, list rules
+F	llSetLinkPrimitiveParamsFast	void	integer linknumber, list rules
+F	llSetLinkRenderMaterial	void	integer link, string material, integer face
+F	llSetLinkSitFlags	void	integer link, integer flags
+F	llSetLinkTexture	void	integer linknumber, string texture, integer face
+F	llSetLinkTextureAnim	void	integer link, integer mode, integer face, integer sizex, integer sizey, float start, float length, float rate
+F	llSetLocalRot	void	rotation rot
+F	llSetMemoryLimit	integer	integer limit
+F	llSetObjectDesc	void	string description
+F	llSetObjectName	void	string name
+F	llSetParcelMusicURL	void	string url
+F	llSetPayPrice	void	integer price, list quick_pay_buttons
+F	llSetPhysicsMaterial	void	integer flags, float gravity_multiplier, float restitution, float friction, float density
+F	llSetPos	void	vector pos
+F	llSetPrimMediaParams	integer	integer face, list params
+F	llSetPrimitiveParams	void	list rules
+F	llSetRegionPos	integer	vector position
+F	llSetRemoteScriptAccessPin	void	integer pin
+F	llSetRenderMaterial	void	string material, integer face
+F	llSetRot	void	rotation rot
+F	llSetScale	void	vector size
+F	llSetScriptState	void	string name, integer run
+F	llSetSitText	void	string text
+F	llSetSoundQueueing	void	integer queue
+F	llSetSoundRadius	void	float radius
+F	llSetStatus	void	integer status, integer value
+F	llSetText	void	string text, vector color, float alpha
+F	llSetTexture	void	string texture, integer face
+F	llSetTextureAnim	void	integer mode, integer face, integer sizex, integer sizey, float start, float length, float rate
+F	llSetTimerEvent	void	float sec
+F	llSetTorque	void	vector torque, integer local
+F	llSetTouchText	void	string text
+F	llSetVehicleFlags	void	integer flags
+F	llSetVehicleFloatParam	void	integer param, float value
+F	llSetVehicleRotationParam	void	integer param, rotation rot
+F	llSetVehicleType	void	integer type
+F	llSetVehicleVectorParam	void	integer param, vector vec
+F	llSetVelocity	void	vector force, integer local
+F	llShout	void	integer channel, string msg
+F	llSignRSA	string	string private_key, string msg, string algorithm
+F	llSin	float	float theta
+F	llSitOnLink	integer	key agent_id, integer link
+F	llSitTarget	void	vector offset, rotation rot
+F	llSleep	void	float sec
+F	llSqrt	float	float val
+F	llStartAnimation	void	string anim
+F	llStartObjectAnimation	void	string anim
+F	llStopAnimation	void	string anim
+F	llStopHover	void	
+F	llStopLookAt	void	
+F	llStopMoveToTarget	void	
+F	llStopObjectAnimation	void	string anim
+F	llStopSound	void	
+F	llStringLength	integer	string str
+F	llStringToBase64	string	string str
+F	llStringTrim	string	string src, integer type
+F	llSubStringIndex	integer	string source, string pattern
+F	llTakeControls	void	integer controls, integer accept, integer pass_on
+F	llTan	float	float theta
+F	llTarget	integer	vector position, float range
+F	llTargetOmega	void	vector axis, float spinrate, float gain
+F	llTargetRemove	void	integer number
+F	llTargetedEmail	void	integer target, string header, string body
+F	llTeleportAgent	void	key avatar, string landmark, vector position, vector look_at
+F	llTeleportAgentGlobalCoords	void	key agent, vector global_coordinates, vector region_coordinates, vector look_at
+F	llTeleportAgentHome	void	key avatar
+F	llTextBox	void	key avatar, string message, integer channel
+F	llToLower	string	string src
+F	llToUpper	string	string src
+F	llTransferLindenDollars	key	key destination, integer amount
+F	llTransferOwnership	integer	key agent_id, integer flags, list params
+F	llTriggerSound	void	string sound, float volume
+F	llTriggerSoundLimited	void	string sound, float volume, vector top_north_east, vector bottom_south_west
+F	llUnSit	void	key id
+F	llUnescapeURL	string	string url
+F	llUpdateCharacter	void	list options
+F	llUpdateKeyValue	key	string k, string v, integer checked, string original_value
+F	llVecDist	float	vector vec_a, vector vec_b
+F	llVecMag	float	vector v
+F	llVecNorm	vector	vector v
+F	llVerifyRSA	integer	string public_key, string msg, string signature, string algorithm
+F	llVolumeDetect	void	integer detect
+F	llWanderWithin	void	vector origin, vector dist, list options
+F	llWater	float	vector offset
+F	llWhisper	void	integer channel, string msg
+F	llWind	vector	vector offset
+F	llWorldPosToHUD	vector	vector world_pos
+F	llXorBase64	string	string str1, string str2
+SF	LLEvents.on	function	string eventName, function handler
+SF	LLEvents.once	function	string eventName, function handler
+SF	LLEvents.off	boolean	string eventName, function handler
+SF	LLTimers.every	function	number seconds, function handler
+SF	LLTimers.once	function	number seconds, function handler
+SF	LLTimers.off	boolean	function handler
+E	at_rot_target	integer tnum, rotation targetrot, rotation ourrot
+E	at_target	integer tnum, vector targetpos, vector ourpos
+E	attach	key id
+E	changed	integer change
+E	collision	integer num_detected
+E	collision_end	integer num_detected
+E	collision_start	integer num_detected
+E	control	key id, integer level, integer edge
+E	dataserver	key queryid, string data
+E	email	string time, string address, string subj, string message, integer num_left
+E	experience_permissions	key agent_id
+E	experience_permissions_denied	key agent_id, integer reason
+E	final_damage	integer count
+E	game_control	key id, integer button_levels, list axes
+E	http_request	key id, string method, string body
+E	http_response	key request_id, integer status, list metadata, string body
+E	land_collision	vector pos
+E	land_collision_end	vector pos
+E	land_collision_start	vector pos
+E	link_message	integer sender_num, integer num, string str, key id
+E	linkset_data	integer action, string name, string value
+E	listen	integer channel, string name, key id, string message
+E	money	key id, integer amount
+E	moving_end	
+E	moving_start	
+E	no_sensor	
+E	object_rez	key id
+E	on_damage	integer count
+E	on_death	
+E	on_rez	integer start_param
+E	path_update	integer type, list reserved
+E	remote_data	integer event_type, key channel, key message_id, string sender, integer idata, string sdata
+E	run_time_permissions	integer perm
+E	sensor	integer num_detected
+E	state_entry	
+E	state_exit	
+E	timer	
+E	touch	integer num_detected
+E	touch_end	integer num_detected
+E	touch_start	integer num_detected
+E	transaction_result	key id, integer success, string data
+C	ACTIVE	integer
+C	AGENT	integer
+C	AGENT_ALWAYS_RUN	integer
+C	AGENT_ATTACHMENTS	integer
+C	AGENT_AUTOPILOT	integer
+C	AGENT_AWAY	integer
+C	AGENT_BUSY	integer
+C	AGENT_BY_LEGACY_NAME	integer
+C	AGENT_BY_USERNAME	integer
+C	AGENT_CROUCHING	integer
+C	AGENT_FLYING	integer
+C	AGENT_IN_AIR	integer
+C	AGENT_LIST_PARCEL	integer
+C	AGENT_LIST_PARCEL_OWNER	integer
+C	AGENT_LIST_REGION	integer
+C	AGENT_MOUSELOOK	integer
+C	AGENT_ON_OBJECT	integer
+C	AGENT_SCRIPTED	integer
+C	AGENT_SITTING	integer
+C	AGENT_TYPING	integer
+C	AGENT_WALKING	integer
+C	ALL_SIDES	integer
+C	ANIM_ON	integer
+C	ATTACH_AVATAR_CENTER	integer
+C	ATTACH_BACK	integer
+C	ATTACH_BELLY	integer
+C	ATTACH_CHEST	integer
+C	ATTACH_CHIN	integer
+C	ATTACH_HEAD	integer
+C	ATTACH_HUD_BOTTOM	integer
+C	ATTACH_HUD_BOTTOM_LEFT	integer
+C	ATTACH_HUD_BOTTOM_RIGHT	integer
+C	ATTACH_HUD_CENTER_1	integer
+C	ATTACH_HUD_CENTER_2	integer
+C	ATTACH_HUD_TOP_CENTER	integer
+C	ATTACH_HUD_TOP_LEFT	integer
+C	ATTACH_HUD_TOP_RIGHT	integer
+C	ATTACH_LEAR	integer
+C	ATTACH_LEFT_PEC	integer
+C	ATTACH_LEYE	integer
+C	ATTACH_LFOOT	integer
+C	ATTACH_LHAND	integer
+C	ATTACH_LHIP	integer
+C	ATTACH_LLARM	integer
+C	ATTACH_LLLEG	integer
+C	ATTACH_LSHOULDER	integer
+C	ATTACH_LUARM	integer
+C	ATTACH_LULEG	integer
+C	ATTACH_MOUTH	integer
+C	ATTACH_NOSE	integer
+C	ATTACH_PELVIS	integer
+C	ATTACH_REAR	integer
+C	ATTACH_REYE	integer
+C	ATTACH_RFOOT	integer
+C	ATTACH_RHAND	integer
+C	ATTACH_RHIP	integer
+C	ATTACH_RIGHT_PEC	integer
+C	ATTACH_RLARM	integer
+C	ATTACH_RLLEG	integer
+C	ATTACH_RSHOULDER	integer
+C	ATTACH_RUARM	integer
+C	ATTACH_RULEG	integer
+C	CHANGED_ALLOWED_DROP	integer
+C	CHANGED_COLOR	integer
+C	CHANGED_INVENTORY	integer
+C	CHANGED_LINK	integer
+C	CHANGED_MEDIA	integer
+C	CHANGED_OWNER	integer
+C	CHANGED_REGION	integer
+C	CHANGED_REGION_START	integer
+C	CHANGED_SCALE	integer
+C	CHANGED_SHAPE	integer
+C	CHANGED_TELEPORT	integer
+C	CHANGED_TEXTURE	integer
+C	CLICK_ACTION_BUY	integer
+C	CLICK_ACTION_IGNORE	integer
+C	CLICK_ACTION_NONE	integer
+C	CLICK_ACTION_OPEN	integer
+C	CLICK_ACTION_OPEN_MEDIA	integer
+C	CLICK_ACTION_PAY	integer
+C	CLICK_ACTION_PLAY	integer
+C	CLICK_ACTION_SIT	integer
+C	CLICK_ACTION_TOUCH	integer
+C	CLICK_ACTION_ZOOM	integer
+C	CONTROL_BACK	integer
+C	CONTROL_DOWN	integer
+C	CONTROL_FWD	integer
+C	CONTROL_LBUTTON	integer
+C	CONTROL_LEFT	integer
+C	CONTROL_ML_LBUTTON	integer
+C	CONTROL_RIGHT	integer
+C	CONTROL_ROT_LEFT	integer
+C	CONTROL_ROT_RIGHT	integer
+C	CONTROL_UP	integer
+C	DATA_BORN	integer
+C	DATA_NAME	integer
+C	DATA_ONLINE	integer
+C	DATA_PAYINFO	integer
+C	DATA_RATING	integer
+C	DEBUG_CHANNEL	integer
+C	DEG_TO_RAD	float
+C	EOF	string
+C	FALSE	integer
+C	HTTP_BODY_MAXLENGTH	integer
+C	HTTP_CUSTOM_HEADER	integer
+C	HTTP_METHOD	integer
+C	HTTP_MIMETYPE	integer
+C	HTTP_USER_AGENT	integer
+C	HTTP_VERBOSE_THROTTLE	integer
+C	HTTP_VERIFY_CERT	integer
+C	INVENTORY_ALL	integer
+C	INVENTORY_ANIMATION	integer
+C	INVENTORY_BODYPART	integer
+C	INVENTORY_CLOTHING	integer
+C	INVENTORY_GESTURE	integer
+C	INVENTORY_LANDMARK	integer
+C	INVENTORY_MATERIAL	integer
+C	INVENTORY_NONE	integer
+C	INVENTORY_NOTECARD	integer
+C	INVENTORY_OBJECT	integer
+C	INVENTORY_SCRIPT	integer
+C	INVENTORY_SETTING	integer
+C	INVENTORY_SOUND	integer
+C	INVENTORY_TEXTURE	integer
+C	JSON_APPEND	integer
+C	JSON_ARRAY	string
+C	JSON_DELETE	string
+C	JSON_FALSE	string
+C	JSON_INVALID	string
+C	JSON_NULL	string
+C	JSON_NUMBER	string
+C	JSON_OBJECT	string
+C	JSON_STRING	string
+C	JSON_TRUE	string
+C	LINKSETDATA_DELETE	integer
+C	LINKSETDATA_EMEMORY	integer
+C	LINKSETDATA_ENOKEY	integer
+C	LINKSETDATA_EPROTECTED	integer
+C	LINKSETDATA_NOTFOUND	integer
+C	LINKSETDATA_NOUPDATE	integer
+C	LINKSETDATA_OK	integer
+C	LINKSETDATA_RESET	integer
+C	LINKSETDATA_UPDATE	integer
+C	LINK_ALL_CHILDREN	integer
+C	LINK_ALL_OTHERS	integer
+C	LINK_ROOT	integer
+C	LINK_SET	integer
+C	LINK_THIS	integer
+C	LIST_STAT_GEOMETRIC_MEAN	integer
+C	LIST_STAT_MAX	integer
+C	LIST_STAT_MEAN	integer
+C	LIST_STAT_MEDIAN	integer
+C	LIST_STAT_MIN	integer
+C	LIST_STAT_NUM_COUNT	integer
+C	LIST_STAT_RANGE	integer
+C	LIST_STAT_STD_DEV	integer
+C	LIST_STAT_SUM	integer
+C	LIST_STAT_SUM_SQUARES	integer
+C	LOOP	integer
+C	NULL_KEY	string
+C	OBJECT_ACCOUNT_LEVEL	integer
+C	OBJECT_ANIMATED_COUNT	integer
+C	OBJECT_ANIMATED_SLOTS_AVAILABLE	integer
+C	OBJECT_ATTACHED_POINT	integer
+C	OBJECT_ATTACHED_SLOTS_AVAILABLE	integer
+C	OBJECT_BODY_SHAPE_TYPE	integer
+C	OBJECT_CHARACTER_TIME	integer
+C	OBJECT_CLICK_ACTION	integer
+C	OBJECT_CREATION_TIME	integer
+C	OBJECT_CREATOR	integer
+C	OBJECT_DESC	integer
+C	OBJECT_GROUP	integer
+C	OBJECT_GROUP_TAG	integer
+C	OBJECT_HOVER_HEIGHT	integer
+C	OBJECT_LAST_OWNER_ID	integer
+C	OBJECT_LINK_NUMBER	integer
+C	OBJECT_MASS	integer
+C	OBJECT_MATERIAL	integer
+C	OBJECT_NAME	integer
+C	OBJECT_OMEGA	integer
+C	OBJECT_OWNER	integer
+C	OBJECT_PATHFINDING_TYPE	integer
+C	OBJECT_PHANTOM	integer
+C	OBJECT_PHYSICS	integer
+C	OBJECT_PHYSICS_COST	integer
+C	OBJECT_POS	integer
+C	OBJECT_PRIM_COUNT	integer
+C	OBJECT_PRIM_EQUIVALENCE	integer
+C	OBJECT_RENDER_WEIGHT	integer
+C	OBJECT_REZZER_KEY	integer
+C	OBJECT_REZ_TIME	integer
+C	OBJECT_ROOT	integer
+C	OBJECT_ROT	integer
+C	OBJECT_RUNNING_SCRIPT_COUNT	integer
+C	OBJECT_SCALE	integer
+C	OBJECT_SCRIPT_MEMORY	integer
+C	OBJECT_SCRIPT_TIME	integer
+C	OBJECT_SELECT_COUNT	integer
+C	OBJECT_SERVER_COST	integer
+C	OBJECT_SIT_COUNT	integer
+C	OBJECT_STREAMING_COST	integer
+C	OBJECT_TEMP_ATTACHED	integer
+C	OBJECT_TEMP_ON_REZ	integer
+C	OBJECT_TEXT	integer
+C	OBJECT_TEXT_ALPHA	integer
+C	OBJECT_TEXT_COLOR	integer
+C	OBJECT_TOTAL_INVENTORY_COUNT	integer
+C	OBJECT_TOTAL_SCRIPT_COUNT	integer
+C	OBJECT_VELOCITY	integer
+C	PARCEL_DETAILS_ANY_AVATAR_SOUNDS	integer
+C	PARCEL_DETAILS_AREA	integer
+C	PARCEL_DETAILS_DESC	integer
+C	PARCEL_DETAILS_GROUP	integer
+C	PARCEL_DETAILS_GROUP_SOUNDS	integer
+C	PARCEL_DETAILS_ID	integer
+C	PARCEL_DETAILS_NAME	integer
+C	PARCEL_DETAILS_OWNER	integer
+C	PARCEL_DETAILS_SEE_AVATARS	integer
+C	PASSIVE	integer
+C	PAYMENT_INFO_ON_FILE	integer
+C	PAYMENT_INFO_USED	integer
+C	PERMISSION_ATTACH	integer
+C	PERMISSION_CHANGE_LINKS	integer
+C	PERMISSION_CONTROL_CAMERA	integer
+C	PERMISSION_DEBIT	integer
+C	PERMISSION_OVERRIDE_ANIMATIONS	integer
+C	PERMISSION_RETURN_OBJECTS	integer
+C	PERMISSION_SILENT_ESTATE_MANAGEMENT	integer
+C	PERMISSION_TAKE_CONTROLS	integer
+C	PERMISSION_TELEPORT	integer
+C	PERMISSION_TRACK_CAMERA	integer
+C	PERMISSION_TRIGGER_ANIMATION	integer
+C	PI	float
+C	PING_PONG	integer
+C	PI_BY_TWO	float
+C	PRIM_ALPHA_MODE	integer
+C	PRIM_BUMP_SHINY	integer
+C	PRIM_COLOR	integer
+C	PRIM_DESC	integer
+C	PRIM_FLEXIBLE	integer
+C	PRIM_GLOW	integer
+C	PRIM_GLTF_BASE_COLOR	integer
+C	PRIM_GLTF_EMISSIVE	integer
+C	PRIM_GLTF_METALLIC_ROUGHNESS	integer
+C	PRIM_GLTF_NORMAL	integer
+C	PRIM_LINK_TARGET	integer
+C	PRIM_MATERIAL	integer
+C	PRIM_NAME	integer
+C	PRIM_NORMAL	integer
+C	PRIM_OMEGA	integer
+C	PRIM_PHANTOM	integer
+C	PRIM_PHYSICS	integer
+C	PRIM_PHYSICS_SHAPE_TYPE	integer
+C	PRIM_POINT_LIGHT	integer
+C	PRIM_POSITION	integer
+C	PRIM_POS_LOCAL	integer
+C	PRIM_RENDER_MATERIAL	integer
+C	PRIM_ROTATION	integer
+C	PRIM_ROT_LOCAL	integer
+C	PRIM_SIZE	integer
+C	PRIM_SLICE	integer
+C	PRIM_SPECULAR	integer
+C	PRIM_TEMP_ON_REZ	integer
+C	PRIM_TEXT	integer
+C	PRIM_TEXTURE	integer
+C	PRIM_TYPE	integer
+C	PRIM_TYPE_BOX	integer
+C	PRIM_TYPE_CYLINDER	integer
+C	PRIM_TYPE_MESH	integer
+C	PRIM_TYPE_PRISM	integer
+C	PRIM_TYPE_RING	integer
+C	PRIM_TYPE_SCULPT	integer
+C	PRIM_TYPE_SPHERE	integer
+C	PRIM_TYPE_TORUS	integer
+C	PRIM_TYPE_TUBE	integer
+C	PSYS_PART_END_ALPHA	integer
+C	PSYS_PART_END_COLOR	integer
+C	PSYS_PART_END_SCALE	integer
+C	PSYS_PART_FLAGS	integer
+C	PSYS_PART_MAX_AGE	integer
+C	PSYS_PART_START_ALPHA	integer
+C	PSYS_PART_START_COLOR	integer
+C	PSYS_PART_START_SCALE	integer
+C	PSYS_SRC_BURST_PART_COUNT	integer
+C	PSYS_SRC_BURST_RADIUS	integer
+C	PSYS_SRC_BURST_RATE	integer
+C	PSYS_SRC_BURST_SPEED_MAX	integer
+C	PSYS_SRC_BURST_SPEED_MIN	integer
+C	PSYS_SRC_PATTERN	integer
+C	PSYS_SRC_TARGET_KEY	integer
+C	PSYS_SRC_TEXTURE	integer
+C	PUBLIC_CHANNEL	integer
+C	RAD_TO_DEG	float
+C	REVERSE	integer
+C	ROTATE	integer
+C	SCALE	integer
+C	SCRIPTED	integer
+C	SMOOTH	integer
+C	SQRT2	float
+C	STATUS_BLOCK_GRAB	integer
+C	STATUS_BLOCK_GRAB_OBJECT	integer
+C	STATUS_CAST_SHADOWS	integer
+C	STATUS_DIE_AT_EDGE	integer
+C	STATUS_PHANTOM	integer
+C	STATUS_PHYSICS	integer
+C	STATUS_RETURN_AT_EDGE	integer
+C	STATUS_ROTATE_X	integer
+C	STATUS_ROTATE_Y	integer
+C	STATUS_ROTATE_Z	integer
+C	STATUS_SANDBOX	integer
+C	STRING_TRIM	integer
+C	STRING_TRIM_HEAD	integer
+C	STRING_TRIM_TAIL	integer
+C	TEXTURE_BLANK	string
+C	TEXTURE_DEFAULT	string
+C	TEXTURE_MEDIA	string
+C	TEXTURE_PLYWOOD	string
+C	TEXTURE_TRANSPARENT	string
+C	TOUCH_INVALID_FACE	integer
+C	TOUCH_INVALID_TEXCOORD	vector
+C	TOUCH_INVALID_VECTOR	vector
+C	TRUE	integer
+C	TWO_PI	float
+C	ZERO_ROTATION	rotation
+C	ZERO_VECTOR	vector

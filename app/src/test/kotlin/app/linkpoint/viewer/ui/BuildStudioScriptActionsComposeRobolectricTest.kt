@@ -273,14 +273,17 @@ class BuildStudioScriptActionsComposeRobolectricTest {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     BuildStudioContentsTab(
-                        host = app.host,
+                        backend = LiveSessionBuildBackend(
+                            session = app.host.session,
+                            disconnectedMessage = "Disconnected",
+                        ),
                         selectedObject = selected,
                         inspectInfo = ObjectInspectInfo(objectId = objId, name = "Info Board"),
                         items = items,
                         loadState = TaskInventoryLoadState.Loaded(items),
                         scriptStatusMap = emptyMap(),
                         isConnected = true,
-                        disconnectedMsg = "Disconnected",
+                        host = app.host,
                     )
                 }
             }
@@ -312,14 +315,17 @@ class BuildStudioScriptActionsComposeRobolectricTest {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     BuildStudioContentsTab(
-                        host = app.host,
+                        backend = LiveSessionBuildBackend(
+                            session = app.host.session,
+                            disconnectedMessage = "Reconnecting",
+                        ),
                         selectedObject = selected,
                         inspectInfo = ObjectInspectInfo(objectId = objId, name = "Smart Door"),
                         items = items,
                         loadState = TaskInventoryLoadState.Loaded(items),
                         scriptStatusMap = statusMap,
                         isConnected = false,
-                        disconnectedMsg = "Reconnecting",
+                        host = app.host,
                     )
                 }
             }
@@ -373,14 +379,17 @@ class BuildStudioScriptActionsComposeRobolectricTest {
                     LinkpointTheme(palette = Palettes.ALL.first()) {
                         Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                             BuildStudioContentsTab(
-                                host = host,
+                                backend = LiveSessionBuildBackend(
+                                    session = host.session,
+                                    disconnectedMessage = "Disconnected",
+                                ),
                                 selectedObject = selected,
                                 inspectInfo = ObjectInspectInfo(objectId = objId, name = "Speedboat"),
                                 items = items,
                                 loadState = TaskInventoryLoadState.Loaded(items),
                                 scriptStatusMap = liveScriptStatus,
                                 isConnected = true,
-                                disconnectedMsg = "Disconnected",
+                                host = host,
                                 onStatus = { msg, isErr -> statusHistory += (msg to isErr) },
                             )
                         }
@@ -476,14 +485,17 @@ class BuildStudioScriptActionsComposeRobolectricTest {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     BuildStudioContentsTab(
-                        host = app.host,
+                        backend = LiveSessionBuildBackend(
+                            session = app.host.session,
+                            disconnectedMessage = "Disconnected",
+                        ),
                         selectedObject = selected,
                         inspectInfo = ObjectInspectInfo(objectId = objId, name = "Status Test Prim"),
                         items = items,
                         loadState = TaskInventoryLoadState.Loaded(items),
                         scriptStatusMap = statusMap,
                         isConnected = connected,
-                        disconnectedMsg = "Disconnected",
+                        host = app.host,
                     )
                 }
             }
@@ -642,7 +654,10 @@ class BuildStudioScriptActionsComposeRobolectricTest {
                     LinkpointTheme(palette = Palettes.ALL.first()) {
                         Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                             BuildStudioContentsTab(
-                                host = host,
+                                backend = LiveSessionBuildBackend(
+                                    session = host.session,
+                                    disconnectedMessage = "Disconnected",
+                                ),
                                 selectedObject = selected,
                                 inspectInfo = ObjectInspectInfo(
                                     objectId = objId,
@@ -654,7 +669,7 @@ class BuildStudioScriptActionsComposeRobolectricTest {
                                 loadState = TaskInventoryLoadState.Loaded(items),
                                 scriptStatusMap = liveScriptStatus,
                                 isConnected = true,
-                                disconnectedMsg = "Disconnected",
+                                host = host,
                                 onStatus = { msg, isErr -> statusHistory += (msg to isErr) },
                             )
                         }

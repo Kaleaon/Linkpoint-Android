@@ -7,10 +7,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -49,6 +45,7 @@ import app.linkpoint.core.model.ChatKind
 import app.linkpoint.viewer.ChatDraftKey
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ChatAnnouncementCoalescer
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -477,7 +474,7 @@ internal fun ChatComposerAssistStrip(
                             .testTag("chat_history_recall_prev"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.KeyboardArrowUp,
+                            imageVector = LinkpointIcons.Nav.ChevronUp,
                             contentDescription = stringResource(R.string.social_chat_history_prev_cd),
                             tint = if (controller.canRecallPrevious) {
                                 cs.onSurface
@@ -495,7 +492,7 @@ internal fun ChatComposerAssistStrip(
                             .testTag("chat_history_recall_next"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.KeyboardArrowDown,
+                            imageVector = LinkpointIcons.Nav.ChevronDown,
                             contentDescription = stringResource(R.string.social_chat_history_next_cd),
                             tint = if (controller.canRecallNext) {
                                 cs.onSurface
@@ -668,7 +665,7 @@ internal fun ChatComposerDictationBanner(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Icon(
-                imageVector = Icons.Filled.Mic,
+                imageVector = LinkpointIcons.Media.VoiceMic,
                 contentDescription = null,
                 modifier = Modifier.size(14.dp),
             )

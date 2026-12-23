@@ -16,11 +16,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -47,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
@@ -322,9 +318,9 @@ internal fun NonWorldSplitHost(
                 }
                 Icon(
                     imageVector = if (sidePaneVisible) {
-                        Icons.AutoMirrored.Filled.KeyboardArrowRight
+                        LinkpointIcons.Nav.ChevronRight
                     } else {
-                        Icons.AutoMirrored.Filled.KeyboardArrowLeft
+                        LinkpointIcons.Nav.ChevronLeft
                     },
                     contentDescription = stringResource(
                         if (sidePaneVisible) {
@@ -351,9 +347,9 @@ internal fun NonWorldSplitHost(
         ) {
             Icon(
                 imageVector = if (sidePaneVisible) {
-                    Icons.Filled.KeyboardArrowDown
+                    LinkpointIcons.Nav.ChevronDown
                 } else {
-                    Icons.Filled.KeyboardArrowUp
+                    LinkpointIcons.Nav.ChevronUp
                 },
                 contentDescription = stringResource(
                     if (sidePaneVisible) {
@@ -471,7 +467,7 @@ private fun BookSidePaneCollapseButton(
             .testTag("non_world_side_pane_toggle"),
     ) {
         Icon(
-            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            imageVector = LinkpointIcons.Nav.ChevronRight,
             contentDescription = stringResource(R.string.shell_side_pane_hide),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
