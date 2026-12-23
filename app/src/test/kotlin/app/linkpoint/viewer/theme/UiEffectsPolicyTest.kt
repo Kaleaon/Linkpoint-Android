@@ -15,6 +15,7 @@ import app.linkpoint.viewer.audio.ParcelAudioState
 import app.linkpoint.viewer.audio.StreamStatus
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.ui.components.WinampEqMath
+import app.linkpoint.viewer.ui.components.XmbSilkWaveMath
 import app.linkpoint.viewer.world.AndroidGameMode
 import app.linkpoint.viewer.world.DevicePowerState
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -356,6 +357,76 @@ class UiEffectsPolicyTest {
             "PspXmbShell must pause XmbSilkWaveBackdrop when NavDestination.WORLD is selected",
             "XmbSilkWaveBackdrop(animate = glassEnabled && state.selectedDestination != NavDestination.WORLD)" in classicShells,
         )
+    }
+
+    @Test
+    fun xmbSilkWaveTopAndBottomEdgesMatchAtZeroAndTwoPiWithoutLoopSeam() {
+        val twoPi = (2.0 * PI).toFloat()
+        val height = 800f
+        for (idx in 0 until XmbSilkWaveMath.RIBBON_COUNT) {
+            val yCenterFrac = XmbSilkWaveMath.RIBBON_Y_CENTER_FRACS[idx]
+            val freq = XmbSilkWaveMath.RIBBON_FREQS[idx]
+            for (step in 0..XmbSilkWaveMath.STEPS) {
+                val t = step.toFloat() / XmbSilkWaveMath.STEPS
+
+                val topAtStart = XmbSilkWaveMath.topEdgeY(t, height, yCenterFrac, freq, 0f, idx)
+                val topAtWrap = XmbSilkWaveMath.topEdgeY(t, height, yCenterFrac, freq, twoPi, idx)
+                assertEquals(
+                    "Top edge for ribbon $idx step $step must match across 0 and 2*PI",
+                    topAtStart,
+                    topAtWrap,
+                    1e-3f,
+                )
+
+                val bottomAtStart = XmbSilkWaveMath.bottomEdgeY(t, height, yCenterFrac, freq, 0f, idx)
+                val bottomAtWrap = XmbSilkWaveMath.bottomEdgeY(t, height, yCenterFrac, freq, twoPi, idx)
+                assertEquals(
+                    "Bottom edge for ribbon $idx step $step must match across 0 and 2*PI",
+                    bottomAtStart,
+                    bottomAtWrap,
+                    1e-3f,
+                )
+
+                val bottomJustBeforeWrap = XmbSilkWaveMath.bottomEdgeY(t, height, yCenterFrac, freq, twoPi - 0.001f, idx)
+                assertTrue(
+                    "Bottom edge for ribbon $idx step $step must transition smoothly across 2*PI wrap",
+                    abs(bottomJustBeforeWrap - bottomAtStart) < 0.1f,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun xmbSilkWaveSinglePassTopEdgeCacheReusesBufferAndMatchesFormula() {
+        val twoPi = (2.0 * PI).toFloat()
+        val height = 960f
+        val cachedTopYs = FloatArray(XmbSilkWaveMath.SAMPLE_COUNT)
+        val wrapTopYs = FloatArray(XmbSilkWaveMath.SAMPLE_COUNT)
+
+        for (idx in 0 until XmbSilkWaveMath.RIBBON_COUNT) {
+            val yCenterFrac = XmbSilkWaveMath.RIBBON_Y_CENTER_FRACS[idx]
+            val freq = XmbSilkWaveMath.RIBBON_FREQS[idx]
+
+            XmbSilkWaveMath.sampleTopEdgeYs(height, yCenterFrac, freq, 0f, idx, cachedTopYs)
+            XmbSilkWaveMath.sampleTopEdgeYs(height, yCenterFrac, freq, twoPi, idx, wrapTopYs)
+
+            for (step in 0..XmbSilkWaveMath.STEPS) {
+                val t = step.toFloat() / XmbSilkWaveMath.STEPS
+                val direct = XmbSilkWaveMath.topEdgeY(t, height, yCenterFrac, freq, 0f, idx)
+                assertEquals(
+                    "Cached top-edge Y for ribbon $idx step $step must match direct topEdgeY",
+                    direct,
+                    cachedTopYs[step],
+                    1e-5f,
+                )
+                assertEquals(
+                    "Cached top-edge Y for ribbon $idx step $step must be 2*PI periodic",
+                    cachedTopYs[step],
+                    wrapTopYs[step],
+                    1e-3f,
+                )
+            }
+        }
     }
 
     @Test
