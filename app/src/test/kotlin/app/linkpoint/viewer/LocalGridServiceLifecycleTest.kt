@@ -778,6 +778,76 @@ class LocalGridServiceLifecycleTest {
         }
     }
 
+    @Test
+    fun `onTimeout autosaves active LocalGrid scene before stopping`() {
+        val service = FakeLocalGridService(
+            workerDispatcher = workerDispatcher,
+            storageRoot = tempDir,
+            nextRequest = LocalGridService.StartRequest(enabled = true, shareable = false, accessCode = "12345678"),
+            lanAddressProvider = { "127.0.0.1" },
+        )
+        try {
+            val _ = service.onStartCommand(Intent(), 0, 201)
+            assertTrue("Expected host to start", service.hostingLatch.await(5, TimeUnit.SECONDS))
+            val store = LocalGridRuntime.studioProjectStore(tempDir)
+            assertFalse(store.projectFile.isFile)
+
+            service.onTimeout(201, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+
+            assertTrue("onTimeout must persist .pfs autosave", store.projectFile.isFile)
+            assertNull(service.server)
+        } finally {
+            service.onDestroy()
+        }
+    }
+
+    @Test
+    fun `onTaskRemoved autosaves active LocalGrid scene before stopping`() {
+        val service = FakeLocalGridService(
+            workerDispatcher = workerDispatcher,
+            storageRoot = tempDir,
+            nextRequest = LocalGridService.StartRequest(enabled = true, shareable = false, accessCode = "12345678"),
+            lanAddressProvider = { "127.0.0.1" },
+        )
+        try {
+            val _ = service.onStartCommand(Intent(), 0, 202)
+            assertTrue("Expected host to start", service.hostingLatch.await(5, TimeUnit.SECONDS))
+            val store = LocalGridRuntime.studioProjectStore(tempDir)
+            assertFalse(store.projectFile.isFile)
+
+            service.onTaskRemoved(Intent())
+
+            assertTrue("onTaskRemoved must persist .pfs autosave", store.projectFile.isFile)
+            assertNull(service.server)
+        } finally {
+            service.onDestroy()
+        }
+    }
+
+    @Test
+    fun `onDestroy and periodic autosave tick persist active LocalGrid scene`() {
+        val service = FakeLocalGridService(
+            workerDispatcher = workerDispatcher,
+            storageRoot = tempDir,
+            nextRequest = LocalGridService.StartRequest(enabled = true, shareable = false, accessCode = "12345678"),
+            lanAddressProvider = { "127.0.0.1" },
+        )
+        val _ = service.onStartCommand(Intent(), 0, 203)
+        assertTrue("Expected host to start", service.hostingLatch.await(5, TimeUnit.SECONDS))
+        val store = LocalGridRuntime.studioProjectStore(tempDir)
+
+        // Periodic autosave tick writes initial projectFile
+        val periodicResult = service.autosaveActiveProjectNow()
+        assertNotNull("Periodic autosave must succeed while server is active", periodicResult)
+        assertTrue(store.projectFile.isFile)
+
+        // onDestroy writes another autosave (rotating previous into .bak.1) before stopping server
+        service.onDestroy()
+        assertTrue(store.projectFile.isFile)
+        assertTrue("onDestroy autosave should rotate prior autosave to .bak.1", store.backupFile(1).isFile)
+        assertNull(service.server)
+    }
+
     private fun resolveAppFile(relativePath: String): File {
         val direct = File(relativePath)
         if (direct.exists()) return direct
