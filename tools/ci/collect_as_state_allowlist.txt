@@ -6,30 +6,9 @@
 #
 # Format: <repo-relative-path> <max_collect_as_state_calls>
 app/src/main/kotlin/app/linkpoint/viewer/BubbleChatActivity.kt 9
-app/src/main/kotlin/app/linkpoint/viewer/ui/AnimationExplorerPanel.kt 6
-app/src/main/kotlin/app/linkpoint/viewer/ui/AppearancePicker.kt 7
 app/src/main/kotlin/app/linkpoint/viewer/ui/AvatarHealthSheet.kt 11
-app/src/main/kotlin/app/linkpoint/viewer/ui/BlockedListScreen.kt 6
-app/src/main/kotlin/app/linkpoint/viewer/ui/BodyShapeStudio.kt 7
 app/src/main/kotlin/app/linkpoint/viewer/ui/CacheSettingsSection.kt 11
-app/src/main/kotlin/app/linkpoint/viewer/ui/ChatComposerAssistUi.kt 8
-app/src/main/kotlin/app/linkpoint/viewer/ui/ControlsSettingsScreen.kt 6
-app/src/main/kotlin/app/linkpoint/viewer/ui/ErrorRecoveryComponents.kt 8
-app/src/main/kotlin/app/linkpoint/viewer/ui/EstateAdminTabs.kt 8
-app/src/main/kotlin/app/linkpoint/viewer/ui/EstateToolsSection.kt 6
-app/src/main/kotlin/app/linkpoint/viewer/ui/GestureEditorDialog.kt 6
-app/src/main/kotlin/app/linkpoint/viewer/ui/GridSearchScreen.kt 7
 app/src/main/kotlin/app/linkpoint/viewer/ui/InboundShareDestinationSheet.kt 9
-app/src/main/kotlin/app/linkpoint/viewer/ui/InventorySharePickerSheet.kt 8
-app/src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt 8
-app/src/main/kotlin/app/linkpoint/viewer/ui/MyEnvironmentsPickerSheet.kt 7
 app/src/main/kotlin/app/linkpoint/viewer/ui/PlanetScreen.kt 10
-app/src/main/kotlin/app/linkpoint/viewer/ui/PostDisconnectChatSheet.kt 8
-app/src/main/kotlin/app/linkpoint/viewer/ui/ProfileExtrasDialog.kt 8
-app/src/main/kotlin/app/linkpoint/viewer/ui/RecentPeopleScreen.kt 8
 app/src/main/kotlin/app/linkpoint/viewer/ui/RoutinesAndRulesScreen.kt 12
-app/src/main/kotlin/app/linkpoint/viewer/ui/SellLandModal.kt 7
 app/src/main/kotlin/app/linkpoint/viewer/ui/SharedMediaSheet.kt 10
-app/src/main/kotlin/app/linkpoint/viewer/ui/SnapshotPreviewSheet.kt 6
-app/src/main/kotlin/app/linkpoint/viewer/ui/SocialAndRlvaUi.kt 6
-app/src/main/kotlin/app/linkpoint/viewer/ui/WorldRadialPieMenu.kt 6
