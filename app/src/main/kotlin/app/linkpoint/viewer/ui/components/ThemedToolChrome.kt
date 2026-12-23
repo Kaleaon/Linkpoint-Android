@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -71,6 +73,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -295,7 +298,8 @@ internal fun panelChromeStyle(
     )
     val border: BorderStroke? = when {
         (LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED && glassEnabled) ||
-            look.card == CardStyle.GLOSS -> null
+            look.card == CardStyle.GLOSS ||
+            pack.navChrome == NavChrome.STARGATE_COMMAND -> null
 
         pack.navChrome == NavChrome.LIQUID_GLASS ||
             pack.navChrome == NavChrome.BOTTOM_DOCK ||
@@ -960,7 +964,8 @@ internal fun chromeSurfaceUsesShaderBackdrop(
  * Resolves the `Surface` container color for a chrome surface using [chromeSurfaceUsesShaderBackdrop],
  * returning [Color.Transparent] whenever an `onDrawBehind` shader owns the container fill and
  * falling back to [fallbackContainerColor] otherwise (promoted to opaque `alpha = 1f` for disabled
- * [SurfaceTreatment.FROSTED] surfaces without an explicit override so elevated shadows never bleed through).
+ * [SurfaceTreatment.FROSTED] surfaces with any non-transparent fallback color so elevated shadows
+ * and backdrops never bleed through).
  */
 internal fun resolveChromeSurfaceContainerColor(
     pack: LayoutPack,
@@ -975,7 +980,6 @@ internal fun resolveChromeSurfaceContainerColor(
     ) -> Color.Transparent
 
     !glassEnabled &&
-        !hasContainerColorOverride &&
         LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED &&
         fallbackContainerColor != Color.Transparent ->
         fallbackContainerColor.copy(alpha = 1f)
@@ -985,15 +989,19 @@ internal fun resolveChromeSurfaceContainerColor(
 
 /**
  * Resolves the `Surface` border for a chrome surface decorated by [themedChromeSurfaceDecoration],
- * omitting the outer `Surface` border whenever the frosted shader already paints its own rim stroke
- * and restoring [border] when glass effects are disabled or an opaque override is active.
+ * omitting the outer `Surface` border whenever the frosted shader or Stargate tactical frame
+ * already paints its own perimeter stroke, and restoring [border] when glass effects are disabled
+ * or an opaque override is active on frosted packs.
  */
 internal fun resolveChromeSurfaceBorder(
     pack: LayoutPack,
     border: BorderStroke?,
     hasContainerColorOverride: Boolean = false,
     glassEnabled: Boolean = true,
-): BorderStroke? = if (resolveChromeSurfaceDecorationKind(pack, hasContainerColorOverride, glassEnabled) == ChromeSurfaceDecorationKind.FROSTED) {
+): BorderStroke? = if (
+    pack.navChrome == NavChrome.STARGATE_COMMAND ||
+    resolveChromeSurfaceDecorationKind(pack, hasContainerColorOverride, glassEnabled) == ChromeSurfaceDecorationKind.FROSTED
+) {
     null
 } else {
     border
@@ -1055,6 +1063,60 @@ internal fun stargateTacticalColors(
         chevronIdle = chevronIdle,
         divider = divider,
         labelColor = labelColor,
+    )
+}
+
+/**
+ * Contrast-verified top bracket, bottom bracket, and top-edge chevron notch colors for
+ * [stargateTacticalFrame] when a surface has a distinct top header/titlebar background.
+ */
+@Immutable
+internal data class StargateTacticalFrameColors(
+    val topBorderColor: Color,
+    val bottomBorderColor: Color,
+    val chevronColor: Color,
+)
+
+/**
+ * Resolves WCAG 2.2 AA (`>= 3.0:1`) colors for [stargateTacticalFrame], contrasting top brackets
+ * and chevron notches against [topSurfaceColor] (when provided) and bottom brackets against
+ * [containerColor].
+ */
+internal fun resolveStargateTacticalFrameColors(
+    accentColor: Color,
+    containerColor: Color,
+    colorScheme: ColorScheme,
+    topSurfaceColor: Color? = null,
+): StargateTacticalFrameColors {
+    val bottomColors = stargateTacticalColors(
+        colorScheme = colorScheme,
+        accentColor = accentColor,
+        surfaceBackground = containerColor,
+    )
+    if (topSurfaceColor == null) {
+        return StargateTacticalFrameColors(
+            topBorderColor = bottomColors.border,
+            bottomBorderColor = bottomColors.border,
+            chevronColor = bottomColors.chevronActive,
+        )
+    }
+    val opaqueTopBg = if (topSurfaceColor.alpha < 1f) {
+        ColorContrast.compositeOver(
+            foreground = topSurfaceColor,
+            background = containerColor.copy(alpha = 1f),
+        )
+    } else {
+        topSurfaceColor
+    }
+    val topColors = stargateTacticalColors(
+        colorScheme = colorScheme,
+        accentColor = accentColor,
+        surfaceBackground = opaqueTopBg,
+    )
+    return StargateTacticalFrameColors(
+        topBorderColor = topColors.border,
+        bottomBorderColor = bottomColors.border,
+        chevronColor = topColors.chevronActive,
     )
 }
 
@@ -1320,6 +1382,7 @@ fun Modifier.stargateTacticalFrame(
     chamferSize: Dp = 7.dp,
     strokeWidth: Dp = 1.5.dp,
     showChevronNotches: Boolean = true,
+    topBorderColor: Color = borderColor,
 ): Modifier = drawWithCache {
     val notchPath = Path()
     onDrawWithContent {
@@ -1334,14 +1397,14 @@ fun Modifier.stargateTacticalFrame(
         val arm = (chamfer * 1.4f).coerceAtMost(minOf(w, h) * 0.35f)
 
         // Top-left chamfered corner bracket
-        drawLine(borderColor, Offset(half, half + chamfer), Offset(half + chamfer, half), sw, StrokeCap.Square)
-        drawLine(borderColor, Offset(half + chamfer, half), Offset(half + chamfer + arm, half), sw, StrokeCap.Square)
-        drawLine(borderColor, Offset(half, half + chamfer), Offset(half, half + chamfer + arm), sw, StrokeCap.Square)
+        drawLine(topBorderColor, Offset(half, half + chamfer), Offset(half + chamfer, half), sw, StrokeCap.Square)
+        drawLine(topBorderColor, Offset(half + chamfer, half), Offset(half + chamfer + arm, half), sw, StrokeCap.Square)
+        drawLine(topBorderColor, Offset(half, half + chamfer), Offset(half, half + chamfer + arm), sw, StrokeCap.Square)
 
         // Top-right chamfered corner bracket
-        drawLine(borderColor, Offset(w - half - chamfer, half), Offset(w - half, half + chamfer), sw, StrokeCap.Square)
-        drawLine(borderColor, Offset(w - half - chamfer - arm, half), Offset(w - half - chamfer, half), sw, StrokeCap.Square)
-        drawLine(borderColor, Offset(w - half, half + chamfer), Offset(w - half, half + chamfer + arm), sw, StrokeCap.Square)
+        drawLine(topBorderColor, Offset(w - half - chamfer, half), Offset(w - half, half + chamfer), sw, StrokeCap.Square)
+        drawLine(topBorderColor, Offset(w - half - chamfer - arm, half), Offset(w - half - chamfer, half), sw, StrokeCap.Square)
+        drawLine(topBorderColor, Offset(w - half, half + chamfer), Offset(w - half, half + chamfer + arm), sw, StrokeCap.Square)
 
         // Bottom-left chamfered corner bracket
         drawLine(borderColor, Offset(half, h - half - chamfer), Offset(half + chamfer, h - half), sw, StrokeCap.Square)
@@ -1378,7 +1441,8 @@ fun Modifier.stargateTacticalFrame(
 
 /**
  * Convenience overload of [stargateTacticalFrame] that resolves WCAG 2.2 AA tactical border and
- * chevron colors against [containerColor] via [stargateTacticalColors].
+ * chevron colors against [containerColor] (and optionally [topSurfaceColor] for top brackets and
+ * chevron notches) via [resolveStargateTacticalFrameColors].
  */
 internal fun Modifier.stargateTacticalFrameForSurface(
     accentColor: Color,
@@ -1387,18 +1451,21 @@ internal fun Modifier.stargateTacticalFrameForSurface(
     chamferSize: Dp = 8.dp,
     strokeWidth: Dp = 1.5.dp,
     showChevronNotches: Boolean = true,
+    topSurfaceColor: Color? = null,
 ): Modifier {
-    val tacticalColors = stargateTacticalColors(
-        colorScheme = colorScheme,
+    val frameColors = resolveStargateTacticalFrameColors(
         accentColor = accentColor,
-        surfaceBackground = containerColor,
+        containerColor = containerColor,
+        colorScheme = colorScheme,
+        topSurfaceColor = topSurfaceColor,
     )
     return stargateTacticalFrame(
-        borderColor = tacticalColors.border,
-        chevronColor = tacticalColors.chevronActive,
+        borderColor = frameColors.bottomBorderColor,
+        chevronColor = frameColors.chevronColor,
         chamferSize = chamferSize,
         strokeWidth = strokeWidth,
         showChevronNotches = showChevronNotches,
+        topBorderColor = frameColors.topBorderColor,
     )
 }
 
@@ -1888,6 +1955,7 @@ internal fun Modifier.themedChromeSurfaceDecoration(
             treatmentModifier.stargateTacticalFrame(
                 borderColor = tactical.border,
                 chevronColor = tactical.chevronActive,
+                chamferSize = 8.dp,
             )
         }
 
@@ -2050,17 +2118,49 @@ internal fun hudSurfaceColors(
             } else {
                 ColorContrast.contrastRatio(Color.Black, baseBg) > ColorContrast.contrastRatio(Color.White, baseBg)
             }
-            val backgrounds = listOf(baseBg) + frostedPanelCompositeEnvelope(
-                baseSurface = baseBg,
-                colorScheme = colorScheme,
-                extra = extra,
-                isLightOverride = isLight,
+            val frostedBaseTint = if (resolved.paletteOverlayEnabled) {
+                applyLiquidGlassOverlayTint(
+                    tint = baseBg,
+                    overlayColor = resolved.paletteOverlayColor,
+                    overlayOpacity = resolved.paletteOverlayOpacity,
+                    overlayBlendMode = resolved.paletteOverlayBlendMode,
+                )
+            } else {
+                baseBg
+            }
+            val frostedHudTint = ColorContrast.resolveLiquidGlassTint(
+                baseTint = frostedBaseTint,
+                alpha = 0.82f,
+                highlight = glossHighlight,
+                isLight = isLight,
+                refractionStrength = 0.95f,
             )
-            ColorContrast.ensureMinContrastAgainstAll(
-                fg = preferredFg,
-                backgrounds = backgrounds,
-                minRatio = ColorContrast.WCAG_AA_TEXT,
-            )
+            val frostedHudEnvelope = listOf(refBg) +
+                frostedPanelCompositeEnvelope(
+                    baseSurface = baseBg,
+                    colorScheme = colorScheme,
+                    extra = extra,
+                    isLightOverride = isLight,
+                ) +
+                ColorContrast.liquidGlassCompositeEnvelope(
+                    tint = frostedHudTint,
+                    highlight = glossHighlight,
+                    isLight = isLight,
+                    refractionStrength = 0.95f,
+                )
+            val preferred = preferredFg.copy(alpha = 1f)
+            val alternate = colorScheme.onSurface.copy(alpha = 1f)
+            when {
+                frostedHudEnvelope.all { ColorContrast.contrastRatio(preferred, it) >= ColorContrast.WCAG_AA_TEXT } -> preferred
+
+                frostedHudEnvelope.all { ColorContrast.contrastRatio(alternate, it) >= ColorContrast.WCAG_AA_TEXT } -> alternate
+
+                else -> ColorContrast.ensureMinContrastAgainstAll(
+                    fg = preferred,
+                    backgrounds = frostedHudEnvelope,
+                    minRatio = ColorContrast.WCAG_AA_TEXT,
+                )
+            }
         }
 
         isGloss -> ColorContrast.bestOnGlossedColor(
@@ -2294,6 +2394,7 @@ fun ThemedToolPanel(
     bodyPaddingOverride: PaddingValues? = null,
     bodySpacingOverride: Dp? = null,
     applyReadingMeasure: Boolean = true,
+    footer: (@Composable ColumnScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val pack = LocalLinkpointLayout.current
@@ -2408,7 +2509,7 @@ fun ThemedToolPanel(
                         .then(
                             when {
                                 fillHeight -> Modifier.weight(1f)
-                                scrollableBody || embeddedInSheet || weightBody -> Modifier.weight(1f, fill = false)
+                                scrollableBody || embeddedInSheet || weightBody || footer != null -> Modifier.weight(1f, fill = false)
                                 else -> Modifier
                             },
                         ),
@@ -2424,6 +2525,33 @@ fun ThemedToolPanel(
                     ) {
                         CompositionLocalProvider(LocalPanelHeaderFocusRequester provides null) {
                             content()
+                        }
+                    }
+                }
+            }
+            if (effectiveShowBody && footer != null) {
+                val layoutDirection = LocalLayoutDirection.current
+                val effectivePadding = bodyPaddingOverride ?: style.bodyPadding
+                val effectiveSpacing = bodySpacingOverride ?: style.bodySpacing
+                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.TopCenter,
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .then(if (maxMeasure != null) Modifier.widthIn(max = maxMeasure) else Modifier)
+                            .fillMaxWidth()
+                            .padding(
+                                start = effectivePadding.calculateStartPadding(layoutDirection),
+                                end = effectivePadding.calculateEndPadding(layoutDirection),
+                                top = effectiveSpacing,
+                                bottom = effectivePadding.calculateBottomPadding(),
+                            ),
+                        verticalArrangement = Arrangement.spacedBy(effectiveSpacing),
+                    ) {
+                        CompositionLocalProvider(LocalPanelHeaderFocusRequester provides null) {
+                            footer()
                         }
                     }
                 }

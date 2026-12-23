@@ -518,6 +518,7 @@ private fun PoserPublishAndCaptureSection(
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val snack = LocalSnackbarHostState.current
+    val deviceTier by host.deviceTierState.collectAsStateWithLifecycle()
 
     val showPublishDialog = rememberSaveable { mutableStateOf(false) }
     val showCaptureDialog = rememberSaveable { mutableStateOf(false) }
@@ -713,6 +714,8 @@ private fun PoserPublishAndCaptureSection(
                 }
             },
             basePoseForRecording = poseState,
+            deviceTier = deviceTier,
+            trimEvent = host.poserCaptureTrimEvent,
             onDismiss = { showCaptureDialog.value = false },
             hasCameraHardwareOverride = hasCameraHardwareOverride,
             cameraPermissionGrantedOverride = cameraPermissionGrantedOverride,

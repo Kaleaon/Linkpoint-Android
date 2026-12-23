@@ -72,6 +72,35 @@ fun RlvaAuditSheet(
         onClose = onClose,
         embeddedInSheet = embeddedInSheet,
         modifier = modifier.testTag("rlva_audit_sheet"),
+        footer = if (enabled) {
+            {
+                if (restrictions.isNotEmpty()) {
+                    ThemedHudChip(
+                        label = stringResource(R.string.social_rlva_emergency_clear_all),
+                        icon = Icons.Filled.LockOpen,
+                        active = true,
+                        accent = cs.error,
+                        onClick = {
+                            host.session.rlva.clearAll()
+                            host.session.setRlvaEnabled(enabled)
+                        },
+                        modifier = Modifier.fillMaxWidth().testTag("rlva_emergency_clear"),
+                    )
+                }
+
+                ThemedHudChip(
+                    label = stringResource(R.string.social_rlva_disable),
+                    icon = LinkpointIcons.System.PermissionsShield,
+                    onClick = {
+                        host.setRlvaEnabled(false)
+                        onClose()
+                    },
+                    modifier = Modifier.fillMaxWidth().testTag("rlva_disable_button"),
+                )
+            }
+        } else {
+            null
+        },
     ) {
         if (!enabled) {
             Text(
@@ -133,6 +162,7 @@ fun RlvaAuditSheet(
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .weight(1f, fill = false)
                     .heightIn(max = 260.dp),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
@@ -152,29 +182,7 @@ fun RlvaAuditSheet(
                     ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                 }
             }
-
-            ThemedHudChip(
-                label = stringResource(R.string.social_rlva_emergency_clear_all),
-                icon = Icons.Filled.LockOpen,
-                active = true,
-                accent = cs.error,
-                onClick = {
-                    host.session.rlva.clearAll()
-                    host.session.setRlvaEnabled(enabled)
-                },
-                modifier = Modifier.fillMaxWidth().testTag("rlva_emergency_clear"),
-            )
         }
-
-        ThemedHudChip(
-            label = stringResource(R.string.social_rlva_disable),
-            icon = LinkpointIcons.System.PermissionsShield,
-            onClick = {
-                host.setRlvaEnabled(false)
-                onClose()
-            },
-            modifier = Modifier.fillMaxWidth().testTag("rlva_disable_button"),
-        )
     }
 }
 

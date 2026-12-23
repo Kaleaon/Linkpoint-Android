@@ -140,6 +140,7 @@ internal fun DeveloperSettingsScreen(
         ResponsiveLazyColumn(
             modifier = Modifier.fillMaxSize(),
             maxWidth = 760.dp,
+            applyShellOverlayBottomPadding = true,
         ) {
             item(key = "dev_settings_overview_panel") {
                 ThemedToolPanel(

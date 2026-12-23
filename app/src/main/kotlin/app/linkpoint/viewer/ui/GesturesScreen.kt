@@ -371,6 +371,7 @@ internal fun GesturesScreenContent(
                         .weight(1f)
                         .fillMaxWidth()
                         .testTag("gestures_list"),
+                    contentPadding = PaddingValues().withShellOverlayBottom(),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 ) {
                     item(key = "sec_active") {

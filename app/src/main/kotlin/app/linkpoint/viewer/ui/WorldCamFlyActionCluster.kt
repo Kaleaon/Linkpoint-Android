@@ -19,16 +19,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.AccessibilityNew
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CenterFocusWeak
 import androidx.compose.material.icons.filled.ControlCamera
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.Remove
-import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -173,7 +165,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                         modifier = hudIconButtonSize.testTag("world_hud_pan_up"),
                     ) {
                         Icon(
-                            Icons.Filled.KeyboardArrowUp,
+                            LinkpointIcons.Nav.ChevronUp,
                             contentDescription = stringResource(R.string.world_hud_pan_up_cd),
                         )
                     }
@@ -189,7 +181,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                             modifier = hudIconButtonSize.testTag("world_hud_pan_left"),
                         ) {
                             Icon(
-                                Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                                LinkpointIcons.Nav.ChevronLeft,
                                 contentDescription = stringResource(R.string.world_hud_pan_left_cd),
                             )
                         }
@@ -201,7 +193,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                             modifier = hudIconButtonSize.testTag("world_hud_pan_down"),
                         ) {
                             Icon(
-                                Icons.Filled.KeyboardArrowDown,
+                                LinkpointIcons.Nav.ChevronDown,
                                 contentDescription = stringResource(R.string.world_hud_pan_down_cd),
                             )
                         }
@@ -213,7 +205,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                             modifier = hudIconButtonSize.testTag("world_hud_pan_right"),
                         ) {
                             Icon(
-                                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                LinkpointIcons.Nav.ChevronRight,
                                 contentDescription = stringResource(R.string.world_hud_pan_right_cd),
                             )
                         }
@@ -243,7 +235,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                     },
                     modifier = hudIconButtonSize.testTag("world_hud_scale_down"),
                 ) {
-                    Icon(Icons.Filled.Remove, contentDescription = stringResource(R.string.world_hud_scale_decrease_cd))
+                    Icon(LinkpointIcons.Action.Decrease, contentDescription = stringResource(R.string.world_hud_scale_decrease_cd))
                 }
             }
             val renderHudScaleUp: @Composable () -> Unit = {
@@ -254,7 +246,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                     },
                     modifier = hudIconButtonSize.testTag("world_hud_scale_up"),
                 ) {
-                    Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.world_hud_scale_increase_cd))
+                    Icon(LinkpointIcons.Action.Add, contentDescription = stringResource(R.string.world_hud_scale_increase_cd))
                 }
             }
             val renderHudResetLayout: @Composable () -> Unit = {
@@ -413,7 +405,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
             ThemedHudChip(
                 label = stringResource(R.string.world_world_cam),
                 onClick = onToggleCameraControls,
-                icon = Icons.Filled.Videocam,
+                icon = LinkpointIcons.Media.Video,
                 selected = camControlsExpanded || isCameraDecoupled || abs(localHoverHeight) > 0.004f,
                 playInteractionSound = false,
                 modifier = Modifier
@@ -534,9 +526,9 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                 ) {
                     Icon(
                         imageVector = if (postureExpanded) {
-                            Icons.Filled.KeyboardArrowDown
+                            LinkpointIcons.Nav.ChevronDown
                         } else {
-                            Icons.Filled.AccessibilityNew
+                            LinkpointIcons.Avatar.Stand
                         },
                         contentDescription = stringResource(R.string.world_posture_controls_cd),
                         modifier = Modifier.size(22.dp),

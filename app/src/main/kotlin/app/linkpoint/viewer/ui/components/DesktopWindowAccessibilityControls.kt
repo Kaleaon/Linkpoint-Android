@@ -274,10 +274,12 @@ internal fun DesktopWindowGeometryPopover(
                     style = MaterialTheme.typography.labelMedium,
                     color = cs.onSurfaceVariant,
                 )
-                Row(
+                ThemedFlowActionRow(
                     modifier = Modifier.fillMaxWidth(),
+                    horizontalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
+                    verticalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing, Alignment.CenterHorizontally),
-                    verticalAlignment = Alignment.CenterVertically,
+                    itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     ThemedIconButton(
                         onClick = { applyStep(deltaXDp = -stepDp) },
@@ -342,10 +344,12 @@ internal fun DesktopWindowGeometryPopover(
                     style = MaterialTheme.typography.labelMedium,
                     color = cs.onSurfaceVariant,
                 )
-                Row(
+                ThemedFlowActionRow(
                     modifier = Modifier.fillMaxWidth(),
+                    horizontalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
+                    verticalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing, Alignment.CenterHorizontally),
-                    verticalAlignment = Alignment.CenterVertically,
+                    itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     ThemedIconButton(
                         onClick = { applyStep(deltaWidthDp = -stepDp) },

@@ -505,7 +505,12 @@ internal fun ContactsScreen(
                                                         }
                                                     },
                                                     trailingContent = {
-                                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                                        ThemedFlowActionRow(
+                                                            fillMaxWidth = false,
+                                                            horizontalSpacing = 0.dp,
+                                                            verticalSpacing = 2.dp,
+                                                            itemVerticalAlignment = Alignment.CenterVertically,
+                                                        ) {
                                                             if (contactUuid != null) {
                                                                 ThemedIconButton(
                                                                     onClick = { host.imTarget.value = contactUuid to c.name },

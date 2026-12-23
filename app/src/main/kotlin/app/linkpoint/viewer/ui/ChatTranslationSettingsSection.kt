@@ -322,6 +322,7 @@ internal fun TranslationTargetLanguageSheet(
         LazyColumn(
             modifier = Modifier
                 .fillMaxWidth()
+                .weight(1f, fill = false)
                 .heightIn(max = 360.dp)
                 .selectableGroup(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
@@ -403,7 +404,7 @@ internal fun TranslationTargetLanguageSheet(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun OfflineLanguagePacksSheet(
+internal fun OfflineLanguagePacksSheet(
     downloadedModels: Set<String>,
     packStates: Map<String, LanguagePackDownloadState>,
     onDownload: (String) -> Unit,
@@ -443,6 +444,7 @@ private fun OfflineLanguagePacksSheet(
         LazyColumn(
             modifier = Modifier
                 .fillMaxWidth()
+                .weight(1f, fill = false)
                 .heightIn(max = 380.dp),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {

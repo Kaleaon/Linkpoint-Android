@@ -2257,6 +2257,7 @@ fun MasterAudioMuteButton(
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
     tonalFloating: Boolean = false,
+    minSize: Dp = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
 ) {
     val cs = MaterialTheme.colorScheme
     val view = LocalView.current
@@ -2283,8 +2284,8 @@ fun MasterAudioMuteButton(
         Box(
             modifier = modifier
                 .defaultMinSize(
-                    minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
-                    minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+                    minWidth = minSize,
+                    minHeight = minSize,
                 )
                 .minimumInteractiveComponentSize()
                 .clip(shape)
@@ -2564,6 +2565,7 @@ fun ThemedOverflowActionMenu(
     triggerTestTag: String? = null,
     menuTestTag: String? = null,
     playInteractionSound: Boolean = true,
+    triggerMinSize: Dp = 48.dp,
 ) {
     if (actions.isEmpty()) return
     val cs = MaterialTheme.colorScheme
@@ -2572,8 +2574,9 @@ fun ThemedOverflowActionMenu(
     Box(modifier = modifier) {
         ThemedIconButton(
             onClick = { expanded = true },
+            minSize = triggerMinSize,
             modifier = Modifier
-                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .defaultMinSize(minWidth = triggerMinSize, minHeight = triggerMinSize)
                 .minimumInteractiveComponentSize()
                 .then(if (triggerTestTag != null) Modifier.testTag(triggerTestTag) else Modifier),
             playInteractionSound = playInteractionSound,

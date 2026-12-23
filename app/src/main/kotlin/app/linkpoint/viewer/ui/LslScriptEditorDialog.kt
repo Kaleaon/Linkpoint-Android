@@ -2659,9 +2659,11 @@ private fun ScriptEditorToolbar(
                 .testTag("lsl_source_label"),
         )
         if (canShowEditorTools) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+            ThemedFlowActionRow(
+                fillMaxWidth = false,
+                horizontalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
+                verticalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
+                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 ScriptLintStatusBadge(
                     issueCount = lintIssueCount,

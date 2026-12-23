@@ -73,8 +73,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.text.DateFormat
-import java.util.Date
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import java.util.Locale
 
 @Composable
@@ -357,8 +359,10 @@ private fun OfflineJournalEntryCard(
         thumbnailBitmap?.takeIf { !it.isRecycled }?.asImageBitmap()
     }
     val formattedDate = remember(entry.capturedAtEpochMs, activeLocaleTags, activeLocale) {
-        DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, activeLocale)
-            .format(Date(entry.capturedAtEpochMs))
+        DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
+            .withLocale(activeLocale)
+            .withZone(ZoneId.systemDefault())
+            .format(Instant.ofEpochMilli(entry.capturedAtEpochMs))
     }
 
     ThemedCard(

@@ -879,12 +879,15 @@ internal fun GroupRosterPanel(
         title = stringResource(R.string.social_chat_group_roster),
         subtitle = pluralStringResource(R.plurals.social_chat_group_roster_subtitle, participants.size, groupName, participants.size),
         onClose = onClose,
+        weightBody = true,
         modifier = modifier
             .fillMaxWidth()
             .testTag("group_roster_sheet"),
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f, fill = false),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedFlowActionRow(
@@ -965,7 +968,11 @@ internal fun GroupRosterPanel(
                         .testTag("group_roster_empty_state"),
                 )
             } else {
-                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false),
+                ) {
                     val stackRowActions = maxWidth < 220.dp || (canModerate && maxWidth < 260.dp)
                     LazyColumn(
                         modifier = Modifier
@@ -1321,6 +1328,7 @@ internal fun ImComposeResidentSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .weight(1f, fill = false)
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -1374,6 +1382,7 @@ internal fun ImComposeResidentSheet(
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .weight(1f, fill = false)
                         .heightIn(max = 360.dp)
                         .testTag("im_compose_resident_list"),
                 ) {
@@ -1534,12 +1543,28 @@ internal fun ConferenceParticipantPickerSheet(
         canDismiss = !isSubmitting,
         modifier = modifier.testTag("conference_participant_picker_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
+        footer = {
+            ThemedButton(
+                onClick = { onConfirm(selectedMap.keys.toList()) },
+                enabled = selectedMap.isNotEmpty() && !isSubmitting,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("conference_picker_confirm_button"),
+            ) {
+                Text(
+                    text = confirmLabel(selectedMap.size),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        },
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 20.dp),
+                .weight(1f, fill = false)
+                .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
         ) {
             if (!infoNote.isNullOrBlank()) {
@@ -1710,23 +1735,6 @@ internal fun ConferenceParticipantPickerSheet(
                         ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                     }
                 }
-            }
-
-            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-
-            ThemedButton(
-                onClick = { onConfirm(selectedMap.keys.toList()) },
-                enabled = selectedMap.isNotEmpty() && !isSubmitting,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("conference_picker_confirm_button"),
-            ) {
-                Text(
-                    text = confirmLabel(selectedMap.size),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
             }
         }
     }

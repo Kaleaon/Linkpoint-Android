@@ -430,7 +430,7 @@ internal fun ProfileScreen(
                 end = density.screenPadding,
                 top = density.rowVerticalPadding,
                 bottom = density.screenPadding,
-            ),
+            ).withShellOverlayBottom(),
         ) {
             item(key = "profile_hero_header") {
                 ProfileHeroHeader(

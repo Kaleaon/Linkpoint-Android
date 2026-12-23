@@ -486,6 +486,7 @@ fun AdaptiveSplitCockpitPane(
         val suppressTopSubViewBar = shouldSuppressTopSubViewBar(
             navChrome = LocalLinkpointLayout.current.navChrome,
             screenKey = cockpitSubViewKey,
+            isWide = true,
         )
         if (ScreenSubViewRegistry.hasLiveShellConsumer(cockpitSubViewKey) && !suppressTopSubViewBar) {
             SubViewBarHost(

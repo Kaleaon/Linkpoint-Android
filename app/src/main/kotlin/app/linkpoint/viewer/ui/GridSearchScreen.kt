@@ -417,9 +417,16 @@ fun GridSearchScreen(host: ViewerHost) {
             GridSearchTab.CLASSIFIEDS -> searchState.classifieds.isNotEmpty()
         }
         val showPaginationBar = searchState.tab == tab && (currentTabHasResults || searchState.queryStart > 0)
+        val hasShellOverlayBottom = LocalShellOverlayInsets.current.calculateBottomPadding() > 0.dp
+        val screenPadding = LocalLinkpointLook.current.densityTokens.screenPadding
         ResponsiveScreenContainer(
             modifier = Modifier.fillMaxSize(),
             maxWidth = 760.dp,
+            contentPadding = if (hasShellOverlayBottom) {
+                PaddingValues(start = screenPadding, top = screenPadding, end = screenPadding)
+            } else {
+                null
+            },
         ) {
             ThemedToolPanel(
                 title = stringResource(R.string.commerce_grid_search_title),
@@ -1077,11 +1084,18 @@ private fun GridSearchScreenState.ResultsAndPaginationSection(
         val onlineStatusLabel = stringResource(R.string.presence_status_online)
         val offlineHiddenStatusLabel = stringResource(R.string.commerce_grid_search_status_offline_hidden)
 
+        val hasShellOverlayBottom = LocalShellOverlayInsets.current.calculateBottomPadding() > 0.dp
+        val screenPadding = LocalLinkpointLook.current.densityTokens.screenPadding
         LazyColumn(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
                 .testTag("grid_search_results_list"),
+            contentPadding = if (hasShellOverlayBottom) {
+                PaddingValues(bottom = screenPadding).withShellOverlayBottom()
+            } else {
+                PaddingValues()
+            },
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             if (!isConnected) {

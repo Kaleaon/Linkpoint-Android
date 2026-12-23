@@ -40,6 +40,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
@@ -512,6 +513,9 @@ internal fun NotificationsSettingsPanel(
     val radarAlertLocalChat by host.radarAlertLocalChat.collectAsStateWithLifecycle()
     val radarAlertToast by host.radarAlertToast.collectAsStateWithLifecycle()
     val radarAlertSound by host.radarAlertSound.collectAsStateWithLifecycle()
+    val friendPresenceToast by host.friendPresenceToast.collectAsStateWithLifecycle()
+    val friendPresenceLocalChat by host.friendPresenceLocalChat.collectAsStateWithLifecycle()
+    val friendPresenceSound by host.friendPresenceSound.collectAsStateWithLifecycle()
     val keywordAlertConfig by host.keywordAlertConfig.collectAsStateWithLifecycle()
     val notifyChatBubbles by host.notifyChatBubbles.collectAsStateWithLifecycle()
     val permissionVersion by host.notificationPermissionVersion.collectAsStateWithLifecycle()
@@ -840,6 +844,84 @@ internal fun NotificationsSettingsPanel(
             onCheckedChange = { host.setNotifyRadarAlerts(it) },
             modifier = Modifier.testTag("settings_radar_alert_background_toggle"),
         )
+        ThemedHorizontalDivider()
+        FriendPresenceAlertsSubsection(
+            toastEnabled = friendPresenceToast,
+            localChatEnabled = friendPresenceLocalChat,
+            soundEnabled = friendPresenceSound,
+            onToastChange = host::setFriendPresenceToast,
+            onLocalChatChange = host::setFriendPresenceLocalChat,
+            onSoundChange = host::setFriendPresenceSound,
+            testTagPrefix = "settings_friend_presence",
+        )
+    }
+}
+
+@Composable
+internal fun FriendPresenceAlertsSubsection(
+    toastEnabled: Boolean,
+    localChatEnabled: Boolean,
+    soundEnabled: Boolean,
+    onToastChange: (Boolean) -> Unit,
+    onLocalChatChange: (Boolean) -> Unit,
+    onSoundChange: (Boolean) -> Unit,
+    testTagPrefix: String,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+    ) {
+        Text(
+            text = stringResource(R.string.friend_presence_alerts_title),
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = cs.primary,
+            modifier = Modifier.testTag("${testTagPrefix}_heading"),
+        )
+        Text(
+            text = stringResource(R.string.friend_presence_alerts_desc),
+            style = MaterialTheme.typography.bodySmall,
+            color = cs.onSurfaceVariant,
+        )
+        ThemedSwitchRow(
+            title = stringResource(R.string.friend_presence_toast_title),
+            summary = stringResource(R.string.friend_presence_toast_desc),
+            checked = toastEnabled,
+            onCheckedChange = onToastChange,
+            modifier = Modifier.testTag("${testTagPrefix}_toast_toggle"),
+        )
+        ThemedSwitchRow(
+            title = stringResource(R.string.friend_presence_local_chat_title),
+            summary = stringResource(R.string.friend_presence_local_chat_desc),
+            checked = localChatEnabled,
+            onCheckedChange = onLocalChatChange,
+            modifier = Modifier.testTag("${testTagPrefix}_local_chat_toggle"),
+        )
+        ThemedSwitchRow(
+            title = stringResource(R.string.friend_presence_sound_title),
+            summary = stringResource(R.string.friend_presence_sound_desc),
+            checked = soundEnabled,
+            onCheckedChange = onSoundChange,
+            modifier = Modifier.testTag("${testTagPrefix}_sound_toggle"),
+        )
+        ThemedSurface(
+            containerColor = cs.surfaceContainerLow,
+            contentColor = cs.onSurfaceVariant,
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier
+                .fillMaxWidth()
+                .alpha(if (localChatEnabled) 1f else 0.45f)
+                .testTag("${testTagPrefix}_local_chat_preview"),
+        ) {
+            Text(
+                text = stringResource(R.string.friend_presence_local_chat_preview),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            )
+        }
     }
 }
 
