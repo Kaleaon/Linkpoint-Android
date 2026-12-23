@@ -11,7 +11,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -21,13 +20,13 @@ import androidx.wear.compose.foundation.lazy.AutoCenteringParams
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.wear.compose.foundation.lazy.ScalingLazyListState
 import androidx.wear.compose.foundation.lazy.items
-import androidx.wear.compose.material.ChipDefaults
-import androidx.wear.compose.material.CompactChip
-import androidx.wear.compose.material.ListHeader
-import androidx.wear.compose.material.Text
-import androidx.wear.compose.material.TitleCard
-import androidx.wear.compose.material.dialog.Alert
-import androidx.wear.compose.material.dialog.Dialog
+import androidx.wear.compose.material3.AlertDialog
+import androidx.wear.compose.material3.ButtonDefaults
+import androidx.wear.compose.material3.CardDefaults
+import androidx.wear.compose.material3.CompactButton
+import androidx.wear.compose.material3.ListHeader
+import androidx.wear.compose.material3.Text
+import androidx.wear.compose.material3.TitleCard
 import app.linkpoint.core.wear.WearCommand
 import app.linkpoint.core.wear.WearOfferKind
 import app.linkpoint.core.wear.WearOffersSnapshot
@@ -118,10 +117,12 @@ internal fun WearOffersScreen(
                 TitleCard(
                     onClick = {},
                     enabled = false,
-                    backgroundPainter = ColorPainter(WearStatusPalette.CardSurface),
-                    contentColor = WearStatusPalette.TextSecondary,
-                    titleColor = WearStatusPalette.TextPrimary,
-                    timeColor = badgeColor,
+                    colors = CardDefaults.cardColors(
+                        containerColor = WearStatusPalette.CardSurface,
+                        contentColor = WearStatusPalette.TextSecondary,
+                        titleColor = WearStatusPalette.TextPrimary,
+                        timeColor = badgeColor,
+                    ),
                     title = {
                         Text(
                             text = isolateWearDynamicName(offer.fromName),
@@ -170,7 +171,7 @@ internal fun WearOffersScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    CompactChip(
+                    CompactButton(
                         onClick = {
                             if (offer.requiresAcceptConfirmation) {
                                 pendingConfirmOfferId = offer.id
@@ -184,7 +185,10 @@ internal fun WearOffersScreen(
                             }
                         },
                         enabled = canMutate,
-                        colors = ChipDefaults.chipColors(backgroundColor = WearStatusPalette.VoiceLive),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = WearStatusPalette.VoiceLive,
+                            contentColor = WearStatusPalette.TextPrimary,
+                        ),
                         label = {
                             Text(
                                 text = stringResource(R.string.wear_action_accept),
@@ -196,7 +200,7 @@ internal fun WearOffersScreen(
                             .weight(1f)
                             .testTag("${WearCompanionTestTags.OFFER_ACCEPT_PREFIX}${offer.id}"),
                     )
-                    CompactChip(
+                    CompactButton(
                         onClick = {
                             onRespondToOffer(
                                 WearCommand.RespondToOffer(
@@ -206,7 +210,10 @@ internal fun WearOffersScreen(
                             )
                         },
                         enabled = canMutate,
-                        colors = ChipDefaults.chipColors(backgroundColor = WearStatusPalette.Danger),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = WearStatusPalette.Danger,
+                            contentColor = WearStatusPalette.TextPrimary,
+                        ),
                         label = {
                             Text(
                                 text = stringResource(R.string.wear_action_decline),
@@ -223,9 +230,9 @@ internal fun WearOffersScreen(
         }
 
         item {
-            CompactChip(
+            CompactButton(
                 onClick = onBack,
-                colors = ChipDefaults.secondaryChipColors(),
+                colors = ButtonDefaults.filledTonalButtonColors(),
                 label = {
                     Text(
                         text = stringResource(R.string.wear_action_back),
@@ -240,87 +247,90 @@ internal fun WearOffersScreen(
         }
     }
 
-    Dialog(
-        showDialog = confirmOffer != null,
+    val offer = confirmOffer
+    AlertDialog(
+        visible = offer != null,
         onDismissRequest = { pendingConfirmOfferId = null },
+        modifier = Modifier.testTag(WearCompanionTestTags.OFFER_CONFIRM_DIALOG),
+        title = {
+            if (offer != null) {
+                val confirmTitle = if (offer.kind == WearOfferKind.LURE) {
+                    stringResource(R.string.wear_offer_confirm_lure_title)
+                } else {
+                    stringResource(R.string.wear_offer_confirm_group_fee_title)
+                }
+                Text(
+                    text = confirmTitle,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        },
+        text = {
+            if (offer != null) {
+                val confirmBody = if (offer.kind == WearOfferKind.LURE) {
+                    stringResource(
+                        R.string.wear_offer_confirm_lure_body,
+                        isolateWearDynamicName(offer.fromName),
+                    )
+                } else {
+                    stringResource(
+                        R.string.wear_offer_confirm_group_fee_body,
+                        isolateWearDynamicName(offer.fromName),
+                        offer.membershipFee,
+                    )
+                }
+                Text(
+                    text = confirmBody,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        },
     ) {
-        val offer = confirmOffer
         if (offer != null) {
-            val confirmTitle = if (offer.kind == WearOfferKind.LURE) {
-                stringResource(R.string.wear_offer_confirm_lure_title)
-            } else {
-                stringResource(R.string.wear_offer_confirm_group_fee_title)
-            }
-            val confirmBody = if (offer.kind == WearOfferKind.LURE) {
-                stringResource(
-                    R.string.wear_offer_confirm_lure_body,
-                    isolateWearDynamicName(offer.fromName),
-                )
-            } else {
-                stringResource(
-                    R.string.wear_offer_confirm_group_fee_body,
-                    isolateWearDynamicName(offer.fromName),
-                    offer.membershipFee,
-                )
-            }
-            Alert(
-                modifier = Modifier.testTag(WearCompanionTestTags.OFFER_CONFIRM_DIALOG),
-                title = {
-                    Text(
-                        text = confirmTitle,
-                        textAlign = TextAlign.Center,
-                    )
-                },
-                message = {
-                    Text(
-                        text = confirmBody,
-                        textAlign = TextAlign.Center,
-                    )
-                },
-                content = {
-                    item {
-                        CompactChip(
-                            onClick = {
-                                pendingConfirmOfferId = null
-                                onRespondToOffer(
-                                    WearCommand.RespondToOffer(
-                                        offerId = offer.id,
-                                        accept = true,
-                                    ),
-                                )
-                            },
-                            enabled = canMutate,
-                            colors = ChipDefaults.chipColors(backgroundColor = WearStatusPalette.VoiceLive),
-                            label = {
-                                Text(
-                                    text = stringResource(R.string.wear_action_accept),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag(WearCompanionTestTags.OFFER_CONFIRM_YES),
+            item {
+                CompactButton(
+                    onClick = {
+                        pendingConfirmOfferId = null
+                        onRespondToOffer(
+                            WearCommand.RespondToOffer(
+                                offerId = offer.id,
+                                accept = true,
+                            ),
                         )
-                    }
-                    item {
-                        CompactChip(
-                            onClick = { pendingConfirmOfferId = null },
-                            colors = ChipDefaults.secondaryChipColors(),
-                            label = {
-                                Text(
-                                    text = stringResource(R.string.wear_action_cancel),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag(WearCompanionTestTags.OFFER_CONFIRM_CANCEL),
+                    },
+                    enabled = canMutate,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = WearStatusPalette.VoiceLive,
+                        contentColor = WearStatusPalette.TextPrimary,
+                    ),
+                    label = {
+                        Text(
+                            text = stringResource(R.string.wear_action_accept),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
-                    }
-                },
-            )
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag(WearCompanionTestTags.OFFER_CONFIRM_YES),
+                )
+            }
+            item {
+                CompactButton(
+                    onClick = { pendingConfirmOfferId = null },
+                    colors = ButtonDefaults.filledTonalButtonColors(),
+                    label = {
+                        Text(
+                            text = stringResource(R.string.wear_action_cancel),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag(WearCompanionTestTags.OFFER_CONFIRM_CANCEL),
+                )
+            }
         }
     }
 }

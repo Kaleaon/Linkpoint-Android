@@ -5,8 +5,6 @@ import androidx.core.text.BidiFormatter
 import androidx.test.core.app.ApplicationProvider
 import androidx.wear.protolayout.DeviceParametersBuilders
 import androidx.wear.protolayout.LayoutElementBuilders
-import androidx.wear.protolayout.material.CompactChip
-import androidx.wear.protolayout.material.layouts.PrimaryLayout
 import androidx.wear.watchface.complications.data.ComplicationType
 import androidx.wear.watchface.complications.data.LongTextComplicationData
 import androidx.wear.watchface.complications.data.RangedValueComplicationData
@@ -57,7 +55,6 @@ import org.robolectric.annotation.Config
 import java.time.Instant
 import java.util.Locale
 import java.util.concurrent.TimeUnit
-import androidx.wear.protolayout.material.Text as MaterialText
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -586,11 +583,13 @@ class WearTileAndComplicationTest {
         val ids = linkedSetOf<String>()
         walkLayout(root) { element ->
             val id = when (element) {
-                is CompactChip -> element.clickable.id
                 is LayoutElementBuilders.Box -> element.modifiers?.clickable?.id
                 is LayoutElementBuilders.Column -> element.modifiers?.clickable?.id
                 is LayoutElementBuilders.Row -> element.modifiers?.clickable?.id
                 is LayoutElementBuilders.Text -> element.modifiers?.clickable?.id
+                is LayoutElementBuilders.Spannable -> element.modifiers?.clickable?.id
+                is LayoutElementBuilders.Image -> element.modifiers?.clickable?.id
+                is LayoutElementBuilders.Spacer -> element.modifiers?.clickable?.id
                 else -> null
             }
             if (!id.isNullOrEmpty()) {
@@ -604,8 +603,15 @@ class WearTileAndComplicationTest {
         val texts = mutableListOf<String>()
         walkLayout(root) { element ->
             when (element) {
-                is MaterialText -> texts.add(element.text.value)
                 is LayoutElementBuilders.Text -> element.text?.value?.let { texts.add(it) }
+
+                is LayoutElementBuilders.Spannable -> {
+                    for (span in element.spans) {
+                        if (span is LayoutElementBuilders.SpanText) {
+                            span.text?.value?.let { texts.add(it) }
+                        }
+                    }
+                }
             }
         }
         return texts
@@ -617,7 +623,6 @@ class WearTileAndComplicationTest {
     ) {
         visitor(element)
         val children: List<LayoutElementBuilders.LayoutElement> = when (element) {
-            is PrimaryLayout -> listOfNotNull(element.content, element.primaryChipContent)
             is LayoutElementBuilders.Box -> element.contents
             is LayoutElementBuilders.Column -> element.contents
             is LayoutElementBuilders.Row -> element.contents
