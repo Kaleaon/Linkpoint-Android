@@ -2034,6 +2034,18 @@ class ThemedToolPanelStyleTest {
     }
 
     @Test
+    fun shouldUseCompactTwoRowPanelHeaderSplitsOnlyBelowCompactBreakpointWithActions() {
+        assertTrue(shouldUseCompactTwoRowPanelHeader(maxWidth = 296.dp, hasHeaderActions = true))
+        assertTrue(shouldUseCompactTwoRowPanelHeader(maxWidth = 320.dp, hasHeaderActions = true))
+        assertTrue(shouldUseCompactTwoRowPanelHeader(maxWidth = 329.dp, hasHeaderActions = true))
+        assertFalse(shouldUseCompactTwoRowPanelHeader(maxWidth = 330.dp, hasHeaderActions = true))
+        assertFalse(shouldUseCompactTwoRowPanelHeader(maxWidth = 336.dp, hasHeaderActions = true))
+        assertFalse(shouldUseCompactTwoRowPanelHeader(maxWidth = 360.dp, hasHeaderActions = true))
+        assertFalse(shouldUseCompactTwoRowPanelHeader(maxWidth = 412.dp, hasHeaderActions = true))
+        assertFalse(shouldUseCompactTwoRowPanelHeader(maxWidth = 320.dp, hasHeaderActions = false))
+    }
+
+    @Test
     fun hudChipFrostedCornerRadiusMatchesResolvedChipGeometryForFrostedPacks() {
         assertEquals(
             "PSP_XMB must use its 8.dp chip corner radius for inactive frosted HUD chips",
