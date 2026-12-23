@@ -2598,6 +2598,25 @@
     <string name="world_live_face_paused_battery">Live-Gesichtskamera im Energiesparmodus pausiert. Sprach-Lippensynchronisation bleibt aktiv.</string>
     <string name="world_live_face_paused_privacy">Live-Gesichtskamera bei aktivem Datenschutzschild pausiert. Sprach-Lippensynchronisation bleibt aktiv.</string>
     <string name="world_live_face_paused_thermal">Live-Gesichtskamera wegen Gerätewärme pausiert. Sprach-Lippensynchronisation bleibt aktiv.</string>
+    <string name="world_lsl_preproc_button">Präprozessor</string>
+    <string name="world_lsl_preproc_chip_lazy_lists">Lazy-Listen</string>
+    <string name="world_lsl_preproc_chip_optimizer">Optimierer</string>
+    <plurals name="world_lsl_preproc_includes_resolved">
+        <item quantity="one">%1$d Include aufgelöst</item>
+        <item quantity="other">%1$d Includes aufgelöst</item>
+    </plurals>
+    <string name="world_lsl_preproc_menu_enable">LSL-Präprozessor aktivieren</string>
+    <string name="world_lsl_preproc_menu_hide_bar">Optionsleiste ausblenden</string>
+    <string name="world_lsl_preproc_menu_show_bar">Optionsleiste einblenden</string>
+    <string name="world_lsl_preproc_running">Skript wird vorverarbeitet…</string>
+    <string name="world_lsl_preproc_status_clean">Fehlerfrei vorverarbeitet · %1$s KB / %2$s KB</string>
+    <string name="world_lsl_preproc_status_disabled">Präprozessor deaktiviert</string>
+    <plurals name="world_lsl_preproc_status_errors">
+        <item quantity="one">%1$d Präprozessorfehler</item>
+        <item quantity="other">%1$d Präprozessorfehler</item>
+    </plurals>
+    <string name="world_lsl_preproc_tab_preprocessed">Vorverarbeitet</string>
+    <string name="world_lsl_preproc_tab_source">Quelltext</string>
     <string name="world_lsl_script_editor_close">Skript-Editor schließen</string>
     <string name="world_lsl_script_editor_close_search">Suchen und Ersetzen schließen</string>
     <string name="world_lsl_script_editor_dictate_listening">Skript-Diktat läuft…</string>
@@ -3113,7 +3132,10 @@
     <string name="world_oxp_import_estimated_fee_label">Geschätzte Upload-Gebühr:</string>
     <string name="world_oxp_import_estimated_fee_unquoted">Nicht berechnet</string>
     <string name="world_oxp_import_estimated_fee_value">L$ %1$d</string>
-    <string name="world_oxp_import_failed_summary">Import nach %1$d Prims fehlgeschlagen: %2$s</string>
+    <plurals name="world_oxp_import_failed_summary">
+        <item quantity="one">Import nach %1$d Prim fehlgeschlagen: %2$s</item>
+        <item quantity="other">Import nach %1$d Prims fehlgeschlagen: %2$s</item>
+    </plurals>
     <string name="world_oxp_import_interrupted_summary">Verbindung getrennt nach %1$d Prims, %2$d Uploads und %3$d Inhalten.</string>
     <string name="world_oxp_import_load_error">.oxp-Archiv konnte nicht geladen werden: %1$s</string>
     <string name="world_oxp_import_parcel_label">Parzelle: %1$s</string>
@@ -3720,6 +3742,8 @@
     <string name="world_snapshot_360_saved">360°-Panorama gespeichert: %1$s</string>
     <string name="world_snapshot_360_stitch_failed">360°-Zusammenfügung fehlgeschlagen</string>
     <string name="world_snapshot_360_stitching">360°-Panorama wird zusammengefügt…</string>
+    <string name="world_soft_key_hud">HUD</string>
+    <string name="world_soft_key_move">Bewegen</string>
     <string name="world_sound_3d_ambient_summary">Entfernungsabfall + konstantes Stereo-Panning; Hybrid-Engine spielt kurze Effekte und 10–30-s-Umgebungsschleifen.</string>
     <string name="world_sound_3d_volume_label">Lautstärke für 3D-Objekte und Umgebung</string>
     <string name="world_sound_bookmark_delete_cd">%1$s löschen</string>
