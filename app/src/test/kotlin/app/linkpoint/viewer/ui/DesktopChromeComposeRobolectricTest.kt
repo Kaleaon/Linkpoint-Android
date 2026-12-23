@@ -55,6 +55,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -536,6 +537,13 @@ class DesktopChromeComposeRobolectricTest {
         )
         assertEquals(android.view.KeyEvent.KEYCODE_F, allItems["Search"]?.keycode)
         assertEquals(android.view.KeyEvent.META_CTRL_ON, allItems["Search"]?.modifiers)
+        assertEquals(android.view.KeyEvent.KEYCODE_TAB, allItems["Cycle Windows & Panes"]?.keycode)
+        assertEquals(android.view.KeyEvent.META_CTRL_ON, allItems["Cycle Windows & Panes"]?.modifiers)
+        assertEquals(android.view.KeyEvent.KEYCODE_TAB, allItems["Cycle Windows & Panes (Reverse)"]?.keycode)
+        assertEquals(
+            android.view.KeyEvent.META_CTRL_ON or android.view.KeyEvent.META_SHIFT_ON,
+            allItems["Cycle Windows & Panes (Reverse)"]?.modifiers,
+        )
     }
 
     @Test
@@ -2947,6 +2955,257 @@ class DesktopChromeComposeRobolectricTest {
         assertEquals(CircleShape, resolveDesktopTaskbarFocusIndicatorShape(polishedLook))
     }
 
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun hoistedDesktopShortcuts_fireFromMenuBarDropdownAndTaskbarAndSuppressDuringInlineChat() {
+        val host = testHost()
+        val previousLayout = host.layoutState.value
+        val previousTextInputFocused = host.worldInput.textInputFocused
+        val previousFloatersEnabled = host.desktopFloatersEnabled.value
+        host.setDesktopFloatersEnabled(true)
+        host.layoutPackController.updateState { current ->
+            current.copy(
+                panels = current.panels.mapValues { (id, panel) ->
+                    if (id == "world_3d") panel else panel.copy(open = false, minimised = false)
+                },
+            )
+        }
+        val _ = host.requestAppNavigation(tab = "WORLD")
+        var inputModeMgr: androidx.compose.ui.input.InputModeManager? = null
+        try {
+            composeRule.setContent {
+                inputModeMgr = androidx.compose.ui.platform.LocalInputModeManager.current
+                CompositionLocalProvider(
+                    LocalDensity provides Density(density = 0.5f, fontScale = 1f),
+                    LocalWindowPosture provides WindowPostureState.FLAT,
+                ) {
+                    LinkpointTheme(
+                        palette = Palettes.ALL.first(),
+                        layout = LayoutPacks.DEFAULT,
+                    ) {
+                        Main(
+                            host = host,
+                            state = ConnectionState.CONNECTED,
+                            worldViewportOverride = { _, _, _, _ ->
+                                Box(Modifier.fillMaxSize().testTag("stub_world_viewport"))
+                            },
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+            composeRule.runOnUiThread {
+                val _ = inputModeMgr?.requestInputMode(androidx.compose.ui.input.InputMode.Keyboard)
+            }
+            composeRule.waitForIdle()
+
+            // 1. Focus in DesktopMenuBar header: WAI-ARIA navigation still works and Ctrl+I toggles Inventory.
+            val fileHeader = composeRule.onNodeWithTag("desktop_menu_header_file")
+            val _ = fileHeader.performSemanticsAction(SemanticsActions.RequestFocus)
+            composeRule.waitForIdle()
+            val _ = fileHeader.assertIsFocused()
+
+            val _ = fileHeader.performKeyInput { pressKey(Key.DirectionRight) }
+            composeRule.waitForIdle()
+            val editHeader = composeRule.onNodeWithTag("desktop_menu_header_edit")
+            val _ = editHeader.assertIsFocused()
+
+            assertFalse(host.layoutState.value.panels["inventory"]?.open == true)
+            val _ = editHeader.performKeyInput {
+                withKeyDown(Key.CtrlLeft) { pressKey(Key.I) }
+            }
+            composeRule.waitForIdle()
+            assertTrue(
+                "Ctrl+I from menu header must open inventory floater",
+                host.layoutState.value.panels["inventory"]?.open == true,
+            )
+
+            // 2. Open DesktopMenuBar dropdown: Ctrl+I closes dropdown and toggles Inventory closed.
+            val _ = fileHeader.performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("desktop_menu_dropdown_file").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("desktop_menu_dropdown_file").performKeyInput {
+                withKeyDown(Key.CtrlLeft) { pressKey(Key.I) }
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("desktop_menu_dropdown_file").assertDoesNotExist()
+            assertFalse(
+                "Ctrl+I from open menu dropdown must toggle inventory floater closed",
+                host.layoutState.value.panels["inventory"]?.open == true,
+            )
+
+            // 3. Focus in DesktopTaskbar dock button: Ctrl+I toggles Inventory open again.
+            val flyDockBtn = composeRule.onNodeWithTag("desktop_dock_btn_fly")
+            val _ = flyDockBtn.performSemanticsAction(SemanticsActions.RequestFocus)
+            composeRule.waitForIdle()
+            val _ = flyDockBtn.assertIsFocused()
+            val _ = flyDockBtn.performKeyInput {
+                withKeyDown(Key.CtrlLeft) { pressKey(Key.I) }
+            }
+            composeRule.waitForIdle()
+            assertTrue(
+                "Ctrl+I from taskbar dock button must open inventory floater",
+                host.layoutState.value.panels["inventory"]?.open == true,
+            )
+
+            // 4. Focus in DesktopInlineChatInput: Ctrl+I is suppressed and text entry remains unaffected.
+            val chatInput = composeRule.onNodeWithTag("desktop_taskbar_chat_input")
+            val _ = chatInput.performSemanticsAction(SemanticsActions.RequestFocus)
+            composeRule.waitForIdle()
+            assertTrue(host.worldInput.textInputFocused)
+
+            val _ = chatInput.performKeyInput {
+                withKeyDown(Key.CtrlLeft) { pressKey(Key.I) }
+            }
+            composeRule.waitForIdle()
+            assertTrue(
+                "Ctrl+I must be suppressed while DesktopInlineChatInput is focused",
+                host.layoutState.value.panels["inventory"]?.open == true,
+            )
+
+            chatInput.performTextInput("Hello")
+            composeRule.waitForIdle()
+            val _ = chatInput.assertTextContains("Hello", substring = true)
+        } finally {
+            host.worldInput.textInputFocused = previousTextInputFocused
+            host.setDesktopFloatersEnabled(previousFloatersEnabled)
+            host.layoutPackController.updateState { previousLayout }
+        }
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun ctrlTabAndCtrlShiftTab_cycleDesktopFloatersInZOrderAndCycleNonWorldSplitPane() {
+        val host = testHost()
+        val previousLayout = host.layoutState.value
+        val previousTextInputFocused = host.worldInput.textInputFocused
+        val previousFloatersEnabled = host.desktopFloatersEnabled.value
+        host.setDesktopFloatersEnabled(true)
+        host.layoutPackController.updateState { current ->
+            current.copy(
+                panels = current.panels.mapValues { (id, panel) ->
+                    when (id) {
+                        "world_3d" -> panel
+                        "radar" -> panel.copy(open = true, minimised = false, stackIndex = 1)
+                        "chat" -> panel.copy(open = true, minimised = false, stackIndex = 2)
+                        "friends" -> panel.copy(open = true, minimised = true, stackIndex = 4)
+                        "inventory" -> panel.copy(open = true, minimised = false, stackIndex = 3)
+                        else -> panel.copy(open = false, minimised = false, stackIndex = 0)
+                    }
+                },
+            )
+        }
+        val _ = host.requestAppNavigation(tab = "WORLD")
+        var inputModeMgr: androidx.compose.ui.input.InputModeManager? = null
+        try {
+            composeRule.setContent {
+                inputModeMgr = androidx.compose.ui.platform.LocalInputModeManager.current
+                CompositionLocalProvider(
+                    LocalDensity provides Density(density = 0.5f, fontScale = 1f),
+                    LocalWindowPosture provides WindowPostureState.FLAT,
+                ) {
+                    LinkpointTheme(
+                        palette = Palettes.ALL.first(),
+                        layout = LayoutPacks.DEFAULT,
+                    ) {
+                        Main(
+                            host = host,
+                            state = ConnectionState.CONNECTED,
+                            worldViewportOverride = { _, _, _, _ ->
+                                Box(Modifier.fillMaxSize().testTag("stub_world_viewport"))
+                            },
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+            composeRule.runOnUiThread {
+                val _ = inputModeMgr?.requestInputMode(androidx.compose.ui.input.InputMode.Keyboard)
+            }
+            composeRule.waitForIdle()
+
+            // Initial highest non-minimized stackIndex is "inventory" (3).
+            // Registry order of open non-minimized floaters: radar, chat, inventory (friends is minimized).
+            val flyDockBtn = composeRule.onNodeWithTag("desktop_dock_btn_fly")
+            val _ = flyDockBtn.performSemanticsAction(SemanticsActions.RequestFocus)
+            composeRule.waitForIdle()
+
+            // Ctrl+Tab -> focuses and raises "radar"
+            val _ = flyDockBtn.performKeyInput {
+                withKeyDown(Key.CtrlLeft) { pressKey(Key.Tab) }
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("desktop_floater_pill_radar_active").assertExists()
+            val afterFirst = host.layoutState.value.panels
+            assertTrue(
+                "radar must be raised above chat and inventory",
+                afterFirst.getValue("radar").stackIndex > afterFirst.getValue("chat").stackIndex &&
+                    afterFirst.getValue("radar").stackIndex > afterFirst.getValue("inventory").stackIndex,
+            )
+
+            // Ctrl+Tab -> focuses and raises "chat"
+            val _ = flyDockBtn.performKeyInput {
+                withKeyDown(Key.CtrlLeft) { pressKey(Key.Tab) }
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("desktop_floater_pill_chat_active").assertExists()
+            val afterSecond = host.layoutState.value.panels
+            assertTrue(
+                "chat must be raised above radar and inventory",
+                afterSecond.getValue("chat").stackIndex > afterSecond.getValue("radar").stackIndex &&
+                    afterSecond.getValue("chat").stackIndex > afterSecond.getValue("inventory").stackIndex,
+            )
+
+            // Ctrl+Shift+Tab -> cycles back to "radar"
+            val _ = flyDockBtn.performKeyInput {
+                withKeyDown(Key.CtrlLeft) {
+                    withKeyDown(Key.ShiftLeft) { pressKey(Key.Tab) }
+                }
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("desktop_floater_pill_radar_active").assertExists()
+
+            // Navigate to non-world destination with switchable PersistentRadarMapPane (FRIENDS).
+            // Pause autoAdvance because the embedded radar/map side pane runs continuous animations.
+            composeRule.mainClock.autoAdvance = false
+            val _ = host.requestAppNavigation(tab = "PEOPLE")
+            composeRule.mainClock.advanceTimeBy(100L)
+            val modeChip = composeRule.onNodeWithTag("persistent_pane_mode_chip")
+            val _ = modeChip.assertTextContains("Radar · Map")
+
+            val _ = flyDockBtn.performSemanticsAction(SemanticsActions.RequestFocus)
+            composeRule.mainClock.advanceTimeBy(50L)
+
+            // Ctrl+Tab cycles BOTH -> RADAR
+            val _ = flyDockBtn.performKeyInput {
+                withKeyDown(Key.CtrlLeft) { pressKey(Key.Tab) }
+            }
+            composeRule.mainClock.advanceTimeBy(50L)
+            val _ = modeChip.assertTextEquals("Radar")
+
+            // Ctrl+Shift+Tab cycles RADAR -> BOTH
+            val _ = flyDockBtn.performKeyInput {
+                withKeyDown(Key.CtrlLeft) {
+                    withKeyDown(Key.ShiftLeft) { pressKey(Key.Tab) }
+                }
+            }
+            composeRule.mainClock.advanceTimeBy(50L)
+            val _ = modeChip.assertTextContains("Radar · Map")
+
+            // Ctrl+K remains functional and cycles BOTH -> RADAR
+            val _ = flyDockBtn.performKeyInput {
+                withKeyDown(Key.CtrlLeft) { pressKey(Key.K) }
+            }
+            composeRule.mainClock.advanceTimeBy(50L)
+            val _ = modeChip.assertTextEquals("Radar")
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+            host.worldInput.textInputFocused = previousTextInputFocused
+            host.setDesktopFloatersEnabled(previousFloatersEnabled)
+            host.layoutPackController.updateState { previousLayout }
+        }
+    }
+
     @Test
     fun executeDesktopMenuAction_wiresMiniMapVoiceAboutAndDistinctBuildCommands() {
         val host = testHost()
@@ -3270,6 +3529,131 @@ class DesktopChromeComposeRobolectricTest {
 
         assertEquals(NavDestination.MORE, selectedDestination)
         assertEquals(listOf(UiInteractionSound.TAB_SWITCH), capturedSounds)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.LEGACY)
+    fun desktopMenuBar_keyboardNavigationAndActivationEmitExpectedAudioCuesWithoutPointerDuplicates() {
+        val capturedSounds = mutableListOf<UiInteractionSound>()
+        val dispatchedActions = mutableListOf<DesktopMenuAction>()
+        val toggledFloaters = mutableListOf<String>()
+        val floaters = defaultDesktopFloaters().map { floater ->
+            when (floater.id) {
+                "inventory" -> floater.copy(isOpen = true, isMinimized = false)
+                else -> floater.copy(isOpen = false, isMinimized = false)
+            }
+        }
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.DEFAULT,
+            ) {
+                CompositionLocalProvider(LocalUiAudioFeedback provides { capturedSounds += it }) {
+                    Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                        DesktopMenuBar(
+                            state = makeDesktopState(
+                                splitMode = SplitCockpitMode.DESKTOP_FLOATERS,
+                                desktopChrome = DesktopChromeState(
+                                    enabled = true,
+                                    floaters = floaters,
+                                    onMenuAction = { dispatchedActions += it },
+                                    onToggleFloater = { toggledFloaters += it },
+                                ),
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        capturedSounds.clear()
+
+        // 1. Pointer click on File header opens File dropdown -> single BUTTON_TAP
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_file").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.BUTTON_TAP), capturedSounds)
+
+        // 2. Dropdown keyboard traversal, no-op silence, menu switching, and Escape close
+        capturedSounds.clear()
+        val fileDropdown = composeRule.onNodeWithTag("desktop_menu_dropdown_file")
+        // MoveHome on first item is a no-op -> silent
+        val _ = fileDropdown.performKeyInput { pressKey(Key.MoveHome) }
+        composeRule.waitForIdle()
+        assertTrue("MoveHome on first dropdown item must stay silent", capturedSounds.isEmpty())
+
+        // DirectionDown -> SELECTION_TICK, MoveEnd -> SELECTION_TICK, MoveEnd again -> silent
+        val _ = fileDropdown.performKeyInput { pressKey(Key.DirectionDown) }
+        composeRule.waitForIdle()
+        val _ = fileDropdown.performKeyInput { pressKey(Key.MoveEnd) }
+        composeRule.waitForIdle()
+        val _ = fileDropdown.performKeyInput { pressKey(Key.MoveEnd) }
+        composeRule.waitForIdle()
+        assertEquals(
+            listOf(UiInteractionSound.SELECTION_TICK, UiInteractionSound.SELECTION_TICK),
+            capturedSounds,
+        )
+
+        // DirectionRight switches open dropdown from File to Edit -> BUTTON_TAP
+        capturedSounds.clear()
+        val _ = fileDropdown.performKeyInput { pressKey(Key.DirectionRight) }
+        composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.BUTTON_TAP), capturedSounds)
+
+        // Escape closes Edit dropdown -> DRAWER_CLOSE and restores focus to Edit header
+        capturedSounds.clear()
+        val editDropdown = composeRule.onNodeWithTag("desktop_menu_dropdown_edit")
+        val _ = editDropdown.performKeyInput { pressKey(Key.Escape) }
+        composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), capturedSounds)
+
+        // 3. Header keyboard traversal (focus restored to Edit header)
+        val editHeader = composeRule.onNodeWithTag("desktop_menu_header_edit")
+        val _ = editHeader.assertIsFocused()
+
+        // Escape when no menu is open -> silent
+        capturedSounds.clear()
+        val _ = editHeader.performKeyInput { pressKey(Key.Escape) }
+        composeRule.waitForIdle()
+        assertTrue("Escape with no open menu must stay silent", capturedSounds.isEmpty())
+
+        // DirectionLeft moves header focus from Edit to File -> SELECTION_TICK
+        val _ = editHeader.performKeyInput { pressKey(Key.DirectionLeft) }
+        composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.SELECTION_TICK), capturedSounds)
+
+        // MoveHome at index 0 is a no-op -> silent
+        val fileHeader = composeRule.onNodeWithTag("desktop_menu_header_file")
+        val _ = fileHeader.assertIsFocused()
+        capturedSounds.clear()
+        val _ = fileHeader.performKeyInput { pressKey(Key.MoveHome) }
+        composeRule.waitForIdle()
+        assertTrue("MoveHome at index 0 must stay silent", capturedSounds.isEmpty())
+
+        // Enter opens File dropdown (BUTTON_TAP), then Enter activates UploadAsset (BUTTON_TAP)
+        capturedSounds.clear()
+        val _ = fileHeader.performKeyInput { pressKey(Key.Enter) }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_menu_dropdown_file").performKeyInput { pressKey(Key.Enter) }
+        composeRule.waitForIdle()
+        assertEquals(listOf(DesktopMenuAction.UploadAsset), dispatchedActions)
+        assertEquals(
+            listOf(UiInteractionSound.BUTTON_TAP, UiInteractionSound.BUTTON_TAP),
+            capturedSounds,
+        )
+
+        // 4. Pointer click on View header + open inventory item -> single BUTTON_TAP + single TOGGLE_OFF
+        capturedSounds.clear()
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_view").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_menu_item_view_floater_inventory").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf("inventory"), toggledFloaters)
+        assertEquals(
+            listOf(UiInteractionSound.BUTTON_TAP, UiInteractionSound.TOGGLE_OFF),
+            capturedSounds,
+        )
     }
 
     @Test

@@ -120,7 +120,7 @@ class ProfileIntegrationTest {
         // Notes & social actions
         assertTrue("Must allow saving private notes", src.contains("profile_save_notes_btn"))
         assertTrue("Must expose Offer TP action", src.contains("profile_offer_tp_btn"))
-        assertTrue("Must expose Add Friend action", src.contains("profile_add_friend_btn"))
+        assertTrue("Must expose Add Friend action", supportSrc.contains("profile_add_friend_btn"))
         assertTrue("Must expose Block/Unblock action", src.contains("profile_block_btn"))
         assertTrue(
             "Must teleport via host.teleportToLocation so dialog dismissal cannot cancel teleport",
@@ -144,8 +144,8 @@ class ProfileIntegrationTest {
         val shellHeaderOrActions = Regex("""(ShellHeaderRow\(\s*state\s*=\s*state|HeaderActionIcons\(\s*state\s*\))""")
         val rootShellsSrc = rootSrc.substringAfter("private fun PolishedGlassShell(")
         assertEquals(
-            "All Root Layout Pack shell branches (including LcarsSplitFrameShell wide + compact) must render ShellHeaderRow or HeaderActionIcons(state)",
-            9,
+            "All Root Layout Pack shell branches (including wide + compact responsive branches) must render ShellHeaderRow or HeaderActionIcons(state)",
+            13,
             shellHeaderOrActions.findAll(rootShellsSrc).count(),
         )
         val designShellsSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/DesignPackShells.kt").readText()
@@ -156,8 +156,8 @@ class ProfileIntegrationTest {
         )
         val classicShellsSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ClassicAppShells.kt").readText()
         assertEquals(
-            "All 5 ClassicAppShells must render ShellHeaderRow or HeaderActionIcons(state)",
-            5,
+            "All 5 ClassicAppShells branches must render ShellHeaderRow or HeaderActionIcons(state)",
+            6,
             shellHeaderOrActions.findAll(classicShellsSrc).count(),
         )
 

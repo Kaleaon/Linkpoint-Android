@@ -31,7 +31,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandLess
@@ -2001,13 +2000,12 @@ internal fun PanelLeadingDecoration(
                     .clip(badgeShape)
                     .background(accentColor),
             )
-            Spacer(Modifier.width(10.dp))
         }
 
         PanelLeadingBadge.PSP_DOT -> Box(
             Modifier
                 .size(8.dp)
-                .clip(CircleShape)
+                .clip(LocalLinkpointLook.current.hudStatusIndicatorShape)
                 .background(accentColor)
                 .testTag("panel_leading_psp_dot")
                 .clearAndSetSemantics {},
@@ -3258,6 +3256,32 @@ internal fun hudChipBorder(
     }
 }
 
+internal fun resolveMacAquaHudChipGel(
+    accent: Color,
+    preferredForeground: Color,
+    colorScheme: ColorScheme,
+    specularHighlight: Color,
+    enabled: Boolean = true,
+): MacAquaGelStyle {
+    val resolved = resolveMacAquaGelStyle(
+        containerColor = accent.copy(alpha = 1f),
+        primary = colorScheme.primary,
+        scrim = colorScheme.scrim,
+        specularHighlight = specularHighlight,
+        foreground = preferredForeground,
+        alternateForeground = colorScheme.onSurface,
+        minContrastRatio = ColorContrast.WCAG_AA_TEXT,
+        cornerRadius = 24.dp,
+    )
+    if (enabled) return resolved
+    val disabledBase = resolved.base.copy(alpha = 0.38f)
+    return resolved.copy(
+        base = disabledBase,
+        contentColor = colorScheme.onSurface.copy(alpha = 0.38f),
+        specularPeakSurface = macAquaGelSpecularPeak(disabledBase, resolved.highlight),
+    )
+}
+
 @Composable
 fun ThemedHudChip(
     label: String,
@@ -3274,6 +3298,7 @@ fun ThemedHudChip(
     stateDescription: String? = null,
     accessibilityLabel: String? = null,
     playInteractionSound: Boolean = true,
+    shape: Shape? = null,
     trailingContent: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val pack = LocalLinkpointLayout.current
@@ -3284,7 +3309,7 @@ fun ThemedHudChip(
     val isStateful = selected != null || checked != null || role == Role.Tab || role == Role.RadioButton
     val isActive = checked ?: selected ?: active
     val showStatefulActiveCue = isStateful && isActive
-    val shape: Shape = resolvedLook.chipShape
+    val resolvedShape: Shape = shape ?: resolvedLook.chipShape
     val (fg, baseBg) = hudChipColors(
         active = isActive,
         accent = accent,
@@ -3411,7 +3436,19 @@ fun ThemedHudChip(
     } else {
         Modifier
     }
-    val effectiveFg = if (enabled) fg else cs.onSurface.copy(alpha = 0.38f)
+    val macAquaChipGel = if (pack.navChrome == NavChrome.MAC_AQUA && isActive) {
+        resolveMacAquaHudChipGel(
+            accent = accent,
+            preferredForeground = fg,
+            colorScheme = cs,
+            specularHighlight = lp.specularHighlight,
+            enabled = enabled,
+        )
+    } else {
+        null
+    }
+    val effectiveFg = macAquaChipGel?.contentColor
+        ?: if (enabled) fg else cs.onSurface.copy(alpha = 0.38f)
     val skeuomorphChipElevation = if (pack.navChrome == NavChrome.SKEUOMORPH && enabled) {
         if (isActive) {
             (resolvedLook.cardElevation * 0.35f).coerceAtLeast(1.dp)
@@ -3444,7 +3481,7 @@ fun ThemedHudChip(
                     if (skeuomorphChipElevation > 0.dp) {
                         Modifier.shadow(
                             elevation = skeuomorphChipElevation,
-                            shape = shape,
+                            shape = resolvedShape,
                             clip = false,
                         )
                     } else {
@@ -3466,13 +3503,16 @@ fun ThemedHudChip(
             )
         }
 
-        pack.navChrome == NavChrome.MAC_AQUA && isActive ->
-            Modifier.macAquaGel(tint = if (enabled) accent else accent.copy(alpha = 0.38f), cornerRadius = 24.dp)
+        macAquaChipGel != null -> Modifier.macAquaGel(
+            base = macAquaChipGel.base,
+            highlight = macAquaChipGel.highlight,
+            cornerRadius = macAquaChipGel.cornerRadius,
+        )
 
         else -> Modifier
     }
 
-    CompositionLocalProvider(LocalFocusRingShape provides shape) {
+    CompositionLocalProvider(LocalFocusRingShape provides resolvedShape) {
         Row(
             modifier = modifier
                 .then(semanticsModifier)
@@ -3483,17 +3523,17 @@ fun ThemedHudChip(
                     minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
                 )
                 .then(skinSurfaceModifier)
-                .clip(shape)
+                .clip(resolvedShape)
                 .then(
                     if (effectiveBg != Color.Transparent) {
-                        Modifier.background(effectiveBg, shape)
+                        Modifier.background(effectiveBg, resolvedShape)
                     } else {
                         Modifier
                     },
                 )
                 .then(
                     if (chipBorderPolicy.modifierBorder != null) {
-                        Modifier.themedBorder(border = chipBorderPolicy.modifierBorder, shape = shape)
+                        Modifier.themedBorder(border = chipBorderPolicy.modifierBorder, shape = resolvedShape)
                     } else {
                         Modifier
                     },
@@ -3513,7 +3553,7 @@ fun ThemedHudChip(
                 Box(
                     modifier = Modifier
                         .size(6.dp)
-                        .clip(CircleShape)
+                        .clip(resolvedLook.hudStatusIndicatorShape)
                         .background(
                             if (isActive) {
                                 effectiveFg
@@ -3656,7 +3696,7 @@ fun ThemedSectionTitle(
                 SectionTitleLeadingIndicator.CIRCLE_DOT -> Box(
                     Modifier
                         .size(width = 8.dp, height = 8.dp)
-                        .clip(CircleShape)
+                        .clip(LocalLinkpointLook.current.hudStatusIndicatorShape)
                         .background(titleColor),
                 )
 
@@ -3686,7 +3726,7 @@ fun ThemedSectionTitle(
                 SectionTitleLeadingIndicator.WINAMP_LED_DOT -> Box(
                     Modifier
                         .size(6.dp)
-                        .clip(CircleShape)
+                        .clip(LocalLinkpointLook.current.hudStatusIndicatorShape)
                         .background(titleColor),
                 )
 

@@ -73,6 +73,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -198,49 +199,18 @@ internal fun resolveMacAquaButtonGelStyle(
     pressed: Boolean = false,
     cornerRadius: Dp = 999.dp,
 ): MacAquaButtonGelStyle {
-    val baseAlpha = containerColor.alpha.coerceIn(0f, 1f)
-    val opaqueContainer = containerColor.copy(alpha = 1f)
-    val opaquePrimary = primary.copy(alpha = 1f)
-    val opaqueScrim = scrim.copy(alpha = 1f)
-    val containerLuminance = ColorContrast.relativeLuminance(opaqueContainer)
-    val isLightContainer = containerLuminance >= 0.45
-
-    val groundedBase = if (isLightContainer) {
-        if (opaqueContainer != opaquePrimary && ColorContrast.relativeLuminance(opaquePrimary) < containerLuminance) {
-            ColorContrast.blend(opaqueContainer, opaquePrimary, 0.16f)
-        } else {
-            ColorContrast.blend(opaqueContainer, opaqueScrim, 0.12f)
-        }
-    } else {
-        opaqueContainer
-    }
-    val pressedBase = if (pressed) {
-        ColorContrast.blend(groundedBase, opaqueScrim, if (isLightContainer) 0.10f else 0.18f)
-    } else {
-        groundedBase
-    }
-    val resolvedBase = if (baseAlpha < 1f) {
-        pressedBase.copy(alpha = baseAlpha)
-    } else {
-        pressedBase
-    }
-
-    val baseHighlightAlpha = if (isLightContainer) {
-        specularHighlight.alpha * 0.50f
-    } else {
-        specularHighlight.alpha
-    }
-    val resolvedHighlightAlpha = if (pressed) {
-        baseHighlightAlpha * 0.60f
-    } else {
-        baseHighlightAlpha
-    }
-    val adjustedHighlight = specularHighlight.copy(alpha = resolvedHighlightAlpha.coerceIn(0f, 1f))
-
-    return MacAquaButtonGelStyle(
-        base = resolvedBase,
-        highlight = adjustedHighlight,
+    val resolved = resolveMacAquaGelStyle(
+        containerColor = containerColor,
+        primary = primary,
+        scrim = scrim,
+        specularHighlight = specularHighlight,
+        pressed = pressed,
         cornerRadius = cornerRadius,
+    )
+    return MacAquaButtonGelStyle(
+        base = resolved.base,
+        highlight = resolved.highlight,
+        cornerRadius = resolved.cornerRadius,
     )
 }
 
@@ -880,7 +850,7 @@ internal fun resolveThemedTextFieldColors(
     forceOpaqueContainer: Boolean = false,
 ): TextFieldColors {
     val stateTokens = ThemedControlStateTokens.resolve(look, colorScheme)
-    val suppressFlatOutline = look.retroControlBevel.enabled || useFrostedGlass
+    val suppressFlatOutline = look.retroControlBevel.enabled || useFrostedGlass || look.look.card == CardStyle.TONAL
     val focusedContainer = when {
         useFrostedGlass -> Color.Transparent
         forceOpaqueContainer -> look.inputContainer.copy(alpha = 1f)
@@ -1554,7 +1524,7 @@ internal fun resolveThemedFilterChipBorder(
     look: ResolvedLook,
     colorScheme: ColorScheme,
     stateTokens: ThemedControlStateTokens = ThemedControlStateTokens.resolve(look, colorScheme),
-): BorderStroke? = if (look.retroControlBevel.enabled) {
+): BorderStroke? = if (look.retroControlBevel.enabled || look.look.card == CardStyle.TONAL) {
     null
 } else {
     FilterChipDefaults.filterChipBorder(
@@ -1599,7 +1569,7 @@ internal fun resolveThemedAssistChipBorder(
     look: ResolvedLook,
     colorScheme: ColorScheme,
     stateTokens: ThemedControlStateTokens = ThemedControlStateTokens.resolve(look, colorScheme),
-): BorderStroke? = if (look.retroControlBevel.enabled) {
+): BorderStroke? = if (look.retroControlBevel.enabled || look.look.card == CardStyle.TONAL) {
     null
 } else {
     AssistChipDefaults.assistChipBorder(
@@ -2577,8 +2547,8 @@ fun ThemedSurface(
     applySurfaceTreatment: Boolean = true,
     contentPadding: PaddingValues = PaddingValues(0.dp),
     allowSurfaceTreatment: Boolean = true,
-    enabled: Boolean = true,
     allowRuleBorderRouting: Boolean = true,
+    enabled: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val look = LocalLinkpointLook.current
@@ -3222,7 +3192,7 @@ fun ThemedIconButton(
                 content = content,
             )
         } else if (minSize < 40.dp) {
-            val contentColor = if (enabled) containerStyle.contentColor else baseColors.disabledContentColor
+            val contentColor = if (enabled) containerStyle.contentColor else resolvedDisabledContentColor
             Box(
                 modifier = sizedModifier
                     .clip(buttonShape)
@@ -3616,14 +3586,25 @@ fun ThemedDropdownMenu(
         surfacePolicy = surfacePolicy,
         shape = shape,
     )
+    val transitionAudio = rememberModalTransitionAudioController(
+        playTransitionSound = expanded,
+        canDismiss = expanded,
+        lifecycleKey = expanded,
+        autoEmitOpen = false,
+    )
+    val currentOnDismissRequest by rememberUpdatedState(onDismissRequest)
+    val handleDismissRequest: () -> Unit = {
+        transitionAudio.emitCloseOnce()
+        currentOnDismissRequest()
+    }
     DropdownMenu(
         expanded = expanded,
-        onDismissRequest = onDismissRequest,
+        onDismissRequest = handleDismissRequest,
         modifier = modifier
             .then(surfaceModifier)
             .onPreviewKeyEvent { keyEvent ->
                 if (shouldDismissOverlayOnKeyEvent(keyEvent.key, keyEvent.type, properties.dismissOnBackPress)) {
-                    onDismissRequest()
+                    handleDismissRequest()
                     true
                 } else {
                     false
@@ -3682,15 +3663,26 @@ fun ExposedDropdownMenuBoxScope.ThemedExposedDropdownMenu(
         surfacePolicy = surfacePolicy,
         shape = shape,
     )
+    val transitionAudio = rememberModalTransitionAudioController(
+        playTransitionSound = expanded,
+        canDismiss = expanded,
+        lifecycleKey = expanded,
+        autoEmitOpen = false,
+    )
+    val currentOnDismissRequest by rememberUpdatedState(onDismissRequest)
+    val handleDismissRequest: () -> Unit = {
+        transitionAudio.emitCloseOnce()
+        currentOnDismissRequest()
+    }
     ExposedDropdownMenu(
         expanded = expanded,
-        onDismissRequest = onDismissRequest,
+        onDismissRequest = handleDismissRequest,
         modifier = modifier
             .semantics { testTagsAsResourceId = true }
             .then(surfaceModifier)
             .onPreviewKeyEvent { keyEvent ->
                 if (shouldDismissOverlayOnKeyEvent(keyEvent.key, keyEvent.type, canDismiss = true)) {
-                    onDismissRequest()
+                    handleDismissRequest()
                     true
                 } else {
                     false

@@ -692,9 +692,9 @@ class NotificationChannelRotationRobolectricTest {
 }
 
 @RunWith(RobolectricTestRunner::class)
-@Config(application = Application::class)
 class RadarImportanceMigrationRobolectricTest {
 
+    @Config(application = Application::class)
     @Test
     fun legacyRadarAlertsLowImportanceMigratesOncePreservesSettingsAndRespectsLaterOverrides() {
         val app = ApplicationProvider.getApplicationContext<Application>()
@@ -759,8 +759,8 @@ class RadarImportanceMigrationRobolectricTest {
 
     @Test
     fun activeChannelCanBypassDndReflectsLiveOsChannelStateAcrossAllChannelTypes() {
-        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val host = app.host
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val host = ViewerHost(app, Prefs(app))
         val nm = app.getSystemService(NotificationManager::class.java)!!
         host.backgroundNotifications.ensureChannelsRegistered()
         VoiceCallNotifications.ensureChannels(
@@ -981,6 +981,7 @@ class RadarImportanceMigrationRobolectricTest {
         )
     }
 
+    @Config(application = Application::class)
     @Test
     fun legacyRadarAlertsMigrationPreservesSilentToneWhenConfigured() {
         val app = ApplicationProvider.getApplicationContext<Application>()
