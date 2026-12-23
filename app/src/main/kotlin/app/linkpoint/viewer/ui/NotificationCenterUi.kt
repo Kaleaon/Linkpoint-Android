@@ -1721,7 +1721,7 @@ private fun NotificationCard(
                 NotificationKind.SIMULATOR_ALERT -> LinkpointIcons.Status.Warning
                 NotificationKind.MISSED_VOICE_CALL -> Icons.AutoMirrored.Filled.PhoneMissed
                 NotificationKind.GROUP_NOTICE -> LinkpointIcons.Comms.GroupNotice
-                NotificationKind.FRIEND_PRESENCE -> LinkpointIcons.Avatar.ResidentRound
+                NotificationKind.FRIEND_PRESENCE -> LinkpointIcons.Avatar.Profile
             }
             val iconTint = when {
                 isCautionCard -> cs.error

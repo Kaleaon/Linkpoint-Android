@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.theme
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CutCornerShape
@@ -403,6 +404,21 @@ data class ResolvedDensityTokens(
     val sectionSpacing: Dp,
     val minTouchTarget: Dp = MIN_TOUCH_TARGET,
 ) {
+    val itemSpacing: Dp
+        get() = compactSpacing
+
+    val microArrangement: Arrangement.HorizontalOrVertical
+        get() = Arrangement.spacedBy(microSpacing)
+
+    val itemArrangement: Arrangement.HorizontalOrVertical
+        get() = Arrangement.spacedBy(itemSpacing)
+
+    val listArrangement: Arrangement.HorizontalOrVertical
+        get() = Arrangement.spacedBy(listSpacing)
+
+    val sectionArrangement: Arrangement.HorizontalOrVertical
+        get() = Arrangement.spacedBy(sectionSpacing)
+
     val buttonContentPadding: PaddingValues
         get() = PaddingValues(
             horizontal = controlHorizontalPadding,
@@ -492,6 +508,8 @@ data class LcarsChromeTokens(
     val loginEndCapWidth: Dp = 30.dp,
     val panelSpineGap: Dp = 3.dp,
     val panelSpineSweepBarHeight: Dp = 8.dp,
+    val panelSpineInnerRadius: Dp = 6.dp,
+    val panelSpineVerticalPadding: Dp = 4.dp,
     val headerHorizontalPadding: Dp = 4.dp,
     val headerVerticalPadding: Dp = 2.dp,
     val worldHeaderHorizontalPadding: Dp = 2.dp,
@@ -812,6 +830,7 @@ data class ResolvedLook(
     val hudOverlayBorderAlpha: Float,
     val statusDotShape: Shape,
     val hudStatusIndicatorShape: Shape,
+    val swatchShape: Shape,
     val uppercaseLabels: Boolean,
     val headerLetterSpacing: Float,
     val segmentedDividerAlpha: Float = 0.45f,
@@ -1079,6 +1098,25 @@ object LookResolver {
     }
 
     /**
+     * Resolves semantic status indicator dot shape from [layout] geometry.
+     * All 11 [CornerProfile.SHARP] packs resolve to non-circular pack geometry; rounded and pilled
+     * packs keep [CircleShape].
+     */
+    fun hudStatusIndicatorShapeFor(layout: LayoutPack): Shape = when {
+        !layout.isSharpCorners -> CircleShape
+        layout.look.card == CardStyle.CHAMFER -> badgeShapeFor(layout)
+        layout.cornerSmall == 0.dp -> RectangleShape
+        else -> RoundedCornerShape(layout.cornerSmall.coerceAtMost(2.dp))
+    }
+
+    /**
+     * Resolves semantic color swatch shape from [layout] geometry.
+     * Sharp packs resolve to sharp or chamfered geometry via [badgeShapeFor]; rounded and pilled
+     * packs keep [CircleShape].
+     */
+    fun swatchShapeFor(layout: LayoutPack): Shape = if (layout.isSharpCorners) badgeShapeFor(layout) else CircleShape
+
+    /**
      * Resolves immutable LCARS geometry, spacing, shape, and alpha tokens for [layout],
      * monotonically scaled by [densityTokensFor] (`COMPACT` < `STANDARD` < `COMFORTABLE`).
      */
@@ -1121,6 +1159,8 @@ object LookResolver {
             loginEndCapWidth = 30.dp * scale,
             panelSpineGap = density.listSpacing * 0.4f,
             panelSpineSweepBarHeight = 8.dp * scale,
+            panelSpineInnerRadius = 6.dp * scale,
+            panelSpineVerticalPadding = 4.dp * scale,
             headerHorizontalPadding = density.screenPadding * 0.5f,
             headerVerticalPadding = density.screenPadding * 0.25f,
             worldHeaderHorizontalPadding = density.screenPadding * 0.25f,
@@ -3714,11 +3754,8 @@ object LookResolver {
         val hudBannerBorderAlpha = if (isBrutalist) 1.0f else 0.85f
         val hudOverlayBorderAlpha = if (isBrutalist) 1.0f else 0.55f
         val statusDotShape = if (layout.cornerProfile == CornerProfile.SHARP) RectangleShape else CircleShape
-        val hudStatusIndicatorShape = when {
-            usesWireframeHud || look.card == CardStyle.CHAMFER -> badgeShape
-            look.card == CardStyle.RULE -> statusDotShape
-            else -> CircleShape
-        }
+        val hudStatusIndicatorShape = hudStatusIndicatorShapeFor(layout)
+        val swatchShape = swatchShapeFor(layout)
 
         return ResolvedLook(
             look = look,
@@ -3833,6 +3870,7 @@ object LookResolver {
             hudOverlayBorderAlpha = hudOverlayBorderAlpha,
             statusDotShape = statusDotShape,
             hudStatusIndicatorShape = hudStatusIndicatorShape,
+            swatchShape = swatchShape,
             uppercaseLabels = layout.uppercaseHeaders,
             headerLetterSpacing = layout.headerLetterSpacing,
             segmentedDividerAlpha = segmentedDividerAlphaFor(layout),
