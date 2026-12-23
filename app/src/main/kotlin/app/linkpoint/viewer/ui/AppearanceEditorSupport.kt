@@ -31,7 +31,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.WearableType
-import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.WearableTextureSlotSpec
 import app.linkpoint.viewer.R
@@ -113,7 +113,7 @@ internal fun AppearanceTexturePickerDialog(
                 ThemedButton(
                     variant = ThemedButtonVariant.TEXT,
                     enabled = canEditTextures,
-                    onClick = { onApplyTexture(FaceAppearance.NULL_ID) },
+                    onClick = { onApplyTexture(AvatarTextureSlots.IMG_DEFAULT_AVATAR) },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                 ) {
                     Text(stringResource(R.string.settings_outfits_appearance_clear_texture))

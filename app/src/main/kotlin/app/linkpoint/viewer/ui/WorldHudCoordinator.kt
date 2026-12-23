@@ -10,6 +10,8 @@ import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.Hud2dClusterPosition
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.ThumbstickPlacement
+import app.linkpoint.viewer.theme.clampMetadataFontSize
+import app.linkpoint.viewer.theme.clampMetadataLineHeight
 import kotlin.math.PI
 import kotlin.math.abs
 
@@ -240,16 +242,24 @@ internal fun computePerfOverlayMaxWidthCeiling(
 
 /**
  * Scales typography proportionally for 2D HUD overlays while respecting the clamped cluster scale
- * range (`0.75f..1.40f`).
+ * range (`0.75f..1.40f`) and optional pack [minMetadataDp] legibility floor.
  */
-internal fun TextStyle.scaledForHudOverlay(scale: Float): TextStyle {
+internal fun TextStyle.scaledForHudOverlay(
+    scale: Float,
+    minMetadataDp: Int = 0,
+): TextStyle {
     val clampedScale = HudOverlayLayoutSettings.clampClusterScale(scale)
-    if (abs(clampedScale - HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE) < 1e-3f) {
+    val scaleChanged = abs(clampedScale - HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE) >= 1e-3f
+    val scaledFontSize = if (scaleChanged && fontSize.isSpecified) fontSize * clampedScale else fontSize
+    val scaledLineHeight = if (scaleChanged && lineHeight.isSpecified) lineHeight * clampedScale else lineHeight
+    val finalFontSize = clampMetadataFontSize(scaledFontSize, minMetadataDp)
+    val finalLineHeight = clampMetadataLineHeight(scaledFontSize, scaledLineHeight, minMetadataDp)
+    if (finalFontSize == fontSize && finalLineHeight == lineHeight) {
         return this
     }
     return copy(
-        fontSize = if (fontSize.isSpecified) fontSize * clampedScale else fontSize,
-        lineHeight = if (lineHeight.isSpecified) lineHeight * clampedScale else lineHeight,
+        fontSize = finalFontSize,
+        lineHeight = finalLineHeight,
     )
 }
 
@@ -2053,6 +2063,7 @@ object WorldHudSlotLayout {
         gutterDp: Float = HUD_SLOT_VERTICAL_GUTTER.value,
         trailingDrawerClearanceDp: Float = 0f,
         imeBottomInsetDp: Float = 0f,
+        fixedObstacles: List<HudRect> = emptyList(),
     ): Map<Hud2dClusterId, Hud2dResolvedClusterPlacement> {
         val safeArea = compute2dSafeArea(
             viewportWidthDp = viewportWidthDp,
@@ -2062,7 +2073,8 @@ object WorldHudSlotLayout {
             imeBottomInsetDp = imeBottomInsetDp,
         )
         val resolved = LinkedHashMap<Hud2dClusterId, Hud2dResolvedClusterPlacement>(clusters.size)
-        val placedRects = ArrayList<HudRect>(clusters.size)
+        val placedRects = ArrayList<HudRect>(clusters.size + fixedObstacles.size)
+        placedRects.addAll(fixedObstacles)
 
         for (spec in clusters) {
             val isCustom = spec.customPosition != null
@@ -2076,7 +2088,7 @@ object WorldHudSlotLayout {
                 gutterDp = gutterDp,
             )
 
-            // Deterministically resolve overlaps against already-placed clusters while staying inside safeArea.
+            // Deterministically resolve overlaps against fixed obstacles and already-placed clusters while staying inside safeArea.
             val effectiveW = rect.width
             val effectiveH = rect.height
             val maxLeft = (safeArea.right - effectiveW).coerceAtLeast(safeArea.left)
@@ -2101,6 +2113,48 @@ object WorldHudSlotLayout {
                     val clampedLeft = best.left.coerceIn(safeArea.left, maxLeft)
                     val clampedTop = best.top.coerceIn(safeArea.top, maxTop)
                     rect = HudRect(clampedLeft, clampedTop, clampedLeft + effectiveW, clampedTop + effectiveH)
+                }
+            }
+
+            // If all single-axis shifts around blocking rects were obstructed (e.g. shorter landscape viewports),
+            // deterministically select the nearest open safe-area grid slot clearing protectedTopEndBounds and placedRects.
+            if (placedRects.any { rect.overlaps(it) }) {
+                val targetLeft = rect.left
+                val targetTop = rect.top
+                val cols = HudOverlayLayoutSettings.DEFAULT_GRID_COLUMNS
+                val rows = HudOverlayLayoutSettings.DEFAULT_GRID_ROWS
+                val travelX = (maxLeft - safeArea.left).coerceAtLeast(0f)
+                val travelY = (maxTop - safeArea.top).coerceAtLeast(0f)
+                var bestFallback: HudRect? = null
+                var bestDistanceSq = Float.POSITIVE_INFINITY
+                for (row in 0..rows) {
+                    val candidateTop = (safeArea.top + (row.toFloat() / rows.toFloat()) * travelY)
+                        .coerceIn(safeArea.top, maxTop)
+                    for (col in 0..cols) {
+                        val candidateLeft = (safeArea.left + (col.toFloat() / cols.toFloat()) * travelX)
+                            .coerceIn(safeArea.left, maxLeft)
+                        val candidate = HudRect(
+                            left = candidateLeft,
+                            top = candidateTop,
+                            right = candidateLeft + effectiveW,
+                            bottom = candidateTop + effectiveH,
+                        )
+                        if (
+                            (protectedTopEndBounds == null || !candidate.overlaps(protectedTopEndBounds)) &&
+                            placedRects.none { it.overlaps(candidate) }
+                        ) {
+                            val dx = candidateLeft - targetLeft
+                            val dy = candidateTop - targetTop
+                            val distSq = dx * dx + dy * dy
+                            if (distSq < bestDistanceSq) {
+                                bestDistanceSq = distSq
+                                bestFallback = candidate
+                            }
+                        }
+                    }
+                }
+                if (bestFallback != null) {
+                    rect = bestFallback
                 }
             }
 

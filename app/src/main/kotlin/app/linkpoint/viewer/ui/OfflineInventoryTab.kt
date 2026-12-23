@@ -19,22 +19,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Login
-import androidx.compose.material.icons.filled.Checkroom
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.Code
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Inventory2
-import androidx.compose.material.icons.filled.Place
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -69,6 +53,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.OfflineInventoryFolder
 import app.linkpoint.viewer.data.OfflineOutboxResult
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -271,7 +256,7 @@ internal fun OfflineInventoryTab(
             onValueChange = { searchQuery = it },
             label = { Text(stringResource(R.string.offline_hub_inventory_search_label)) },
             placeholder = { Text(stringResource(R.string.offline_hub_inventory_search_placeholder)) },
-            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+            leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
             trailingIcon = if (searchQuery.isNotEmpty()) {
                 {
                     ThemedIconButton(
@@ -281,7 +266,7 @@ internal fun OfflineInventoryTab(
                             .testTag("offline_hub_inventory_search_clear"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Clear,
+                            imageVector = LinkpointIcons.Action.Close,
                             contentDescription = stringResource(R.string.offline_hub_inventory_clear_search_cd),
                         )
                     }
@@ -322,7 +307,7 @@ internal fun OfflineInventoryTab(
                 current.isError -> ThemedInlineStatusBanner(
                     message = current.message,
                     tone = StatusBadgeTone.ERROR,
-                    icon = Icons.Filled.ErrorOutline,
+                    icon = LinkpointIcons.Status.BadgeAlert,
                     liveRegionMode = LiveRegionMode.Assertive,
                     modifier = Modifier.testTag("offline_hub_inventory_status"),
                 )
@@ -330,7 +315,7 @@ internal fun OfflineInventoryTab(
                 current.isInfo -> ThemedInlineStatusBanner(
                     message = current.message,
                     tone = StatusBadgeTone.PRIMARY,
-                    icon = Icons.Filled.Info,
+                    icon = LinkpointIcons.Status.Info,
                     liveRegionMode = LiveRegionMode.Polite,
                     modifier = Modifier.testTag("offline_hub_inventory_status"),
                 )
@@ -431,7 +416,7 @@ internal fun OfflineInventoryTab(
                     activeFolder.breadcrumbs.forEachIndexed { idx, crumb ->
                         if (idx > 0) {
                             Icon(
-                                imageVector = Icons.Filled.ChevronRight,
+                                imageVector = LinkpointIcons.Nav.ChevronRight,
                                 contentDescription = null,
                                 tint = cs.onSurfaceVariant,
                                 modifier = Modifier.size(16.dp),
@@ -562,7 +547,7 @@ private fun OfflineInventoryFolderRow(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Icon(
-                imageVector = Icons.Filled.Folder,
+                imageVector = LinkpointIcons.Inventory.Folder,
                 contentDescription = null,
                 tint = cs.primary,
                 modifier = Modifier.size(22.dp),
@@ -576,7 +561,7 @@ private fun OfflineInventoryFolderRow(
                 modifier = Modifier.weight(1f),
             )
             Icon(
-                imageVector = Icons.Filled.ChevronRight,
+                imageVector = LinkpointIcons.Nav.ChevronRight,
                 contentDescription = null,
                 tint = cs.onSurfaceVariant,
                 modifier = Modifier.size(20.dp),
@@ -734,7 +719,7 @@ private fun OfflineNotecardReaderSheet(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Filled.Place,
+                                        imageVector = LinkpointIcons.World.LandmarkPin,
                                         contentDescription = null,
                                         tint = cs.primary,
                                         modifier = Modifier.size(18.dp),
@@ -763,7 +748,7 @@ private fun OfflineNotecardReaderSheet(
                                             .testTag("offline_notecard_slurl_copy_$idx"),
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Filled.ContentCopy,
+                                            imageVector = LinkpointIcons.Action.Copy,
                                             contentDescription = null,
                                             modifier = Modifier.size(16.dp),
                                         )
@@ -778,7 +763,7 @@ private fun OfflineNotecardReaderSheet(
                                             .testTag("offline_notecard_slurl_teleport_$idx"),
                                     ) {
                                         Icon(
-                                            imageVector = Icons.AutoMirrored.Filled.Login,
+                                            imageVector = LinkpointIcons.System.Login,
                                             contentDescription = null,
                                             modifier = Modifier.size(16.dp),
                                         )
@@ -884,21 +869,21 @@ private fun assetTypeLabelRes(assetType: Int): Int = when (assetType) {
 }
 
 private fun assetTypeIcon(assetType: Int): ImageVector = when (assetType) {
-    OfflineInventorySearchEntry.ASSET_TYPE_TEXTURE -> Icons.Filled.Image
+    OfflineInventorySearchEntry.ASSET_TYPE_TEXTURE -> LinkpointIcons.Inventory.Texture
 
-    OfflineInventorySearchEntry.ASSET_TYPE_LANDMARK -> Icons.Filled.Place
+    OfflineInventorySearchEntry.ASSET_TYPE_LANDMARK -> LinkpointIcons.World.LandmarkPin
 
     OfflineInventorySearchEntry.ASSET_TYPE_CLOTHING,
     OfflineInventorySearchEntry.ASSET_TYPE_BODYPART,
-    -> Icons.Filled.Checkroom
+    -> LinkpointIcons.Avatar.Outfit
 
     OfflineInventorySearchEntry.ASSET_TYPE_OBJECT,
     OfflineInventorySearchEntry.ASSET_TYPE_MESH,
-    -> Icons.Filled.ViewInAr
+    -> LinkpointIcons.Inventory.Object
 
-    OfflineInventorySearchEntry.ASSET_TYPE_NOTECARD -> Icons.Filled.Description
+    OfflineInventorySearchEntry.ASSET_TYPE_NOTECARD -> LinkpointIcons.Inventory.Notecard
 
-    OfflineInventorySearchEntry.ASSET_TYPE_SCRIPT -> Icons.Filled.Code
+    OfflineInventorySearchEntry.ASSET_TYPE_SCRIPT -> LinkpointIcons.Inventory.LslScript
 
-    else -> Icons.Filled.Inventory2
+    else -> LinkpointIcons.Inventory.ReceivedOk
 }

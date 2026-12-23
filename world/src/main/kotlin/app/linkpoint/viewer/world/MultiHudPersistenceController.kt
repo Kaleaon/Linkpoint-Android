@@ -20,6 +20,8 @@ class MultiHudPersistenceController(
     private val savePersisted: (avatarId: UUID, entries: List<PersistedHudEntry>, gridScope: String) -> Unit,
     private val scope: CoroutineScope,
     private val debounceMs: Long = DEFAULT_DEBOUNCE_MS,
+    private val loadMacros: (avatarId: UUID, gridScope: String) -> List<HudTapMacro> = { _, _ -> emptyList() },
+    private val saveMacros: (avatarId: UUID, macros: List<HudTapMacro>, gridScope: String) -> Unit = { _, _, _ -> },
 ) {
     private val lock = Any()
     private var boundAvatarId: UUID? = null
@@ -45,10 +47,12 @@ class MultiHudPersistenceController(
             }
         }
         if (pendingSave != null) {
-            savePersisted(pendingSave.first, multiHudState.exportPersistedEntries(), pendingSave.second)
+            saveAll(pendingSave.first, pendingSave.second)
         }
         val persisted = loadPersisted(avatarId, gridScope)
         val _ = multiHudState.hydratePersistedEntries(persisted)
+        val persistedMacros = loadMacros(avatarId, gridScope)
+        val _ = multiHudState.hydratePersistedMacros(persistedMacros)
     }
 
     /**
@@ -87,7 +91,7 @@ class MultiHudPersistenceController(
                         }
                     }
                     if (target != null) {
-                        savePersisted(target.first, multiHudState.exportPersistedEntries(), target.second)
+                        saveAll(target.first, target.second)
                     }
                 }
                 debounceJob = launchedJob
@@ -95,7 +99,7 @@ class MultiHudPersistenceController(
             }
         }
         if (immediateTarget != null) {
-            savePersisted(immediateTarget.first, multiHudState.exportPersistedEntries(), immediateTarget.second)
+            saveAll(immediateTarget.first, immediateTarget.second)
         }
     }
 
@@ -105,7 +109,7 @@ class MultiHudPersistenceController(
      */
     fun flushPending() {
         val target = synchronized(lock) { cancelPendingLocked() } ?: return
-        savePersisted(target.first, multiHudState.exportPersistedEntries(), target.second)
+        saveAll(target.first, target.second)
     }
 
     /**
@@ -123,13 +127,18 @@ class MultiHudPersistenceController(
             pending
         }
         if (pendingTarget != null) {
-            savePersisted(pendingTarget.first, multiHudState.exportPersistedEntries(), pendingTarget.second)
+            saveAll(pendingTarget.first, pendingTarget.second)
         }
         if (clearOverrides) {
             val _ = multiHudState.resetForAccountChange()
         } else {
             val _ = multiHudState.clearWornTracking()
         }
+    }
+
+    private fun saveAll(avatarId: UUID, gridScope: String) {
+        savePersisted(avatarId, multiHudState.exportPersistedEntries(), gridScope)
+        saveMacros(avatarId, multiHudState.exportPersistedMacros(), gridScope)
     }
 
     private fun cancelPendingLocked(): Pair<UUID, String>? {

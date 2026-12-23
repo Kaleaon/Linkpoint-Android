@@ -98,6 +98,14 @@ class FilamentAtmosphereMaterialsTest {
         assertTrue("materials/include/atmosphere.glsl must exist", atmosphereInclude.isFile)
         val atmosphereSrc = atmosphereInclude.readText()
         assertTrue(atmosphereSrc.contains("vec3 atmosphereColor(vec3 dir)"))
+        assertTrue(
+            "atmosphere.glsl must evaluate dome projection, normalize, length, and densityDist in highp to avoid FP16 overflow/NaN",
+            "highp vec3 relDir = dir;" in atmosphereSrc &&
+                "highp vec3 rel = relDir * 15000.0 + vec3(0.0, 0.0, 50.0);" in atmosphereSrc &&
+                "highp vec3 relNorm = normalize(rel);" in atmosphereSrc &&
+                "highp float relLen = length(rel);" in atmosphereSrc &&
+                "highp float densityDist = relLen * materialParams.uDensityMultiplier;" in atmosphereSrc,
+        )
         assertFalse(
             "atmosphere.glsl must not define toneMapSky once sky.mat and clouds.mat emit linear HDR radiance",
             atmosphereSrc.contains("toneMapSky"),

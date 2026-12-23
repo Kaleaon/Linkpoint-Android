@@ -13,6 +13,7 @@ import app.linkpoint.core.scene.LightParams
 import app.linkpoint.core.scene.ObjectPhysicsData
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.ReflectionProbeParams
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
@@ -72,6 +73,8 @@ internal data class BuildFeaturesSnapshot(
     val lightImage: LightImageParams?,
     val flexible: FlexibleParams?,
     val physicsData: ObjectPhysicsData?,
+    val reflectionProbe: ReflectionProbeParams? = null,
+    val isAnimesh: Boolean = false,
 ) {
     companion object {
         fun from(obj: SimObject): BuildFeaturesSnapshot = BuildFeaturesSnapshot(
@@ -79,6 +82,8 @@ internal data class BuildFeaturesSnapshot(
             lightImage = obj.lightImage,
             flexible = obj.flexible,
             physicsData = obj.physicsData ?: ObjectPhysicsData(),
+            reflectionProbe = obj.reflectionProbe,
+            isAnimesh = obj.isAnimesh,
         )
     }
 }
@@ -188,6 +193,12 @@ internal fun replayBuildSnapshotToSimulator(
                     localId,
                     target.features.physicsData ?: ObjectPhysicsData(),
                 )
+            }
+            if (from.features.reflectionProbe != target.features.reflectionProbe) {
+                session.updateObjectReflectionProbe(localId, target.features.reflectionProbe)
+            }
+            if (from.features.isAnimesh != target.features.isAnimesh) {
+                session.updateObjectAnimesh(localId, target.features.isAnimesh)
             }
         }
     }
