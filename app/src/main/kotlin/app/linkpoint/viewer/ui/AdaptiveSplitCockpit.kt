@@ -41,6 +41,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,8 +49,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -252,6 +256,8 @@ fun AdaptiveSplitCockpitPane(
     onCollapse: () -> Unit,
     modifier: Modifier = Modifier,
     onExpandFullScreen: (() -> Unit)? = null,
+    focusRequestNonce: Int = 0,
+    onReturnFocusToViewport: (() -> Unit)? = null,
 ) {
     val look = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
@@ -264,6 +270,13 @@ fun AdaptiveSplitCockpitPane(
     )
     val selectedLabel = stringResource(selected.labelRes)
     var toolsMenuExpanded by remember { mutableStateOf(false) }
+    val toolsTriggerFocusRequester = remember { FocusRequester() }
+
+    LaunchedEffect(focusRequestNonce) {
+        if (focusRequestNonce > 0) {
+            val _ = runCatching { toolsTriggerFocusRequester.requestFocus() }
+        }
+    }
 
     ThemedToolPanel(
         title = selectedLabel,
@@ -297,6 +310,7 @@ fun AdaptiveSplitCockpitPane(
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .minimumInteractiveComponentSize()
+                        .focusRequester(toolsTriggerFocusRequester)
                         .clip(look.chipShape)
                         .audioClickable(
                             role = Role.Button,
@@ -464,7 +478,21 @@ fun AdaptiveSplitCockpitPane(
                 }
             }
         },
-        modifier = modifier.testTag("adaptive_split_cockpit_pane"),
+        modifier = modifier
+            .onKeyEvent { event ->
+                if (onReturnFocusToViewport != null &&
+                    !toolsMenuExpanded &&
+                    !host.worldInput.textInputFocused &&
+                    !host.worldInput.overlayOpen &&
+                    isHudReturnToViewportKey(event)
+                ) {
+                    onReturnFocusToViewport()
+                    true
+                } else {
+                    false
+                }
+            }
+            .testTag("adaptive_split_cockpit_pane"),
     ) {
         val suppressTopSubViewBar = shouldSuppressTopSubViewBar(
             navChrome = LocalLinkpointLayout.current.navChrome,

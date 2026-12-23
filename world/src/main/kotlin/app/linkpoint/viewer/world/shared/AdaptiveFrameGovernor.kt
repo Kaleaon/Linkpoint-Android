@@ -433,7 +433,14 @@ class AdaptiveFrameGovernor(
          * rather than summed serially with CPU work. On-target V-Sync intervals within
          * [presentedDeadlineThresholdNanos] return that pipelined work duration so V-Sync idle wait
          * does not block recovery; missed V-Sync deadlines return
-         * `maxOf(measuredWorkNanos, presentedIntervalNanos)` so GPU stalls drive governor step-down.
+         * `maxOf(measuredWorkNanos, effectivePresentedIntervalNanos)` so GPU stalls drive governor
+         * step-down.
+         *
+         * When [isSoftwareGlRenderer] is `true`, blocking software swap wait ([excludedSwapWaitNanos],
+         * defaulting to [swapWaitNanos]) is subtracted from [presentedIntervalNanos] (clamped at `0L`)
+         * before comparing against [presentedDeadlineThresholdNanos] so synchronous software
+         * `eglSwapBuffers` latency does not pin the governor in a reduced tier while genuine CPU or
+         * scheduling stalls remain detectable.
          */
         fun effectiveFrameDurationNanos(
             workNanos: Long,
@@ -445,18 +452,24 @@ class AdaptiveFrameGovernor(
             gpuExecutionNanos: Long = UNMEASURED_GPU_EXECUTION_NANOS,
             swapWaitNanos: Long = gpuWaitNanos,
             isSoftwareGlRenderer: Boolean = false,
+            excludedSwapWaitNanos: Long = swapWaitNanos,
         ): Long {
             val safeWork = workNanos.coerceAtLeast(0L)
             val countedSwapWait = if (!isSoftwareGlRenderer && swapInterval <= 1) swapWaitNanos.coerceAtLeast(0L) else 0L
             val safeGpuExecution = if (gpuExecutionNanos > 0L) gpuExecutionNanos else 0L
             val measuredWorkNanos = maxOf(safeWork + countedSwapWait, safeGpuExecution)
             if (presentedIntervalNanos <= 0L) return measuredWorkNanos
+            val effectivePresentedIntervalNanos = if (isSoftwareGlRenderer) {
+                (presentedIntervalNanos - excludedSwapWaitNanos.coerceAtLeast(0L)).coerceAtLeast(0L)
+            } else {
+                presentedIntervalNanos
+            }
             val deadlineThresholdNanos = presentedDeadlineThresholdNanos(
                 targetFps = targetFps,
                 displayRefreshHz = displayRefreshHz,
             )
-            return if (presentedIntervalNanos > deadlineThresholdNanos) {
-                maxOf(measuredWorkNanos, presentedIntervalNanos)
+            return if (effectivePresentedIntervalNanos > deadlineThresholdNanos) {
+                maxOf(measuredWorkNanos, effectivePresentedIntervalNanos)
             } else {
                 measuredWorkNanos
             }
