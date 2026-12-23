@@ -9,18 +9,23 @@ import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.scene.DEFERRED_LIGHT_FALLOFF
 import app.linkpoint.core.scene.FrustumCuller
+import app.linkpoint.core.scene.LIGHT_MAX_FALLOFF
+import app.linkpoint.core.scene.LIGHT_MIN_FALLOFF
 import app.linkpoint.core.scene.LightImageParams
 import app.linkpoint.core.scene.LightParams
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SpotProjector
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.legacyDistanceAttenuation
 import app.linkpoint.viewer.world.gles.GLES_PROJECTOR_SHADOW_BIAS
 import app.linkpoint.viewer.world.gles.GLES_PROJECTOR_SHADOW_MAP_SIZE
 import app.linkpoint.viewer.world.gles.GLES_PROJECTOR_SHADOW_STRENGTH
 import app.linkpoint.viewer.world.gles.GlesDrawItem
 import app.linkpoint.viewer.world.gles.GlesEnvironmentPasses
 import app.linkpoint.viewer.world.gles.GlesLightSceneEntry
+import app.linkpoint.viewer.world.gles.GlesLightUniform
 import app.linkpoint.viewer.world.gles.GlesProgram
 import app.linkpoint.viewer.world.gles.GlesProjectorShadowSlotCache
 import app.linkpoint.viewer.world.gles.GlesProjectorTextureHandle
@@ -39,7 +44,9 @@ import app.linkpoint.viewer.world.gles.computeGlesShadowTargetBytes
 import app.linkpoint.viewer.world.gles.evaluateGlesProjectorShadowAtlasPcf
 import app.linkpoint.viewer.world.gles.evaluateGlesProjectorShadowVisibility
 import app.linkpoint.viewer.world.gles.hasGlesProjectorShadowParamsChanged
+import app.linkpoint.viewer.world.gles.packGlesPointLightUniforms
 import app.linkpoint.viewer.world.gles.projectGlesProjectorShadowPoint
+import app.linkpoint.viewer.world.gles.resolveGlesMaxPointLights
 import app.linkpoint.viewer.world.gles.resolveGlesProjectorBudget
 import app.linkpoint.viewer.world.gles.resolveGlesProjectorShadowPrograms
 import app.linkpoint.viewer.world.gles.resolveGlesProjectorShadowSlotSize
@@ -122,8 +129,9 @@ class GlesLightingAndProjectorTest {
         assertTrue("ES3 TERRAIN FS must loop over uLightCount", es3.fragmentSource.contains("if (i >= uLightCount) break;"))
         assertTrue("ES3 TERRAIN FS must evaluate uLightPosRange", es3.fragmentSource.contains("uLightPosRange[i].xyz - vWorldPos"))
         assertTrue(
-            "ES3 TERRAIN FS must shade local point lights with evalPbrLightF0",
-            es3.fragmentSource.contains("direct += evalPbrLightF0(n, viewDir, pDir, uLightColorInt[i].rgb * (uLightColorInt[i].a * att * 2.2), albedoLin, metallic, roughness, F0);"),
+            "ES3 TERRAIN FS must shade local point lights with evalPbrLightF0 and SL falloff",
+            es3.fragmentSource.contains("float att = evalPointLightAttenuation(d / radius, uLightColorInt[i].a);") &&
+                es3.fragmentSource.contains("direct += evalPbrLightF0(n, viewDir, pDir, uLightColorInt[i].rgb * (att * 2.2), albedoLin, metallic, roughness, F0);"),
         )
         assertTrue(
             "ES3 TERRAIN FS must evaluate ES3 spot projectors with evalSpotProjectorsPbr",
@@ -138,17 +146,164 @@ class GlesLightingAndProjectorTest {
         assertTrue("ES2 TERRAIN FS must declare uLightCount", es2.fragmentSource.contains("uniform int uLightCount;"))
         assertTrue(
             "ES2 TERRAIN FS must declare uLightPosRange",
-            es2.fragmentSource.contains("uniform HIGHP vec4 uLightPosRange[${GlesShaderCatalog.MAX_POINT_LIGHTS}];"),
+            es2.fragmentSource.contains("uniform HIGHP vec4 uLightPosRange[${GlesShaderCatalog.MAX_POINT_LIGHTS_ES2}];"),
         )
         assertTrue(
             "ES2 TERRAIN FS must declare uLightColorInt",
-            es2.fragmentSource.contains("uniform vec4 uLightColorInt[${GlesShaderCatalog.MAX_POINT_LIGHTS}];"),
+            es2.fragmentSource.contains("uniform vec4 uLightColorInt[${GlesShaderCatalog.MAX_POINT_LIGHTS_ES2}];"),
         )
         assertTrue("ES2 TERRAIN FS must loop over uLightCount", es2.fragmentSource.contains("if (i >= uLightCount) break;"))
-        assertTrue("ES2 TERRAIN FS must accumulate uLightColorInt", es2.fragmentSource.contains("accum += uLightColorInt[i].rgb"))
+        assertTrue(
+            "ES2 TERRAIN FS must evaluate SL falloff and accumulate premultiplied uLightColorInt",
+            es2.fragmentSource.contains("float att = evalPointLightAttenuation(d / radius, uLightColorInt[i].a);") &&
+                es2.fragmentSource.contains("accum += uLightColorInt[i].rgb * (att * (0.25 + 0.75 * pNdl));"),
+        )
         assertFalse("ES2 TERRAIN FS must not declare uProjCount", es2.fragmentSource.contains("uProjCount"))
         assertFalse("ES2 TERRAIN FS must not declare uProjShadowMap", es2.fragmentSource.contains("uProjShadowMap"))
         assertFalse("ES2 TERRAIN FS must not use textureLod", es2.fragmentSource.contains("textureLod("))
+    }
+
+    @Test
+    fun allPointLightShadersSplitEs3Es2CapsAndEvaluateSecondLifeFalloff() {
+        assertEquals(24, GlesShaderCatalog.MAX_POINT_LIGHTS_ES3)
+        assertEquals(8, GlesShaderCatalog.MAX_POINT_LIGHTS_ES2)
+        assertEquals(240, GlesShaderCatalog.FRAME_UBO_FLOATS)
+        assertTrue(
+            "FrameUniforms UBO (960 bytes) must stay well below 16,384-byte ES 3.0 minimum",
+            GlesShaderCatalog.FRAME_UBO_FLOATS * 4 <= 16_384,
+        )
+
+        val es3PointLightPrograms = listOf(
+            GlesShaderProgramId.PRIM_LIT,
+            GlesShaderProgramId.RIGGED_MESH,
+            GlesShaderProgramId.TERRAIN,
+            GlesShaderProgramId.PARTICLE,
+        )
+        for (id in es3PointLightPrograms) {
+            val fs = GlesShaderCatalog.shaderPair(id, useEs3 = true).fragmentSource
+            assertTrue("${id.name} ES3 must declare 24-light uLightPosRange", fs.contains("highp vec4 uLightPosRange[24];"))
+            assertTrue("${id.name} ES3 must declare 24-light uLightColorInt", fs.contains("highp vec4 uLightColorInt[24];"))
+            assertTrue("${id.name} ES3 must loop up to 24 lights", fs.contains("for (int i = 0; i < 24; i++)"))
+            assertTrue("${id.name} ES3 must keep early exit on uLightCount", fs.contains("if (i >= uLightCount) break;"))
+            assertTrue(
+                "${id.name} ES3 must define evalPointLightAttenuation matching SL legacyDistanceAttenuation",
+                fs.contains("float evalPointLightAttenuation(float distN, float falloff)") &&
+                    fs.contains("float atten = 1.0 - clamp((distN + safeFalloff) / (1.0 + safeFalloff), 0.0, 1.0);") &&
+                    fs.contains("return atten * atten * 2.0;"),
+            )
+            assertTrue(
+                "${id.name} ES3 must pass uLightColorInt[i].a falloff to evalPointLightAttenuation",
+                fs.contains("evalPointLightAttenuation(") && fs.contains("uLightColorInt[i].a)"),
+            )
+            assertFalse(
+                "${id.name} ES3 must not use old hardcoded quadratic radius decay",
+                fs.contains("float att = 1.0 - (d / radius);") || fs.contains("float att = 1.0 - (dist / radius);"),
+            )
+        }
+
+        val es2PointLightPrograms = listOf(
+            GlesShaderProgramId.PRIM_LIT,
+            GlesShaderProgramId.RIGGED_MESH,
+            GlesShaderProgramId.TERRAIN,
+        )
+        for (id in es2PointLightPrograms) {
+            val fs = GlesShaderCatalog.shaderPair(id, useEs3 = false).fragmentSource
+            assertTrue("${id.name} ES2 must declare 8-light uLightPosRange", fs.contains("uniform HIGHP vec4 uLightPosRange[8];"))
+            assertTrue("${id.name} ES2 must declare 8-light uLightColorInt", fs.contains("uniform vec4 uLightColorInt[8];"))
+            assertTrue("${id.name} ES2 must loop up to 8 lights", fs.contains("for (int i = 0; i < 8; i++)"))
+            assertTrue("${id.name} ES2 must keep early exit on uLightCount", fs.contains("if (i >= uLightCount) break;"))
+            assertTrue("${id.name} ES2 must define evalPointLightAttenuation", fs.contains("float evalPointLightAttenuation(float distN, float falloff)"))
+            assertFalse("${id.name} ES2 must not add an extra uLightFalloff uniform array", fs.contains("uLightFalloff"))
+        }
+    }
+
+    @Test
+    fun packGlesPointLightUniformsPremultipliesRgbAndPacksDeferredFalloffInto24LightUbo() {
+        val lights = (0 until 24).map { idx ->
+            GlesLightUniform(
+                x = idx.toFloat(),
+                y = idx * 2f,
+                z = idx * 3f,
+                radius = 4f + idx * 0.5f,
+                r = 0.8f,
+                g = 0.5f,
+                b = 0.25f,
+                intensity = 0.25f + idx * 0.1f,
+                falloff = (idx * 0.12f) - 0.2f, // exercises clamping below LIGHT_MIN_FALLOFF and above LIGHT_MAX_FALLOFF
+            )
+        }
+        val posRange = FloatArray(GlesShaderCatalog.MAX_POINT_LIGHTS_ES3 * 4)
+        val colorFalloff = FloatArray(GlesShaderCatalog.MAX_POINT_LIGHTS_ES3 * 4)
+        val packedCount = packGlesPointLightUniforms(lights, posRange, colorFalloff)
+        assertEquals(24, packedCount)
+
+        for (i in lights.indices) {
+            val l = lights[i]
+            val base = i * 4
+            assertEquals(l.x, posRange[base], 1e-6f)
+            assertEquals(l.y, posRange[base + 1], 1e-6f)
+            assertEquals(l.z, posRange[base + 2], 1e-6f)
+            assertEquals(l.radius, posRange[base + 3], 1e-6f)
+            assertEquals(l.r * l.intensity, colorFalloff[base], 1e-6f)
+            assertEquals(l.g * l.intensity, colorFalloff[base + 1], 1e-6f)
+            assertEquals(l.b * l.intensity, colorFalloff[base + 2], 1e-6f)
+            val expectedFalloff = l.falloff.coerceIn(LIGHT_MIN_FALLOFF, LIGHT_MAX_FALLOFF) * DEFERRED_LIGHT_FALLOFF
+            assertEquals(expectedFalloff, colorFalloff[base + 3], 1e-6f)
+            // Verify shader attenuation formula agrees with LightParams.legacyDistanceAttenuation.
+            val distN = 0.5f
+            val t = 1f - ((distN + expectedFalloff) / (1f + expectedFalloff)).coerceIn(0f, 1f)
+            assertEquals(legacyDistanceAttenuation(distN, expectedFalloff), t * t * 2f, 1e-6f)
+        }
+
+        // Pack into FrameUniforms UBO and verify all 24 slots land at offsets 48..143 and 144..239.
+        val ubo = FloatArray(GlesShaderCatalog.FRAME_UBO_FLOATS)
+        val ident = FloatArray(16)
+        val v3 = floatArrayOf(0.5f, 0.5f, 0.5f)
+        GlesUniformBuffers.packFrameArray(
+            out = ubo,
+            viewProj = ident,
+            fogColor = v3,
+            waterHeight = 20f,
+            fogDensity = 0.01f,
+            fogHeightFalloff = 0.01f,
+            bloomStrength = 0.2f,
+            toneMapEnabled = 1f,
+            fogInscatter = v3,
+            waterFogColor = v3,
+            waterFogDensity = 1f,
+            waterFogKS = 1f,
+            camPos = v3,
+            lightCount = 24,
+            lightDir = v3,
+            lightColor = v3,
+            ambientColor = v3,
+            lightPosRange = posRange,
+            lightColorInt = colorFalloff,
+        )
+        assertEquals(24f, ubo[35], 1e-6f)
+        assertEquals(posRange[0], ubo[48], 1e-6f)
+        assertEquals(posRange[95], ubo[143], 1e-6f)
+        assertEquals(colorFalloff[0], ubo[144], 1e-6f)
+        assertEquals(colorFalloff[95], ubo[239], 1e-6f)
+    }
+
+    @Test
+    fun resolveGlesMaxPointLightsAllows24OnEs3AndClampsTo8OnEs2() {
+        val highBudget = effectsBudget(maxGlesLocalLights = 24)
+        assertEquals(24, resolveGlesMaxPointLights(highBudget, isEs3 = true))
+        assertEquals(8, resolveGlesMaxPointLights(highBudget, isEs3 = false))
+
+        val midBudget = effectsBudget(maxGlesLocalLights = 12)
+        assertEquals(12, resolveGlesMaxPointLights(midBudget, isEs3 = true))
+        assertEquals(8, resolveGlesMaxPointLights(midBudget, isEs3 = false))
+
+        val lowBudget = effectsBudget(maxGlesLocalLights = 4)
+        assertEquals(4, resolveGlesMaxPointLights(lowBudget, isEs3 = true))
+        assertEquals(4, resolveGlesMaxPointLights(lowBudget, isEs3 = false))
+
+        val zeroBudget = effectsBudget(maxGlesLocalLights = 0)
+        assertEquals(0, resolveGlesMaxPointLights(zeroBudget, isEs3 = true))
+        assertEquals(0, resolveGlesMaxPointLights(zeroBudget, isEs3 = false))
     }
 
     @Test

@@ -387,9 +387,23 @@ class FilamentSharedCoreTest {
             radiusOf = { it.radius },
             intensityOf = { it.intensity },
         )
-        assertEquals(8, glesLights.size)
+        assertEquals(24, glesLights.size)
         assertEquals(1L, glesLights.first().id)
-        assertEquals(8L, glesLights.last().id)
+        assertEquals(24L, glesLights.last().id)
+
+        val glesEs2Lights = LocalLightBudgeter.selectTopLights(
+            candidates = lights,
+            cameraPos = cam,
+            maxLights = LocalLightBudgeter.DEFAULT_GLES_ES2_MAX_LOCAL_LIGHTS,
+            maxRangeMeters = 96f,
+            idOf = { it.id },
+            posOf = { it.pos },
+            radiusOf = { it.radius },
+            intensityOf = { it.intensity },
+        )
+        assertEquals(8, glesEs2Lights.size)
+        assertEquals(1L, glesEs2Lights.first().id)
+        assertEquals(8L, glesEs2Lights.last().id)
     }
 
     @Test

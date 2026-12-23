@@ -908,7 +908,7 @@ class GlesSkyIblManager internal constructor(
     dynamicGenerator: ((Sky, SkyState) -> DynamicCubemap.Cubemap)? = null,
     bootstrapGenerator: (() -> GlesSkyIblWorker.ReadyBootstrap)? = null,
     executorFactory: () -> ExecutorService = GlesSkyIblWorker.DEFAULT_EXECUTOR_FACTORY,
-    private val staticIblCache: GlesStaticIblCache? = null,
+    internal val staticIblCache: GlesStaticIblCache? = null,
 ) {
     constructor(
         workerExecutor: ExecutorService? = null,
@@ -920,7 +920,7 @@ class GlesSkyIblManager internal constructor(
         dynamicGenerator = null,
         bootstrapGenerator = null,
         executorFactory = GlesSkyIblWorker.DEFAULT_EXECUTOR_FACTORY,
-        staticIblCache = null,
+        staticIblCache = sharedStaticIblCache,
     )
 
     private val worker = GlesSkyIblWorker(
@@ -1731,6 +1731,9 @@ class GlesSkyIblManager internal constructor(
                 neutralCubemap = cachedNeutralPackedCubemap,
             )
         }
+
+        /** Process-wide static IBL cache shared across GL contexts and [GlesSkyIblManager] instances. */
+        internal val sharedStaticIblCache: GlesStaticIblCache = GlesStaticIblCache()
 
         internal fun getOrCreateCachedNeutralPackedCubemap(): GlesCubemapPacker.PackedCubemap = cachedNeutralPackedCubemap
 
