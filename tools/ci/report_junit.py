@@ -11,17 +11,20 @@ Uses only the Python standard library and works with `permissions: contents: rea
 (no GitHub API token scopes required).
 """
 import argparse
+from datetime import datetime, timezone
 import glob
 import json
 import math
 import os
+import re
+import statistics
 import sys
 import xml.etree.ElementTree as ET
 
 _CI_DIR = os.path.dirname(os.path.abspath(__file__))
 if _CI_DIR not in sys.path:
     sys.path.insert(0, _CI_DIR)
-from strict_json import load_json_strict, require_valid_commit_sha
+from strict_json import is_valid_commit_sha, load_json_strict, require_valid_commit_sha
 
 
 MAX_TRACE_CHARS = 3000
@@ -256,6 +259,15 @@ LATENCY_BASELINE_SCHEMA_VERSION = 1
 DEFAULT_LATENCY_SOFT_THRESHOLD_PCT = 50.0
 DEFAULT_LATENCY_HARD_THRESHOLD_PCT = 150.0
 DEFAULT_LATENCY_MIN_DELTA_MS = 250.0
+DEFAULT_LATENCY_MIN_DELTA_REL_CAP = 0.15
+MAX_UNCAPPED_LATENCY_NOISE_FLOOR_REL_CAP = 3.0
+MAX_ZERO_ELAPSED_LATENCY_MIN_DELTA_MS = 250.0
+
+_WORKFLOW_INPUT_DEFAULT_RE = re.compile(r"^\s+default:\s*['\"]?([^'\"\s#]+)['\"]?\s*(?:#.*)?$")
+_WORKFLOW_ENV_FALLBACK_RE = re.compile(
+    r"^\s+([A-Z0-9_]+):\s*\$\{\{\s*inputs\.([a-z0-9_]+)\s*\|\|\s*['\"]([^'\"]+)['\"]\s*\}\}\s*(?:#.*)?$"
+)
+_WORKFLOW_PERMISSION_ENTRY_RE = re.compile(r"^\s+([a-z0-9_-]+):\s*([a-z0-9_-]+)\s*(?:#.*)?$")
 
 
 def _require_finite_number(value, label, *, non_negative=False):
@@ -265,6 +277,37 @@ def _require_finite_number(value, label, *, non_negative=False):
     if non_negative and num < 0.0:
         raise ValueError(f"{label} must be non-negative (got {value!r})")
     return num
+
+
+def resolve_latency_noise_floor(
+    base_ms,
+    *,
+    metric_override=None,
+    default_min_delta=DEFAULT_LATENCY_MIN_DELTA_MS,
+    min_delta_rel_cap=DEFAULT_LATENCY_MIN_DELTA_REL_CAP,
+    allow_uncapped=False,
+):
+    """Resolve the effective absolute noise floor (ms) for a live-latency metric.
+
+    Mirrors ``resolve_noise_floor`` in ``tools/ci/report_benchmarks.py``.
+    Uses a per-metric ``minDeltaMs`` override if provided, or otherwise
+    ``default_min_delta``. For non-zero ``base_ms`` when ``min_delta_rel_cap > 0``
+    and ``allow_uncapped`` is ``False``, the floor is capped by
+    ``abs(base_ms) * min_delta_rel_cap`` so oversized overrides or defaults
+    never blind regression gates. Explicit ``allowUncappedNoiseFloor`` opt-out
+    entries remain bounded by ``MAX_UNCAPPED_LATENCY_NOISE_FLOOR_REL_CAP``.
+    """
+    if metric_override is not None:
+        base_floor = max(0.0, float(metric_override))
+    else:
+        base_floor = max(0.0, float(default_min_delta))
+    base_val = float(base_ms)
+    if base_val != 0.0:
+        if not allow_uncapped and float(min_delta_rel_cap) > 0.0:
+            return min(base_floor, abs(base_val) * float(min_delta_rel_cap))
+        if allow_uncapped and MAX_UNCAPPED_LATENCY_NOISE_FLOOR_REL_CAP > 0.0:
+            return min(base_floor, abs(base_val) * MAX_UNCAPPED_LATENCY_NOISE_FLOOR_REL_CAP)
+    return base_floor
 
 
 def validate_latency_baseline_document(data, source="<latency-baseline>"):
@@ -310,11 +353,18 @@ def validate_latency_baseline_document(data, source="<latency-baseline>"):
         f"Latency baseline file {source!r} defaults.hardThresholdPct",
         non_negative=True,
     )
-    _require_finite_number(
+    default_min_delta = _require_finite_number(
         defaults.get("minDeltaMs"),
         f"Latency baseline file {source!r} defaults.minDeltaMs",
         non_negative=True,
     )
+    default_min_rel_cap = DEFAULT_LATENCY_MIN_DELTA_REL_CAP
+    if "minDeltaRelCap" in defaults:
+        default_min_rel_cap = _require_finite_number(
+            defaults.get("minDeltaRelCap"),
+            f"Latency baseline file {source!r} defaults.minDeltaRelCap",
+            non_negative=True,
+        )
     if default_soft > default_hard:
         raise ValueError(
             f"Latency baseline file {source!r} defaults.softThresholdPct ({default_soft}) "
@@ -337,7 +387,7 @@ def validate_latency_baseline_document(data, source="<latency-baseline>"):
                 f"Latency baseline entry {key!r} in {source!r} must be a JSON object"
             )
 
-        _require_finite_number(
+        entry_elapsed = _require_finite_number(
             entry.get("elapsedMs"),
             f"Latency baseline entry {key!r} elapsedMs",
             non_negative=True,
@@ -357,19 +407,219 @@ def validate_latency_baseline_document(data, source="<latency-baseline>"):
                 f"Latency baseline entry {key!r} hardThresholdPct",
                 non_negative=True,
             )
+        entry_min_delta = None
         if "minDeltaMs" in entry:
-            _require_finite_number(
+            entry_min_delta = _require_finite_number(
                 entry["minDeltaMs"],
                 f"Latency baseline entry {key!r} minDeltaMs",
                 non_negative=True,
             )
+        allow_uncapped = False
+        if "allowUncappedNoiseFloor" in entry:
+            raw_allow_uncapped = entry["allowUncappedNoiseFloor"]
+            if not isinstance(raw_allow_uncapped, bool):
+                raise ValueError(
+                    f"Latency baseline entry {key!r} allowUncappedNoiseFloor must be a boolean "
+                    f"(got {raw_allow_uncapped!r})"
+                )
+            allow_uncapped = raw_allow_uncapped
         if entry_soft > entry_hard:
             raise ValueError(
                 f"Latency baseline entry {key!r} softThresholdPct ({entry_soft}) "
                 f"must be <= hardThresholdPct ({entry_hard})"
             )
 
+        if not allow_uncapped:
+            effective_floor = resolve_latency_noise_floor(
+                entry_elapsed,
+                metric_override=entry_min_delta,
+                default_min_delta=default_min_delta,
+                min_delta_rel_cap=default_min_rel_cap,
+                allow_uncapped=False,
+            )
+            if entry_elapsed != 0.0:
+                soft_abs = abs(entry_elapsed) * (entry_soft / 100.0)
+                if entry_min_delta is not None and entry_min_delta > 0.0 and entry_min_delta >= soft_abs:
+                    raise ValueError(
+                        f"Latency baseline entry {key!r} has blinding minDeltaMs ({entry_min_delta}) "
+                        f">= soft threshold delta ({soft_abs:.6g}, {entry_soft:.1f}% of elapsedMs {entry_elapsed}); "
+                        f"remove the stale override or set 'allowUncappedNoiseFloor': true."
+                    )
+                if effective_floor > 0.0 and effective_floor >= soft_abs:
+                    raise ValueError(
+                        f"Latency baseline entry {key!r} has blinding effective noise floor ({effective_floor:.6g}) "
+                        f">= soft threshold delta ({soft_abs:.6g}, {entry_soft:.1f}% of elapsedMs {entry_elapsed}); "
+                        f"lower minDeltaRelCap/noise floor or set 'allowUncappedNoiseFloor': true."
+                    )
+            else:
+                if entry_min_delta is not None and entry_min_delta > MAX_ZERO_ELAPSED_LATENCY_MIN_DELTA_MS:
+                    raise ValueError(
+                        f"Latency baseline entry {key!r} with elapsedMs=0 has oversized minDeltaMs "
+                        f"({entry_min_delta}) > strict cap ({MAX_ZERO_ELAPSED_LATENCY_MIN_DELTA_MS}); "
+                        f"lower minDeltaMs or set 'allowUncappedNoiseFloor': true."
+                    )
+                if effective_floor > MAX_ZERO_ELAPSED_LATENCY_MIN_DELTA_MS:
+                    raise ValueError(
+                        f"Latency baseline entry {key!r} with elapsedMs=0 has oversized effective noise floor "
+                        f"({effective_floor:.6g}) > strict cap ({MAX_ZERO_ELAPSED_LATENCY_MIN_DELTA_MS}); "
+                        f"lower defaults.minDeltaMs or set 'allowUncappedNoiseFloor': true."
+                    )
+
     return data
+
+
+def parse_latency_refresh_workflow_defaults(workflow_path):
+    """Extract workflow_dispatch input defaults, env fallbacks, and permissions from a latency refresh workflow."""
+    if not os.path.isfile(workflow_path):
+        raise FileNotFoundError(f"Refresh workflow file not found: {workflow_path}")
+    with open(workflow_path, encoding="utf-8") as fh:
+        lines = fh.readlines()
+
+    input_defaults = {}
+    env_fallbacks = {}
+    permissions = {}
+
+    in_workflow_dispatch = False
+    in_inputs = False
+    current_input = None
+    in_permissions = False
+    in_jobs = False
+    in_refresh_job = False
+
+    for raw_line in lines:
+        line = raw_line.rstrip("\r\n")
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        indent = len(line) - len(line.lstrip(" "))
+
+        if indent == 0:
+            in_workflow_dispatch = False
+            in_inputs = False
+            current_input = None
+            in_permissions = stripped == "permissions:"
+            in_jobs = stripped == "jobs:"
+            in_refresh_job = False
+            continue
+
+        if in_permissions:
+            if indent == 2:
+                match = _WORKFLOW_PERMISSION_ENTRY_RE.match(line)
+                if match:
+                    permissions[match.group(1)] = match.group(2)
+            continue
+
+        if not in_jobs:
+            if indent == 2:
+                in_workflow_dispatch = stripped == "workflow_dispatch:"
+                in_inputs = False
+                current_input = None
+            elif in_workflow_dispatch and indent == 4:
+                in_inputs = stripped == "inputs:"
+                current_input = None
+            elif in_inputs and indent == 6 and stripped.endswith(":"):
+                current_input = stripped[:-1].strip()
+            elif in_inputs and current_input and indent == 8:
+                match = _WORKFLOW_INPUT_DEFAULT_RE.match(line)
+                if match:
+                    input_defaults[current_input] = match.group(1)
+        else:
+            if indent == 2 and stripped.endswith(":"):
+                job_name = stripped[:-1].strip()
+                in_refresh_job = job_name in (
+                    "refresh-opensim-live-latency-baseline",
+                    "refresh-latency-baseline",
+                    "refresh-baseline",
+                )
+            elif in_refresh_job:
+                match = _WORKFLOW_ENV_FALLBACK_RE.match(line)
+                if match:
+                    env_name, _input_name, fallback_val = match.groups()
+                    env_fallbacks[env_name] = fallback_val
+
+    return input_defaults, env_fallbacks, permissions
+
+
+def validate_latency_baseline_workflow_alignment(
+    baseline_doc,
+    workflow_path,
+    *,
+    baseline_source="<latency-baseline>",
+):
+    """Verify latency baseline defaults align with the read-only refresh workflow."""
+    defaults = baseline_doc.get("defaults")
+    if not isinstance(defaults, dict):
+        raise ValueError(f"Latency baseline file {baseline_source!r} must contain a 'defaults' JSON object")
+
+    input_defaults, env_fallbacks, permissions = parse_latency_refresh_workflow_defaults(workflow_path)
+    mismatches = []
+
+    if permissions.get("contents") != "read" or any(v == "write" for v in permissions.values()):
+        mismatches.append(
+            f"{workflow_path} must declare read-only permissions (contents: read), got {permissions!r}"
+        )
+
+    required_mappings = (
+        ("softThresholdPct", "soft_threshold_pct", "SOFT_THRESHOLD_PCT", float),
+        ("hardThresholdPct", "hard_threshold_pct", "HARD_THRESHOLD_PCT", float),
+        ("minDeltaMs", "min_delta_ms", "MIN_DELTA_MS", float),
+    )
+    optional_mappings = (
+        ("minDeltaRelCap", "min_delta_rel_cap", "MIN_DELTA_REL_CAP", float),
+    )
+    expected_mappings = list(required_mappings)
+    for mapping in optional_mappings:
+        baseline_key, input_key, env_key, _ = mapping
+        if baseline_key in defaults or input_key in input_defaults or env_key in env_fallbacks:
+            expected_mappings.append(mapping)
+
+    for baseline_key, input_key, env_key, caster in expected_mappings:
+        if baseline_key not in defaults:
+            mismatches.append(f"{baseline_source} defaults.{baseline_key} is missing")
+            continue
+        baseline_val = caster(defaults[baseline_key])
+
+        raw_input_val = input_defaults.get(input_key)
+        if raw_input_val is None:
+            mismatches.append(f"{workflow_path} workflow_dispatch.inputs.{input_key}.default is missing")
+        else:
+            try:
+                parsed_input_val = caster(raw_input_val)
+            except ValueError:
+                mismatches.append(
+                    f"{workflow_path} workflow_dispatch.inputs.{input_key}.default={raw_input_val!r} "
+                    f"is not a valid {caster.__name__}"
+                )
+            else:
+                if parsed_input_val != baseline_val:
+                    mismatches.append(
+                        f"defaults.{baseline_key}={baseline_val} != "
+                        f"workflow_dispatch.inputs.{input_key}.default={parsed_input_val}"
+                    )
+
+        raw_env_val = env_fallbacks.get(env_key)
+        if raw_env_val is None:
+            mismatches.append(f"{workflow_path} refresh job env.{env_key} fallback is missing")
+        else:
+            try:
+                parsed_env_val = caster(raw_env_val)
+            except ValueError:
+                mismatches.append(
+                    f"{workflow_path} refresh job env.{env_key} fallback={raw_env_val!r} "
+                    f"is not a valid {caster.__name__}"
+                )
+            else:
+                if parsed_env_val != baseline_val:
+                    mismatches.append(
+                        f"defaults.{baseline_key}={baseline_val} != "
+                        f"refresh job env.{env_key} fallback={parsed_env_val}"
+                    )
+
+    if mismatches:
+        raise ValueError(
+            f"Latency baseline defaults in {baseline_source!r} drifted from {workflow_path!r}: "
+            + "; ".join(mismatches)
+        )
 
 
 def load_latency_baseline(baseline_path):
@@ -381,6 +631,103 @@ def load_latency_baseline(baseline_path):
     return validate_latency_baseline_document(data, source=baseline_path)
 
 
+def build_latency_baseline_document(
+    latency_reports,
+    *,
+    existing_baseline=None,
+    soft_threshold_pct=None,
+    hard_threshold_pct=None,
+    min_delta_ms=None,
+    min_delta_rel_cap=None,
+    commit_sha=None,
+    commit_branch=None,
+    opensim_version="0.9.3.0",
+    generated_at_utc=None,
+):
+    """Build a schema-validated candidate live-latency baseline document from latency reports."""
+    existing_defaults = (
+        existing_baseline.get("defaults")
+        if isinstance(existing_baseline, dict) and isinstance(existing_baseline.get("defaults"), dict)
+        else {}
+    )
+    resolved_soft = float(
+        soft_threshold_pct
+        if soft_threshold_pct is not None
+        else existing_defaults.get("softThresholdPct", DEFAULT_LATENCY_SOFT_THRESHOLD_PCT)
+    )
+    resolved_hard = float(
+        hard_threshold_pct
+        if hard_threshold_pct is not None
+        else existing_defaults.get("hardThresholdPct", DEFAULT_LATENCY_HARD_THRESHOLD_PCT)
+    )
+    resolved_min_delta = float(
+        min_delta_ms
+        if min_delta_ms is not None
+        else existing_defaults.get("minDeltaMs", DEFAULT_LATENCY_MIN_DELTA_MS)
+    )
+    resolved_min_rel_cap = float(
+        min_delta_rel_cap
+        if min_delta_rel_cap is not None
+        else existing_defaults.get("minDeltaRelCap", DEFAULT_LATENCY_MIN_DELTA_REL_CAP)
+    )
+
+    samples_by_key = {}
+    for report in latency_reports or []:
+        suite = report.get("suite") or ""
+        test_name = report.get("testName") or ""
+        label = f"{suite}.{test_name}" if suite else test_name
+        for op in report.get("operations") or []:
+            if not isinstance(op, dict):
+                continue
+            op_name = op.get("name")
+            if not op_name:
+                continue
+            op_status = str(op.get("status") or "").strip().upper()
+            if op_status and op_status not in ("OK", "PASS"):
+                continue
+            elapsed = op.get("elapsedMs")
+            if not isinstance(elapsed, (int, float)) or isinstance(elapsed, bool) or not math.isfinite(float(elapsed)):
+                continue
+            if float(elapsed) < 0.0:
+                continue
+            key = f"{label}::{op_name}"
+            samples_by_key.setdefault(key, []).append(float(elapsed))
+
+    if not samples_by_key:
+        raise ValueError("Cannot build latency baseline document: no supported latency operations found")
+
+    metrics = {}
+    for key in sorted(samples_by_key.keys()):
+        median_ms = round(float(statistics.median(samples_by_key[key])), 1)
+        metrics[key] = {"elapsedMs": median_ms}
+
+    doc = {
+        "schemaVersion": LATENCY_BASELINE_SCHEMA_VERSION,
+        "generatedAtUtc": generated_at_utc or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    }
+
+    sha_candidate = (commit_sha if commit_sha is not None else os.environ.get("GITHUB_SHA", "")).strip()
+    branch_candidate = (commit_branch if commit_branch is not None else os.environ.get("GITHUB_REF_NAME", "")).strip()
+    if sha_candidate and is_valid_commit_sha(sha_candidate):
+        doc["commit"] = {
+            "sha": sha_candidate,
+            "branch": branch_candidate or "main",
+        }
+
+    doc["environment"] = {
+        "os": "Linux",
+        "opensimVersion": opensim_version,
+    }
+    doc["defaults"] = {
+        "softThresholdPct": resolved_soft,
+        "hardThresholdPct": resolved_hard,
+        "minDeltaMs": resolved_min_delta,
+        "minDeltaRelCap": resolved_min_rel_cap,
+    }
+    doc["metrics"] = metrics
+    return validate_latency_baseline_document(doc, source="<candidate-latency-baseline>")
+
+
 def compare_latency_against_baseline(latency_reports, baseline_doc):
     """Compare live-latency operation timings against a committed latency baseline JSON."""
     if not isinstance(baseline_doc, dict):
@@ -389,6 +736,7 @@ def compare_latency_against_baseline(latency_reports, baseline_doc):
     default_soft = float(defaults.get("softThresholdPct", DEFAULT_LATENCY_SOFT_THRESHOLD_PCT))
     default_hard = float(defaults.get("hardThresholdPct", DEFAULT_LATENCY_HARD_THRESHOLD_PCT))
     default_min_delta = float(defaults.get("minDeltaMs", DEFAULT_LATENCY_MIN_DELTA_MS))
+    default_min_rel_cap = float(defaults.get("minDeltaRelCap", DEFAULT_LATENCY_MIN_DELTA_REL_CAP))
     metrics_map = baseline_doc.get("metrics") if isinstance(baseline_doc.get("metrics"), dict) else {}
 
     rows = []
@@ -401,18 +749,52 @@ def compare_latency_against_baseline(latency_reports, baseline_doc):
             if not isinstance(op, dict):
                 continue
             op_name = op.get("name")
-            elapsed = op.get("elapsedMs")
-            if not op_name or not isinstance(elapsed, (int, float)) or isinstance(elapsed, bool):
+            if not op_name:
                 continue
             key = f"{label}::{op_name}"
-            seen_keys.add(key)
+            op_status = str(op.get("status") or "").strip().upper()
             base_entry = metrics_map.get(key)
             base_ms = base_entry.get("elapsedMs") if isinstance(base_entry, dict) else None
-            if (
-                not isinstance(base_entry, dict)
-                or not isinstance(base_ms, (int, float))
-                or isinstance(base_ms, bool)
-            ):
+            has_base = (
+                isinstance(base_entry, dict)
+                and isinstance(base_ms, (int, float))
+                and not isinstance(base_ms, bool)
+            )
+            if op_status == "UNSUPPORTED":
+                seen_keys.add(key)
+                soft_pct = float(base_entry.get("softThresholdPct", default_soft)) if has_base else default_soft
+                hard_pct = float(base_entry.get("hardThresholdPct", default_hard)) if has_base else default_hard
+                effective_min_delta = (
+                    resolve_latency_noise_floor(
+                        base_ms,
+                        metric_override=base_entry.get("minDeltaMs"),
+                        default_min_delta=default_min_delta,
+                        min_delta_rel_cap=default_min_rel_cap,
+                        allow_uncapped=bool(base_entry.get("allowUncappedNoiseFloor", False)),
+                    )
+                    if has_base
+                    else default_min_delta
+                )
+                rows.append({
+                    "key": key,
+                    "label": label,
+                    "operation": op_name,
+                    "currentMs": None,
+                    "baselineMs": float(base_ms) if has_base else None,
+                    "deltaMs": None,
+                    "deltaPct": None,
+                    "softThresholdPct": soft_pct,
+                    "hardThresholdPct": hard_pct,
+                    "minDeltaMs": effective_min_delta,
+                    "status": "UNSUPPORTED",
+                })
+                continue
+
+            elapsed = op.get("elapsedMs")
+            if not isinstance(elapsed, (int, float)) or isinstance(elapsed, bool):
+                continue
+            seen_keys.add(key)
+            if not has_base:
                 rows.append({
                     "key": key,
                     "label": label,
@@ -429,7 +811,13 @@ def compare_latency_against_baseline(latency_reports, baseline_doc):
                 continue
             soft_pct = float(base_entry.get("softThresholdPct", default_soft))
             hard_pct = float(base_entry.get("hardThresholdPct", default_hard))
-            min_delta = float(base_entry.get("minDeltaMs", default_min_delta))
+            min_delta = resolve_latency_noise_floor(
+                base_ms,
+                metric_override=base_entry.get("minDeltaMs"),
+                default_min_delta=default_min_delta,
+                min_delta_rel_cap=default_min_rel_cap,
+                allow_uncapped=bool(base_entry.get("allowUncappedNoiseFloor", False)),
+            )
 
             delta_ms = float(elapsed) - float(base_ms)
             if base_ms > 0:
@@ -472,7 +860,13 @@ def compare_latency_against_baseline(latency_reports, baseline_doc):
             label, op_name = expected_key, expected_key
         soft_pct = float(base_entry.get("softThresholdPct", default_soft))
         hard_pct = float(base_entry.get("hardThresholdPct", default_hard))
-        min_delta = float(base_entry.get("minDeltaMs", default_min_delta))
+        min_delta = resolve_latency_noise_floor(
+            base_ms,
+            metric_override=base_entry.get("minDeltaMs"),
+            default_min_delta=default_min_delta,
+            min_delta_rel_cap=default_min_rel_cap,
+            allow_uncapped=bool(base_entry.get("allowUncappedNoiseFloor", False)),
+        )
         rows.append({
             "key": expected_key,
             "label": label,
@@ -489,10 +883,19 @@ def compare_latency_against_baseline(latency_reports, baseline_doc):
     return rows
 
 
-def emit_latency_baseline_annotations(latency_comparison, stream=None):
+def emit_latency_baseline_annotations(latency_comparison, stream=None, *, fail_on_new=False):
     out = stream or sys.stdout
     for row in latency_comparison or []:
         status = row.get("status")
+        if status == "NEW" and fail_on_new:
+            title = escape_annotation_property(f"Unbaselined Live Latency Metric: {row['key']}")
+            current_str = f"{row['currentMs']:.0f}ms" if row.get("currentMs") is not None else "unknown"
+            body = escape_annotation_value(
+                f"Live latency metric {row['key']} (measured {current_str}) is missing from the "
+                f"latency baseline; add a calibrated baseline entry or run the refresh workflow."
+            )
+            print(f"::error title={title}::{body}", file=out)
+            continue
         if status not in ("WARN", "FAIL", "MISSING"):
             continue
         if status == "MISSING":
@@ -797,9 +1200,63 @@ def build_arg_parser():
         help="Validate a committed live-latency baseline JSON file schema and exit without generating a report.",
     )
     ap.add_argument(
+        "--check-refresh-workflow",
+        default="",
+        help="Verify --validate-latency-baseline defaults align with a read-only baseline-refresh workflow.",
+    )
+    ap.add_argument(
+        "--write-latency-baseline",
+        default="",
+        help="Write a schema-validated candidate live-latency baseline JSON from parsed latency reports.",
+    )
+    ap.add_argument(
+        "--soft-threshold-pct",
+        type=float,
+        default=None,
+        help="Override defaults.softThresholdPct when writing a candidate baseline.",
+    )
+    ap.add_argument(
+        "--hard-threshold-pct",
+        type=float,
+        default=None,
+        help="Override defaults.hardThresholdPct when writing a candidate baseline.",
+    )
+    ap.add_argument(
+        "--min-delta-ms",
+        type=float,
+        default=None,
+        help="Override defaults.minDeltaMs when writing a candidate baseline.",
+    )
+    ap.add_argument(
+        "--min-delta-rel-cap",
+        type=float,
+        default=None,
+        help="Override defaults.minDeltaRelCap when writing a candidate baseline.",
+    )
+    ap.add_argument(
+        "--commit-sha",
+        default="",
+        help="Git commit SHA to record in commit.sha when using --write-latency-baseline.",
+    )
+    ap.add_argument(
+        "--commit-branch",
+        default="",
+        help="Git branch name to record in commit.branch when using --write-latency-baseline.",
+    )
+    ap.add_argument(
+        "--opensim-version",
+        default="0.9.3.0",
+        help="OpenSim version to record in environment.opensimVersion when using --write-latency-baseline.",
+    )
+    ap.add_argument(
         "--fail-on-latency-regression",
         action="store_true",
         help="Exit non-zero if any live-latency operation breaches its hard regression threshold.",
+    )
+    ap.add_argument(
+        "--fail-on-new",
+        action="store_true",
+        help="Exit non-zero if any supported live-latency operation is missing from the baseline (status NEW).",
     )
     ap.add_argument(
         "--summary-file",
@@ -816,17 +1273,28 @@ def main(argv=None):
     if args.validate_latency_baseline:
         try:
             baseline_doc = load_latency_baseline(args.validate_latency_baseline)
+            assert baseline_doc is not None
+            if args.check_refresh_workflow:
+                validate_latency_baseline_workflow_alignment(
+                    baseline_doc,
+                    args.check_refresh_workflow,
+                    baseline_source=args.validate_latency_baseline,
+                )
         except (OSError, ValueError, json.JSONDecodeError) as exc:
             print(
                 f"Latency baseline validation failed for {args.validate_latency_baseline}: {exc}",
                 file=sys.stderr,
             )
             return 1
-        assert baseline_doc is not None
+        extra = (
+            f", aligned with {args.check_refresh_workflow}"
+            if args.check_refresh_workflow
+            else ""
+        )
         print(
             f"[report_junit] OK: validated {args.validate_latency_baseline} "
             f"({len(baseline_doc['metrics'])} metric(s), "
-            f"schemaVersion={baseline_doc['schemaVersion']})."
+            f"schemaVersion={baseline_doc['schemaVersion']}{extra})."
         )
         return 0
 
@@ -843,9 +1311,36 @@ def main(argv=None):
                 file=sys.stderr,
             )
             return 1
+
+    if args.write_latency_baseline:
+        try:
+            candidate_doc = build_latency_baseline_document(
+                latency_reports,
+                existing_baseline=latency_baseline,
+                soft_threshold_pct=args.soft_threshold_pct,
+                hard_threshold_pct=args.hard_threshold_pct,
+                min_delta_ms=args.min_delta_ms,
+                min_delta_rel_cap=args.min_delta_rel_cap,
+                commit_sha=args.commit_sha or None,
+                commit_branch=args.commit_branch or None,
+                opensim_version=args.opensim_version,
+            )
+            out_parent = os.path.dirname(os.path.abspath(args.write_latency_baseline))
+            if out_parent:
+                os.makedirs(out_parent, exist_ok=True)
+            with open(args.write_latency_baseline, "w", encoding="utf-8") as fh:
+                json.dump(candidate_doc, fh, indent=2, sort_keys=False)
+                fh.write("\n")
+        except (OSError, ValueError) as exc:
+            print(
+                f"Failed to write candidate latency baseline {args.write_latency_baseline}: {exc}",
+                file=sys.stderr,
+            )
+            return 1
+
     latency_comparison = compare_latency_against_baseline(latency_reports, latency_baseline)
     emit_annotations(failures)
-    emit_latency_baseline_annotations(latency_comparison)
+    emit_latency_baseline_annotations(latency_comparison, fail_on_new=args.fail_on_new)
 
     include_log = False
     log_tail = None
@@ -876,6 +1371,10 @@ def main(argv=None):
         print(markdown)
     if args.fail_on_latency_regression and any(
         r.get("status") in ("FAIL", "MISSING") for r in latency_comparison
+    ):
+        return 1
+    if args.fail_on_new and any(
+        r.get("status") == "NEW" for r in latency_comparison
     ):
         return 1
     return 0

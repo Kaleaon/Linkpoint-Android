@@ -2824,6 +2824,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         junit_cmd = str(junit_step.get("run") or "")
         self.assertIn("--latency-baseline tools/ci/opensim_live_latency_baseline.json", junit_cmd)
         self.assertIn("--fail-on-latency-regression", junit_cmd)
+        self.assertIn("--fail-on-new", junit_cmd)
 
         cmp_cmd = str(cmp_step.get("run") or "")
         self.assertIn("python3 tools/ci/report_benchmarks.py", cmp_cmd)

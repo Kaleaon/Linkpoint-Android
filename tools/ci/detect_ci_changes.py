@@ -239,6 +239,7 @@ OPENSIM_RE = re.compile(
     r"|settings\.gradle(\.kts)?$"
     r"|gradle\.properties$"
     r"|\.github/workflows/opensim-live\.yml$"
+    r"|\.github/workflows/opensim-live-latency-baseline-refresh\.yml$"
     r")"
 )
 

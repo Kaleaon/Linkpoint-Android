@@ -265,15 +265,21 @@ jobs:
         if: always() && steps.decision.outputs.run_opensim == 'true'
         env:
           STEP_OUTCOME: ${{ steps.run-opensim-live.outcome }}
+          BIG_OAR: ${{ steps.decision.outputs.big_oar }}
         run: |
           if [ ! -f tools/opensim/report_junit.py ]; then
             exit 0
+          fi
+          EXTRA_FLAGS=()
+          if [ "${BIG_OAR:-false}" != "true" ]; then
+            EXTRA_FLAGS+=(--fail-on-new)
           fi
           python3 tools/opensim/report_junit.py \
             --results-dir core/build/test-results/liveTest \
             --latency-dir core/build/reports/live-latency \
             --latency-baseline tools/ci/opensim_live_latency_baseline.json \
             --fail-on-latency-regression \
+            "${EXTRA_FLAGS[@]}" \
             --opensim-log /tmp/linkpoint-opensim/opensim.log \
             --step-outcome "$STEP_OUTCOME"
 
