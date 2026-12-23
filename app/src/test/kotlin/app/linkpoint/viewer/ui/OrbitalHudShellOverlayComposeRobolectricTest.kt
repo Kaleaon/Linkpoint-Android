@@ -1221,26 +1221,26 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
             !intersects(expandBounds, dockBounds) && expandBounds.bottom.value <= dockBounds.top.value - 6f,
         )
 
-        // When IME opens, orbitalDock hides and expand chip drops smoothly without leftover dock padding.
+        // When IME opens, orbitalDock hides, OrbitalHudShell applies imePadding(240.dp),
+        // and the expand chip clears the IME by 8.dp without leftover dock padding.
+        val imeBottomDp = 240f
         composeRule.runOnUiThread {
             dispatchInsets(
                 view = hostView,
                 statusTopDp = 28f,
                 navBottomDp = navBottomDp,
-                imeBottomDp = 240f,
+                imeBottomDp = imeBottomDp,
             )
         }
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("shell_orbital_dock").assertDoesNotExist()
         val imeExpandBounds = composeRule.onNodeWithTag("split_cockpit_expand").getUnclippedBoundsInRoot()
-        assertTrue(
-            "Expand chip ($imeExpandBounds) must move down when dock hides instead of retaining dock padding (${expandBounds.bottom})",
-            imeExpandBounds.bottom.value > expandBounds.bottom.value + 16f,
-        )
-        assertTrue(
-            "Expand chip ($imeExpandBounds) must still clear nav bar ($navBottomDp dp) when dock is hidden",
-            imeExpandBounds.bottom.value <= 900f - navBottomDp - 6f,
+        assertEquals(
+            "Expand chip ($imeExpandBounds) must sit 8.dp above IME (${900f - imeBottomDp} dp) without leftover dock padding",
+            900f - imeBottomDp - 8f,
+            imeExpandBounds.bottom.value,
+            2f,
         )
     }
 
@@ -1417,13 +1417,15 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
             !intersects(secondaryPaneBounds, dockBounds) && secondaryPaneBounds.bottom.value <= dockBounds.top.value + 1f,
         )
 
-        // When IME opens, orbitalDock hides and bottom pane collapses its bottom dock padding smoothly.
+        // When IME opens, orbitalDock hides, OrbitalHudShell applies imePadding(240.dp),
+        // and the bottom pane reclaims full height above the IME without leftover dock padding.
+        val imeBottomDp = 240f
         composeRule.runOnUiThread {
             dispatchInsets(
                 view = hostView,
                 statusTopDp = statusTopDp,
                 navBottomDp = navBottomDp,
-                imeBottomDp = 240f,
+                imeBottomDp = imeBottomDp,
             )
         }
         composeRule.waitForIdle()
@@ -1431,8 +1433,8 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
         composeRule.onNodeWithTag("shell_orbital_dock").assertDoesNotExist()
         val imePaneBounds = composeRule.onNodeWithTag("adaptive_split_cockpit_pane").getUnclippedBoundsInRoot()
         assertEquals(
-            "Bottom AdaptiveSplitCockpitPane must reclaim full bottom height when orbitalDock hides",
-            900f,
+            "Bottom AdaptiveSplitCockpitPane must reclaim full height above IME when orbitalDock hides",
+            900f - imeBottomDp,
             imePaneBounds.bottom.value,
             2f,
         )
