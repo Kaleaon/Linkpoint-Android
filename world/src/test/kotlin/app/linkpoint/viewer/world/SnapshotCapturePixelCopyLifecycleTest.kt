@@ -372,6 +372,104 @@ class SnapshotCapturePixelCopyLifecycleTest {
     }
 
     @Test
+    fun boundedMaxLongEdgePreScalesPixelCopyDestinationPreservingAspectRatio() = runTest {
+        val cases = listOf(
+            Triple(1080 to 2400, 1080, 486 to 1080),
+            Triple(1080 to 2400, 640, 288 to 640),
+            Triple(2400 to 1080, 640, 640 to 288),
+            Triple(1440 to 3120, 640, 295 to 640),
+        )
+        for ((src, maxLongEdge, expected) in cases) {
+            var allocatedBitmap: Bitmap? = null
+            val result = SnapshotCapture.captureSurfaceBitmapInternal(
+                srcW = src.first,
+                srcH = src.second,
+                maxLongEdgePx = maxLongEdge,
+                framingDispatcher = StandardTestDispatcher(testScheduler),
+            ) { bmp, onFinished ->
+                allocatedBitmap = bmp
+                onFinished(PixelCopy.SUCCESS)
+            }
+            val bmp = assertNotNullAndReturn(result)
+            try {
+                assertSame(allocatedBitmap, bmp)
+                assertFalse(bmp.isRecycled)
+                assertEquals("Width mismatch for $src capped to $maxLongEdge", expected.first, bmp.width)
+                assertEquals("Height mismatch for $src capped to $maxLongEdge", expected.second, bmp.height)
+            } finally {
+                if (!bmp.isRecycled) bmp.recycle()
+            }
+        }
+    }
+
+    @Test
+    fun maxLongEdgeZeroOrLargerThanSurfaceKeepsFullNativeDimensions() = runTest {
+        val nativeResult = SnapshotCapture.captureSurfaceBitmapInternal(
+            srcW = 1080,
+            srcH = 2400,
+            maxLongEdgePx = 0,
+            framingDispatcher = StandardTestDispatcher(testScheduler),
+        ) { _, onFinished -> onFinished(PixelCopy.SUCCESS) }
+        val nativeBmp = assertNotNullAndReturn(nativeResult)
+        try {
+            assertEquals(1080, nativeBmp.width)
+            assertEquals(2400, nativeBmp.height)
+        } finally {
+            if (!nativeBmp.isRecycled) nativeBmp.recycle()
+        }
+
+        val smallerSurfaceResult = SnapshotCapture.captureSurfaceBitmapInternal(
+            srcW = 640,
+            srcH = 480,
+            maxLongEdgePx = 1080,
+            framingDispatcher = StandardTestDispatcher(testScheduler),
+        ) { _, onFinished -> onFinished(PixelCopy.SUCCESS) }
+        val smallerBmp = assertNotNullAndReturn(smallerSurfaceResult)
+        try {
+            assertEquals(640, smallerBmp.width)
+            assertEquals(480, smallerBmp.height)
+        } finally {
+            if (!smallerBmp.isRecycled) smallerBmp.recycle()
+        }
+    }
+
+    @Test
+    fun boundedMaxLongEdgeClampsExtremeAspectRatiosToAtLeastOnePixel() {
+        assertEquals(640 to 1, SnapshotCapture.computeBoundedCaptureDimensions(10_000, 1, 640))
+        assertEquals(1 to 640, SnapshotCapture.computeBoundedCaptureDimensions(1, 10_000, 640))
+    }
+
+    @Test
+    fun inFlightCancellationWithBoundedMaxLongEdgeRecyclesDownscaledBitmapSafely() = runTest {
+        var allocatedBitmap: Bitmap? = null
+        var pendingCallback: ((Int) -> Unit)? = null
+
+        val job = launch(start = CoroutineStart.UNDISPATCHED) {
+            val _ = SnapshotCapture.captureSurfaceBitmapInternal(
+                srcW = 1080,
+                srcH = 2400,
+                maxLongEdgePx = 640,
+                framingDispatcher = StandardTestDispatcher(testScheduler),
+            ) { bmp, onFinished ->
+                allocatedBitmap = bmp
+                pendingCallback = onFinished
+            }
+        }
+
+        val captured = assertNotNullAndReturn(allocatedBitmap)
+        val callback = assertNotNullAndReturn(pendingCallback)
+        assertEquals(288, captured.width)
+        assertEquals(640, captured.height)
+        assertFalse(captured.isRecycled)
+
+        job.cancelAndJoin()
+        assertFalse(captured.isRecycled)
+
+        callback(PixelCopy.SUCCESS)
+        assertTrue(captured.isRecycled)
+    }
+
+    @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun capturePassthroughCompositeBitmapCompositesSuspendingCameraBackgroundAndRecyclesInputs() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)

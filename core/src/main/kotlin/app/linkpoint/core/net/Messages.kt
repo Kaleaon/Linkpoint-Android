@@ -43,6 +43,7 @@ import app.linkpoint.core.model.ParcelDirectoryInfo
 import app.linkpoint.core.model.ParcelObjectOwner
 import app.linkpoint.core.model.ParcelSelectionBounds
 import app.linkpoint.core.model.PaymentValidator
+import app.linkpoint.core.model.TelehubState
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
 import app.linkpoint.core.scene.PrimParams
@@ -684,6 +685,13 @@ sealed class Incoming {
     data class AvatarClassifiedReply(val targetId: UUID, val classifieds: List<AvatarClassifiedSummary>) : Incoming()
     data class ClassifiedInfoReply(val detail: AvatarClassifiedDetail) : Incoming()
     data class EstateCovenantReply(val info: EstateCovenantInfo) : Incoming()
+    data class TelehubInfo(
+        val objectId: UUID,
+        val objectName: String,
+        val position: Vec3,
+        val rotation: Quat,
+        val spawnPoints: List<Vec3>,
+    ) : Incoming()
     data class EstateOwnerMessage(
         val agentId: UUID,
         val sessionId: UUID,
@@ -6108,6 +6116,27 @@ object Messages {
                     estateOwnerId = r.uuid(),
                 ),
             )
+
+            Msg.TelehubInfo -> {
+                val objectId = r.uuid()
+                val objectName = r.str1()
+                val pos = Vec3(r.f32(), r.f32(), r.f32())
+                val rot = Quat.fromPacked(r.f32(), r.f32(), r.f32())
+                val count = if (r.remaining >= 1) r.u8() else 0
+                val capped = count.coerceAtMost(TelehubState.MAX_SPAWNPOINTS)
+                val spawnPoints = ArrayList<Vec3>(capped)
+                for (i in 0 until capped) {
+                    if (r.remaining < 12) break
+                    spawnPoints += Vec3(r.f32(), r.f32(), r.f32())
+                }
+                Incoming.TelehubInfo(
+                    objectId = objectId,
+                    objectName = objectName,
+                    position = pos,
+                    rotation = rot,
+                    spawnPoints = spawnPoints,
+                )
+            }
 
             Msg.LandStatReply -> {
                 val reportType = LandStatReportType.fromCode(r.u32())

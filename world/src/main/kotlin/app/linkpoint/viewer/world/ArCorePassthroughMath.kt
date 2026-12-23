@@ -468,7 +468,7 @@ class ArCoreHdrLightSmoother(
                 out[5 * 3 + c] = -l2yz
                 out[6 * 3 + c] = -0.5f * l2z2 - 0.8660254f * l2x2y2
                 out[7 * 3 + c] = l2xy
-                out[8 * 3 + c] = 0.8660254f * l2z2 - 0.5f * l2x2y2
+                out[8 * 3 + c] = -0.8660254f * l2z2 + 0.5f * l2x2y2
             }
             return out
         }
