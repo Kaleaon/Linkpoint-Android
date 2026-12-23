@@ -29,7 +29,14 @@
     <string name="avatar_render_settings_always_show_friends_title">إظهار الأصدقاء دائماً بشكل طبيعي</string>
     <string name="avatar_render_settings_clear_all">مسح الكل</string>
     <string name="avatar_render_settings_clear_all_confirm">مسح الكل</string>
-    <string name="avatar_render_settings_clear_all_message">إزالة جميع استثناءات العرض المحفوظة البالغة %1$d لهذه الشبكة؟</string>
+    <plurals name="avatar_render_settings_clear_all_message">
+        <item quantity="zero">هل تريد إزالة جميع تجاوزات العرض المحفوظة (%1$d) لهذه الشبكة؟</item>
+        <item quantity="one">هل تريد إزالة تجاوز العرض المحفوظ (%1$d) لهذه الشبكة؟</item>
+        <item quantity="two">هل تريد إزالة تجاوزَي العرض المحفوظين (%1$d) لهذه الشبكة؟</item>
+        <item quantity="few">هل تريد إزالة جميع تجاوزات العرض المحفوظة (%1$d) لهذه الشبكة؟</item>
+        <item quantity="many">هل تريد إزالة جميع تجاوزات العرض المحفوظة (%1$d) لهذه الشبكة؟</item>
+        <item quantity="other">هل تريد إزالة جميع تجاوزات العرض المحفوظة (%1$d) لهذه الشبكة؟</item>
+    </plurals>
     <string name="avatar_render_settings_clear_all_title">مسح جميع استثناءات عرض الأفاتار؟</string>
     <string name="avatar_render_settings_empty_filtered_subtitle">جرّب اسماً أو معرّف UUID أو مرشّحاً آخر.</string>
     <string name="avatar_render_settings_empty_filtered_title">لا يوجد مقيمون مطابقون</string>
@@ -44,7 +51,14 @@
     <string name="avatar_render_settings_open_button">إعدادات عرض الأفاتار</string>
     <string name="avatar_render_settings_open_button_with_count">إعدادات عرض الأفاتار (%1$d)</string>
     <string name="avatar_render_settings_search_placeholder">البحث باسم المقيم أو معرّف UUID</string>
-    <string name="avatar_render_settings_updated_days_ago">تم التحديث قبل %1$d يوماً</string>
+    <plurals name="avatar_render_settings_updated_days_ago">
+        <item quantity="zero">تم التحديث قبل %1$d يوم</item>
+        <item quantity="one">تم التحديث قبل يوم واحد (%1$d)</item>
+        <item quantity="two">تم التحديث قبل يومين (%1$d)</item>
+        <item quantity="few">تم التحديث قبل %1$d أيام</item>
+        <item quantity="many">تم التحديث قبل %1$d يومًا</item>
+        <item quantity="other">تم التحديث قبل %1$d يوم</item>
+    </plurals>
     <string name="avatar_render_settings_updated_last_week">تم التحديث الأسبوع الماضي</string>
     <string name="avatar_render_settings_updated_on">تم التحديث في %1$s</string>
     <string name="avatar_render_settings_updated_today">تم التحديث اليوم</string>
@@ -1707,6 +1721,21 @@
     <string name="settings_lovense_toy_item">• %1$s (%2$s، البطارية: %3$s)</string>
     <string name="settings_lovense_trusted_owners_header">مالكو الثقة (%1$d)</string>
     <string name="settings_lovense_unreachable">غير قابل للوصول</string>
+    <string name="settings_lsl_preproc_clear_folder">مسح المجلد</string>
+    <string name="settings_lsl_preproc_enable_summary">توسيع #include والماكرو وصياغة Firestorm عند معاينة سكربتات LSL أو تجميعها أو إعادة تجميعها جماعيًا.</string>
+    <string name="settings_lsl_preproc_enable_title">تفعيل المعالج المسبق لـ LSL</string>
+    <string name="settings_lsl_preproc_lazy_lists_summary">تحويل قراءات وتعيينات list[index] إلى استدعاءات قوائم LSL قياسية.</string>
+    <string name="settings_lsl_preproc_lazy_lists_title">القوائم الكسولة</string>
+    <string name="settings_lsl_preproc_local_folder_not_set">غير محدد (الحل من المخزون فقط)</string>
+    <string name="settings_lsl_preproc_local_folder_title">مجلد #include المحلي</string>
+    <string name="settings_lsl_preproc_optimizer_summary">إزالة المتغيرات العامة والدوال غير المستخدمة قبل الرفع.</string>
+    <string name="settings_lsl_preproc_optimizer_title">محسّن الشيفرة غير المستخدمة</string>
+    <string name="settings_lsl_preproc_panel_title">البناء والمعالج المسبق لـ LSL</string>
+    <string name="settings_lsl_preproc_pick_folder">اختيار مجلد</string>
+    <string name="settings_lsl_preproc_subtitle_disabled">معطّل</string>
+    <string name="settings_lsl_preproc_subtitle_enabled">مفعّل</string>
+    <string name="settings_lsl_preproc_switch_summary">تحويل كتل switch() في Firestorm إلى شروط LSL قياسية.</string>
+    <string name="settings_lsl_preproc_switch_title">عبارة switch()</string>
     <string name="settings_manage_auto_replace_lists_button">إدارة قوائم الاستبدال التلقائي (%1$d)</string>
     <string name="settings_maturity_desc_adult">المناطق ونتائج البحث المصنفة عام ومتوسط وللبالغين.</string>
     <string name="settings_maturity_desc_general">المناطق وقطع الأراضي ونتائج البحث المصنفة عام فقط.</string>
@@ -2395,6 +2424,7 @@
     <string name="settings_search_keywords_language">اللغة الإعدادات الإقليمية الترجمة المنطقة العربية</string>
     <string name="settings_search_keywords_local_region">المنطقة المحلية بيئة تجريبية المحاكي المضيف الشبكة</string>
     <string name="settings_search_keywords_lovense">لمسي بلوتوث الشدة نبض الشبكة المحلية</string>
+    <string name="settings_search_keywords_lsl_preprocessor">بناء سكربت معالج مسبق تضمين قوائم كسولة محسن</string>
     <string name="settings_search_keywords_maturity">التصنيف العمري عام متوسط بالغ الحساب الانتقال العمر</string>
     <string name="settings_search_keywords_notifications">الإشعارات التنبيهات الرسائل المجموعة الصوت الفقاعات الرادار القنوات</string>
     <string name="settings_search_keywords_security">الأمان البصمة القياسات الحيوية الدفع فتح القفل الحساب</string>

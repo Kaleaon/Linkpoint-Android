@@ -632,6 +632,36 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
             [],
         )
 
+    def test_themed_bottom_sheet_archetype_rejects_default_value(self) -> None:
+        bad_source = (
+            "fun Screen() {\n"
+            "    ThemedBottomSheet(\n"
+            "        onDismissRequest = {},\n"
+            '        title = "Fallback",\n'
+            "        archetype = AdaptiveSheetArchetype.DEFAULT,\n"
+            "    ) {}\n"
+            "    ThemedBottomSheet(\n"
+            "        onDismissRequest = {},\n"
+            '        paneTitleText = "Qualified",\n'
+            "        archetype =\n"
+            "            app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype.DEFAULT,\n"
+            "    ) {}\n"
+            "    ThemedBottomSheet(\n"
+            "        onDismissRequest = {},\n"
+            '        paneTitleText = "Imported",\n'
+            "        archetype = DEFAULT,\n"
+            "    ) {}\n"
+            "}\n"
+        )
+        violations = find_themed_bottom_sheet_archetype_violations(
+            bad_source, "app/src/main/kotlin/app/linkpoint/viewer/ui/DefaultSheet.kt"
+        )
+        self.assertEqual(len(violations), 3)
+        self.assertIn("DefaultSheet.kt:2:", violations[0])
+        self.assertIn("AdaptiveSheetArchetype.DEFAULT", violations[0])
+        self.assertIn("DefaultSheet.kt:7:", violations[1])
+        self.assertIn("DefaultSheet.kt:13:", violations[2])
+
     # --- Invariant 12: Non-AutoMirrored directional icons & non-Filled families ---
 
     def test_material_icon_guardrail_rejects_non_automirrored_directional_and_non_filled(self) -> None:

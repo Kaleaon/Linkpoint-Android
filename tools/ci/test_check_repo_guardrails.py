@@ -272,6 +272,19 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertIn("Latency baseline validation failed", result.stderr)
         self.assertIn("softThresholdPct", result.stderr)
 
+    def test_fails_when_opensim_live_latency_baseline_has_blinding_floor(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
+        baseline = fixture / "tools/ci/opensim_live_latency_baseline.json"
+        data = json.loads(baseline.read_text(encoding="utf-8"))
+        first_key = next(iter(data["metrics"]))
+        data["metrics"][first_key]["minDeltaMs"] = 1000.0
+        baseline.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Latency baseline validation failed", result.stderr)
+        self.assertIn("blinding minDeltaMs", result.stderr)
+
     def test_fails_when_wear_string_catalog_is_out_of_order(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=("wear/src/main/res",))
         catalog = fixture / "wear/src/main/res/values/strings.xml"
@@ -430,19 +443,21 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         downstream_jobs = (
             ("ci-helper-tests", "    name: CI & OpenSim Helper Unit Tests\n", "    needs: [preflight]\n"),
             ("core-and-mockgrid", "    name: Core & MockGrid JVM Tests\n", "    needs: [preflight]\n"),
-            ("app-test-and-lint", "    name: Android App Unit Tests & Lint\n", "    needs: [preflight]\n"),
+            ("app-checks", "    name: Android App Checks & Library Unit Tests\n", "    needs: [preflight]\n"),
+            ("app-unit-tests", "    name: Android App Unit Tests\n", "    needs: [preflight]\n"),
+            ("lib-lint-debug", "    name: Android Library Debug Lint\n", "    needs: [preflight]\n"),
             ("app-lint-debug", "    name: Android App Debug Lint\n", "    needs: [preflight]\n"),
-            ("app-lint-release", "    name: Android App Release Lint\n", "    needs: [preflight, app-test-and-lint]\n"),
-            ("app-build", "    name: Android App Debug & Release APKs\n", "    needs: [preflight, app-test-and-lint]\n"),
-            ("app-instrumentation", "    name: Android App Instrumentation & JNI Tests\n", "    needs: [preflight, app-test-and-lint]\n"),
-            ("app-macrobenchmark", "    name: Android App Macrobenchmarks\n", "    needs: [preflight, app-test-and-lint]\n"),
+            ("app-lint-release", "    name: Android App Release Lint\n", "    needs: [preflight, app-checks]\n"),
+            ("app-build", "    name: Android App Debug & Release APKs\n", "    needs: [preflight, app-checks]\n"),
+            ("app-instrumentation", "    name: Android App Instrumentation & JNI Tests\n", "    needs: [preflight, app-checks]\n"),
+            ("app-macrobenchmark", "    name: Android App Macrobenchmarks\n", "    needs: [preflight, app-checks]\n"),
             ("wear-test-and-lint", "    name: Wear OS Unit Tests & Lint\n", "    needs: [preflight]\n"),
-            ("import-build-compile", "    name: Slim Import-Build Compile Check\n", "    needs: [preflight, app-test-and-lint]\n"),
-            ("benchmarks", "    name: JVM Benchmarks\n", "    needs: [preflight, core-and-mockgrid, app-test-and-lint]\n"),
+            ("import-build-compile", "    name: Slim Import-Build Compile Check\n", "    needs: [preflight, app-checks]\n"),
+            ("benchmarks", "    name: JVM Benchmarks\n", "    needs: [preflight, core-and-mockgrid, app-checks]\n"),
             (
                 "verify-gate",
                 "    name: Verify Gate\n",
-                "    needs: [preflight, ci-helper-tests, core-and-mockgrid, app-test-and-lint, app-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n",
+                "    needs: [preflight, ci-helper-tests, core-and-mockgrid, app-checks, app-unit-tests, lib-lint-debug, app-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n",
             ),
         )
         for job_id, name_line, needs_line in downstream_jobs:
@@ -479,13 +494,13 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         target = (
             "  verify-gate:\n"
             "    name: Verify Gate\n"
-            "    needs: [preflight, ci-helper-tests, core-and-mockgrid, app-test-and-lint, app-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n"
+            "    needs: [preflight, ci-helper-tests, core-and-mockgrid, app-checks, app-unit-tests, lib-lint-debug, app-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n"
             "    if: ${{ !cancelled() }}\n"
         )
         replacement = (
             "  verify-gate:\n"
             "    name: Verify Gate\n"
-            "    needs: [preflight, ci-helper-tests, core-and-mockgrid, app-test-and-lint, app-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n"
+            "    needs: [preflight, ci-helper-tests, core-and-mockgrid, app-checks, app-unit-tests, lib-lint-debug, app-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n"
             "    if: always()\n"
         )
         self.assertIn(target, content)
@@ -503,13 +518,13 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         target = (
             "  verify-gate:\n"
             "    name: Verify Gate\n"
-            "    needs: [preflight, ci-helper-tests, core-and-mockgrid, app-test-and-lint, app-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n"
+            "    needs: [preflight, ci-helper-tests, core-and-mockgrid, app-checks, app-unit-tests, lib-lint-debug, app-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n"
             "    if: ${{ !cancelled() }}\n"
         )
         replacement = (
             "  verify-gate:\n"
             "    name: Verify Gate\n"
-            "    needs: [preflight, ci-helper-tests, core-and-mockgrid, app-test-and-lint, app-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n"
+            "    needs: [preflight, ci-helper-tests, core-and-mockgrid, app-checks, app-unit-tests, lib-lint-debug, app-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n"
         )
         self.assertIn(target, content)
         workflow_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
@@ -2002,7 +2017,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
         workflow_path = fixture / ".github/workflows/reusable-verify.yml"
         content = workflow_path.read_text(encoding="utf-8")
-        target = "    name: Android App Macrobenchmarks\n    needs: [preflight, app-test-and-lint]\n"
+        target = "    name: Android App Macrobenchmarks\n    needs: [preflight, app-checks]\n"
         self.assertIn(target, content)
         marker = content.index(target)
         timeout_snippet = "    timeout-minutes: 90\n"
@@ -4685,7 +4700,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 target,
                 "  app-lint-debug:\n"
                 "    name: Android App Debug Lint\n"
-                "    needs: [preflight, app-test-and-lint]\n",
+                "    needs: [preflight, app-checks]\n",
                 1,
             ),
             encoding="utf-8",
@@ -4839,58 +4854,83 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn("drifted from", result.stderr)
 
-    def test_fails_when_distinct_jobs_share_unallowlisted_config_cache_save_key(self) -> None:
+    def test_fails_when_distinct_jobs_share_unallowlisted_config_cache_scope(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
         target = fixture / ".github/workflows/baseline-profile-refresh.yml"
         original = target.read_text(encoding="utf-8")
-        needle = "gradle-config-cache-v2-${{ runner.os }}-baseline-profile-refresh-"
-        replacement = "gradle-config-cache-v2-${{ runner.os }}-app-macrobenchmark-full-"
+        needle = "scope: baseline-profile-refresh"
+        replacement = "scope: app-macrobenchmark-full"
         self.assertIn(needle, original)
         target.write_text(original.replace(needle, replacement), encoding="utf-8")
 
         result = self._run_guardrails(fixture)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("gradle configuration-cache: duplicate static save key", result.stderr)
+        self.assertIn("gradle configuration-cache: duplicate (key-version, scope)", result.stderr)
         self.assertIn("baseline-profile-refresh.yml", result.stderr)
         self.assertIn("macrobenchmark-baseline-refresh.yml", result.stderr)
 
-    def test_allows_explicitly_allowlisted_shared_config_cache_save_key_pair(self) -> None:
+    def test_fails_when_baseline_refresh_collides_with_app_instrumentation_scope(self) -> None:
+        for wf_name, current_scope in (
+            ("pss-soak-baseline-refresh.yml", "pss-soak"),
+            ("thermal-stability-baseline-refresh.yml", "thermal-stability"),
+        ):
+            with self.subTest(workflow=wf_name):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                target = fixture / ".github/workflows" / wf_name
+                original = target.read_text(encoding="utf-8")
+                needle = f"scope: {current_scope}"
+                self.assertIn(needle, original)
+                target.write_text(
+                    original.replace(needle, "scope: app-instrumentation"),
+                    encoding="utf-8",
+                )
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(
+                    "gradle configuration-cache: duplicate (key-version, scope)",
+                    result.stderr,
+                )
+                self.assertIn(wf_name, result.stderr)
+                self.assertIn("reusable-verify.yml", result.stderr)
+
+    def test_allows_explicitly_allowlisted_shared_config_cache_scope_pair(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
         reusable = fixture / ".github/workflows/reusable-verify.yml"
         bench_refresh = fixture / ".github/workflows/benchmark-baseline-refresh.yml"
-        needle = "gradle-config-cache-v2-${{ runner.os }}-benchmarks-"
-        shared_key_prefix = "gradle-config-cache-v2-${{ runner.os }}-benchmarks-allowlisted-probe-"
+        needle = "scope: benchmarks"
+        shared_scope = "scope: benchmarks-allowlisted-probe"
 
         reusable_original = reusable.read_text(encoding="utf-8")
         bench_original = bench_refresh.read_text(encoding="utf-8")
         self.assertIn(needle, reusable_original)
         self.assertIn(needle, bench_original)
-        reusable.write_text(reusable_original.replace(needle, shared_key_prefix), encoding="utf-8")
-        bench_refresh.write_text(bench_original.replace(needle, shared_key_prefix), encoding="utf-8")
+        reusable.write_text(reusable_original.replace(needle, shared_scope), encoding="utf-8")
+        bench_refresh.write_text(bench_original.replace(needle, shared_scope), encoding="utf-8")
 
         allowed_result = self._run_guardrails(fixture)
         self.assertEqual(
             allowed_result.returncode,
             0,
             msg=(
-                "Expected allowlisted shared config-cache save key pair to pass.\n"
+                "Expected allowlisted shared config-cache scope pair to pass.\n"
                 f"stdout:\n{allowed_result.stdout}\nstderr:\n{allowed_result.stderr}"
             ),
         )
 
-        # Adding an unallowlisted job to the same shared key must still fail.
+        # Adding an unallowlisted job to the same shared scope must still fail.
         baseline_profile = fixture / ".github/workflows/baseline-profile-refresh.yml"
         bp_original = baseline_profile.read_text(encoding="utf-8")
-        bp_needle = "gradle-config-cache-v2-${{ runner.os }}-baseline-profile-refresh-"
+        bp_needle = "scope: baseline-profile-refresh"
         self.assertIn(bp_needle, bp_original)
         baseline_profile.write_text(
-            bp_original.replace(bp_needle, shared_key_prefix),
+            bp_original.replace(bp_needle, shared_scope),
             encoding="utf-8",
         )
 
         rejected_result = self._run_guardrails(fixture)
         self.assertNotEqual(rejected_result.returncode, 0)
-        self.assertIn("gradle configuration-cache: duplicate static save key", rejected_result.stderr)
+        self.assertIn("gradle configuration-cache: duplicate (key-version, scope)", rejected_result.stderr)
         self.assertIn("baseline-profile-refresh.yml", rejected_result.stderr)
 
 

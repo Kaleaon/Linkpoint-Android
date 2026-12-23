@@ -2499,6 +2499,23 @@
     <string name="world_live_face_paused_battery">バッテリーセーバー有効中はライブ表情カメラを一時停止します。音声リップシンクは継続します。</string>
     <string name="world_live_face_paused_privacy">プライバシー保護の有効中はライブ表情カメラを一時停止します。音声リップシンクは継続します。</string>
     <string name="world_live_face_paused_thermal">端末の温度上昇によりライブ表情カメラを一時停止しました。音声リップシンクは継続します。</string>
+    <string name="world_lsl_preproc_button">プリプロセッサ</string>
+    <string name="world_lsl_preproc_chip_lazy_lists">遅延リスト</string>
+    <string name="world_lsl_preproc_chip_optimizer">最適化</string>
+    <plurals name="world_lsl_preproc_includes_resolved">
+        <item quantity="other">%1$d 件のインクルードを解決</item>
+    </plurals>
+    <string name="world_lsl_preproc_menu_enable">LSLプリプロセッサを有効化</string>
+    <string name="world_lsl_preproc_menu_hide_bar">オプションバーを隠す</string>
+    <string name="world_lsl_preproc_menu_show_bar">オプションバーを表示</string>
+    <string name="world_lsl_preproc_running">スクリプトをプリプロセス中…</string>
+    <string name="world_lsl_preproc_status_clean">プリプロセス完了 · %1$s KB / %2$s KB</string>
+    <string name="world_lsl_preproc_status_disabled">プリプロセッサ無効</string>
+    <plurals name="world_lsl_preproc_status_errors">
+        <item quantity="other">%1$d 件のプリプロセッサエラー</item>
+    </plurals>
+    <string name="world_lsl_preproc_tab_preprocessed">展開後</string>
+    <string name="world_lsl_preproc_tab_source">ソース</string>
     <string name="world_lsl_script_editor_close">スクリプトエディタを閉じる</string>
     <string name="world_lsl_script_editor_close_search">検索と置換を閉じる</string>
     <string name="world_lsl_script_editor_dictate_listening">スクリプト音声入力を待機中…</string>
@@ -2996,7 +3013,9 @@
     <string name="world_oxp_import_estimated_fee_label">予想アップロード料金:</string>
     <string name="world_oxp_import_estimated_fee_unquoted">未見積</string>
     <string name="world_oxp_import_estimated_fee_value">L$ %1$d</string>
-    <string name="world_oxp_import_failed_summary">%1$d プリム後にインポート失敗: %2$s</string>
+    <plurals name="world_oxp_import_failed_summary">
+        <item quantity="other">%1$d プリム後にインポート失敗: %2$s</item>
+    </plurals>
     <string name="world_oxp_import_interrupted_summary">%1$d プリム、%2$d アップロード、%3$d 項目後に切断されました。</string>
     <string name="world_oxp_import_load_error">.oxp アーカイブを読み込めませんでした: %1$s</string>
     <string name="world_oxp_import_parcel_label">区画: %1$s</string>
@@ -3592,6 +3611,8 @@
     <string name="world_snapshot_360_saved">360°パノラマを保存しました: %1$s</string>
     <string name="world_snapshot_360_stitch_failed">360°パノラマの合成に失敗しました</string>
     <string name="world_snapshot_360_stitching">360°パノラマを合成中…</string>
+    <string name="world_soft_key_hud">HUD</string>
+    <string name="world_soft_key_move">移動</string>
     <string name="world_sound_3d_ambient_summary">距離減衰と定電力ステレオパン対応。ハイブリッドエンジンで短い効果音と10～30秒の環境ループを再生します。</string>
     <string name="world_sound_3d_volume_label">3Dオブジェクトと環境音の音量</string>
     <string name="world_sound_bookmark_delete_cd">%1$sを削除</string>

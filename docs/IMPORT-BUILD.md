@@ -1,6 +1,6 @@
 # Slim Import Build (`import-build`) & Separated Test Suite (`tests-only`)
 
-`Kaleaon/Linkpoint-Android` on `main` contains over 3,300 tracked files (3,308 at the current baseline, with 1,176 in `import-build` and 1,946 in `tests-only`, covering production sources plus unit, Robolectric, instrumentation, live OpenSim, and benchmark test suites, CI/tooling scripts, and docs). External workspace importers that cap repositories at **1,000 files** truncate alphabetically mid-way through `app/src/test/`, dropping `core/`, `world/`, and root Gradle files (`settings.gradle.kts`, `build.gradle.kts`, `gradle.properties`, `gradle/libs.versions.toml`).
+`Kaleaon/Linkpoint-Android` on `main` contains over 3,600 tracked files (3,669 at the current baseline, with 1,280 in `import-build` and 2,206 in `tests-only`, covering production sources plus unit, Robolectric, instrumentation, live OpenSim, and benchmark test suites, CI/tooling scripts, and docs). External workspace importers that cap repositories at **1,000 files** truncate alphabetically mid-way through `app/src/test/`, dropping `core/`, `world/`, `viewer-data/`, `media-audio/`, and root Gradle files (`settings.gradle.kts`, `build.gradle.kts`, `gradle.properties`, `gradle/libs.versions.toml`).
 
 To keep external importers working cleanly and keep app build work minimal without disrupting normal development or CI on `main`, this repository automatically maintains two companion branches mirrored from `main`:
 
@@ -16,12 +16,12 @@ Point a workspace importer at the **`import-build`** branch of `Kaleaon/Linkpoin
 ### What is included vs. excluded
 Selection is defined in one canonical allowlist (`tools/ci/import_build_manifest.py`):
 
-- **Included:** `app/src/main/` (excluding `app/src/main/design-tokens/`), `app/src/debug/`, `core/src/main/`, `world/src/main/`, `gradle/`, `materials/` (Filament `.mat` shader sources and `materials/include/*.glsl` headers, excluding `materials/README.md`), Filament material compilation helpers (`tools/compile_materials.sh`, `tools/ci/filament_matc.sha256`, `tools/ci/setup_filament_matc.sh`), and root/module build files (`settings.gradle.kts`, `build.gradle.kts`, `compose_stability.conf`, `gradle.properties`, `gradlew`, `gradlew.bat`, `app/build.gradle.kts`, `core/build.gradle.kts`, `world/build.gradle.kts`, `LICENSE`, `.gitignore`, `.gitattributes`).
+- **Included:** `app/src/main/` (excluding `app/src/main/design-tokens/`), `app/src/debug/`, `build-logic/`, `core/src/main/`, `world/src/main/`, `viewer-data/src/main/`, `media-audio/src/main/`, `gradle/`, `materials/` (Filament `.mat` shader sources and `materials/include/*.glsl` headers, excluding `materials/README.md`), Filament material compilation helpers (`tools/compile_materials.sh`, `tools/ci/filament_matc.sha256`, `tools/ci/setup_filament_matc.sh`), and root/module build files (`settings.gradle.kts`, `build.gradle.kts`, `compose_stability.conf`, `gradle.properties`, `gradlew`, `gradlew.bat`, `app/build.gradle.kts`, `core/build.gradle.kts`, `world/build.gradle.kts`, `viewer-data/build.gradle.kts`, `media-audio/build.gradle.kts`, `LICENSE`, `.gitignore`, `.gitattributes`).
 - **Explicit manifest exclusions (`IMPORT_BUILD_EXCLUDED_PREFIXES` / `IMPORT_BUILD_EXCLUDED_EXACT_FILES`):** `app/src/main/design-tokens/` (design-token generator/parity tasks are disabled in `import-build`) and `materials/README.md` (documentation not used by `matc`).
-- **Excluded (kept separate from the app build):** `app/src/test/`, `app/src/androidTest/`, `app/src/benchmarkTest/`, `core/src/test/`, `core/src/testFixtures/`, `core/src/liveTest/`, `core/src/benchmarkTest/`, `core/src/settingsTest/`, `world/src/test/`, `world/src/testFixtures/`, `mockgrid/`, `test-vectors/`, `public/`, `.github/`, `.githooks/`, `tools/` (other than the three Filament material compilation files listed above), `docs/`, `.stitch/`, `.revyl/`, `.coderabbit.yaml`, `.editorconfig`.
+- **Excluded (kept separate from the app build):** `app/src/test/`, `app/src/androidTest/`, `app/src/benchmarkTest/`, `core/src/test/`, `core/src/testFixtures/`, `core/src/liveTest/`, `core/src/benchmarkTest/`, `core/src/settingsTest/`, `world/src/test/`, `world/src/testFixtures/`, `viewer-data/src/test/`, `media-audio/src/test/`, `mockgrid/`, `test-vectors/`, `public/`, `.github/`, `.githooks/`, `tools/` (other than the three Filament material compilation files listed above), `docs/`, `.stitch/`, `.revyl/`, `.coderabbit.yaml`, `.editorconfig`.
 
 ### Lean builds (toolsets & checks separated from app build)
-Gradle automatically detects when the workspace is a slim `import-build` checkout (absent `app/src/test/`, `world/src/test/`, `core/src/test/`, and `mockgrid/` directories, or explicit `-Plinkpoint.importBuild=true`) and separates non-build toolsets and checks from building the app:
+Gradle automatically detects when the workspace is a slim `import-build` checkout (absent `app/src/test/`, `world/src/test/`, `viewer-data/src/test/`, `media-audio/src/test/`, `core/src/test/`, and `mockgrid/` directories, or explicit `-Plinkpoint.importBuild=true`) and separates non-build toolsets and checks from building the app:
 
 - Skips `:mockgrid`, Spotless/ktlint plugin configuration, and `installGitHooks` task wiring.
 - Skips test-only, Robolectric SDK, `compose-ui-test-manifest`, and instrumentation dependencies, plus Gradle Managed Device (`pixel6Api34Atd`) setup.
@@ -29,13 +29,13 @@ Gradle automatically detects when the workspace is a slim `import-build` checkou
 - Restricts debug native CMake builds (OpenJPEG, texcomp, voice APM) to `arm64-v8a` and `x86_64` by default (override with `-Plinkpoint.debugAbis=x86_64` or `-Plinkpoint.debugAbis=arm64-v8a` for single-ABI builds).
 - Tunes `org.gradle.jvmargs` down to `-Xmx2560m` in the exported `import-build` `gradle.properties` (while `main` keeps `-Xmx5120m` for Android Lint and both keep `kotlin.daemon.jvmargs=-Xmx4g`) so parallel native CMake/clang and AAPT2 builds fit comfortably in 12 GB AI Studio containers.
 
-Normal build tasks compile Filament `.mat` shaders at build time via `:app:compileFilamentMaterials` and package all 27 `assets/materials/*.filamat` bundles into the APK. Because compiled `.filamat` binaries are never committed to Git, assembling APKs requires the pinned Filament `matc` binary (matching `filament` in `gradle/libs.versions.toml`) to be available via `MATC`, `PATH`, or the cached toolchain installed by `./tools/ci/setup_filament_matc.sh` on Linux:
+Normal build tasks compile Filament `.mat` shaders at build time via `:app:compileFilamentMaterials` and package all 29 `assets/materials/*.filamat` bundles into the APK. Because compiled `.filamat` binaries are never committed to Git, assembling APKs requires the pinned Filament `matc` binary (matching `filament` in `gradle/libs.versions.toml`) to be available via `MATC`, `PATH`, or the cached toolchain installed by `./tools/ci/setup_filament_matc.sh` on Linux:
 
 ```sh
 # Linux: install the verified pinned matc binary once
 ./tools/ci/setup_filament_matc.sh
 
-./gradlew :core:compileKotlin :world:compileDebugKotlin :app:compileDebugKotlin --dependency-verification=strict
+./gradlew :core:compileKotlin :world:compileDebugKotlin :viewer-data:compileDebugKotlin :media-audio:compileDebugKotlin :app:compileDebugKotlin --dependency-verification=strict
 ./gradlew :app:assembleDebug --dependency-verification=strict
 ./gradlew :app:assembleRelease --dependency-verification=strict
 ```
@@ -120,7 +120,7 @@ If you work from an `import-build` checkout and want to run the separated test s
 rsync -a --exclude='.git' --exclude='SYNC_MANIFEST.json' /path/to/tests-only/ /path/to/import-build/
 cd /path/to/import-build
 ./gradlew :core:test :mockgrid:test -Plinkpoint.jvmOnly=true --dependency-verification=strict
-./gradlew :app:testNativeTexcomp :app:testNativeJ2k :world:testDebugUnitTest :app:testDebugUnitTest --dependency-verification=strict
+./gradlew :app:testNativeTexcomp :app:testNativeJ2k :world:testDebugUnitTest :viewer-data:testDebugUnitTest :media-audio:testDebugUnitTest :app:testDebugUnitTest --dependency-verification=strict
 ```
 
 ### Optional external test repository sync
