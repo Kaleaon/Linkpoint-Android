@@ -806,7 +806,7 @@ private fun MarketplaceStatusBadge(status: MarketplaceListingStatus) {
             Box(
                 modifier = Modifier
                     .size(6.dp)
-                    .clip(LocalLinkpointLook.current.badgeShape)
+                    .clip(LocalLinkpointLook.current.hudStatusIndicatorShape)
                     .background(fgColor),
             )
             Text(
@@ -853,6 +853,7 @@ private fun MarketplaceConfirmStatusDialog(
                 onClick = onConfirm,
                 enabled = !busy,
                 variant = if (activate) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.OUTLINED,
+                stateDescription = stringResource(actionRes),
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("marketplace_confirm_status_action"),

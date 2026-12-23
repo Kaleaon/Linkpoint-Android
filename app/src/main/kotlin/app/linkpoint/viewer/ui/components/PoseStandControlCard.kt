@@ -121,7 +121,7 @@ fun PoseStandControlCard(
                                 Box(
                                     modifier = Modifier
                                         .size(8.dp)
-                                        .clip(look.badgeShape)
+                                        .clip(LocalLinkpointLook.current.hudStatusIndicatorShape)
                                         .background(cs.primary),
                                 )
                             }

@@ -22,24 +22,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.NoteAdd
 import androidx.compose.material.icons.automirrored.filled.ViewList
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.CloudUpload
-import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.LinkOff
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SortByAlpha
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -58,6 +48,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -90,6 +81,7 @@ import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.subtleContainerTint
@@ -114,6 +106,7 @@ import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
+import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -307,12 +300,12 @@ internal fun PipBoyInventoryCommandBar(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 4.dp, vertical = 2.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
                         if (canNavigateBack) {
                             PipBoyCommandBackButton(
@@ -332,7 +325,7 @@ internal fun PipBoyInventoryCommandBar(
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
                         Row(
                             modifier = Modifier
@@ -340,7 +333,7 @@ internal fun PipBoyInventoryCommandBar(
                                 .horizontalScroll(rememberScrollState())
                                 .testTag("inventory_pipboy_command_actions"),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                         ) {
                             PipBoyCommandActionButtons(
                                 findLabel = findLabel,
@@ -385,7 +378,7 @@ internal fun PipBoyInventoryCommandBar(
                         .fillMaxWidth()
                         .padding(horizontal = 4.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 ) {
                     if (canNavigateBack) {
                         PipBoyCommandBackButton(
@@ -458,7 +451,7 @@ internal fun PipBoyInventoryCommandBar(
                         overflow = TextOverflow.Ellipsis,
                     )
                 },
-                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
                 trailingIcon = {
                     if (filterQuery.isNotEmpty()) {
                         ThemedIconButton(
@@ -514,7 +507,7 @@ internal fun PipBoyInventoryCommandBar(
                         onClick = onToggleDemosOnly,
                         label = { Text(stringResource(R.string.inventory_demo_filter_chip), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         leadingIcon = if (filterState.demosOnly) {
-                            { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                            { Icon(LinkpointIcons.Status.Confirm, contentDescription = null, modifier = Modifier.size(16.dp)) }
                         } else {
                             null
                         },
@@ -623,7 +616,7 @@ private fun PipBoyCommandBackButton(
             .testTag("inventory_pipboy_back"),
     ) {
         Icon(
-            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+            imageVector = LinkpointIcons.Nav.Back,
             contentDescription = if (hasActiveSearch) {
                 stringResource(R.string.inventory_share_clear_search_cd)
             } else {
@@ -652,7 +645,7 @@ private fun PipBoyBreadcrumbRow(
                 contentDescription = "$displayPath, $countAnnouncement"
             },
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
     ) {
         Text(
             text = displayPath,
@@ -750,7 +743,7 @@ private fun PipBoyFolderActionsOverflowMenu(
                 .testTag("inventory_folder_actions_menu"),
         ) {
             Icon(
-                imageVector = Icons.Filled.MoreVert,
+                imageVector = LinkpointIcons.Action.MoreVertical,
                 contentDescription = stringResource(R.string.inventory_preview_more_actions),
                 tint = cs.primary,
             )
@@ -788,7 +781,7 @@ private fun PipBoyFolderActionsOverflowMenu(
                 },
                 leadingIcon = {
                     Icon(
-                        imageVector = if (isGridMode) Icons.AutoMirrored.Filled.ViewList else Icons.Filled.GridView,
+                        imageVector = if (isGridMode) Icons.AutoMirrored.Filled.ViewList else LinkpointIcons.Nav.TilesGrid,
                         contentDescription = null,
                     )
                 },
@@ -803,7 +796,7 @@ private fun PipBoyFolderActionsOverflowMenu(
                 ThemedHorizontalDivider()
                 ThemedDropdownMenuItem(
                     text = { Text(stringResource(R.string.social_info_new_folder)) },
-                    leadingIcon = { Icon(Icons.Filled.CreateNewFolder, contentDescription = null) },
+                    leadingIcon = { Icon(LinkpointIcons.Inventory.FolderCreate, contentDescription = null) },
                     onClick = {
                         onFolderActionsMenuExpandedChange(false)
                         onNewFolder(actionFolderId)
@@ -812,7 +805,7 @@ private fun PipBoyFolderActionsOverflowMenu(
                 )
                 ThemedDropdownMenuItem(
                     text = { Text(stringResource(R.string.inventory_create_menu)) },
-                    leadingIcon = { Icon(Icons.Filled.Add, contentDescription = null) },
+                    leadingIcon = { Icon(LinkpointIcons.Action.Add, contentDescription = null) },
                     onClick = {
                         onFolderActionsMenuExpandedChange(false)
                         onOpenCreateMenu(actionFolderId)
@@ -840,7 +833,7 @@ private fun PipBoyFolderActionsOverflowMenu(
                 ThemedHorizontalDivider()
                 ThemedDropdownMenuItem(
                     text = { Text(stringResource(R.string.inventory_action_cleanup_broken_links)) },
-                    leadingIcon = { Icon(Icons.Filled.LinkOff, contentDescription = null) },
+                    leadingIcon = { Icon(LinkpointIcons.Action.Unlink, contentDescription = null) },
                     onClick = {
                         onFolderActionsMenuExpandedChange(false)
                         onCleanupBrokenLinks()
@@ -873,7 +866,7 @@ private fun PipBoyFolderActionsOverflowMenu(
             }
             ThemedDropdownMenuItem(
                 text = { Text(stringResource(R.string.commerce_linden_payment_modal_refresh)) },
-                leadingIcon = { Icon(Icons.Filled.Refresh, contentDescription = null) },
+                leadingIcon = { Icon(LinkpointIcons.Action.Refresh, contentDescription = null) },
                 enabled = !loading && !mutationBusy && manualRefreshFolderId != null,
                 onClick = {
                     onFolderActionsMenuExpandedChange(false)
@@ -903,13 +896,7 @@ private fun PipBoyCommandButton(
         color = if (active) cs.primary else cs.primary.copy(alpha = 0.55f),
         width = look.panelBorder?.width ?: 1.dp,
     )
-    ThemedSurface(
-        role = ThemedSurfaceRole.TILE,
-        shape = look.buttonShape,
-        containerColor = bg,
-        contentColor = fg,
-        border = border,
-        applySurfaceTreatment = false,
+    Box(
         modifier = modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .audioClickable(
@@ -919,23 +906,22 @@ private fun PipBoyCommandButton(
                 onClick = onClick,
             )
             .padding(vertical = 4.dp)
-            .alpha(if (enabled) 1f else 0.45f),
+            .background(bg)
+            .themedBorder(border = border, shape = RectangleShape)
+            .alpha(if (enabled) 1f else 0.45f)
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        Box(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = "[$label]",
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 0.6.sp,
-                color = fg,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                softWrap = false,
-            )
-        }
+        Text(
+            text = "[$label]",
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.6.sp,
+            color = fg,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            softWrap = false,
+        )
     }
 }
 
@@ -1015,7 +1001,7 @@ internal fun PipBoyInventoryInspectorPane(
                     .padding(horizontal = 10.dp, vertical = 6.dp)
                     .testTag("inventory_pipboy_inspector_toggle"),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             ) {
                 Text(
                     text = if (target != null) "> $headerTitle" else headerTitle,
@@ -1162,7 +1148,7 @@ internal fun PipBoyInventoryInspectorPane(
 
                 Column(
                     modifier = detailsModifier.testTag("inventory_pipboy_inspector_fields"),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 ) {
                     PipBoyTelemetryFieldRow(
                         label = stringResource(R.string.inventory_pipboy_inspector_field_type),
@@ -1219,7 +1205,7 @@ internal fun PipBoyInventoryInspectorPane(
                         .horizontalScroll(rememberScrollState())
                         .padding(horizontal = 8.dp, vertical = 4.dp)
                         .testTag("inventory_pipboy_inspector_actions"),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     when (target) {
@@ -1258,8 +1244,18 @@ internal fun PipBoyInventoryInspectorPane(
                             val resolved = inv.resolveItem(item)
                             val targetId = inv.linkTargetId(item)
                             val effectiveType = inv.effectiveAssetType(item)
-                            val caps = remember(inv, target) {
-                                InventoryActionLogic.capabilitiesFor(inv, target)
+                            val activeWornItemIds = remember(inv, wornWearables, wornAttachmentIds) {
+                                inv.activeWornItemIds(
+                                    wornWearables = wornWearables,
+                                    wornAttachmentIds = wornAttachmentIds,
+                                )
+                            }
+                            val caps = remember(inv, target, activeWornItemIds) {
+                                InventoryActionLogic.capabilitiesFor(
+                                    state = inv,
+                                    target = target,
+                                    activeWornItemIds = activeWornItemIds,
+                                )
                             }
                             when (effectiveType) {
                                 InventoryActionLogic.ASSET_CLOTHING,
@@ -1463,7 +1459,7 @@ private fun PipBoyTelemetryFieldRow(
             .fillMaxWidth()
             .testTag(tag),
         verticalAlignment = Alignment.Top,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         Text(
             text = "$label:",
@@ -1573,7 +1569,7 @@ internal fun PipBoyInventoryThumbTabs(
                 .horizontalScroll(scrollState)
                 .selectableGroup()
                 .padding(horizontal = 6.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             entries.forEach { entry ->
@@ -1613,7 +1609,7 @@ internal fun PipBoyInventoryThumbTabs(
                     Row(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
                         Text(
                             text = if (selected) "> $label" else label,
@@ -1825,6 +1821,7 @@ internal fun PipBoyInventoryTerminalBody(
     onPasteClipboardAsLink: (InventoryFolder) -> Unit,
     onClearClipboard: () -> Unit,
     triggerManualRefresh: (UUID) -> Unit,
+    onRetryInventoryLoad: () -> Unit,
     triggerUnloadedFoldersRefresh: (List<UUID>) -> Unit,
     runBulkOperation: (String, String, suspend ((Int, Int) -> Unit) -> BulkInventoryResult) -> Unit,
     handlePrimaryItemTap: (InventoryItem) -> Unit,
@@ -2120,7 +2117,6 @@ internal fun PipBoyInventoryTerminalBody(
                         filterState = filterState,
                         clearActiveSelection = clearActiveSelection,
                         clearSearchAndFilters = clearSearchAndFilters,
-                        current = current,
                         visible = visible,
                         tabContext = tabContext,
                         items = items,
@@ -2128,7 +2124,7 @@ internal fun PipBoyInventoryTerminalBody(
                         onPasteClipboard = onPasteClipboard,
                         onPasteClipboardAsLink = onPasteClipboardAsLink,
                         onClearClipboard = onClearClipboard,
-                        triggerManualRefresh = triggerManualRefresh,
+                        onRetryInventoryLoad = onRetryInventoryLoad,
                         triggerUnloadedFoldersRefresh = triggerUnloadedFoldersRefresh,
                         showSearchAndUtility = false,
                     )
@@ -2178,6 +2174,7 @@ internal fun PipBoyInventoryTerminalBody(
                                     libraryRoot = libraryRoot,
                                     clearActiveSelection = clearActiveSelection,
                                     clearSearchAndFilters = clearSearchAndFilters,
+                                    onRetryInventoryLoad = onRetryInventoryLoad,
                                     selectedTargets = selectedTargets,
                                     bulkCaps = bulkCaps,
                                     runBulkOperation = runBulkOperation,
@@ -2247,6 +2244,7 @@ internal fun PipBoyInventoryTerminalBody(
                                     libraryRoot = libraryRoot,
                                     clearActiveSelection = clearActiveSelection,
                                     clearSearchAndFilters = clearSearchAndFilters,
+                                    onRetryInventoryLoad = onRetryInventoryLoad,
                                     selectedTargets = selectedTargets,
                                     bulkCaps = bulkCaps,
                                     runBulkOperation = runBulkOperation,
@@ -2345,7 +2343,7 @@ internal fun InventorySearchInputAndUtilityRow(
                     overflow = TextOverflow.Ellipsis,
                 )
             },
-            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+            leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
             trailingIcon = {
                 if (filterQuery.isNotEmpty()) {
                     ThemedIconButton(
@@ -2451,7 +2449,7 @@ internal fun InventorySearchInputAndUtilityRow(
                     leadingIcon = if (filterState.demosOnly) {
                         {
                             Icon(
-                                imageVector = Icons.Filled.Check,
+                                imageVector = LinkpointIcons.Status.Confirm,
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp),
                             )
@@ -2603,7 +2601,7 @@ internal fun PipBoyFolderRow(
         leadingContent = {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
             ) {
                 Text(
                     text = if (isPipBoyInverted) ">" else " ",
@@ -2616,7 +2614,7 @@ internal fun PipBoyFolderRow(
                     SkinCheckboxIndicator(checked = isSelected, enabled = !busy)
                 }
                 Icon(
-                    imageVector = Icons.Filled.Folder,
+                    imageVector = LinkpointIcons.Inventory.Folder,
                     contentDescription = stringResource(R.string.notecard_asset_type_folder),
                     tint = if (isPipBoyInverted) cs.onPrimary else cs.primary,
                     modifier = Modifier.size(18.dp),
@@ -2628,7 +2626,7 @@ internal fun PipBoyFolderRow(
         } else {
             {
                 ThemedEntityIconButton(
-                    icon = Icons.Filled.MoreVert,
+                    icon = LinkpointIcons.Action.MoreVertical,
                     actionLabel = stringResource(R.string.social_info_folder_actions),
                     entityName = folder.name,
                     enabled = !busy,
@@ -2688,7 +2686,7 @@ internal fun PipBoyItemRow(
         leadingContent = {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
             ) {
                 Text(
                     text = if (isPipBoyInverted) ">" else " ",
@@ -2716,7 +2714,7 @@ internal fun PipBoyItemRow(
             {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 ) {
                     if (isAttached && !hasWornWearable) {
                         ThemedSurface(
@@ -2735,7 +2733,7 @@ internal fun PipBoyItemRow(
                         }
                     }
                     ThemedEntityIconButton(
-                        icon = Icons.Filled.MoreVert,
+                        icon = LinkpointIcons.Action.MoreVertical,
                         actionLabel = stringResource(R.string.social_info_item_actions),
                         entityName = item.name,
                         enabled = !busy,

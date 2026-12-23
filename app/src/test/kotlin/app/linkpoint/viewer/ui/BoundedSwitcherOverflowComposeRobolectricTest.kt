@@ -350,7 +350,7 @@ class BoundedSwitcherOverflowComposeRobolectricTest {
 
         composeRule.waitUntil(timeoutMillis = 5_000L) {
             runCatching {
-                val _ = composeRule.onNodeWithText("1 matches in region", substring = true).assertExists()
+                val _ = composeRule.onNodeWithText("1 match in region", substring = true).assertExists()
                 true
             }.getOrDefault(false)
         }

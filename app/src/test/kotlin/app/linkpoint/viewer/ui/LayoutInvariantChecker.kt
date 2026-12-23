@@ -30,6 +30,7 @@ enum class LayoutInvariantRule(val id: String) {
     COLLAPSED_NODE("collapsed_node"),
     SIBLING_OVERLAP("sibling_overlap"),
     TEXT_VISUAL_OVERFLOW("text_visual_overflow"),
+    TEXT_MID_WORD_WRAP("text_mid_word_wrap"),
 }
 
 /**
@@ -101,7 +102,12 @@ object LayoutInvariantChecker {
 
     private val TEXT_OVERFLOW_OPT_OUT_SUBSTRINGS = listOf(
         "allow_text_overflow",
+        "allow_mid_word_wrap",
         "ellipsized",
+    )
+
+    private val UUID_TOKEN_REGEX = Regex(
+        "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
     )
 
     private data class FloatRangeDp(val start: Float, val end: Float) {
@@ -127,6 +133,7 @@ object LayoutInvariantChecker {
         val inPannableViewport: Boolean,
         val inOverlayOptOut: Boolean,
         val hasSatisfiedClickableAncestor: Boolean,
+        val checkMidWordWrap: Boolean = false,
     )
 
     private data class NodeMetrics(
@@ -433,6 +440,7 @@ object LayoutInvariantChecker {
             inPannableViewport = false,
             inOverlayOptOut = false,
             hasSatisfiedClickableAncestor = false,
+            checkMidWordWrap = config.checkMidWordWrap,
         )
 
         walkSemanticsTree(
@@ -495,6 +503,9 @@ object LayoutInvariantChecker {
                 checkVerticalClippingRule(metrics, currentScope, violations)
                 checkMinTouchTargetRule(metrics, currentScope, violations)
                 checkTextVisualOverflowRule(metrics, currentScope, violations)
+                if (currentScope.checkMidWordWrap) {
+                    checkTextMidWordWrapRule(metrics, currentScope, violations)
+                }
             }
         }
 
@@ -867,6 +878,81 @@ object LayoutInvariantChecker {
             )
             return
         }
+    }
+
+    /**
+     * Rule: Mid-word line breaks via [SemanticsActions.GetTextLayoutResult].
+     * Flags wrapped lines where a line ends and the following line begins with non-hyphen word
+     * characters, while exempting intentional long technical tokens (URLs, SLURLs, UUIDs, paths).
+     */
+    private fun checkTextMidWordWrapRule(
+        metrics: NodeMetrics,
+        scope: TraversalScope,
+        violations: MutableList<LayoutInvariantViolation>,
+    ) {
+        val tagLower = metrics.tag?.lowercase(Locale.US)
+        if (tagLower != null && TEXT_OVERFLOW_OPT_OUT_SUBSTRINGS.any { tagLower.contains(it) }) {
+            return
+        }
+        val getTextLayoutAction = metrics.node.config
+            .getOrNull(SemanticsActions.GetTextLayoutResult)
+            ?.action ?: return
+        val results = mutableListOf<TextLayoutResult>()
+        val populated = getTextLayoutAction.invoke(results)
+        if (!populated || results.isEmpty()) return
+
+        for (result in results) {
+            val brokenToken = findMidWordWrapToken(result) ?: continue
+            violations += makeViolation(
+                scope = scope,
+                rule = LayoutInvariantRule.TEXT_MID_WORD_WRAP,
+                nodeDescriptor = metrics.descriptor,
+                detail = "mid-word text wrap on ${metrics.descriptor} " +
+                    "(token='$brokenToken', lineCount=${result.lineCount})",
+            )
+            return
+        }
+    }
+
+    internal fun findMidWordWrapToken(result: TextLayoutResult): String? {
+        if (result.lineCount < 2) return null
+        val text = result.layoutInput.text.text
+        if (text.length < 2) return null
+        for (line in 0 until result.lineCount - 1) {
+            val nextLineStart = result.getLineStart(line + 1)
+            if (nextLineStart <= 0 || nextLineStart >= text.length) continue
+            val prevChar = text[nextLineStart - 1]
+            val nextChar = text[nextLineStart]
+            if (!isNonHyphenWordChar(prevChar) || !isNonHyphenWordChar(nextChar)) continue
+            val token = extractTokenAround(text, nextLineStart)
+            if (isExemptLongTechnicalToken(token)) continue
+            return token
+        }
+        return null
+    }
+
+    private fun isNonHyphenWordChar(ch: Char): Boolean = ch != '-' && ch.isLetterOrDigit()
+
+    private fun extractTokenAround(text: String, index: Int): String {
+        var start = index
+        while (start > 0 && !text[start - 1].isWhitespace()) start--
+        var end = index
+        while (end < text.length && !text[end].isWhitespace()) end++
+        return text.substring(start, end)
+    }
+
+    private fun isExemptLongTechnicalToken(token: String): Boolean {
+        if (token.isEmpty()) return false
+        val stripped = token.trim('(', ')', '[', ']', '<', '>', ',', ';', '"', '\'')
+        if (stripped.contains("://")) return true
+        if (UUID_TOKEN_REGEX.matches(stripped)) return true
+        if (stripped.contains('/') || stripped.contains('\\') || stripped.contains('@') || stripped.contains('_')) {
+            return true
+        }
+        if (stripped.length >= 16 && stripped.any { it.isDigit() } && stripped.any { it == '.' || it == ':' || it == '-' }) {
+            return true
+        }
+        return false
     }
 
     private fun computeNodeMetrics(

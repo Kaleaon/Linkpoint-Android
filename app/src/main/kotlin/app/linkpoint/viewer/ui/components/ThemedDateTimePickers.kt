@@ -287,7 +287,7 @@ private fun DateTimePickerTriggerCard(
             Column(
                 modifier = Modifier.weight(1f),
                 // guardrail-allow-literal-spacing: tight micro-gap between picker label and value
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
             ) {
                 Text(
                     text = label,

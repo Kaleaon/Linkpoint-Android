@@ -643,7 +643,8 @@ python3 ./tools/ci/report_benchmarks.py \
   --validate-baseline tools/ci/benchmark_baseline.json \
   --require-commit \
   --require-max-spread \
-  --check-refresh-workflow .github/workflows/benchmark-baseline-refresh.yml
+  --check-refresh-workflow .github/workflows/benchmark-baseline-refresh.yml \
+  --check-suites-root "$REPO_ROOT"
 python3 ./tools/ci/report_benchmarks.py --validate-baseline tools/ci/opensim_workload_baseline.json --require-commit
 python3 ./tools/ci/report_benchmarks.py \
   --validate-baseline tools/ci/macrobenchmark_baseline.json \
@@ -3824,7 +3825,7 @@ for module_name, rel_path, heap_prop, required_tokens in module_specs:
                 for hardcoded_2g in re.finditer(r"\bmaxHeapSize\s*=\s*\"2[gG]\"", plugin_stripped):
                     line_no = plugin_stripped.count("\n", 0, hardcoded_2g.start()) + 1
                     errors.append(
-                        f"check_repo_guardrails error: {convention_plugin_rel}:{line_no}: must not hardcode maxHeapSize = \"2g\"."
+                        f"check_repo_guardrails error: {convention_plugin_rel}:{line_no}: must not hardcode maxHeapSize = \"2g\"; use linkpoint.${{camelModuleName}}TestMaxHeapSize with 1536m default."
                     )
                 plugin_do_first_spans = find_do_first_spans(plugin_stripped)
                 for match in re.finditer(r"\bavailableProcessors\s*\(\s*\)", plugin_stripped):

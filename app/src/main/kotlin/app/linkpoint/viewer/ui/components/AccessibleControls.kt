@@ -10,7 +10,6 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusable
@@ -2039,6 +2038,7 @@ fun AccessibleModalOverlayHost(
     }
 
     val dpadCaptureCoordinator = remember { DpadCaptureCoordinator() }
+    val hostDensity = LocalDensity.current
 
     Dialog(
         onDismissRequest = {
@@ -2059,7 +2059,10 @@ fun AccessibleModalOverlayHost(
             right = resolvedSoftKeyRight,
         )
         SyncDialogWindowSystemBars()
-        CompositionLocalProvider(LocalDpadCaptureCoordinator provides dpadCaptureCoordinator) {
+        CompositionLocalProvider(
+            LocalDensity provides hostDensity,
+            LocalDpadCaptureCoordinator provides dpadCaptureCoordinator,
+        ) {
             ProvideModalTransitionAudioScope(transitionAudio) {
                 NonModalPanelFocusEffect(
                     panelFocusRequester = headerFocusRequester,
@@ -2292,7 +2295,7 @@ fun MasterAudioMuteButton(
                 .minimumInteractiveComponentSize()
                 .clip(shape)
                 .background(colors.containerColor, shape)
-                .border(LocalLinkpointLook.current.borderStroke(colors.borderColor), shape)
+                .themedBorder(border = LocalLinkpointLook.current.borderStroke(colors.borderColor), shape = shape)
                 .toggleable(
                     value = muted,
                     role = Role.Switch,
@@ -2364,13 +2367,13 @@ fun ThemedSwitchRow(
                 )
                 .padding(vertical = rowVerticalPadding),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             leadingContent?.invoke()
             Column(modifier = Modifier.weight(1f)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 ) {
                     Text(
                         text = title,
@@ -2501,7 +2504,7 @@ fun ThemedRadioRow(
                 )
                 .padding(horizontal = 6.dp, vertical = rowVerticalPadding),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             SkinRadioIndicator(
                 selected = selected,
@@ -2512,7 +2515,7 @@ fun ThemedRadioRow(
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 ) {
                     Text(
                         text = title,
@@ -2825,12 +2828,12 @@ fun ThemedInlineStatusBanner(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = verticalPad),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 if (icon != null) {
                     Icon(
@@ -2977,7 +2980,7 @@ fun ThemedExpandableRow(
     expandedStateLabel: String = stringResource(R.string.a11y_state_expanded),
     collapsedStateLabel: String = stringResource(R.string.a11y_state_collapsed),
     contentPadding: PaddingValues = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-    horizontalArrangement: Arrangement.Horizontal = Arrangement.spacedBy(8.dp),
+    horizontalArrangement: Arrangement.Horizontal = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     verticalAlignment: Alignment.Vertical = Alignment.CenterVertically,
     interactionSource: MutableInteractionSource? = null,
     content: @Composable RowScope.() -> Unit,
@@ -3094,7 +3097,7 @@ fun ThemedLabeledSlider(
     if (numericInputConfig == null && onResetToBaseline == null) {
         Column(
             modifier = modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             if (showHeader) {
                 Row(
@@ -3105,7 +3108,7 @@ fun ThemedLabeledSlider(
                     Row(
                         modifier = Modifier.weight(1f),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         Text(
                             text = label,
@@ -3277,11 +3280,11 @@ fun ThemedLabeledSlider(
             .fillMaxWidth()
             .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             if (showHeader) {
                 Text(
@@ -3408,7 +3411,7 @@ fun ThemedLabeledSlider(
                 enabled = enabled,
                 tint = if (enabled) cs.onSurfaceVariant else cs.onSurfaceVariant.copy(alpha = 0.38f),
                 modifier = Modifier
-                    .border(LocalLinkpointLook.current.borderStroke(cs.outlineVariant), resetButtonShape)
+                    .themedBorder(border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant), shape = resetButtonShape)
                     .background(cs.surfaceContainerHigh, resetButtonShape)
                     .then(resetButtonTestTag?.let { Modifier.testTag(it) } ?: Modifier),
             )
@@ -4060,7 +4063,7 @@ fun ThemedStatusBadge(
         Row(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             if (icon != null) {
                 Icon(

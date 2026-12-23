@@ -48,6 +48,11 @@ class UpdateDownloadException(
         ) : Kind
 
         data object ChecksumMismatch : Kind
+
+        data class InsufficientStorage(
+            val availableBytes: Long,
+            val requiredBytes: Long,
+        ) : Kind
     }
 }
 
@@ -73,10 +78,17 @@ class UpdateChecker(
     private val requireHttps: Boolean = true,
     private val maxMetadataBytes: Int = DEFAULT_MAX_METADATA_BYTES,
     private val maxDownloadBytes: Long = DEFAULT_MAX_DOWNLOAD_BYTES,
+    private val freeSpaceProvider: ((File) -> Long)? = null,
+    private val reclaimSpace: ((bytesToFree: Long) -> Long)? = null,
+    private val minFreeDiskBytesProvider: () -> Long = { 0L },
+    private val installerStagingHeadroomBytes: Long = INSTALLER_STAGING_HEADROOM_BYTES,
 ) {
     init {
         require(maxMetadataBytes > 0) { "maxMetadataBytes must be positive: $maxMetadataBytes" }
         require(maxDownloadBytes > 0L) { "maxDownloadBytes must be positive: $maxDownloadBytes" }
+        require(installerStagingHeadroomBytes >= 0L) {
+            "installerStagingHeadroomBytes must be non-negative: $installerStagingHeadroomBytes"
+        }
     }
 
     private val userAgent: String =
@@ -109,6 +121,30 @@ class UpdateChecker(
         const val MAX_REDIRECTS: Int = 3
         const val DEFAULT_MAX_METADATA_BYTES: Int = 1 * 1024 * 1024
         const val DEFAULT_MAX_DOWNLOAD_BYTES: Long = 256L * 1024L * 1024L
+        const val FALLBACK_APK_SIZE_BYTES: Long = 128L * 1024L * 1024L
+        const val INSTALLER_STAGING_HEADROOM_BYTES: Long = 64L * 1024L * 1024L
+
+        /**
+         * Computes the minimum allocatable storage required to safely download and stage an
+         * update APK: expected APK size (or [FALLBACK_APK_SIZE_BYTES] when unknown) plus
+         * [stagingHeadroomBytes] for installer staging and [minFreeDiskBytes] floor.
+         */
+        internal fun requiredStorageBytes(
+            expectedApkBytes: Long,
+            minFreeDiskBytes: Long,
+            stagingHeadroomBytes: Long = INSTALLER_STAGING_HEADROOM_BYTES,
+        ): Long {
+            val apkBytes = if (expectedApkBytes > 0L) expectedApkBytes else FALLBACK_APK_SIZE_BYTES
+            val headroom = stagingHeadroomBytes.coerceAtLeast(0L)
+            val floor = minFreeDiskBytes.coerceAtLeast(0L)
+            return saturatingAdd(saturatingAdd(apkBytes, headroom), floor)
+        }
+
+        private fun saturatingAdd(a: Long, b: Long): Long {
+            if (a <= 0L) return b.coerceAtLeast(0L)
+            if (b <= 0L) return a
+            return if (Long.MAX_VALUE - a < b) Long.MAX_VALUE else a + b
+        }
 
         private const val CONNECT_TIMEOUT_SECONDS: Long = 15L
         private const val WRITE_TIMEOUT_SECONDS: Long = 15L
@@ -168,6 +204,11 @@ class UpdateChecker(
             } else {
                 maxDownloadBytes
             }
+            var reclaimedOnce = ensureSufficientStorage(
+                destFile = destFile,
+                expectedApkBytes = asset.sizeBytes,
+                allowReclaim = true,
+            )
             executeGetWithRedirects(
                 initialUrl = asset.downloadUrl,
                 allowedHosts = allowedDownloadHosts,
@@ -186,6 +227,14 @@ class UpdateChecker(
                         UpdateDownloadException.Kind.ExceedsMaxSize(effectiveMaxBytes),
                         "Download exceeds maximum allowed size of $effectiveMaxBytes bytes",
                     )
+                }
+                if (asset.sizeBytes <= 0L && declaredLength > FALLBACK_APK_SIZE_BYTES) {
+                    val didReclaim = ensureSufficientStorage(
+                        destFile = destFile,
+                        expectedApkBytes = declaredLength,
+                        allowReclaim = !reclaimedOnce,
+                    )
+                    if (didReclaim) reclaimedOnce = true
                 }
                 val total = if (asset.sizeBytes > 0) asset.sizeBytes else declaredLength
                 val _ = destFile.parentFile?.mkdirs()
@@ -233,6 +282,45 @@ class UpdateChecker(
                 val _ = destFile.delete()
             }
         }
+    }
+
+    /**
+     * Verifies allocatable storage covers [expectedApkBytes] plus staging headroom and the
+     * minimum free-disk floor before opening an output stream. Returns `true` if a bounded
+     * cache reclamation pass was triggered.
+     */
+    private fun ensureSufficientStorage(
+        destFile: File,
+        expectedApkBytes: Long,
+        allowReclaim: Boolean,
+    ): Boolean {
+        val provider = freeSpaceProvider ?: return false
+        val targetDir = destFile.parentFile ?: destFile
+        val required = requiredStorageBytes(
+            expectedApkBytes = expectedApkBytes,
+            minFreeDiskBytes = minFreeDiskBytesProvider(),
+            stagingHeadroomBytes = installerStagingHeadroomBytes,
+        )
+        var available = provider(targetDir).coerceAtLeast(0L)
+        if (available >= required) return false
+        var reclaimed = false
+        val reclaimer = reclaimSpace
+        if (allowReclaim && reclaimer != null) {
+            val deficit = (required - available).coerceAtLeast(0L)
+            val _ = reclaimer(deficit)
+            reclaimed = true
+            available = provider(targetDir).coerceAtLeast(0L)
+        }
+        if (available < required) {
+            throw UpdateDownloadException(
+                UpdateDownloadException.Kind.InsufficientStorage(
+                    availableBytes = available,
+                    requiredBytes = required,
+                ),
+                "Insufficient storage for update download: need $required bytes, $available bytes available",
+            )
+        }
+        return reclaimed
     }
 
     private fun validateUri(

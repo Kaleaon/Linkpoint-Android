@@ -47,7 +47,6 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceTreatment
-import app.linkpoint.viewer.theme.borderStroke
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
@@ -161,10 +160,7 @@ internal fun resolveDesktopCameraHudBorder(
 ): BorderStroke? = if (tokens.shadow == ShadowPolicy.BEVEL) {
     null
 } else {
-    layout.borderStroke(
-        color = outlineColor,
-        width = layout.borderWidth.coerceAtLeast(1.dp),
-    )
+    LookResolver.borderStroke(color = outlineColor, width = layout.borderWidth.coerceAtLeast(1.dp))
 }
 
 /**
@@ -204,7 +200,6 @@ internal fun DesktopCameraHud(
 ) {
     val layout = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
-    val densityTokens = look.densityTokens
     val performHaptic = rememberHapticPerformer()
     val isBevel = look.surfaceTreatment == SurfaceTreatment.BEVEL || layout.shadowPolicy == ShadowPolicy.BEVEL
     val hudChrome = LookResolver.resolveDesktopCameraHudChrome(
@@ -273,7 +268,7 @@ internal fun DesktopCameraHud(
                         bottom = if (isMacAqua) 4.dp else 0.dp,
                     ),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 if (isMacAqua) {
                     MacAquaTrafficLights()
@@ -456,6 +451,17 @@ internal fun DesktopCameraHudTaskbarToggle(
     testTag: String = "desktop_taskbar_cam_hud_toggle",
     onSizeMeasured: ((widthPx: Int, heightPx: Int) -> Unit)? = null,
 ) {
+    val layout = LocalLinkpointLayout.current
+    val look = LocalLinkpointLook.current
+    val isBevel = look.surfaceTreatment == SurfaceTreatment.BEVEL || layout.shadowPolicy == ShadowPolicy.BEVEL
+    val buttonShape = if (isBevel) {
+        LookResolver.resolveDesktopCameraHudChrome(
+            desktopAdaptation = look.desktopAdaptation,
+            isBevel = true,
+        ).buttonShape
+    } else {
+        resolveDesktopCameraHudButtonShape(layout, look.desktopAdaptation.cameraHud)
+    }
     val toggleCd = stringResource(R.string.desktop_taskbar_cam_hud_cd)
     val label = stringResource(R.string.desktop_taskbar_cam_hud)
 
@@ -465,6 +471,7 @@ internal fun DesktopCameraHudTaskbarToggle(
         icon = LinkpointIcons.Media.Video,
         selected = visible,
         contentDescription = toggleCd,
+        shape = buttonShape,
         modifier = modifier
             .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
             .then(

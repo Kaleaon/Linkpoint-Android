@@ -17,18 +17,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Explore
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Schedule
@@ -48,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.toClipEntry
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -62,8 +55,10 @@ import app.linkpoint.core.tools.PairingPayload
 import app.linkpoint.viewer.HopItineraryUiState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -110,6 +105,7 @@ fun ColumnScope.HopItineraryPanel(
     var showCreateDialog by rememberSaveable { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<HopItinerary?>(null) }
     var shareTarget by remember { mutableStateOf<HopItinerary?>(null) }
+    var deleteTarget by remember { mutableStateOf<HopItinerary?>(null) }
     var showImportDialog by rememberSaveable { mutableStateOf(false) }
 
     val importedStatusTemplate = stringResource(R.string.hop_itinerary_imported_status_template)
@@ -159,7 +155,7 @@ fun ColumnScope.HopItineraryPanel(
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("hop_itinerary_create_button"),
         ) {
-            Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+            Icon(LinkpointIcons.Action.Add, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(4.dp))
             Text(stringResource(R.string.hop_itinerary_new_tour))
         }
@@ -170,7 +166,7 @@ fun ColumnScope.HopItineraryPanel(
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("hop_itinerary_import_button"),
         ) {
-            Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+            Icon(LinkpointIcons.Action.Download, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(4.dp))
             Text(stringResource(R.string.hop_itinerary_import_tour))
         }
@@ -214,7 +210,7 @@ fun ColumnScope.HopItineraryPanel(
                     onMoveUp = { onMoveItinerary(itinerary.id, -1) },
                     onMoveDown = { onMoveItinerary(itinerary.id, 1) },
                     onDuplicate = { onDuplicateItinerary(itinerary.id) },
-                    onDelete = { onDeleteItinerary(itinerary.id) },
+                    onDelete = { deleteTarget = itinerary },
                     onToggleStopVisited = { stopId -> onToggleStopVisited(itinerary.id, stopId) },
                     onMoveStop = { stopId, delta -> onMoveStop(itinerary.id, stopId, delta) },
                     onRemoveStop = { stopId -> onRemoveStop(itinerary.id, stopId) },
@@ -267,6 +263,39 @@ fun ColumnScope.HopItineraryPanel(
                 } else {
                     false
                 }
+            },
+        )
+    }
+
+    deleteTarget?.let { target ->
+        val isActiveTarget = state.activeItineraryId == target.id
+        val stopCount = target.stops.size
+        val baseMessage = if (stopCount == 0) {
+            stringResource(R.string.hop_itinerary_delete_confirm_message_empty, target.name)
+        } else {
+            pluralStringResource(
+                R.plurals.hop_itinerary_delete_confirm_message,
+                stopCount,
+                target.name,
+                stopCount,
+            )
+        }
+        val message = if (isActiveTarget) {
+            stringResource(R.string.hop_itinerary_delete_confirm_active_warning, baseMessage)
+        } else {
+            baseMessage
+        }
+        ConfirmDestructiveDialog(
+            title = stringResource(R.string.hop_itinerary_delete_confirm_title),
+            message = message,
+            confirmLabel = stringResource(R.string.hop_itinerary_action_delete),
+            dismissLabel = stringResource(R.string.action_cancel),
+            confirmTestTag = "hop_itinerary_delete_confirm",
+            dismissTestTag = "hop_itinerary_delete_dismiss",
+            onDismiss = { deleteTarget = null },
+            onConfirm = {
+                deleteTarget = null
+                onDeleteItinerary(target.id)
             },
         )
     }
@@ -374,13 +403,14 @@ private fun HopItineraryCard(
                     onClick = if (isActive) onExit else onStart,
                     enabled = isActive || itinerary.stops.isNotEmpty(),
                     variant = if (isActive) ThemedButtonVariant.OUTLINED else ThemedButtonVariant.PRIMARY,
+                    selected = isActive,
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("hop_itinerary_start_${itinerary.id}"),
                 ) {
                     Icon(
-                        imageVector = if (isActive) Icons.Filled.Stop else Icons.Filled.PlayArrow,
+                        imageVector = if (isActive) Icons.Filled.Stop else LinkpointIcons.Media.Play,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                     )
@@ -416,7 +446,7 @@ private fun HopItineraryCard(
                             .testTag("hop_itinerary_more_${itinerary.id}"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.MoreVert,
+                            imageVector = LinkpointIcons.Action.MoreVertical,
                             contentDescription = stringResource(R.string.hop_itinerary_actions_cd, itinerary.name),
                             tint = cs.onSurfaceVariant,
                         )
@@ -427,7 +457,7 @@ private fun HopItineraryCard(
                     ) {
                         ThemedDropdownMenuItem(
                             text = { Text(stringResource(R.string.hop_itinerary_action_rename)) },
-                            leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
+                            leadingIcon = { Icon(LinkpointIcons.Action.Edit, contentDescription = null) },
                             onClick = {
                                 menuExpanded = false
                                 onRename()
@@ -455,7 +485,7 @@ private fun HopItineraryCard(
                         }
                         ThemedDropdownMenuItem(
                             text = { Text(stringResource(R.string.hop_itinerary_action_duplicate)) },
-                            leadingIcon = { Icon(Icons.Filled.ContentCopy, contentDescription = null) },
+                            leadingIcon = { Icon(LinkpointIcons.Action.Copy, contentDescription = null) },
                             onClick = {
                                 menuExpanded = false
                                 onDuplicate()
@@ -463,7 +493,8 @@ private fun HopItineraryCard(
                         )
                         ThemedDropdownMenuItem(
                             text = { Text(stringResource(R.string.hop_itinerary_action_delete)) },
-                            leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null, tint = cs.error) },
+                            leadingIcon = { Icon(LinkpointIcons.Action.Trash, contentDescription = null, tint = cs.error) },
+                            modifier = Modifier.testTag("hop_itinerary_delete_action_${itinerary.id}"),
                             onClick = {
                                 menuExpanded = false
                                 onDelete()
@@ -530,7 +561,7 @@ private fun HopItineraryStopRow(
         ) {
             Icon(
                 imageVector = when {
-                    isVisited -> Icons.Filled.CheckBox
+                    isVisited -> LinkpointIcons.Action.SelectChecked
                     isDeferred -> Icons.Filled.Schedule
                     else -> Icons.Filled.CheckBoxOutlineBlank
                 },
@@ -598,7 +629,7 @@ private fun HopItineraryStopRow(
                     .testTag("hop_stop_more_${stop.id}"),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.MoreVert,
+                    imageVector = LinkpointIcons.Action.MoreVertical,
                     contentDescription = stringResource(R.string.hop_itinerary_stop_actions_cd, stop.title),
                     tint = cs.onSurfaceVariant,
                 )
@@ -629,7 +660,8 @@ private fun HopItineraryStopRow(
                 }
                 ThemedDropdownMenuItem(
                     text = { Text(stringResource(R.string.hop_itinerary_action_remove_stop)) },
-                    leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null, tint = cs.error) },
+                    leadingIcon = { Icon(LinkpointIcons.Action.Trash, contentDescription = null, tint = cs.error) },
+                    modifier = Modifier.testTag("hop_stop_remove_action_${stop.id}"),
                     onClick = {
                         stopMenuExpanded = false
                         onRemove()

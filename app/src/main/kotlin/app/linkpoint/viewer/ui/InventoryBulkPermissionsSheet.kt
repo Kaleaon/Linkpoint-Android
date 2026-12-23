@@ -46,7 +46,6 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedLinearProgressIndicator
 import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import java.util.UUID
 
@@ -153,8 +152,6 @@ internal fun InventoryBulkPermissionsSheet(
         modifier = Modifier.testTag("inventory_bulk_permissions_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
-        val densityTokens = LocalLinkpointLook.current.densityTokens
-        val compactGap = (densityTokens.listSpacing / 2).coerceAtMost(4.dp)
         Column(modifier = Modifier.fillMaxWidth()) {
             // Sheet Header
             Column(
@@ -162,7 +159,7 @@ internal fun InventoryBulkPermissionsSheet(
                     .fillMaxWidth()
                     .padding(horizontal = 24.dp)
                     .padding(top = 4.dp, bottom = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(compactGap),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
             ) {
                 Text(
                     text = stringResource(R.string.inventory_bulk_permissions_title),
@@ -184,7 +181,7 @@ internal fun InventoryBulkPermissionsSheet(
                     .weight(1f, fill = false)
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 24.dp, vertical = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(densityTokens.sectionSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
             ) {
                 if (loadingSubtrees) {
                     LinkpointLoadingState(
@@ -197,11 +194,8 @@ internal fun InventoryBulkPermissionsSheet(
 
                 if (subtreeLoadError != null) {
                     ThemedSurface(
-                        role = ThemedSurfaceRole.TILE,
                         containerColor = MaterialTheme.colorScheme.errorContainer,
-                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
                         shape = MaterialTheme.shapes.small,
-                        useDefaultBorder = false,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("inventory_bulk_permissions_subtree_error"),
@@ -236,15 +230,15 @@ internal fun InventoryBulkPermissionsSheet(
                 }
 
                 // Asset Types Filter Chips
-                Column(verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing)) {
+                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                     Text(
                         text = stringResource(R.string.inventory_bulk_permissions_asset_types),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                        verticalArrangement = Arrangement.spacedBy(compactGap),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
                         val allSelected = selectedCategories.isEmpty()
                         ThemedChip(
@@ -302,7 +296,7 @@ internal fun InventoryBulkPermissionsSheet(
                 ThemedHorizontalDivider()
 
                 // Next Owner Section
-                Column(verticalArrangement = Arrangement.spacedBy(compactGap)) {
+                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
                     Text(
                         text = stringResource(R.string.inventory_bulk_permissions_next_owner),
                         style = MaterialTheme.typography.labelMedium,
@@ -361,7 +355,7 @@ internal fun InventoryBulkPermissionsSheet(
                 ThemedHorizontalDivider()
 
                 // Group & Everyone Section
-                Column(verticalArrangement = Arrangement.spacedBy(compactGap)) {
+                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
                     Text(
                         text = stringResource(R.string.inventory_bulk_permissions_group_everyone),
                         style = MaterialTheme.typography.labelMedium,
@@ -400,7 +394,7 @@ internal fun InventoryBulkPermissionsSheet(
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("inventory_bulk_permissions_progress"),
-                        verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     ) {
                         val (done, total) = applyProgress
                         Text(

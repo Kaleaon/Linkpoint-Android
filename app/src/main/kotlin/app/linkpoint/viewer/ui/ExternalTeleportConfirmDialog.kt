@@ -31,7 +31,6 @@ internal fun ExternalTeleportConfirmDialog(host: ViewerHost) {
     val pending by host.pendingTeleportPrompt.collectAsStateWithLifecycle()
     val dest = pending ?: return
     val cs = MaterialTheme.colorScheme
-    val density = LocalLinkpointLook.current.densityTokens
     val sessionState by host.session.state.collectAsStateWithLifecycle()
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
@@ -109,7 +108,7 @@ internal fun ExternalTeleportConfirmDialog(host: ViewerHost) {
         }
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedButton(
                 onClick = {

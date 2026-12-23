@@ -121,7 +121,7 @@ internal fun PreTeleportReadinessSheetContent(
         verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
     ) {
         // Header block: warning kicker, destination title, monospace coordinates
-        Column(verticalArrangement = Arrangement.spacedBy((density.listSpacing / 2).coerceAtLeast(4.dp))) {
+        Column(verticalArrangement = Arrangement.spacedBy(density.microSpacing)) {
             Text(
                 text = stringResource(
                     if (isCrowded) {
@@ -228,7 +228,7 @@ internal fun PreTeleportReadinessSheetContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(density.cardPadding),
-                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
             ) {
                 Text(
                     text = stringResource(R.string.teleport_readiness_protections_title),
@@ -251,7 +251,7 @@ internal fun PreTeleportReadinessSheetContent(
         // Stacked action buttons (all >= 48.dp touch targets)
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             ThemedButton(
                 onClick = onSafeArrival,

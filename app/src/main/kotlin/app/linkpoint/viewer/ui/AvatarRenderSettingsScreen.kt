@@ -167,7 +167,6 @@ internal fun AvatarRenderSettingsScreen(
         stringResource(R.string.avatar_render_settings_always_show_friends_summary_unlimited)
     }
 
-    val densityTokens = LocalLinkpointLook.current.densityTokens
     ResponsiveScreenContainer(
         modifier = modifier.fillMaxSize(),
         contentModifier = Modifier.testTag("avatar_render_settings_screen"),
@@ -178,7 +177,7 @@ internal fun AvatarRenderSettingsScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(densityTokens.sectionSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -211,6 +210,7 @@ internal fun AvatarRenderSettingsScreen(
                 ThemedTextField(
                     value = search,
                     onValueChange = { search = it },
+                    accessibilityLabel = stringResource(R.string.avatar_render_settings_search_placeholder),
                     placeholder = { Text(stringResource(R.string.avatar_render_settings_search_placeholder)) },
                     leadingIcon = {
                         Icon(
@@ -542,7 +542,11 @@ private fun AvatarRenderSegmentButton(
         shape = shape,
         containerColor = containerColor,
         contentColor = textColor,
-        borderColor = borderColor,
+        border = LocalLinkpointLook.current.borderStroke(
+            color = borderColor,
+            width = LocalLinkpointLook.current.controlBorderWidth,
+        ),
+        useDefaultBorder = false,
         modifier = modifier
             .defaultMinSize(minHeight = 48.dp)
             .clip(shape)
