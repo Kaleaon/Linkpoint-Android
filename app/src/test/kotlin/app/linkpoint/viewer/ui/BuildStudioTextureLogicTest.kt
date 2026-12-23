@@ -363,6 +363,7 @@ class BuildStudioTextureLogicTest {
         }
         val buildSrc = listOf(
             "BuildStudioSheet.kt",
+            "BuildStudioSections.kt",
             "BuildStudioPbrSection.kt",
             "BuildStudioTextureTab.kt",
             "BuildStudioTargetAndPermissions.kt",

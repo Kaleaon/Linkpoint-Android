@@ -598,6 +598,11 @@
     <string name="social_chat_block_resident">Residente del bloque</string>
     <string name="social_chat_copy_message">Mensaje</string>
     <string name="social_chat_decline">Declin</string>
+    <string name="social_chat_group_moderation_capability_unavailable">La moderación de grupo no está disponible en esta región.</string>
+    <string name="social_chat_group_moderation_invalid_target">Grupo o participante no válido.</string>
+    <string name="social_chat_group_moderation_not_connected">No estás conectado al grid.</string>
+    <string name="social_chat_group_moderation_self_mute_not_allowed">No puedes silenciarte a ti mismo en el grupo.</string>
+    <string name="social_chat_group_moderation_simulator_rejected">El simulador rechazó la actualización de silencio del grupo.</string>
     <string name="social_chat_group_roster">Lista de Grupos</string>
     <string name="social_chat_group_roster_block_personally">Bloquear personalmente</string>
     <string name="social_chat_group_roster_block_personally_cd">Bloquear personalmente a %1$s</string>

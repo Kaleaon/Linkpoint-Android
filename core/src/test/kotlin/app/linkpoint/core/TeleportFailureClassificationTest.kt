@@ -542,4 +542,142 @@ class TeleportFailureClassificationTest {
             }
         }
     }
+
+    @Test
+    fun classifyFailureMapsBlockedTportAliasesAndUnknownTportFallback() {
+        for (token in listOf(
+            "blocked_tport",
+            "BLOCKED_TPORT",
+            "blocked-tport",
+            "blocked_teleport",
+            "tport_blocked",
+            "teleport_blocked",
+        )) {
+            val classified = TeleportMessages.classifyFailure(token)
+            assertEquals("Token $token should map to CODE_BLOCKED", TeleportMessages.CODE_BLOCKED, classified.reasonCode)
+            assertTrue("Token $token must be marked expectedUserError", classified.expectedUserError)
+            assertFalse("Must not expose raw token $token", classified.message.contains(token, ignoreCase = true))
+        }
+
+        for (token in listOf(
+            "banned_tport",
+            "tport_banned",
+            "teleport_banned",
+            "denied_tport",
+            "tport_denied",
+            "teleport_denied",
+            "refused_tport",
+            "tport_refused",
+            "teleport_refused",
+            "telehub_only",
+            "direct_teleport_blocked",
+            "parcel_teleport_blocked",
+            "region_teleport_blocked",
+            "estate_teleport_blocked",
+            "experience_teleport_blocked",
+        )) {
+            val classified = TeleportMessages.classifyFailure(token)
+            assertEquals("Token $token should map to CODE_ACCESS_DENIED", TeleportMessages.CODE_ACCESS_DENIED, classified.reasonCode)
+            assertTrue("Token $token must be marked expectedUserError", classified.expectedUserError)
+            assertFalse("Must not expose raw token $token", classified.message.contains(token, ignoreCase = true))
+        }
+
+        assertEquals(TeleportMessages.CODE_NO_HOST, TeleportMessages.classifyFailure("offline_tport").reasonCode)
+        assertEquals(TeleportMessages.CODE_LANDMARK_NOT_FOUND, TeleportMessages.classifyFailure("no_landmark_tport").reasonCode)
+        assertEquals(TeleportMessages.CODE_REGION_FULL, TeleportMessages.classifyFailure("full_tport").reasonCode)
+        assertEquals(TeleportMessages.CODE_PARCEL_FULL, TeleportMessages.classifyFailure("parcel_full_tport").reasonCode)
+        assertEquals(TeleportMessages.CODE_REGION_RESTARTING, TeleportMessages.classifyFailure("restarting_tport").reasonCode)
+        assertEquals(TeleportMessages.CODE_CANNOT_TELEPORT_SITTING, TeleportMessages.classifyFailure("sitting_tport").reasonCode)
+
+        val blockedProse = TeleportMessages.classifyFailure("Teleport is blocked at this destination.")
+        assertNull(blockedProse.reasonCode)
+        assertTrue(blockedProse.expectedUserError)
+
+        for (unknownServerToken in listOf("future_denial_tport", "tport_future_denial")) {
+            val fallback = TeleportMessages.classifyFailure(unknownServerToken)
+            assertEquals(TeleportMessages.CODE_INVALID_TELEPORT, fallback.reasonCode)
+            assertTrue("Unknown server token $unknownServerToken must be expectedUserError", fallback.expectedUserError)
+            assertFalse("Must not expose raw token $unknownServerToken", fallback.message.contains(unknownServerToken, ignoreCase = true))
+        }
+
+        val nonTokenUnexpected = TeleportMessages.classifyFailure("Transport failure during _tport handshake")
+        assertNull(nonTokenUnexpected.reasonCode)
+        assertFalse(nonTokenUnexpected.expectedUserError)
+    }
+
+    /**
+     * Regression test for GitHub issue #3117:
+     * Receiving `TeleportFailed` with canonical Second Life server denial token `blocked_tport`
+     * must classify as `CODE_ACCESS_DENIED` with `expectedUserError = true` and a friendly
+     * message without exposing the raw `blocked_tport` token.
+     */
+    @Test
+    fun teleportReceivingBlockedTportSurfacesFriendlyExpectedAccessDeniedError(): Unit = runBlocking {
+        FakeSim("Ahern", 1000, 1001).use { sim ->
+            val sc = scope()
+            val eqHang = CompletableDeferred<HttpResponse>()
+            val http = FakeHttp { url, _ ->
+                when {
+                    url.endsWith("/seed") -> HttpResponse(
+                        200,
+                        Llsd.toXml(mapOf("EventQueueGet" to "https://caps.test/ahern/eq")).toByteArray(),
+                    )
+
+                    url.endsWith("/eq") -> eqHang.await()
+
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+            val session = createTestViewerSession(
+                http = http,
+                scope = sc,
+                teleportTimeoutMs = 5_000L,
+            )
+            val notices = session.notices.recordIn(sc)
+            try {
+                session.connect(login(sim, "https://caps.test/seed"))
+                val _ = session.region.awaitStateValue(what = "Ahern region") { it?.takeIf { r -> r.name == "Ahern" } }
+
+                val landmarkId = UUID.randomUUID()
+                session.teleportToLandmark(landmarkId, "Blocked Destination")
+                val req = sim.awaitState(what = "landmark request") { it.landmarkRequests.firstOrNull() }
+                assertEquals(landmarkId, req)
+
+                sim.inject(Outgoing(Msg.TeleportStart, WireWriter().u32(0).toByteArray(), true))
+                sim.inject(
+                    Outgoing(
+                        Msg.TeleportProgress,
+                        WireWriter().uuid(sim.agent).u32(0).str1("resolving").toByteArray(),
+                        true,
+                    ),
+                )
+                sim.inject(
+                    Outgoing(
+                        Msg.TeleportFailed,
+                        WireWriter().uuid(sim.agent).str1("blocked_tport").toByteArray(),
+                        true,
+                    ),
+                )
+
+                val err = notices.awaitStateValue(timeoutMs = 3_000, what = "TeleportFailed blocked_tport notice") { list ->
+                    list.filterIsInstance<ViewerNotice.Error>().firstOrNull()
+                }
+                assertTrue("Notice must start with Teleport failed:", err.text.startsWith("Teleport failed: "))
+                assertFalse("Notice must not expose raw blocked_tport token: ${err.text}", err.text.contains("blocked_tport"))
+                assertTrue("blocked_tport must be marked as expectedUserError", err.expectedUserError)
+                assertEquals(TeleportMessages.CODE_BLOCKED, err.reasonCode)
+
+                val tp = session.teleportSession.value
+                assertNotNull(tp)
+                assertEquals(TeleportPhase.FAILED, tp?.phase)
+                assertEquals(TeleportMessages.CODE_BLOCKED, tp?.reasonCode)
+                assertFalse("Status text must not expose raw blocked_tport", tp?.statusText.orEmpty().contains("blocked_tport"))
+                assertEquals(ConnectionState.CONNECTED, session.state.value)
+            } finally {
+                eqHang.cancel()
+                session.logout()
+                sc.cancel()
+            }
+        }
+    }
 }

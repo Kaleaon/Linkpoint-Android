@@ -200,7 +200,7 @@ internal fun ContactsScreen(host: ViewerHost) {
         ResponsiveScreenContainer(
             modifier = Modifier.fillMaxSize(),
             contentModifier = Modifier.testTag("contacts_screen_content"),
-            contentPadding = PaddingValues(0.dp),
+            contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: inner editor and LazyColumn own scroll insets
         ) {
             val e = editing
             if (e != null) {
