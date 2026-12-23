@@ -1529,10 +1529,19 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                 self.assertIn("github.event_name != 'pull_request'", save_if)
                 self.assertIn("steps.restore-ccache.outcome == 'success'", save_if)
                 self.assertIn("steps.restore-ccache.outputs.cache-hit != 'true'", save_if)
-                if job_id == "app-macrobenchmark":
-                    self.assertIn("steps.app-macrobenchmark-check.outcome == 'success'", save_if)
-                elif job_id == "app-instrumentation":
+                step_ids_by_name = {
+                    s["id"]: idx
+                    for idx, s in enumerate(steps)
+                    if isinstance(s, dict) and s.get("id")
+                }
+                ccache_guard_conditions = [(save_idx, save_if)]
+                if job_id in {"app-instrumentation", "app-macrobenchmark"}:
                     self.assertIn("steps.check-ccache.outputs.has_entries == 'true'", save_if)
+                    if job_id == "app-macrobenchmark":
+                        self.assertNotIn(
+                            "steps.app-macrobenchmark-check.outcome == 'success'",
+                            save_if,
+                        )
                     check_ccache_steps = [
                         (idx, s)
                         for idx, s in enumerate(steps)
@@ -1542,12 +1551,23 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                     check_ccache_idx, check_ccache_step = check_ccache_steps[0]
                     self.assertLess(check_ccache_idx, save_idx)
                     check_ccache_if = str(check_ccache_step.get("if") or "")
+                    ccache_guard_conditions.append((check_ccache_idx, check_ccache_if))
                     self.assertIn("always()", check_ccache_if)
                     self.assertIn("!cancelled()", check_ccache_if)
                     self.assertIn("github.event_name != 'pull_request'", check_ccache_if)
                     self.assertIn("steps.restore-ccache.outcome == 'success'", check_ccache_if)
                     self.assertIn("steps.restore-ccache.outputs.cache-hit != 'true'", check_ccache_if)
-                    self.assertIn("steps.app-instrumentation-tests.outcome != 'skipped'", check_ccache_if)
+                    if job_id == "app-instrumentation":
+                        self.assertIn("steps.app-instrumentation-tests.outcome != 'skipped'", check_ccache_if)
+                    else:
+                        self.assertIn(
+                            "(steps.app-macrobenchmark-check.outcome != 'skipped' || steps.app-macrobenchmark-tests.outcome != 'skipped')",
+                            check_ccache_if,
+                        )
+                        self.assertNotIn(
+                            "steps.app-macrobenchmark-check.outcome == 'success'",
+                            check_ccache_if,
+                        )
                     check_ccache_run = str(check_ccache_step.get("run") or "")
                     self.assertIn(".cache/ccache", check_ccache_run)
                     self.assertIn("has_entries=true", check_ccache_run)
@@ -1582,9 +1602,23 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                 self.assertEqual(len(stats_steps), 1)
                 stats_idx, stats_step = stats_steps[0]
                 stats_if = str(stats_step.get("if") or "")
+                ccache_guard_conditions.append((stats_idx, stats_if))
                 self.assertIn("always()", stats_if)
                 self.assertIn("!cancelled()", stats_if)
                 self.assertIn("steps.restore-ccache.outcome != 'skipped'", stats_if)
+
+                for guard_idx, guard_cond in ccache_guard_conditions:
+                    for ref_step_id in re.findall(r"steps\.([A-Za-z0-9_-]+)\.outcome", guard_cond):
+                        self.assertIn(
+                            ref_step_id,
+                            step_ids_by_name,
+                            f"{job_id} ccache guard references unknown step ID {ref_step_id!r}",
+                        )
+                        self.assertLess(
+                            step_ids_by_name[ref_step_id],
+                            guard_idx,
+                            f"{job_id} ccache guard references step ID {ref_step_id!r} that does not precede it",
+                        )
 
                 for gradle_idx, _ in gradle_steps:
                     self.assertLess(restore_idx, gradle_idx)
