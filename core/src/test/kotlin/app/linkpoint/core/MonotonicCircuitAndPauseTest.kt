@@ -1327,4 +1327,71 @@ class MonotonicCircuitAndPauseTest {
             sc.cancel()
         }
     }
+
+    @Test
+    fun completePendingBackgroundPauseSendsAgentPauseOnceAndIgnoresForegroundPausedOrDisconnected(): Unit = runBlocking {
+        FakeSim("AlarmPauseSim").use { sim ->
+            val fakeMono = FakeMonotonicClock(1_000L)
+            val sc = scope()
+            val session = ViewerSession(
+                http = noHttp,
+                scope = sc,
+                circuitFactory = { s, h, p ->
+                    Circuit(
+                        scope = s,
+                        remote = InetSocketAddress(InetAddress.getByName(h), p),
+                        resendIntervalMs = 60_000L,
+                        ackIntervalMs = 20L,
+                        monotonicClock = fakeMono::get,
+                        endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                    )
+                },
+                monotonicClock = fakeMono::get,
+                backgroundPauseDelayMs = 10_000L,
+                backgroundPauseDelay = fakeMono::awaitDelay,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            )
+            try {
+                // Disconnected state: completePendingBackgroundPause is a safe no-op.
+                session.completePendingBackgroundPause()
+                assertFalse(session.agentPaused.value)
+
+                session.connect(login(sim.socket.localPort, sim.agent))
+                assertTrue(session.inForeground.value)
+                assertFalse(session.agentPaused.value)
+
+                // Foreground state: completePendingBackgroundPause must be ignored.
+                session.completePendingBackgroundPause()
+                assertFalse(session.agentPaused.value)
+                assertEquals(0, sim.packets.count { it.first == Msg.AgentPause })
+
+                // Backgrounded + unpaused: coroutine delay stalled in CPU sleep; alarm fallback completes pause once.
+                session.setForeground(false)
+                fakeMono.awaitWaiter()
+                session.completePendingBackgroundPause()
+                fakeMono.awaitNoWaiters()
+                val pauseBody = sim.awaitPacket(Msg.AgentPause)
+                assertTrue(session.agentPaused.value)
+                val pauseReader = WireReader(pauseBody)
+                assertEquals(sim.agent, pauseReader.uuid())
+                pauseReader.uuid() // sessionId
+                assertEquals(1L, pauseReader.u32())
+
+                // Advancing past the original 10s delay and calling completePendingBackgroundPause again must not duplicate.
+                fakeMono.advanceBy(15_000L)
+                session.completePendingBackgroundPause()
+                delay(120)
+                assertEquals(listOf(1), sim.agentPauses.distinct())
+
+                // After logout (DISCONNECTED), completePendingBackgroundPause remains a safe no-op.
+                session.logout()
+                assertEquals(ConnectionState.DISCONNECTED, session.state.value)
+                session.completePendingBackgroundPause()
+                assertFalse(session.agentPaused.value)
+            } finally {
+                session.logout()
+                sc.cancel()
+            }
+        }
+    }
 }

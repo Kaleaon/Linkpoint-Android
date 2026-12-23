@@ -9,6 +9,8 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -19,6 +21,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpRect
@@ -39,6 +42,7 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.AdaptiveActionBarDefaults
+import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
@@ -126,15 +130,32 @@ class AdaptivePhoneRows2xOverflowComposeRobolectricTest {
             composeRule.runOnIdle { activeFontScale = scale }
             composeRule.waitForIdle()
 
+            val unreadCountNode = composeRule.onNodeWithTag("notices_unread_count")
+            val totalCountNode = composeRule.onNodeWithTag("notices_total_count")
             val markAllRead = composeRule.onNodeWithTag("notification_mark_all_read")
             val clearRead = composeRule.onNodeWithTag("notification_clear_read")
 
+            val _ = unreadCountNode.assertIsDisplayed()
+            val _ = totalCountNode.assertIsDisplayed()
             val _ = markAllRead.assertIsDisplayed().assertHeightIsAtLeast(AdaptiveActionBarDefaults.MIN_TOUCH_TARGET)
             val _ = clearRead.assertIsDisplayed().assertHeightIsAtLeast(AdaptiveActionBarDefaults.MIN_TOUCH_TARGET)
 
+            val unreadBounds = unreadCountNode.getUnclippedBoundsInRoot()
+            val totalBounds = totalCountNode.getUnclippedBoundsInRoot()
             val markBounds = markAllRead.getUnclippedBoundsInRoot()
             val clearBounds = clearRead.getUnclippedBoundsInRoot()
 
+            assertTrue(
+                "Expected notices_total_count width > 0.dp at fontScale=$scale, actual=${totalBounds.width}",
+                totalBounds.width > 0.dp,
+            )
+            assertWithinViewport("notices_unread_count", unreadBounds, scale)
+            assertWithinViewport("notices_total_count", totalBounds, scale)
+            assertFalse(
+                "Expected notices_unread_count and notices_total_count not to overlap at fontScale=$scale " +
+                    "(unread=$unreadBounds, total=$totalBounds)",
+                rectsOverlap(unreadBounds, totalBounds),
+            )
             assertWithinViewport("notification_mark_all_read", markBounds, scale)
             assertWithinViewport("notification_clear_read", clearBounds, scale)
             assertFalse(
@@ -490,6 +511,55 @@ class AdaptivePhoneRows2xOverflowComposeRobolectricTest {
                     "(teleport.top=${teleportBounds.top}, outfits.bottom=${outfitsBounds.bottom})",
                 teleportBounds.top >= outfitsBounds.bottom - 1.dp,
             )
+        }
+    }
+
+    @Test
+    fun linkpointStateBlockNonScrollableWrapsTextWithoutOverflowAcrossFontScales() {
+        var activeFontScale by mutableFloatStateOf(1.0f)
+        val message = "No social or actionable notices"
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = activeFontScale),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
+                        LinkpointStateBlock(
+                            message = message,
+                            actionLabel = "View System alerts",
+                            onAction = {},
+                            scrollable = false,
+                        )
+                    }
+                }
+            }
+        }
+
+        for (scale in testedFontScales) {
+            composeRule.runOnIdle { activeFontScale = scale }
+            composeRule.waitForIdle()
+
+            val messageNode = composeRule.onNodeWithText(message)
+            val _ = messageNode.assertIsDisplayed()
+            val messageSemantics = messageNode.fetchSemanticsNode()
+            val layoutResults = mutableListOf<TextLayoutResult>()
+            val getTextLayout = messageSemantics.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action
+            assertTrue("Expected text layout result for state block message", getTextLayout != null)
+            val _ = getTextLayout?.invoke(layoutResults)
+            assertTrue("Expected at least one TextLayoutResult", layoutResults.isNotEmpty())
+            assertFalse(
+                "Expected no visual text overflow on LinkpointStateBlock message at fontScale=$scale",
+                layoutResults.any { it.hasVisualOverflow },
+            )
+
+            val ctaNode = composeRule.onNodeWithTag("linkpoint_state_block_primary_cta")
+            val _ = ctaNode
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(AdaptiveActionBarDefaults.MIN_TOUCH_TARGET)
+            val ctaBounds = ctaNode.getUnclippedBoundsInRoot()
+            assertWithinViewport("linkpoint_state_block_primary_cta", ctaBounds, scale)
         }
     }
 }
