@@ -26,8 +26,6 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -35,9 +33,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
@@ -45,9 +41,6 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.roundedTactileBevel
 import app.linkpoint.viewer.ui.components.sheetTopShapeFor
-
-private const val SWISS_WORDMARK_LINE_TOP = "LINK"
-private const val SWISS_WORDMARK_LINE_BOTTOM = "POINT"
 
 /** Resolved surface, foreground, and indicator colors for a [SwissGridShell] navigation tab. */
 @Immutable
@@ -101,6 +94,8 @@ internal fun resolveSwissGridSpacing(
     headerVerticalPadding = spacingUnit * 0.5f,
 )
 
+internal fun resolveSwissGridBaseHeaderHeight(mergeHeaderIntoRail: Boolean): Dp = if (mergeHeaderIntoRail) 104.dp else 56.dp
+
 /**
  * International Typographic Style shell: persistent left rail, strict 0dp corners,
  * hairline 1dp rules, and grotesque typography.
@@ -120,7 +115,6 @@ internal fun SwissGridShell(
     val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth)
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
     val swissSpacing = resolveSwissGridSpacing(spacingUnit = spacingUnit, panelGap = panelGap)
-    val wordmarkColor = resolveSwissGridWordmarkColor(cs)
     val compactPolicy = rememberShellCompactHeightPolicy(state)
 
     Row(
@@ -140,7 +134,7 @@ internal fun SwissGridShell(
                 contentPadding = PaddingValues(vertical = swissSpacing.railContentVerticalPadding),
                 baseGap = swissSpacing.railItemSpacing,
                 baseItemHeight = 68.dp,
-                baseHeaderHeight = 82.dp,
+                baseHeaderHeight = resolveSwissGridBaseHeaderHeight(compactPolicy.mergeHeaderIntoRail),
                 primaryItemMinHeight = 56.dp,
                 secondaryItemMinHeight = 56.dp,
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -151,41 +145,14 @@ internal fun SwissGridShell(
                     ShellCompactRailHeaderSection(state = state)
                     ThemedHorizontalDivider(thickness = chromeRuleWidth)
                 }
-                val wordmarkContentDescription = stringResource(R.string.shell_logo_content_description)
-                val wordmarkStyle = MaterialTheme.typography.labelSmall.copy(
-                    fontFamily = state.layout.displayFontFamily,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.2.em,
-                )
-                Column(
+                ShellStackedRailWordmark(
+                    state = state,
                     modifier = Modifier
-                        .fillMaxWidth()
                         .padding(horizontal = swissSpacing.railItemSpacing)
-                        .semantics(mergeDescendants = true) {
-                            contentDescription = wordmarkContentDescription
-                        }
                         .testTag("shell_swiss_wordmark"),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text(
-                        text = SWISS_WORDMARK_LINE_TOP,
-                        style = wordmarkStyle,
-                        color = wordmarkColor,
-                        textAlign = TextAlign.Center,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = SWISS_WORDMARK_LINE_BOTTOM,
-                        style = wordmarkStyle,
-                        color = wordmarkColor,
-                        textAlign = TextAlign.Center,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                    foregroundColor = cs.onSurface,
+                    surfaceColor = cs.surfaceContainerLow,
+                )
                 if (!isCompressed) {
                     Spacer(Modifier.height(swissSpacing.wordmarkBottomSpacing))
                 }
@@ -797,33 +764,88 @@ internal fun SkeuomorphShell(
 
 internal data class CyberpunkShellChromeColors(
     val activeTabBorder: Color,
+    val activeTabContainer: Color,
+    val activeTabContent: Color,
     val inactiveTabBorder: Color,
     val railDivider: Color,
     val topBarDivider: Color,
 )
 
-internal fun resolveCyberpunkShellChromeColors(cs: ColorScheme): CyberpunkShellChromeColors = CyberpunkShellChromeColors(
-    activeTabBorder = ColorContrast.ensureMinContrast(
+internal fun resolveCyberpunkShellChromeColors(cs: ColorScheme): CyberpunkShellChromeColors {
+    val outerSurface = cs.surfaceContainerLowest
+    val singleSurfaceBorder = ColorContrast.ensureMinContrast(
         cs.primary,
         cs.primaryContainer,
         ColorContrast.WCAG_AA_CHROME,
-    ),
-    inactiveTabBorder = ColorContrast.ensureMinContrast(
-        cs.outlineVariant,
-        cs.surfaceContainer,
-        ColorContrast.WCAG_AA_CHROME,
-    ),
-    railDivider = ColorContrast.ensureMinContrast(
-        cs.primary,
-        cs.surfaceContainerLowest,
-        ColorContrast.WCAG_AA_CHROME,
-    ),
-    topBarDivider = ColorContrast.ensureMinContrast(
-        cs.primary,
-        cs.surfaceContainerLow,
-        ColorContrast.WCAG_AA_CHROME,
-    ),
-)
+    )
+    val (activeTabBorder, activeTabContainer, activeTabContent) = if (
+        ColorContrast.contrastRatio(singleSurfaceBorder, cs.primaryContainer) >= ColorContrast.WCAG_AA_CHROME &&
+        ColorContrast.contrastRatio(singleSurfaceBorder, outerSurface) >= ColorContrast.WCAG_AA_CHROME
+    ) {
+        Triple(singleSurfaceBorder, cs.primaryContainer, cs.onPrimaryContainer)
+    } else {
+        val dualSurfaceBorder = ColorContrast.ensureMinContrastAgainstBoth(
+            cs.primary,
+            cs.primaryContainer,
+            outerSurface,
+            ColorContrast.WCAG_AA_CHROME,
+        )
+        if (
+            ColorContrast.contrastRatio(dualSurfaceBorder, cs.primaryContainer) >= ColorContrast.WCAG_AA_CHROME &&
+            ColorContrast.contrastRatio(dualSurfaceBorder, outerSurface) >= ColorContrast.WCAG_AA_CHROME
+        ) {
+            Triple(dualSurfaceBorder, cs.primaryContainer, cs.onPrimaryContainer)
+        } else {
+            val borderAnchor = if (
+                ColorContrast.contrastRatio(Color.White, outerSurface) >=
+                ColorContrast.contrastRatio(Color.Black, outerSurface)
+            ) {
+                Color.White
+            } else {
+                Color.Black
+            }
+            val adjustedContainer = ColorContrast.ensureMinContrast(
+                cs.primaryContainer,
+                borderAnchor,
+                ColorContrast.WCAG_AA_CHROME,
+            )
+            val adjustedBorder = ColorContrast.ensureMinContrastAgainstBoth(
+                cs.primary,
+                adjustedContainer,
+                outerSurface,
+                ColorContrast.WCAG_AA_CHROME,
+            )
+            val adjustedContent = ColorContrast.bestOnColor(
+                container = adjustedContainer,
+                preferred = cs.onPrimaryContainer,
+                alternate = cs.onSurface,
+                minRatio = ColorContrast.WCAG_AA_TEXT,
+            )
+            Triple(adjustedBorder, adjustedContainer, adjustedContent)
+        }
+    }
+
+    return CyberpunkShellChromeColors(
+        activeTabBorder = activeTabBorder,
+        activeTabContainer = activeTabContainer,
+        activeTabContent = activeTabContent,
+        inactiveTabBorder = ColorContrast.ensureMinContrast(
+            cs.outlineVariant,
+            cs.surfaceContainer,
+            ColorContrast.WCAG_AA_CHROME,
+        ),
+        railDivider = ColorContrast.ensureMinContrast(
+            cs.primary,
+            outerSurface,
+            ColorContrast.WCAG_AA_CHROME,
+        ),
+        topBarDivider = ColorContrast.ensureMinContrast(
+            cs.primary,
+            cs.surfaceContainerLow,
+            ColorContrast.WCAG_AA_CHROME,
+        ),
+    )
+}
 
 private val CYBERPUNK_RAIL_TOP_ACCENT_HEIGHT = 3.dp
 private val CYBERPUNK_RAIL_TELEMETRY_STRIP_HEIGHT = 68.dp
@@ -941,8 +963,8 @@ internal fun CyberpunkShell(
                     ShellTabSurface(
                         selected = active,
                         shape = navShape,
-                        color = if (active) cs.primaryContainer else cs.surfaceContainer,
-                        contentColor = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                        color = if (active) cyberpunkChrome.activeTabContainer else cs.surfaceContainer,
+                        contentColor = if (active) cyberpunkChrome.activeTabContent else cs.onSurfaceVariant,
                         border = state.look.borderStroke(
                             color = if (active) cyberpunkChrome.activeTabBorder else cyberpunkChrome.inactiveTabBorder,
                             width = if (active) (chromeRuleWidth * 1.5f).coerceAtLeast(1.5.dp) else chromeRuleWidth,
@@ -963,7 +985,7 @@ internal fun CyberpunkShell(
                                 ShellBadgedTabIcon(
                                     destination = dest,
                                     badgeCount = state.badgeCount(dest),
-                                    tint = if (active) cs.onPrimaryContainer else cs.secondary,
+                                    tint = if (active) cyberpunkChrome.activeTabContent else cs.secondary,
                                     iconSize = 18.dp,
                                     active = active,
                                 )
@@ -987,7 +1009,7 @@ internal fun CyberpunkShell(
                                 ShellBadgedTabIcon(
                                     destination = dest,
                                     badgeCount = state.badgeCount(dest),
-                                    tint = if (active) cs.onPrimaryContainer else cs.secondary,
+                                    tint = if (active) cyberpunkChrome.activeTabContent else cs.secondary,
                                     iconSize = 18.dp,
                                     active = active,
                                 )
@@ -1059,8 +1081,8 @@ internal fun CyberpunkShell(
                         ShellTabSurface(
                             selected = active,
                             shape = navShape,
-                            color = if (active) cs.primaryContainer else cs.surfaceContainer,
-                            contentColor = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                            color = if (active) cyberpunkChrome.activeTabContainer else cs.surfaceContainer,
+                            contentColor = if (active) cyberpunkChrome.activeTabContent else cs.onSurfaceVariant,
                             border = state.look.borderStroke(
                                 color = if (active) cyberpunkChrome.activeTabBorder else cyberpunkChrome.inactiveTabBorder,
                                 width = if (active) (chromeRuleWidth * 1.5f).coerceAtLeast(1.5.dp) else chromeRuleWidth,
@@ -1082,7 +1104,7 @@ internal fun CyberpunkShell(
                                 ShellBadgedTabIcon(
                                     destination = dest,
                                     badgeCount = state.badgeCount(dest),
-                                    tint = if (active) cs.onPrimaryContainer else cs.secondary,
+                                    tint = if (active) cyberpunkChrome.activeTabContent else cs.secondary,
                                     iconSize = 18.dp,
                                     active = active,
                                 )

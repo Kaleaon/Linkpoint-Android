@@ -15,12 +15,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Checkroom
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -51,6 +45,7 @@ import app.linkpoint.core.model.WearableType
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -213,7 +208,7 @@ fun WardrobeLayerPickerSheet(
                     onClick = onDismiss,
                     modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("bom_wardrobe_close"),
                 ) {
-                    Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.bom_wardrobe_picker_close_cd))
+                    Icon(LinkpointIcons.Action.Close, contentDescription = stringResource(R.string.bom_wardrobe_picker_close_cd))
                 }
             }
 
@@ -221,14 +216,14 @@ fun WardrobeLayerPickerSheet(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
                 label = { Text(stringResource(R.string.bom_wardrobe_search_label)) },
-                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
                 trailingIcon = {
                     if (searchQuery.isNotEmpty()) {
                         ThemedIconButton(
                             onClick = { searchQuery = "" },
                             modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                         ) {
-                            Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.bom_wardrobe_clear_search_cd))
+                            Icon(LinkpointIcons.Action.Close, contentDescription = stringResource(R.string.bom_wardrobe_clear_search_cd))
                         }
                     }
                 },
@@ -282,7 +277,7 @@ fun WardrobeLayerPickerSheet(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Icon(Icons.Filled.FolderOpen, contentDescription = null, tint = cs.secondary)
+                        Icon(LinkpointIcons.Inventory.FolderOpen, contentDescription = null, tint = cs.secondary)
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = pluralStringResource(
@@ -435,7 +430,7 @@ private fun WardrobeCandidateRow(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(12.dp), tint = cs.onPrimaryContainer)
+                            Icon(LinkpointIcons.Status.Confirm, contentDescription = null, modifier = Modifier.size(12.dp), tint = cs.onPrimaryContainer)
                             Text(
                                 stringResource(R.string.bom_wardrobe_badge_worn),
                                 style = MaterialTheme.typography.labelSmall,
@@ -472,7 +467,7 @@ private fun WardrobeCandidateRow(
                         enabled = actionsEnabled && !candidate.isAlreadyWorn,
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("bom_pick_add_${candidate.item.id}"),
                     ) {
-                        Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(LinkpointIcons.Action.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.size(6.dp))
                         Text(
                             text = stringResource(
@@ -488,7 +483,7 @@ private fun WardrobeCandidateRow(
                         enabled = actionsEnabled && !candidate.isAlreadyWorn,
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("bom_pick_wear_${candidate.item.id}"),
                     ) {
-                        Icon(Icons.Filled.Checkroom, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(LinkpointIcons.Avatar.Outfit, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.size(6.dp))
                         Text(
                             stringResource(
