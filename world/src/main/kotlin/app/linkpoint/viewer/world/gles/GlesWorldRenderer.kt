@@ -4668,6 +4668,8 @@ class GlesWorldRenderer(
                 post,
                 effectiveFilter = effectiveFilter,
                 studioOverride = studioOverride,
+                studioBackdrop = lookSnap.studioBackdrop,
+                mainClearRgb = clearRgb,
                 directToneMap = true,
                 categoryBeacons = frameCategoryBeacons,
                 allowScreenSpaceOverlays = false,
@@ -4712,6 +4714,8 @@ class GlesWorldRenderer(
                 post,
                 effectiveFilter = effectiveFilter,
                 studioOverride = studioOverride,
+                studioBackdrop = lookSnap.studioBackdrop,
+                mainClearRgb = clearRgb,
                 directToneMap = true,
                 categoryBeacons = frameCategoryBeacons,
                 allowScreenSpaceOverlays = false,
@@ -4732,6 +4736,8 @@ class GlesWorldRenderer(
                 post,
                 effectiveFilter = effectiveFilter,
                 studioOverride = studioOverride,
+                studioBackdrop = lookSnap.studioBackdrop,
+                mainClearRgb = clearRgb,
                 directToneMap = true,
                 categoryBeacons = frameCategoryBeacons,
                 allowScreenSpaceOverlays = false,
@@ -4910,6 +4916,8 @@ class GlesWorldRenderer(
                 post,
                 effectiveFilter = effectiveFilter,
                 studioOverride = studioOverride,
+                studioBackdrop = lookSnap.studioBackdrop,
+                mainClearRgb = activeClearRgb,
                 directToneMap = sceneColorSpace.directToneMap,
                 categoryBeacons = frameCategoryBeacons,
                 allowScreenSpaceOverlays = true,
@@ -5025,6 +5033,8 @@ class GlesWorldRenderer(
         post: GlesPostBloomPass?,
         effectiveFilter: RenderDebugFilter,
         studioOverride: Boolean,
+        studioBackdrop: StudioBackdropMode,
+        mainClearRgb: FloatArray,
         directToneMap: Boolean,
         categoryBeacons: List<CategoryBeacon>,
         allowScreenSpaceOverlays: Boolean = true,
@@ -5261,6 +5271,7 @@ class GlesWorldRenderer(
                 } else {
                     null
                 }
+                val probeCaptureColor = GlesReflectionCaptureColorPolicy.resolveCaptureOutputMode(directToneMap)
                 val probeRestoreFbo = post?.activeSceneFboId ?: 0
                 var capturedFace = false
                 val readyProbeTex = probePass.stepAndRender(
@@ -5273,7 +5284,7 @@ class GlesWorldRenderer(
                     moderateLoad = currentBudget.tier != AdaptiveFrameGovernor.BudgetTier.FULL,
                     allowCapture = true,
                     allowDynamicRecapture = !effectiveBatterySaver,
-                    wantHdrColorTarget = linearSceneOutput,
+                    wantHdrColorTarget = probeCaptureColor.wantHdrColorTarget,
                     restoreFbo = probeRestoreFbo,
                     restoreViewportX = vx,
                     restoreViewportY = vy,
@@ -5281,7 +5292,14 @@ class GlesWorldRenderer(
                     restoreHeight = vh,
                 ) { faceVp, faceSkyVp, faceCamPos ->
                     capturedFace = true
-                    val probeCaptureColor = GlesReflectionCaptureColorPolicy.resolveCaptureOutputMode(directToneMap)
+                    if (directToneMap) {
+                        val linearClearRgb = resolveGlesClearColor(
+                            studioBackdrop,
+                            lighting.sky,
+                            linearOutput = probeCaptureColor.linearOutput,
+                        )
+                        GLES20.glClearColor(linearClearRgb[0], linearClearRgb[1], linearClearRgb[2], 1f)
+                    }
                     GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
                     GLES20.glEnable(GLES20.GL_DEPTH_TEST)
                     GLES20.glDepthFunc(GLES20.GL_LESS)
@@ -5371,6 +5389,9 @@ class GlesWorldRenderer(
                         offscreenReflectionPassActive = false
                     }
                 }
+                if (capturedFace && directToneMap) {
+                    GLES20.glClearColor(mainClearRgb[0], mainClearRgb[1], mainClearRgb[2], 1f)
+                }
                 if (capturedFace && es3Pipeline && uniformBuffers.isReady) {
                     uniformBuffers.uploadFrame(
                         viewProj = viewProjMat,
@@ -5454,16 +5475,16 @@ class GlesWorldRenderer(
                     drawDistanceMeters = effectiveDrawDistanceMeters(),
                     culler = frustumCuller,
                 )
+                val mirrorCaptureColor = GlesReflectionCaptureColorPolicy.resolveCaptureOutputMode(directToneMap)
                 val mirrorRestoreFbo = post?.activeSceneFboId ?: 0
                 if (visibleMirror != null &&
                     mirrorPass.beginPass(
                         viewportWidth = vw,
                         viewportHeight = vh,
-                        wantHdrColorTarget = linearSceneOutput,
+                        wantHdrColorTarget = mirrorCaptureColor.wantHdrColorTarget,
                         restoreFbo = mirrorRestoreFbo,
                     )
                 ) {
-                    val mirrorCaptureColor = GlesReflectionCaptureColorPolicy.resolveCaptureOutputMode(directToneMap)
                     val _ = mirrorPass.prepareMatrices(
                         mainCameraPose = pose,
                         fovYDegrees = fov.toDouble(),
@@ -5472,6 +5493,14 @@ class GlesWorldRenderer(
                         cameraNear = CAMERA_NEAR,
                         cameraFar = CAMERA_FAR,
                     )
+                    if (directToneMap) {
+                        val linearClearRgb = resolveGlesClearColor(
+                            studioBackdrop,
+                            lighting.sky,
+                            linearOutput = mirrorCaptureColor.linearOutput,
+                        )
+                        GLES20.glClearColor(linearClearRgb[0], linearClearRgb[1], linearClearRgb[2], 1f)
+                    }
                     GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
                     GLES20.glEnable(GLES20.GL_DEPTH_TEST)
                     GLES20.glDepthFunc(GLES20.GL_LESS)
@@ -5569,6 +5598,9 @@ class GlesWorldRenderer(
                         restoreWidth = vw,
                         restoreHeight = vh,
                     )
+                    if (directToneMap) {
+                        GLES20.glClearColor(mainClearRgb[0], mainClearRgb[1], mainClearRgb[2], 1f)
+                    }
                     if (es3Pipeline && uniformBuffers.isReady) {
                         uniformBuffers.uploadFrame(
                             viewProj = viewProjMat,
