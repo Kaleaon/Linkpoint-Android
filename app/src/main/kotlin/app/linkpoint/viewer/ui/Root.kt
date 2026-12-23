@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
@@ -207,6 +208,7 @@ import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberPredictiveBackPreviewState
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
+import app.linkpoint.viewer.ui.components.resolveChromeSurfaceBorder
 import app.linkpoint.viewer.ui.crystal.TeleportModalSheet
 import app.linkpoint.viewer.ui.crystal.localizedTeleportFailureNotice
 import app.linkpoint.viewer.ui.logo.LinkpointLogo
@@ -356,7 +358,9 @@ fun LinkpointApp(
                         )
                         LiquidGlassBackdropBlurHost(modifier = Modifier.fillMaxSize()) {
                             if (loginSplitMode == SplitCockpitMode.DESKTOP_FLOATERS) {
-                                DesktopOverlayModalContainer {
+                                DesktopOverlayModalContainer(
+                                    paneTitle = stringResource(R.string.desktop_overlay_login_pane_title),
+                                ) {
                                     LoginScreen(host)
                                 }
                             } else {
@@ -1494,10 +1498,12 @@ internal fun Main(
                 }
             }
             if (!isInPictureInPictureMode) {
+                val applyShellTopOverlayInset = !zenMode &&
+                    (layout.navChrome == NavChrome.LIQUID_GLASS || layout.navChrome == NavChrome.ORBITAL_HUD)
                 TopOverlayStack(
                     host = host,
                     privacyShield = privacyShield,
-                    topChromeInsetDp = if (layout.navChrome == NavChrome.LIQUID_GLASS && !zenMode) shellTopOverlayInsetDp else 0.dp,
+                    topChromeInsetDp = if (applyShellTopOverlayInset) shellTopOverlayInsetDp else 0.dp,
                     modifier = Modifier.align(Alignment.TopCenter),
                 )
             }
@@ -1822,7 +1828,7 @@ internal fun selectShellDestinationWithAudio(
 }
 
 @Composable
-private fun ShellBodyWithOverlayInsets(
+internal fun ShellBodyWithOverlayInsets(
     host: ViewerHost,
     destination: NavDestination,
     shellHeight: Dp,
@@ -1847,16 +1853,33 @@ private fun ShellBodyWithOverlayInsets(
                 audioState = parcelAudioState,
             )
         ) {
+            val worldOverlayStart = overlayInsets.calculateStartPadding(layoutDirection)
+            val worldOverlayTop = overlayInsets.calculateTopPadding()
+            val worldOverlayEnd = overlayInsets.calculateEndPadding(layoutDirection)
+            val uncoveredAudioBarSides = buildUncoveredTopHorizontalSides(
+                startCovered = worldOverlayStart > 0.dp,
+                topCovered = worldOverlayTop > 0.dp,
+                endCovered = worldOverlayEnd > 0.dp,
+            )
             ParcelAudioBar(
                 host = host,
                 modifier = Modifier
                     .fillMaxWidth()
                     .then(
                         if (isWorld) {
-                            Modifier.padding(
-                                start = overlayInsets.calculateStartPadding(layoutDirection),
-                                top = overlayInsets.calculateTopPadding(),
-                            )
+                            Modifier
+                                .then(
+                                    if (uncoveredAudioBarSides != null) {
+                                        Modifier.safeAreaChromePadding(uncoveredAudioBarSides)
+                                    } else {
+                                        Modifier
+                                    },
+                                )
+                                .padding(
+                                    start = worldOverlayStart,
+                                    top = worldOverlayTop,
+                                    end = worldOverlayEnd,
+                                )
                         } else {
                             Modifier
                         },
@@ -1867,6 +1890,21 @@ private fun ShellBodyWithOverlayInsets(
             content()
         }
     }
+}
+
+private fun buildUncoveredTopHorizontalSides(
+    startCovered: Boolean,
+    topCovered: Boolean,
+    endCovered: Boolean,
+): WindowInsetsSides? {
+    var sides: WindowInsetsSides? = null
+    fun add(side: WindowInsetsSides) {
+        sides = sides?.plus(side) ?: side
+    }
+    if (!startCovered) add(WindowInsetsSides.Start)
+    if (!topCovered) add(WindowInsetsSides.Top)
+    if (!endCovered) add(WindowInsetsSides.End)
+    return sides
 }
 
 @Composable
@@ -3550,6 +3588,7 @@ internal fun ShellScaffoldFrame(
     hideTopBarWhenHeaderMerged: Boolean = true,
     topBar: @Composable () -> Unit = {},
     bottomBar: (@Composable () -> Unit)? = null,
+    showSnackbarHost: Boolean = true,
     bodyWrapper: @Composable (PaddingValues, @Composable () -> Unit) -> Unit = { pad, body ->
         Box(Modifier.keyboardSafeScaffoldBody(pad)) { body() }
     },
@@ -3563,12 +3602,14 @@ internal fun ShellScaffoldFrame(
         containerColor = containerColor,
         contentWindowInsets = safeAreaChromeInsets(),
         snackbarHost = {
-            LinkpointSnackbarHost(
-                hostState = state.snack,
-                windowInsets = WindowInsets.ime
-                    .exclude(safeAreaChromeInsets())
-                    .only(WindowInsetsSides.Bottom),
-            )
+            if (showSnackbarHost) {
+                LinkpointSnackbarHost(
+                    hostState = state.snack,
+                    windowInsets = WindowInsets.ime
+                        .exclude(safeAreaChromeInsets())
+                        .only(WindowInsetsSides.Bottom),
+                )
+            }
         },
         topBar = {
             if (!mergeHeaderIntoRail) {
@@ -3796,6 +3837,26 @@ private fun PolishedGlassShell(
         glassEnabled = glassEnabled,
     )
     val compactPolicy = rememberShellCompactHeightPolicy(state)
+    val imeVisible = rememberImeVisible()
+    val density = LocalDensity.current
+    val layoutDirection = LocalLayoutDirection.current
+    val keypadActive = LocalKeypadMode.current.isKeypadActive
+    val showSoftKeyBar = keypadActive && !imeVisible
+    val showBottomDock = !compactPolicy.hideBottomBar && !imeVisible
+    var bottomDockHeightPx by remember { mutableIntStateOf(0) }
+    val bottomOverlayInsetDp = if (showBottomDock) with(density) { bottomDockHeightPx.toDp() } else 0.dp
+    val overlayInsets = remember(bottomOverlayInsetDp) {
+        PaddingValues(bottom = bottomOverlayInsetDp)
+    }
+    val dockFallbackBorder = chromeBorder ?: LocalLinkpointLook.current.borderStroke(
+        cs.outlineVariant.copy(alpha = 0.7f),
+        width = chromeRuleWidth,
+    )
+    val dockBorder = resolveChromeSurfaceBorder(
+        pack = state.layout,
+        border = dockFallbackBorder,
+        glassEnabled = glassEnabled,
+    )
     Row(Modifier.fillMaxSize().background(cs.background)) {
         if (compactPolicy.useStartRail) {
             DecoratedScrollableShellRail(
@@ -3898,6 +3959,7 @@ private fun PolishedGlassShell(
             state = state,
             modifier = Modifier.weight(1f),
             containerColor = cs.background,
+            showSnackbarHost = false,
             topBar = {
                 ShellTopBarFrame(
                     host = state.host,
@@ -3943,76 +4005,105 @@ private fun PolishedGlassShell(
                     }
                 }
             },
-            bottomBar = {
-                val dockPillRadius = 999.dp
-                val dockPillShape = RoundedCornerShape(dockPillRadius)
-                Box(
-                    modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .safeBottomBarPadding()
-                        .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
-                ) {
-                    ShellBottomBarContainer(
-                        minHeight = dockBarHeight,
-                        color = cs.surfaceContainerHigh,
-                        shape = dockPillShape,
-                        cornerRadius = dockPillRadius,
-                        border = chromeBorder ?: LocalLinkpointLook.current.borderStroke(cs.outlineVariant.copy(alpha = 0.7f), width = chromeRuleWidth),
-                        tonalElevation = chromeElevation,
-                        shadowElevation = chromeElevation,
-                        applySystemBarPadding = false,
-                        applySurfaceTreatment = true,
-                        verticalArrangement = Arrangement.Center,
-                        containerModifier = Modifier.testTag("shell_polished_dock"),
-                    ) {
-                        AdaptiveCompactNavBar(
-                            items = NavDestination.COMPACT_ITEMS,
-                            selectedItem = state.selectedDestination.compactSelection(),
-                            contentPadding = PaddingValues(
-                                horizontal = (spacingUnit * 0.35f).coerceIn(2.dp, 6.dp),
-                                vertical = (spacingUnit * 0.35f).coerceIn(2.dp, 6.dp),
-                            ),
-                            horizontalArrangement = Arrangement.SpaceEvenly,
-                            scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 8.dp)),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) { dest, itemModifier, isScrollable ->
-                            val active = state.selectedDestination.compactSelection() == dest
-                            val badgeCount = state.badgeCount(dest)
-                            val pillBg = if (active) cs.primaryContainer else Color.Transparent
-                            val pillFg = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant
-                            Column(
-                                modifier =
-                                itemModifier
-                                    .minimumInteractiveComponentSize()
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 52.dp)
-                                    .clip(dockPillShape)
-                                    .background(pillBg)
-                                    .shellTabSelectable(
-                                        selected = active,
-                                        shape = dockPillShape,
-                                        onClick = { state.onSelectDestination(dest) },
-                                    ).padding(vertical = 6.dp, horizontal = if (isScrollable) 10.dp else 2.dp)
-                                    .testTag("nav_tab_${dest.testTagKey}"),
-                                horizontalAlignment = Alignment.CenterHorizontally,
+            bottomBar = null,
+            bodyWrapper = { pad, body ->
+                val bodyPadding = if (showBottomDock && !showSoftKeyBar) {
+                    PaddingValues(
+                        start = pad.calculateStartPadding(layoutDirection),
+                        top = pad.calculateTopPadding(),
+                        end = pad.calculateEndPadding(layoutDirection),
+                        bottom = 0.dp,
+                    )
+                } else {
+                    pad
+                }
+                Box(Modifier.keyboardSafeScaffoldBody(bodyPadding)) {
+                    CompositionLocalProvider(LocalShellOverlayInsets provides overlayInsets) {
+                        Box(Modifier.fillMaxSize()) {
+                            body()
+                        }
+                    }
+                    LinkpointSnackbarHost(
+                        hostState = state.snack,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = bottomOverlayInsetDp),
+                        windowInsets = WindowInsets(0, 0, 0, 0),
+                    )
+                    if (showBottomDock) {
+                        val dockPillRadius = 999.dp
+                        val dockPillShape = RoundedCornerShape(dockPillRadius)
+                        Box(
+                            modifier =
+                            Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .onSizeChanged { bottomDockHeightPx = it.height }
+                                .safeBottomBarPadding()
+                                .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+                        ) {
+                            ShellBottomBarContainer(
+                                minHeight = dockBarHeight,
+                                color = cs.surfaceContainerHigh,
+                                shape = dockPillShape,
+                                cornerRadius = dockPillRadius,
+                                border = dockBorder,
+                                tonalElevation = chromeElevation,
+                                shadowElevation = chromeElevation,
+                                applySystemBarPadding = false,
+                                applySurfaceTreatment = true,
                                 verticalArrangement = Arrangement.Center,
+                                containerModifier = Modifier.testTag("shell_polished_dock"),
                             ) {
-                                ShellBadgedTabIcon(
-                                    destination = dest,
-                                    badgeCount = badgeCount,
-                                    tint = pillFg,
-                                    iconSize = 20.dp,
-                                    active = active,
-                                )
-                                Spacer(Modifier.height(2.dp))
-                                Text(
-                                    localizedTabLabel(dest),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = pillFg,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    overflow = if (isScrollable) TextOverflow.Clip else TextOverflow.Ellipsis,
-                                )
+                                AdaptiveCompactNavBar(
+                                    items = NavDestination.COMPACT_ITEMS,
+                                    selectedItem = state.selectedDestination.compactSelection(),
+                                    contentPadding = PaddingValues(
+                                        horizontal = (spacingUnit * 0.35f).coerceIn(2.dp, 6.dp),
+                                        vertical = (spacingUnit * 0.35f).coerceIn(2.dp, 6.dp),
+                                    ),
+                                    horizontalArrangement = Arrangement.SpaceEvenly,
+                                    scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 8.dp)),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) { dest, itemModifier, isScrollable ->
+                                    val active = state.selectedDestination.compactSelection() == dest
+                                    val badgeCount = state.badgeCount(dest)
+                                    val pillBg = if (active) cs.primaryContainer else Color.Transparent
+                                    val pillFg = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant
+                                    Column(
+                                        modifier =
+                                        itemModifier
+                                            .minimumInteractiveComponentSize()
+                                            .defaultMinSize(minWidth = 48.dp, minHeight = 52.dp)
+                                            .clip(dockPillShape)
+                                            .background(pillBg)
+                                            .shellTabSelectable(
+                                                selected = active,
+                                                shape = dockPillShape,
+                                                onClick = { state.onSelectDestination(dest) },
+                                            ).padding(vertical = 6.dp, horizontal = if (isScrollable) 10.dp else 2.dp)
+                                            .testTag("nav_tab_${dest.testTagKey}"),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.Center,
+                                    ) {
+                                        ShellBadgedTabIcon(
+                                            destination = dest,
+                                            badgeCount = badgeCount,
+                                            tint = pillFg,
+                                            iconSize = 20.dp,
+                                            active = active,
+                                        )
+                                        Spacer(Modifier.height(2.dp))
+                                        Text(
+                                            localizedTabLabel(dest),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = pillFg,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = if (isScrollable) TextOverflow.Clip else TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -5814,6 +5905,43 @@ private fun OrbitalHudShell(
     val canopyVerticalMargin = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else (panelGap * 0.6f).coerceAtLeast(4.dp)
     var canopyHeightPx by remember { mutableIntStateOf(0) }
     var dockHeightPx by remember { mutableIntStateOf(0) }
+    var startRailWidthPx by remember { mutableIntStateOf(0) }
+
+    val topOverlayInsetDp = if (floatOverWorld && !compactPolicy.mergeHeaderIntoRail) {
+        if (canopyHeightPx > 0) {
+            with(density) { canopyHeightPx.toDp() }
+        } else {
+            packGeometry.toolbarHeightDp.dp + canopyVerticalMargin * 2
+        }
+    } else {
+        0.dp
+    }
+    val bottomInset = if (floatOverWorld && !compactPolicy.useStartRail && !imeVisible) {
+        if (dockHeightPx > 0) {
+            with(density) { dockHeightPx.toDp() }
+        } else {
+            dockBarHeight + canopyVerticalMargin * 2
+        }
+    } else {
+        0.dp
+    }
+    val startInset = if (floatOverWorld && compactPolicy.useStartRail) {
+        if (startRailWidthPx > 0) {
+            with(density) { startRailWidthPx.toDp() }
+        } else {
+            adaptiveRailWidth
+        }
+    } else {
+        0.dp
+    }
+
+    val topInsetReporter = LocalShellTopOverlayInsetReporter.current
+    DisposableEffect(topInsetReporter, topOverlayInsetDp) {
+        topInsetReporter?.invoke(topOverlayInsetDp)
+        onDispose {
+            topInsetReporter?.invoke(0.dp)
+        }
+    }
 
     val orbitalRail: @Composable (Modifier) -> Unit = { railModifier ->
         DecoratedScrollableShellRail(
@@ -5967,6 +6095,7 @@ private fun OrbitalHudShell(
             modifier =
             dockWrapperModifier
                 .fillMaxWidth()
+                .onSizeChanged { dockHeightPx = it.height }
                 .safeBottomBarPadding()
                 .padding(horizontal = panelGap, vertical = canopyVerticalMargin),
         ) {
@@ -5981,9 +6110,7 @@ private fun OrbitalHudShell(
                 applySystemBarPadding = false,
                 applySurfaceTreatment = true,
                 verticalArrangement = Arrangement.Center,
-                containerModifier = Modifier
-                    .testTag("shell_orbital_dock")
-                    .onSizeChanged { dockHeightPx = it.height },
+                containerModifier = Modifier.testTag("shell_orbital_dock"),
             ) {
                 AdaptiveCompactNavBar(
                     items = NavDestination.COMPACT_ITEMS,
@@ -6043,20 +6170,9 @@ private fun OrbitalHudShell(
     }
 
     if (floatOverWorld) {
-        val topInset = if (compactPolicy.mergeHeaderIntoRail) {
-            0.dp
-        } else {
-            (if (canopyHeightPx > 0) with(density) { canopyHeightPx.toDp() } else packGeometry.toolbarHeightDp.dp) +
-                canopyVerticalMargin * 2
-        }
-        val bottomInset = if (!compactPolicy.useStartRail && !imeVisible) {
-            (if (dockHeightPx > 0) with(density) { dockHeightPx.toDp() } else dockBarHeight) + canopyVerticalMargin * 2
-        } else {
-            0.dp
-        }
         val floatingInsets = PaddingValues(
-            start = if (compactPolicy.useStartRail) adaptiveRailWidth else 0.dp,
-            top = topInset,
+            start = startInset,
+            top = topOverlayInsetDp,
             end = 0.dp,
             bottom = bottomInset,
         )
@@ -6067,13 +6183,17 @@ private fun OrbitalHudShell(
                 }
             }
             if (compactPolicy.useStartRail) {
-                orbitalRail(Modifier.align(Alignment.CenterStart))
+                orbitalRail(
+                    Modifier
+                        .align(Alignment.CenterStart)
+                        .onSizeChanged { startRailWidthPx = it.width },
+                )
                 if (compactPolicy.mergeHeaderIntoRail) {
                     Box(
                         modifier = Modifier
                             .align(Alignment.TopStart)
-                            .padding(start = adaptiveRailWidth)
-                            .safeTopBarPadding(),
+                            .padding(start = startInset)
+                            .safeAreaChromePadding(WindowInsetsSides.Top + WindowInsetsSides.End),
                     ) {
                         ShellTopBarFrame(
                             host = state.host,
@@ -6084,12 +6204,13 @@ private fun OrbitalHudShell(
                     Box(
                         modifier = Modifier
                             .align(Alignment.TopStart)
-                            .padding(start = adaptiveRailWidth)
-                            .safeTopBarPadding()
+                            .padding(start = startInset)
+                            .onSizeChanged { canopyHeightPx = it.height }
+                            .safeAreaChromePadding(WindowInsetsSides.Top + WindowInsetsSides.End)
                             .padding(horizontal = panelGap, vertical = canopyVerticalMargin)
                             .widthIn(max = ORBITAL_WIDE_CANOPY_MAX_WIDTH),
                     ) {
-                        orbitalCanopy(Modifier.onSizeChanged { canopyHeightPx = it.height })
+                        orbitalCanopy(Modifier)
                     }
                 }
             } else {
@@ -6097,23 +6218,27 @@ private fun OrbitalHudShell(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .fillMaxWidth()
+                        .onSizeChanged { canopyHeightPx = it.height }
                         .safeTopBarPadding()
                         .padding(horizontal = panelGap, vertical = canopyVerticalMargin),
                 ) {
-                    orbitalCanopy(Modifier.onSizeChanged { canopyHeightPx = it.height })
+                    orbitalCanopy(Modifier)
                 }
                 if (!imeVisible) {
                     orbitalDock(Modifier.align(Alignment.BottomCenter))
                 }
             }
+            val snackbarWindowInsets = when {
+                bottomInset > 0.dp -> safeSnackbarInsets().only(WindowInsetsSides.Horizontal)
+                compactPolicy.useStartRail -> safeSnackbarInsets().only(WindowInsetsSides.Bottom + WindowInsetsSides.End)
+                else -> safeSnackbarInsets()
+            }
             LinkpointSnackbarHost(
                 hostState = state.snack,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(bottom = bottomInset),
-                windowInsets = WindowInsets.ime
-                    .exclude(safeAreaChromeInsets())
-                    .only(WindowInsetsSides.Bottom),
+                    .padding(start = startInset, bottom = bottomInset),
+                windowInsets = snackbarWindowInsets,
             )
         }
     } else {
@@ -6130,7 +6255,13 @@ private fun OrbitalHudShell(
                 topBar = {
                     orbitalCanopy(
                         Modifier
-                            .safeTopBarPadding()
+                            .then(
+                                if (compactPolicy.useStartRail) {
+                                    Modifier.safeAreaChromePadding(WindowInsetsSides.Top + WindowInsetsSides.End)
+                                } else {
+                                    Modifier.safeTopBarPadding()
+                                },
+                            )
                             .padding(horizontal = panelGap, vertical = canopyVerticalMargin),
                     )
                 },
@@ -6573,13 +6704,9 @@ internal fun resolveSubViewKey(
 ): String? = when (destination) {
     NavDestination.CHAT -> ScreenSubViewRegistry.SCREEN_CHAT
 
-    NavDestination.FRIENDS -> when (activePeopleHubTab) {
-        PeopleHubTab.NEARBY.name -> ScreenSubViewRegistry.SCREEN_RADAR
-        PeopleHubTab.GROUPS.name -> ScreenSubViewRegistry.SCREEN_GROUPS
-        PeopleHubTab.CONTACTS.name -> ScreenSubViewRegistry.SCREEN_CONTACTS
-        PeopleHubTab.RECENT.name -> null
-        else -> ScreenSubViewRegistry.SCREEN_PEOPLE
-    }
+    // PeopleHubScreen anchors its parent section tabs at the top and each child sub-screen
+    // (Friends, Nearby, Groups, Contacts) hosts its own secondary filter strip directly beneath them.
+    NavDestination.FRIENDS -> null
 
     NavDestination.RADAR -> ScreenSubViewRegistry.SCREEN_RADAR
 

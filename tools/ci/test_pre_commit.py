@@ -36,7 +36,7 @@ class PreCommitMatcTriggerTest(unittest.TestCase):
         self._git(repo, "config", "user.email", "test@example.com")
         self._git(repo, "config", "commit.gpgsign", "false")
 
-        # Copy the real pre-commit hook and version catalog from the repository.
+        # Copy the real pre-commit hook, version catalog, path classifier, and parallel test runner.
         hook_dest = repo / ".githooks/pre-commit"
         hook_dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(REPO_ROOT / ".githooks/pre-commit", hook_dest)
@@ -44,6 +44,16 @@ class PreCommitMatcTriggerTest(unittest.TestCase):
         catalog_dest = repo / "gradle/libs.versions.toml"
         catalog_dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(REPO_ROOT / "gradle/libs.versions.toml", catalog_dest)
+
+        for helper_rel in (
+            "tools/ci/detect_ci_changes.py",
+            "tools/ci/import_build_manifest.py",
+            "tools/ci/sensitive_paths.py",
+            "tools/ci/run_helper_tests.py",
+        ):
+            dest = repo / helper_rel
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(REPO_ROOT / helper_rel, dest)
 
         # Stub repository guardrails, Python test suites, and Gradle wrapper so
         # tests stay fast and never recurse into the real repository test suite.
@@ -85,6 +95,10 @@ class PreCommitMatcTriggerTest(unittest.TestCase):
                 ".githooks/pre-commit",
                 "gradle/libs.versions.toml",
                 "tools/ci/check_repo_guardrails.sh",
+                "tools/ci/detect_ci_changes.py",
+                "tools/ci/import_build_manifest.py",
+                "tools/ci/sensitive_paths.py",
+                "tools/ci/run_helper_tests.py",
                 "tools/ci/test_stub.py",
                 "tools/opensim/test_stub.py",
                 "gradlew",
@@ -360,11 +374,39 @@ class PreCommitMatcTriggerTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("failed to inspect staged J2K PNM fixture", result.stderr)
 
-    def test_non_doc_commit_runs_python_unit_tests_for_ci_and_opensim(self) -> None:
+    def test_helper_matching_commit_runs_python_unit_tests_for_ci_and_opensim(self) -> None:
+        for staged_rel in (
+            "tools/ci/helper.py",
+            "tools/opensim/helper.py",
+            ".github/workflows/ci.yml",
+            ".githooks/pre-push",
+            "gradle/verification-metadata.xml",
+        ):
+            with self.subTest(path=staged_rel):
+                repo = self._create_git_fixture()
+                target = repo / staged_rel
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text("# change\n", encoding="utf-8")
+                self._git(repo, "add", staged_rel)
+
+                result = self._run_pre_commit_without_matc(repo)
+                self.assertEqual(
+                    result.returncode,
+                    0,
+                    msg=f"Expected exit code 0.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
+                )
+                runs = (repo / ".python-test-runs.log").read_text(encoding="utf-8").splitlines()
+                self.assertEqual(sorted(runs), ["tools/ci", "tools/opensim"])
+
+    def test_unrelated_kotlin_commit_skips_python_unit_tests_and_runs_gradle(self) -> None:
         repo = self._create_git_fixture()
-        helper = repo / "tools/ci/helper.py"
-        helper.write_text("# change\n", encoding="utf-8")
-        self._git(repo, "add", "tools/ci/helper.py")
+        # Make both Python test suites fail to prove unrelated Kotlin commits skip them.
+        self._write_stub_python_test(repo / "tools/ci/test_stub.py", suite="tools/ci", passing=False)
+        self._write_stub_python_test(repo / "tools/opensim/test_stub.py", suite="tools/opensim", passing=False)
+        kt_file = repo / "app/src/main/kotlin/Example.kt"
+        kt_file.parent.mkdir(parents=True, exist_ok=True)
+        kt_file.write_text("class Example\n", encoding="utf-8")
+        self._git(repo, "add", "app/src/main/kotlin/Example.kt")
 
         result = self._run_pre_commit_without_matc(repo)
         self.assertEqual(
@@ -372,8 +414,38 @@ class PreCommitMatcTriggerTest(unittest.TestCase):
             0,
             msg=f"Expected exit code 0.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
         )
+        self.assertIn("No CI/OpenSim helper paths staged; skipping", result.stdout)
+        self.assertFalse((repo / ".python-test-runs.log").exists())
+        self.assertTrue((repo / ".gradlew-calls.log").exists())
+
+    def test_direct_invocation_with_no_staged_files_runs_python_unit_tests(self) -> None:
+        repo = self._create_git_fixture()
+        result = self._run_pre_commit_without_matc(repo)
+        self.assertEqual(
+            result.returncode,
+            0,
+            msg=f"Expected exit code 0.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
+        )
         runs = (repo / ".python-test-runs.log").read_text(encoding="utf-8").splitlines()
-        self.assertEqual(runs, ["tools/ci", "tools/opensim"])
+        self.assertEqual(sorted(runs), ["tools/ci", "tools/opensim"])
+
+    def test_classification_failure_fails_open_and_runs_python_unit_tests(self) -> None:
+        repo = self._create_git_fixture()
+        (repo / "tools/ci/detect_ci_changes.py").write_text("raise RuntimeError('boom')\n", encoding="utf-8")
+        kt_file = repo / "app/src/main/kotlin/Example.kt"
+        kt_file.parent.mkdir(parents=True, exist_ok=True)
+        kt_file.write_text("class Example\n", encoding="utf-8")
+        self._git(repo, "add", "app/src/main/kotlin/Example.kt")
+
+        result = self._run_pre_commit_without_matc(repo)
+        self.assertEqual(
+            result.returncode,
+            0,
+            msg=f"Expected exit code 0.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
+        )
+        self.assertIn("failing open and running helper unit tests", result.stderr)
+        runs = (repo / ".python-test-runs.log").read_text(encoding="utf-8").splitlines()
+        self.assertEqual(sorted(runs), ["tools/ci", "tools/opensim"])
 
     def test_failing_ci_python_tests_abort_pre_commit_before_gradle(self) -> None:
         repo = self._create_git_fixture()
@@ -382,7 +454,7 @@ class PreCommitMatcTriggerTest(unittest.TestCase):
 
         result = self._run_pre_commit_without_matc(repo)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("tools/ci Python unit tests failed", result.stderr)
+        self.assertIn("tools/ci and tools/opensim Python unit tests failed", result.stderr)
         self.assertFalse((repo / ".gradlew-calls.log").exists())
 
     def test_failing_opensim_python_tests_abort_pre_commit_before_gradle(self) -> None:
@@ -392,7 +464,7 @@ class PreCommitMatcTriggerTest(unittest.TestCase):
 
         result = self._run_pre_commit_without_matc(repo)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("tools/opensim Python unit tests failed", result.stderr)
+        self.assertIn("tools/ci and tools/opensim Python unit tests failed", result.stderr)
         self.assertFalse((repo / ".gradlew-calls.log").exists())
 
     def test_non_doc_commit_fails_closed_when_python3_is_missing(self) -> None:
@@ -534,10 +606,13 @@ class PreCommitMatcTriggerTest(unittest.TestCase):
                 encoding="utf-8",
             )
 
-        # Stage a filament version bump in a temporary alternate Git index (matching `git commit -o`)
-        # so Step 5's `git show :gradle/libs.versions.toml` must still see the parent's GIT_INDEX_FILE.
+        # Stage both a helper-matching path (so Step 4 runs Python helper tests) and a filament
+        # version bump in a temporary alternate Git index (matching `git commit -o`) so Step 5's
+        # `git show :gradle/libs.versions.toml` must still see the parent's GIT_INDEX_FILE.
         alt_index = Path(self.enterContext(tempfile.TemporaryDirectory())) / "alt.index"
         shutil.copy2(repo / ".git/index", alt_index)
+        helper_path = repo / "tools/ci/helper.py"
+        helper_path.write_text("# trigger helper tests\n", encoding="utf-8")
         catalog_path = repo / "gradle/libs.versions.toml"
         original_catalog = catalog_path.read_text(encoding="utf-8")
         updated_catalog = original_catalog.replace('filament = "', 'filament = "99.', 1)
@@ -546,7 +621,7 @@ class PreCommitMatcTriggerTest(unittest.TestCase):
         alt_env = dict(os.environ)
         alt_env["GIT_INDEX_FILE"] = str(alt_index)
         subprocess.run(
-            ["git", "add", "gradle/libs.versions.toml"],
+            ["git", "add", "tools/ci/helper.py", "gradle/libs.versions.toml"],
             cwd=repo,
             env=alt_env,
             check=True,
@@ -564,7 +639,7 @@ class PreCommitMatcTriggerTest(unittest.TestCase):
         )
         # Both Python suites must have run with Git local env vars unset...
         runs = (repo / ".python-test-runs.log").read_text(encoding="utf-8").splitlines()
-        self.assertEqual(runs, ["tools/ci", "tools/opensim"])
+        self.assertEqual(sorted(runs), ["tools/ci", "tools/opensim"])
         # ...and Step 5 must still have used the parent's GIT_INDEX_FILE to detect the staged filament bump.
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("Filament 'matc' binary not found", result.stderr)
