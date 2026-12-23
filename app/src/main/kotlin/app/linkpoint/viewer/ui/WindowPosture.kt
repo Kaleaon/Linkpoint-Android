@@ -85,6 +85,15 @@ data class HingeSplitGeometry(
     val trailingSizePx: Float,
 )
 
+/** Vertical anchor for non-blocking hinge-safe overlays (toasts, banners, chips, and snackbars). */
+enum class HingeSafeOverlayVerticalAnchor {
+    /** Top-anchored overlays (toasts, banners, status chips): upper pane in `TABLETOP`. */
+    TOP,
+
+    /** Bottom-anchored overlays (snackbars): lower pane in `TABLETOP`. */
+    BOTTOM,
+}
+
 /**
  * Pixel rectangle inside the host container representing the hinge-safe placement pane for modal
  * overlays (dialogs, bottom/side sheets, and system dialog sheets).
@@ -666,6 +675,112 @@ internal fun resolveHingeSafeModalPane(
                     isConstrained = true,
                     postureKind = DevicePostureKind.TABLETOP,
                     isRelocatedAboveHinge = false,
+                )
+            }
+        }
+
+        else -> unconstrained
+    }
+}
+
+/**
+ * Pure, JVM-testable resolver mapping [posture], container dimensions, [verticalAnchor], and
+ * [layoutDirection] to the hinge-safe placement pane in container-local pixels for non-blocking
+ * overlays (toasts, banners, floating chips, and snackbars).
+ *
+ * - In [DevicePostureKind.BOOK] posture, selects the trailing half-pane (physical right in
+ *   [LayoutDirection.Ltr], physical left in [LayoutDirection.Rtl]) clear of the vertical hinge
+ *   and [minHingeGapPx] (defaulting to `resolveMinHingeGapDp(posture) * density`).
+ * - In [DevicePostureKind.TABLETOP] posture, selects the upper pane above the horizontal hinge
+ *   for [HingeSafeOverlayVerticalAnchor.TOP] overlays and the lower pane below the horizontal
+ *   hinge for [HingeSafeOverlayVerticalAnchor.BOTTOM] overlays.
+ * - In [DevicePostureKind.FLAT] posture, or whenever [computeHingeSplitGeometry] returns `null`
+ *   (out-of-bounds hinge, zero container size, container already clear of the hinge, or
+ *   insufficient pane size), returns an unconstrained full-container rectangle with
+ *   [ModalSafePanePx.isConstrained] set to `false`.
+ */
+internal fun resolveHingeSafeOverlayPane(
+    posture: WindowPostureState,
+    containerWidthPx: Float,
+    containerHeightPx: Float,
+    verticalAnchor: HingeSafeOverlayVerticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+    layoutDirection: LayoutDirection = LayoutDirection.Ltr,
+    density: Float = 1f,
+    minHingeGapPx: Float = resolveMinHingeGapDp(posture) * density.coerceAtLeast(0f),
+    minPaneSizePx: Float = 0f,
+    containerOriginX: Float = 0f,
+    containerOriginY: Float = 0f,
+): ModalSafePanePx {
+    val safeWidth = containerWidthPx.coerceAtLeast(0f)
+    val safeHeight = containerHeightPx.coerceAtLeast(0f)
+    val unconstrained = ModalSafePanePx(
+        leftPx = 0f,
+        topPx = 0f,
+        widthPx = safeWidth,
+        heightPx = safeHeight,
+        isConstrained = false,
+        postureKind = DevicePostureKind.FLAT,
+    )
+    if (safeWidth <= 0f || safeHeight <= 0f) return unconstrained
+    val bounds = posture.hingeBoundsPx ?: return unconstrained
+
+    return when {
+        posture.isBook -> {
+            val geometry = computeHingeSplitGeometry(
+                containerOriginPx = containerOriginX,
+                containerSizePx = safeWidth,
+                hingeStartPx = bounds.left.toFloat(),
+                hingeEndPx = bounds.right.toFloat(),
+                minHingeGapPx = minHingeGapPx,
+                minPaneSizePx = minPaneSizePx,
+            ) ?: return unconstrained
+            if (layoutDirection == LayoutDirection.Rtl) {
+                ModalSafePanePx(
+                    leftPx = 0f,
+                    topPx = 0f,
+                    widthPx = geometry.leadingSizePx,
+                    heightPx = safeHeight,
+                    isConstrained = true,
+                    postureKind = DevicePostureKind.BOOK,
+                )
+            } else {
+                ModalSafePanePx(
+                    leftPx = geometry.leadingSizePx + geometry.hingeGapPx,
+                    topPx = 0f,
+                    widthPx = geometry.trailingSizePx,
+                    heightPx = safeHeight,
+                    isConstrained = true,
+                    postureKind = DevicePostureKind.BOOK,
+                )
+            }
+        }
+
+        posture.isTabletop -> {
+            val geometry = computeHingeSplitGeometry(
+                containerOriginPx = containerOriginY,
+                containerSizePx = safeHeight,
+                hingeStartPx = bounds.top.toFloat(),
+                hingeEndPx = bounds.bottom.toFloat(),
+                minHingeGapPx = minHingeGapPx,
+                minPaneSizePx = minPaneSizePx,
+            ) ?: return unconstrained
+            when (verticalAnchor) {
+                HingeSafeOverlayVerticalAnchor.TOP -> ModalSafePanePx(
+                    leftPx = 0f,
+                    topPx = 0f,
+                    widthPx = safeWidth,
+                    heightPx = geometry.leadingSizePx,
+                    isConstrained = true,
+                    postureKind = DevicePostureKind.TABLETOP,
+                )
+
+                HingeSafeOverlayVerticalAnchor.BOTTOM -> ModalSafePanePx(
+                    leftPx = 0f,
+                    topPx = geometry.leadingSizePx + geometry.hingeGapPx,
+                    widthPx = safeWidth,
+                    heightPx = geometry.trailingSizePx,
+                    isConstrained = true,
+                    postureKind = DevicePostureKind.TABLETOP,
                 )
             }
         }
