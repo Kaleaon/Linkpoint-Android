@@ -17,8 +17,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Dialpad
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -732,6 +730,7 @@ private fun TeleportSlurlResolverCard(
                         ),
                         color = cs.primary,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.testTag("teleport_current_coords"),
                     )
                 }
@@ -815,7 +814,7 @@ private fun TeleportSlurlResolverCard(
                         .testTag("teleport_keypad_button"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Dialpad,
+                        imageVector = LinkpointIcons.Nav.TilesGrid,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )

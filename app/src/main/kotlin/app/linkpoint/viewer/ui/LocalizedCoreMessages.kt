@@ -598,6 +598,21 @@ private fun SessionNoticeReason.toSpec(locale: Locale = Locale.getDefault()): Lo
             listOf(folderName, protectedChildName),
         )
 
+    is SessionNoticeReason.WornItemCannotTrash -> {
+        val name = itemName?.takeIf { it.isNotBlank() }
+        if (name != null) {
+            LocalizedStringSpec(R.string.core_notice_worn_item_cannot_trash, listOf(name))
+        } else {
+            LocalizedStringSpec(R.string.core_notice_worn_item_cannot_trash_generic)
+        }
+    }
+
+    is SessionNoticeReason.AncestorContainsWornItem ->
+        LocalizedStringSpec(
+            R.string.core_notice_ancestor_contains_worn_item,
+            listOf(folderName, wornItemName),
+        )
+
     is SessionNoticeReason.UserFolderCannotEmpty ->
         LocalizedStringSpec(R.string.core_notice_user_folder_cannot_empty, listOf(folderName))
 

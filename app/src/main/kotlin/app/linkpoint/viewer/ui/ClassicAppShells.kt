@@ -8,8 +8,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -44,11 +42,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPack
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
-import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
@@ -676,7 +674,7 @@ internal fun Win95ClassicShell(
                                         Text(
                                             text = state.subtitle,
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = cs.onPrimary.copy(alpha = 0.85f),
+                                            color = cs.onPrimary,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
@@ -776,7 +774,7 @@ internal fun Win95ClassicShell(
                                         horizontalArrangement = Arrangement.spacedBy(3.dp),
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Filled.GridView,
+                                            imageVector = LinkpointIcons.Nav.TilesGrid,
                                             contentDescription = stringResource(R.string.shell_classic_start_menu),
                                             tint = cs.primary,
                                             modifier = Modifier.size(14.dp),
@@ -787,6 +785,7 @@ internal fun Win95ClassicShell(
                                             fontWeight = FontWeight.Bold,
                                             color = cs.onSurface,
                                             maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                         )
                                     }
                                 },
@@ -830,7 +829,7 @@ internal fun Win95ClassicShell(
                                             color = cs.onSurface,
                                             maxLines = 1,
                                             softWrap = false,
-                                            overflow = TextOverflow.Clip,
+                                            overflow = if (isScrollable) TextOverflow.Clip else TextOverflow.Ellipsis,
                                         )
                                     }
                                 } else {
@@ -966,7 +965,7 @@ private fun FrutigerAeroStartOrb(
         contentAlignment = Alignment.Center,
     ) {
         Icon(
-            imageVector = Icons.Filled.GridView,
+            imageVector = LinkpointIcons.Nav.TilesGrid,
             contentDescription = null,
             tint = iconTint,
             modifier = Modifier.size(18.dp),
@@ -1071,6 +1070,7 @@ private fun Win95MenuBarStrip(
                             ThemedDropdownMenuItem(
                                 text = { Text(stringResource(R.string.tab_chat)) },
                                 selected = state.isDestinationActive(NavDestination.CHAT),
+                                playInteractionSound = false,
                                 onClick = {
                                     openMenu = null
                                     state.onSelectDestination(NavDestination.CHAT)
@@ -1080,6 +1080,7 @@ private fun Win95MenuBarStrip(
                             ThemedDropdownMenuItem(
                                 text = { Text(stringResource(R.string.tab_inventory)) },
                                 selected = state.isDestinationActive(NavDestination.INVENTORY),
+                                playInteractionSound = false,
                                 onClick = {
                                     openMenu = null
                                     state.onSelectDestination(NavDestination.INVENTORY)
@@ -1092,6 +1093,7 @@ private fun Win95MenuBarStrip(
                             ThemedDropdownMenuItem(
                                 text = { Text(stringResource(R.string.tab_world_rail)) },
                                 selected = state.isDestinationActive(NavDestination.WORLD),
+                                playInteractionSound = false,
                                 onClick = {
                                     openMenu = null
                                     state.onSelectDestination(NavDestination.WORLD)
@@ -1101,6 +1103,7 @@ private fun Win95MenuBarStrip(
                             ThemedDropdownMenuItem(
                                 text = { Text(stringResource(R.string.tab_map)) },
                                 selected = state.isDestinationActive(NavDestination.MAP),
+                                playInteractionSound = false,
                                 onClick = {
                                     openMenu = null
                                     state.onSelectDestination(NavDestination.MAP)
@@ -1110,6 +1113,7 @@ private fun Win95MenuBarStrip(
                             ThemedDropdownMenuItem(
                                 text = { Text(stringResource(R.string.tab_radar)) },
                                 selected = state.isDestinationActive(NavDestination.RADAR),
+                                playInteractionSound = false,
                                 onClick = {
                                     openMenu = null
                                     state.onSelectDestination(NavDestination.RADAR)
@@ -1119,6 +1123,7 @@ private fun Win95MenuBarStrip(
                             ThemedDropdownMenuItem(
                                 text = { Text(stringResource(R.string.tab_friends)) },
                                 selected = state.isDestinationActive(NavDestination.FRIENDS),
+                                playInteractionSound = false,
                                 onClick = {
                                     openMenu = null
                                     state.onSelectDestination(NavDestination.FRIENDS)
@@ -1131,6 +1136,7 @@ private fun Win95MenuBarStrip(
                             ThemedDropdownMenuItem(
                                 text = { Text(stringResource(R.string.shell_classic_menu_more_hub)) },
                                 selected = state.isDestinationActive(NavDestination.MORE),
+                                playInteractionSound = false,
                                 onClick = {
                                     openMenu = null
                                     state.onSelectDestination(NavDestination.MORE)
@@ -1294,12 +1300,12 @@ internal fun FrutigerAeroShell(
                     ),
                     baseGap = railItemGap,
                     itemCount = NavDestination.ALL_ITEMS.size - 1,
-                    baseItemHeight = 68.dp,
+                    baseItemHeight = 58.dp,
                     baseHeaderHeight = 48.dp,
                     horizontalAlignment = Alignment.CenterHorizontally,
                     overflowFadeColor = cs.surfaceContainerHigh,
                 ) {
-                    val isCompressed = fitMetrics.compressionPass > 0
+                    val isCompressed = fitMetrics.compressionPass >= 2
                     FrutigerAeroStartOrb(
                         selected = state.isDestinationActive(NavDestination.MORE),
                         glassEnabled = glassEnabled,
@@ -1331,7 +1337,7 @@ internal fun FrutigerAeroShell(
                                 onClick = { state.onSelectDestination(dest) },
                             )
                             .shellChatDropTarget(state, dest, navShape)
-                            .padding(vertical = if (isCompressed) 2.dp else 6.dp, horizontal = 4.dp)
+                            .padding(vertical = if (isCompressed) 2.dp else 4.dp, horizontal = 4.dp)
                             .testTag("nav_tab_${dest.testTagKey}")
                         if (isCompressed) {
                             Row(
@@ -1343,6 +1349,7 @@ internal fun FrutigerAeroShell(
                                     destination = dest,
                                     badgeCount = state.badgeCount(dest),
                                     tint = if (active) aeroColors.activeTabForeground else aeroColors.inactiveTabForeground,
+                                    modifier = Modifier.testTag("nav_tab_icon_${dest.testTagKey}"),
                                     iconSize = 18.dp,
                                     active = active,
                                 )
@@ -1355,7 +1362,9 @@ internal fun FrutigerAeroShell(
                                     softWrap = true,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f, fill = false),
+                                    modifier = Modifier
+                                        .weight(1f, fill = false)
+                                        .testTag("nav_tab_label_${dest.testTagKey}"),
                                 )
                             }
                         } else {
@@ -1367,6 +1376,7 @@ internal fun FrutigerAeroShell(
                                     destination = dest,
                                     badgeCount = state.badgeCount(dest),
                                     tint = if (active) aeroColors.activeTabForeground else aeroColors.inactiveTabForeground,
+                                    modifier = Modifier.testTag("nav_tab_icon_${dest.testTagKey}"),
                                     iconSize = 20.dp,
                                     active = active,
                                 )
@@ -1379,6 +1389,7 @@ internal fun FrutigerAeroShell(
                                     softWrap = true,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.testTag("nav_tab_label_${dest.testTagKey}"),
                                 )
                             }
                         }
@@ -1740,7 +1751,8 @@ internal fun PspXmbShell(
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) { dest, itemModifier, isScrollable ->
                                             val active = state.isDestinationActive(dest)
-                                            Box(
+                                            val badgeCount = state.badgeCount(dest)
+                                            Column(
                                                 modifier = itemModifier
                                                     .minimumInteractiveComponentSize()
                                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -1752,17 +1764,41 @@ internal fun PspXmbShell(
                                                     )
                                                     .padding(horizontal = if (isScrollable) 10.dp else 4.dp, vertical = 4.dp)
                                                     .testTag("xmb_pivot_tab_${dest.testTagKey}"),
-                                                contentAlignment = Alignment.Center,
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                verticalArrangement = Arrangement.Center,
                                             ) {
-                                                Text(
-                                                    text = localizedTabLabel(dest),
-                                                    style = MaterialTheme.typography.titleSmall,
-                                                    fontWeight = FontWeight.Light,
-                                                    letterSpacing = layout.headerLetterSpacing.sp,
-                                                    color = if (active) cs.onSurface else cs.onSurfaceVariant,
-                                                    maxLines = 1,
-                                                    softWrap = !isScrollable,
-                                                    overflow = if (isScrollable) TextOverflow.Clip else TextOverflow.Ellipsis,
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+                                                ) {
+                                                    Text(
+                                                        text = localizedTabLabel(dest),
+                                                        style = MaterialTheme.typography.titleSmall,
+                                                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Light,
+                                                        letterSpacing = layout.headerLetterSpacing.sp,
+                                                        color = if (active) cs.onSurface else cs.onSurfaceVariant,
+                                                        maxLines = 1,
+                                                        softWrap = !isScrollable,
+                                                        overflow = if (isScrollable) TextOverflow.Clip else TextOverflow.Ellipsis,
+                                                        modifier = if (isScrollable) Modifier else Modifier.weight(1f, fill = false),
+                                                    )
+                                                    if (badgeCount > 0) {
+                                                        ShellTabBadge(
+                                                            count = badgeCount,
+                                                            destination = dest,
+                                                            active = active,
+                                                            testTag = "xmb_pivot_badge_${dest.testTagKey}",
+                                                        )
+                                                    }
+                                                }
+                                                Spacer(Modifier.height(2.dp))
+                                                Box(
+                                                    modifier = Modifier
+                                                        .width(if (active) 24.dp else 0.dp)
+                                                        .height(2.dp)
+                                                        .clip(CircleShape)
+                                                        .background(if (active) cs.primary else Color.Transparent)
+                                                        .then(if (active) Modifier.testTag("xmb_pivot_active_bar_${dest.testTagKey}") else Modifier),
                                                 )
                                             }
                                         }

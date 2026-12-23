@@ -283,6 +283,8 @@ internal class GlesGpuMemoryBreakdown {
             shadowTargetBytes: Long,
             postTargetBytes: Long,
             waterReflectionTargetBytes: Long,
+            localProbeTargetBytes: Long = 0L,
+            planarMirrorTargetBytes: Long = 0L,
         ): GlesGpuMemoryBreakdown = out.update(
             textureBytes =
             cachedTextureBytes.coerceAtLeast(0L) +
@@ -300,7 +302,9 @@ internal class GlesGpuMemoryBreakdown {
             passBufferBytes =
             shadowTargetBytes.coerceAtLeast(0L) +
                 postTargetBytes.coerceAtLeast(0L) +
-                waterReflectionTargetBytes.coerceAtLeast(0L),
+                waterReflectionTargetBytes.coerceAtLeast(0L) +
+                localProbeTargetBytes.coerceAtLeast(0L) +
+                planarMirrorTargetBytes.coerceAtLeast(0L),
         )
     }
 }
@@ -588,6 +592,29 @@ internal fun runGlesMemoryTrim(
         releaseShadowTargets()
     }
     refreshGpuMemoryStats()
+}
+
+/**
+ * Pure-Kotlin coordinator for [GlesWorldRenderer.evictInactiveCachesOnRegionChange].
+ *
+ * Sweeps inactive GPU geometry caches, clears sculpt face caches, evicts inactive GPU textures,
+ * and releases particle, weather, and geometry scratch buffers so native and video memory from the
+ * previous region are not retained across teleports.
+ */
+internal fun runGlesRegionChangeCacheEviction(
+    trimAndSweepGeometry: () -> Unit,
+    clearSculptFaceCache: () -> Unit,
+    evictInactiveTextures: () -> Unit,
+    releaseParticleBuffers: () -> Unit,
+    releaseWeatherBuffers: () -> Unit,
+    releaseGeometryScratchBuffers: () -> Unit,
+) {
+    trimAndSweepGeometry()
+    clearSculptFaceCache()
+    evictInactiveTextures()
+    releaseParticleBuffers()
+    releaseWeatherBuffers()
+    releaseGeometryScratchBuffers()
 }
 
 /**

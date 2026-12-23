@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -10,12 +9,14 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -31,9 +32,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -41,6 +44,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -60,6 +65,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -74,16 +80,25 @@ import app.linkpoint.viewer.layout.LpRect
 import app.linkpoint.viewer.layout.LpViewport
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.FloaterActionButtonStyle
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedFloaterChrome
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.ui.components.ArtDecoRuleHeaderDivider
+import app.linkpoint.viewer.ui.components.DesktopWindowGeometryPopover
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.accessibleOverlayPane
+import app.linkpoint.viewer.ui.components.artDecoSteppedFrame
+import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.bevel3DFrame
+import app.linkpoint.viewer.ui.components.buildFloaterMoveCustomActions
+import app.linkpoint.viewer.ui.components.buildFloaterResizeCustomActions
 import app.linkpoint.viewer.ui.components.linkpointFocusable
-import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
+import app.linkpoint.viewer.ui.components.linkpointHeading
+import app.linkpoint.viewer.ui.components.stargateTacticalFrameForSurface
 import kotlin.math.roundToInt
 
 private const val KEYBOARD_STEP_DP = 16
@@ -147,12 +162,12 @@ internal fun FloaterWindowFrame(
     onMinimise: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    onResetRect: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     val look = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
     val density = LocalDensity.current
-    val performUiAudio = rememberUiAudioPerformer()
 
     val currentRect by rememberUpdatedState(rect)
     val currentViewport by rememberUpdatedState(viewport)
@@ -171,15 +186,60 @@ internal fun FloaterWindowFrame(
     val displayTitle = if (look.uppercaseLabels) title.uppercase() else title
     val headerHeightDp = chrome.titleBarHeight
     val clampedRect = LayoutPackStateController.enforceFloaterRect(rect, viewport)
-    val effectiveHeightDp = if (shaded) headerHeightDp else clampedRect.heightDp.dp
+    val containerSizeModifier = if (shaded) Modifier.fillMaxWidth() else Modifier.fillMaxSize()
+    val initialClampedRect = remember(panelId) { clampedRect }
+    var geometryPopoverOpen by remember(panelId) { mutableStateOf(false) }
+    var shouldRestoreGeometryTriggerFocus by remember(panelId) { mutableStateOf(false) }
+    val geometryTriggerFocusRequester = remember(panelId) { FocusRequester() }
+
+    LaunchedEffect(geometryPopoverOpen, shouldRestoreGeometryTriggerFocus) {
+        if (!geometryPopoverOpen && shouldRestoreGeometryTriggerFocus) {
+            shouldRestoreGeometryTriggerFocus = false
+            geometryTriggerFocusRequester.requestFocus()
+        }
+    }
     val titlebarCd = stringResource(R.string.desktop_floater_titlebar_cd, title)
+    val geometryCd = stringResource(R.string.desktop_floater_geometry_cd, title)
+    val expandedStateLabel = stringResource(R.string.a11y_state_expanded)
+    val collapsedStateLabel = stringResource(R.string.a11y_state_collapsed)
+    val geometryStateDescription = if (geometryPopoverOpen) expandedStateLabel else collapsedStateLabel
     val shadeCd = stringResource(
         if (shaded) R.string.desktop_floater_unshade_cd else R.string.desktop_floater_shade_cd,
         title,
     )
+    val shadeStateDescription = if (shaded) collapsedStateLabel else expandedStateLabel
     val minimiseCd = stringResource(R.string.desktop_floater_minimise_cd, title)
     val closeCd = stringResource(R.string.desktop_floater_close_cd, title)
     val resizeCd = stringResource(R.string.desktop_floater_resize_cd, title)
+    val moveLeftLabel = stringResource(R.string.desktop_floater_move_left_cd)
+    val moveRightLabel = stringResource(R.string.desktop_floater_move_right_cd)
+    val moveUpLabel = stringResource(R.string.desktop_floater_move_up_cd)
+    val moveDownLabel = stringResource(R.string.desktop_floater_move_down_cd)
+    val widerLabel = stringResource(R.string.desktop_floater_resize_wider_cd)
+    val narrowerLabel = stringResource(R.string.desktop_floater_resize_narrower_cd)
+    val tallerLabel = stringResource(R.string.desktop_floater_resize_taller_cd)
+    val shorterLabel = stringResource(R.string.desktop_floater_resize_shorter_cd)
+
+    val moveCustomActions = buildFloaterMoveCustomActions(
+        moveLeftLabel = moveLeftLabel,
+        moveRightLabel = moveRightLabel,
+        moveUpLabel = moveUpLabel,
+        moveDownLabel = moveDownLabel,
+        currentRect = { currentRect },
+        currentViewport = { currentViewport },
+        onFocus = { currentOnFocus() },
+        onRectChange = { updated -> currentOnRectChange(updated) },
+    )
+    val resizeCustomActions = buildFloaterResizeCustomActions(
+        widerLabel = widerLabel,
+        narrowerLabel = narrowerLabel,
+        tallerLabel = tallerLabel,
+        shorterLabel = shorterLabel,
+        currentRect = { currentRect },
+        currentViewport = { currentViewport },
+        onFocus = { currentOnFocus() },
+        onRectChange = { updated -> currentOnRectChange(updated) },
+    )
 
     val offsetXPx = with(density) { clampedRect.xDp.dp.roundToPx() }
     val offsetYPx = with(density) { clampedRect.yDp.dp.roundToPx() }
@@ -189,7 +249,14 @@ internal fun FloaterWindowFrame(
             .offset { IntOffset(offsetXPx, offsetYPx) }
             .zIndex(stackIndex.toFloat())
             .width(clampedRect.widthDp.dp)
-            .height(effectiveHeightDp)
+            .then(
+                if (shaded) {
+                    Modifier.heightIn(min = headerHeightDp)
+                } else {
+                    Modifier.height(clampedRect.heightDp.dp)
+                },
+            )
+            .accessibleOverlayPane(title)
             .onFocusChanged { focusState ->
                 if (focusState.hasFocus) currentOnFocus()
             }
@@ -223,6 +290,8 @@ internal fun FloaterWindowFrame(
             .testTag("desktop_floater_$panelId"),
     ) {
         val isBevelChrome = look.surfaceTreatment == SurfaceTreatment.BEVEL || chrome.isBevelFrame
+        val isGeometricSteppedChrome = chrome.isGeometricStepped && !isBevelChrome && !chrome.isStargateTacticalFrame
+        val stargateAccentColor = if (isFocused) cs.primary else cs.outlineVariant
         ThemedSurface(
             role = ThemedSurfaceRole.PANEL,
             shape = chrome.shape,
@@ -232,15 +301,39 @@ internal fun FloaterWindowFrame(
             borderColor = null,
             useDefaultBorder = false,
             shadowElevation = chrome.elevation,
-            modifier = Modifier.fillMaxSize(),
+            modifier = containerSizeModifier
+                .then(
+                    when {
+                        chrome.isStargateTacticalFrame -> {
+                            Modifier.stargateTacticalFrameForSurface(
+                                accentColor = stargateAccentColor,
+                                containerColor = chrome.windowSurface,
+                                colorScheme = cs,
+                                chamferSize = if (shaded) 4.dp else 6.dp,
+                                showChevronNotches = !shaded && clampedRect.widthDp >= 240,
+                            )
+                        }
+
+                        isGeometricSteppedChrome -> {
+                            Modifier
+                                .artDecoSteppedFrame(
+                                    outerStrokeWidth = chrome.borderWidth,
+                                )
+                                .testTag("floater_art_deco_frame_$panelId")
+                        }
+
+                        else -> Modifier
+                    },
+                ),
         ) {
-            Column(modifier = Modifier.fillMaxSize()) {
+            Column(modifier = containerSizeModifier) {
                 var lastTitlebarTapUptimeMs by remember(panelId) { mutableLongStateOf(0L) }
                 val titlebarFocusShape = if (shaded) chrome.shape else RectangleShape
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(headerHeightDp)
+                        .heightIn(min = headerHeightDp)
+                        .height(IntrinsicSize.Min)
                         .background(chrome.titleBarBackground)
                         .then(
                             if (isBevelChrome) {
@@ -251,7 +344,10 @@ internal fun FloaterWindowFrame(
                         )
                         .padding(chrome.titleBarPadding)
                         .linkpointFocusable(shape = titlebarFocusShape)
-                        .semantics { contentDescription = titlebarCd }
+                        .semantics {
+                            contentDescription = titlebarCd
+                            customActions = moveCustomActions
+                        }
                         .onKeyEvent { event ->
                             handleFloaterKeyEvent(
                                 event = event,
@@ -339,6 +435,7 @@ internal fun FloaterWindowFrame(
                                 color = chrome.elbowBadge.foreground,
                                 letterSpacing = chrome.elbowBadge.letterSpacingEm.em,
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
@@ -350,19 +447,70 @@ internal fun FloaterWindowFrame(
                         letterSpacing = chrome.titleLetterSpacingEm.em,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .linkpointHeading()
+                            .testTag("floater_title_$panelId"),
                     )
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        Box {
+                            FloaterCaptionButton(
+                                chrome = chrome,
+                                icon = LinkpointIcons.Action.MoveObject,
+                                contentDescription = geometryCd,
+                                stateDescription = geometryStateDescription,
+                                chromeTestTag = "floater_geometry_chrome_$panelId",
+                                sound = UiInteractionSound.SELECTION_TICK,
+                                onClick = {
+                                    onFocus()
+                                    if (geometryPopoverOpen) {
+                                        geometryPopoverOpen = false
+                                        shouldRestoreGeometryTriggerFocus = true
+                                    } else {
+                                        geometryPopoverOpen = true
+                                    }
+                                },
+                                modifier = Modifier
+                                    .focusRequester(geometryTriggerFocusRequester)
+                                    .testTag("floater_geometry_$panelId"),
+                            )
+                            if (geometryPopoverOpen) {
+                                DesktopWindowGeometryPopover(
+                                    panelId = panelId,
+                                    windowTitle = title,
+                                    rect = currentRect,
+                                    viewport = currentViewport,
+                                    onFocus = { currentOnFocus() },
+                                    onRectChange = { updated -> currentOnRectChange(updated) },
+                                    onReset = {
+                                        if (onResetRect != null) {
+                                            onResetRect()
+                                        } else {
+                                            currentOnRectChange(
+                                                LayoutPackStateController.enforceFloaterRect(
+                                                    initialClampedRect,
+                                                    currentViewport,
+                                                ),
+                                            )
+                                        }
+                                    },
+                                    onDismiss = {
+                                        geometryPopoverOpen = false
+                                        shouldRestoreGeometryTriggerFocus = true
+                                    },
+                                )
+                            }
+                        }
                         FloaterCaptionButton(
                             chrome = chrome,
                             icon = if (shaded) Icons.Filled.ExpandMore else Icons.Filled.ExpandLess,
                             contentDescription = shadeCd,
-                            stateDescription = shadeCd,
+                            stateDescription = shadeStateDescription,
                             chromeTestTag = "floater_shade_chrome_$panelId",
+                            sound = UiInteractionSound.SELECTION_TICK,
                             onClick = {
-                                performUiAudio(UiInteractionSound.SELECTION_TICK)
                                 onFocus()
                                 onToggleShade()
                             },
@@ -374,10 +522,8 @@ internal fun FloaterWindowFrame(
                                 icon = Icons.Filled.Remove,
                                 contentDescription = minimiseCd,
                                 chromeTestTag = "floater_minimise_chrome_$panelId",
-                                onClick = {
-                                    performUiAudio(UiInteractionSound.DRAWER_CLOSE)
-                                    onMinimise()
-                                },
+                                sound = UiInteractionSound.DRAWER_CLOSE,
+                                onClick = onMinimise,
                                 modifier = Modifier.testTag("floater_minimise_$panelId"),
                             )
                         }
@@ -387,17 +533,21 @@ internal fun FloaterWindowFrame(
                                 icon = Icons.Filled.Close,
                                 contentDescription = closeCd,
                                 chromeTestTag = "floater_close_chrome_$panelId",
-                                onClick = {
-                                    performUiAudio(UiInteractionSound.DRAWER_CLOSE)
-                                    onClose()
-                                },
+                                sound = UiInteractionSound.DRAWER_CLOSE,
+                                onClick = onClose,
                                 modifier = Modifier.testTag("floater_close_$panelId"),
                             )
                         }
                     }
                 }
                 if (!shaded) {
-                    ThemedHorizontalDivider()
+                    if (isGeometricSteppedChrome) {
+                        ArtDecoRuleHeaderDivider(
+                            modifier = Modifier.testTag("floater_art_deco_divider_$panelId"),
+                        )
+                    } else {
+                        ThemedHorizontalDivider()
+                    }
                     Box(
                         modifier = Modifier
                             .weight(1f)
@@ -410,7 +560,10 @@ internal fun FloaterWindowFrame(
                                 .align(Alignment.BottomEnd)
                                 .defaultMinSize(minWidth = minTouchTarget, minHeight = minTouchTarget)
                                 .linkpointFocusable(shape = chrome.actionButtonShape)
-                                .semantics { contentDescription = resizeCd }
+                                .semantics {
+                                    contentDescription = resizeCd
+                                    customActions = resizeCustomActions
+                                }
                                 .onKeyEvent { event ->
                                     handleFloaterKeyEvent(
                                         event = event,
@@ -477,6 +630,7 @@ private fun FloaterCaptionButton(
     modifier: Modifier = Modifier,
     stateDescription: String? = null,
     chromeTestTag: String? = null,
+    sound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
 ) {
     val look = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
@@ -518,10 +672,26 @@ private fun FloaterCaptionButton(
         14.dp
     }
 
+    val density = LocalDensity.current
+    val enforceFullTouchHeight = density.fontScale > 1.0f
+
     Box(
         modifier = modifier
-            .defaultMinSize(minWidth = minTouchTarget, minHeight = minTouchTarget)
-            .minimumInteractiveComponentSize()
+            .defaultMinSize(
+                minWidth = minTouchTarget,
+                minHeight = if (enforceFullTouchHeight) {
+                    minTouchTarget
+                } else {
+                    maxOf(chrome.actionButtonSize, chrome.titleBarHeight)
+                },
+            )
+            .then(
+                if (enforceFullTouchHeight) {
+                    Modifier.minimumInteractiveComponentSize()
+                } else {
+                    Modifier
+                },
+            )
             .then(
                 if (stateDescription != null) {
                     Modifier.semantics { this.stateDescription = stateDescription }
@@ -533,10 +703,11 @@ private fun FloaterCaptionButton(
                 shape = chrome.actionButtonShape,
                 interactionSource = interactionSource,
             )
-            .clickable(
+            .audioClickable(
                 interactionSource = interactionSource,
                 indication = null,
                 role = Role.Button,
+                sound = sound,
                 onClick = onClick,
             ),
         contentAlignment = Alignment.Center,

@@ -19,10 +19,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -52,6 +48,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.CustomTheme
 import app.linkpoint.viewer.theme.CustomThemeCodec
 import app.linkpoint.viewer.theme.EditableThemeToken
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ThemeContrastWarning
@@ -165,7 +162,7 @@ internal fun CustomThemeStudioTabContent(
                 ThemedInlineStatusBanner(
                     message = errorMessage,
                     tone = StatusBadgeTone.ERROR,
-                    icon = Icons.Filled.Warning,
+                    icon = LinkpointIcons.Status.Warning,
                     liveRegionMode = LiveRegionMode.Assertive,
                     modifier = Modifier.testTag("theme_studio_error_alert"),
                     trailingAction = {
@@ -176,7 +173,7 @@ internal fun CustomThemeStudioTabContent(
                                 .testTag("theme_studio_error_dismiss"),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Close,
+                                imageVector = LinkpointIcons.Action.Close,
                                 contentDescription = stringResource(R.string.theme_studio_dismiss_error),
                                 tint = cs.error,
                             )
@@ -189,7 +186,7 @@ internal fun CustomThemeStudioTabContent(
                 ThemedInlineStatusBanner(
                     message = statusMessage,
                     tone = StatusBadgeTone.POSITIVE,
-                    icon = Icons.Filled.Check,
+                    icon = LinkpointIcons.Status.Confirm,
                     textStyle = MaterialTheme.typography.labelMedium,
                     liveRegionMode = LiveRegionMode.Polite,
                     modifier = Modifier.testTag("theme_studio_status_banner"),
@@ -218,7 +215,7 @@ internal fun CustomThemeStudioTabContent(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Warning,
+                            imageVector = LinkpointIcons.Status.Warning,
                             contentDescription = null,
                             tint = lp.warn,
                             modifier = Modifier
@@ -396,6 +393,7 @@ private fun TokenSwatchTile(
                     style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
                     color = cs.onSurfaceVariant,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }

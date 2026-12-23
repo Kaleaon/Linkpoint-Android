@@ -43,7 +43,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -379,7 +378,7 @@ private fun MarketplaceSearchAndFilterHeader(
                 selected = selected,
                 enabled = !actionBusy,
                 onClick = { onSelectFilter(filter) },
-                label = { Text(stringResource(filter.labelRes), maxLines = 1) },
+                label = { Text(stringResource(filter.labelRes), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 leadingIcon = if (selected) {
                     {
                         Icon(
@@ -413,7 +412,7 @@ private fun MarketplaceSearchAndFilterHeader(
             selected = sortOrder != MarketplaceSortOrder.NAME_ASC,
             enabled = !actionBusy,
             onClick = onCycleSortOrder,
-            label = { Text(stringResource(stockSortLabelRes), maxLines = 1) },
+            label = { Text(stringResource(stockSortLabelRes), maxLines = 1, overflow = TextOverflow.Ellipsis) },
             leadingIcon = {
                 Icon(
                     imageVector = Icons.Filled.SwapVert,
@@ -815,6 +814,7 @@ private fun MarketplaceStatusBadge(status: MarketplaceListingStatus) {
                 style = MaterialTheme.typography.labelSmall,
                 color = fgColor,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }

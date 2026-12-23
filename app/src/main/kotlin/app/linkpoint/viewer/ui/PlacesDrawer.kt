@@ -125,11 +125,12 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
 import app.linkpoint.viewer.ui.components.AdaptiveActionBarDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveActionItem
 import app.linkpoint.viewer.ui.components.AdaptiveComposerInputBar
-import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
@@ -190,6 +191,13 @@ internal data class QuickTeleportTarget(
     val y: Float,
     val z: Float,
 )
+
+internal fun shouldUseCompactQuickTeleportIconButton(
+    isCompactBar: Boolean,
+    fontScale: Float,
+    largeTypeEnabled: Boolean = false,
+): Boolean = isCompactBar &&
+    effectiveFontScale(fontScale, largeTypeEnabled) >= AdaptiveActionBarDefaults.COMPACT_FONT_SCALE_THRESHOLD
 
 internal enum class HistoryDateBucket {
     TODAY,
@@ -738,6 +746,7 @@ fun FavoritesBar(
                             style = MaterialTheme.typography.labelMedium,
                             color = cs.onSurface,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
@@ -1405,9 +1414,12 @@ fun PlacesDrawer(
                             )
                         },
                         primarySubmit = { isCompactBar ->
-                            val isLargeFont =
-                                LocalDensity.current.fontScale >= AdaptiveActionBarDefaults.COMPACT_FONT_SCALE_THRESHOLD
-                            if (isCompactBar && isLargeFont) {
+                            if (
+                                shouldUseCompactQuickTeleportIconButton(
+                                    isCompactBar = isCompactBar,
+                                    fontScale = currentEffectiveFontScale(),
+                                )
+                            ) {
                                 ThemedIconButton(
                                     enabled = canLocationTeleport && slurlInput.isNotBlank(),
                                     onClick = triggerQuickTeleport,
@@ -1991,6 +2003,7 @@ private fun ColumnScope.PlacesFavoritesTabContent(
                             },
                         ),
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -2227,6 +2240,7 @@ private fun ColumnScope.PlacesLandmarksTabContent(
                 Text(
                     text = stringResource(R.string.world_places_create_folder_button),
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
             ThemedHudChip(
@@ -2995,6 +3009,7 @@ private fun ColumnScope.PlacesDestinationsTabContent(
                     Text(
                         text = stringResource(R.string.world_places_destinations_reload),
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -3842,6 +3857,7 @@ internal fun PlacesHomeActionsBar(
                 Text(
                     text = stringResource(R.string.world_map_teleport_home),
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
             ThemedButton(
@@ -3862,6 +3878,7 @@ internal fun PlacesHomeActionsBar(
                 Text(
                     text = stringResource(R.string.world_map_set_home),
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
@@ -4216,6 +4233,7 @@ private fun PlacesLandmarkActionFooter(
             Text(
                 text = stringResource(R.string.world_map_landmarks_teleport),
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
         ThemedButton(
@@ -4235,6 +4253,7 @@ private fun PlacesLandmarkActionFooter(
             Text(
                 text = stringResource(R.string.world_places_action_show_on_map),
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
         ThemedButton(
@@ -4254,6 +4273,7 @@ private fun PlacesLandmarkActionFooter(
             Text(
                 text = stringResource(R.string.world_places_action_copy_slurl),
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }

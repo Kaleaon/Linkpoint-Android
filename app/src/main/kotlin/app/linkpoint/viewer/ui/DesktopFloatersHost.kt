@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material3.MaterialTheme
@@ -40,6 +42,7 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.accessibleOverlayPane
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 
 /** Desktop screen presentation mode matching `linkpoint-design` `constants.js` `desktopMode`. */
@@ -220,6 +223,12 @@ internal fun DesktopFloatersHost(
                         viewport = liveViewport,
                         packKey = layoutState.packKey,
                     )
+                    val defaultRect = resolveDesktopFloaterRect(
+                        panelId = panelId,
+                        panelState = panelState.copy(floatRectDp = null),
+                        viewport = liveViewport,
+                        packKey = layoutState.packKey,
+                    )
                     val isTopFocused = panelState.stackIndex == topStackIndex
                     FloaterWindowFrame(
                         panelId = panelId,
@@ -233,6 +242,7 @@ internal fun DesktopFloatersHost(
                         canClose = panelDef.canClose,
                         onFocus = { host.focusLayoutPanel(panelId) },
                         onRectChange = { updatedRect -> host.floatLayoutPanel(panelId, updatedRect) },
+                        onResetRect = { host.floatLayoutPanel(panelId, defaultRect) },
                         onToggleShade = { host.toggleLayoutPanelShaded(panelId) },
                         onMinimise = { host.minimiseLayoutPanel(panelId) },
                         onClose = { host.closeLayoutPanel(panelId) },
@@ -253,6 +263,7 @@ internal fun DesktopFloatersHost(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .padding(horizontal = 16.dp, vertical = 12.dp)
+                        .horizontalScroll(rememberScrollState())
                         .testTag("desktop_minimised_tray"),
                     horizontalArrangement = Arrangement.spacedBy(listSpacing),
                     verticalAlignment = Alignment.CenterVertically,
@@ -323,6 +334,7 @@ internal fun DesktopModalOverlayDialog(
 @Composable
 internal fun DesktopOverlayModalContainer(
     modifier: Modifier = Modifier,
+    paneTitle: String = stringResource(R.string.desktop_overlay_login_pane_title),
     content: @Composable () -> Unit,
 ) {
     val look = LocalLinkpointLook.current
@@ -344,6 +356,7 @@ internal fun DesktopOverlayModalContainer(
             modifier = Modifier
                 .widthIn(min = 420.dp, max = 960.dp)
                 .heightIn(max = 760.dp)
+                .accessibleOverlayPane(paneTitle)
                 .testTag("desktop_login_modal_container"),
         ) {
             Column(modifier = Modifier.fillMaxSize()) {

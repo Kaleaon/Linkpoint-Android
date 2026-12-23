@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -26,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -35,6 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.viewer.R
@@ -123,12 +127,20 @@ internal fun applyDesktopCameraHudAction(
 }
 
 /**
- * Resolves the shadow elevation for [DesktopCameraHud] from its [DesktopCameraHudTokens.shadow].
+ * Resolves the shadow elevation for [DesktopCameraHud] from its [DesktopCameraHudTokens.shadow],
+ * suppressing drop shadow to `0.dp` for flat wireframe packs when [flatOverlayChrome] is true.
  */
-internal fun resolveDesktopCameraHudShadowElevation(tokens: DesktopCameraHudTokens): Dp = when (tokens.shadow) {
-    ShadowPolicy.NONE -> 0.dp
-    ShadowPolicy.BEVEL -> 1.dp
-    ShadowPolicy.ELEVATED -> 6.dp
+internal fun resolveDesktopCameraHudShadowElevation(
+    tokens: DesktopCameraHudTokens,
+    flatOverlayChrome: Boolean = false,
+): Dp = if (flatOverlayChrome) {
+    0.dp
+} else {
+    when (tokens.shadow) {
+        ShadowPolicy.NONE -> 0.dp
+        ShadowPolicy.BEVEL -> 1.dp
+        ShadowPolicy.ELEVATED -> 6.dp
+    }
 }
 
 /**
@@ -147,6 +159,16 @@ internal fun resolveDesktopCameraHudBorder(
         color = outlineColor,
     )
 }
+
+/**
+ * Resolves the minimum panel width for [DesktopCameraHud] so that the 3x2 grid always preserves
+ * [HUD_MIN_TOUCH_TARGET] width per control even on spacious layout packs whose
+ * `densityTokens.listSpacing` exceeds the compact 4dp gap.
+ */
+internal fun resolveDesktopCameraHudMinWidth(gridSpacing: Dp): Dp = maxOf(
+    DESKTOP_CAMERA_HUD_WIDTH,
+    16.dp + HUD_MIN_TOUCH_TARGET * 3 + gridSpacing * 2,
+)
 
 /**
  * Non-modal floating desktop Camera Controls HUD anchored at bottom right above the desktop
@@ -173,8 +195,17 @@ internal fun DesktopCameraHud(
         stringResource(R.string.desktop_camera_hud_mode_orb)
     }
     val modeToggleCd = stringResource(R.string.desktop_camera_hud_mode_toggle_cd)
+    val density = LocalDensity.current
+    val minHudWidth = resolveDesktopCameraHudMinWidth(LocalLinkpointLook.current.densityTokens.listSpacing)
+    val panelWidthModifier = if (density.fontScale > 1.0f) {
+        Modifier
+            .widthIn(min = minHudWidth)
+            .width(IntrinsicSize.Max)
+    } else {
+        Modifier.width(minHudWidth)
+    }
     val panelModifier = modifier
-        .width(DESKTOP_CAMERA_HUD_WIDTH)
+        .then(panelWidthModifier)
         .semantics { paneTitle = hudTitle }
         .testTag("desktop_camera_hud")
 
@@ -203,10 +234,14 @@ internal fun DesktopCameraHud(
                 Text(
                     text = if (layout.uppercaseHeaders) hudTitle.uppercase() else hudTitle,
                     style = MaterialTheme.typography.labelSmall,
+                    fontFamily = layout.displayFontFamily,
                     fontWeight = FontWeight.SemiBold,
+                    letterSpacing = layout.headerLetterSpacing.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("desktop_camera_hud_title"),
                 )
                 ThemedIconButton(
                     onClick = {
@@ -277,6 +312,7 @@ internal fun DesktopCameraHud(
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             softWrap = false,
                         )
                     }
@@ -398,6 +434,7 @@ internal fun DesktopCameraHudTaskbarToggle(
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 softWrap = false,
             )
         },

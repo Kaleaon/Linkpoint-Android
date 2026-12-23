@@ -13,9 +13,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -31,7 +29,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalanceWallet
@@ -46,7 +43,6 @@ import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.PhotoLibrary
-import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -57,18 +53,14 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -79,6 +71,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.graphics.scale
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.audio.AudioUploadTranscoder
+import app.linkpoint.core.audio.TranscodedAudioResult
 import app.linkpoint.core.image.J2kDecoder
 import app.linkpoint.core.image.J2kEncodeOptions
 import app.linkpoint.core.image.J2kEncoder
@@ -112,12 +105,11 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
-import app.linkpoint.viewer.ui.components.themedEnabledState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
@@ -570,10 +562,17 @@ fun AssetUploadScreen(
     var sharedSourceLabel by remember { mutableStateOf<String?>(null) }
 
     // Multi-asset bulk upload controller
+    val bulkMaxQueueItems = host.prefs.deviceTierDefaults.bulkUploadMaxQueueItems
     val bulkController = remember(host, ctx, scope, audioTranscoder) {
         BulkUploadController(host = host, ctx = ctx, scope = scope, audioTranscoder = audioTranscoder)
     }
     var bulkPickerAutoLaunched by remember { mutableStateOf(false) }
+
+    LaunchedEffect(host, bulkController) {
+        host.bulkUploadTrimEvent.drop(1).collect { event ->
+            bulkController.trimMemory(event.tier)
+        }
+    }
 
     // Next-owner permission toggles & target folder option
     var permModify by remember { mutableStateOf(true) }
@@ -610,11 +609,9 @@ fun AssetUploadScreen(
         }
     }
 
-    DisposableEffect(Unit) {
+    DisposableEffect(bulkController) {
         onDispose {
-            bulkController.thumbnails.values.forEach { bmp ->
-                if (!bmp.isRecycled) bmp.recycle()
-            }
+            bulkController.dispose()
             host.worldInput.textInputFocused = false
         }
     }
@@ -676,18 +673,26 @@ fun AssetUploadScreen(
     }
 
     fun runBvhEncode(bytes: ByteArray, pickedName: String, options: BvhEncodeOptions) {
-        transcodingBusy = true
         parseError = null
+        statusNotice = null
         invalidateQuote()
         scope.launch {
-            val info = withContext(Dispatchers.Default) {
-                AssetUploadLogic.inspectAnimation(bytes, pickedName, options)
-            }
-            inspection = info
-            transcodingBusy = false
-            if (info.encodedAnimBytes != null && info.isBvhSource) {
-                statusNotice = ctx.getString(R.string.commerce_upload_notice_encoded_bvh, AssetUploadLogic.formatByteSize(info.encodedAnimBytes.size), info.priority)
-            }
+            runBvhEncodeWithBusyGuard(
+                ctx = ctx,
+                bytes = bytes,
+                pickedName = pickedName,
+                options = options,
+                onBusyChange = { transcodingBusy = it },
+                onSuccess = { info, notice ->
+                    inspection = info
+                    statusNotice = notice
+                },
+                onFailure = { errorMessage ->
+                    inspection = null
+                    statusNotice = null
+                    parseError = errorMessage
+                },
+            )
         }
     }
 
@@ -881,12 +886,18 @@ fun AssetUploadScreen(
 
                         UploadAssetKind.SOUND -> {
                             meshStage = MeshConversionStage.NO_FILE
-                            transcodingBusy = true
-                            val outcome = transcodeAndInspectSound(ctx, audioTranscoder, bytes, pickedName)
-                            transcodingBusy = false
-                            inspection = outcome.inspection
-                            statusNotice = outcome.statusNotice
-                            parseError = outcome.parseError
+                            runSoundTranscodeWithBusyGuard(
+                                ctx = ctx,
+                                audioTranscoder = audioTranscoder,
+                                bytes = bytes,
+                                fileName = pickedName,
+                                onBusyChange = { transcodingBusy = it },
+                                onOutcome = { soundInspection, notice, error ->
+                                    inspection = soundInspection
+                                    statusNotice = notice
+                                    parseError = error
+                                },
+                            )
                         }
 
                         UploadAssetKind.MATERIAL -> {
@@ -963,7 +974,9 @@ fun AssetUploadScreen(
     }
 
     // Zero-permission Android Multi-Photo Picker (strictly Google Play policy compliant for images)
-    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { uris ->
+    val photoPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickMultipleVisualMedia(maxItems = bulkMaxQueueItems.coerceAtLeast(2)),
+    ) { uris ->
         if (uris.isEmpty()) return@rememberLauncherForActivityResult
         sharedBannerKind = null
         sharedSourceLabel = null
@@ -1143,12 +1156,18 @@ fun AssetUploadScreen(
         imagePreviewBitmap = null
         meshStage = MeshConversionStage.NO_FILE
         scope.launch {
-            transcodingBusy = true
-            val outcome = transcodeAndInspectSound(ctx, audioTranscoder, wavBytes, displayName)
-            transcodingBusy = false
-            inspection = outcome.inspection
-            statusNotice = outcome.statusNotice
-            parseError = outcome.parseError
+            runSoundTranscodeWithBusyGuard(
+                ctx = ctx,
+                audioTranscoder = audioTranscoder,
+                bytes = wavBytes,
+                fileName = displayName,
+                onBusyChange = { transcodingBusy = it },
+                onOutcome = { soundInspection, notice, error ->
+                    inspection = soundInspection
+                    statusNotice = notice
+                    parseError = error
+                },
+            )
         }
     }
 
@@ -1704,13 +1723,14 @@ fun AssetUploadScreen(
         onDismiss = { onClose?.invoke() },
         modifier = Modifier.fillMaxSize(),
     ) {
+        val windowLayoutClass = LocalWindowLayoutClass.current
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(12.dp),
             contentAlignment = Alignment.TopCenter,
         ) {
-            val isWide = maxWidth >= 820.dp
+            val isWide = !windowLayoutClass.isCompactHeight && maxWidth >= 820.dp
             val isBulkMode = bulkController.queue.isNotEmpty()
             val currentFolderDisplayName = remember(initialFolderId, inventory) {
                 initialFolderId?.let { inventory.folders[it]?.name }
@@ -2307,18 +2327,107 @@ internal data class SoundTranscodeOutcome(
     val parseError: String?,
 )
 
+internal suspend fun runBvhEncodeWithBusyGuard(
+    ctx: Context,
+    bytes: ByteArray,
+    pickedName: String,
+    options: BvhEncodeOptions,
+    onBusyChange: (Boolean) -> Unit,
+    onSuccess: (AssetInspection.Animation, String?) -> Unit,
+    onFailure: (String) -> Unit,
+    inspectAnimation: suspend (ByteArray, String, BvhEncodeOptions) -> AssetInspection.Animation = { data, name, opts ->
+        withContext(Dispatchers.Default) {
+            AssetUploadLogic.inspectAnimation(data, name, opts)
+        }
+    },
+) {
+    onBusyChange(true)
+    try {
+        val info = inspectAnimation(bytes, pickedName, options)
+        val notice = if (info.encodedAnimBytes != null && info.isBvhSource) {
+            ctx.getString(
+                R.string.commerce_upload_notice_encoded_bvh,
+                AssetUploadLogic.formatByteSize(info.encodedAnimBytes.size),
+                info.priority,
+            )
+        } else {
+            null
+        }
+        onSuccess(info, notice)
+    } catch (ce: CancellationException) {
+        throw ce
+    } catch (err: Exception) {
+        onFailure(
+            err.toUserFacingError(
+                context = ctx,
+                fallbackResId = R.string.commerce_upload_error_load_selected_asset,
+                logTag = "MeshUploadDialog",
+            ),
+        )
+    } finally {
+        onBusyChange(false)
+    }
+}
+
+internal suspend fun runSoundTranscodeWithBusyGuard(
+    ctx: Context,
+    audioTranscoder: AudioUploadTranscoder,
+    bytes: ByteArray,
+    fileName: String,
+    onBusyChange: (Boolean) -> Unit,
+    onOutcome: (AssetInspection.Sound?, String?, String?) -> Unit,
+    inspectSound: suspend (ByteArray, String, TranscodedAudioResult?) -> AssetInspection.Sound = { data, name, tr ->
+        withContext(Dispatchers.Default) {
+            AssetUploadLogic.inspectSound(data, name, transcoded = tr)
+        }
+    },
+) {
+    onBusyChange(true)
+    try {
+        val outcome = transcodeAndInspectSound(
+            ctx = ctx,
+            audioTranscoder = audioTranscoder,
+            bytes = bytes,
+            fileName = fileName,
+            inspectSound = inspectSound,
+        )
+        onOutcome(outcome.inspection, outcome.statusNotice, outcome.parseError)
+    } catch (ce: CancellationException) {
+        throw ce
+    } catch (err: Exception) {
+        onOutcome(
+            null,
+            null,
+            err.toUserFacingError(
+                context = ctx,
+                fallbackResId = R.string.commerce_upload_error_audio_transcode_failed,
+                logTag = "MeshUploadDialog",
+            ),
+        )
+    } finally {
+        onBusyChange(false)
+    }
+}
+
 internal suspend fun transcodeAndInspectSound(
     ctx: Context,
     audioTranscoder: AudioUploadTranscoder,
     bytes: ByteArray,
     fileName: String,
+    inspectSound: suspend (ByteArray, String, TranscodedAudioResult?) -> AssetInspection.Sound = { data, name, tr ->
+        withContext(Dispatchers.Default) {
+            AssetUploadLogic.inspectSound(data, name, transcoded = tr)
+        }
+    },
 ): SoundTranscodeOutcome {
     val transcodedRes = runCatching { audioTranscoder.transcodeToVorbis(bytes, fileName) }
+    val transcodeError = transcodedRes.exceptionOrNull()
+    if (transcodeError is CancellationException) {
+        throw transcodeError
+    }
     return transcodedRes.fold(
         onSuccess = { tr ->
-            val info = withContext(Dispatchers.Default) {
-                AssetUploadLogic.inspectSound(bytes, fileName, transcoded = tr)
-            }
+            val info = inspectSound(bytes, fileName, tr)
             val notice = if (tr.wasAlreadyOgg) {
                 ctx.getString(
                     R.string.commerce_upload_notice_ogg_ready,
@@ -2334,9 +2443,7 @@ internal suspend fun transcodeAndInspectSound(
             SoundTranscodeOutcome(inspection = info, statusNotice = notice, parseError = null)
         },
         onFailure = { err ->
-            val fallbackInfo = withContext(Dispatchers.Default) {
-                AssetUploadLogic.inspectSound(bytes, fileName, transcoded = null)
-            }
+            val fallbackInfo = inspectSound(bytes, fileName, null)
             val friendlyError = err.toUserFacingError(
                 context = ctx,
                 fallbackResId = R.string.commerce_upload_error_audio_transcode_failed,
@@ -2422,7 +2529,9 @@ private fun UploadStudioResponsivePanes(
     Box(modifier = modifier) {
         if (isWide) {
             Row(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("upload_studio_two_pane_layout"),
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 Box(
@@ -2444,7 +2553,8 @@ private fun UploadStudioResponsivePanes(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .verticalScroll(rememberScrollState()),
+                    .verticalScroll(rememberScrollState())
+                    .testTag("upload_studio_single_column_layout"),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 sourcePane()

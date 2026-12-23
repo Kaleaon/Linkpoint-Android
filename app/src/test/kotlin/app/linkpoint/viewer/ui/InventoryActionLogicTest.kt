@@ -1716,6 +1716,124 @@ class InventoryActionLogicTest {
     }
 
     @Test
+    fun enterMultiSelectResetsStaleIdsOutsideMultiSelectAndPreservesUnionInsideMultiSelect() {
+        val staleId = UUID.fromString("50000000-0000-4000-8000-000000000010")
+        val freshId = UUID.fromString("50000000-0000-4000-8000-000000000011")
+        val secondId = UUID.fromString("50000000-0000-4000-8000-000000000012")
+
+        // Stale IDs while outside multi-select mode are discarded on fresh entry with an initial ID
+        val staleOutside = InventorySelectionState(isMultiSelectMode = false, selectedIds = setOf(staleId))
+        val enteredWithId = staleOutside.enterMultiSelect(freshId)
+        assertTrue(enteredWithId.isMultiSelectMode)
+        assertEquals(setOf(freshId), enteredWithId.selectedIds)
+
+        // Stale IDs while outside multi-select mode are cleared on toolbar entry with null initialId
+        val enteredEmpty = staleOutside.enterMultiSelect(null)
+        assertTrue(enteredEmpty.isMultiSelectMode)
+        assertTrue(enteredEmpty.selectedIds.isEmpty())
+
+        // Already in multi-select mode preserves existing selection and unions initialId
+        val unioned = enteredWithId.enterMultiSelect(secondId)
+        assertTrue(unioned.isMultiSelectMode)
+        assertEquals(setOf(freshId, secondId), unioned.selectedIds)
+
+        val unchanged = unioned.enterMultiSelect(null)
+        assertTrue(unchanged.isMultiSelectMode)
+        assertEquals(setOf(freshId, secondId), unchanged.selectedIds)
+    }
+
+    @Test
+    fun resolveSelectionAfterBulkOperationDecouplesNonSelectionOperations() {
+        val activeId = UUID.fromString("50000000-0000-4000-8000-000000000021")
+        val failedDemoId = UUID.fromString("50000000-0000-4000-8000-000000000022")
+        val partialFailure = BulkInventoryResult(
+            succeeded = 2,
+            failed = 1,
+            failedIds = setOf(failedDemoId),
+            errors = listOf("Demo item: failed"),
+        )
+        val fullSuccess = BulkInventoryResult(succeeded = 3, failed = 0)
+
+        // Non-selection bulk partial failure outside multi-select leaves selection untouched
+        val outside = InventorySelectionState()
+        assertEquals(
+            outside,
+            InventoryActionLogic.resolveSelectionAfterBulkOperation(
+                selectionState = outside,
+                result = partialFailure,
+                syncSelection = false,
+            ),
+        )
+
+        // Defensive guard: even with syncSelection=true, outside multi-select never writes failedIds
+        assertEquals(
+            outside,
+            InventoryActionLogic.resolveSelectionAfterBulkOperation(
+                selectionState = outside,
+                result = partialFailure,
+                syncSelection = true,
+            ),
+        )
+
+        // Non-selection bulk operation triggered during active multi-select preserves active selection
+        val activeMultiSelect = InventorySelectionState(
+            isMultiSelectMode = true,
+            selectedIds = setOf(activeId),
+        )
+        assertEquals(
+            activeMultiSelect,
+            InventoryActionLogic.resolveSelectionAfterBulkOperation(
+                selectionState = activeMultiSelect,
+                result = partialFailure,
+                syncSelection = false,
+            ),
+        )
+        assertEquals(
+            activeMultiSelect,
+            InventoryActionLogic.resolveSelectionAfterBulkOperation(
+                selectionState = activeMultiSelect,
+                result = fullSuccess,
+                syncSelection = false,
+            ),
+        )
+    }
+
+    @Test
+    fun resolveSelectionAfterBulkOperationRetainsFailedIdsAndExitsOnFullSuccessInMultiSelect() {
+        val okId = UUID.fromString("50000000-0000-4000-8000-000000000031")
+        val failedId = UUID.fromString("50000000-0000-4000-8000-000000000032")
+        val activeMultiSelect = InventorySelectionState(
+            isMultiSelectMode = true,
+            selectedIds = setOf(okId, failedId),
+        )
+
+        // Partial failure in multi-select keeps only failed IDs selected
+        val partialFailure = BulkInventoryResult(
+            succeeded = 1,
+            failed = 1,
+            failedIds = setOf(failedId),
+            errors = listOf("Failed item"),
+        )
+        val afterPartial = InventoryActionLogic.resolveSelectionAfterBulkOperation(
+            selectionState = activeMultiSelect,
+            result = partialFailure,
+            syncSelection = true,
+        )
+        assertTrue(afterPartial.isMultiSelectMode)
+        assertEquals(setOf(failedId), afterPartial.selectedIds)
+
+        // Full success in multi-select exits multi-select and clears selection
+        val fullSuccess = BulkInventoryResult(succeeded = 2, failed = 0)
+        val afterSuccess = InventoryActionLogic.resolveSelectionAfterBulkOperation(
+            selectionState = activeMultiSelect,
+            result = fullSuccess,
+            syncSelection = true,
+        )
+        assertFalse(afterSuccess.isMultiSelectMode)
+        assertTrue(afterSuccess.selectedIds.isEmpty())
+    }
+
+    @Test
     fun bulkCapabilitiesComputeIntersectionForWearableDetachMoveTrashAndShare() {
         val shirt = InventoryItem(
             id = UUID.fromString("60000000-0000-4000-8000-000000000001"),
@@ -5013,5 +5131,239 @@ class InventoryActionLogicTest {
             excludeLibrary = true,
         )
         assertEquals(listOf("Link To Personal"), personalOnlyLinks.map { it.name })
+    }
+
+    @Test
+    fun activeWornItemIdsAndWornDescendantPreserveIsItemInCurrentOutfitForWornOriginals() {
+        val cofId = UUID.fromString("00000000-0000-4000-8000-000000000046")
+        val nestedDemoFolderId = UUID.fromString("00000000-0000-4000-8000-000000000299")
+        val wornOriginal = InventoryItem(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000291"),
+            parentId = nestedDemoFolderId,
+            name = "Worn Demo Shirt",
+            assetType = InventoryActionLogic.ASSET_CLOTHING,
+            invType = 5,
+            description = "",
+            assetId = UUID.randomUUID(),
+            ownerMask = InventoryItem.PERM_COPY or InventoryItem.PERM_MODIFY or InventoryItem.PERM_TRANSFER,
+        )
+        val cofLink = InventoryItem(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000292"),
+            parentId = cofId,
+            name = "Worn Demo Shirt",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 5,
+            description = "",
+            assetId = wornOriginal.id,
+        )
+
+        val base = sampleState()
+        val state = base.copy(
+            folders = base.folders + mapOf(
+                cofId to InventoryFolder(cofId, rootId, "Current Outfit", 46, 1),
+                nestedDemoFolderId to InventoryFolder(nestedDemoFolderId, customFolderId, "Demo Outfit", -1, 1),
+            ),
+            items = base.items + mapOf(
+                nestedDemoFolderId to listOf(wornOriginal),
+                cofId to listOf(cofLink),
+            ),
+            loaded = base.loaded + setOf(cofId, nestedDemoFolderId),
+        )
+
+        // isItemInCurrentOutfit stays false for worn originals outside COF so rename/copy/move/share still work.
+        assertFalse(state.isItemInCurrentOutfit(wornOriginal))
+        val caps = InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Item(wornOriginal))
+        assertTrue(caps.canRename)
+        assertTrue(caps.canCopy)
+        assertTrue(caps.canMove)
+        assertTrue(caps.canShare)
+
+        val activeWorn = state.activeWornItemIds()
+        assertTrue(wornOriginal.id in activeWorn)
+        assertTrue(state.hasWornDescendant(nestedDemoFolderId, activeWorn))
+        assertTrue(state.hasWornDescendant(customFolderId, activeWorn))
+        assertEquals(wornOriginal, state.firstWornDescendantItem(customFolderId, activeWorn))
+        assertFalse(state.hasWornDescendant(notecardsId, activeWorn))
+    }
+
+    @Test
+    fun bulkCapabilitiesForComputesCanEditPermissionsAndUnloadedSubtree() {
+        val base = sampleState()
+        val customFolder = base.folders[customFolderId]!!
+        val trashFolder = base.folders[trashId]!!
+        val cofFolderId = UUID.fromString("62000000-0000-4000-8000-000000000046")
+        val cofFolder = InventoryFolder(
+            id = cofFolderId,
+            parentId = rootId,
+            name = "Current Outfit",
+            typeDefault = 46,
+            version = 1,
+        )
+
+        val editableItem = InventoryItem(
+            id = UUID.fromString("62000000-0000-4000-8000-000000000001"),
+            parentId = customFolderId,
+            name = "Autumn Coat",
+            assetType = InventoryActionLogic.ASSET_CLOTHING,
+            invType = 18,
+            description = "",
+            assetId = UUID.randomUUID(),
+        )
+        val linkItem = editableItem.copy(
+            id = UUID.fromString("62000000-0000-4000-8000-000000000002"),
+            name = "Autumn Coat Link",
+            assetType = InventoryActionLogic.ASSET_LINK,
+        )
+        val trashedItem = editableItem.copy(
+            id = UUID.fromString("62000000-0000-4000-8000-000000000003"),
+            parentId = trashId,
+            name = "Trashed Coat",
+        )
+        val cofItem = editableItem.copy(
+            id = UUID.fromString("62000000-0000-4000-8000-000000000004"),
+            parentId = cofFolderId,
+            name = "Worn Coat",
+        )
+        val libraryRootId = UUID.fromString("62000000-0000-4000-8000-000000000090")
+        val libraryItem = editableItem.copy(
+            id = UUID.fromString("62000000-0000-4000-8000-000000000005"),
+            parentId = libraryRootId,
+            name = "Library Shirt",
+        )
+        val state = base.copy(
+            libraryRootId = libraryRootId,
+            folders = base.folders + mapOf(
+                cofFolderId to cofFolder,
+                libraryRootId to InventoryFolder(
+                    id = libraryRootId,
+                    parentId = null,
+                    name = "Library",
+                    typeDefault = 8,
+                    version = 1,
+                ),
+            ),
+            items = base.items + mapOf(
+                customFolderId to listOf(editableItem, linkItem),
+                trashId to listOf(trashedItem),
+                cofFolderId to listOf(cofItem),
+                libraryRootId to listOf(libraryItem),
+            ),
+        )
+
+        // Read-only-only selections disable canEditPermissions
+        val readOnlyCaps = InventoryActionLogic.bulkCapabilitiesFor(
+            state = state,
+            targets = listOf(
+                InventoryTarget.Item(linkItem),
+                InventoryTarget.Item(trashedItem),
+                InventoryTarget.Item(cofItem),
+                InventoryTarget.Item(libraryItem),
+                InventoryTarget.Folder(trashFolder),
+                InventoryTarget.Folder(cofFolder),
+            ),
+        )
+        assertFalse(readOnlyCaps.canEditPermissions)
+        assertFalse(readOnlyCaps.hasUnloadedPermissionsSubtree)
+
+        // Mixed selection with at least one editable item enables canEditPermissions
+        val mixedItemCaps = InventoryActionLogic.bulkCapabilitiesFor(
+            state = state,
+            targets = listOf(
+                InventoryTarget.Item(linkItem),
+                InventoryTarget.Item(editableItem),
+            ),
+        )
+        assertTrue(mixedItemCaps.canEditPermissions)
+        assertTrue(mixedItemCaps.hasAnyAction)
+        assertFalse(mixedItemCaps.hasUnloadedPermissionsSubtree)
+
+        // Unloaded non-protected folder enables canEditPermissions and flags hasUnloadedPermissionsSubtree
+        val unloadedFolderCaps = InventoryActionLogic.bulkCapabilitiesFor(
+            state = state,
+            targets = listOf(InventoryTarget.Folder(customFolder)),
+        )
+        assertTrue(unloadedFolderCaps.canEditPermissions)
+        assertTrue(unloadedFolderCaps.hasUnloadedPermissionsSubtree)
+
+        // Once loaded, hasUnloadedPermissionsSubtree clears
+        val loadedState = state.copy(loaded = state.loaded + customFolderId + nestedCustomId)
+        val loadedFolderCaps = InventoryActionLogic.bulkCapabilitiesFor(
+            state = loadedState,
+            targets = listOf(InventoryTarget.Folder(customFolder)),
+        )
+        assertTrue(loadedFolderCaps.canEditPermissions)
+        assertFalse(loadedFolderCaps.hasUnloadedPermissionsSubtree)
+    }
+
+    @Test
+    fun resolveBulkPermissionTargetsTraversesDeduplicatesSkipsReadOnlyAndFiltersAssetTypes() {
+        val base = sampleState()
+        val customFolder = base.folders[customFolderId]!!
+        val clothingItem = InventoryItem(
+            id = UUID.fromString("63000000-0000-4000-8000-000000000001"),
+            parentId = customFolderId,
+            name = "Coat",
+            assetType = InventoryActionLogic.ASSET_CLOTHING,
+            invType = 18,
+            description = "",
+            assetId = UUID.randomUUID(),
+        )
+        val scriptItem = clothingItem.copy(
+            id = UUID.fromString("63000000-0000-4000-8000-000000000002"),
+            parentId = nestedCustomId,
+            name = "HUD Script",
+            assetType = InventoryActionLogic.ASSET_SCRIPT,
+            invType = 10,
+        )
+        val objectItem = clothingItem.copy(
+            id = UUID.fromString("63000000-0000-4000-8000-000000000003"),
+            parentId = nestedCustomId,
+            name = "Gift Box",
+            assetType = InventoryActionLogic.ASSET_OBJECT,
+            invType = 6,
+        )
+        val linkItem = clothingItem.copy(
+            id = UUID.fromString("63000000-0000-4000-8000-000000000004"),
+            parentId = nestedCustomId,
+            name = "Coat Link",
+            assetType = InventoryActionLogic.ASSET_LINK,
+        )
+        val state = base.copy(
+            items = base.items + mapOf(
+                customFolderId to listOf(clothingItem),
+                nestedCustomId to listOf(scriptItem, objectItem, linkItem),
+            ),
+            loaded = base.loaded + customFolderId + nestedCustomId,
+        )
+
+        // Selecting both the parent folder and a direct child item deduplicates the item
+        val resolution = InventoryActionLogic.resolveBulkPermissionTargets(
+            state = state,
+            selectedTargets = listOf(
+                InventoryTarget.Folder(customFolder),
+                InventoryTarget.Item(clothingItem),
+            ),
+        )
+        assertEquals(1, resolution.selectedFolderCount)
+        assertEquals(listOf(customFolderId), resolution.eligibleFolderIds)
+        assertEquals(listOf(clothingItem.id, scriptItem.id, objectItem.id), resolution.editableItems.map { it.id })
+        assertEquals(1, resolution.skippedReadOnlyCount)
+        assertFalse(resolution.hasUnloadedSubtree)
+
+        // Empty category set ("All") returns all editable items
+        assertEquals(
+            3,
+            InventoryActionLogic.filterBulkPermissionItems(resolution.editableItems, emptySet()).size,
+        )
+
+        // Filtering by Clothing and Objects leaves Scripts untouched
+        val filtered = InventoryActionLogic.filterBulkPermissionItems(
+            resolution.editableItems,
+            setOf(BulkPermissionAssetCategory.CLOTHING, BulkPermissionAssetCategory.OBJECTS),
+        )
+        assertEquals(listOf(clothingItem.id, objectItem.id), filtered.map { it.id })
+
+        // Verify all 11 Firestorm categories are present
+        assertEquals(11, BulkPermissionAssetCategory.entries.size)
     }
 }

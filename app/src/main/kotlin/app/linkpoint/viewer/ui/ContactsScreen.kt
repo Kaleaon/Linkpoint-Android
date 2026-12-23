@@ -21,15 +21,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Chat
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
@@ -68,6 +59,8 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
@@ -164,7 +157,10 @@ internal fun matchesMuteEntryQuery(
 }
 
 @Composable
-internal fun ContactsScreen(host: ViewerHost) {
+internal fun ContactsScreen(
+    host: ViewerHost,
+    showSubViewFilterBar: Boolean = false,
+) {
     val contacts by host.contacts.collectAsStateWithLifecycle()
     val contactSetState by host.contactSetState.collectAsStateWithLifecycle()
     val friends by host.session.friends.collectAsStateWithLifecycle()
@@ -193,6 +189,7 @@ internal fun ContactsScreen(host: ViewerHost) {
     val hostSnack = LocalSnackbarHostState.current
     val fallbackSnack = remember { SnackbarHostState() }
     val snack = hostSnack ?: fallbackSnack
+    val density = LocalLinkpointLook.current.densityTokens
     val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
     val defaultLocale = Locale.getDefault()
 
@@ -214,6 +211,12 @@ internal fun ContactsScreen(host: ViewerHost) {
                 )
             } else {
                 Column(modifier = Modifier.fillMaxSize()) {
+                    if (showSubViewFilterBar) {
+                        PeopleSubScreenFilterStrip(
+                            host = host,
+                            screenKey = ScreenSubViewRegistry.SCREEN_CONTACTS,
+                        )
+                    }
                     ContactsDirectoryHeader(
                         host = host,
                         searchQuery = searchQuery,
@@ -277,12 +280,12 @@ internal fun ContactsScreen(host: ViewerHost) {
                                                 .fillMaxSize()
                                                 .testTag("contacts_groups_list"),
                                             contentPadding = PaddingValues(
-                                                start = 16.dp,
-                                                top = 10.dp,
-                                                end = 16.dp,
-                                                bottom = LocalShellOverlayInsets.current.calculateBottomPadding() + 12.dp,
+                                                start = density.screenPadding,
+                                                top = density.listSpacing,
+                                                end = density.screenPadding,
+                                                bottom = LocalShellOverlayInsets.current.calculateBottomPadding() + density.sectionSpacing,
                                             ),
-                                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                                            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                                         ) {
                                             items(filteredGroups, key = { "contacts_group_${it.id}" }) { g ->
                                                 val isTagActive = g.id == activeGroupId
@@ -378,12 +381,12 @@ internal fun ContactsScreen(host: ViewerHost) {
                                                 .fillMaxSize()
                                                 .testTag("contacts_blocked_list"),
                                             contentPadding = PaddingValues(
-                                                start = 16.dp,
-                                                top = 10.dp,
-                                                end = 16.dp,
-                                                bottom = LocalShellOverlayInsets.current.calculateBottomPadding() + 12.dp,
+                                                start = density.screenPadding,
+                                                top = density.listSpacing,
+                                                end = density.screenPadding,
+                                                bottom = LocalShellOverlayInsets.current.calculateBottomPadding() + density.sectionSpacing,
                                             ),
-                                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                                            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                                         ) {
                                             items(
                                                 filteredMutes,
@@ -474,7 +477,7 @@ internal fun ContactsScreen(host: ViewerHost) {
                                                         Text(displayName, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                                     },
                                                     supportingContent = {
-                                                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                        Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2)) {
                                                             Text(
                                                                 text = listOf(
                                                                     if (resolvedSet.hasAlias) c.name else null,
@@ -488,8 +491,8 @@ internal fun ContactsScreen(host: ViewerHost) {
                                                             )
                                                             if (!blocked && resolvedSet.sets.isNotEmpty()) {
                                                                 FlowRow(
-                                                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                                                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                                                                    verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
                                                                 ) {
                                                                     for (set in resolvedSet.sets.take(3)) {
                                                                         ContactSetBadge(
@@ -511,7 +514,7 @@ internal fun ContactsScreen(host: ViewerHost) {
                                                                         .testTag("contact_im_${c.id}"),
                                                                 ) {
                                                                     Icon(
-                                                                        Icons.AutoMirrored.Filled.Chat,
+                                                                        LinkpointIcons.Comms.Chat,
                                                                         contentDescription = stringResource(
                                                                             R.string.social_contacts_send_im_cd,
                                                                             c.name,
@@ -525,7 +528,7 @@ internal fun ContactsScreen(host: ViewerHost) {
                                                                         .testTag("contact_open_profile_${c.id}"),
                                                                 ) {
                                                                     Icon(
-                                                                        Icons.Filled.Person,
+                                                                        LinkpointIcons.Avatar.Profile,
                                                                         contentDescription = stringResource(
                                                                             R.string.social_contacts_open_profile_cd,
                                                                             c.name,
@@ -540,7 +543,7 @@ internal fun ContactsScreen(host: ViewerHost) {
                                                                     .testTag("contact_edit_${c.id}"),
                                                             ) {
                                                                 Icon(
-                                                                    Icons.Filled.Edit,
+                                                                    LinkpointIcons.Action.Edit,
                                                                     contentDescription = stringResource(
                                                                         R.string.social_contacts_edit_cd,
                                                                         c.name,
@@ -567,7 +570,7 @@ internal fun ContactsScreen(host: ViewerHost) {
                                                                     .testTag("contact_delete_${c.id}"),
                                                             ) {
                                                                 Icon(
-                                                                    Icons.Filled.Delete,
+                                                                    LinkpointIcons.Action.Trash,
                                                                     contentDescription = stringResource(
                                                                         R.string.social_contacts_delete_cd,
                                                                         c.name,
@@ -579,9 +582,13 @@ internal fun ContactsScreen(host: ViewerHost) {
                                                     modifier = Modifier.audioClickable(role = Role.Button) { editing = c },
                                                 )
                                                 ThemedFlowActionRow(
-                                                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
-                                                    horizontalSpacing = 8.dp,
-                                                    verticalSpacing = 6.dp,
+                                                    modifier = Modifier.padding(
+                                                        start = density.screenPadding,
+                                                        end = density.screenPadding,
+                                                        bottom = density.listSpacing,
+                                                    ),
+                                                    horizontalSpacing = density.listSpacing,
+                                                    verticalSpacing = density.listSpacing,
                                                 ) {
                                                     for (l in c.links.filter { it.url != null }) {
                                                         ThemedChip(
@@ -676,7 +683,7 @@ private fun ContactsDirectoryHeader(
             placeholder = { Text(stringResource(R.string.social_contacts_search_placeholder)) },
             leadingIcon = {
                 Icon(
-                    imageVector = Icons.Filled.Search,
+                    imageVector = LinkpointIcons.Action.Search,
                     contentDescription = null,
                 )
             },
@@ -689,7 +696,7 @@ private fun ContactsDirectoryHeader(
                             .testTag("contacts_search_clear"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Clear,
+                            imageVector = LinkpointIcons.Action.Close,
                             contentDescription = stringResource(R.string.social_contacts_clear_search),
                         )
                     }
@@ -711,7 +718,7 @@ private fun ContactsDirectoryHeader(
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("contacts_add_button"),
         ) {
-            Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+            Icon(LinkpointIcons.Action.Add, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
             Text(stringResource(R.string.social_contacts_add_contact))
         }
@@ -847,7 +854,7 @@ private fun AddContactDialog(
                                 }
                                 if (isSelected) {
                                     Icon(
-                                        imageVector = Icons.Filled.Check,
+                                        imageVector = LinkpointIcons.Status.Confirm,
                                         contentDescription = null,
                                         tint = cs.onPrimaryContainer,
                                         modifier = Modifier.size(18.dp),
@@ -924,9 +931,10 @@ private fun ContactEditor(
     var service by remember { mutableStateOf(LinkService.TELEGRAM) }
     var input by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
+    val density = LocalLinkpointLook.current.densityTokens
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(density.screenPadding),
+        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
     ) {
         Text(c.name, style = MaterialTheme.typography.titleLarge)
         ThemedTextField(
@@ -993,7 +1001,7 @@ private fun ContactEditor(
             variant = ThemedButtonVariant.OUTLINED,
             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
         ) { Text(stringResource(R.string.shell_more_add_link)) }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(density.listSpacing)) {
             ThemedButton(
                 onClick = {
                     onSave(c.copy(note = note, links = links, updatedAt = System.currentTimeMillis()))

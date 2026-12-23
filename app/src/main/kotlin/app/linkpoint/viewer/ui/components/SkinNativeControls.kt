@@ -21,8 +21,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -59,9 +57,11 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.CheckboxControlStyle
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.RadioControlStyle
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SliderThumbStyle
@@ -834,15 +834,42 @@ internal fun resolveCyberpunkSwitchColors(
     border = if (checked) resolved.controlTrackOn else resolved.controlBorder,
 )
 
+internal data class ArtDecoCheckboxColors(
+    val boxFill: Color,
+    val border: Color,
+    val checkTint: Color,
+)
+
+internal data class ArtDecoRadioColors(
+    val border: Color,
+    val innerFill: Color,
+)
+
 /**
  * Resolves the diamond stroke color for Art Deco checkbox and radio indicators.
- * Uses [activeColor] when checked/selected and [ResolvedLook.controlBorder] when inactive.
+ * Uses [ResolvedLook.controlTrackOn] when checked/selected and [ResolvedLook.controlBorder] when inactive.
  */
 internal fun artDecoDiamondBorderColor(
     active: Boolean,
-    activeColor: Color,
     resolved: ResolvedLook,
-): Color = if (active) activeColor else resolved.controlBorder
+): Color = if (active) resolved.controlTrackOn else resolved.controlBorder
+
+internal fun resolveArtDecoCheckboxColors(
+    resolved: ResolvedLook,
+    checked: Boolean,
+): ArtDecoCheckboxColors = ArtDecoCheckboxColors(
+    boxFill = if (checked) resolved.controlTrackOn else Color.Transparent,
+    border = artDecoDiamondBorderColor(active = checked, resolved = resolved),
+    checkTint = resolved.controlThumbOn,
+)
+
+internal fun resolveArtDecoRadioColors(
+    resolved: ResolvedLook,
+    selected: Boolean,
+): ArtDecoRadioColors = ArtDecoRadioColors(
+    border = artDecoDiamondBorderColor(active = selected, resolved = resolved),
+    innerFill = resolved.controlTrackOn,
+)
 
 /**
  * Skin-native visual indicator for [ThemedCheckboxRow].
@@ -874,7 +901,7 @@ fun SkinCheckboxIndicator(
             ) {
                 if (checked) {
                     val fg = ColorContrast.bestOnColor(cs.primary, cs.onPrimary, cs.background, ColorContrast.WCAG_AA_TEXT)
-                    Icon(Icons.Filled.Check, contentDescription = null, tint = fg, modifier = Modifier.size(14.dp))
+                    Icon(LinkpointIcons.Status.Confirm, contentDescription = null, tint = fg, modifier = Modifier.size(14.dp))
                 }
             }
         }
@@ -890,7 +917,7 @@ fun SkinCheckboxIndicator(
                 contentAlignment = Alignment.Center,
             ) {
                 if (checked) {
-                    Icon(Icons.Filled.Check, contentDescription = null, tint = cs.onPrimary, modifier = Modifier.size(14.dp))
+                    Icon(LinkpointIcons.Status.Confirm, contentDescription = null, tint = cs.onPrimary, modifier = Modifier.size(14.dp))
                 }
             }
         }
@@ -908,7 +935,7 @@ fun SkinCheckboxIndicator(
                 contentAlignment = Alignment.Center,
             ) {
                 if (checked) {
-                    Icon(Icons.Filled.Check, contentDescription = null, tint = cs.onPrimary, modifier = Modifier.size(12.dp))
+                    Icon(LinkpointIcons.Status.Confirm, contentDescription = null, tint = cs.onPrimary, modifier = Modifier.size(12.dp))
                 }
             }
         }
@@ -926,7 +953,7 @@ fun SkinCheckboxIndicator(
                 contentAlignment = Alignment.Center,
             ) {
                 if (checked) {
-                    Icon(Icons.Filled.Check, contentDescription = null, tint = cs.onPrimary, modifier = Modifier.size(13.dp))
+                    Icon(LinkpointIcons.Status.Confirm, contentDescription = null, tint = cs.onPrimary, modifier = Modifier.size(13.dp))
                 }
             }
         }
@@ -942,7 +969,7 @@ fun SkinCheckboxIndicator(
                 contentAlignment = Alignment.Center,
             ) {
                 if (checked) {
-                    Icon(Icons.Filled.Check, contentDescription = null, tint = cs.onSurface, modifier = Modifier.size(13.dp))
+                    Icon(LinkpointIcons.Status.Confirm, contentDescription = null, tint = cs.onSurface, modifier = Modifier.size(13.dp))
                 }
             }
         }
@@ -986,7 +1013,7 @@ fun SkinCheckboxIndicator(
                 contentAlignment = Alignment.Center,
             ) {
                 if (checked) {
-                    Icon(Icons.Filled.Check, contentDescription = null, tint = cs.onPrimary, modifier = Modifier.size(14.dp))
+                    Icon(LinkpointIcons.Status.Confirm, contentDescription = null, tint = cs.onPrimary, modifier = Modifier.size(14.dp))
                 }
             }
         }
@@ -1033,7 +1060,7 @@ fun SkinCheckboxIndicator(
                 contentAlignment = Alignment.Center,
             ) {
                 if (checked) {
-                    Icon(Icons.Filled.Check, contentDescription = null, tint = checkTint, modifier = Modifier.size(14.dp))
+                    Icon(LinkpointIcons.Status.Confirm, contentDescription = null, tint = checkTint, modifier = Modifier.size(14.dp))
                 }
             }
         }
@@ -1058,14 +1085,14 @@ fun SkinCheckboxIndicator(
                 contentAlignment = Alignment.Center,
             ) {
                 if (checked) {
-                    Icon(Icons.Filled.Check, contentDescription = null, tint = cs.onPrimary, modifier = Modifier.size(14.dp))
+                    Icon(LinkpointIcons.Status.Confirm, contentDescription = null, tint = cs.onPrimary, modifier = Modifier.size(14.dp))
                 }
             }
         }
 
         CheckboxControlStyle.ART_DECO_DIAMOND -> {
             // Art Deco geometric rotated diamond checkbox with upright non-color check mark
-            val borderColor = artDecoDiamondBorderColor(checked, cs.primary, resolved)
+            val colors = resolveArtDecoCheckboxColors(resolved, checked)
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
@@ -1077,14 +1104,14 @@ fun SkinCheckboxIndicator(
                     modifier = Modifier
                         .size(14.dp)
                         .rotate(45f)
-                        .background(if (checked) cs.primary else Color.Transparent)
-                        .border(1.5.dp, borderColor),
+                        .background(colors.boxFill)
+                        .border(1.5.dp, colors.border),
                 )
                 if (checked) {
                     Icon(
-                        Icons.Filled.Check,
+                        LinkpointIcons.Status.Confirm,
                         contentDescription = null,
-                        tint = cs.onPrimary,
+                        tint = colors.checkTint,
                         modifier = Modifier
                             .size(12.dp)
                             .testTag("skin_checkbox_artdeco_check"),
@@ -1107,7 +1134,7 @@ fun SkinCheckboxIndicator(
             ) {
                 if (checked) {
                     Icon(
-                        Icons.Filled.Check,
+                        LinkpointIcons.Status.Confirm,
                         contentDescription = null,
                         tint = colors.checkTint,
                         modifier = Modifier.size(14.dp),
@@ -1130,7 +1157,7 @@ fun SkinCheckboxIndicator(
             ) {
                 if (checked) {
                     Icon(
-                        Icons.Filled.Check,
+                        LinkpointIcons.Status.Confirm,
                         contentDescription = null,
                         tint = resolved.controlThumbOn,
                         modifier = Modifier.size(14.dp),
@@ -1152,7 +1179,7 @@ fun SkinCheckboxIndicator(
             ) {
                 if (checked) {
                     Icon(
-                        Icons.Filled.Check,
+                        LinkpointIcons.Status.Confirm,
                         contentDescription = null,
                         tint = resolved.controlThumbOn,
                         modifier = Modifier.size(14.dp),
@@ -1183,7 +1210,7 @@ fun SkinCheckboxIndicator(
             ) {
                 if (checked) {
                     Icon(
-                        Icons.Filled.Check,
+                        LinkpointIcons.Status.Confirm,
                         contentDescription = null,
                         tint = resolved.controlThumbOn,
                         modifier = Modifier.size(14.dp),
@@ -1207,7 +1234,7 @@ fun SkinCheckboxIndicator(
             ) {
                 if (checked) {
                     Icon(
-                        Icons.Filled.Check,
+                        LinkpointIcons.Status.Confirm,
                         contentDescription = null,
                         tint = resolved.controlThumbOn,
                         modifier = Modifier.size(13.dp),
@@ -1229,7 +1256,7 @@ fun SkinCheckboxIndicator(
                 contentAlignment = Alignment.Center,
             ) {
                 if (checked) {
-                    Icon(Icons.Filled.Check, contentDescription = null, tint = resolved.controlThumbOn, modifier = Modifier.size(14.dp))
+                    Icon(LinkpointIcons.Status.Confirm, contentDescription = null, tint = resolved.controlThumbOn, modifier = Modifier.size(14.dp))
                 }
             }
         }
@@ -1247,7 +1274,7 @@ fun SkinCheckboxIndicator(
                 contentAlignment = Alignment.Center,
             ) {
                 if (checked) {
-                    Icon(Icons.Filled.Check, contentDescription = null, tint = resolved.controlThumbOn, modifier = Modifier.size(14.dp))
+                    Icon(LinkpointIcons.Status.Confirm, contentDescription = null, tint = resolved.controlThumbOn, modifier = Modifier.size(14.dp))
                 }
             }
         }
@@ -1265,7 +1292,7 @@ fun SkinCheckboxIndicator(
                 contentAlignment = Alignment.Center,
             ) {
                 if (checked) {
-                    Icon(Icons.Filled.Check, contentDescription = null, tint = resolved.controlThumbOn, modifier = Modifier.size(12.dp))
+                    Icon(LinkpointIcons.Status.Confirm, contentDescription = null, tint = resolved.controlThumbOn, modifier = Modifier.size(12.dp))
                 }
             }
         }
@@ -1283,7 +1310,7 @@ fun SkinCheckboxIndicator(
                 contentAlignment = Alignment.Center,
             ) {
                 if (checked) {
-                    Icon(Icons.Filled.Check, contentDescription = null, tint = resolved.controlThumbOn, modifier = Modifier.size(15.dp))
+                    Icon(LinkpointIcons.Status.Confirm, contentDescription = null, tint = resolved.controlThumbOn, modifier = Modifier.size(15.dp))
                 }
             }
         }
@@ -1301,7 +1328,7 @@ fun SkinCheckboxIndicator(
                 contentAlignment = Alignment.Center,
             ) {
                 if (checked) {
-                    Icon(Icons.Filled.Check, contentDescription = null, tint = resolved.controlThumbOn, modifier = Modifier.size(14.dp))
+                    Icon(LinkpointIcons.Status.Confirm, contentDescription = null, tint = resolved.controlThumbOn, modifier = Modifier.size(14.dp))
                 }
             }
         }
@@ -1329,21 +1356,27 @@ fun SkinRadioIndicator(
 
     when (profile.radioStyle) {
         RadioControlStyle.TERMINAL_RING -> {
+            val outerShape = resolved.radioShape
+            val innerShape = if (resolved.navChrome == NavChrome.BOTTOM_TERMINAL) {
+                resolved.controlThumbShape
+            } else {
+                CircleShape
+            }
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
                     .size(20.dp)
-                    .clip(CircleShape)
+                    .clip(outerShape)
                     .border(
                         resolved.controlBorderWidth,
                         if (selected) cs.primary else stateTokens.radioUnselectedAccentBorderColor,
-                        CircleShape,
+                        outerShape,
                     )
                     .testTag("skin_radio_terminal"),
                 contentAlignment = Alignment.Center,
             ) {
                 if (selected) {
-                    Box(Modifier.size(10.dp).clip(CircleShape).background(cs.primary))
+                    Box(Modifier.size(10.dp).clip(innerShape).background(cs.primary))
                 }
             }
         }
@@ -1546,7 +1579,7 @@ fun SkinRadioIndicator(
         }
 
         RadioControlStyle.ART_DECO_DIAMOND -> {
-            val borderColor = artDecoDiamondBorderColor(selected, cs.primary, resolved)
+            val colors = resolveArtDecoRadioColors(resolved, selected)
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
@@ -1558,14 +1591,14 @@ fun SkinRadioIndicator(
                     modifier = Modifier
                         .size(14.dp)
                         .rotate(45f)
-                        .border(1.5.dp, borderColor),
+                        .border(1.5.dp, colors.border),
                 )
                 if (selected) {
                     Box(
                         modifier = Modifier
                             .size(7.dp)
                             .rotate(45f)
-                            .background(cs.primary),
+                            .background(colors.innerFill),
                     )
                 }
             }
@@ -2151,22 +2184,44 @@ fun SkinSlider(
                             val gap = 3.dp.toPx()
                             val blockW = ((size.width - gap * (blocks - 1)) / blocks).coerceAtLeast(2f)
                             val blockH = 8.dp.toPx()
+                            val cornerRadiusPx = resolveSegmentedBlockCornerRadius(resolved)
+                                .toPx()
+                                .coerceAtMost(blockH / 2f)
                             val filled = (frac * blocks).toInt().coerceIn(0, blocks)
                             for (i in 0 until blocks) {
                                 val x = i * (blockW + gap)
                                 val topLeft = Offset(x, centerY - blockH / 2f)
                                 val blockSize = Size(blockW, blockH)
-                                drawRect(
-                                    color = if (i < filled) cs.primary else lp.trackFill,
-                                    topLeft = topLeft,
-                                    size = blockSize,
-                                )
-                                drawRect(
-                                    color = if (i < filled) cs.primary else lp.trackOutline,
-                                    topLeft = topLeft,
-                                    size = blockSize,
-                                    style = Stroke(width = strokePx),
-                                )
+                                val fillColor = if (i < filled) cs.primary else lp.trackFill
+                                val outlineColor = if (i < filled) cs.primary else lp.trackOutline
+                                if (cornerRadiusPx > 0f) {
+                                    val cornerRadius = CornerRadius(cornerRadiusPx, cornerRadiusPx)
+                                    drawRoundRect(
+                                        color = fillColor,
+                                        topLeft = topLeft,
+                                        size = blockSize,
+                                        cornerRadius = cornerRadius,
+                                    )
+                                    drawRoundRect(
+                                        color = outlineColor,
+                                        topLeft = topLeft,
+                                        size = blockSize,
+                                        cornerRadius = cornerRadius,
+                                        style = Stroke(width = strokePx),
+                                    )
+                                } else {
+                                    drawRect(
+                                        color = fillColor,
+                                        topLeft = topLeft,
+                                        size = blockSize,
+                                    )
+                                    drawRect(
+                                        color = outlineColor,
+                                        topLeft = topLeft,
+                                        size = blockSize,
+                                        style = Stroke(width = strokePx),
+                                    )
+                                }
                             }
                         }
 
@@ -2406,6 +2461,8 @@ internal data class HairlineSliderTrackColors(
 )
 
 internal fun resolveBrutalistControlBorderWidth(resolved: ResolvedLook): Dp = resolved.controlBorderWidth
+
+internal fun resolveSegmentedBlockCornerRadius(resolved: ResolvedLook): Dp = if (resolved.navChrome == NavChrome.BOTTOM_TERMINAL) 4.dp else 0.dp
 
 internal fun resolveHairlineSliderTrackColors(look: ResolvedLook): HairlineSliderTrackColors = HairlineSliderTrackColors(
     trackColor = look.controlBorder,

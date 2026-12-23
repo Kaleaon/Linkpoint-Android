@@ -24,6 +24,7 @@ import app.linkpoint.viewer.ChatDraftKey
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.GroupSilenceDuration
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -142,7 +143,7 @@ internal class ChatDragDropState {
                         }
                         resolved ?: item.name
                     }
-                    val currentDraft = host.chatDrafts.drafts.value[draftKey].orEmpty()
+                    val currentDraft = host.chatDrafts.draftFor(draftKey)
                     host.chatDrafts.setDraft(draftKey, CockpitDropRouter.appendSlurlToDraft(currentDraft, slurl))
                     showChatDropFeedback(action.label.asString(chatContext), chatSnackbarHost, scope)
                 }
@@ -209,6 +210,8 @@ internal fun ImHeaderOverflowMenuItems(
     isConnected: Boolean,
     blocked: Boolean,
     onToggleBlock: () -> Unit,
+    showAddToConference: Boolean = false,
+    onAddToConference: (() -> Unit)? = null,
 ) {
     val autoTranslateLabel = if (imAutoTranslate && !detectedSourceLang.isNullOrBlank() && detectedSourceLang != targetLang) {
         stringResource(
@@ -247,6 +250,20 @@ internal fun ImHeaderOverflowMenuItems(
             .defaultMinSize(minHeight = 48.dp)
             .testTag("im_auto_translate_chip"),
     )
+    if (showAddToConference && onAddToConference != null) {
+        ThemedDropdownMenuItem(
+            enabled = isConnected,
+            text = { Text(stringResource(R.string.chat_conference_add_to_conference)) },
+            leadingIcon = { Icon(imageVector = LinkpointIcons.Avatar.AddFriend, contentDescription = null) },
+            onClick = {
+                onDismiss()
+                onAddToConference()
+            },
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("im_overflow_add_to_conference_item"),
+        )
+    }
     if (onOpenFullLog != null) {
         ThemedDropdownMenuItem(
             text = { Text(stringResource(R.string.social_presence_and_logs_chat_im_logs)) },

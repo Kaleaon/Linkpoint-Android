@@ -73,7 +73,6 @@ import app.linkpoint.viewer.ui.components.audioClickable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.Locale
-import java.util.UUID
 
 /**
  * Dedicated My Land overview screen (`MoreScreen.MY_LAND`) providing Second Life Viewer /
@@ -586,6 +585,7 @@ private fun TierSummaryRow(
             fontWeight = fontWeight,
             color = valueColor,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.testTag(valueTag),
         )
     }

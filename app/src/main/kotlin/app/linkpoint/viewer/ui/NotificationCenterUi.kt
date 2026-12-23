@@ -7,7 +7,6 @@ import android.content.Intent
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,16 +19,12 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PhoneMissed
 import androidx.compose.material.icons.filled.AttachFile
@@ -108,10 +103,12 @@ import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.ContrastSafeContainerColors
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
@@ -140,7 +137,6 @@ import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitch
-import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.accessibleOverlayPane
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioToggleable
@@ -227,6 +223,7 @@ fun NotificationBellButton(
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
                     )
                 }
@@ -235,12 +232,12 @@ fun NotificationBellButton(
     }
 
     if (tonalFloating) {
-        val cautionColors = cs.opaqueContainerColors(ContainerTone.ERROR)
+        val floatingColors = resolveNotificationBellFloatingColors(cs, hasCaution)
         ThemedFilledTonalIconButton(
             onClick = onClick,
             colors = IconButtonDefaults.filledTonalIconButtonColors(
-                containerColor = if (hasCaution) cautionColors.container else cs.surface.copy(alpha = 0.78f),
-                contentColor = if (hasCaution) cautionColors.content else cs.onSurface,
+                containerColor = floatingColors.container,
+                contentColor = floatingColors.content,
             ),
             modifier = modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -258,6 +255,18 @@ fun NotificationBellButton(
             content = iconContent,
         )
     }
+}
+
+internal fun resolveNotificationBellFloatingColors(
+    colorScheme: ColorScheme,
+    hasCaution: Boolean,
+): ContrastSafeContainerColors = if (hasCaution) {
+    colorScheme.opaqueContainerColors(ContainerTone.ERROR)
+} else {
+    ContrastSafeContainerColors(
+        container = colorScheme.hudOverlaySurface(),
+        content = colorScheme.onSurface,
+    )
 }
 
 /**
@@ -1111,7 +1120,7 @@ fun NotificationCenterDrawer(
 }
 
 @Composable
-private fun NotificationHubSummaryBanner(
+internal fun NotificationHubSummaryBanner(
     unreadCount: Int,
     totalCount: Int,
     hasClearableNotifications: Boolean,
@@ -1194,10 +1203,12 @@ private fun NotificationHubSummaryBanner(
                 }
 
                 // Utility action row: Mark All Read & Clear Read
-                Row(
+                ThemedFlowActionRow(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalSpacing = densityTokens.listSpacing,
+                    verticalSpacing = densityTokens.listSpacing,
                     horizontalArrangement = Arrangement.SpaceBetween,
+                    itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     ThemedButton(
                         onClick = onMarkAllRead,
@@ -1327,141 +1338,143 @@ private fun NotificationHubContent(
         }
     }
 
-    Column(modifier = modifier) {
-        NotificationHubSummaryBanner(
-            unreadCount = unreadCount,
-            totalCount = notifications.size,
-            hasClearableNotifications = hasClearableNotifications,
-            doNotDisturb = doNotDisturb,
-            showHubHeader = fullScreen,
-            onMarkAllRead = { host.session.markAllNotificationsRead() },
-            onClearRead = {
-                val removed = host.session.clearReadNotificationsWithSnapshot()
-                if (removed.isNotEmpty()) {
-                    val msg = ctx.resources.getQuantityString(
-                        R.plurals.shell_notification_center_cleared_undo,
-                        removed.size,
-                        removed.size,
-                    )
-                    val undoLabel = ctx.getString(R.string.shell_undo_action)
-                    host.scope.launch(Dispatchers.Main.immediate) {
-                        val _ = showUndoSnackbar(snack, msg, undoLabel) {
-                            host.session.restoreClearedNotifications(removed)
+    val listSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
+    val summaryExtraBottomSpace = (10.dp - listSpacing).coerceAtLeast(0.dp)
+    LazyColumn(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("notification_hub_list"),
+        verticalArrangement = Arrangement.spacedBy(listSpacing),
+    ) {
+        item(key = "notification_summary_banner") {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                NotificationHubSummaryBanner(
+                    unreadCount = unreadCount,
+                    totalCount = notifications.size,
+                    hasClearableNotifications = hasClearableNotifications,
+                    doNotDisturb = doNotDisturb,
+                    showHubHeader = fullScreen,
+                    onMarkAllRead = { host.session.markAllNotificationsRead() },
+                    onClearRead = {
+                        val removed = host.session.clearReadNotificationsWithSnapshot()
+                        if (removed.isNotEmpty()) {
+                            val msg = ctx.resources.getQuantityString(
+                                R.plurals.shell_notification_center_cleared_undo,
+                                removed.size,
+                                removed.size,
+                            )
+                            val undoLabel = ctx.getString(R.string.shell_undo_action)
+                            host.scope.launch(Dispatchers.Main.immediate) {
+                                val _ = showUndoSnackbar(snack, msg, undoLabel) {
+                                    host.session.restoreClearedNotifications(removed)
+                                }
+                            }
                         }
-                    }
-                }
-            },
-            onToggleDoNotDisturb = { next -> host.session.setDoNotDisturb(next) },
-        )
-
-        Spacer(Modifier.height(10.dp))
-
-        if (!fullScreen) {
-            // Horizontal filter tabs (drawer quick-triage mode)
-            val filterEntries = NotificationFilterTab.entries.map { tab ->
-                SubViewEntry(
-                    id = tab.name.lowercase(),
-                    label = stringResource(tab.labelRes),
+                    },
+                    onToggleDoNotDisturb = { next -> host.session.setDoNotDisturb(next) },
                 )
+                if (summaryExtraBottomSpace > 0.dp) {
+                    Spacer(Modifier.height(summaryExtraBottomSpace))
+                }
             }
-            ThemedSegmentedSubViewBar(
-                entries = filterEntries,
-                selectedId = selectedFilter.name.lowercase(),
-                onSelect = { id ->
-                    NotificationFilterTab.entries.firstOrNull { it.name.lowercase() == id }?.let { tab ->
-                        if (selectedFilter != tab) {
-                            selectedFilter = tab
-                        }
-                    }
-                },
-                compact = true,
-                hideOnLcars = false,
-                modifier = Modifier.padding(bottom = LocalLinkpointLook.current.densityTokens.listSpacing),
-                testTagProvider = { entry -> "notification_filter_${entry.id}" },
-            )
         }
 
-        // Notification cards list
+        if (!fullScreen) {
+            item(key = "notification_filter_tabs") {
+                // Horizontal filter tabs (drawer quick-triage mode)
+                val filterEntries = NotificationFilterTab.entries.map { tab ->
+                    SubViewEntry(
+                        id = tab.name.lowercase(),
+                        label = stringResource(tab.labelRes),
+                    )
+                }
+                ThemedSegmentedSubViewBar(
+                    entries = filterEntries,
+                    selectedId = selectedFilter.name.lowercase(),
+                    onSelect = { id ->
+                        NotificationFilterTab.entries.firstOrNull { it.name.lowercase() == id }?.let { tab ->
+                            if (selectedFilter != tab) {
+                                selectedFilter = tab
+                            }
+                        }
+                    },
+                    compact = true,
+                    hideOnLcars = false,
+                    testTagProvider = { entry -> "notification_filter_${entry.id}" },
+                )
+            }
+        }
+
+        // Notification cards list or empty state
         if (filtered.isEmpty()) {
-            val isSystemView = activeNoticesSubView == "system"
-            val hasOtherInFullScreen = fullScreen && notifications.isNotEmpty()
-            val hasOtherInDrawer = !fullScreen && selectedFilter != NotificationFilterTab.ALL && notifications.isNotEmpty()
-            val emptyMessage = if (fullScreen) {
-                stringResource(
-                    if (isSystemView) {
-                        R.string.shell_notification_hub_empty_system
-                    } else {
-                        R.string.shell_notification_hub_empty_im
-                    },
-                )
-            } else {
-                stringResource(
-                    R.string.shell_notification_center_no_notifications_in,
-                    stringResource(selectedFilter.labelRes),
-                )
-            }
-            val emptyActionLabel = when {
-                hasOtherInFullScreen -> stringResource(
-                    if (isSystemView) {
-                        R.string.shell_notification_hub_switch_to_im
-                    } else {
-                        R.string.shell_notification_hub_switch_to_system
-                    },
-                )
+            item(key = "notification_empty_state_item") {
+                val isSystemView = activeNoticesSubView == "system"
+                val hasOtherInFullScreen = fullScreen && notifications.isNotEmpty()
+                val hasOtherInDrawer = !fullScreen && selectedFilter != NotificationFilterTab.ALL && notifications.isNotEmpty()
+                val emptyMessage = if (fullScreen) {
+                    stringResource(
+                        if (isSystemView) {
+                            R.string.shell_notification_hub_empty_system
+                        } else {
+                            R.string.shell_notification_hub_empty_im
+                        },
+                    )
+                } else {
+                    stringResource(
+                        R.string.shell_notification_center_no_notifications_in,
+                        stringResource(selectedFilter.labelRes),
+                    )
+                }
+                val emptyActionLabel = when {
+                    hasOtherInFullScreen -> stringResource(
+                        if (isSystemView) {
+                            R.string.shell_notification_hub_switch_to_im
+                        } else {
+                            R.string.shell_notification_hub_switch_to_system
+                        },
+                    )
 
-                hasOtherInDrawer -> stringResource(R.string.shell_notification_center_show_all)
+                    hasOtherInDrawer -> stringResource(R.string.shell_notification_center_show_all)
 
-                else -> null
-            }
-            val emptyAction: (() -> Unit)? = when {
-                hasOtherInFullScreen -> {
-                    {
-                        host.subViews.select(
-                            ScreenSubViewRegistry.SCREEN_NOTICES,
-                            if (isSystemView) "im" else "system",
-                        )
+                    else -> null
+                }
+                val emptyAction: (() -> Unit)? = when {
+                    hasOtherInFullScreen -> {
+                        {
+                            host.subViews.select(
+                                ScreenSubViewRegistry.SCREEN_NOTICES,
+                                if (isSystemView) "im" else "system",
+                            )
+                        }
                     }
-                }
 
-                hasOtherInDrawer -> {
-                    { selectedFilter = NotificationFilterTab.ALL }
-                }
+                    hasOtherInDrawer -> {
+                        { selectedFilter = NotificationFilterTab.ALL }
+                    }
 
-                else -> null
-            }
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                contentAlignment = Alignment.Center,
-            ) {
+                    else -> null
+                }
                 LinkpointStateBlock(
                     message = emptyMessage,
                     actionLabel = emptyActionLabel,
                     onAction = emptyAction,
+                    scrollable = false,
                     modifier = Modifier
-                        .fillMaxSize()
+                        .fillMaxWidth()
                         .testTag("notification_empty_state"),
                 )
             }
         } else {
-            LazyColumn(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                items(filtered, key = { it.id }) { item ->
-                    NotificationCard(
-                        host = host,
-                        item = item,
-                        livePermissions = livePermissions,
-                        liveExperiencePermissions = liveExperiencePermissions,
-                        liveOffers = liveOffers,
-                        liveDialogs = liveDialogs,
-                        liveGroupNotices = liveGroupNotices,
-                    )
-                }
+            items(filtered, key = { it.id }) { item ->
+                NotificationCard(
+                    host = host,
+                    item = item,
+                    livePermissions = livePermissions,
+                    liveExperiencePermissions = liveExperiencePermissions,
+                    liveOffers = liveOffers,
+                    liveDialogs = liveDialogs,
+                    liveGroupNotices = liveGroupNotices,
+                )
             }
         }
     }

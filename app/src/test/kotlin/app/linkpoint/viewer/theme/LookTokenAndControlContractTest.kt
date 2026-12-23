@@ -32,12 +32,17 @@ import app.linkpoint.viewer.ui.components.SurfaceCornerRadii
 import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.artDecoDiamondBorderColor
 import app.linkpoint.viewer.ui.components.panelChromeStyle
+import app.linkpoint.viewer.ui.components.resolveArtDecoCheckboxColors
+import app.linkpoint.viewer.ui.components.resolveArtDecoRadioColors
 import app.linkpoint.viewer.ui.components.resolveBrutalistControlBorderWidth
 import app.linkpoint.viewer.ui.components.resolveChamferedSliderInactiveStrokeColor
 import app.linkpoint.viewer.ui.components.resolveChromeSurfaceDecorationKind
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossColors
+import app.linkpoint.viewer.ui.components.resolveLinkpointSnackbarStyle
 import app.linkpoint.viewer.ui.components.resolveRoundedSliderTrackHeight
+import app.linkpoint.viewer.ui.components.resolveSegmentedBlockCornerRadius
 import app.linkpoint.viewer.ui.components.resolveSheetShaderBottomCornerRadius
 import app.linkpoint.viewer.ui.components.resolveSheetShaderCornerRadii
 import app.linkpoint.viewer.ui.components.resolveSkinSliderAlpha
@@ -62,6 +67,7 @@ import app.linkpoint.viewer.ui.components.sheetDragHandleShapeFor
 import app.linkpoint.viewer.ui.components.sheetDragHandleStyleFor
 import app.linkpoint.viewer.ui.components.sheetLeadingEdgeShapeFor
 import app.linkpoint.viewer.ui.components.sheetTopShapeFor
+import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.loginHeaderDotShape
 import app.linkpoint.viewer.ui.moreTileAppliesBackdropInsideSurfaceClip
 import app.linkpoint.viewer.ui.previewCardAppliesBackdropInsideSurfaceClip
@@ -70,6 +76,7 @@ import app.linkpoint.viewer.ui.previewCardContainerColor
 import app.linkpoint.viewer.ui.previewCardTopRuleWidth
 import app.linkpoint.viewer.ui.previewCardUsesEditorialInkRules
 import app.linkpoint.viewer.ui.previewCardUsesShaderBackdrop
+import app.linkpoint.viewer.ui.resolveDesktopCameraHudShadowElevation
 import app.linkpoint.viewer.ui.resolveOrbitalCanopySubtitleColor
 import app.linkpoint.viewer.ui.wireframeOuterCornerRadius
 import app.linkpoint.viewer.ui.worldDockedViewportHostShapeFor
@@ -1474,27 +1481,41 @@ class LookTokenAndControlContractTest {
             buildLinkpointExtraColors(palette, pipBoy),
         )
 
-        // Terminal: canonical 1.dp borders, 4.dp track/checkbox corners, 2.dp slider thumb corners
+        // Terminal: canonical 1.dp borders, 4.dp track/checkbox/radio corners, 2.dp slider thumb
+        // corners, 4.dp segmented slider block corners, and 9.dp look.gap list spacing.
         assertEquals(1.dp, resolvedTerminal.controlBorderWidth)
         assertEquals(RoundedCornerShape(4.dp), LookResolver.controlTrackShapeFor(terminal))
         assertEquals(RoundedCornerShape(4.dp), resolvedTerminal.controlTrackShape)
         assertEquals(RoundedCornerShape(4.dp), LookResolver.checkboxShapeFor(terminal))
         assertEquals(RoundedCornerShape(4.dp), resolvedTerminal.checkboxShape)
+        assertEquals(RoundedCornerShape(4.dp), LookResolver.radioShapeFor(terminal))
+        assertEquals(RoundedCornerShape(4.dp), resolvedTerminal.radioShape)
         assertEquals(RoundedCornerShape(2.dp), LookResolver.controlThumbShapeFor(terminal))
         assertEquals(RoundedCornerShape(2.dp), resolvedTerminal.controlThumbShape)
+        assertEquals(SliderTrackStyle.SEGMENTED_BLOCKS, resolvedTerminal.sliderTrackStyle)
+        assertEquals(4.dp, resolveSegmentedBlockCornerRadius(resolvedTerminal))
+        assertEquals(9.dp, LookResolver.densityTokensFor(terminal).listSpacing)
+        assertEquals(9.dp, resolvedTerminal.listSpacing)
         assertEquals(
             "1dp wireframes, 4dp corners, monospace telemetry, command bar",
             terminal.subtitle,
         )
 
-        // Pip-Boy: preserved 1.5.dp borders, 2.dp track/checkbox corners, 1.dp slider thumb corners
+        // Pip-Boy: preserved 1.5.dp borders, 2.dp track/checkbox corners, 1.dp slider thumb corners,
+        // CircleShape radio ring, 0.dp sharp segmented slider blocks, and 10.dp list spacing.
         assertEquals(1.5.dp, resolvedPipBoy.controlBorderWidth)
         assertEquals(RoundedCornerShape(2.dp), LookResolver.controlTrackShapeFor(pipBoy))
         assertEquals(RoundedCornerShape(2.dp), resolvedPipBoy.controlTrackShape)
         assertEquals(RoundedCornerShape(2.dp), LookResolver.checkboxShapeFor(pipBoy))
         assertEquals(RoundedCornerShape(2.dp), resolvedPipBoy.checkboxShape)
+        assertEquals(CircleShape, LookResolver.radioShapeFor(pipBoy))
+        assertEquals(CircleShape, resolvedPipBoy.radioShape)
         assertEquals(RoundedCornerShape(1.dp), LookResolver.controlThumbShapeFor(pipBoy))
         assertEquals(RoundedCornerShape(1.dp), resolvedPipBoy.controlThumbShape)
+        assertEquals(SliderTrackStyle.SEGMENTED_BLOCKS, resolvedPipBoy.sliderTrackStyle)
+        assertEquals(0.dp, resolveSegmentedBlockCornerRadius(resolvedPipBoy))
+        assertEquals(10.dp, LookResolver.densityTokensFor(pipBoy).listSpacing)
+        assertEquals(10.dp, resolvedPipBoy.listSpacing)
     }
 
     @Test
@@ -1589,7 +1610,8 @@ class LookTokenAndControlContractTest {
         assertEquals(4.dp, LookResolver.listSpacingFor(LayoutPacks.BRUTALIST))
         assertEquals(4.dp, LookResolver.listSpacingFor(LayoutPacks.CYBERPUNK))
         assertEquals(6.dp, LookResolver.listSpacingFor(LayoutPacks.PRESS))
-        assertEquals(10.dp, LookResolver.listSpacingFor(LayoutPacks.TERMINAL))
+        assertEquals(9.dp, LookResolver.listSpacingFor(LayoutPacks.TERMINAL))
+        assertEquals(10.dp, LookResolver.listSpacingFor(LayoutPacks.PIP_BOY))
         assertEquals(14.dp, LookResolver.listSpacingFor(LayoutPacks.M3_EXPRESSIVE))
         assertEquals(14.dp, LookResolver.listSpacingFor(LayoutPacks.LIQUID_GLASS))
         assertEquals(11.dp, LookResolver.listSpacingFor(LayoutPacks.FRUTIGER_AERO))
@@ -2108,8 +2130,8 @@ class LookTokenAndControlContractTest {
                 assertEquals("$tag cardSurface must match surfaceContainerLow", scheme.surfaceContainerLow, softLook.cardSurface)
                 assertEquals("$tag tileSurface must match surfaceContainerLow", scheme.surfaceContainerLow, softLook.tileSurface)
                 assertEquals(
-                    "$tag panelSurface must match surfaceContainerLow@0.86f",
-                    scheme.surfaceContainerLow.copy(alpha = 0.86f),
+                    "$tag panelSurface must match surfaceContainerLow@HUD_OVERLAY_SURFACE_ALPHA",
+                    scheme.surfaceContainerLow.copy(alpha = HUD_OVERLAY_SURFACE_ALPHA),
                     softLook.panelSurface,
                 )
                 assertEquals("$tag cardSurface must match FROSTED", frostedLook.cardSurface, softLook.cardSurface)
@@ -2147,7 +2169,7 @@ class LookTokenAndControlContractTest {
 
                 assertEquals("$tag cardSurface must match CardStyle.FROSTED (surfaceContainerLow)", scheme.surfaceContainerLow, softLook.cardSurface)
                 assertEquals("$tag tileSurface must match CardStyle.FROSTED (surfaceContainerLow)", scheme.surfaceContainerLow, softLook.tileSurface)
-                assertEquals("$tag panelSurface must match CardStyle.FROSTED (surfaceContainerLow @ 0.86f)", scheme.surfaceContainerLow.copy(alpha = 0.86f), softLook.panelSurface)
+                assertEquals("$tag panelSurface must match CardStyle.FROSTED (surfaceContainerLow @ HUD_OVERLAY_SURFACE_ALPHA)", scheme.surfaceContainerLow.copy(alpha = HUD_OVERLAY_SURFACE_ALPHA), softLook.panelSurface)
                 assertEquals("$tag cardSurface must equal FROSTED", frostedLook.cardSurface, softLook.cardSurface)
                 assertEquals("$tag tileSurface must equal FROSTED", frostedLook.tileSurface, softLook.tileSurface)
                 assertEquals("$tag panelSurface must equal FROSTED", frostedLook.panelSurface, softLook.panelSurface)
@@ -2799,6 +2821,42 @@ class LookTokenAndControlContractTest {
     }
 
     @Test
+    fun artDecoDiamondControlsConsumeResolvedContrastTokensAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+
+        for (palette in Palettes.ALL) {
+            val tag = "${palette.key} × ${LayoutPacks.RULE_RAIL.key}"
+            val scheme = buildLinkpointColorScheme(palette, LayoutPacks.RULE_RAIL)
+            val extra = buildLinkpointExtraColors(palette, LayoutPacks.RULE_RAIL)
+            val resolved = LookResolver.resolve(LayoutPacks.RULE_RAIL, scheme, extra)
+
+            assertEquals("$tag checkboxStyle must be ART_DECO_DIAMOND", CheckboxControlStyle.ART_DECO_DIAMOND, resolved.controlProfile.checkboxStyle)
+            assertEquals("$tag radioStyle must be ART_DECO_DIAMOND", RadioControlStyle.ART_DECO_DIAMOND, resolved.controlProfile.radioStyle)
+
+            assertEquals("$tag ART_DECO_DIAMOND active border must use controlTrackOn", resolved.controlTrackOn, artDecoDiamondBorderColor(active = true, resolved = resolved))
+            assertEquals("$tag ART_DECO_DIAMOND inactive border must use controlBorder", resolved.controlBorder, artDecoDiamondBorderColor(active = false, resolved = resolved))
+
+            val checkboxOn = resolveArtDecoCheckboxColors(resolved, checked = true)
+            val checkboxOff = resolveArtDecoCheckboxColors(resolved, checked = false)
+            assertEquals("$tag ART_DECO_DIAMOND checked fill must use controlTrackOn", resolved.controlTrackOn, checkboxOn.boxFill)
+            assertEquals("$tag ART_DECO_DIAMOND unchecked fill must be Transparent", Color.Transparent, checkboxOff.boxFill)
+            assertEquals("$tag ART_DECO_DIAMOND checked border must use controlTrackOn", resolved.controlTrackOn, checkboxOn.border)
+            assertEquals("$tag ART_DECO_DIAMOND unchecked border must use controlBorder", resolved.controlBorder, checkboxOff.border)
+            assertEquals("$tag ART_DECO_DIAMOND checkmark tint must use controlThumbOn", resolved.controlThumbOn, checkboxOn.checkTint)
+
+            val radioOn = resolveArtDecoRadioColors(resolved, selected = true)
+            val radioOff = resolveArtDecoRadioColors(resolved, selected = false)
+            assertEquals("$tag ART_DECO_DIAMOND selected border must use controlTrackOn", resolved.controlTrackOn, radioOn.border)
+            assertEquals("$tag ART_DECO_DIAMOND unselected border must use controlBorder", resolved.controlBorder, radioOff.border)
+            assertEquals("$tag ART_DECO_DIAMOND inner diamond fill must use controlTrackOn", resolved.controlTrackOn, radioOn.innerFill)
+
+            assertMinContrast("$tag ART_DECO_DIAMOND unchecked border vs surface", checkboxOff.border, resolved.cardContrastSurface, ColorContrast.WCAG_AA_CHROME)
+            assertMinContrast("$tag ART_DECO_DIAMOND checkmark vs box fill", checkboxOn.checkTint, checkboxOn.boxFill, ColorContrast.WCAG_AA_TEXT)
+            assertMinContrast("$tag ART_DECO_DIAMOND unselected radio border vs surface", radioOff.border, resolved.cardContrastSurface, ColorContrast.WCAG_AA_CHROME)
+        }
+    }
+
+    @Test
     fun artDecoLeftRailResolvesSharpZeroDpControlTracksAvatarsSheetsAndHairlineSliders() {
         val artDeco = LayoutPacks.RULE_RAIL
         val palette = Palettes.ALL.first()
@@ -2861,13 +2919,13 @@ class LookTokenAndControlContractTest {
                 assertEquals("$tag surfaceTreatment must match look", look.surfaceTreatment, style.surfaceTreatment)
                 assertEquals("$tag showCrtBrackets must match CardStyle.CRT", pack.look.card == CardStyle.CRT, style.showCrtBrackets)
 
-                if (look.elevatedChrome) {
+                if (look.overlayShadowPolicy == ShadowPolicy.ELEVATED) {
                     assertTrue(
                         "$tag elevated dropdown must have non-zero shadowElevation (was ${style.shadowElevation})",
                         style.shadowElevation > 0.dp,
                     )
                 } else {
-                    assertEquals("$tag non-elevated dropdown must have 0.dp shadowElevation", 0.dp, style.shadowElevation)
+                    assertEquals("$tag non-elevated or flat wireframe dropdown must have 0.dp shadowElevation", 0.dp, style.shadowElevation)
                 }
 
                 if (pack.look.card == CardStyle.CAP) {
@@ -3036,6 +3094,10 @@ class LookTokenAndControlContractTest {
         assertEquals(resolved.cardBorder, previewCardBorder(resolved, scheme, pack))
         assertEquals(1.dp, previewCardBorder(resolved, scheme, pack)?.width)
         assertEquals(0.dp, previewCardTopRuleWidth(resolved))
+        assertEquals(RoundedCornerShape(4.dp), resolved.radioShape)
+        assertEquals(9.dp, resolved.densityTokens.listSpacing)
+        assertEquals(9.dp, resolved.listSpacing)
+        assertEquals(4.dp, resolveSegmentedBlockCornerRadius(resolved))
 
         val pipBoyResolved = LookResolver.resolve(
             LayoutPacks.PIP_BOY,
@@ -3043,6 +3105,11 @@ class LookTokenAndControlContractTest {
             buildLinkpointExtraColors(palette, LayoutPacks.PIP_BOY),
         )
         assertEquals(PreviewCardChrome.CRT_TERMINAL, pipBoyResolved.previewCardChrome)
+        assertEquals(CircleShape, pipBoyResolved.radioShape)
+        assertEquals(10.dp, pipBoyResolved.densityTokens.listSpacing)
+        assertEquals(10.dp, pipBoyResolved.listSpacing)
+        assertEquals(0.dp, resolveSegmentedBlockCornerRadius(pipBoyResolved))
+        assertEquals(1.5.dp, pipBoyResolved.controlBorderWidth)
 
         val defaultType = LayoutPacks.typographyFor(pack, largeTypeEnabled = false)
         val materialDefault = Typography()
@@ -3561,13 +3628,15 @@ class LookTokenAndControlContractTest {
         assertEquals(CheckboxControlStyle.FROSTED_GLASS, liquidGlassControls.checkboxStyle)
         assertEquals(RadioControlStyle.FROSTED_GLASS, liquidGlassControls.radioStyle)
 
-        // Requirement 6: AppearancePicker LayoutWireframePreview maps FRUTIGER_AERO to curved corner radius (not 2f fallback)
+        // Requirement 6: AppearancePicker LayoutWireframePreview maps FRUTIGER_AERO and PSP_XMB to curved corner radius (not 2f fallback)
         val aeroPreviewRadius = wireframeOuterCornerRadius(NavChrome.FRUTIGER_AERO)
         assertEquals(CornerRadius(8f, 8f), aeroPreviewRadius)
         assertTrue(
             "FRUTIGER_AERO preview corner radius must be curved (> 2f)",
             aeroPreviewRadius.x > 2f && aeroPreviewRadius.y > 2f,
         )
+        val pspXmbPreviewRadius = wireframeOuterCornerRadius(NavChrome.PSP_XMB)
+        assertEquals(CornerRadius(8f, 8f), pspXmbPreviewRadius)
     }
 
     @Test
@@ -3597,6 +3666,52 @@ class LookTokenAndControlContractTest {
 
         // Production byKey() retains its safe fallback to ALL.first() ("ink") for unknown keys.
         assertEquals(Palettes.ALL.first().key, Palettes.byKey("neon_cyber").key)
+    }
+
+    @Test
+    fun cyberpunkAndThemedControlRobolectricTestsUseResolvablePaletteKeys() {
+        val guardedTestFiles = listOf(
+            "src/test/kotlin/app/linkpoint/viewer/ui/CyberpunkShellTelemetryAndChromeRobolectricTest.kt",
+            "src/test/kotlin/app/linkpoint/viewer/ui/SkinControlProfileComposeRobolectricTest.kt",
+            "src/test/kotlin/app/linkpoint/viewer/ui/components/ThemedControlStatesComposeRobolectricTest.kt",
+            "src/test/kotlin/app/linkpoint/viewer/ui/AvatarComplexityXRayComposeRobolectricTest.kt",
+        )
+        val directCallPattern = Regex("""Palettes\.(?:byKey|requireByKey)\(\s*"([^"]+)"\s*\)""")
+        val paletteKeyListPattern = Regex("""paletteKeys\s*=\s*listOf\(([^)]+)\)""")
+        val quotedStringPattern = Regex(""""([^"]+)"""")
+
+        for (relPath in guardedTestFiles) {
+            val source = readAppSource(relPath)
+            val discoveredKeys = mutableListOf<String>()
+
+            var directMatch = directCallPattern.find(source)
+            while (directMatch != null) {
+                discoveredKeys += directMatch.groupValues[1]
+                directMatch = directMatch.next()
+            }
+
+            var listMatch = paletteKeyListPattern.find(source)
+            while (listMatch != null) {
+                val listBody = listMatch.groupValues[1]
+                var keyMatch = quotedStringPattern.find(listBody)
+                while (keyMatch != null) {
+                    discoveredKeys += keyMatch.groupValues[1]
+                    keyMatch = keyMatch.next()
+                }
+                listMatch = listMatch.next()
+            }
+
+            assertTrue(
+                "Expected at least one literal palette key in $relPath",
+                discoveredKeys.isNotEmpty(),
+            )
+            for (key in discoveredKeys) {
+                assertNotNull(
+                    "Palette key '$key' in $relPath must resolve to a registered canonical palette or alias",
+                    Palettes.resolveKey(key),
+                )
+            }
+        }
     }
 
     @Test
@@ -3661,6 +3776,7 @@ class LookTokenAndControlContractTest {
                         assertFalse("${pack.key} CHAMFER must not be classified as LCARS sweep desk", chrome.isSweepDesk)
                     }
                     assertEquals(isTitlebarChrome, chrome.isTitlebarChrome)
+                    assertEquals(pack.navChrome == NavChrome.STARGATE_COMMAND, chrome.isStargateTacticalFrame)
                     assertEquals(pack.shadowPolicy, chrome.shadowPolicy)
                     assertEquals(resolvedLook.desktopAdaptation.windowChrome.titleBarHeight, chrome.titleBarHeight)
 
@@ -3701,12 +3817,25 @@ class LookTokenAndControlContractTest {
                         ShadowPolicy.ELEVATED -> {
                             assertFalse("${pack.key} ELEVATED must not use bevel frame", chrome.isBevelFrame)
                             assertFalse("${pack.key} ELEVATED must not be classified as LCARS sweep desk", isSweepDesk)
-                            assertEquals(if (isActive) 12.dp else 4.dp, chrome.elevation)
-                            assertTrue("${pack.key} ELEVATED must emit shadow", chrome.shadow.enabled)
+                            if (resolvedLook.flatOverlayChrome) {
+                                assertEquals("${pack.key} flat wireframe floater must have 0dp elevation", 0.dp, chrome.elevation)
+                                assertEquals(
+                                    "${pack.key} flat wireframe floater must emit DesktopShadowSpec.NONE",
+                                    DesktopShadowSpec.NONE,
+                                    chrome.shadow,
+                                )
+                            } else {
+                                assertEquals(if (isActive) 12.dp else 4.dp, chrome.elevation)
+                                assertTrue("${pack.key} ELEVATED must emit shadow", chrome.shadow.enabled)
+                            }
                             assertNotNull("${pack.key} ELEVATED must emit border", chrome.border)
                             assertEquals(1.dp, chrome.borderWidth)
                             val expectedRadius = if (isShaded) pack.cornerSmall else pack.cornerMedium
-                            val expectedShape = if (expectedRadius == 0.dp) RectangleShape else RoundedCornerShape(expectedRadius)
+                            val expectedShape = when {
+                                expectedRadius == 0.dp -> RectangleShape
+                                pack.look.card == CardStyle.CHAMFER -> CutCornerShape(expectedRadius)
+                                else -> RoundedCornerShape(expectedRadius)
+                            }
                             assertEquals("${pack.key} shape shaded=$isShaded", expectedShape, chrome.shape)
                         }
                     }
@@ -3727,8 +3856,32 @@ class LookTokenAndControlContractTest {
                         assertEquals(RectangleShape, chrome.actionButtonShape)
                         assertTrue(chrome.actionButtonUseBevel)
                     } else {
-                        assertEquals(0.14f, chrome.titleLetterSpacingEm, 0.0001f)
+                        val expectedLetterSpacingEm = if (pack.headerLetterSpacing <= 0f) {
+                            0.0f
+                        } else {
+                            (pack.headerLetterSpacing / 10f).coerceAtMost(0.14f)
+                        }
+                        assertEquals(
+                            "${pack.key} titleLetterSpacingEm",
+                            expectedLetterSpacingEm,
+                            chrome.titleLetterSpacingEm,
+                            0.0001f,
+                        )
                         assertFalse(chrome.actionButtonUseBevel)
+                        if (!isSweepDesk) {
+                            val expectedActionShape = when {
+                                pack.cornerSmall == 0.dp -> RectangleShape
+                                pack.look.card == CardStyle.CHAMFER -> CutCornerShape(pack.cornerSmall)
+                                else -> RoundedCornerShape(pack.cornerSmall)
+                            }
+                            assertEquals("${pack.key} actionButtonShape", expectedActionShape, chrome.actionButtonShape)
+                        }
+                    }
+
+                    if (pack == LayoutPacks.BRUTALIST) {
+                        assertEquals("Brutalist titleLetterSpacingEm", 0.0f, chrome.titleLetterSpacingEm, 0.0001f)
+                        assertEquals("Brutalist floater borderWidth", 1.dp, chrome.borderWidth)
+                        assertEquals("Brutalist floater shape", RectangleShape, chrome.shape)
                     }
                 }
             }
@@ -3788,9 +3941,63 @@ class LookTokenAndControlContractTest {
                             ColorContrast.WCAG_AA_CHROME,
                         )
                     }
+                    if (chrome.isStargateTacticalFrame) {
+                        val accent = if (isActive) scheme.primary else scheme.outlineVariant
+                        val tactical = stargateTacticalColors(
+                            colorScheme = scheme,
+                            accentColor = accent,
+                            surfaceBackground = chrome.windowSurface,
+                        )
+                        assertMinContrast(
+                            "$tag stargate tactical frame border on windowSurface",
+                            tactical.border,
+                            chrome.windowSurface,
+                            ColorContrast.WCAG_AA_CHROME,
+                        )
+                        assertMinContrast(
+                            "$tag stargate tactical chevron on windowSurface",
+                            tactical.chevronActive,
+                            chrome.windowSurface,
+                            ColorContrast.WCAG_AA_CHROME,
+                        )
+                    }
                 }
             }
         }
+    }
+
+    @Test
+    fun stargateCommandFloaterChromeResolvesCutCornerShapesAndTacticalFrameFlag() {
+        val scheme = buildLinkpointColorScheme(Palettes.byKey("ink"), LayoutPacks.STARGATE)
+        val extra = buildLinkpointExtraColors(Palettes.byKey("ink"), LayoutPacks.STARGATE, scheme)
+        val look = LookResolver.resolve(LayoutPacks.STARGATE, scheme, extra)
+
+        val expandedActive = look.resolveFloaterChrome(isActive = true, isShaded = false)
+        val shadedActive = look.resolveFloaterChrome(isActive = true, isShaded = true)
+        val expandedInactive = look.resolveFloaterChrome(isActive = false, isShaded = false)
+        val shadedInactive = look.resolveFloaterChrome(isActive = false, isShaded = true)
+
+        assertEquals(CutCornerShape(6.dp), expandedActive.shape)
+        assertEquals(CutCornerShape(4.dp), shadedActive.shape)
+        assertEquals(CutCornerShape(6.dp), expandedInactive.shape)
+        assertEquals(CutCornerShape(4.dp), shadedInactive.shape)
+        for (chrome in listOf(expandedActive, shadedActive, expandedInactive, shadedInactive)) {
+            assertEquals(CutCornerShape(4.dp), chrome.actionButtonShape)
+            assertTrue("Stargate floater must enable tactical frame", chrome.isStargateTacticalFrame)
+            assertFalse("Stargate floater must not be LCARS sweep desk", chrome.isSweepDesk)
+            assertFalse("Stargate floater must not show LCARS elbow badge", chrome.elbowBadge.visible)
+            assertFalse("Stargate floater must not be bevel frame", chrome.isBevelFrame)
+        }
+
+        val cyberpunkScheme = buildLinkpointColorScheme(Palettes.byKey("ink"), LayoutPacks.CYBERPUNK)
+        val cyberpunkExtra = buildLinkpointExtraColors(Palettes.byKey("ink"), LayoutPacks.CYBERPUNK, cyberpunkScheme)
+        val cyberpunkLook = LookResolver.resolve(LayoutPacks.CYBERPUNK, cyberpunkScheme, cyberpunkExtra)
+        val cyberpunkExpanded = cyberpunkLook.resolveFloaterChrome(isActive = true, isShaded = false)
+        val cyberpunkShaded = cyberpunkLook.resolveFloaterChrome(isActive = true, isShaded = true)
+        assertEquals(RectangleShape, cyberpunkExpanded.shape)
+        assertEquals(RectangleShape, cyberpunkShaded.shape)
+        assertEquals(RectangleShape, cyberpunkExpanded.actionButtonShape)
+        assertFalse(cyberpunkExpanded.isStargateTacticalFrame)
     }
 
     @Test
@@ -4072,6 +4279,55 @@ class LookTokenAndControlContractTest {
             assertEquals("BRUTALIST displayLarge (largeType=$largeType)", PackFontRegistry.MONOSPACE, typography.displayLarge.fontFamily)
             assertEquals("BRUTALIST titleMedium (largeType=$largeType)", PackFontRegistry.MONOSPACE, typography.titleMedium.fontFamily)
             assertEquals("BRUTALIST labelLarge (largeType=$largeType)", PackFontRegistry.MONOSPACE, typography.labelLarge.fontFamily)
+        }
+    }
+
+    @Test
+    fun flatWireframeOverlayElevationCentralizedAcrossAll21LayoutPacks() {
+        val palette = Palettes.ALL.first()
+        val expectedFlatWireframeKeys = setOf(LayoutPacks.TERMINAL.key, LayoutPacks.BRUTALIST.key)
+
+        for (pack in LayoutPacks.ALL) {
+            val scheme = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack, scheme)
+            val look = LookResolver.resolve(pack, scheme, extra, palette.effects, palette.desktopAdaptation)
+            val expectedFlat = pack.key in expectedFlatWireframeKeys
+
+            assertEquals("${pack.key} isFlatWireframeOverlay", expectedFlat, LookResolver.isFlatWireframeOverlay(pack))
+            assertEquals("${pack.key} resolved.flatOverlayChrome", expectedFlat, look.flatOverlayChrome)
+            assertEquals(
+                "${pack.key} resolved.overlayShadowPolicy",
+                if (expectedFlat) ShadowPolicy.NONE else pack.shadowPolicy,
+                look.overlayShadowPolicy,
+            )
+
+            val dropdown = resolveThemedDropdownContainerStyle(look)
+            val snackbar = resolveLinkpointSnackbarStyle(look, scheme)
+            val hudShadow = resolveDesktopCameraHudShadowElevation(pack.cameraHud, flatOverlayChrome = look.flatOverlayChrome)
+            val activeFloater = look.resolveFloaterChrome(isActive = true, isShaded = false)
+            val inactiveFloater = look.resolveFloaterChrome(isActive = false, isShaded = false)
+
+            if (expectedFlat) {
+                assertEquals("${pack.key} dropdown tonal must be 0.dp", 0.dp, dropdown.tonalElevation)
+                assertEquals("${pack.key} dropdown shadow must be 0.dp", 0.dp, dropdown.shadowElevation)
+                assertEquals("${pack.key} snackbar elevation must be 0.dp", 0.dp, snackbar.elevation)
+                assertEquals("${pack.key} camera HUD shadow must be 0.dp", 0.dp, hudShadow)
+                assertEquals("${pack.key} active floater elevation must be 0.dp", 0.dp, activeFloater.elevation)
+                assertEquals("${pack.key} inactive floater elevation must be 0.dp", 0.dp, inactiveFloater.elevation)
+                assertEquals("${pack.key} active floater shadow must be NONE", DesktopShadowSpec.NONE, activeFloater.shadow)
+                assertEquals("${pack.key} inactive floater shadow must be NONE", DesktopShadowSpec.NONE, inactiveFloater.shadow)
+                assertNotNull("${pack.key} active floater must retain border", activeFloater.border)
+                assertEquals("${pack.key} active floater border width must be 1.dp", 1.dp, activeFloater.borderWidth)
+                assertNotNull("${pack.key} inactive floater must retain border", inactiveFloater.border)
+                assertEquals("${pack.key} inactive floater border width must be 1.dp", 1.dp, inactiveFloater.borderWidth)
+            } else if (pack.shadowPolicy == ShadowPolicy.ELEVATED) {
+                assertTrue("${pack.key} elevated dropdown must preserve non-zero shadow", dropdown.shadowElevation > 0.dp)
+                assertTrue("${pack.key} elevated snackbar must preserve >= 6.dp elevation", snackbar.elevation >= 6.dp)
+                assertEquals("${pack.key} active floater elevation must remain 12.dp", 12.dp, activeFloater.elevation)
+                assertEquals("${pack.key} inactive floater elevation must remain 4.dp", 4.dp, inactiveFloater.elevation)
+                assertTrue("${pack.key} active floater must preserve enabled shadow", activeFloater.shadow.enabled)
+                assertTrue("${pack.key} inactive floater must preserve enabled shadow", inactiveFloater.shadow.enabled)
+            }
         }
     }
 

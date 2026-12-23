@@ -3,7 +3,10 @@ package app.linkpoint.viewer
 import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.cache.AssetCacheManager
+import app.linkpoint.core.cache.DiskSpacePolicy
 import app.linkpoint.core.cache.GridCacheKey
+import app.linkpoint.core.cache.PurgeReason
+import app.linkpoint.core.login.AccountKey
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.mcp.AutomationRule
 import app.linkpoint.core.mcp.AutomationTriggerType
@@ -22,6 +25,7 @@ import app.linkpoint.viewer.data.NotecardDraftKey
 import app.linkpoint.viewer.data.OfflineOutboxResult
 import app.linkpoint.viewer.data.OfflineOutboxStore
 import app.linkpoint.viewer.data.PersistedGroupSilence
+import app.linkpoint.viewer.data.RentLeaseRecord
 import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.data.SettingsBackupCodec
 import app.linkpoint.viewer.data.SettingsBackupParseResult
@@ -373,7 +377,9 @@ class GridSelectionAndCacheIsolationRobolectricTest {
             val kitelyBackup = (SettingsBackupCodec.decode(kitelyBackupJson) as SettingsBackupParseResult.Success).document
 
             host.enterWorld(Grid.MY_WORLD, displayName = "Explorer")
-            awaitActiveGridCacheKey(host, worldKey)
+            awaitGridCacheIdleBlocking(host)
+            assertEquals(worldKey, host.activeGridCacheKey.value)
+            assertEquals(worldKey, host.prefs.activeGridCacheKey)
             assertEquals(worldKey, host.caches.activeGridKey())
 
             val _ = host.importSettingsBackup(kitelyBackup, setOf(SettingsCategory.GRIDS_NAVIGATION))
@@ -385,7 +391,7 @@ class GridSelectionAndCacheIsolationRobolectricTest {
             assertEquals(worldKey, host.caches.activeGridKey())
 
             host.leaveWorld()
-            awaitActiveGridCacheKey(host, kitelyKey)
+            awaitGridCacheIdleBlocking(host)
 
             assertEquals(Grid.KITELY, host.activeGrid.value)
             assertEquals(kitelyKey, host.prefs.activeGridCacheKey)
@@ -952,8 +958,276 @@ class GridSelectionAndCacheIsolationRobolectricTest {
             app.getString(R.string.settings_cache_shared_snapshot_journal_index_label),
             app.getString(R.string.settings_cache_shared_linden_ledger_label),
             app.getString(R.string.settings_cache_shared_offline_outbox_label),
+            app.getString(R.string.settings_cache_shared_rent_leases_label),
+            app.getString(R.string.settings_cache_shared_studio_local_textures_label),
         )
         assertTrue(labels.all { it.isNotBlank() })
-        assertEquals(4, labels.toSet().size)
+        assertEquals(6, labels.toSet().size)
+    }
+
+    @Test
+    fun rentLeaseAndStudioLocalTextureStoresAccountedPreservedAndClearedOnGridDelete() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val originalLimit = host.caches.overview().totalLimitBytes
+        val originalBackend = host.webViewStorage.backend
+        host.webViewStorage.backend = FakeWebViewProfileBackend()
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/get_grid_info") { exchange ->
+            val body = "<gridinfo><gridname>Rent Test Grid</gridname><login>http://127.0.0.1:${server.address.port}/login</login></gridinfo>"
+                .toByteArray(Charsets.UTF_8)
+            exchange.sendResponseHeaders(200, body.size.toLong())
+            exchange.responseBody.use { it.write(body) }
+        }
+        server.start()
+        val agniKey = GridCacheKey.fromGrid(Grid.AGNI)
+        val agniScope = "${agniKey}_${AccountKey.of(agniKey, "alice.resident")}"
+        var customKey: String? = null
+        var registeredTextureId: UUID? = null
+        try {
+            val customGrid = runBlocking {
+                withTimeout(10_000L) {
+                    host.addCustomGrid("http://127.0.0.1:${server.address.port}/", customLabel = "Rent Test Grid")
+                }
+            }
+            awaitGridCacheIdleBlocking(host)
+            val resolvedCustomKey = GridCacheKey.fromGrid(customGrid)
+            customKey = resolvedCustomKey
+            val customScope = "${resolvedCustomKey}_${AccountKey.of(resolvedCustomKey, "bob.resident")}"
+
+            val customLease = RentLeaseRecord(
+                id = "lease-custom-1",
+                rentBoxName = "Custom Grid Loft",
+                gridScope = resolvedCustomKey,
+                expiryTimeUtcMs = 1_800_000_000_000L,
+            )
+            val agniLease = customLease.copy(
+                id = "lease-agni-1",
+                rentBoxName = "Agni Studio",
+                gridScope = agniKey,
+            )
+            val _ = host.rentLeaseStore.upsert(customScope, customLease)
+            val _ = host.rentLeaseStore.upsert(agniScope, agniLease)
+
+            val rgba = ByteArray(16 * 16 * 4) { 0x7F }
+            val (texEntry, _) = host.studioLocalAssetStore.register(
+                displayName = "Wood Planks",
+                width = 16,
+                height = 16,
+                rgbaBottomUp = rgba,
+                hasAlpha = false,
+            )
+            registeredTextureId = texEntry.id
+            val orphanTmp = File(host.studioLocalAssetStore.assetsDir, "interrupted.png.tmp").apply {
+                writeBytes(ByteArray(4096) { 0x33 })
+            }
+
+            val expectedPerGridLeases = host.rentLeaseStore.perGridBytesOnDisk()
+            val expectedStudioBytes = host.studioLocalAssetStore.totalBytesOnDisk()
+            assertTrue((expectedPerGridLeases[resolvedCustomKey] ?: 0L) > 0L)
+            assertTrue((expectedPerGridLeases[agniKey] ?: 0L) > 0L)
+            assertTrue(expectedStudioBytes > 4096L)
+
+            val overview = host.caches.overview()
+            assertEquals(
+                expectedPerGridLeases.values.sum(),
+                overview.externalContributorBytes[AssetCacheManager.CONTRIBUTOR_RENT_LEASES],
+            )
+            assertEquals(
+                expectedStudioBytes,
+                overview.externalContributorBytes[AssetCacheManager.CONTRIBUTOR_STUDIO_LOCAL_TEXTURES],
+            )
+            assertEquals(
+                expectedStudioBytes,
+                overview.sharedExternalContributorBytes[AssetCacheManager.CONTRIBUTOR_STUDIO_LOCAL_TEXTURES],
+            )
+            assertTrue(overview.sharedExternalBytesUsed >= expectedStudioBytes)
+
+            val byGrid = overview.gridEntries.associateBy { it.gridKey }
+            val customSummary = requireNotNull(byGrid[resolvedCustomKey])
+            val agniSummary = requireNotNull(byGrid[agniKey])
+            assertTrue(customSummary.preservedBytes >= (expectedPerGridLeases[resolvedCustomKey] ?: 0L))
+            assertTrue(agniSummary.preservedBytes >= (expectedPerGridLeases[agniKey] ?: 0L))
+
+            // Manual clear of active grid and clear-all preserve both RentLeaseStore and StudioLocalAssetStore.
+            host.clearAllCaches()
+            awaitCacheOperationIdleBlocking(host)
+            host.clearAllGridCaches()
+            awaitCacheOperationIdleBlocking(host)
+            assertEquals(listOf(agniLease), host.rentLeaseStore.loadAll(agniScope))
+            assertEquals(listOf(customLease), host.rentLeaseStore.loadAll(customScope))
+            assertTrue(host.studioLocalAssetStore.pngFileFor(texEntry.id).isFile)
+            assertTrue(host.studioLocalAssetStore.manifestFile.isFile)
+
+            // Automatic disk-pressure purge reclaims only the orphan .tmp file in StudioLocalAssetStore
+            // while leaving manifest-tracked PNG, manifest.json, and RentLeaseStore intact.
+            host.caches.setDiskSpacePolicy(
+                DiskSpacePolicy(
+                    minFreeDiskBytes = Long.MAX_VALUE / 4L,
+                    autoPurgeEnabled = true,
+                ),
+            )
+            val _ = host.caches.autoPurgeIfNeeded(forceSweep = true)
+            assertFalse("Orphan .tmp file must be reclaimed under disk pressure", orphanTmp.exists())
+            assertTrue("Persisted PNG must remain intact", host.studioLocalAssetStore.pngFileFor(texEntry.id).isFile)
+            assertTrue("Manifest must remain intact", host.studioLocalAssetStore.manifestFile.isFile)
+            assertEquals(listOf(customLease), host.rentLeaseStore.loadAll(customScope))
+
+            // Deleting the custom grid removes its RentLeaseStore files synchronously before publishing CacheOverview.
+            host.deleteCustomGrid(customGrid.key)
+            awaitCacheOperationIdleBlocking(host)
+            awaitGridCacheIdleBlocking(host)
+            assertTrue(host.rentLeaseStore.loadAll(customScope).isEmpty())
+            assertEquals(null, host.rentLeaseStore.perGridBytesOnDisk()[resolvedCustomKey])
+            val published = host.cacheOverview.value
+            val deletedSummary = published.gridEntries.firstOrNull { it.gridKey == resolvedCustomKey }
+            assertEquals(0L, deletedSummary?.preservedBytes ?: 0L)
+            assertEquals(
+                expectedPerGridLeases[agniKey] ?: 0L,
+                published.externalContributorBytes[AssetCacheManager.CONTRIBUTOR_RENT_LEASES],
+            )
+        } finally {
+            server.stop(0)
+            host.webViewStorage.backend = originalBackend
+            customKey?.let { host.rentLeaseStore.clearGrid(it) }
+            host.rentLeaseStore.clearGrid(agniKey)
+            registeredTextureId?.let { val _ = host.studioLocalAssetStore.removeTexture(it) }
+            host.caches.setTotalLimitBytes(originalLimit)
+        }
+    }
+
+    @Test
+    fun routineSweepsAndGlobalBudgetPreserveUserStoresWhileLowDiskReachesTierFourLast() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val originalLimit = host.caches.totalLimitBytes()
+        val originalPolicy = host.caches.diskSpacePolicy()
+        val originalOutbox = host.offlineOutboxStore
+        val aesKey = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+        val testOutboxRoot = File(app.filesDir, "test_outbox_eviction_${UUID.randomUUID()}")
+        val testOutbox = OfflineOutboxStore(
+            rootDir = testOutboxRoot,
+            keyProvider = { aesKey },
+            peerFlushScheduler = { _, _ -> },
+        )
+        val agniScope = host.prefs.canonicalAccountScope(Grid.AGNI.key, "Preservation Resident")
+        val draftKey = NotecardDraftKey.Edit(UUID.randomUUID())
+        val draft = NotecardDraft(draftKey, "Important Draft", "Do not evict on routine sweep", 1_000L)
+        val ledgerRecord = LindenLedgerRecord(
+            recordKey = "tx_preserve_1",
+            direction = PaymentDirection.OUTGOING,
+            status = PaymentStatus.CONFIRMED,
+            targetId = null,
+            targetName = "Preservation Vendor",
+            isResident = false,
+            amount = 250,
+            timestampMs = 1_700_000_000_000L,
+        )
+        val meta = SnapshotMetadata(
+            regionName = "Ahern",
+            x = 128,
+            y = 128,
+            z = 25,
+            gridX = 1000,
+            gridY = 1000,
+            includeLocation = true,
+            capturedAt = Instant.ofEpochMilli(1_700_000_000_000L),
+        )
+        try {
+            host.offlineOutboxStore = testOutbox
+            host.selectActiveGrid(Grid.AGNI.key)
+            awaitActiveGridCacheKey(host, GridCacheKey.fromGrid(Grid.AGNI))
+
+            assertTrue(host.notecardDraftStore.save(agniScope, draftKey, draft))
+            val _ = host.lindenLedgerStore.upsert(agniScope, ledgerRecord)
+            assertTrue(
+                host.offlineOutboxStore.enqueueNotecardDraft(agniScope, "Queued Note", "", "Keep me safe")
+                    is OfflineOutboxResult.Ok,
+            )
+            val snapEntry = host.snapshotJournalStore.recordSnapshotWithThumbnailBytes(
+                agniScope,
+                SavedMediaStoreSnapshot("evict_thumb.jpg", Uri.parse("content://media/501")),
+                SnapshotFormat.JPEG,
+                false,
+                meta,
+                ByteArray(32 * 1024) { 4 },
+            )
+            host.caches.textures.putImmediate("evict-active-tex", ByteArray(32 * 1024) { 9 })
+            assertTrue(host.snapshotJournalStore.thumbnailFile(agniScope, snapEntry.id).isFile)
+            assertTrue(host.caches.textures.bytesUsed() >= 32L * 1024L)
+
+            // 1. Lower budget below preserved user store size and call enforceGlobalBudget():
+            //    expendable thumbnails and active-grid textures reclaim, preserved user stores stay intact.
+            host.caches.setDiskSpacePolicy(
+                DiskSpacePolicy(
+                    minFreeDiskBytes = 0L,
+                    highWaterRatio = 0.90f,
+                    lowWaterRatio = 0.75f,
+                    autoPurgeEnabled = true,
+                    maxAssetAgeMs = 0L,
+                ),
+            )
+            host.caches.setTotalLimitBytes(128L)
+            host.caches.enforceGlobalBudget()
+
+            assertFalse(
+                "Expendable snapshot thumbnail should be reclaimed by enforceGlobalBudget",
+                host.snapshotJournalStore.thumbnailFile(agniScope, snapEntry.id).exists(),
+            )
+            assertEquals("Active-grid texture bucket should be reclaimed by enforceGlobalBudget", 0L, host.caches.textures.bytesUsed())
+            assertEquals("Notecard draft must survive enforceGlobalBudget", draft, host.notecardDraftStore.load(agniScope, draftKey))
+            assertEquals("Linden ledger must survive enforceGlobalBudget", 1, host.lindenLedgerStore.loadAll(agniScope).size)
+            assertEquals("Offline outbox must survive enforceGlobalBudget", 1, host.offlineOutboxStore.loadItems(agniScope).size)
+            assertEquals("Snapshot journal index must survive enforceGlobalBudget", 1, host.snapshotJournalStore.loadEntries(agniScope).size)
+
+            // 2. Re-seed expendable thumbnail and active texture, then run CACHE_HIGH_WATER and MANUAL_MAINTENANCE sweeps:
+            //    both reclaim expendable caches only and preserve all user stores.
+            val snapEntry2 = host.snapshotJournalStore.recordSnapshotWithThumbnailBytes(
+                agniScope,
+                SavedMediaStoreSnapshot("evict_thumb2.jpg", Uri.parse("content://media/502")),
+                SnapshotFormat.JPEG,
+                false,
+                meta,
+                ByteArray(32 * 1024) { 5 },
+            )
+            host.caches.textures.putImmediate("evict-active-tex-2", ByteArray(32 * 1024) { 8 })
+            val highWaterSummary = host.caches.autoPurgeIfNeeded(forceSweep = false)
+            assertEquals(PurgeReason.CACHE_HIGH_WATER, highWaterSummary.reason)
+            assertFalse(host.snapshotJournalStore.thumbnailFile(agniScope, snapEntry2.id).exists())
+            assertEquals(0L, host.caches.textures.bytesUsed())
+            assertEquals(draft, host.notecardDraftStore.load(agniScope, draftKey))
+            assertEquals(1, host.lindenLedgerStore.loadAll(agniScope).size)
+            assertEquals(1, host.offlineOutboxStore.loadItems(agniScope).size)
+
+            val manualSummary = host.caches.autoPurgeIfNeeded(forceSweep = true)
+            assertEquals(PurgeReason.NONE, manualSummary.reason)
+            assertEquals(0L, manualSummary.bytesFreed)
+            assertEquals(draft, host.notecardDraftStore.load(agniScope, draftKey))
+            assertEquals(1, host.lindenLedgerStore.loadAll(agniScope).size)
+            assertEquals(1, host.offlineOutboxStore.loadItems(agniScope).size)
+
+            // 3. Under critical LOW_DISK_SPACE emergency, active-grid caches drain first and Tier 4 preserved stores can reclaim.
+            host.caches.textures.putImmediate("evict-active-tex-3", ByteArray(32 * 1024) { 7 })
+            host.caches.setDiskSpacePolicy(
+                DiskSpacePolicy(
+                    minFreeDiskBytes = Long.MAX_VALUE / 4L,
+                    autoPurgeEnabled = true,
+                    maxAssetAgeMs = 0L,
+                ),
+            )
+            val lowDiskSummary = host.caches.autoPurgeIfNeeded(forceSweep = false)
+            assertEquals(PurgeReason.LOW_DISK_SPACE, lowDiskSummary.reason)
+            assertEquals(0L, host.caches.textures.bytesUsed())
+            assertFalse("Notecard draft should reclaim in Tier 4 under LOW_DISK_SPACE", host.notecardDraftStore.exists(agniScope, draftKey))
+            assertTrue("Linden ledger should reclaim in Tier 4 under LOW_DISK_SPACE", host.lindenLedgerStore.loadAll(agniScope).isEmpty())
+        } finally {
+            val _ = host.snapshotJournalStore.clearAllGrids()
+            val _ = host.notecardDraftStore.clear(agniScope, draftKey)
+            host.lindenLedgerStore.clear(agniScope)
+            val _ = testOutboxRoot.deleteRecursively()
+            host.offlineOutboxStore = originalOutbox
+            host.caches.setDiskSpacePolicy(originalPolicy)
+            host.caches.setTotalLimitBytes(originalLimit)
+        }
     }
 }

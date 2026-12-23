@@ -16,7 +16,6 @@ import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
-import androidx.annotation.StringRes
 import androidx.core.app.NotificationCompat
 import androidx.core.app.Person
 import androidx.core.content.pm.ShortcutInfoCompat
@@ -58,111 +57,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import java.util.Locale
 import java.util.UUID
-
-/**
- * Dedicated Android notification channels for background Linkpoint events.
- *
- * Intentionally separate from [ViewerService]'s ongoing `"connection"` channel (ID `1`,
- * `IMPORTANCE_LOW`) so residents can tune private IMs, group chat, local chat, and world alerts
- * independently in Android system notification settings.
- */
-enum class BackgroundNotificationChannel(
-    val channelId: String,
-    val displayName: String,
-    val description: String,
-    @param:StringRes val displayNameRes: Int,
-    @param:StringRes val descriptionRes: Int,
-    val importance: Int,
-    val showBadge: Boolean = true,
-    val bypassDnd: Boolean = false,
-) {
-    PRIVATE_IM(
-        channelId = "private_im",
-        displayName = "Private IMs",
-        description = "Direct instant messages and scripted object IMs while Linkpoint is in the background",
-        displayNameRes = R.string.notif_channel_private_im_name,
-        descriptionRes = R.string.notif_channel_private_im_desc,
-        importance = NotificationManager.IMPORTANCE_HIGH,
-    ),
-    VIP_FRIEND_IM(
-        channelId = "vip_friend_im",
-        displayName = "VIP Friend IMs",
-        description = "Direct instant messages from starred VIP friends that can break through Do Not Disturb",
-        displayNameRes = R.string.notif_channel_vip_friend_im_name,
-        descriptionRes = R.string.notif_channel_vip_friend_im_desc,
-        importance = NotificationManager.IMPORTANCE_HIGH,
-        bypassDnd = true,
-    ),
-    GROUP_CHAT(
-        channelId = "group_chat",
-        displayName = "Group Chat & Notices",
-        description = "Incoming group chat messages and group notices while Linkpoint is in the background",
-        displayNameRes = R.string.notif_channel_group_chat_name,
-        descriptionRes = R.string.notif_channel_group_chat_desc,
-        importance = NotificationManager.IMPORTANCE_DEFAULT,
-    ),
-    LOCAL_CHAT(
-        channelId = "local_chat",
-        displayName = "Local Chat",
-        description = "Nearby local chat messages while Linkpoint is in the background",
-        displayNameRes = R.string.notif_channel_local_chat_name,
-        descriptionRes = R.string.notif_channel_local_chat_desc,
-        importance = NotificationManager.IMPORTANCE_DEFAULT,
-    ),
-    INVENTORY_OFFERS(
-        channelId = "inventory_offers",
-        displayName = "Inventory Offers",
-        description = "Incoming inventory items, objects, and landmark offers while Linkpoint is in the background",
-        displayNameRes = R.string.notif_channel_inventory_offers_name,
-        descriptionRes = R.string.notif_channel_inventory_offers_desc,
-        importance = NotificationManager.IMPORTANCE_HIGH,
-    ),
-    WORLD_ALERTS(
-        channelId = "world_alerts",
-        displayName = "World Alerts",
-        description = "Teleport lures, friend requests, group invites, script dialogs, and simulator alerts while Linkpoint is in the background",
-        displayNameRes = R.string.notif_channel_world_alerts_name,
-        descriptionRes = R.string.notif_channel_world_alerts_desc,
-        importance = NotificationManager.IMPORTANCE_HIGH,
-    ),
-    RADAR_ALERTS(
-        channelId = "radar_alerts",
-        displayName = "Radar Presence",
-        description = "Avatar arrivals and departures detected by Radar while Linkpoint is in the background",
-        displayNameRes = R.string.notif_channel_radar_alerts_name,
-        descriptionRes = R.string.notif_channel_radar_alerts_desc,
-        importance = NotificationManager.IMPORTANCE_DEFAULT,
-        showBadge = false,
-    ),
-    KEYWORD_ALERTS(
-        channelId = "keyword_alerts",
-        displayName = "Keyword Alerts",
-        description = "High-priority alerts when custom keywords appear in watched chat channels while Linkpoint is in the background",
-        displayNameRes = R.string.notif_channel_keyword_alerts_name,
-        descriptionRes = R.string.notif_channel_keyword_alerts_desc,
-        importance = NotificationManager.IMPORTANCE_HIGH,
-    ),
-    MCP_APPROVALS(
-        channelId = "mcp_approvals",
-        displayName = "MCP Approvals",
-        description = "High-priority prompts to approve, deny, or extend pending MCP agent tool requests while Linkpoint is in the background or Picture-in-Picture",
-        displayNameRes = R.string.notif_channel_mcp_approvals_name,
-        descriptionRes = R.string.notif_channel_mcp_approvals_desc,
-        importance = NotificationManager.IMPORTANCE_HIGH,
-    ),
-    EVENT_REMINDERS(
-        channelId = "event_reminders",
-        displayName = "Event Reminders",
-        description = "Scheduled teleport reminders for upcoming Second Life events",
-        displayNameRes = R.string.notif_channel_event_reminders_name,
-        descriptionRes = R.string.notif_channel_event_reminders_desc,
-        importance = NotificationManager.IMPORTANCE_HIGH,
-    ),
-    ;
-
-    /** Versioned Android NotificationChannel ID (e.g. `private_im_v1`) supporting API 26+ sound rotation. */
-    fun versionedChannelId(revision: Int): String = "${channelId}_v${revision.coerceAtLeast(1)}"
-}
 
 /** Per-category Android notification channel revision and custom tone URI configuration. */
 data class BackgroundNotificationChannelConfig(
@@ -514,7 +408,7 @@ internal class UnreadNotificationStore(
     private data class MutableConversation(
         val conversationKey: String,
         val notificationId: Int,
-        val baseChannel: BackgroundNotificationChannel,
+        var baseChannel: BackgroundNotificationChannel,
         var deliveryChannel: BackgroundNotificationChannel,
         var title: String,
         var deepLink: NotificationDeepLink,
@@ -565,6 +459,7 @@ internal class UnreadNotificationStore(
 
         convo.title = cleanTitle
         convo.deepLink = deepLink
+        convo.baseChannel = baseChannel
         convo.deliveryChannel = deliveryChannel
         if (replyPeerId != null) convo.replyPeerId = replyPeerId
         if (replySessionId != null) convo.replySessionId = replySessionId
@@ -1105,12 +1000,8 @@ internal class AndroidBackgroundNotificationPoster(
                 enableLights(sourceChannel.shouldShowLights())
                 lockscreenVisibility = sourceChannel.lockscreenVisibility
                 setShowBadge(sourceChannel.canShowBadge())
-                setBypassDnd(sourceChannel.canBypassDnd())
             } else {
                 setShowBadge(channel.showBadge)
-                if (channel.bypassDnd) {
-                    setBypassDnd(true)
-                }
             }
             if (existingChannel != null) {
                 setSound(existingChannel.sound, existingChannel.audioAttributes)
@@ -1519,6 +1410,7 @@ internal class AndroidBackgroundNotificationPoster(
         snapshot: UnreadConversationSnapshot,
     ): UnreadConversationSnapshot {
         val isChat = snapshot.baseChannel == BackgroundNotificationChannel.PRIVATE_IM ||
+            snapshot.baseChannel == BackgroundNotificationChannel.VIP_FRIEND_IM ||
             snapshot.baseChannel == BackgroundNotificationChannel.GROUP_CHAT ||
             snapshot.baseChannel == BackgroundNotificationChannel.LOCAL_CHAT
         val redactedTitle = if (isChat) {
@@ -1580,7 +1472,7 @@ internal class AndroidBackgroundNotificationPoster(
             pushConversationShortcut(bubbleSpec, conversationPerson, conversationIcon)
         }
 
-        val targetChannelId = activeChannelId(request.target.toNotificationChannel())
+        val targetChannelId = activeChannelId(resolveDirectReplyChannel(request))
         val builder = NotificationCompat.Builder(localized, targetChannelId)
             .setSmallIcon(android.R.drawable.stat_notify_chat)
             .setContentTitle(conversationTitle)
@@ -1694,7 +1586,7 @@ internal class AndroidBackgroundNotificationPoster(
                 .addMessage(queuedMessage, timestampMs, selfPerson)
         }
 
-        val targetChannelId = activeChannelId(snapshot?.baseChannel ?: request.target.toNotificationChannel())
+        val targetChannelId = activeChannelId(resolveDirectReplyChannel(request, snapshot))
         val builder = NotificationCompat.Builder(localized, targetChannelId)
             .setSmallIcon(android.R.drawable.stat_notify_chat)
             .setContentTitle(conversationTitle)
@@ -1758,7 +1650,7 @@ internal class AndroidBackgroundNotificationPoster(
         )
         val failureText = localized.getString(R.string.notif_direct_reply_disconnected_text)
         val reconnectLabel = localized.getString(R.string.notif_direct_reply_disconnected_action)
-        val targetChannelId = activeChannelId(request.target.toNotificationChannel())
+        val targetChannelId = activeChannelId(resolveDirectReplyChannel(request))
 
         val notification = NotificationCompat.Builder(localized, targetChannelId)
             .setSmallIcon(android.R.drawable.stat_notify_error)
@@ -1790,7 +1682,7 @@ internal class AndroidBackgroundNotificationPoster(
         val nm = localized.getSystemService(NotificationManager::class.java) ?: return
 
         val staleText = localized.getString(R.string.notif_direct_reply_session_changed_text)
-        val targetChannelId = activeChannelId(request.target.toNotificationChannel())
+        val targetChannelId = activeChannelId(resolveDirectReplyChannel(request))
 
         val notification = NotificationCompat.Builder(localized, targetChannelId)
             .setSmallIcon(android.R.drawable.stat_notify_error)
@@ -1816,7 +1708,7 @@ internal class AndroidBackgroundNotificationPoster(
         val nm = localized.getSystemService(NotificationManager::class.java) ?: return
 
         val blockedText = localized.getString(R.string.notif_direct_reply_blocked_text)
-        val targetChannelId = activeChannelId(request.target.toNotificationChannel())
+        val targetChannelId = activeChannelId(resolveDirectReplyChannel(request))
         val contentTitle = if (isPrivacyShieldActive()) {
             localized.getString(R.string.privacy_shield_redacted_chat_sender)
         } else {
@@ -2146,38 +2038,63 @@ internal class AndroidBackgroundNotificationPoster(
 
         internal fun reconnectRequestCodeFor(notificationId: Int): Int = RECONNECT_REQUEST_CODE_OFFSET + notificationId
 
-        internal fun resolveDirectReplyTarget(snapshot: UnreadConversationSnapshot): DirectReplyTarget? = when {
-            snapshot.baseChannel == BackgroundNotificationChannel.PRIVATE_IM &&
-                snapshot.deepLink.destination == NotificationDestination.PRIVATE_IM &&
-                (snapshot.replyPeerId != null || snapshot.replySessionId != null) -> DirectReplyTarget.PrivateIm(
-                peerId = snapshot.replyPeerId,
-                sessionId = snapshot.replySessionId,
-                peerName = snapshot.title,
-            )
+        internal fun resolveDirectReplyChannel(
+            request: DirectReplyRequest,
+            snapshot: UnreadConversationSnapshot? = null,
+        ): BackgroundNotificationChannel {
+            if (snapshot?.baseChannel == BackgroundNotificationChannel.VIP_FRIEND_IM) {
+                return BackgroundNotificationChannel.VIP_FRIEND_IM
+            }
+            val targetChannel = request.target.toNotificationChannel()
+            if (targetChannel == BackgroundNotificationChannel.VIP_FRIEND_IM) {
+                return BackgroundNotificationChannel.VIP_FRIEND_IM
+            }
+            if (request.target is DirectReplyTarget.PrivateIm && ChatDirectReply.isVipFriendChannelId(request.channelId)) {
+                return BackgroundNotificationChannel.VIP_FRIEND_IM
+            }
+            return snapshot?.baseChannel ?: targetChannel
+        }
 
-            snapshot.baseChannel == BackgroundNotificationChannel.PRIVATE_IM &&
-                snapshot.deepLink.destination == NotificationDestination.PRIVATE_IM &&
-                snapshot.deepLink.targetId != null -> DirectReplyTarget.PrivateIm(
-                peerId = snapshot.deepLink.targetId,
-                sessionId = null,
-                peerName = snapshot.title,
-            )
+        internal fun resolveDirectReplyTarget(snapshot: UnreadConversationSnapshot): DirectReplyTarget? {
+            val isPrivateImBase = snapshot.baseChannel == BackgroundNotificationChannel.PRIVATE_IM ||
+                snapshot.baseChannel == BackgroundNotificationChannel.VIP_FRIEND_IM
+            val isVipFriend = snapshot.baseChannel == BackgroundNotificationChannel.VIP_FRIEND_IM ||
+                snapshot.deliveryChannel == BackgroundNotificationChannel.VIP_FRIEND_IM
+            return when {
+                isPrivateImBase &&
+                    snapshot.deepLink.destination == NotificationDestination.PRIVATE_IM &&
+                    (snapshot.replyPeerId != null || snapshot.replySessionId != null) -> DirectReplyTarget.PrivateIm(
+                    peerId = snapshot.replyPeerId,
+                    sessionId = snapshot.replySessionId,
+                    peerName = snapshot.title,
+                    isVipFriend = isVipFriend,
+                )
 
-            snapshot.baseChannel == BackgroundNotificationChannel.GROUP_CHAT &&
-                snapshot.deepLink.destination == NotificationDestination.GROUP_CHAT &&
-                snapshot.deepLink.targetId != null -> DirectReplyTarget.GroupChat(
-                groupId = snapshot.deepLink.targetId,
-                groupName = snapshot.title,
-            )
+                isPrivateImBase &&
+                    snapshot.deepLink.destination == NotificationDestination.PRIVATE_IM &&
+                    snapshot.deepLink.targetId != null -> DirectReplyTarget.PrivateIm(
+                    peerId = snapshot.deepLink.targetId,
+                    sessionId = null,
+                    peerName = snapshot.title,
+                    isVipFriend = isVipFriend,
+                )
 
-            snapshot.baseChannel == BackgroundNotificationChannel.PRIVATE_IM &&
-                snapshot.deepLink.destination == NotificationDestination.CONFERENCE_CHAT &&
-                snapshot.deepLink.targetId != null -> DirectReplyTarget.ConferenceChat(
-                sessionId = snapshot.deepLink.targetId,
-                conferenceTitle = snapshot.title,
-            )
+                snapshot.baseChannel == BackgroundNotificationChannel.GROUP_CHAT &&
+                    snapshot.deepLink.destination == NotificationDestination.GROUP_CHAT &&
+                    snapshot.deepLink.targetId != null -> DirectReplyTarget.GroupChat(
+                    groupId = snapshot.deepLink.targetId,
+                    groupName = snapshot.title,
+                )
 
-            else -> null
+                snapshot.baseChannel == BackgroundNotificationChannel.PRIVATE_IM &&
+                    snapshot.deepLink.destination == NotificationDestination.CONFERENCE_CHAT &&
+                    snapshot.deepLink.targetId != null -> DirectReplyTarget.ConferenceChat(
+                    sessionId = snapshot.deepLink.targetId,
+                    conferenceTitle = snapshot.title,
+                )
+
+                else -> null
+            }
         }
     }
 }
@@ -2727,7 +2644,11 @@ class BackgroundNotificationManager internal constructor(
         val isVipIm = entry.kind == ChatKind.IM && senderId != null && isVipFriend(senderId)
         if (session.doNotDisturb.value && !isVipIm) return
         if (senderId != null && senderId in mutedIdsProvider()) return
-        val classification = AlertEventClassifier.classifyChat(entry, keywordMatcher = keywordMatcherProvider()) ?: return
+        val classification = AlertEventClassifier.classifyChat(
+            entry,
+            keywordMatcher = keywordMatcherProvider(),
+            isVipFriend = isVipFriend,
+        ) ?: return
         val isKeywordMatch = classification.backgroundChannel == AlertBackgroundChannel.KEYWORD_ALERTS
         val deliveryChannel = classification.backgroundChannel.toNotificationChannel()
         val strings = stringsProvider()
@@ -2758,9 +2679,14 @@ class BackgroundNotificationManager internal constructor(
                 val visibleText = if (privacyShieldActive) strings.redactedChatBody else entry.text
                 val convoKey = targetId?.let { privateImKey(it) } ?: "im:name:${rawSenderName.lowercase()}"
                 val isOpenInBubble = isConversationOpenInBubble(convoKey)
+                val baseChannel = if (isVipIm) {
+                    BackgroundNotificationChannel.VIP_FRIEND_IM
+                } else {
+                    BackgroundNotificationChannel.PRIVATE_IM
+                }
                 val snapshot = store.appendMessage(
                     conversationKey = convoKey,
-                    baseChannel = BackgroundNotificationChannel.PRIVATE_IM,
+                    baseChannel = baseChannel,
                     deliveryChannel = effectiveDeliveryChannel,
                     title = visibleSenderName,
                     lineText = visibleText,
@@ -3737,6 +3663,7 @@ internal fun rotateVersionedChannel(
 
 internal fun AlertBackgroundChannel.toNotificationChannel(): BackgroundNotificationChannel = when (this) {
     AlertBackgroundChannel.PRIVATE_IM -> BackgroundNotificationChannel.PRIVATE_IM
+    AlertBackgroundChannel.VIP_FRIEND_IM -> BackgroundNotificationChannel.VIP_FRIEND_IM
     AlertBackgroundChannel.GROUP_CHAT -> BackgroundNotificationChannel.GROUP_CHAT
     AlertBackgroundChannel.LOCAL_CHAT -> BackgroundNotificationChannel.LOCAL_CHAT
     AlertBackgroundChannel.INVENTORY_OFFERS -> BackgroundNotificationChannel.INVENTORY_OFFERS

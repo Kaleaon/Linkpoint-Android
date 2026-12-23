@@ -5,6 +5,7 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -13,6 +14,7 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
@@ -303,5 +305,145 @@ class OfflineBuildStudioComposeRobolectricTest {
         assertEquals(10f, state.scene.get(p1.localId)!!.position.x, 1e-4f)
         assertEquals(18f, state.scene.get(p2.localId)!!.position.x, 1e-4f)
         assertEquals(30f, state.scene.get(p3.localId)!!.position.x, 1e-4f)
+    }
+
+    @Test
+    fun allEightBuildStudioTabsRenderOfflineWithSimulatorOnlyControlsGated() {
+        val state = OfflineBuildStudioState()
+        val prim = state.createPrim(position = Vec3(128f, 128f, 25f), scale = Vec3(1f, 1f, 1f))
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                OfflineBuildStudioScreen(state = state)
+            }
+        }
+
+        // Verify all 8 BuildStudioTab tabs are rendered
+        for (tab in BuildStudioTab.entries) {
+            val _ = composeRule
+                .onNodeWithTag("offline_build_tab_${tab.name.lowercase()}")
+                .performScrollTo()
+                .assertIsDisplayed()
+        }
+
+        // CREATE tab: rez box enabled offline
+        val _ = composeRule.onNodeWithTag("offline_build_tab_create").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("build_rez_box").performScrollTo().assertIsEnabled()
+
+        // PERMISSIONS tab: group selection disabled offline with notice
+        val _ = composeRule.onNodeWithTag("offline_build_tab_permissions").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("build_perm_group_select").performScrollTo().assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("build_perm_deed_hint").performScrollTo().assertIsDisplayed()
+
+        // SHAPE tab: renders shape controls offline
+        val _ = composeRule.onNodeWithTag("offline_build_tab_shape").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        // CONTENTS tab: live refresh & server inventory add disabled; local New Script enabled and works
+        val _ = composeRule.onNodeWithTag("offline_build_tab_contents").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("contents_offline_notice").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("contents_refresh").performScrollTo().assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("contents_add_item").performScrollTo().assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("contents_new_script").performScrollTo().assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, state.taskInventoryFor(prim.localId).size)
+
+        // FEATURES tab: local feature toggles enabled offline
+        val _ = composeRule.onNodeWithTag("offline_build_tab_features").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("features_light_toggle").performScrollTo().assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("features_flexible_toggle").performScrollTo().assertIsEnabled()
+    }
+
+    @Test
+    fun exportDaeButtonEnablementAndDialogOptionsWorkWithTouchTargets() {
+        val state = OfflineBuildStudioState()
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                OfflineBuildStudioScreen(state = state)
+            }
+        }
+
+        // Disabled when local scene is empty
+        val exportButton = composeRule.onNodeWithTag("offline_build_export_dae_button")
+        val _ = exportButton.performScrollTo()
+        val _ = exportButton.assertIsDisplayed()
+        val _ = exportButton.assertHeightIsAtLeast(48.dp)
+        val _ = exportButton.assertIsNotEnabled()
+
+        // Create a prim -> Export DAE becomes enabled
+        val _ = composeRule.onNodeWithTag("offline_build_create_prim_button").performClick()
+        val _ = exportButton.performScrollTo()
+        val _ = exportButton.assertIsEnabled()
+        val _ = exportButton.performClick()
+        composeRule.waitForIdle()
+
+        // Dialog opens with scope, format, and face-limit policy options
+        val _ = composeRule.onNodeWithTag("offline_build_collada_dialog").assertIsDisplayed()
+        val selectedScopeChip = composeRule.onNodeWithTag("offline_build_collada_scope_selected")
+        val allScopeChip = composeRule.onNodeWithTag("offline_build_collada_scope_all")
+        val daeChip = composeRule.onNodeWithTag("offline_build_collada_format_dae")
+        val lodZipChip = composeRule.onNodeWithTag("offline_build_collada_format_lod_zip")
+        val policyFailChip = composeRule.onNodeWithTag("offline_build_collada_policy_fail")
+        val policySplitChip = composeRule.onNodeWithTag("offline_build_collada_policy_split")
+        val policyRemapChip = composeRule.onNodeWithTag("offline_build_collada_policy_remap")
+
+        val _ = selectedScopeChip.assertIsEnabled().assertIsSelected().assertHeightIsAtLeast(48.dp)
+        val _ = allScopeChip.assertHeightIsAtLeast(48.dp)
+        val _ = daeChip.assertIsSelected().assertHeightIsAtLeast(48.dp)
+        val _ = lodZipChip.assertHeightIsAtLeast(48.dp)
+        val _ = policyFailChip.assertIsSelected().assertHeightIsAtLeast(48.dp)
+
+        // Switching format and policy updates chip selection
+        val _ = lodZipChip.performClick()
+        val _ = lodZipChip.assertIsSelected()
+        val _ = policySplitChip.performClick()
+        val _ = policySplitChip.assertIsSelected()
+        val _ = policyRemapChip.performClick()
+        val _ = policyRemapChip.assertIsSelected()
+
+        // Cancel dismisses dialog
+        val _ = composeRule.onNodeWithTag("offline_build_collada_cancel").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("offline_build_collada_dialog").assertDoesNotExist()
+
+        // Clearing selection disables Selected scope and defaults to Entire scene
+        composeRule.runOnUiThread {
+            state.clearSelection()
+        }
+        val _ = exportButton.performScrollTo()
+        val _ = exportButton.performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("offline_build_collada_scope_selected").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("offline_build_collada_scope_all").assertIsSelected()
+        val _ = composeRule.onNodeWithTag("offline_build_collada_cancel").performClick()
+    }
+
+    @Test
+    fun exportDaeDialogDisplaysPreflightFaceLimitWarningForNineFacePrim() {
+        val state = OfflineBuildStudioState()
+        val prim = state.createPrim(preset = OfflinePrimShapePreset.BOX)
+        val _ = state.updatePrimParams(prim.localId) {
+            PrimParams(
+                pathCurve = 0x10,
+                profileCurve = 1,
+                profileBegin = 0.1f,
+                profileEnd = 0.9f,
+                profileHollow = 0.5f,
+            )
+        }
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                OfflineBuildStudioScreen(state = state)
+            }
+        }
+
+        val exportButton = composeRule.onNodeWithTag("offline_build_export_dae_button")
+        val _ = exportButton.performScrollTo()
+        val _ = exportButton.performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("offline_build_collada_dialog").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("offline_build_collada_face_warning").assertIsDisplayed()
     }
 }

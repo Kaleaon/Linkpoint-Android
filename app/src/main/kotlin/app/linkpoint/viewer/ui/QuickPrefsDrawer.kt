@@ -13,10 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -44,9 +40,11 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.UiSoundCategory
 import app.linkpoint.viewer.data.DoubleTapLandAction
 import app.linkpoint.viewer.data.JoystickHorizontalMode
+import app.linkpoint.viewer.data.OneHandedHudMode
 import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.localizedShortLabel
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.PoseStandControlCard
@@ -439,7 +437,7 @@ fun QuickPrefsDrawer(
                     enabled = handheldGyroEnabled && !stereoEnabled,
                     leadingIcon = {
                         Icon(
-                            imageVector = Icons.Filled.MyLocation,
+                            imageVector = LinkpointIcons.World.TargetCrosshair,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
@@ -597,6 +595,7 @@ fun QuickPrefsDrawer(
             // Compact HUD Overlay Layout deep-link row + direct 2D editor launch
             QuickPrefsHudLayoutSection(
                 hudOverlayLayout = hudOverlayLayout,
+                onOneHandedModeChange = host::setHudOneHandedMode,
                 onOpenSettings = {
                     onClose()
                     onOpenHudLayoutSettings()
@@ -613,10 +612,28 @@ fun QuickPrefsDrawer(
 @Composable
 private fun QuickPrefsHudLayoutSection(
     hudOverlayLayout: app.linkpoint.viewer.data.HudOverlayLayoutSettings,
+    onOneHandedModeChange: (OneHandedHudMode) -> Unit,
     onOpenSettings: () -> Unit,
     onEdit2dLayout: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    ThemedSectionTitle(stringResource(R.string.hud_layout_one_handed_label))
+    val oneHandedEntries = OneHandedHudMode.entries.map { mode ->
+        SubViewEntry(
+            id = mode.key,
+            label = stringResource(oneHandedModeLabelRes(mode)),
+        )
+    }
+    ThemedSegmentedSubViewBar(
+        entries = oneHandedEntries,
+        selectedId = hudOverlayLayout.oneHandedMode.key,
+        onSelect = { id ->
+            OneHandedHudMode.entries.firstOrNull { it.key == id }?.let(onOneHandedModeChange)
+        },
+        compact = true,
+        hideOnLcars = false,
+        testTagProvider = { entry -> "quick_prefs_one_handed_${entry.id}" },
+    )
     ThemedClickableSurface(
         onClick = onOpenSettings,
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
@@ -653,7 +670,7 @@ private fun QuickPrefsHudLayoutSection(
                 )
             }
             Icon(
-                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                imageVector = LinkpointIcons.Nav.ChevronRight,
                 contentDescription = null,
                 tint = cs.onSurfaceVariant,
                 modifier = Modifier.size(20.dp),
@@ -670,7 +687,7 @@ private fun QuickPrefsHudLayoutSection(
             .testTag("quick_prefs_edit_2d_hud_layout_button"),
     ) {
         Icon(
-            imageVector = Icons.Filled.GridView,
+            imageVector = LinkpointIcons.Nav.TilesGrid,
             contentDescription = null,
             modifier = Modifier.size(18.dp),
         )

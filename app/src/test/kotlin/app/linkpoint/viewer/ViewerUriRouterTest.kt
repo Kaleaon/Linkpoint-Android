@@ -46,6 +46,10 @@ class ViewerUriRouterTest {
         var webCaution: Triple<String, String, String?>? = null
         var localRegionPairing: PairingPayload.LocalRegion? = null
         var routineTrigger: Pair<PairingPayload.RoutineTrigger, TriggerSource>? = null
+        var residentPass: PairingPayload.ResidentPass? = null
+        var groupInvite: PairingPayload.GroupInvite? = null
+        var paymentRequest: PairingPayload.PaymentRequest? = null
+        var disconnectedPassOrPayment: PairingPayload? = null
         val breadcrumbs = mutableListOf<Pair<String, String>>()
 
         override fun onDisconnectedTeleport(
@@ -151,6 +155,22 @@ class ViewerUriRouterTest {
             triggerSource: TriggerSource,
         ) {
             routineTrigger = payload to triggerSource
+        }
+
+        override fun onOpenResidentPass(payload: PairingPayload.ResidentPass) {
+            residentPass = payload
+        }
+
+        override fun onOpenGroupInvite(payload: PairingPayload.GroupInvite) {
+            groupInvite = payload
+        }
+
+        override fun onOpenPaymentRequest(payload: PairingPayload.PaymentRequest) {
+            paymentRequest = payload
+        }
+
+        override fun onDisconnectedPassOrPayment(payload: PairingPayload) {
+            disconnectedPassOrPayment = payload
         }
 
         override fun onRecordBreadcrumb(
@@ -444,6 +464,55 @@ class ViewerUriRouterTest {
     }
 
     @Test
+    fun routesResidentPassGroupInviteAndPaymentRequestWhenConnectedAndDisconnected() {
+        val passUri = PairingPayloadCodec.encodeResidentPass(agentId, "Luna Resident")!!
+        val groupUri = PairingPayloadCodec.encodeGroupInvite(groupId, "Builders Collective")!!
+        val payUri = PairingPayloadCodec.encodePaymentRequest(agentId, 250, "Luna Resident", "Coffee tip")!!
+
+        val connectedTarget = FakeRouteTarget(isConnected = true)
+        val connectedRouter = ViewerUriRouter(connectedTarget)
+
+        assertTrue(connectedRouter.route(passUri))
+        assertEquals(PairingPayload.ResidentPass(agentId, "Luna Resident"), connectedTarget.residentPass)
+        assertNull(connectedTarget.disconnectedPassOrPayment)
+
+        assertTrue(connectedRouter.route(groupUri))
+        assertEquals(PairingPayload.GroupInvite(groupId, "Builders Collective"), connectedTarget.groupInvite)
+        assertNull(connectedTarget.disconnectedPassOrPayment)
+
+        assertTrue(connectedRouter.route(payUri))
+        assertEquals(
+            PairingPayload.PaymentRequest(agentId, "Luna Resident", 250, "Coffee tip"),
+            connectedTarget.paymentRequest,
+        )
+        assertNull(connectedTarget.disconnectedPassOrPayment)
+
+        // Malformed pass/payment URIs must be rejected cleanly without side effects.
+        assertFalse(connectedRouter.route("linkpoint://pass/resident/not-a-uuid"))
+        assertFalse(connectedRouter.route("linkpoint://pay/resident/$agentId?amount=0"))
+        assertFalse(connectedRouter.route("linkpoint://pay/resident/$agentId?amount=50&token=secret"))
+
+        // Disconnected sessions must queue/prompt via onDisconnectedPassOrPayment rather than dropping silently.
+        val disconnectedTarget = FakeRouteTarget(isConnected = false)
+        val disconnectedRouter = ViewerUriRouter(disconnectedTarget)
+
+        assertTrue(disconnectedRouter.route(passUri))
+        assertEquals(PairingPayload.ResidentPass(agentId, "Luna Resident"), disconnectedTarget.disconnectedPassOrPayment)
+        assertNull(disconnectedTarget.residentPass)
+
+        assertTrue(disconnectedRouter.route(groupUri))
+        assertEquals(PairingPayload.GroupInvite(groupId, "Builders Collective"), disconnectedTarget.disconnectedPassOrPayment)
+        assertNull(disconnectedTarget.groupInvite)
+
+        assertTrue(disconnectedRouter.route(payUri))
+        assertEquals(
+            PairingPayload.PaymentRequest(agentId, "Luna Resident", 250, "Coffee tip"),
+            disconnectedTarget.disconnectedPassOrPayment,
+        )
+        assertNull(disconnectedTarget.paymentRequest)
+    }
+
+    @Test
     fun linkifiedMessageTextIsWiredIntoChatMiniFeedAndGroupNotices() {
         fun resolveAppFile(relativePath: String): File {
             val direct = File(relativePath)
@@ -457,8 +526,15 @@ class ViewerUriRouterTest {
         assertTrue(linkified.contains("LinkAnnotation.Clickable"))
         assertTrue(linkified.contains("remember(messageId, rawText, linkColor)"))
 
-        val chatTranscriptList = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ChatTranscriptList.kt").readText()
-        assertTrue(chatTranscriptList.contains("LinkifiedMessageText("))
+        listOf(
+            "src/main/kotlin/app/linkpoint/viewer/ui/ChatTranscriptList.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/ConferenceConversation.kt",
+        ).forEach { path ->
+            assertTrue(
+                "Expected $path to wire LinkifiedMessageText",
+                resolveAppFile(path).readText().contains("LinkifiedMessageText("),
+            )
+        }
 
         val worldChatBar = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt").readText()
         assertTrue(worldChatBar.contains("LinkifiedMessageText("))

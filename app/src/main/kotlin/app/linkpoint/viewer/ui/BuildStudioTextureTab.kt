@@ -41,7 +41,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.SculptKind
@@ -71,7 +70,7 @@ import java.util.UUID
 
 @Composable
 internal fun BuildStudioTextureTab(
-    host: ViewerHost,
+    backend: BuildMutationBackend,
     selectedObject: SimObject,
     effectiveSelectedIds: List<Long>,
     isTextureTabActive: Boolean,
@@ -82,21 +81,31 @@ internal fun BuildStudioTextureTab(
     onCopiedFaceChange: (CopiedFaceParameters?) -> Unit,
     capabilities: Map<String, String>,
     assetDisplayNames: Map<UUID, String>,
-    isConnected: Boolean,
     canModifyObject: Boolean,
-    disconnectedMsg: String,
     readOnlyMsg: String,
     onOpenAssetPicker: (assetType: Int, title: String, onPicked: (UUID, String) -> Unit) -> Unit,
     onRecordTextureEdit: (BuildTextureSnapshot, BuildTextureSnapshot) -> Unit,
     onStatus: (String, Boolean) -> Unit,
     onClose: () -> Unit,
+    host: ViewerHost? = null,
     colorSampler: BuildStudioColorSamplerState? = null,
 ) {
-    val session = host.session
     val cs = MaterialTheme.colorScheme
     val resources = LocalContext.current.resources
-    val studioLocalEntries by host.studioLocalAssetStore.activeEntries.collectAsStateWithLifecycle()
-    val sessionLocalEntries by session.localTextures.activeEntries.collectAsStateWithLifecycle()
+    val canMutate = backend.canMutate
+    val studioLocalEntries = if (host != null) {
+        host.studioLocalAssetStore.activeEntries.collectAsStateWithLifecycle().value
+    } else {
+        emptyList()
+    }
+    LaunchedEffect(host?.studioLocalAssetStore) {
+        host?.studioLocalAssetStore?.ensureLoadedAsync()
+    }
+    val sessionLocalEntries = if (host != null) {
+        host.session.localTextures.activeEntries.collectAsStateWithLifecycle().value
+    } else {
+        emptyList()
+    }
     val localTextureEntries = remember(studioLocalEntries, sessionLocalEntries) {
         if (sessionLocalEntries.isEmpty()) {
             studioLocalEntries
@@ -112,10 +121,10 @@ internal fun BuildStudioTextureTab(
         }
     }
     var showLocalTexturePicker by remember { mutableStateOf(false) }
-    var sceneVersion by remember(selectedObject.localId) { mutableLongStateOf(session.scene.version) }
+    var sceneVersion by remember(selectedObject.localId) { mutableLongStateOf(backend.sceneVersion) }
     LaunchedEffect(selectedObject.localId, isTextureTabActive) {
         while (isTextureTabActive) {
-            val currentVersion = session.scene.version
+            val currentVersion = backend.sceneVersion
             if (currentVersion != sceneVersion) {
                 sceneVersion = currentVersion
             }
@@ -124,7 +133,7 @@ internal fun BuildStudioTextureTab(
     }
     val liveObject =
         remember(selectedObject, sceneVersion) {
-            session.scene.get(selectedObject.localId) ?: selectedObject
+            backend.getObject(selectedObject.localId) ?: selectedObject
         }
     val faceCount =
         remember(
@@ -139,8 +148,8 @@ internal fun BuildStudioTextureTab(
                 liveObject.sculpt
                     ?.takeIf { it.kind == SculptKind.MESH }
                     ?.let {
-                        host.meshes
-                            .peek(it.assetId)
+                        host?.meshes
+                            ?.peek(it.assetId)
                             ?.faces
                             ?.size
                     }
@@ -319,6 +328,7 @@ internal fun BuildStudioTextureTab(
             }
             BuildStudioLegacyTextureCard(
                 host = host,
+                supportsInventoryBrowse = backend.supportsServerInventory,
                 texUuidStr = texUuidStr,
                 pickedLegacyTexName = pickedLegacyTexName,
                 assetDisplayNames = assetDisplayNames,
@@ -343,12 +353,12 @@ internal fun BuildStudioTextureTab(
                 },
                 onOpenLocalTexturePicker = { showLocalTexturePicker = true },
                 onPromoteLocalTexture = { localId ->
-                    host.promoteLocalTextureToUpload(localId)
+                    host?.promoteLocalTextureToUpload(localId)
                     onClose()
                 },
                 onRevertLocalTexture = {
-                    session.clearLocalTextureOverride(liveObject.localId, faceIdx)
-                    val restoredUuid = session.scene.get(liveObject.localId)
+                    host?.session?.clearLocalTextureOverride(liveObject.localId, faceIdx)
+                    val restoredUuid = backend.getObject(liveObject.localId)
                         ?.textures
                         ?.let { entry ->
                             if (faceIdx < 0) entry.default.textureId else entry.face(faceIdx).textureId
@@ -357,7 +367,7 @@ internal fun BuildStudioTextureTab(
                         texUuidStr = restoredUuid.toString()
                     }
                     pickedLegacyTexName = null
-                    sceneVersion = session.scene.version
+                    sceneVersion = backend.sceneVersion
                     onStatus(
                         resources.getString(R.string.world_build_studio_local_texture_reverted_status),
                         false,
@@ -384,7 +394,7 @@ internal fun BuildStudioTextureTab(
                     modifier =
                     Modifier
                         .weight(1f)
-                        .worldTextInputFocus(host.worldInput)
+                        .then(if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier)
                         .testTag("build_repeat_u"),
                 )
                 ThemedTextField(
@@ -406,7 +416,7 @@ internal fun BuildStudioTextureTab(
                     modifier =
                     Modifier
                         .weight(1f)
-                        .worldTextInputFocus(host.worldInput)
+                        .then(if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier)
                         .testTag("build_repeat_v"),
                 )
                 ThemedButton(
@@ -451,7 +461,7 @@ internal fun BuildStudioTextureTab(
                     val parsedTex = BuildStudioTextureLogic.parseRequiredUuid(texUuidStr)
                     val parsedRepU = LocaleFormatters.parseDecimalFloat(repU)
                     val parsedRepV = LocaleFormatters.parseDecimalFloat(repV)
-                    if (isConnected && parsedTex != null && parsedRepU != null && parsedRepV != null) {
+                    if (canMutate && parsedTex != null && parsedRepU != null && parsedRepV != null) {
                         val updatedTe = buildUpdatedLegacyTextureEntry(
                             te = te,
                             faceIdx = faceIdx,
@@ -470,11 +480,10 @@ internal fun BuildStudioTextureTab(
                             texGen = texGen,
                         )
                         applyLegacyTextureEntryUpdate(
-                            session = session,
+                            backend = backend,
                             localId = liveObject.localId,
                             updatedTe = updatedTe,
                             extendedFields = extendedFields,
-                            disconnectedMsg = disconnectedMsg,
                             updatedStatusMsg = resources.getString(R.string.world_build_studio_status_updated_texture),
                             onRecordTextureEdit = onRecordTextureEdit,
                             onStatus = onStatus,
@@ -501,13 +510,11 @@ internal fun BuildStudioTextureTab(
                 }
             }
             BuildStudioPlanarAlignButton(
-                session = session,
+                backend = backend,
                 liveObject = liveObject,
                 effectiveSelectedIds = effectiveSelectedIds,
                 faceIdx = faceIdx,
                 texGen = texGen,
-                isConnected = isConnected,
-                disconnectedMsg = disconnectedMsg,
                 extendedFields = extendedFields,
                 onRecordTextureEdit = onRecordTextureEdit,
                 onApplyAlignedFace = { updatedFace ->
@@ -529,7 +536,7 @@ internal fun BuildStudioTextureTab(
                 onBumpinessChange = { bumpiness = it },
             )
             ThemedButton(
-                enabled = isConnected,
+                enabled = canMutate,
                 onClick = {
                     val parsedTex = BuildStudioTextureLogic.parseRequiredUuid(texUuidStr)
                     val parsedRepU = LocaleFormatters.parseDecimalFloat(repU)
@@ -566,11 +573,10 @@ internal fun BuildStudioTextureTab(
                             texGen = texGen,
                         )
                     applyLegacyTextureEntryUpdate(
-                        session = session,
+                        backend = backend,
                         localId = liveObject.localId,
                         updatedTe = updatedTe,
                         extendedFields = extendedFields,
-                        disconnectedMsg = disconnectedMsg,
                         updatedStatusMsg = resources.getString(R.string.world_build_studio_status_updated_texture),
                         onRecordTextureEdit = onRecordTextureEdit,
                         onStatus = onStatus,
@@ -582,18 +588,17 @@ internal fun BuildStudioTextureTab(
 
         TextureEditMode.PBR -> {
             BuildStudioPbrSection(
-                host = host,
+                backend = backend,
                 liveObject = liveObject,
                 faceIdx = faceIdx,
                 faceCount = faceCount,
                 sceneVersion = sceneVersion,
                 capabilities = capabilities,
                 assetDisplayNames = assetDisplayNames,
-                isConnected = isConnected,
-                disconnectedMsg = disconnectedMsg,
                 onOpenAssetPicker = onOpenAssetPicker,
                 onStatus = onStatus,
-                onSceneVersionRefresh = { sceneVersion = session.scene.version },
+                onSceneVersionRefresh = { sceneVersion = backend.sceneVersion },
+                host = host,
                 colorSampler = colorSampler,
                 onClose = onClose,
             )
@@ -601,15 +606,13 @@ internal fun BuildStudioTextureTab(
 
         TextureEditMode.MEDIA -> {
             BuildStudioMediaSection(
-                host = host,
+                backend = backend,
                 liveObject = liveObject,
                 faceIdx = faceIdx,
                 faceCount = faceCount,
                 textureEntry = te,
                 capabilities = capabilities,
-                isConnected = isConnected,
                 canModifyObject = canModifyObject,
-                disconnectedMsg = disconnectedMsg,
                 readOnlyMsg = readOnlyMsg,
                 onTextureEntryUpdated = { prevTe, nextTe ->
                     val prevSnap = BuildTextureSnapshot.from(prevTe)
@@ -618,12 +621,13 @@ internal fun BuildStudioTextureTab(
                     onRecordTextureEdit(prevSnap, nextSnap)
                 },
                 onStatus = onStatus,
-                onSceneVersionRefresh = { sceneVersion = session.scene.version },
+                onSceneVersionRefresh = { sceneVersion = backend.sceneVersion },
+                host = host,
             )
         }
     }
 
-    if (showLocalTexturePicker) {
+    if (showLocalTexturePicker && host != null) {
         BuildStudioLocalTexturePickerHost(
             host = host,
             liveObjectLocalId = liveObject.localId,
@@ -632,7 +636,7 @@ internal fun BuildStudioTextureTab(
                 texUuidStr = entry.id.toString()
                 pickedLegacyTexName = entry.displayName
                 legacyTexUuidError = null
-                sceneVersion = session.scene.version
+                sceneVersion = backend.sceneVersion
                 showLocalTexturePicker = false
             },
             onStatus = onStatus,
@@ -686,23 +690,16 @@ private fun buildUpdatedLegacyTextureEntry(
 }
 
 private fun applyLegacyTextureEntryUpdate(
-    session: app.linkpoint.core.ViewerSession,
+    backend: BuildMutationBackend,
     localId: Long,
     updatedTe: TextureEntry,
     extendedFields: BuildStudioExtendedFields,
-    disconnectedMsg: String,
     updatedStatusMsg: String,
     onRecordTextureEdit: (BuildTextureSnapshot, BuildTextureSnapshot) -> Unit,
     onStatus: (String, Boolean) -> Unit,
 ) {
-    if (runConnectedSessionAction(
-            session = session,
-            disconnectedMessage = disconnectedMsg,
-            onDisconnected = { onStatus(it, true) },
-        ) {
-            session.updateObjectTextureEntry(localId, updatedTe)
-        }
-    ) {
+    val ok = backend.updateObjectTextureEntry(localId, updatedTe) { onStatus(it, true) }
+    if (ok) {
         val prevTex = extendedFields.textureSnapshot
         val nextTex = BuildTextureSnapshot.from(updatedTe)
         extendedFields.textureSnapshot = nextTex
@@ -825,7 +822,8 @@ private fun BuildStudioLocalTexturePickerHost(
 
 @Composable
 private fun BuildStudioLegacyTextureCard(
-    host: ViewerHost,
+    host: ViewerHost?,
+    supportsInventoryBrowse: Boolean,
     texUuidStr: String,
     pickedLegacyTexName: String?,
     assetDisplayNames: Map<UUID, String>,
@@ -920,31 +918,37 @@ private fun BuildStudioLegacyTextureCard(
                 }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                ThemedButton(
-                    onClick = onBrowseInventory,
-                    variant = ThemedButtonVariant.OUTLINED,
-                    modifier =
-                    Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("build_legacy_tex_browse"),
+            if (supportsInventoryBrowse || host != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text(stringResource(R.string.world_build_studio_browse))
-                }
-                ThemedButton(
-                    onClick = onOpenLocalTexturePicker,
-                    variant = ThemedButtonVariant.OUTLINED,
-                    modifier =
-                    Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("build_legacy_tex_local"),
-                ) {
-                    Text(stringResource(R.string.world_build_studio_local_texture))
+                    if (supportsInventoryBrowse) {
+                        ThemedButton(
+                            onClick = onBrowseInventory,
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier =
+                            Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("build_legacy_tex_browse"),
+                        ) {
+                            Text(stringResource(R.string.world_build_studio_browse))
+                        }
+                    }
+                    if (host != null) {
+                        ThemedButton(
+                            onClick = onOpenLocalTexturePicker,
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier =
+                            Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("build_legacy_tex_local"),
+                        ) {
+                            Text(stringResource(R.string.world_build_studio_local_texture))
+                        }
+                    }
                 }
             }
 
@@ -1026,7 +1030,7 @@ private fun BuildStudioLegacyTextureCard(
                     modifier =
                     Modifier
                         .fillMaxWidth()
-                        .worldTextInputFocus(host.worldInput)
+                        .then(if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier)
                         .testTag("build_legacy_tex_uuid"),
                 )
             }

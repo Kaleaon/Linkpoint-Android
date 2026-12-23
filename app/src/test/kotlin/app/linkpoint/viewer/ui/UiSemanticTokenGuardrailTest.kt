@@ -206,6 +206,14 @@ class UiSemanticTokenGuardrailTest {
                 "ThemedHudChip",
                 "ThemedToolPanel",
                 "ThemedDockedSheetSurface",
+                "ThemedTextField",
+                "ThemedAlertDialog",
+                "ThemedDropdownMenu",
+                "ThemedDialog",
+                "ThemedHoldActionButton",
+                "ThemedSelectionActionBar",
+                "ThemedLinearTrack",
+                "ThemedStackedTrack",
                 "Surface",
                 "Box",
                 "Row",
@@ -251,7 +259,10 @@ class UiSemanticTokenGuardrailTest {
         """\b(?:shadowElevation|tonalElevation)\s*=[^,\n]*?\b(?!0(?:\.0+)?\.dp\b)\d+(?:\.\d+)?\.dp\b""",
     )
     private val hardcodedMonospaceRegex = Regex("""\bFontFamily\.Monospace\b""")
-    private val hardcodedFontSizeRegex = Regex("""\bfontSize\s*=\s*\d+(?:\.\d+)?\.sp\b""")
+    private val hardcodedFontSizeRegex = Regex(
+        """\b(?:val|var)\s+[A-Za-z_][A-Za-z0-9_]*(?:[Ff]ont[Ss]ize|[Ll]ine[Hh]eight|[Tt]ext[Ss]ize|[Ss]ize)(?:\s*:\s*[A-Za-z0-9_.<>?]+)?\s*=\s*(?:[^\n;]*?\b)?\d+(?:\.\d+)?\.sp\b""" +
+            """|\b(?:fontSize|lineHeight)\s*=\s*(?:(?:[^,\n;()]|\([^)\n]*\))*?\b)?\d+(?:\.\d+)?\.sp\b""",
+    )
     private val inlineFontSizeExemptionRegex = Regex("""//\s*guardrail-allow-hardcoded-font-size:\s*\S+""")
     private val fixedHeightModifierRegex = Regex("""\.height\s*\(\s*(?!IntrinsicSize\.)[^)]+\)""")
 
@@ -264,39 +275,30 @@ class UiSemanticTokenGuardrailTest {
     private val legacyNonDensitySpacedFiles = setOf(
         "AdaptiveSplitCockpit.kt",
         "AddCustomGridDialog.kt",
-        "AssetBlacklistScreen.kt",
         "AssetUploadPreviewCards.kt",
         "AvatarHealthSheet.kt",
         "BackupRestoreResetSection.kt",
-        "BlockedListScreen.kt",
         "BodyShapeStudio.kt",
         "BomLayerCards.kt",
         "BomLayerManagerTab.kt",
-        "BugReportUi.kt",
         "BuyLandModal.kt",
         "CacheSettingsSection.kt",
-        "ChatRichContent.kt",
         "ChatTranslationComponents.kt",
         "ChatTranslationSettingsSection.kt",
         "CockpitDragAndDrop.kt",
         "ConnectedSessionActions.kt",
-        "ContactsScreen.kt",
         "ControllerMappingDiagram.kt",
-        "ControlsSettingsScreen.kt",
         "CustomThemeStudioSection.kt",
-        "DeveloperSettingsScreen.kt",
         "EepEditorDialog.kt",
         "ErrorRecoveryComponents.kt",
         "EstateAdminTabs.kt",
         "EstateToolsSection.kt",
         "EventReminderDialog.kt",
-        "ExperiencesScreen.kt",
         "GestureEditorDialog.kt",
         "GraphicsSettingsSection.kt",
         "GridSplashPanel.kt",
         "GroupLandAndMoneyTab.kt",
         "GroupListSortFilter.kt",
-        "HelpAndGridStatusScreen.kt",
         "InboundShareDestinationSheet.kt",
         "InventoryAssetPickerSheet.kt",
         "InventoryDialogs.kt",
@@ -323,7 +325,6 @@ class UiSemanticTokenGuardrailTest {
         "PrivacyShieldBanner.kt",
         "ProfileExtrasDialog.kt",
         "ProfileInventoryTexturePicker.kt",
-        "ProfileScreen.kt",
         "ProfileSocialSheets.kt",
         "QuickPrefsDrawer.kt",
         "QuickRoutinesSection.kt",
@@ -334,8 +335,8 @@ class UiSemanticTokenGuardrailTest {
         "SellLandModal.kt",
         "SharedMediaSheet.kt",
         "SocialAndRlvaUi.kt",
-        "SoundScreen.kt",
         "SystemDialogSheetHost.kt",
+        "UriRoutineTriggerConfirmDialogContent.kt",
         "WardrobeLayerPickerSheet.kt",
         "WorldAoDrawer.kt",
         "WorldChatBar.kt",
@@ -374,21 +375,19 @@ class UiSemanticTokenGuardrailTest {
      * migrated; ceilings only ratchet downward.
      */
     private val legacyLiteralSpacedByAllowlist = mapOf(
+        "ActiveOutfitHeroCard.kt" to 3,
         "AdaptiveSplitCockpit.kt" to 2,
         "AddCustomGridDialog.kt" to 4,
         "AppearanceEditorSupport.kt" to 1,
         "AppearanceEditorTab.kt" to 1,
         "AppearancePicker.kt" to 27,
-        "AssetBlacklistScreen.kt" to 6,
         "AssetUploadPreviewCards.kt" to 14,
         "AutoReplaceSettingsScreen.kt" to 3,
         "AvatarHealthSheet.kt" to 4,
         "BackupRestoreResetSection.kt" to 8,
-        "BlockedListScreen.kt" to 15,
         "BodyShapeStudio.kt" to 11,
         "BomLayerCards.kt" to 7,
         "BomLayerManagerTab.kt" to 12,
-        "BugReportUi.kt" to 11,
         "BuildStudioAlignUi.kt" to 6,
         "BuildStudioContentsTab.kt" to 3,
         "BuildStudioControlRows.kt" to 2,
@@ -415,13 +414,11 @@ class UiSemanticTokenGuardrailTest {
         "CockpitDragAndDrop.kt" to 1,
         "ConnectedSessionActions.kt" to 1,
         "ContactSetsUi.kt" to 27,
-        "ContactsScreen.kt" to 11,
+        "ContactsScreen.kt" to 4,
         "ControllerMappingDiagram.kt" to 20,
-        "ControlsSettingsScreen.kt" to 10,
         "CustomThemeStudioSection.kt" to 17,
         "DesignPackShells.kt" to 16,
         "DestinationScreens.kt" to 12,
-        "DeveloperSettingsScreen.kt" to 4,
         "EepCameraLightingCaptureDialog.kt" to 1,
         "EepEditorDialog.kt" to 5,
         "ErrorRecoveryComponents.kt" to 1,
@@ -429,8 +426,8 @@ class UiSemanticTokenGuardrailTest {
         "EstateTerrainTab.kt" to 18,
         "EstateToolsSection.kt" to 5,
         "EstateTopObjectsSheet.kt" to 1,
+        "ExternalTeleportConfirmDialog.kt" to 1,
         "EventReminderDialog.kt" to 3,
-        "ExperiencesScreen.kt" to 13,
         "GestureEditorDialog.kt" to 18,
         "GesturesScreen.kt" to 6,
         "GraphicsSettingsSection.kt" to 16,
@@ -444,7 +441,6 @@ class UiSemanticTokenGuardrailTest {
         "GroupsChat.kt" to 3,
         "GroupsRolesSubView.kt" to 2,
         "GroupsScreen.kt" to 3,
-        "HelpAndGridStatusScreen.kt" to 3,
         "HudOverlayLayoutControls.kt" to 3,
         "InboundShareDestinationSheet.kt" to 4,
         "InventoryActionSheetHeaderAndClipboard.kt" to 2,
@@ -484,7 +480,6 @@ class UiSemanticTokenGuardrailTest {
         "OutfitFolderActionBar.kt" to 3,
         "OutfitLookbookSheet.kt" to 7,
         "OutfitTagsUi.kt" to 9,
-        "OutfitsAppearanceScreen.kt" to 4,
         "ParcelBanDurationDialog.kt" to 10,
         "PbrPackUploadCoordinator.kt" to 1,
         "PhototoolsDrawer.kt" to 29,
@@ -497,7 +492,6 @@ class UiSemanticTokenGuardrailTest {
         "PrivacyShieldBanner.kt" to 3,
         "ProfileExtrasDialog.kt" to 22,
         "ProfileInventoryTexturePicker.kt" to 8,
-        "ProfileScreen.kt" to 16,
         "ProfileSocialSheets.kt" to 5,
         "QuickPrefsDrawer.kt" to 5,
         "QuickRoutinesSection.kt" to 16,
@@ -505,7 +499,7 @@ class UiSemanticTokenGuardrailTest {
         "RegionRestartEvacuationUi.kt" to 1,
         "ReportAbuseDialog.kt" to 4,
         "ResourceInfoComponents.kt" to 2,
-        "Root.kt" to 22,
+        "Root.kt" to 19,
         "RoutinesAndRulesScreen.kt" to 12,
         "SavedOutfitContentsList.kt" to 6,
         "ScriptDebugConsoleSheet.kt" to 4,
@@ -519,8 +513,9 @@ class UiSemanticTokenGuardrailTest {
         "ShellChromePrimitives.kt" to 3,
         "SnapshotPreviewSheet.kt" to 9,
         "SocialAndRlvaUi.kt" to 5,
-        "SoundScreen.kt" to 17,
         "SystemDialogSheetHost.kt" to 16,
+        "UriParcelInspectorDialog.kt" to 2,
+        "UriRoutineTriggerConfirmDialogContent.kt" to 1,
         "VoiceUi.kt" to 19,
         "WardrobeLayerPickerSheet.kt" to 8,
         "WorldAoDrawer.kt" to 12,
@@ -538,6 +533,7 @@ class UiSemanticTokenGuardrailTest {
         "WorldRadialPieMenu.kt" to 1,
         "WorldToolsMenuSheet.kt" to 12,
         "WorldTouchCockpit.kt" to 9,
+        "WornAttachmentRowCard.kt" to 1,
         "WornHudPanel.kt" to 14,
         "components/AccessibleControls.kt" to 12,
         "components/KeywordAlertBadge.kt" to 1,
@@ -597,7 +593,6 @@ class UiSemanticTokenGuardrailTest {
         "AnimationExplorerPanel.kt" to 1,
         "AreaSearchPanel.kt" to 3,
         "AvatarComplexityComponents.kt" to 2,
-        "AvatarHealthSheet.kt" to 3,
         "BomLayerManagerTab.kt" to 1,
         "BuyLandModal.kt" to 3,
         "ChangeThumbnailSheet.kt" to 2,
@@ -677,7 +672,6 @@ class UiSemanticTokenGuardrailTest {
         "AreaSearchPanel.kt" to 2,
         "AutoReplaceSettingsScreen.kt" to 1,
         "AvatarComplexityComponents.kt" to 2,
-        "AvatarHealthSheet.kt" to 3,
         "BomLayerManagerTab.kt" to 1,
         "BuyLandModal.kt" to 3,
         "CameraTextureCaptureDialog.kt" to 1,
@@ -706,7 +700,7 @@ class UiSemanticTokenGuardrailTest {
         "LocalTexturePickerSheet.kt" to 1,
         "LslScriptEditorDialog.kt" to 1,
         "McpControlCenterScreen.kt" to 1,
-        "McpHudOverlays.kt" to 2,
+        "McpHudOverlays.kt" to 1,
         "MeshUploadDialog.kt" to 3,
         "MoreScreens.kt" to 3,
         "NotificationCenterUi.kt" to 5,
@@ -784,7 +778,6 @@ class UiSemanticTokenGuardrailTest {
         "SnapshotPreviewSheet.kt" to 3,
         "VoiceUi.kt" to 1,
         "WorldHudTopOverlay.kt" to 1,
-        "WorldLagMeterOverlay.kt" to 3,
         "WorldMovementPadOverlay.kt" to 4,
         "WorldScreen.kt" to 1,
         "WorldTouchCockpit.kt" to 3,
@@ -879,7 +872,6 @@ class UiSemanticTokenGuardrailTest {
         "ParcelAdminScreen.kt" to 1,
         "VirtualTouchJoystick.kt" to 1,
         "VoiceUi.kt" to 1,
-        "WorldModeBanners.kt" to 1,
         "WorldRadialPieMenu.kt" to 1,
         "WorldViewportLabelsAndReticle.kt" to 2,
         "components/LiquidGlassShaders.kt" to 1,
@@ -975,6 +967,8 @@ class UiSemanticTokenGuardrailTest {
         val args = StringBuilder()
         var parenDepth = 0
         var started = false
+        var skipLambdaBraceDepth = 0
+        var lastNonWhitespaceChar: Char? = null
         var lineIdx = startLine
         var col = startCol
         loop@ while (lineIdx < lines.size && lineIdx < startLine + maxLines) {
@@ -987,6 +981,15 @@ class UiSemanticTokenGuardrailTest {
             }
             while (col < cur.length) {
                 val ch = cur[col]
+                if (skipLambdaBraceDepth > 0) {
+                    if (ch == '{') {
+                        skipLambdaBraceDepth++
+                    } else if (ch == '}') {
+                        skipLambdaBraceDepth--
+                    }
+                    col++
+                    continue
+                }
                 when (ch) {
                     '(' -> {
                         parenDepth++
@@ -1000,15 +1003,22 @@ class UiSemanticTokenGuardrailTest {
                         if (started) args.append(ch)
                     }
 
+                    '{' if started && parenDepth == 1 && lastNonWhitespaceChar == '=' -> {
+                        skipLambdaBraceDepth = 1
+                    }
+
                     else -> {
                         if (started && parenDepth >= 1) {
                             args.append(ch)
                         }
                     }
                 }
+                if (started && !ch.isWhitespace()) {
+                    lastNonWhitespaceChar = ch
+                }
                 col++
             }
-            if (started && parenDepth >= 1) {
+            if (started && parenDepth >= 1 && skipLambdaBraceDepth == 0) {
                 args.append(' ')
             }
             lineIdx++
@@ -3244,18 +3254,32 @@ class UiSemanticTokenGuardrailTest {
             "ThemedHudChip(shape = CircleShape) {}",
             "ThemedToolPanel(shape = CircleShape) {}",
             "ThemedDockedSheetSurface(shape = CircleShape) {}",
+            "ThemedTextField(value = \"\", onValueChange = {}, shape = CircleShape)",
+            "ThemedAlertDialog(onDismissRequest = {}, confirmButton = {}, shape = CircleShape)",
+            "ThemedDropdownMenu(expanded = true, onDismissRequest = {}, shape = CircleShape) {}",
+            "ThemedDialog(onDismissRequest = {}, shape = CircleShape) {}",
+            "ThemedHoldActionButton(onPressStart = {}, onPressEnd = {}, shape = CircleShape) {}",
+            "ThemedSelectionActionBar(shape = CircleShape) {}",
+            "ThemedLinearTrack(progress = 0.5f, shape = CircleShape)",
+            "ThemedStackedTrack(segments = emptyList(), shape = CircleShape)",
             "ThemedIconButton(onClick = {}, activeContainer = isOpen) {}",
+            "ThemedAlertDialog(onDismissRequest = {}, title = { Box(modifier = Modifier.clip(CircleShape)) }, confirmButton = {})",
             "// ThemedIconButton(onClick = {}, modifier = Modifier.clip(CircleShape)) {}",
         )
         val violations = findAdHocCircleShapeViolations(
             relPath = "SampleScreen.kt",
             lines = sampleLines,
             allowFileAllowlist = false,
+            includeCircularBox = false,
         )
         assertEquals(
-            "Expected exactly 9 ad-hoc CircleShape violations across all newly guarded themed controls, got: $violations",
-            9,
+            "Expected exactly 17 ad-hoc CircleShape violations across all guarded themed controls without blaming slot lambdas, got: $violations",
+            17,
             violations.size,
+        )
+        assertTrue(
+            "Expected ThemedTextField CircleShape violation, got: $violations",
+            violations.any { it.contains("(ThemedTextField CircleShape)") },
         )
     }
 
@@ -3355,7 +3379,7 @@ class UiSemanticTokenGuardrailTest {
         }
 
         assertTrue(
-            "Found hardcoded literal `.sp` fontSize override(s) under viewer/ui/ " +
+            "Found hardcoded literal `.sp` fontSize/lineHeight override(s) under viewer/ui/ " +
                 "(use MaterialTheme.typography semantic tokens so layout packs and Large Type scale consistently, " +
                 "or document a justified exception with `// guardrail-allow-hardcoded-font-size: <reason>`):\n" +
                 violations.joinToString("\n"),
@@ -3373,6 +3397,9 @@ class UiSemanticTokenGuardrailTest {
             "// guardrail-allow-hardcoded-font-size: intentional optical alignment",
             "Text(\"Exempt prev line\", fontSize = 16.sp)",
             "Text(\"Dynamic lockup\", fontSize = titleSp.sp)",
+            "Text(\"Dynamic lineHeight\", lineHeight = (titleSp * 1.2f).sp)",
+            "Text(\"Letter spacing\", letterSpacing = 0.8.sp, titleLetterSpacing = 1.4.sp)",
+            "SegStyle.PIVOT -> (-0.25).sp",
             "Text(\"Semantic token\", style = MaterialTheme.typography.labelMedium)",
             "// Text(\"Commented out\", fontSize = 12.sp)",
             "* KDoc example: fontSize = 13.sp",
@@ -3384,15 +3411,25 @@ class UiSemanticTokenGuardrailTest {
             "    fontSize =",
             "        13.sp,",
             ")",
+            "val codeFontSize = if (largeType) 16.sp else 13.sp",
+            "val codeLineHeight = if (largeType) 22.sp else 19.sp",
+            "val rawCoordsSize = if (largeType) 13.sp else 11.sp",
+            "val rawCoordsLineHeight: TextUnit = 14.sp",
+            "Text(\"Direct lineHeight\", lineHeight = 20.sp)",
         )
         val violations = findHardcodedFontSizeViolations("SampleScreen.kt", sampleLines)
         assertEquals(
-            "Expected exactly 4 unexempted hardcoded fontSize violations, got: $violations",
+            "Expected exactly 9 unexempted hardcoded fontSize/lineHeight violations, got: $violations",
             listOf(
                 "SampleScreen.kt:1: Text(\"Retry\", fontSize = 12.sp)",
                 "SampleScreen.kt:2: val style = typography.labelMedium.copy(fontSize = 12.5.sp)",
                 "SampleScreen.kt:3: Text(\"Empty reason\", fontSize = 14.sp) // guardrail-allow-hardcoded-font-size:",
-                "SampleScreen.kt:16: fontSize =",
+                "SampleScreen.kt:19: fontSize =",
+                "SampleScreen.kt:22: val codeFontSize = if (largeType) 16.sp else 13.sp",
+                "SampleScreen.kt:23: val codeLineHeight = if (largeType) 22.sp else 19.sp",
+                "SampleScreen.kt:24: val rawCoordsSize = if (largeType) 13.sp else 11.sp",
+                "SampleScreen.kt:25: val rawCoordsLineHeight: TextUnit = 14.sp",
+                "SampleScreen.kt:26: Text(\"Direct lineHeight\", lineHeight = 20.sp)",
             ),
             violations,
         )

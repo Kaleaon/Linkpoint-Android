@@ -34,7 +34,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -47,7 +46,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -55,7 +53,6 @@ import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -68,6 +65,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConferenceSession
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.viewer.ChatConversationKey
@@ -75,6 +73,8 @@ import app.linkpoint.viewer.ChatNavigationStateStore
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.theme.searchHighlightColors
 import java.util.UUID
 
@@ -317,7 +317,7 @@ fun rememberPersistedTranscriptSearchState(
     store: ChatNavigationStateStore,
     conversationKey: ChatConversationKey,
 ): TranscriptSearchState {
-    val resetEpoch by store.resetEpoch.collectAsState()
+    val resetEpoch by store.resetEpoch.collectAsStateWithLifecycle()
     return remember(store, conversationKey, resetEpoch) {
         val persisted = store.transcriptSearchFor(conversationKey)
         TranscriptSearchState(
@@ -459,8 +459,9 @@ private const val INLINE_TRANSCRIPT_SEARCH_STACK_FONT_SCALE = 1.3f
 internal fun shouldStackInlineTranscriptSearchControls(
     maxWidth: Dp,
     fontScale: Float,
+    largeTypeEnabled: Boolean = false,
 ): Boolean = maxWidth < INLINE_TRANSCRIPT_SEARCH_STACK_BREAKPOINT ||
-    fontScale >= INLINE_TRANSCRIPT_SEARCH_STACK_FONT_SCALE
+    effectiveFontScale(fontScale, largeTypeEnabled) >= INLINE_TRANSCRIPT_SEARCH_STACK_FONT_SCALE
 
 /**
  * Collapsible inline transcript search bar rendered above a live chat transcript.
@@ -628,7 +629,7 @@ fun InlineTranscriptSearchBar(
                 BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                     val useStackedLayout = shouldStackInlineTranscriptSearchControls(
                         maxWidth = maxWidth,
-                        fontScale = LocalDensity.current.fontScale,
+                        fontScale = currentEffectiveFontScale(),
                     )
                     if (useStackedLayout) {
                         Column(

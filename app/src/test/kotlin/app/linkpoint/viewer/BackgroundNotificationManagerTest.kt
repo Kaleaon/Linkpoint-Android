@@ -170,8 +170,10 @@ class BackgroundNotificationManagerTest {
         assertEquals(10, channels.map { it.description }.toSet().size)
         assertTrue(channels.filterNot { it == BackgroundNotificationChannel.RADAR_ALERTS }.all { it.showBadge })
         assertFalse(BackgroundNotificationChannel.RADAR_ALERTS.showBadge)
-        assertTrue(BackgroundNotificationChannel.VIP_FRIEND_IM.bypassDnd)
-        assertTrue(channels.filterNot { it == BackgroundNotificationChannel.VIP_FRIEND_IM }.none { it.bypassDnd })
+        assertEquals(
+            "Direct instant messages from starred VIP friends. Enable Override Do Not Disturb in Android channel settings to break through Do Not Disturb.",
+            BackgroundNotificationChannel.VIP_FRIEND_IM.description,
+        )
 
         assertEquals(NotificationManager.IMPORTANCE_HIGH, BackgroundNotificationChannel.PRIVATE_IM.importance)
         assertEquals(NotificationManager.IMPORTANCE_HIGH, BackgroundNotificationChannel.VIP_FRIEND_IM.importance)
@@ -3394,9 +3396,22 @@ class BackgroundNotificationManagerTest {
         assertEquals(1, poster.postedConversations.size)
         val vipPosted = poster.postedConversations.values.single()
         assertEquals(BackgroundNotificationChannel.VIP_FRIEND_IM, vipPosted.deliveryChannel)
-        assertEquals(BackgroundNotificationChannel.PRIVATE_IM, vipPosted.baseChannel)
+        assertEquals(BackgroundNotificationChannel.VIP_FRIEND_IM, vipPosted.baseChannel)
         assertEquals("Partner VIP", vipPosted.title)
         assertEquals(listOf("Urgent check-in!"), vipPosted.inboxLines)
+
+        // OBJECT_IM from a VIP ID must NOT bypass DND or route to VIP_FRIEND_IM.
+        manager.onIncomingChatEntry(
+            ChatEntry(
+                id = 35L,
+                kind = ChatKind.OBJECT_IM,
+                fromId = vipId,
+                fromName = "VIP Vendor Box",
+                text = "Object delivery",
+                timestampMs = 3_500L,
+            ),
+        )
+        assertEquals(1, poster.postedConversations.size)
 
         // Once DND clears, non-VIP IMs deliver on PRIVATE_IM channel
         session.setPresenceFromOsDnd(app.linkpoint.core.tools.PresenceStatus.ONLINE)
