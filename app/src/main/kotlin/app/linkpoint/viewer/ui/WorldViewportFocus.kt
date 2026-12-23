@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -16,8 +17,10 @@ import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
@@ -137,6 +140,40 @@ internal fun shouldReleaseViewportFocusOnBack(
         textInputFocused = textInputFocused,
         imeVisible = imeVisible,
     )
+
+internal fun shouldShowViewportFocusModeHintPill(
+    isTouchMode: Boolean,
+    zenMode: Boolean,
+    anyOverlayOpen: Boolean,
+    activeTopBanner: TopCenterBannerKind?,
+): Boolean = !isTouchMode && !zenMode && !anyOverlayOpen && activeTopBanner == null
+
+@Composable
+internal fun BoxScope.WorldViewportFocusModeHintSlot(
+    isTouchMode: Boolean,
+    zenMode: Boolean,
+    anyOverlayOpen: Boolean,
+    activeTopBanner: TopCenterBannerKind?,
+    hudFocused: Boolean,
+    hudTopClearance: Dp,
+    modifier: Modifier = Modifier,
+) {
+    if (shouldShowViewportFocusModeHintPill(
+            isTouchMode = isTouchMode,
+            zenMode = zenMode,
+            anyOverlayOpen = anyOverlayOpen,
+            activeTopBanner = activeTopBanner,
+        )
+    ) {
+        ViewportFocusModeHintPill(
+            hudFocused = hudFocused,
+            modifier = modifier
+                .align(Alignment.TopCenter)
+                .padding(top = hudTopClearance + 6.dp)
+                .testTag("world_viewport_focus_mode_hint"),
+        )
+    }
+}
 
 @Composable
 internal fun ViewportFocusModeHintPill(

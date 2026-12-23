@@ -333,6 +333,17 @@
     <string name="inventory_preview_stop">Parar</string>
     <string name="inventory_sheet_edit_script">Editar script</string>
     <string name="inventory_sheet_view_script">Ver script</string>
+    <plurals name="inventory_trash_empty_confirm_count">
+        <item quantity="one">Excluir permanentemente %1$d item na Lixeira? Esta ação não pode ser desfeita.</item>
+        <item quantity="many">Excluir permanentemente %1$d itens na Lixeira? Esta ação não pode ser desfeita.</item>
+        <item quantity="other">Excluir permanentemente %1$d itens na Lixeira? Esta ação não pode ser desfeita.</item>
+    </plurals>
+    <string name="inventory_trash_empty_label">A lixeira está vazia</string>
+    <plurals name="inventory_trash_item_count">
+        <item quantity="one">%1$d item na Lixeira</item>
+        <item quantity="many">%1$d itens na Lixeira</item>
+        <item quantity="other">%1$d itens na Lixeira</item>
+    </plurals>
     <string name="mic_permission_recovery_cancel">Cancelar</string>
     <string name="mic_permission_recovery_dictation_body">A permissão do microfone está desativada. Abra as configurações do Android para permitir o acesso ao microfone e ditar mensagens de chat.</string>
     <string name="mic_permission_recovery_dictation_title">Acesso ao microfone para ditado</string>
