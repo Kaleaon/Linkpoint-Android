@@ -342,7 +342,10 @@
     <string name="offline_build_studio_delete">Delete</string>
     <string name="offline_build_studio_empty_scene">No prims in local scene yet. Tap Create Prim to start prototyping.</string>
     <string name="offline_build_studio_position_section">Position (m)</string>
-    <string name="offline_build_studio_prim_count" tools:ignore="PluralsCandidate">%1$d prims · %2$d selected</string>
+    <plurals name="offline_build_studio_prim_count">
+        <item quantity="one">%1$d prim · %2$d selected</item>
+        <item quantity="other">%1$d prims · %2$d selected</item>
+    </plurals>
     <string name="offline_build_studio_select_all">Select All</string>
     <string name="offline_build_studio_subtitle">Local prim workspace · No account or network required</string>
     <string name="offline_build_studio_title">Offline Build Studio</string>
@@ -854,7 +857,10 @@ Region: %4$s · Theme: %5$s/%6$s · Materials: %7$d</string>
     <string name="shell_bug_report_inverted_repeat_faces">Inverted TextureEntry Repeat Faces: %1$s</string>
     <string name="shell_bug_report_last_upload_error">Last upload error: %1$s</string>
     <string name="shell_bug_report_linkpoint_crashed_during_your_previous">Linkpoint crashed during your previous session. Passwords, auth tokens, session IDs, capability URLs, and public IPs were redacted automatically.</string>
-    <string name="shell_bug_report_lod_face_s_v_t">%1$s · LOD %2$s · %3$s face(s) · %4$sv / %5$st</string>
+    <plurals name="shell_bug_report_lod_face_s_v_t">
+        <item quantity="one">%1$s · LOD %2$s · %3$d face · %4$sv / %5$st</item>
+        <item quantity="other">%1$s · LOD %2$s · %3$d faces · %4$sv / %5$st</item>
+    </plurals>
     <string name="shell_bug_report_long_stack_trace_will_be">Long stack trace will be trimmed to fit GitHub URL limits; the full sanitized report will also be copied to your clipboard automatically.</string>
     <string name="shell_bug_report_manual_general">General</string>
     <string name="shell_bug_report_manual_notes_title">Manual Bug Report (%1$s)</string>
@@ -1631,10 +1637,19 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_update_checking">Checking for updates…</string>
     <string name="shell_update_dismiss">Dismiss</string>
     <string name="shell_update_download_detail_checksum">Download failed its SHA-256 checksum check</string>
-    <string name="shell_update_download_detail_exceeded" tools:ignore="PluralsCandidate">Download exceeded maximum allowed size of %1$d bytes</string>
-    <string name="shell_update_download_detail_exceeds" tools:ignore="PluralsCandidate">Download exceeds maximum allowed size of %1$d bytes</string>
+    <plurals name="shell_update_download_detail_exceeded">
+        <item quantity="one">Download exceeded maximum allowed size of %1$d byte</item>
+        <item quantity="other">Download exceeded maximum allowed size of %1$d bytes</item>
+    </plurals>
+    <plurals name="shell_update_download_detail_exceeds">
+        <item quantity="one">Download exceeds maximum allowed size of %1$d byte</item>
+        <item quantity="other">Download exceeds maximum allowed size of %1$d bytes</item>
+    </plurals>
     <string name="shell_update_download_detail_http">Download failed (HTTP %1$d)</string>
-    <string name="shell_update_download_detail_incomplete" tools:ignore="PluralsCandidate">Download incomplete: got %1$d of %2$d bytes</string>
+    <plurals name="shell_update_download_detail_incomplete">
+        <item quantity="one">Download incomplete: got %1$d of %2$d byte</item>
+        <item quantity="other">Download incomplete: got %1$d of %2$d bytes</item>
+    </plurals>
     <string name="shell_update_downloading_indeterminate">Downloading Linkpoint %1$s…</string>
     <string name="shell_update_downloading_progress">%1$d%% of Linkpoint %2$s</string>
     <string name="shell_update_downloading_title">Downloading update</string>

@@ -349,7 +349,11 @@
     <string name="offline_build_studio_delete">Supprimer</string>
     <string name="offline_build_studio_empty_scene">Aucune prim dans la scène locale. Appuyez sur Créer une prim pour commencer.</string>
     <string name="offline_build_studio_position_section">Position (m)</string>
-    <string name="offline_build_studio_prim_count">%1$d prims · %2$d sélectionnées</string>
+    <plurals name="offline_build_studio_prim_count">
+        <item quantity="one">%1$d prim · %2$d sélectionnée</item>
+        <item quantity="many">%1$d prims · %2$d sélectionnées</item>
+        <item quantity="other">%1$d prims · %2$d sélectionnées</item>
+    </plurals>
     <string name="offline_build_studio_select_all">Tout sélectionner</string>
     <string name="offline_build_studio_subtitle">Espace prim local · Aucun compte ni réseau requis</string>
     <string name="offline_build_studio_title">Studio de construction hors ligne</string>
@@ -878,7 +882,11 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_bug_report_inverted_repeat_faces">Faces à répétition TextureEntry inversée : %1$s</string>
     <string name="shell_bug_report_last_upload_error">Dernière erreur de téléchargement : %1$s</string>
     <string name="shell_bug_report_linkpoint_crashed_during_your_previous">Linkpoint s\'est écrasé lors de votre session précédente. Les mots de passe, les jetons d\'auth, les identifiants de session, les URLs de capacité et les IP publiques ont été supprimés automatiquement.</string>
-    <string name="shell_bug_report_lod_face_s_v_t">%1$s · LOD %2$s · %3$s face(s) · %4$ss / %5$st</string>
+    <plurals name="shell_bug_report_lod_face_s_v_t">
+        <item quantity="one">%1$s · LOD %2$s · %3$d face · %4$ss / %5$st</item>
+        <item quantity="many">%1$s · LOD %2$s · %3$d faces · %4$ss / %5$st</item>
+        <item quantity="other">%1$s · LOD %2$s · %3$d faces · %4$ss / %5$st</item>
+    </plurals>
     <string name="shell_bug_report_long_stack_trace_will_be">La trace de la pile longue sera parée pour s\'adapter aux limites de l\'URL de GitHub; le rapport complet sera également copié automatiquement dans votre presse-papiers.</string>
     <string name="shell_bug_report_manual_general">Général</string>
     <string name="shell_bug_report_manual_notes_title">Rapport de bug manuel (%1$s)</string>
@@ -1670,10 +1678,22 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_update_checking">Vérification des mises à jour…</string>
     <string name="shell_update_dismiss">Rejeter</string>
     <string name="shell_update_download_detail_checksum">Le téléchargement a échoué à la vérification de la somme de contrôle SHA-256</string>
-    <string name="shell_update_download_detail_exceeded">Le téléchargement a dépassé la taille maximale autorisée de %1$d octets</string>
-    <string name="shell_update_download_detail_exceeds">Le téléchargement dépasse la taille maximale autorisée de %1$d octets</string>
+    <plurals name="shell_update_download_detail_exceeded">
+        <item quantity="one">Le téléchargement a dépassé la taille maximale autorisée de %1$d octet</item>
+        <item quantity="many">Le téléchargement a dépassé la taille maximale autorisée de %1$d octets</item>
+        <item quantity="other">Le téléchargement a dépassé la taille maximale autorisée de %1$d octets</item>
+    </plurals>
+    <plurals name="shell_update_download_detail_exceeds">
+        <item quantity="one">Le téléchargement dépasse la taille maximale autorisée de %1$d octet</item>
+        <item quantity="many">Le téléchargement dépasse la taille maximale autorisée de %1$d octets</item>
+        <item quantity="other">Le téléchargement dépasse la taille maximale autorisée de %1$d octets</item>
+    </plurals>
     <string name="shell_update_download_detail_http">Échec du téléchargement (HTTP %1$d)</string>
-    <string name="shell_update_download_detail_incomplete">Téléchargement incomplet : %1$d octets sur %2$d reçus</string>
+    <plurals name="shell_update_download_detail_incomplete">
+        <item quantity="one">Téléchargement incomplet : %1$d octet sur %2$d reçu</item>
+        <item quantity="many">Téléchargement incomplet : %1$d octets sur %2$d reçus</item>
+        <item quantity="other">Téléchargement incomplet : %1$d octets sur %2$d reçus</item>
+    </plurals>
     <string name="shell_update_downloading_indeterminate">Téléchargement de Linkpoint %1$s…</string>
     <string name="shell_update_downloading_progress">%1$d%% de Linkpoint %2$s</string>
     <string name="shell_update_downloading_title">Téléchargement de la mise à jour</string>

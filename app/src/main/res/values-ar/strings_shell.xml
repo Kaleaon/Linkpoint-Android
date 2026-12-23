@@ -373,7 +373,14 @@
     <string name="offline_build_studio_delete">حذف</string>
     <string name="offline_build_studio_empty_scene">لا توجد مجسمات في المشهد المحلي بعد. اضغط إنشاء مجسم للبدء.</string>
     <string name="offline_build_studio_position_section">الموضع (م)</string>
-    <string name="offline_build_studio_prim_count">%1$d مجسمات · %2$d محددة</string>
+    <plurals name="offline_build_studio_prim_count">
+        <item quantity="zero">%1$d مجسمات · %2$d محددة</item>
+        <item quantity="one">مجسم واحد (%1$d) · %2$d محدد</item>
+        <item quantity="two">مجسمان (%1$d) · %2$d محددان</item>
+        <item quantity="few">%1$d مجسمات · %2$d محددة</item>
+        <item quantity="many">%1$d مجسمًا · %2$d محددًا</item>
+        <item quantity="other">%1$d مجسم · %2$d محدد</item>
+    </plurals>
     <string name="offline_build_studio_select_all">تحديد الكل</string>
     <string name="offline_build_studio_subtitle">مساحة عمل محلية · لا يتطلب حساباً أو اتصالاً</string>
     <string name="offline_build_studio_title">استوديو البناء دون اتصال</string>
@@ -962,7 +969,14 @@
     <string name="shell_bug_report_inverted_repeat_faces">أوجه تكرار TextureEntry المعكوسة: %1$s</string>
     <string name="shell_bug_report_last_upload_error">آخر خطأ في التحميل: %1$s</string>
     <string name="shell_bug_report_linkpoint_crashed_during_your_previous">تحطمت نقطة الاتصال خلال دورتكم السابقة كلمات السر، الشيكات، هويات الدورة، القدرة الثورية، شركاء التنفيذ العام تم اعادة ترتيبها تلقائياً</string>
-    <string name="shell_bug_report_lod_face_s_v_t">%1$s · مستوى التفاصيل %2$s · %3$s وجه · %4$sv / %5$st</string>
+    <plurals name="shell_bug_report_lod_face_s_v_t">
+        <item quantity="zero">%1$s · مستوى التفاصيل %2$s · %3$d أوجه · %4$sv / %5$st</item>
+        <item quantity="one">%1$s · مستوى التفاصيل %2$s · وجه واحد (%3$d) · %4$sv / %5$st</item>
+        <item quantity="two">%1$s · مستوى التفاصيل %2$s · وجهان (%3$d) · %4$sv / %5$st</item>
+        <item quantity="few">%1$s · مستوى التفاصيل %2$s · %3$d أوجه · %4$sv / %5$st</item>
+        <item quantity="many">%1$s · مستوى التفاصيل %2$s · %3$d وجهًا · %4$sv / %5$st</item>
+        <item quantity="other">%1$s · مستوى التفاصيل %2$s · %3$d وجه · %4$sv / %5$st</item>
+    </plurals>
     <string name="shell_bug_report_long_stack_trace_will_be">سيتم تثبيط أثر الحزمة الطويلة لضبط الحدود القصوى لـ (جيت هوب أورل)، وسيُنسخ التقرير المُقزّل بالكامل أيضاً إلى لوح مشبكك تلقائياً.</string>
     <string name="shell_bug_report_manual_general">عام</string>
     <string name="shell_bug_report_manual_notes_title">تقرير خطأ يدوي (%1$s)</string>
@@ -1835,10 +1849,31 @@
     <string name="shell_update_checking">التحقق من المستجدات…</string>
     <string name="shell_update_dismiss">الانصراف</string>
     <string name="shell_update_download_detail_checksum">فشل التنزيل في التحقق من المجموع الاختباري SHA-256</string>
-    <string name="shell_update_download_detail_exceeded">تجاوز التنزيل الحد الأقصى المسموح به للحجم وهو %1$d بايت</string>
-    <string name="shell_update_download_detail_exceeds">يتجاوز التنزيل الحد الأقصى المسموح به للحجم وهو %1$d بايت</string>
+    <plurals name="shell_update_download_detail_exceeded">
+        <item quantity="zero">تجاوز التنزيل الحد الأقصى المسموح به للحجم وهو %1$d بايت</item>
+        <item quantity="one">تجاوز التنزيل الحد الأقصى المسموح به للحجم وهو بايت واحد (%1$d)</item>
+        <item quantity="two">تجاوز التنزيل الحد الأقصى المسموح به للحجم وهو بايتان (%1$d)</item>
+        <item quantity="few">تجاوز التنزيل الحد الأقصى المسموح به للحجم وهو %1$d بايتات</item>
+        <item quantity="many">تجاوز التنزيل الحد الأقصى المسموح به للحجم وهو %1$d بايتًا</item>
+        <item quantity="other">تجاوز التنزيل الحد الأقصى المسموح به للحجم وهو %1$d بايت</item>
+    </plurals>
+    <plurals name="shell_update_download_detail_exceeds">
+        <item quantity="zero">يتجاوز التنزيل الحد الأقصى المسموح به للحجم وهو %1$d بايت</item>
+        <item quantity="one">يتجاوز التنزيل الحد الأقصى المسموح به للحجم وهو بايت واحد (%1$d)</item>
+        <item quantity="two">يتجاوز التنزيل الحد الأقصى المسموح به للحجم وهو بايتان (%1$d)</item>
+        <item quantity="few">يتجاوز التنزيل الحد الأقصى المسموح به للحجم وهو %1$d بايتات</item>
+        <item quantity="many">يتجاوز التنزيل الحد الأقصى المسموح به للحجم وهو %1$d بايتًا</item>
+        <item quantity="other">يتجاوز التنزيل الحد الأقصى المسموح به للحجم وهو %1$d بايت</item>
+    </plurals>
     <string name="shell_update_download_detail_http">فشل التنزيل (HTTP %1$d)</string>
-    <string name="shell_update_download_detail_incomplete">التنزيل غير مكتمل: تم الحصول على %1$d من %2$d بايت</string>
+    <plurals name="shell_update_download_detail_incomplete">
+        <item quantity="zero">التنزيل غير مكتمل: تم الحصول على %1$d من %2$d بايت</item>
+        <item quantity="one">التنزيل غير مكتمل: تم الحصول على %1$d من بايت واحد (%2$d)</item>
+        <item quantity="two">التنزيل غير مكتمل: تم الحصول على %1$d من بايتين (%2$d)</item>
+        <item quantity="few">التنزيل غير مكتمل: تم الحصول على %1$d من %2$d بايتات</item>
+        <item quantity="many">التنزيل غير مكتمل: تم الحصول على %1$d من %2$d بايتًا</item>
+        <item quantity="other">التنزيل غير مكتمل: تم الحصول على %1$d من %2$d بايت</item>
+    </plurals>
     <string name="shell_update_downloading_indeterminate">تحميل Linkpoint %1$s…</string>
     <string name="shell_update_downloading_progress">%1$d%% من Linkpoint %2$s</string>
     <string name="shell_update_downloading_title">تحديث المعلومات</string>

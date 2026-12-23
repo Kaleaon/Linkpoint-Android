@@ -247,8 +247,9 @@ internal fun rememberShapeXmlTransferState(
                     onClearSyncError()
                     xmlError = null
                     onStatusMessage(
-                        ctx.getString(
-                            R.string.settings_outfits_appearance_xml_import_applied,
+                        ctx.resources.getQuantityString(
+                            R.plurals.settings_outfits_appearance_xml_import_applied,
+                            filtered.size,
                             filtered.size,
                         ),
                     )

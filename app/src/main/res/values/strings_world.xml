@@ -12,7 +12,10 @@
     <string name="automation_custom_chip">Custom</string>
     <string name="automation_custom_cooldown_label" tools:ignore="PluralsCandidate">Custom cooldown (%1$d–%2$d sec)</string>
     <string name="automation_custom_debounce_label" tools:ignore="PluralsCandidate">Custom delay (%1$d–%2$d sec)</string>
-    <string name="automation_custom_range_error" tools:ignore="PluralsCandidate">Enter a whole number between %1$d and %2$d seconds.</string>
+    <plurals name="automation_custom_range_error">
+        <item quantity="one">Enter a whole number between %1$d and %2$d second.</item>
+        <item quantity="other">Enter a whole number between %1$d and %2$d seconds.</item>
+    </plurals>
     <string name="automation_custom_routine_default_name">Custom Routine</string>
     <string name="automation_custom_routines_heading">Custom Routines</string>
     <string name="automation_custom_seconds_chip">Custom: %1$ds</string>

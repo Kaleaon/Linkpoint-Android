@@ -13,7 +13,11 @@
     <string name="automation_custom_chip">Personalizado</string>
     <string name="automation_custom_cooldown_label">Intervalo personalizado (%1$d–%2$d s)</string>
     <string name="automation_custom_debounce_label">Atraso personalizado (%1$d–%2$d s)</string>
-    <string name="automation_custom_range_error">Digite um número inteiro entre %1$d e %2$d segundos.</string>
+    <plurals name="automation_custom_range_error">
+        <item quantity="one">Digite um número inteiro entre %1$d e %2$d segundo.</item>
+        <item quantity="many">Digite um número inteiro entre %1$d e %2$d segundos.</item>
+        <item quantity="other">Digite um número inteiro entre %1$d e %2$d segundos.</item>
+    </plurals>
     <string name="automation_custom_routine_default_name">Rotina personalizada</string>
     <string name="automation_custom_routines_heading">Rotinas personalizadas</string>
     <string name="automation_custom_seconds_chip">Pers.: %1$ds</string>

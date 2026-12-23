@@ -357,7 +357,12 @@
     <string name="offline_build_studio_delete">Удалить</string>
     <string name="offline_build_studio_empty_scene">В локальной сцене пока нет примов. Нажмите «Создать прим», чтобы начать.</string>
     <string name="offline_build_studio_position_section">Позиция (м)</string>
-    <string name="offline_build_studio_prim_count">%1$d примов · %2$d выбрано</string>
+    <plurals name="offline_build_studio_prim_count">
+        <item quantity="one">%1$d прим · %2$d выбрано</item>
+        <item quantity="few">%1$d прима · %2$d выбрано</item>
+        <item quantity="many">%1$d примов · %2$d выбрано</item>
+        <item quantity="other">%1$d примов · %2$d выбрано</item>
+    </plurals>
     <string name="offline_build_studio_select_all">Выбрать все</string>
     <string name="offline_build_studio_subtitle">Локальная мастерская примов · Без аккаунта и сети</string>
     <string name="offline_build_studio_title">Офлайн-студия строительства</string>
@@ -906,7 +911,12 @@
     <string name="shell_bug_report_inverted_repeat_faces">Грани с инверсией повторов TextureEntry: %1$s</string>
     <string name="shell_bug_report_last_upload_error">Последняя ошибка отправки: %1$s</string>
     <string name="shell_bug_report_linkpoint_crashed_during_your_previous">В прошлом сеансе Linkpoint аварийно завершился. Пароли, токены, ID сеанса, URL возможностей и публичные IP были автоматически удалены.</string>
-    <string name="shell_bug_report_lod_face_s_v_t">%1$s · LOD %2$s · %3$s гран. · %4$sv / %5$st</string>
+    <plurals name="shell_bug_report_lod_face_s_v_t">
+        <item quantity="one">%1$s · LOD %2$s · %3$d грань · %4$sv / %5$st</item>
+        <item quantity="few">%1$s · LOD %2$s · %3$d грани · %4$sv / %5$st</item>
+        <item quantity="many">%1$s · LOD %2$s · %3$d граней · %4$sv / %5$st</item>
+        <item quantity="other">%1$s · LOD %2$s · %3$d граней · %4$sv / %5$st</item>
+    </plurals>
     <string name="shell_bug_report_long_stack_trace_will_be">Длинная трассировка стека будет сокращена под ограничения URL GitHub; полный очищенный отчёт также автоматически скопируется в буфер обмена.</string>
     <string name="shell_bug_report_manual_general">Общее</string>
     <string name="shell_bug_report_manual_notes_title">Ручной отчёт об ошибке (%1$s)</string>
@@ -1725,10 +1735,25 @@
     <string name="shell_update_checking">Проверка обновлений…</string>
     <string name="shell_update_dismiss">Закрыть</string>
     <string name="shell_update_download_detail_checksum">Загрузка не прошла проверку контрольной суммы SHA-256</string>
-    <string name="shell_update_download_detail_exceeded">Загрузка превысила максимально допустимый размер %1$d байт</string>
-    <string name="shell_update_download_detail_exceeds">Загрузка превышает максимально допустимый размер %1$d байт</string>
+    <plurals name="shell_update_download_detail_exceeded">
+        <item quantity="one">Загрузка превысила максимально допустимый размер %1$d байт</item>
+        <item quantity="few">Загрузка превысила максимально допустимый размер %1$d байта</item>
+        <item quantity="many">Загрузка превысила максимально допустимый размер %1$d байт</item>
+        <item quantity="other">Загрузка превысила максимально допустимый размер %1$d байта</item>
+    </plurals>
+    <plurals name="shell_update_download_detail_exceeds">
+        <item quantity="one">Загрузка превышает максимально допустимый размер %1$d байт</item>
+        <item quantity="few">Загрузка превышает максимально допустимый размер %1$d байта</item>
+        <item quantity="many">Загрузка превышает максимально допустимый размер %1$d байт</item>
+        <item quantity="other">Загрузка превышает максимально допустимый размер %1$d байта</item>
+    </plurals>
     <string name="shell_update_download_detail_http">Ошибка загрузки (HTTP %1$d)</string>
-    <string name="shell_update_download_detail_incomplete">Загрузка неполная: получено %1$d из %2$d байт</string>
+    <plurals name="shell_update_download_detail_incomplete">
+        <item quantity="one">Загрузка неполная: получено %1$d из %2$d байта</item>
+        <item quantity="few">Загрузка неполная: получено %1$d из %2$d байт</item>
+        <item quantity="many">Загрузка неполная: получено %1$d из %2$d байт</item>
+        <item quantity="other">Загрузка неполная: получено %1$d из %2$d байта</item>
+    </plurals>
     <string name="shell_update_downloading_indeterminate">Загрузка Linkpoint %1$s…</string>
     <string name="shell_update_downloading_progress">%1$d%% от Linkpoint %2$s</string>
     <string name="shell_update_downloading_title">Загрузка обновления</string>
