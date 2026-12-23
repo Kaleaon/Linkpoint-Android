@@ -73,6 +73,7 @@ object LayoutInvariantChecker {
     private const val TOUCH_TARGET_TOLERANCE_DP = 0.5f
     private const val SIBLING_OVERLAP_TOLERANCE_DP = 2.0f
     private const val TEXT_OVERFLOW_TOLERANCE_DP = 2.0f
+    internal const val MIN_PRIMARY_SCROLL_VIEWPORT_HEIGHT_DP = 72.0f
 
     private const val SPLIT_PRIMARY_PANE_TAG = "non_world_split_primary_pane"
     private const val SPLIT_SECONDARY_PANE_TAG = "non_world_split_secondary_pane"
@@ -455,8 +456,9 @@ object LayoutInvariantChecker {
         val isPannable = scope.inPannableViewport ||
             (nodeTag != null && nodeTag.startsWith("map_tile_"))
         val nodeHasHScroll = nodeConfig.getOrNull(SemanticsProperties.HorizontalScrollAxisRange) != null
-        val nodeHasVScroll = nodeConfig.getOrNull(SemanticsProperties.VerticalScrollAxisRange) != null ||
-            nodeConfig.getOrNull(SemanticsProperties.CollectionInfo) != null
+        val nodeHasVerticalScrollAxis = nodeConfig.getOrNull(SemanticsProperties.VerticalScrollAxisRange) != null
+        val nodeHasCollectionInfo = nodeConfig.getOrNull(SemanticsProperties.CollectionInfo) != null
+        val nodeHasVScroll = nodeHasVerticalScrollAxis || nodeHasCollectionInfo
         val hasHScroll = scope.inHorizontalScroll || isPannable || nodeHasHScroll
         val hasVScroll = scope.inVerticalScroll || isPannable || nodeHasVScroll
 
@@ -466,6 +468,13 @@ object LayoutInvariantChecker {
             pxPerDp = scope.pxPerDp,
             primaryControlTags = scope.primaryControlTags,
         )
+        val isPrimaryVerticalScrollContainer = nodeHasVerticalScrollAxis &&
+            nodeHasCollectionInfo &&
+            !metrics.hasEditableText &&
+            !isPannable &&
+            !scope.inVerticalScroll &&
+            !scope.inHorizontalScroll &&
+            !scope.inOverlayOptOut
 
         val currentScope = scope.copy(
             inHorizontalScroll = hasHScroll,
@@ -475,7 +484,12 @@ object LayoutInvariantChecker {
         )
 
         if (node.parent != null) {
-            checkCollapsedNodeRule(metrics, currentScope, violations)
+            checkCollapsedNodeRule(
+                metrics = metrics,
+                scope = currentScope,
+                isPrimaryVerticalScrollContainer = isPrimaryVerticalScrollContainer,
+                violations = violations,
+            )
             if (metrics.isVisible) {
                 checkHorizontalBoundsRule(metrics, currentScope, violations)
                 checkVerticalClippingRule(metrics, currentScope, violations)
@@ -546,9 +560,25 @@ object LayoutInvariantChecker {
     private fun checkCollapsedNodeRule(
         metrics: NodeMetrics,
         scope: TraversalScope,
+        isPrimaryVerticalScrollContainer: Boolean,
         violations: MutableList<LayoutInvariantViolation>,
     ) {
         if (scope.inPannableViewport) return
+        if (isPrimaryVerticalScrollContainer &&
+            scope.viewportHeightDp >= 300f &&
+            (metrics.heightDp <= 0f || metrics.visibleHeightDp < MIN_PRIMARY_SCROLL_VIEWPORT_HEIGHT_DP)
+        ) {
+            violations += makeViolation(
+                scope = scope,
+                rule = LayoutInvariantRule.COLLAPSED_NODE,
+                nodeDescriptor = metrics.descriptor,
+                detail = "crushed primary vertical scroll viewport on ${metrics.descriptor} " +
+                    "(height=${formatDp(metrics.heightDp)}dp, " +
+                    "visibleHeight=${formatDp(metrics.visibleHeightDp)}dp, " +
+                    "minRequired=${formatDp(MIN_PRIMARY_SCROLL_VIEWPORT_HEIGHT_DP)}dp)",
+            )
+            return
+        }
         val isTrackedControl = metrics.isInteractive ||
             metrics.hasNonBlankText ||
             metrics.hasEditableText ||

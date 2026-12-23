@@ -3204,8 +3204,10 @@
     <string name="world_perf_overlay_thermal">Thermal: %1$s · %2$s (hr %3$s) · GM %4$s · GPU OL %5$s</string>
     <string name="world_phototools_aperture_label">Aperture (f-stop)</string>
     <string name="world_phototools_arcore_exit_cd">Exit Camera Passthrough</string>
+    <string name="world_phototools_arcore_fallback_constrained_tier">Using 2D passthrough for device performance.</string>
     <string name="world_phototools_arcore_fallback_front_camera">Using 2D passthrough on front camera.</string>
     <string name="world_phototools_arcore_fallback_install_required">Install Google Play Services for AR for 6DoF tracking; using 2D passthrough.</string>
+    <string name="world_phototools_arcore_fallback_performance_budget">Using 2D passthrough while frame budget is conserved.</string>
     <string name="world_phototools_arcore_fallback_session_failed">ARCore tracking unavailable; using 2D passthrough.</string>
     <string name="world_phototools_arcore_fallback_unsupported">ARCore is not supported on this device; using 2D passthrough.</string>
     <string name="world_phototools_arcore_hint">Tap a surface to anchor, drag to rotate, pinch to scale.</string>
