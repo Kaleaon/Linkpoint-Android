@@ -523,9 +523,9 @@
     </plurals>
     <string name="upload_bulk_include_item">Incluir</string>
     <plurals name="upload_bulk_items_count">
-        <item quantity="one">%1$d item</item>
-        <item quantity="many">%1$d itens</item>
-        <item quantity="other">%1$d itens</item>
+        <item quantity="one">%1$d elemento</item>
+        <item quantity="many">%1$d elementos</item>
+        <item quantity="other">%1$d elementos</item>
     </plurals>
     <string name="upload_bulk_mesh_not_supported">Malhas 3D devem ser enviadas individualmente</string>
     <string name="upload_bulk_next_owner_label">Próximo proprietário</string>

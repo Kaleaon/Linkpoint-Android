@@ -41,7 +41,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -81,10 +80,11 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.linkpointFocusable
+import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
@@ -420,6 +420,7 @@ internal object TexturePreviewAccessibility {
         onZoomOut: () -> Unit,
         onPan: (dx: Float, dy: Float) -> Unit,
         onReset: () -> Unit,
+        isCaptured: Boolean = true,
     ): Boolean {
         if (type != KeyEventType.KeyDown) return false
         return when (key) {
@@ -438,28 +439,28 @@ internal object TexturePreviewAccessibility {
                 true
             }
 
-            Key.DirectionLeft -> if (zoom > 1.01f) {
+            Key.DirectionLeft -> if (isCaptured && zoom > 1.01f) {
                 onPan(PAN_STEP, 0f)
                 true
             } else {
                 false
             }
 
-            Key.DirectionRight -> if (zoom > 1.01f) {
+            Key.DirectionRight -> if (isCaptured && zoom > 1.01f) {
                 onPan(-PAN_STEP, 0f)
                 true
             } else {
                 false
             }
 
-            Key.DirectionUp -> if (zoom > 1.01f) {
+            Key.DirectionUp -> if (isCaptured && zoom > 1.01f) {
                 onPan(0f, PAN_STEP)
                 true
             } else {
                 false
             }
 
-            Key.DirectionDown -> if (zoom > 1.01f) {
+            Key.DirectionDown -> if (isCaptured && zoom > 1.01f) {
                 onPan(0f, -PAN_STEP)
                 true
             } else {
@@ -614,6 +615,8 @@ fun InventoryTexturePreviewDialog(
                 pan = Offset.Zero
             }
 
+            val zoomStateDescription = TexturePreviewAccessibility.formatZoomState(zoom, pan).asString()
+
             Surface(
                 shape = MaterialTheme.shapes.medium,
                 color = cs.surfaceContainerHigh,
@@ -621,20 +624,36 @@ fun InventoryTexturePreviewDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(260.dp)
-                    .linkpointFocusable(shape = MaterialTheme.shapes.medium)
+                    .linkpointDpadCapture(
+                        shape = MaterialTheme.shapes.medium,
+                        baseStateDescription = zoomStateDescription,
+                        onNavigationKeyEvent = { event ->
+                            TexturePreviewAccessibility.handlePreviewKeyEvent(
+                                key = event.key,
+                                type = event.type,
+                                zoom = zoom,
+                                isCaptured = false,
+                                onZoomIn = { applyZoom(TexturePreviewAccessibility.stepZoom(zoom, TexturePreviewAccessibility.ZOOM_STEP)) },
+                                onZoomOut = { applyZoom(TexturePreviewAccessibility.stepZoom(zoom, -TexturePreviewAccessibility.ZOOM_STEP)) },
+                                onPan = applyPan,
+                                onReset = resetView,
+                            )
+                        },
+                        onCapturedKeyEvent = { event ->
+                            TexturePreviewAccessibility.handlePreviewKeyEvent(
+                                key = event.key,
+                                type = event.type,
+                                zoom = zoom,
+                                isCaptured = true,
+                                onZoomIn = { applyZoom(TexturePreviewAccessibility.stepZoom(zoom, TexturePreviewAccessibility.ZOOM_STEP)) },
+                                onZoomOut = { applyZoom(TexturePreviewAccessibility.stepZoom(zoom, -TexturePreviewAccessibility.ZOOM_STEP)) },
+                                onPan = applyPan,
+                                onReset = resetView,
+                            )
+                        },
+                    )
                     .clip(MaterialTheme.shapes.medium)
                     .testTag("texture_preview_surface")
-                    .onKeyEvent { event ->
-                        TexturePreviewAccessibility.handlePreviewKeyEvent(
-                            key = event.key,
-                            type = event.type,
-                            zoom = zoom,
-                            onZoomIn = { applyZoom(TexturePreviewAccessibility.stepZoom(zoom, TexturePreviewAccessibility.ZOOM_STEP)) },
-                            onZoomOut = { applyZoom(TexturePreviewAccessibility.stepZoom(zoom, -TexturePreviewAccessibility.ZOOM_STEP)) },
-                            onPan = applyPan,
-                            onReset = resetView,
-                        )
-                    }
                     .semantics(
                         properties = TexturePreviewAccessibility.buildPreviewSemantics(
                             itemName = item.name,
@@ -645,7 +664,7 @@ fun InventoryTexturePreviewDialog(
                             onPan = applyPan,
                             onReset = resetView,
                             previewDescription = stringResource(R.string.commerce_inv_texture_preview_cd, item.name),
-                            zoomStateDescription = TexturePreviewAccessibility.formatZoomState(zoom, pan).asString(),
+                            zoomStateDescription = zoomStateDescription,
                             labels = TexturePreviewAccessibility.PreviewSemanticsLabels(
                                 zoomIn = stringResource(R.string.world_map_action_zoom_in),
                                 zoomOut = stringResource(R.string.world_map_action_zoom_out),
@@ -735,15 +754,15 @@ fun InventoryTexturePreviewDialog(
             }
 
             if (previewBitmap != null) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                ThemedFlowActionRow(
+                    horizontalSpacing = 6.dp,
+                    itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Row(
+                    ThemedFlowActionRow(
                         modifier = Modifier.selectableGroup(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalSpacing = 6.dp,
+                        itemVerticalAlignment = Alignment.CenterVertically,
+                        fillMaxWidth = false,
                     ) {
                         for (preset in listOf(1f, 2f, 4f)) {
                             ThemedHudChip(
@@ -758,7 +777,6 @@ fun InventoryTexturePreviewDialog(
                             )
                         }
                     }
-                    Spacer(Modifier.weight(1f))
                     ThemedHudChip(
                         label = stringResource(R.string.commerce_inv_alpha_chip),
                         icon = Icons.Filled.GridOn,

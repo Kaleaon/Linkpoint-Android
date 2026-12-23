@@ -58,6 +58,7 @@ import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.macAquaGel
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
+import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossColors
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroOuterRimColor
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -295,11 +296,15 @@ internal fun WinampClassicShell(
                     }
 
                     if (state.isDesktopMode) {
+                        val winampMenuHeight = app.linkpoint.viewer.theme.LookResolver.resolveDesktopMenuBarChrome(
+                            desktopAdaptation = state.look.desktopAdaptation,
+                            isSharpBevel = true,
+                        ).height
                         Row(
                             modifier = Modifier
                                 .testTag("shell_winamp_desktop_menu_bar")
                                 .fillMaxWidth()
-                                .heightIn(min = DESKTOP_MENU_BAR_HEIGHT)
+                                .heightIn(min = winampMenuHeight)
                                 .background(cs.surfaceContainer)
                                 .bevel3DFrame(sunken = false, doubleBevel = false)
                                 .padding(horizontal = 6.dp, vertical = 2.dp),
@@ -373,7 +378,7 @@ private fun LiveWinampEqVisualizer(
                 .distinctUntilChanged()
         }
         val collectedFps by fpsFlow.collectAsStateWithLifecycle(
-            initialValue = state.host.latestWorldStats.value.fps.takeIf { it > 0 },
+            initialValue = null,
         )
         collectedFps
     }
@@ -871,7 +876,7 @@ internal fun resolveFrutigerAeroChromeBase(
 ): Color = color.copy(alpha = if (glassEnabled) glassAlpha else 1f)
 
 @Composable
-private fun FrutigerAeroStartOrb(
+internal fun FrutigerAeroStartOrb(
     selected: Boolean,
     glassEnabled: Boolean,
     rimWidth: Dp,
@@ -1218,6 +1223,7 @@ internal fun FrutigerAeroShell(
     val look = state.look
     val glassEnabled = LocalGlassEffectsEnabled.current
     val aeroColors = resolveFrutigerAeroShellContrastColors(cs, lp.specularHighlight)
+    val aeroGlossColors = resolveFrutigerAeroGlossColors(cs, lp)
     val navShape = look.navIndicatorShape
     val spacingUnit = layout.spacingUnit
     val listSpacing = look.listSpacing
@@ -1255,8 +1261,8 @@ internal fun FrutigerAeroShell(
                     .clip(railContainerShape)
                     .frutigerAeroGloss(
                         base = resolveFrutigerAeroChromeBase(cs.surfaceContainerHigh, 0.86f, glassEnabled),
-                        accent = cs.secondary,
-                        highlight = cs.onSurface,
+                        accent = aeroGlossColors.accent,
+                        highlight = aeroGlossColors.highlight,
                         cornerRadius = layout.cornerLarge,
                         glassEnabled = glassEnabled,
                     )
@@ -1319,8 +1325,8 @@ internal fun FrutigerAeroShell(
                                 if (active) {
                                     Modifier.frutigerAeroGloss(
                                         base = resolveFrutigerAeroChromeBase(cs.primaryContainer, 0.88f, glassEnabled), // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
-                                        accent = cs.secondary,
-                                        highlight = cs.onSurface,
+                                        accent = aeroGlossColors.accent,
+                                        highlight = aeroGlossColors.highlight,
                                         cornerRadius = layout.navIndicatorRadius.topStart,
                                         glassEnabled = glassEnabled,
                                     )
@@ -1428,8 +1434,8 @@ internal fun FrutigerAeroShell(
                             .clip(headerContainerShape)
                             .frutigerAeroGloss(
                                 base = resolveFrutigerAeroChromeBase(cs.surfaceContainerHigh, 0.88f, glassEnabled),
-                                accent = cs.secondary,
-                                highlight = cs.onSurface,
+                                accent = aeroGlossColors.accent,
+                                highlight = aeroGlossColors.highlight,
                                 cornerRadius = layout.cornerMedium,
                                 glassEnabled = glassEnabled,
                             )
@@ -1453,8 +1459,8 @@ internal fun FrutigerAeroShell(
                         .clip(railContainerShape)
                         .frutigerAeroGloss(
                             base = resolveFrutigerAeroChromeBase(cs.surfaceContainerHigh, 0.88f, glassEnabled),
-                            accent = cs.secondary,
-                            highlight = cs.onSurface,
+                            accent = aeroGlossColors.accent,
+                            highlight = aeroGlossColors.highlight,
                             cornerRadius = layout.cornerLarge,
                             glassEnabled = glassEnabled,
                         )
@@ -1489,8 +1495,8 @@ internal fun FrutigerAeroShell(
                                     if (active) {
                                         Modifier.frutigerAeroGloss(
                                             base = resolveFrutigerAeroChromeBase(cs.primaryContainer, 0.86f, glassEnabled), // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
-                                            accent = cs.secondary,
-                                            highlight = cs.onSurface,
+                                            accent = aeroGlossColors.accent,
+                                            highlight = aeroGlossColors.highlight,
                                             cornerRadius = layout.navIndicatorRadius.topStart,
                                             glassEnabled = glassEnabled,
                                         )

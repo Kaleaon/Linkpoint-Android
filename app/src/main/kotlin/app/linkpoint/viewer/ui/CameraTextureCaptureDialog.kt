@@ -75,7 +75,6 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -119,7 +118,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
-import app.linkpoint.viewer.ui.components.linkpointFocusable
+import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
@@ -1880,43 +1879,40 @@ internal fun ViewportColorLoupeDialog(
                         modifier = Modifier
                             .fillMaxSize()
                             .onSizeChanged { canvasSize = it }
-                            .linkpointFocusable()
-                            .onKeyEvent { event ->
-                                if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
-                                when (event.key) {
-                                    Key.DirectionLeft -> {
-                                        updateSampleAt(normX - LOUPE_NUDGE_STEP, normY)
-                                        true
-                                    }
+                            .linkpointDpadCapture(
+                                baseStateDescription = stateDesc,
+                                onCapturedKeyEvent = { event ->
+                                    if (event.type != KeyEventType.KeyDown) return@linkpointDpadCapture false
+                                    when (event.key) {
+                                        Key.DirectionLeft -> {
+                                            updateSampleAt(normX - LOUPE_NUDGE_STEP, normY)
+                                            true
+                                        }
 
-                                    Key.DirectionRight -> {
-                                        updateSampleAt(normX + LOUPE_NUDGE_STEP, normY)
-                                        true
-                                    }
+                                        Key.DirectionRight -> {
+                                            updateSampleAt(normX + LOUPE_NUDGE_STEP, normY)
+                                            true
+                                        }
 
-                                    Key.DirectionUp -> {
-                                        updateSampleAt(normX, normY - LOUPE_NUDGE_STEP)
-                                        true
-                                    }
+                                        Key.DirectionUp -> {
+                                            updateSampleAt(normX, normY - LOUPE_NUDGE_STEP)
+                                            true
+                                        }
 
-                                    Key.DirectionDown -> {
-                                        updateSampleAt(normX, normY + LOUPE_NUDGE_STEP)
-                                        true
-                                    }
+                                        Key.DirectionDown -> {
+                                            updateSampleAt(normX, normY + LOUPE_NUDGE_STEP)
+                                            true
+                                        }
 
-                                    Key.Enter, Key.Spacebar -> {
-                                        onColorSelected(sampledColor)
-                                        true
-                                    }
+                                        Key.DirectionCenter, Key.Enter, Key.NumPadEnter, Key.Spacebar -> {
+                                            onColorSelected(sampledColor)
+                                            true
+                                        }
 
-                                    Key.Escape -> {
-                                        onDismiss()
-                                        true
+                                        else -> false
                                     }
-
-                                    else -> false
-                                }
-                            }
+                                },
+                            )
                             .pointerInput(snapshotBitmap) {
                                 detectTapGestures { offset ->
                                     updateSampleFromOffset(offset)

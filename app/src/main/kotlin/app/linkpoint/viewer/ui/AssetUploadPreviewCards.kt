@@ -631,11 +631,9 @@ internal fun NonMeshAssetInspectionCard(
                             style = MaterialTheme.typography.labelSmall,
                             color = cs.onSurfaceVariant,
                         )
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .selectableGroup(),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ThemedFlowActionRow(
+                            modifier = Modifier.selectableGroup(),
+                            horizontalSpacing = 4.dp,
                         ) {
                             for (p in 0..6) {
                                 ThemedHudChip(

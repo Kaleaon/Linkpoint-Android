@@ -1179,4 +1179,89 @@ class AutomationRuleEngineTest {
 
         scope.cancel()
     }
+
+    @Test
+    fun `car mode connected and disconnected triggers obey debounce and cooldown and starter rule is disabled by default`() = runBlocking {
+        assertTrue(DefaultAutomationRules.STARTER_RULES.any { it.id == DefaultAutomationRules.COMMUTE_MODE.id })
+        assertFalse("Starter commute mode rule must be disabled by default", DefaultAutomationRules.COMMUTE_MODE.enabled)
+        assertEquals(AutomationTriggerType.CAR_MODE_CONNECTED, DefaultAutomationRules.COMMUTE_MODE.triggerType)
+        assertEquals(BuiltInRoutines.COMMUTE_MODE.id, DefaultAutomationRules.COMMUTE_MODE.routineId)
+
+        val policy = McpPolicyController()
+        val bridge = RecordingBridge()
+        val runner = QuickRoutineRunner(policy = policy, bridge = bridge)
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        var nowMs = 10_000L
+
+        val connectRule = DefaultAutomationRules.COMMUTE_MODE.copy(
+            enabled = true,
+            debounceMs = 80L,
+            cooldownMs = 30_000L,
+        )
+        val disconnectRule = AutomationRule(
+            id = "rule_commute_disconnect",
+            name = "Commute Restore",
+            routineId = BuiltInRoutines.CLUB_ARRIVAL.id,
+            triggerType = AutomationTriggerType.CAR_MODE_DISCONNECTED,
+            enabled = true,
+            debounceMs = 80L,
+            cooldownMs = 30_000L,
+        )
+        var activeRules = listOf(connectRule)
+        val engine = AutomationRuleEngine(
+            runner = runner,
+            policy = policy,
+            scope = scope,
+            rulesProvider = { activeRules },
+            routinesProvider = { BuiltInRoutines.ALL },
+            clockMs = { nowMs },
+        )
+
+        try {
+            // Baseline: not in car mode.
+            engine.onContextChanged(AutomationContextSnapshot(carModeActive = false))
+            delay(120L)
+            assertTrue(bridge.calls.isEmpty())
+
+            // Brief flap into car mode cancelled before debounce elapses.
+            engine.onContextChanged(AutomationContextSnapshot(carModeActive = true))
+            delay(25L)
+            engine.onContextChanged(AutomationContextSnapshot(carModeActive = false))
+            delay(140L)
+            assertTrue("Transient car mode flap must not fire", bridge.calls.isEmpty())
+
+            // Enable both connect and disconnect rules for sustained transition checks.
+            activeRules = listOf(connectRule, disconnectRule)
+
+            // Sustained car mode connect fires COMMUTE_MODE after debounce.
+            nowMs = 20_000L
+            engine.onContextChanged(AutomationContextSnapshot(carModeActive = true))
+            delay(160L)
+            assertEquals(BuiltInRoutines.COMMUTE_MODE.steps.size, bridge.calls.size)
+
+            // Disconnect fires CAR_MODE_DISCONNECTED after debounce.
+            nowMs = 25_000L
+            engine.onContextChanged(AutomationContextSnapshot(carModeActive = false))
+            delay(160L)
+            assertEquals(
+                BuiltInRoutines.COMMUTE_MODE.steps.size + BuiltInRoutines.CLUB_ARRIVAL.steps.size,
+                bridge.calls.size,
+            )
+
+            // Reconnect within cooldown (30s) must be suppressed.
+            val countBeforeCooldownCheck = bridge.calls.size
+            nowMs = 35_000L
+            engine.onContextChanged(AutomationContextSnapshot(carModeActive = true))
+            delay(160L)
+            assertEquals("Cooldown must suppress re-firing CAR_MODE_CONNECTED", countBeforeCooldownCheck, bridge.calls.size)
+
+            // Storage codec round-trips car mode trigger types.
+            val encoded = AutomationStorageCodec.encodeRules(listOf(connectRule, disconnectRule))
+            val decoded = AutomationStorageCodec.decodeRules(encoded)
+            assertNotNull(decoded)
+            assertEquals(listOf(connectRule.sanitized(), disconnectRule.sanitized()), decoded)
+        } finally {
+            scope.cancel()
+        }
+    }
 }

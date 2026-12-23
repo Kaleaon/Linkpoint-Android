@@ -22,7 +22,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -128,11 +127,11 @@ internal fun ChatTranslationSettingsPanel(
     val lp = LocalLinkpoint.current
     val activeLocale = LocalConfiguration.current.locales.get(0) ?: Locale.getDefault()
     val followsAppLanguage by host.chatTranslationFollowsAppLanguage.collectAsStateWithLifecycle()
-    val targetLang by host.chatTranslationTargetLanguage.collectAsState()
-    val localAuto by host.chatTranslationLocalAuto.collectAsState()
-    val wifiOnly by host.chatTranslationWifiOnly.collectAsState()
-    val downloadedModels by host.chatTranslationController.downloadedModels.collectAsState()
-    val packStates by host.chatTranslationController.packDownloadStates.collectAsState()
+    val targetLang by host.chatTranslationTargetLanguage.collectAsStateWithLifecycle()
+    val localAuto by host.chatTranslationLocalAuto.collectAsStateWithLifecycle()
+    val wifiOnly by host.chatTranslationWifiOnly.collectAsStateWithLifecycle()
+    val downloadedModels by host.chatTranslationController.downloadedModels.collectAsStateWithLifecycle()
+    val packStates by host.chatTranslationController.packDownloadStates.collectAsStateWithLifecycle()
     var showLanguagePicker by rememberSaveable { mutableStateOf(false) }
     var showPackManager by rememberSaveable { mutableStateOf(false) }
 

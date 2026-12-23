@@ -1676,6 +1676,7 @@ internal fun ConferenceParticipantPickerSheet(
                                             style = MaterialTheme.typography.labelLarge,
                                             color = if (isSelected) cs.primary else cs.onSurfaceVariant,
                                             maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                         )
                                     }
                                 },

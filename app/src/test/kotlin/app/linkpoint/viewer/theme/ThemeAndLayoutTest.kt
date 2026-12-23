@@ -470,6 +470,7 @@ class ThemeAndLayoutTest {
     @Test
     fun featuredDesignCombosResolveToValidLayoutsAndPalettes() {
         assertTrue("Expected curated featured design combos", LayoutPacks.FEATURED_COMBOS.size >= 12)
+        assertEquals("m3_expressive_dark", LayoutPacks.FEATURED_COMBOS.first().id)
         val layoutKeys = LayoutPacks.ALL.map { it.key }.toSet()
         val paletteKeys = Palettes.ALL.map { it.key }.toSet() + Palettes.MATERIAL_YOU_KEY
         val comboIds = LayoutPacks.FEATURED_COMBOS.map { it.id }
@@ -1949,18 +1950,36 @@ class ThemeAndLayoutTest {
         assertTrue(def.sweep.showElbowBar)
 
         for (pack in LayoutPacks.ALL) {
-            if (pack.key == LayoutPacks.LCARS.key) {
-                assertEquals(
-                    "LCARS layout must set windowChrome.headerStyle to LCARS_ELBOW",
-                    DesktopHeaderStyle.LCARS_ELBOW,
-                    pack.desktopAdaptation.windowChrome.headerStyle,
-                )
-                assertEquals(28.dp, pack.desktopAdaptation.windowChrome.titleBarHeight)
-                assertEquals(DesktopCornerStyle.PILL, pack.desktopAdaptation.windowChrome.cornerStyle)
-                assertEquals(22.dp, pack.desktopAdaptation.windowChrome.panelRadius)
-                assertEquals(999.dp, pack.desktopAdaptation.windowChrome.controlRadius)
-            } else {
-                assertEquals("${pack.key} default desktopAdaptation", def, pack.desktopAdaptation)
+            when (pack.key) {
+                LayoutPacks.LCARS.key -> {
+                    assertEquals(
+                        "LCARS layout must set windowChrome.headerStyle to LCARS_ELBOW",
+                        DesktopHeaderStyle.LCARS_ELBOW,
+                        pack.desktopAdaptation.windowChrome.headerStyle,
+                    )
+                    assertEquals(28.dp, pack.desktopAdaptation.windowChrome.titleBarHeight)
+                    assertEquals(DesktopCornerStyle.PILL, pack.desktopAdaptation.windowChrome.cornerStyle)
+                    assertEquals(22.dp, pack.desktopAdaptation.windowChrome.panelRadius)
+                    assertEquals(999.dp, pack.desktopAdaptation.windowChrome.controlRadius)
+                }
+
+                LayoutPacks.FRUTIGER_AERO.key -> {
+                    assertEquals(
+                        "FRUTIGER_AERO layout must set windowChrome.headerStyle to GLASS",
+                        DesktopHeaderStyle.GLASS,
+                        pack.desktopAdaptation.windowChrome.headerStyle,
+                    )
+                    assertEquals(26.dp, pack.desktopAdaptation.windowChrome.titleBarHeight)
+                    assertEquals(DesktopCornerStyle.ROUNDED, pack.desktopAdaptation.windowChrome.cornerStyle)
+                    assertEquals(18.dp, pack.desktopAdaptation.windowChrome.panelRadius)
+                    assertEquals(12.dp, pack.desktopAdaptation.windowChrome.controlRadius)
+                    assertEquals(12.dp, pack.desktopAdaptation.taskbar.buttonRadius)
+                    assertEquals(12.dp, pack.desktopAdaptation.taskbar.quickChatBorderRadius)
+                }
+
+                else -> {
+                    assertEquals("${pack.key} default desktopAdaptation", def, pack.desktopAdaptation)
+                }
             }
         }
 
@@ -2147,6 +2166,325 @@ class ThemeAndLayoutTest {
             regressionPaletteKeys,
             seenRegressionPalettes,
         )
+    }
+
+    @Test
+    fun all24DesktopAdaptationFieldsAffectResolvedDesktopChromeOutput() {
+        val palette = Palettes.byKey("ink")
+        val layout = LayoutPacks.POLISHED
+        val scheme = buildLinkpointColorScheme(palette, layout)
+        val base = DesktopAdaptation.DEFAULT
+
+        val baseFloater = LookResolver.resolveFloaterChrome(
+            layout = layout,
+            colorScheme = scheme,
+            isActive = true,
+            isShaded = false,
+            desktopAdaptation = base,
+        )
+
+        // 1. windowChrome.titleBarHeight
+        val mutatedTitleHeight = LookResolver.resolveFloaterChrome(
+            layout = layout,
+            colorScheme = scheme,
+            isActive = true,
+            isShaded = false,
+            desktopAdaptation = base.copy(windowChrome = base.windowChrome.copy(titleBarHeight = 34.dp)),
+        )
+        assertNotEquals(baseFloater.titleBarHeight, mutatedTitleHeight.titleBarHeight)
+        assertEquals(34.dp, mutatedTitleHeight.titleBarHeight)
+
+        // 2. windowChrome.headerStyle (all 8 variants)
+        for (style in DesktopHeaderStyle.entries) {
+            val resolved = LookResolver.resolveFloaterChrome(
+                layout = layout,
+                colorScheme = scheme,
+                isActive = true,
+                isShaded = false,
+                desktopAdaptation = base.copy(windowChrome = base.windowChrome.copy(headerStyle = style)),
+            )
+            assertEquals(style, resolved.headerStyle)
+            if (style != base.windowChrome.headerStyle) {
+                assertNotEquals("headerStyle=$style must change resolved floater chrome", baseFloater, resolved)
+            }
+        }
+
+        // 3. windowChrome.cornerStyle (all 4 variants)
+        for (corner in DesktopCornerStyle.entries) {
+            val resolved = LookResolver.resolveFloaterChrome(
+                layout = layout,
+                colorScheme = scheme,
+                isActive = true,
+                isShaded = false,
+                desktopAdaptation = base.copy(windowChrome = base.windowChrome.copy(cornerStyle = corner)),
+            )
+            assertEquals(corner, resolved.cornerStyle)
+            if (corner != base.windowChrome.cornerStyle) {
+                assertNotEquals("cornerStyle=$corner must change resolved shape", baseFloater.shape, resolved.shape)
+            }
+        }
+
+        // 4. windowChrome.panelRadius
+        val mutatedPanelRadius = LookResolver.resolveFloaterChrome(
+            layout = layout,
+            colorScheme = scheme,
+            isActive = true,
+            isShaded = false,
+            desktopAdaptation = base.copy(windowChrome = base.windowChrome.copy(panelRadius = 18.dp)),
+        )
+        assertNotEquals(baseFloater.shape, mutatedPanelRadius.shape)
+        assertEquals(18.dp, mutatedPanelRadius.panelRadius)
+
+        // 5. windowChrome.controlRadius
+        val mutatedControlRadius = LookResolver.resolveFloaterChrome(
+            layout = layout,
+            colorScheme = scheme,
+            isActive = true,
+            isShaded = false,
+            desktopAdaptation = base.copy(windowChrome = base.windowChrome.copy(controlRadius = 2.dp)),
+        )
+        assertNotEquals(baseFloater.actionButtonShape, mutatedControlRadius.actionButtonShape)
+        assertEquals(2.dp, mutatedControlRadius.controlRadius)
+
+        // 6. windowChrome.borderWidth
+        val mutatedBorderWidth = LookResolver.resolveFloaterChrome(
+            layout = layout,
+            colorScheme = scheme,
+            isActive = true,
+            isShaded = false,
+            desktopAdaptation = base.copy(windowChrome = base.windowChrome.copy(borderWidth = 3.dp)),
+        )
+        assertNotEquals(baseFloater.borderWidth, mutatedBorderWidth.borderWidth)
+        assertEquals(3.dp, mutatedBorderWidth.borderWidth)
+        assertEquals(3.dp, mutatedBorderWidth.border?.width)
+
+        // 7. windowChrome.shadow
+        val mutatedShadow = LookResolver.resolveFloaterChrome(
+            layout = layout,
+            colorScheme = scheme,
+            isActive = true,
+            isShaded = false,
+            desktopAdaptation = base.copy(windowChrome = base.windowChrome.copy(shadow = DesktopShadowSpec.NONE)),
+        )
+        assertNotEquals(baseFloater.shadow, mutatedShadow.shadow)
+        assertNotEquals(baseFloater.elevation, mutatedShadow.elevation)
+        assertEquals(0.dp, mutatedShadow.elevation)
+
+        // menuBar (6 fields: 8..13)
+        val baseMenu = LookResolver.resolveDesktopMenuBarChrome(base)
+        // 8. menuBar.height
+        val mutatedMenuHeight = LookResolver.resolveDesktopMenuBarChrome(
+            base.copy(menuBar = base.menuBar.copy(height = 36.dp)),
+        )
+        assertNotEquals(baseMenu.height, mutatedMenuHeight.height)
+        assertEquals(36.dp, mutatedMenuHeight.height)
+        assertEquals(
+            "menuBar height must clamp to >= 24.dp minimum pointer target",
+            24.dp,
+            LookResolver.resolveDesktopMenuBarChrome(base.copy(menuBar = base.menuBar.copy(height = 16.dp))).height,
+        )
+
+        // 9. menuBar.fontSize
+        val mutatedMenuFontSize = LookResolver.resolveDesktopMenuBarChrome(
+            base.copy(menuBar = base.menuBar.copy(fontSize = 14.sp)),
+        )
+        assertNotEquals(baseMenu.fontSize, mutatedMenuFontSize.fontSize)
+        assertEquals(14.sp, mutatedMenuFontSize.fontSize)
+
+        // 10. menuBar.letterSpacingEm
+        val mutatedMenuLetterSpacing = LookResolver.resolveDesktopMenuBarChrome(
+            base.copy(menuBar = base.menuBar.copy(letterSpacingEm = 0.18f)),
+        )
+        assertNotEquals(baseMenu.letterSpacingEm, mutatedMenuLetterSpacing.letterSpacingEm)
+        assertEquals(0.18f, mutatedMenuLetterSpacing.letterSpacingEm, 0.0001f)
+
+        // 11. menuBar.textTransform
+        val mutatedMenuTransform = LookResolver.resolveDesktopMenuBarChrome(
+            base.copy(menuBar = base.menuBar.copy(textTransform = DesktopTextTransform.LOWERCASE)),
+        )
+        assertNotEquals(baseMenu.textTransform, mutatedMenuTransform.textTransform)
+        assertEquals("FILE", LookResolver.applyDesktopTextTransform("File", DesktopTextTransform.UPPERCASE))
+        assertEquals("file", LookResolver.applyDesktopTextTransform("File", DesktopTextTransform.LOWERCASE))
+        assertEquals("File", LookResolver.applyDesktopTextTransform("File", DesktopTextTransform.NONE))
+
+        // 12. menuBar.dropdownRadius
+        val mutatedDropdownRadius = LookResolver.resolveDesktopMenuBarChrome(
+            base.copy(menuBar = base.menuBar.copy(dropdownRadius = 0.dp)),
+        )
+        assertNotEquals(baseMenu.dropdownShape, mutatedDropdownRadius.dropdownShape)
+        assertEquals(RectangleShape, mutatedDropdownRadius.dropdownShape)
+
+        // 13. menuBar.dropdownShadow
+        val mutatedDropdownShadow = LookResolver.resolveDesktopMenuBarChrome(
+            base.copy(menuBar = base.menuBar.copy(dropdownShadow = DesktopShadowSpec.NONE)),
+        )
+        assertNotEquals(baseMenu.dropdownShadow, mutatedDropdownShadow.dropdownShadow)
+        assertNotEquals(baseMenu.dropdownShadowElevation, mutatedDropdownShadow.dropdownShadowElevation)
+        assertEquals(0.dp, mutatedDropdownShadow.dropdownShadowElevation)
+
+        // taskbar (4 fields: 14..17)
+        val baseTaskbar = LookResolver.resolveDesktopTaskbarChrome(base)
+        // 14. taskbar.height
+        val mutatedTaskbarHeight = LookResolver.resolveDesktopTaskbarChrome(
+            base.copy(taskbar = base.taskbar.copy(height = 48.dp)),
+        )
+        assertNotEquals(baseTaskbar.height, mutatedTaskbarHeight.height)
+        assertEquals(48.dp, mutatedTaskbarHeight.height)
+        assertEquals(
+            "taskbar height must clamp to >= 24.dp minimum pointer target",
+            24.dp,
+            LookResolver.resolveDesktopTaskbarChrome(base.copy(taskbar = base.taskbar.copy(height = 18.dp))).height,
+        )
+
+        // 15. taskbar.buttonRadius
+        val mutatedTaskbarButtonRadius = LookResolver.resolveDesktopTaskbarChrome(
+            base.copy(taskbar = base.taskbar.copy(buttonRadius = 0.dp)),
+        )
+        assertNotEquals(baseTaskbar.buttonShape, mutatedTaskbarButtonRadius.buttonShape)
+        assertEquals(RectangleShape, mutatedTaskbarButtonRadius.buttonShape)
+
+        // 16. taskbar.dockAlignment
+        val mutatedDockAlignment = LookResolver.resolveDesktopTaskbarChrome(
+            base.copy(taskbar = base.taskbar.copy(dockAlignment = DesktopDockAlignment.CENTER)),
+        )
+        assertNotEquals(baseTaskbar.dockAlignment, mutatedDockAlignment.dockAlignment)
+        assertEquals(DesktopDockAlignment.CENTER, mutatedDockAlignment.dockAlignment)
+
+        // 17. taskbar.quickChatBorderRadius
+        val mutatedQuickChatRadius = LookResolver.resolveDesktopTaskbarChrome(
+            base.copy(taskbar = base.taskbar.copy(quickChatBorderRadius = 16.dp)),
+        )
+        assertNotEquals(baseTaskbar.quickChatShape, mutatedQuickChatRadius.quickChatShape)
+        assertEquals(RoundedCornerShape(16.dp), mutatedQuickChatRadius.quickChatShape)
+
+        // cameraHud (3 fields: 18..20)
+        val baseHud = LookResolver.resolveDesktopCameraHudChrome(base)
+        // 18. cameraHud.panelRadius
+        val mutatedHudPanelRadius = LookResolver.resolveDesktopCameraHudChrome(
+            base.copy(cameraHud = base.cameraHud.copy(panelRadius = 18.dp)),
+        )
+        assertNotEquals(baseHud.panelShape, mutatedHudPanelRadius.panelShape)
+        assertEquals(RoundedCornerShape(18.dp), mutatedHudPanelRadius.panelShape)
+
+        // 19. cameraHud.buttonRadius
+        val mutatedHudButtonRadius = LookResolver.resolveDesktopCameraHudChrome(
+            base.copy(cameraHud = base.cameraHud.copy(buttonRadius = 0.dp)),
+        )
+        assertNotEquals(baseHud.buttonShape, mutatedHudButtonRadius.buttonShape)
+        assertEquals(RectangleShape, mutatedHudButtonRadius.buttonShape)
+
+        // 20. cameraHud.shadow
+        val mutatedHudShadow = LookResolver.resolveDesktopCameraHudChrome(
+            base.copy(cameraHud = base.cameraHud.copy(shadow = DesktopShadowSpec.NONE)),
+        )
+        assertNotEquals(baseHud.shadow, mutatedHudShadow.shadow)
+        assertNotEquals(baseHud.shadowElevation, mutatedHudShadow.shadowElevation)
+        assertEquals(0.dp, mutatedHudShadow.shadowElevation)
+
+        // sweep (4 fields: 21..24)
+        // 21. sweep.elbowWidth
+        val mutatedElbowWidth = LookResolver.resolveFloaterChrome(
+            layout = layout,
+            colorScheme = scheme,
+            isActive = true,
+            isShaded = false,
+            desktopAdaptation = base.copy(sweep = base.sweep.copy(elbowWidth = 42.dp)),
+        )
+        assertNotEquals(baseFloater.elbowWidth, mutatedElbowWidth.elbowWidth)
+        assertEquals(42.dp, mutatedElbowWidth.elbowBadge.elbowWidth)
+
+        // 22. sweep.titleCapRadius
+        val mutatedTitleCapRadius = LookResolver.resolveFloaterChrome(
+            layout = layout,
+            colorScheme = scheme,
+            isActive = true,
+            isShaded = false,
+            desktopAdaptation = base.copy(sweep = base.sweep.copy(titleCapRadius = 20.dp)),
+        )
+        assertNotEquals(baseFloater.titleCapRadius, mutatedTitleCapRadius.titleCapRadius)
+        assertNotEquals(baseFloater.elbowBadge.shape, mutatedTitleCapRadius.elbowBadge.shape)
+
+        // 23. sweep.accentBand
+        val mutatedAccentBand = LookResolver.resolveFloaterChrome(
+            layout = layout,
+            colorScheme = scheme,
+            isActive = true,
+            isShaded = false,
+            desktopAdaptation = base.copy(sweep = base.sweep.copy(accentBand = DesktopAccentBand.SECONDARY)),
+        )
+        assertNotEquals(baseFloater.accentBand, mutatedAccentBand.accentBand)
+        assertNotEquals(baseFloater.elbowBadge.background, mutatedAccentBand.elbowBadge.background)
+
+        // 24. sweep.showElbowBar
+        val mutatedShowElbowBar = LookResolver.resolveFloaterChrome(
+            layout = layout,
+            colorScheme = scheme,
+            isActive = true,
+            isShaded = false,
+            desktopAdaptation = base.copy(sweep = base.sweep.copy(showElbowBar = false)),
+        )
+        assertNotEquals(baseFloater.showElbowBar, mutatedShowElbowBar.showElbowBar)
+        assertNotEquals(baseFloater.elbowBadge.visible, mutatedShowElbowBar.elbowBadge.visible)
+    }
+
+    @Test
+    fun all64CanonicalPalettesMaintainWcagAaContrastAndMinTargetsAcrossDesktopChrome() {
+        val sampleLayouts = listOf(
+            LayoutPacks.POLISHED,
+            LayoutPacks.WIN95,
+            LayoutPacks.LCARS,
+            LayoutPacks.TERMINAL,
+            LayoutPacks.PRESS,
+        )
+        for (palette in Palettes.ALL) {
+            val adaptation = requireNotNull(palette.desktopAdaptation) {
+                "Palette '${palette.key}' must provide desktopAdaptation"
+            }
+            val menuChrome = LookResolver.resolveDesktopMenuBarChrome(adaptation)
+            val taskbarChrome = LookResolver.resolveDesktopTaskbarChrome(adaptation)
+            assertTrue("${palette.key} menuBar height >= 24dp", menuChrome.height >= 24.dp)
+            assertTrue("${palette.key} taskbar height >= 24dp", taskbarChrome.height >= 24.dp)
+
+            for (layout in sampleLayouts) {
+                val scheme = buildLinkpointColorScheme(palette, layout)
+                for (isActive in listOf(true, false)) {
+                    val chrome = LookResolver.resolveFloaterChrome(
+                        layout = layout,
+                        colorScheme = scheme,
+                        isActive = isActive,
+                        isShaded = false,
+                        desktopAdaptation = adaptation,
+                    )
+                    val tag = "${palette.key}/${layout.key} active=$isActive"
+                    assertTrue("$tag titleBarHeight >= 24dp", chrome.titleBarHeight >= 24.dp)
+                    assertTrue("$tag actionButtonSize >= 24dp", chrome.actionButtonSize >= 24.dp)
+                    assertContrast(
+                        "$tag titleBar text",
+                        chrome.titleBarForeground,
+                        chrome.titleBarBackground,
+                        ColorContrast.WCAG_AA_TEXT,
+                    )
+                    assertContrast(
+                        "$tag headerAccentRuleColor",
+                        chrome.headerAccentRuleColor,
+                        chrome.titleBarBackground,
+                        ColorContrast.WCAG_AA_CHROME,
+                    )
+                    if (chrome.elbowBadge.visible) {
+                        assertContrast(
+                            "$tag elbowBadge text",
+                            chrome.elbowBadge.foreground,
+                            chrome.elbowBadge.background,
+                            ColorContrast.WCAG_AA_TEXT,
+                        )
+                    }
+                    if (layout.shadowPolicy == ShadowPolicy.BEVEL) {
+                        assertNull("$tag BEVEL must omit flat border", chrome.border)
+                        assertEquals("$tag BEVEL must use RectangleShape", RectangleShape, chrome.shape)
+                    }
+                }
+            }
+        }
     }
 
     private fun assertContrast(label: String, fg: Color, bg: Color, minRatio: Double) {

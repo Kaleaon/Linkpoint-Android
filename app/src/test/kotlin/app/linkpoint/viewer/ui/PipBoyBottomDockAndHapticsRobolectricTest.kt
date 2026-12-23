@@ -46,6 +46,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -216,8 +217,9 @@ class PipBoyBottomDockAndHapticsRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w360dp-h800dp", fontScale = 1.5f)
+    @Config(qualifiers = "w360dp-h800dp")
     fun compactPipBoyBottomDock_showsDirectionalOverflowCuesWhenScrollable() {
+        RuntimeEnvironment.setFontScale(1.5f)
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         var selected by mutableStateOf(NavDestination.CHAT)
 
@@ -308,8 +310,9 @@ class PipBoyBottomDockAndHapticsRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w360dp-h800dp", fontScale = 1.3f)
+    @Config(qualifiers = "w360dp-h800dp")
     fun compactPipBoyBottomDock_at360dpLargeFont13x_scrollsWithFullLabelAndDisablesDragScrubbing() {
+        RuntimeEnvironment.setFontScale(1.3f)
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         var selected by mutableStateOf(NavDestination.CHAT)
 
