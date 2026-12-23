@@ -1522,6 +1522,7 @@
     <string name="world_build_rez_studio_plan_blocker_create_denied">لا تسمح هذه القطعة بإنشاء كائنات هنا.</string>
     <string name="world_build_rez_studio_plan_blocker_disconnected">أعد الاتصال بالمنطقة قبل إنشاء خطة الاستوديو.</string>
     <string name="world_build_rez_studio_plan_blocker_empty">لا تحتوي خطة الاستوديو هذه على أي كائنات للإنشاء.</string>
+    <string name="world_build_rez_studio_plan_blocker_linkset_limit">عدد الكائنات في المجموعة المرتبطة (%1$d) يتجاوز الحد الأقصى المسموح به (%2$d).</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">بانتظار تفاصيل القطعة النشطة من المحاكي.</string>
     <string name="world_build_rez_studio_plan_blocker_rlva">إنشاء الكائنات مقيد حاليًا بواسطة RLVa.</string>
     <string name="world_build_rez_studio_plan_budget_label">الميزانية المستهدفة: %1$d LI (المتبقي %2$d)</string>
@@ -2870,6 +2871,8 @@
     </plurals>
     <string name="world_hud_stats_shadows_suffix"> · ظلال</string>
     <string name="world_hud_status_drop_requested">تم طلب إسقاط %1$s.</string>
+    <string name="world_hud_targets_chip">الأهداف</string>
+    <string name="world_hud_targets_chip_cd">فتح منتقي الأهداف</string>
     <string name="world_hud_toggle_cd">تبديل إظهار %1$s</string>
     <string name="world_inline_cam_front">أمامي</string>
     <string name="world_inline_cam_front_cd">تثبيت الكاميرا على المنظور الأمامي</string>
@@ -2993,6 +2996,7 @@
     <string name="world_live_face_camera_denied">يلزم إذن الكاميرا لتحريك الوجه المباشر. تبقى مزامنة الشفاه الصوتية نشطة.</string>
     <string name="world_live_face_camera_error">تم إيقاف كاميرا الوجه المباشر بسبب خطأ في الكاميرا. تبقى مزامنة الشفاه الصوتية نشطة.</string>
     <string name="world_live_face_paused_battery">تم إيقاف كاميرا الوجه المباشر مؤقتًا أثناء تفعيل موفر البطارية. تبقى مزامنة الشفاه الصوتية نشطة.</string>
+    <string name="world_live_face_paused_low_memory">تم إيقاف كاميرا الوجه المباشر مؤقتًا بسبب انخفاض ذاكرة الجهاز. تبقى مزامنة الشفاه الصوتية نشطة.</string>
     <string name="world_live_face_paused_privacy">تم إيقاف كاميرا الوجه المباشر مؤقتًا أثناء تفعيل درع الخصوصية. تبقى مزامنة الشفاه الصوتية نشطة.</string>
     <string name="world_live_face_paused_thermal">تم إيقاف كاميرا الوجه المباشر مؤقتًا بسبب حرارة الجهاز. تبقى مزامنة الشفاه الصوتية نشطة.</string>
     <string name="world_lsl_preproc_button">المعالج المسبق</string>
@@ -3952,6 +3956,7 @@
     <string name="world_poser_capture_mode_face">الوجه</string>
     <string name="world_poser_capture_no_face">لم يتم اكتشاف تعبير وجه. جرب إضاءة أفضل وواجه الكاميرا مباشرة.</string>
     <string name="world_poser_capture_no_pose">لم يتم اكتشاف وضعية جسم واضحة. جرّب إضاءة أفضل أو منظوراً أوضح للشخص.</string>
+    <string name="world_poser_capture_paused_low_memory">تم إيقاف التقاط الكاميرا المباشرة مؤقتًا بسبب انخفاض ذاكرة الجهاز.</string>
     <string name="world_poser_capture_pick_photo">اختيار صورة</string>
     <string name="world_poser_capture_pose_action">التقاط وضعية</string>
     <string name="world_poser_capture_processing">جارٍ اكتشاف نقاط الوضعية ثلاثية الأبعاد…</string>
@@ -4432,6 +4437,17 @@
     <string name="world_sound_world_master_note">يكتم الصوت ثلاثي الأبعاد وموسيقى ووسائط القطعة. تبقى نغمات الواجهة مستقلة.</string>
     <string name="world_sound_world_master_percent">رئيسي العالم %1$d%%</string>
     <string name="world_sound_world_master_volume">مستوى الصوت الرئيسي للعالم</string>
+    <string name="world_target_picker_close_cd">إغلاق منتقي الأهداف</string>
+    <string name="world_target_picker_empty_all">لا توجد أفاتارات أو كائنات قريبة ضمن %1$s.</string>
+    <string name="world_target_picker_empty_avatars">لا توجد أفاتارات قريبة ضمن %1$s.</string>
+    <string name="world_target_picker_empty_objects">لا توجد كائنات قريبة ضمن %1$s.</string>
+    <string name="world_target_picker_meta_friend">صديق</string>
+    <string name="world_target_picker_meta_scripted">مبرمج</string>
+    <string name="world_target_picker_open_area_search">فتح البحث الكامل في المنطقة</string>
+    <string name="world_target_picker_subtitle">المس أو اجلس أو أرسل رسالة فورية لما تختاره</string>
+    <string name="world_target_picker_title">اختر هدفاً</string>
+    <string name="world_target_picker_type_avatar">أفاتار</string>
+    <string name="world_target_picker_type_object">كائن</string>
     <string name="world_teleport_destination_fallback">الوجهة</string>
     <string name="world_teleport_failed_destination">فشل الانتقال الفوري · %1$s</string>
     <string name="world_teleport_history_collapse_cd">طي قائمة مواقع الانتقال الفوري الأخيرة</string>

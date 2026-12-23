@@ -1267,6 +1267,7 @@
     <string name="world_build_rez_studio_plan_blocker_create_denied">이 구획에서는 오브젝트를 생성할 수 없습니다.</string>
     <string name="world_build_rez_studio_plan_blocker_disconnected">스튜디오 플랜을 레즈하기 전에 리전에 다시 연결하세요.</string>
     <string name="world_build_rez_studio_plan_blocker_empty">이 스튜디오 플랜에는 레즈할 프림이 없습니다.</string>
+    <string name="world_build_rez_studio_plan_blocker_linkset_limit">링크셋 프림 수(%1$d)가 허용된 최대치(%2$d)를 초과했습니다.</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">시뮬레이터에서 현재 구획 정보를 기다리는 중입니다.</string>
     <string name="world_build_rez_studio_plan_blocker_rlva">현재 RLVa 제한으로 오브젝트 레즈가 차단되었습니다.</string>
     <string name="world_build_rez_studio_plan_budget_label">목표 예산: %1$d LI (%2$d 남음)</string>
@@ -2385,6 +2386,8 @@
     </plurals>
     <string name="world_hud_stats_shadows_suffix"> · 그림자</string>
     <string name="world_hud_status_drop_requested">%1$s 내려놓기를 요청했습니다.</string>
+    <string name="world_hud_targets_chip">대상</string>
+    <string name="world_hud_targets_chip_cd">대상 선택기 열기</string>
     <string name="world_hud_toggle_cd">%1$s 표시 전환</string>
     <string name="world_inline_cam_front">정면</string>
     <string name="world_inline_cam_front_cd">카메라를 정면 보기로 맞춤</string>
@@ -2498,6 +2501,7 @@
     <string name="world_live_face_camera_denied">라이브 얼굴 표정 추적에는 카메라 권한이 필요합니다. 음성 립싱크는 계속 활성 상태입니다.</string>
     <string name="world_live_face_camera_error">카메라 오류로 인해 라이브 얼굴 카메라가 일시 중지되었습니다. 음성 립싱크는 계속 활성 상태입니다.</string>
     <string name="world_live_face_paused_battery">배터리 절약 모드에서는 라이브 얼굴 카메라가 일시 중지됩니다. 음성 립싱크는 계속 활성 상태입니다.</string>
+    <string name="world_live_face_paused_low_memory">기기 메모리 부족으로 인해 라이브 얼굴 카메라가 일시 중지되었습니다. 음성 립싱크는 계속 활성 상태입니다.</string>
     <string name="world_live_face_paused_privacy">개인정보 보호 쉴드가 활성화된 동안 라이브 얼굴 카메라가 일시 중지됩니다. 음성 립싱크는 계속 활성 상태입니다.</string>
     <string name="world_live_face_paused_thermal">기기 발열로 인해 라이브 얼굴 카메라가 일시 중지되었습니다. 음성 립싱크는 계속 활성 상태입니다.</string>
     <string name="world_lsl_preproc_button">전처리기</string>
@@ -3332,6 +3336,7 @@
     <string name="world_poser_capture_mode_face">얼굴</string>
     <string name="world_poser_capture_no_face">얼굴 표정이 감지되지 않았습니다. 조명을 밝게 하고 카메라를 정면으로 보세요.</string>
     <string name="world_poser_capture_no_pose">명확한 신체 포즈가 감지되지 않았습니다. 조명을 밝게 하거나 대상이 더 잘 보이게 조정해 보세요.</string>
+    <string name="world_poser_capture_paused_low_memory">기기 메모리 부족으로 인해 라이브 카메라 캡처가 일시 중지되었습니다.</string>
     <string name="world_poser_capture_pick_photo">사진 선택</string>
     <string name="world_poser_capture_pose_action">포즈 캡처</string>
     <string name="world_poser_capture_processing">3D 포즈 랜드마크 감지 중…</string>
@@ -3767,6 +3772,17 @@
     <string name="world_sound_world_master_note">3D 사운드, 구획 음악 및 구획 미디어를 음소거합니다. UI 알림음은 별도로 유지됩니다.</string>
     <string name="world_sound_world_master_percent">월드 마스터 %1$d%%</string>
     <string name="world_sound_world_master_volume">월드 마스터 볼륨</string>
+    <string name="world_target_picker_close_cd">대상 선택기 닫기</string>
+    <string name="world_target_picker_empty_all">%1$s 이내에 주변 아바타나 오브젝트가 없습니다.</string>
+    <string name="world_target_picker_empty_avatars">%1$s 이내에 주변 아바타가 없습니다.</string>
+    <string name="world_target_picker_empty_objects">%1$s 이내에 주변 오브젝트가 없습니다.</string>
+    <string name="world_target_picker_meta_friend">친구</string>
+    <string name="world_target_picker_meta_scripted">스크립트됨</string>
+    <string name="world_target_picker_open_area_search">전체 지역검색 열기</string>
+    <string name="world_target_picker_subtitle">선택한 대상을 터치하거나 앉거나 IM 보내기</string>
+    <string name="world_target_picker_title">대상 선택</string>
+    <string name="world_target_picker_type_avatar">아바타</string>
+    <string name="world_target_picker_type_object">오브젝트</string>
     <string name="world_teleport_destination_fallback">목적지</string>
     <string name="world_teleport_failed_destination">텔레포트 실패 · %1$s</string>
     <string name="world_teleport_history_collapse_cd">최근 텔레포트 위치 드롭다운 접기</string>

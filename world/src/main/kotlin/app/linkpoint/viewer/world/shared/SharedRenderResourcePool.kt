@@ -256,6 +256,9 @@ class SharedRenderResourcePool(
     private val backendSwapPinDepth = AtomicInteger(0)
     private val textureEpoch = AtomicLong(0L)
 
+    /** Shared bounded LRU background cache for CPU-packed split `KHR_materials_specular` textures. */
+    val splitSpecularPackCache: SplitSpecularPackCache = SplitSpecularPackCache()
+
     internal fun currentTextureEpoch(): Long = textureEpoch.get()
 
     internal fun advanceTextureEpoch(): Long = synchronized(textureLock) {
@@ -822,6 +825,7 @@ class SharedRenderResourcePool(
             textureLru.clear()
             _texturePoolBytes = 0L
         }
+        splitSpecularPackCache.clear()
         textureStreamer.clear()
         textureStagingPool.clear()
         geometryScratchPool.clear()
@@ -833,6 +837,7 @@ class SharedRenderResourcePool(
 
     /** Shut down background streaming worker threads cleanly. */
     fun shutdown() {
+        splitSpecularPackCache.close()
         textureStreamer.shutdown()
         clear()
     }
