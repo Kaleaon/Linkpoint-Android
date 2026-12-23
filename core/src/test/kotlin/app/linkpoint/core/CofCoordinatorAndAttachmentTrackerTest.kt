@@ -13,6 +13,7 @@ import app.linkpoint.core.model.CofSyncFailureKind
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.SaveOutfitResult
 import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.model.WearableType
@@ -3624,6 +3625,430 @@ class CofCoordinatorAndAttachmentTrackerTest {
         assertFalse("COF folder must be marked stale after partial UDP delete failure", cofId in invFlow.value.loaded)
         assertEquals(1, failures.size)
         assertEquals("UDP send failed", failures[0].second?.message)
+    }
+
+    @Test
+    fun wearOutfitFolderReplacePurgesBrokenConfirmedMissingUnclassifiedAndNonOutfitLinksAndSavesCleanly(): Unit = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val myOutfitsId = UUID.randomUUID()
+        val newOutfitId = UUID.randomUUID()
+
+        val shapeId = UUID.randomUUID()
+        val skinId = UUID.randomUUID()
+        val carriedPantsId = UUID.randomUUID()
+        val lockedJacketId = UUID.randomUUID()
+        val lockedNeckAttachId = UUID.randomUUID()
+        val incomingShirtId = UUID.randomUUID()
+
+        val selfCycleId = UUID.randomUUID()
+        val cycleAId = UUID.randomUUID()
+        val cycleBId = UUID.randomUUID()
+        val confirmedMissingAttachId = UUID.randomUUID()
+        val confirmedMissingShirtId = UUID.randomUUID()
+
+        val cofShapeLink = InventoryItem(UUID.randomUUID(), cofId, "Shape", ViewerSession.AT_LINK, 18, "", shapeId, flags = WearableType.SHAPE.code)
+        val cofSkinLink = InventoryItem(UUID.randomUUID(), cofId, "Skin", ViewerSession.AT_LINK, 18, "", skinId, flags = WearableType.SKIN.code)
+        val cofCarriedPantsLink = InventoryItem(UUID.randomUUID(), cofId, "Carried Pants", ViewerSession.AT_LINK, 18, "", carriedPantsId, flags = WearableType.PANTS.code)
+        val cofLockedJacketLink = InventoryItem(UUID.randomUUID(), cofId, "Locked Jacket", ViewerSession.AT_LINK, 18, "", lockedJacketId, flags = WearableType.JACKET.code)
+        val cofLockedNeckLink = InventoryItem(UUID.randomUUID(), cofId, "RLV Collar", ViewerSession.AT_LINK, 6, "", lockedNeckAttachId)
+
+        val nullUuidAttachLink = InventoryItem(UUID.randomUUID(), cofId, "Broken Object Link", ViewerSession.AT_LINK, 6, "", Messages.NULL_UUID)
+        val nullUuidMeshLink = InventoryItem(UUID.randomUUID(), cofId, "Broken Mesh Link", ViewerSession.AT_LINK, 22, "", Messages.NULL_UUID)
+        val nullTargetLink = InventoryItem(UUID.randomUUID(), cofId, "Null Target Link", ViewerSession.AT_LINK, 6, "", null)
+        val selfCycleLink = InventoryItem(selfCycleId, cofId, "Self Cycle Link", ViewerSession.AT_LINK, 6, "", selfCycleId)
+        val cycleLinkA = InventoryItem(cycleAId, cofId, "Cycle Link A", ViewerSession.AT_LINK, 6, "", cycleBId)
+        val cycleLinkB = InventoryItem(cycleBId, cofId, "Cycle Link B", ViewerSession.AT_LINK, 6, "", cycleAId)
+        val confirmedMissingAttachLink = InventoryItem(UUID.randomUUID(), cofId, "Missing Attachment", ViewerSession.AT_LINK, 6, "", confirmedMissingAttachId)
+        val confirmedMissingWearableLink = InventoryItem(UUID.randomUUID(), cofId, "Missing Shirt", ViewerSession.AT_LINK, 18, "", confirmedMissingShirtId, flags = WearableType.SHIRT.code)
+        val unmappedInvTypeNoneLink = InventoryItem(UUID.randomUUID(), cofId, "Unmapped None", ViewerSession.AT_LINK, -1, "", UUID.randomUUID())
+        val unmappedInvTypeOtherLink = InventoryItem(UUID.randomUUID(), cofId, "Unmapped Other", ViewerSession.AT_LINK, 99, "", UUID.randomUUID())
+        val notecardLink = InventoryItem(UUID.randomUUID(), cofId, "Outfit Note", ViewerSession.AT_LINK, 7, "", UUID.randomUUID())
+        val landmarkLink = InventoryItem(UUID.randomUUID(), cofId, "Shop LM", ViewerSession.AT_LINK, 3, "", UUID.randomUUID())
+        val textureLink = InventoryItem(UUID.randomUUID(), cofId, "Preview Tex", ViewerSession.AT_LINK, 0, "", UUID.randomUUID())
+
+        val incomingCarriedPants = InventoryItem(carriedPantsId, newOutfitId, "Carried Pants", 5, 18, "", UUID.randomUUID(), flags = WearableType.PANTS.code)
+        val incomingShirt = InventoryItem(incomingShirtId, newOutfitId, "New Shirt", 5, 18, "", UUID.randomUUID(), flags = WearableType.SHIRT.code)
+
+        val initialCofItems = listOf(
+            cofShapeLink,
+            cofSkinLink,
+            cofCarriedPantsLink,
+            cofLockedJacketLink,
+            cofLockedNeckLink,
+            nullUuidAttachLink,
+            nullUuidMeshLink,
+            nullTargetLink,
+            selfCycleLink,
+            cycleLinkA,
+            cycleLinkB,
+            confirmedMissingAttachLink,
+            confirmedMissingWearableLink,
+            unmappedInvTypeNoneLink,
+            unmappedInvTypeOtherLink,
+            notecardLink,
+            landmarkLink,
+            textureLink,
+        )
+        val deletedIds = CopyOnWriteArrayList<String>()
+
+        FakeGridSim().use { sim ->
+            val http = object : Http {
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+
+                override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+
+                override suspend fun request(
+                    method: String,
+                    url: String,
+                    body: ByteArray?,
+                    contentType: String?,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = when {
+                    url == "https://sim.test/seed" -> HttpResponse(
+                        200,
+                        Llsd.toXml(
+                            mapOf(
+                                "FetchInventoryDescendents2" to "https://sim.test/fetch",
+                                "InventoryAPIv3" to "https://sim.test/ais",
+                            ),
+                        ).toByteArray(Charsets.UTF_8),
+                    )
+
+                    url == "https://sim.test/fetch" -> {
+                        val req = body?.toString(Charsets.UTF_8).orEmpty()
+                        if (req.contains(cofId.toString())) {
+                            val remaining = initialCofItems.filterNot {
+                                it.id.toString() in deletedIds || it.id == selfCycleLink.id
+                            }
+                            HttpResponse(200, llsdFolderResponse(cofId, remaining))
+                        } else {
+                            HttpResponse(200, llsdFolderResponse(newOutfitId, listOf(incomingCarriedPants, incomingShirt)))
+                        }
+                    }
+
+                    method == "POST" && url.startsWith("https://sim.test/ais/category/") -> {
+                        val reqText = body?.toString(Charsets.UTF_8).orEmpty()
+                        if (reqText.contains("categories")) {
+                            val newCatId = UUID.randomUUID()
+                            HttpResponse(
+                                200,
+                                Llsd.toXml(
+                                    mapOf(
+                                        "_embedded" to mapOf(
+                                            "categories" to mapOf(
+                                                newCatId.toString() to mapOf(
+                                                    "category_id" to newCatId,
+                                                    "name" to "Clean Saved Outfit",
+                                                    "type_default" to 47,
+                                                    "version" to 1,
+                                                ),
+                                            ),
+                                        ),
+                                    ),
+                                ).toByteArray(Charsets.UTF_8),
+                            )
+                        } else {
+                            HttpResponse(200, """{"item_id":"${UUID.randomUUID()}"}""".toByteArray(Charsets.UTF_8))
+                        }
+                    }
+
+                    method == "DELETE" && url.startsWith("https://sim.test/ais/item/") -> {
+                        deletedIds += url.substringAfterLast('/')
+                        HttpResponse(200, ByteArray(0))
+                    }
+
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+
+            val scope = CoroutineScope(coroutineContext + SupervisorJob())
+            val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val notices = CopyOnWriteArrayList<ViewerNotice>()
+            val noticeJob = scope.launch { session.notices.collect { notices += it } }
+            try {
+                session.connect(buildLogin(sim, rootId, cofId, myOutfitsId, newOutfitId))
+                val _ = session.capabilities.awaitState(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] != null }
+
+                val avatarLocalId = 100L
+                sim.inject(Outgoing(Msg.ObjectUpdate, buildFullObjectUpdate(avatarLocalId, sim.agent, 0L, 0, PCode.AVATAR), true))
+                sim.inject(
+                    Outgoing(
+                        Msg.ObjectUpdate,
+                        buildFullObjectUpdate(
+                            localId = 101L,
+                            fullId = UUID.randomUUID(),
+                            parentId = avatarLocalId,
+                            attachmentPoint = 39, // Neck
+                            nameValues = "AttachItemID STRING RW SV $lockedNeckAttachId",
+                        ),
+                        true,
+                    ),
+                )
+                val _ = session.scene.awaitSceneValue(what = "locked neck point resolved") {
+                    if (session.resolveAttachmentPointName(lockedNeckAttachId) == "neck") true else null
+                }
+
+                sim.inject(
+                    simAgentWearablesUpdate(
+                        agentId = sim.agent,
+                        sessionId = UUID.randomUUID(),
+                        serialNum = 2L,
+                        wearables = listOf(
+                            WornWearable(WearableType.SHAPE, shapeId, UUID.randomUUID()),
+                            WornWearable(WearableType.SKIN, skinId, UUID.randomUUID()),
+                            WornWearable(WearableType.PANTS, carriedPantsId, UUID.randomUUID()),
+                            WornWearable(WearableType.JACKET, lockedJacketId, UUID.randomUUID()),
+                        ),
+                    ),
+                )
+                val _ = session.wornWearables.awaitState(what = "4 initial worn wearables") { it.size == 4 }
+
+                val shapeItem = InventoryItem(shapeId, rootId, "Shape", 13, 18, "", UUID.randomUUID(), flags = WearableType.SHAPE.code)
+                val skinItem = InventoryItem(skinId, rootId, "Skin", 13, 18, "", UUID.randomUUID(), flags = WearableType.SKIN.code)
+                val lockedJacketItem = InventoryItem(lockedJacketId, rootId, "Locked Jacket", 5, 18, "", UUID.randomUUID(), flags = WearableType.JACKET.code)
+                val lockedNeckItem = InventoryItem(lockedNeckAttachId, rootId, "RLV Collar", 6, 6, "", UUID.randomUUID())
+                seedFolderItems(session, rootId, listOf(shapeItem, skinItem, lockedJacketItem, lockedNeckItem), markLoaded = true)
+                seedFolderItems(session, cofId, initialCofItems, markLoaded = true)
+                seedFolderItems(session, newOutfitId, listOf(incomingCarriedPants, incomingShirt), markLoaded = true)
+                val _ = session.confirmedMissingInventoryItemIds.add(confirmedMissingAttachId)
+                val _ = session.confirmedMissingInventoryItemIds.add(confirmedMissingShirtId)
+
+                session.setRlvaEnabled(true)
+                session.rlva.processCommand(UUID.randomUUID(), "RLV Collar", "@remoutfit:jacket=n,detach:neck=n")
+
+                assertTrue(session.wearOutfitFolder(newOutfitId, replace = true))
+
+                val cofAfterIds = session.inventory.value.items[cofId].orEmpty().map { it.id }.toSet()
+                val expectedServerDeleted = listOf(
+                    nullUuidAttachLink,
+                    nullUuidMeshLink,
+                    nullTargetLink,
+                    cycleLinkA,
+                    cycleLinkB,
+                    confirmedMissingAttachLink,
+                    confirmedMissingWearableLink,
+                    unmappedInvTypeNoneLink,
+                    unmappedInvTypeOtherLink,
+                    notecardLink,
+                    landmarkLink,
+                    textureLink,
+                )
+                for (purged in expectedServerDeleted) {
+                    assertFalse("Expected ${purged.name} to be removed from COF", purged.id in cofAfterIds)
+                    assertEquals("Expected server delete for ${purged.name}", 1, deletedIds.count { it == purged.id.toString() })
+                }
+
+                // Self-referential cyclic link is removed locally without sending a server DELETE.
+                assertFalse("Expected self-referential cyclic link to be removed from COF", selfCycleLink.id in cofAfterIds)
+                assertEquals("Self-referential cyclic link must not send server delete", 0, deletedIds.count { it == selfCycleLink.id.toString() })
+
+                // Mandatory body parts, carried-over items, and RLVa-locked items remain intact.
+                for (kept in listOf(cofShapeLink, cofSkinLink, cofCarriedPantsLink, cofLockedJacketLink, cofLockedNeckLink)) {
+                    assertTrue("Expected ${kept.name} to remain in COF", kept.id in cofAfterIds)
+                    assertEquals("Protected link ${kept.name} must not be deleted", 0, deletedIds.count { it == kept.id.toString() })
+                }
+
+                // Saving the outfit after replace must report zero broken links and emit no BrokenOutfitLinksSkipped notice.
+                val saveResult = session.saveCurrentOutfitResult("Clean Saved Outfit")
+                assertTrue("Expected clean SaveOutfitResult.Success, got $saveResult", saveResult is SaveOutfitResult.Success)
+                val success = saveResult as SaveOutfitResult.Success
+                assertEquals(0, success.skippedBrokenLinkCount)
+                assertFalse(
+                    "Expected no BrokenOutfitLinksSkipped notice after replace cleanup",
+                    notices.filterIsInstance<ViewerNotice.Info>()
+                        .any { it.typedReason is SessionNoticeReason.BrokenOutfitLinksSkipped },
+                )
+            } finally {
+                noticeJob.cancel()
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun wearOutfitFolderAdditivePreservesBrokenLinksAndReplacePreservesProtectedConfirmedMissingLinks(): Unit = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val myOutfitsId = UUID.randomUUID()
+        val additiveOutfitId = UUID.randomUUID()
+
+        val shapeId = UUID.randomUUID()
+        val missingSkinId = UUID.randomUUID()
+        val missingCarriedPantsId = UUID.randomUUID()
+        val missingLockedJacketId = UUID.randomUUID()
+        val missingLockedNeckId = UUID.randomUUID()
+        val incomingShirtId = UUID.randomUUID()
+
+        val cofShapeLink = InventoryItem(UUID.randomUUID(), cofId, "Shape", ViewerSession.AT_LINK, 18, "", shapeId, flags = WearableType.SHAPE.code)
+        val cofMissingSkinLink = InventoryItem(UUID.randomUUID(), cofId, "Missing Skin", ViewerSession.AT_LINK, 18, "", missingSkinId, flags = WearableType.SKIN.code)
+        val cofMissingCarriedPantsLink = InventoryItem(UUID.randomUUID(), cofId, "Missing Carried Pants", ViewerSession.AT_LINK, 18, "", missingCarriedPantsId, flags = WearableType.PANTS.code)
+        val cofMissingLockedJacketLink = InventoryItem(UUID.randomUUID(), cofId, "Missing Locked Jacket", ViewerSession.AT_LINK, 18, "", missingLockedJacketId, flags = WearableType.JACKET.code)
+        val cofMissingLockedNeckLink = InventoryItem(UUID.randomUUID(), cofId, "Missing Locked Neck", ViewerSession.AT_LINK, 6, "", missingLockedNeckId)
+        val nullUuidAttachLink = InventoryItem(UUID.randomUUID(), cofId, "Broken Attach", ViewerSession.AT_LINK, 6, "", Messages.NULL_UUID)
+        val unmappedLink = InventoryItem(UUID.randomUUID(), cofId, "Unmapped", ViewerSession.AT_LINK, -1, "", UUID.randomUUID())
+        val notecardLink = InventoryItem(UUID.randomUUID(), cofId, "Note", ViewerSession.AT_LINK, 7, "", UUID.randomUUID())
+
+        val incomingShirt = InventoryItem(incomingShirtId, additiveOutfitId, "Incoming Shirt", 5, 18, "", UUID.randomUUID(), flags = WearableType.SHIRT.code)
+        val incomingCarriedPantsLink = InventoryItem(UUID.randomUUID(), additiveOutfitId, "Carried Pants Link", ViewerSession.AT_LINK, 18, "", missingCarriedPantsId, flags = WearableType.PANTS.code)
+
+        val initialCofItems = listOf(
+            cofShapeLink,
+            cofMissingSkinLink,
+            cofMissingCarriedPantsLink,
+            cofMissingLockedJacketLink,
+            cofMissingLockedNeckLink,
+            nullUuidAttachLink,
+            unmappedLink,
+            notecardLink,
+        )
+        val deletedIds = CopyOnWriteArrayList<String>()
+
+        FakeGridSim().use { sim ->
+            val http = object : Http {
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+
+                override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+
+                override suspend fun request(
+                    method: String,
+                    url: String,
+                    body: ByteArray?,
+                    contentType: String?,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = when {
+                    url == "https://sim.test/seed" -> HttpResponse(
+                        200,
+                        Llsd.toXml(
+                            mapOf(
+                                "FetchInventoryDescendents2" to "https://sim.test/fetch",
+                                "InventoryAPIv3" to "https://sim.test/ais",
+                            ),
+                        ).toByteArray(Charsets.UTF_8),
+                    )
+
+                    url == "https://sim.test/fetch" -> {
+                        val req = body?.toString(Charsets.UTF_8).orEmpty()
+                        if (req.contains(cofId.toString())) {
+                            val remaining = initialCofItems.filterNot { it.id.toString() in deletedIds }
+                            HttpResponse(200, llsdFolderResponse(cofId, remaining))
+                        } else {
+                            HttpResponse(200, llsdFolderResponse(additiveOutfitId, listOf(incomingShirt, incomingCarriedPantsLink)))
+                        }
+                    }
+
+                    method == "POST" && url.startsWith("https://sim.test/ais/category/") ->
+                        HttpResponse(200, """{"item_id":"${UUID.randomUUID()}"}""".toByteArray(Charsets.UTF_8))
+
+                    method == "DELETE" && url.startsWith("https://sim.test/ais/item/") -> {
+                        deletedIds += url.substringAfterLast('/')
+                        HttpResponse(200, ByteArray(0))
+                    }
+
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+
+            val scope = CoroutineScope(coroutineContext + SupervisorJob())
+            val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            try {
+                session.connect(buildLogin(sim, rootId, cofId, myOutfitsId, additiveOutfitId))
+                val _ = session.capabilities.awaitState(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] != null }
+
+                val avatarLocalId = 100L
+                sim.inject(Outgoing(Msg.ObjectUpdate, buildFullObjectUpdate(avatarLocalId, sim.agent, 0L, 0, PCode.AVATAR), true))
+                sim.inject(
+                    Outgoing(
+                        Msg.ObjectUpdate,
+                        buildFullObjectUpdate(
+                            localId = 101L,
+                            fullId = UUID.randomUUID(),
+                            parentId = avatarLocalId,
+                            attachmentPoint = 39, // Neck
+                            nameValues = "AttachItemID STRING RW SV $missingLockedNeckId",
+                        ),
+                        true,
+                    ),
+                )
+                val _ = session.scene.awaitSceneValue(what = "missing locked neck point resolved") {
+                    if (session.resolveAttachmentPointName(missingLockedNeckId) == "neck") true else null
+                }
+
+                sim.inject(
+                    simAgentWearablesUpdate(
+                        agentId = sim.agent,
+                        sessionId = UUID.randomUUID(),
+                        serialNum = 2L,
+                        wearables = listOf(
+                            WornWearable(WearableType.SHAPE, shapeId, UUID.randomUUID()),
+                            WornWearable(WearableType.SKIN, missingSkinId, UUID.randomUUID()),
+                            WornWearable(WearableType.PANTS, missingCarriedPantsId, UUID.randomUUID()),
+                            WornWearable(WearableType.JACKET, missingLockedJacketId, UUID.randomUUID()),
+                        ),
+                    ),
+                )
+                val _ = session.wornWearables.awaitState(what = "4 worn wearables") { it.size == 4 }
+
+                seedFolderItems(
+                    session,
+                    cofId,
+                    listOf(
+                        cofShapeLink,
+                        cofMissingSkinLink,
+                        cofMissingCarriedPantsLink,
+                        cofMissingLockedJacketLink,
+                        cofMissingLockedNeckLink,
+                        nullUuidAttachLink,
+                        unmappedLink,
+                        notecardLink,
+                    ),
+                    markLoaded = true,
+                )
+                seedFolderItems(session, additiveOutfitId, listOf(incomingShirt, incomingCarriedPantsLink), markLoaded = true)
+                val _ = session.confirmedMissingInventoryItemIds.add(missingSkinId)
+                val _ = session.confirmedMissingInventoryItemIds.add(missingCarriedPantsId)
+                val _ = session.confirmedMissingInventoryItemIds.add(missingLockedJacketId)
+                val _ = session.confirmedMissingInventoryItemIds.add(missingLockedNeckId)
+
+                session.setRlvaEnabled(true)
+                session.rlva.processCommand(UUID.randomUUID(), "RLV Collar", "@remoutfit:jacket=n,detach:neck=n")
+
+                // 1) Additive wear (replace = false) must NOT purge broken, unclassified, or non-outfit COF links.
+                assertTrue(session.wearOutfitFolder(additiveOutfitId, replace = false))
+                val cofAfterAdditive = session.inventory.value.items[cofId].orEmpty().map { it.id }.toSet()
+                assertTrue(nullUuidAttachLink.id in cofAfterAdditive)
+                assertTrue(unmappedLink.id in cofAfterAdditive)
+                assertTrue(notecardLink.id in cofAfterAdditive)
+                assertTrue("Additive wear must not delete any COF links", deletedIds.isEmpty())
+
+                // 2) Replace wear (replace = true) purges broken/unclassified/non-outfit links while preserving
+                //    confirmed-missing body parts, carried-over items, and RLVa-locked wearables/attachments.
+                assertTrue(session.wearOutfitFolder(additiveOutfitId, replace = true))
+                val cofAfterReplace = session.inventory.value.items[cofId].orEmpty().map { it.id }.toSet()
+                assertFalse(nullUuidAttachLink.id in cofAfterReplace)
+                assertFalse(unmappedLink.id in cofAfterReplace)
+                assertFalse(notecardLink.id in cofAfterReplace)
+
+                for (protected in listOf(
+                    cofShapeLink,
+                    cofMissingSkinLink,
+                    cofMissingCarriedPantsLink,
+                    cofMissingLockedJacketLink,
+                    cofMissingLockedNeckLink,
+                )) {
+                    assertTrue("Protected link ${protected.name} must remain in COF", protected.id in cofAfterReplace)
+                    assertEquals("Protected link ${protected.name} must not be deleted", 0, deletedIds.count { it == protected.id.toString() })
+                }
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
     }
 
     private companion object {
