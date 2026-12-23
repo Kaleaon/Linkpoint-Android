@@ -372,6 +372,39 @@ class PrefsCustomGridTest {
     }
 
     @Test
+    fun paletteKeyDefaultsToMaterialDesignDarkOnFreshInstallAndPreservesInkOnUpgrade() {
+        // 1. Fresh install: returns material_design_dark without writing to empty SharedPreferences
+        val freshSp = InMemorySharedPreferences()
+        val freshPrefs = Prefs(freshSp)
+        assertEquals(Prefs.DEFAULT_PALETTE_KEY, freshPrefs.paletteKey)
+        assertTrue(freshSp.data.isEmpty())
+
+        // Fresh install saves another preference, reads paletteKey, then restarts -> stays material_design_dark
+        freshPrefs.layoutKey = "m3_expressive"
+        assertEquals(Prefs.DEFAULT_PALETTE_KEY, freshPrefs.paletteKey)
+        val freshReloaded = Prefs(freshSp)
+        assertEquals(Prefs.DEFAULT_PALETTE_KEY, freshReloaded.paletteKey)
+
+        // 2. Existing install with prior preferences and no explicit palette key -> migrates to ink
+        val upgradeSp = InMemorySharedPreferences()
+        upgradeSp.data["layout"] = "polished"
+        val upgradePrefs = Prefs(upgradeSp)
+        assertEquals("ink", upgradePrefs.paletteKey)
+        assertEquals("ink", upgradeSp.data["palette"])
+
+        // User can later switch to material_design_dark explicitly
+        upgradePrefs.paletteKey = "material_design_dark"
+        assertEquals("material_design_dark", Prefs(upgradeSp).paletteKey)
+
+        // 3. Existing install with an explicit palette key -> preserves it untouched
+        val explicitSp = InMemorySharedPreferences()
+        explicitSp.data["layout"] = "polished"
+        explicitSp.data["palette"] = "vaporwave"
+        val explicitPrefs = Prefs(explicitSp)
+        assertEquals("vaporwave", explicitPrefs.paletteKey)
+    }
+
+    @Test
     fun secretStoreRemoveWithPrefixSkipsEditWhenEmptyAndRemovesMatches() {
         val sp = InMemorySharedPreferences()
         sp.data["mfa:agni:alice"] = "enc-mfa"

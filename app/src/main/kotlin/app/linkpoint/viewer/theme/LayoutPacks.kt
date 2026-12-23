@@ -658,6 +658,7 @@ object LayoutPacks {
 
     /** Curated signature combinations from linkpoint-design and classic app skins for one-tap selection. */
     val FEATURED_COMBOS: List<FeaturedDesignCombo> = listOf(
+        FeaturedDesignCombo("m3_expressive_dark", "M3 Expressive", M3_EXPRESSIVE.key, "material_design_dark"),
         FeaturedDesignCombo("terminal_ink", "Ink Terminal", TERMINAL.key, "ink"),
         FeaturedDesignCombo("cyberpunk_vaporwave", "Cyberpunk", CYBERPUNK.key, "vaporwave"),
         FeaturedDesignCombo("liquid_glass_light", "Liquid Glass", LIQUID_GLASS.key, "liquid_glass"),
@@ -676,7 +677,6 @@ object LayoutPacks {
         FeaturedDesignCombo("psp_xmb_wave", "PSP XMB", PSP_XMB.key, "xmb_wave"),
         FeaturedDesignCombo("mac_aqua_gel", "Mac OS Aqua", MAC_AQUA.key, "aqua_pinstripe"),
         FeaturedDesignCombo("stargate_atlantis", "Stargate Atlantis", STARGATE.key, "stargate_atlantis"),
-        FeaturedDesignCombo("m3_expressive_dark", "M3 Expressive", M3_EXPRESSIVE.key, "material_design_dark"),
         FeaturedDesignCombo("lcars_tng", "LCARS TNG", LCARS.key, "lcars_tng"),
         FeaturedDesignCombo("art_deco_gold", "Art Deco", RULE_RAIL.key, "deco"),
     )
