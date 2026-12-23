@@ -64,7 +64,6 @@ class NotificationChannelRotationRobolectricTest {
             enableLights(true)
             lockscreenVisibility = Notification.VISIBILITY_SECRET
             setShowBadge(false)
-            setBypassDnd(true)
             setAllowBubbles(false)
         }
         nm.createNotificationChannel(v10)
@@ -87,7 +86,6 @@ class NotificationChannelRotationRobolectricTest {
         assertTrue(v11.shouldShowLights())
         assertEquals(Notification.VISIBILITY_SECRET, v11.lockscreenVisibility)
         assertFalse(v11.canShowBadge())
-        assertTrue(v11.canBypassDnd())
         assertFalse(v11.canBubble())
 
         // Also verify disabled vibration is preserved when shouldVibrate() == false
@@ -224,7 +222,6 @@ class NotificationChannelRotationRobolectricTest {
         // Customize OS importance on PRIVATE_IM v1 and set a custom tone -> v2
         val v1 = nm.getNotificationChannel("private_im_v1")!!
         v1.importance = NotificationManager.IMPORTANCE_LOW
-        v1.setBypassDnd(true)
         nm.createNotificationChannel(v1)
 
         val customTone = "content://media/internal/audio/media/88"
@@ -247,7 +244,6 @@ class NotificationChannelRotationRobolectricTest {
         val v3 = nm.getNotificationChannel("private_im_v3")
         assertNotNull(v3)
         assertEquals(NotificationManager.IMPORTANCE_LOW, v3!!.importance)
-        assertTrue(v3.canBypassDnd())
 
         // Undo reset -> PRIVATE_IM restored (null -> customTone), rotates v3 -> v4; GROUP_CHAT still rev 1
         host.restoreSettingsRollback(rollback)
@@ -258,7 +254,6 @@ class NotificationChannelRotationRobolectricTest {
         val v4 = nm.getNotificationChannel("private_im_v4")
         assertNotNull(v4)
         assertEquals(NotificationManager.IMPORTANCE_LOW, v4!!.importance)
-        assertTrue(v4.canBypassDnd())
 
         // Re-importing the exact same backup performs zero additional rotations
         val decoded = (SettingsBackupCodec.decode(exportedJson) as SettingsBackupParseResult.Success).document
@@ -536,7 +531,6 @@ class NotificationChannelRotationRobolectricTest {
         v1.importance = NotificationManager.IMPORTANCE_LOW
         v1.enableVibration(true)
         v1.vibrationPattern = customPattern
-        v1.setBypassDnd(true)
         v1.setShowBadge(false)
         nm.createNotificationChannel(v1)
 
@@ -551,7 +545,6 @@ class NotificationChannelRotationRobolectricTest {
         assertEquals(NotificationManager.IMPORTANCE_LOW, v2!!.importance)
         assertTrue(v2.shouldVibrate())
         assertArrayEquals(customPattern, v2.vibrationPattern)
-        assertTrue(v2.canBypassDnd())
         assertFalse(v2.canShowBadge())
         assertEquals(AudioAttributes.USAGE_NOTIFICATION, v2.audioAttributes?.usage)
 
@@ -633,7 +626,6 @@ class NotificationChannelRotationRobolectricTest {
         v1.importance = NotificationManager.IMPORTANCE_LOW
         v1.enableLights(true)
         v1.lightColor = Color.CYAN
-        v1.setBypassDnd(true)
         nm.createNotificationChannel(v1)
 
         val customTone = "content://media/internal/audio/media/519"
@@ -647,7 +639,6 @@ class NotificationChannelRotationRobolectricTest {
         assertEquals(NotificationManager.IMPORTANCE_LOW, v2!!.importance)
         assertTrue(v2.shouldShowLights())
         assertEquals(Color.CYAN, v2.lightColor)
-        assertTrue(v2.canBypassDnd())
         assertEquals(AudioAttributes.USAGE_NOTIFICATION, v2.audioAttributes?.usage)
 
         val settingsIntent = VoiceCallNotifications.buildMissedChannelSettingsIntent(
@@ -720,7 +711,6 @@ class RadarImportanceMigrationRobolectricTest {
         ).apply {
             enableVibration(true)
             vibrationPattern = customPattern
-            setBypassDnd(true)
             setShowBadge(false)
         }
         nm.createNotificationChannel(legacyRadarV1)
@@ -741,7 +731,6 @@ class RadarImportanceMigrationRobolectricTest {
         assertEquals(NotificationManager.IMPORTANCE_DEFAULT, migratedV2!!.importance)
         assertTrue("Vibration setting must be preserved across migration", migratedV2.shouldVibrate())
         assertArrayEquals(customPattern, migratedV2.vibrationPattern)
-        assertTrue("Bypass DND setting must be preserved across migration", migratedV2.canBypassDnd())
         assertFalse("Badge setting must remain false", migratedV2.canShowBadge())
 
         // Re-running channel registration must be idempotent and not rotate again.
@@ -766,7 +755,63 @@ class RadarImportanceMigrationRobolectricTest {
         assertNotNull(rotatedV3)
         assertEquals(NotificationManager.IMPORTANCE_LOW, rotatedV3!!.importance)
         assertTrue(rotatedV3.shouldVibrate())
-        assertTrue(rotatedV3.canBypassDnd())
+    }
+
+    @Test
+    fun activeChannelCanBypassDndReflectsLiveOsChannelStateAcrossAllChannelTypes() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val nm = app.getSystemService(NotificationManager::class.java)!!
+        host.backgroundNotifications.ensureChannelsRegistered()
+        VoiceCallNotifications.ensureChannels(
+            context = app,
+            nm = nm,
+            incomingRevision = host.incomingVoiceCallChannelRevision.value,
+            missedRevision = host.missedVoiceCallChannelRevision.value,
+        )
+        UpdateNotifications.ensureChannel(
+            context = app,
+            revision = host.appUpdatesChannelRevision.value,
+        )
+
+        assertFalse(host.activeChannelCanBypassDnd(BackgroundNotificationChannel.VIP_FRIEND_IM))
+        assertFalse(host.activeIncomingVoiceCallChannelCanBypassDnd())
+        assertFalse(host.activeMissedVoiceCallChannelCanBypassDnd())
+        assertFalse(host.activeAppUpdatesChannelCanBypassDnd())
+
+        val vipRevision = host.notificationChannelRevisions.value[BackgroundNotificationChannel.VIP_FRIEND_IM] ?: 1
+        nm.getNotificationChannel(BackgroundNotificationChannel.VIP_FRIEND_IM.versionedChannelId(vipRevision))!!.apply {
+            setBypassDnd(true)
+            nm.createNotificationChannel(this)
+        }
+        nm.getNotificationChannel(
+            VoiceCallNotifications.incomingCallChannelId(host.incomingVoiceCallChannelRevision.value),
+        )!!.apply {
+            setBypassDnd(true)
+            nm.createNotificationChannel(this)
+        }
+        nm.getNotificationChannel(
+            VoiceCallNotifications.missedCallChannelId(host.missedVoiceCallChannelRevision.value),
+        )!!.apply {
+            setBypassDnd(true)
+            nm.createNotificationChannel(this)
+        }
+        nm.getNotificationChannel(
+            UpdateNotifications.channelId(host.appUpdatesChannelRevision.value),
+        )!!.apply {
+            setBypassDnd(true)
+            nm.createNotificationChannel(this)
+        }
+
+        assertTrue(host.activeChannelCanBypassDnd(BackgroundNotificationChannel.VIP_FRIEND_IM))
+        assertTrue(host.activeChannelKeyCanBypassDnd(BackgroundNotificationChannel.VIP_FRIEND_IM.channelId))
+        assertTrue(host.activeIncomingVoiceCallChannelCanBypassDnd())
+        assertTrue(host.activeChannelKeyCanBypassDnd(Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID))
+        assertTrue(host.activeMissedVoiceCallChannelCanBypassDnd())
+        assertTrue(host.activeChannelKeyCanBypassDnd(Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID))
+        assertTrue(host.activeAppUpdatesChannelCanBypassDnd())
+        assertTrue(host.activeChannelKeyCanBypassDnd(Prefs.APP_UPDATES_TONE_CHANNEL_ID))
+        assertFalse(host.activeChannelCanBypassDnd(BackgroundNotificationChannel.GROUP_CHAT))
     }
 
     @Test
