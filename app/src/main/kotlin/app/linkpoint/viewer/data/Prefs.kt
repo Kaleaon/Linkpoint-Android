@@ -899,6 +899,7 @@ class Prefs(
         internal const val KEY_NOTIFY_REVISION_PREFIX = "notify_channel_rev_"
         internal const val KEY_RETIRED_NOTIFICATION_CHANNELS = "retired_notification_channels"
         internal const val KEY_PENDING_NOTIFY_CHANNEL_RESTORE_RECONCILE = "pending_notify_channel_restore_reconcile"
+        internal const val KEY_DND_OVERRIDE_LOST_CHANNELS = "notify_dnd_override_lost_channels"
         const val INCOMING_VOICE_CALL_TONE_CHANNEL_ID = "voice_incoming_call"
         const val DEFAULT_INCOMING_VOICE_CALL_CHANNEL_REVISION = 2
         const val MISSED_VOICE_CALL_TONE_CHANNEL_ID = "voice_missed_call"
@@ -2217,6 +2218,34 @@ class Prefs(
     @android.annotation.SuppressLint("ApplySharedPref")
     internal fun setPendingNotificationChannelRestoreReconcileSync(pending: Boolean) {
         sp.edit(commit = true) { putBoolean(KEY_PENDING_NOTIFY_CHANNEL_RESTORE_RECONCILE, pending) }
+    }
+
+    /**
+     * Device-local set of logical notification channel IDs whose prior OS `NotificationChannel`
+     * had `canBypassDnd() == true` before [app.linkpoint.viewer.NotificationChannelSoundReconciler]
+     * rotated them. Excluded from Auto Backup and manual settings exports via
+     * [PrefsKeyRegistry.EXCLUDED_EXACT_KEYS].
+     */
+    fun dndOverrideLostChannelIds(): Set<String> = sp.getStringSet(KEY_DND_OVERRIDE_LOST_CHANNELS, emptySet())
+        ?.asSequence()
+        ?.map { it.trim() }
+        ?.filter { it.isNotEmpty() }
+        ?.toCollection(LinkedHashSet())
+        .orEmpty()
+
+    /** Replaces the device-local set of channel IDs needing a Do Not Disturb override re-enable prompt. */
+    fun setDndOverrideLostChannelIds(channelIds: Set<String>) {
+        val cleaned = channelIds.asSequence()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .toCollection(LinkedHashSet())
+        sp.edit {
+            if (cleaned.isEmpty()) {
+                remove(KEY_DND_OVERRIDE_LOST_CHANNELS)
+            } else {
+                putStringSet(KEY_DND_OVERRIDE_LOST_CHANNELS, cleaned)
+            }
+        }
     }
 
     /** Whether the one-time legacy `RADAR_ALERTS` `IMPORTANCE_LOW` -> `IMPORTANCE_DEFAULT` migration has completed. */

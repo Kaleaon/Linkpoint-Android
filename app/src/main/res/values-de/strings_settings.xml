@@ -1032,6 +1032,10 @@
         <item quantity="other">Ungültige RAW-Dateigröße (%1$d Bytes). Erwartet: %2$d Bytes für eine 256×256-Region.</item>
     </plurals>
     <string name="settings_estate_admin_terrain_status_pbr_failed">PBR-Geländematerialien konnten über ModifyRegion nicht aktualisiert werden.</string>
+    <plurals name="settings_estate_admin_terrain_status_raw_too_large">
+        <item quantity="one">RAW-Terraindatei ist zu groß. Erwartet: %1$d Byte für eine 256×256-Region.</item>
+        <item quantity="other">RAW-Terraindatei ist zu groß. Erwartet: %1$d Bytes für eine 256×256-Region.</item>
+    </plurals>
     <string name="settings_estate_admin_terrain_status_upload_failed">RAW-Gelände-Upload fehlgeschlagen: %1$s</string>
     <string name="settings_estate_admin_terrain_status_uploaded">RAW-Gelände hochgeladen (%1$s)</string>
     <string name="settings_estate_admin_terrain_status_uploading">RAW-Gelände wird hochgeladen (%1$d%%)…</string>
@@ -2414,6 +2418,15 @@
     <string name="sound_notif_channel_world_alerts_desc">Einladungen, Freundschaftsanfragen, Dialoge</string>
     <string name="sound_notif_channel_world_alerts_title">Welt-Hinweise</string>
     <string name="sound_notif_choose_tone">Ton wählen</string>
+    <string name="sound_notif_dnd_reenable_body">Beim Wiederherstellen der Benachrichtigungstöne wurden die folgenden Kanäle neu angelegt und die Android-Einstellung „Bitte nicht stören ignorieren“ zurückgesetzt. Öffne jeden Kanal in den Android-Einstellungen, um sie wieder zu aktivieren.</string>
+    <string name="sound_notif_dnd_reenable_dismiss">Schließen</string>
+    <string name="sound_notif_dnd_reenable_open_channel">%1$s öffnen</string>
+    <string name="sound_notif_dnd_reenable_title">Bitte-nicht-stören-Ausnahme wieder aktivieren</string>
+    <string name="sound_notif_dnd_rotation_guard_body">Das Ändern des Tons für %1$s in Linkpoint erstellt einen neuen Android-Benachrichtigungskanal und setzt „Bitte nicht stören ignorieren“ zurück. Ändere den Ton stattdessen in den Android-Kanaleinstellungen, um die Ausnahme zu behalten.</string>
+    <string name="sound_notif_dnd_rotation_guard_cancel">Abbrechen</string>
+    <string name="sound_notif_dnd_rotation_guard_continue">Ton trotzdem ändern</string>
+    <string name="sound_notif_dnd_rotation_guard_open_settings">Kanaleinstellungen öffnen</string>
+    <string name="sound_notif_dnd_rotation_guard_title">Bitte-nicht-stören-Ausnahme wird zurückgesetzt</string>
     <string name="sound_notif_os_settings">OS-Einstellungen</string>
     <string name="sound_notif_panel_subtitle">5 einheitliche Android-Kanäle</string>
     <string name="sound_notif_panel_title">Benachrichtigungshinweise &amp; Töne</string>
@@ -2422,6 +2435,9 @@
     <string name="sound_notif_preview_cd">Vorschau für %1$s</string>
     <string name="sound_notif_tone_default">Systemstandard</string>
     <string name="sound_notif_tone_silent">Stumm</string>
+    <string name="sound_notif_vip_dnd_open_settings">Ausnahme erlauben</string>
+    <string name="sound_notif_vip_dnd_status_off">Bitte nicht stören ignorieren: Aus — in Android-Kanaleinstellungen aktivieren</string>
+    <string name="sound_notif_vip_dnd_status_on">Bitte nicht stören ignorieren: Aktiviert</string>
     <string name="sound_ui_categories_section">Klangkategorien</string>
     <string name="sound_ui_category_camera_summary">Auslösergeräusche für 2D- und 360°-Schnappschüsse</string>
     <string name="sound_ui_category_camera_title">Kamera &amp; UI</string>

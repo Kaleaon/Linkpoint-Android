@@ -1056,6 +1056,11 @@
         <item quantity="other">Tamanho de arquivo RAW inválido (%1$d bytes). Esperado: %2$d bytes para região 256×256.</item>
     </plurals>
     <string name="settings_estate_admin_terrain_status_pbr_failed">Falha ao atualizar materiais PBR do terreno via ModifyRegion.</string>
+    <plurals name="settings_estate_admin_terrain_status_raw_too_large">
+        <item quantity="one">O arquivo de terreno RAW é muito grande. Esperado: %1$d byte para região 256×256.</item>
+        <item quantity="many">O arquivo de terreno RAW é muito grande. Esperado: %1$d bytes para região 256×256.</item>
+        <item quantity="other">O arquivo de terreno RAW é muito grande. Esperado: %1$d bytes para região 256×256.</item>
+    </plurals>
     <string name="settings_estate_admin_terrain_status_upload_failed">Falha ao enviar terreno RAW: %1$s</string>
     <string name="settings_estate_admin_terrain_status_uploaded">Terreno RAW enviado (%1$s)</string>
     <string name="settings_estate_admin_terrain_status_uploading">Enviando terreno RAW (%1$d%%)…</string>
@@ -2468,6 +2473,15 @@
     <string name="sound_notif_channel_world_alerts_desc">Convites, pedidos de amizade e diálogos</string>
     <string name="sound_notif_channel_world_alerts_title">Alertas do mundo</string>
     <string name="sound_notif_choose_tone">Escolher toque</string>
+    <string name="sound_notif_dnd_reenable_body">Restaurar os tons de notificação recriou os canais abaixo e redefiniu a opção Ignorar Não Perturbe do Android. Abra cada canal nas configurações do Android para reativá-la.</string>
+    <string name="sound_notif_dnd_reenable_dismiss">Dispensar</string>
+    <string name="sound_notif_dnd_reenable_open_channel">Abrir %1$s</string>
+    <string name="sound_notif_dnd_reenable_title">Reativar Ignorar Não Perturbe</string>
+    <string name="sound_notif_dnd_rotation_guard_body">Alterar o tom de %1$s no Linkpoint cria um novo canal de notificação no Android e redefine a opção Ignorar Não Perturbe. Para mantê-la, altere o som nas configurações do canal do Android.</string>
+    <string name="sound_notif_dnd_rotation_guard_cancel">Cancelar</string>
+    <string name="sound_notif_dnd_rotation_guard_continue">Alterar tom mesmo assim</string>
+    <string name="sound_notif_dnd_rotation_guard_open_settings">Abrir configurações do canal</string>
+    <string name="sound_notif_dnd_rotation_guard_title">Ignorar Não Perturbe será redefinido</string>
     <string name="sound_notif_os_settings">Ajustes do SO</string>
     <string name="sound_notif_panel_subtitle">5 canais unificados do Android</string>
     <string name="sound_notif_panel_title">Alertas de notificação e toques</string>
@@ -2476,6 +2490,9 @@
     <string name="sound_notif_preview_cd">Ouvir %1$s</string>
     <string name="sound_notif_tone_default">Padrão do sistema</string>
     <string name="sound_notif_tone_silent">Silencioso</string>
+    <string name="sound_notif_vip_dnd_open_settings">Permitir ignorar Não Perturbe</string>
+    <string name="sound_notif_vip_dnd_status_off">Ignorar Não Perturbe: Desativado — ative nas configurações do canal do Android</string>
+    <string name="sound_notif_vip_dnd_status_on">Ignorar Não Perturbe: Ativado</string>
     <string name="sound_ui_categories_section">Categorias de som</string>
     <string name="sound_ui_category_camera_summary">Cliques do obturador em capturas 2D e 360°</string>
     <string name="sound_ui_category_camera_title">Câmera e interface</string>
