@@ -59,7 +59,6 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Landscape
 import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Outbox
 import androidx.compose.material.icons.filled.Person
@@ -161,6 +160,7 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -365,7 +365,7 @@ internal enum class MoreScreen(
     MY_LAND(
         labelRes = R.string.more_my_land_label,
         subtitleRes = R.string.more_my_land_subtitle,
-        icon = Icons.Filled.Map,
+        icon = LinkpointIcons.Nav.WorldMap,
         section = MoreSection.WORLD_AND_ASSETS,
     ),
     GESTURES(
@@ -407,7 +407,7 @@ internal enum class MoreScreen(
     AVATAR_RENDER_SETTINGS(
         labelRes = R.string.more_avatar_render_settings_label,
         subtitleRes = R.string.more_avatar_render_settings_subtitle,
-        icon = Icons.Filled.AccountCircle,
+        icon = LinkpointIcons.Avatar.AccountCircle,
         section = MoreSection.WORLD_AND_ASSETS,
     ),
     PROFILE(
