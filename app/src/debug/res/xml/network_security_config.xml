@@ -1,15 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Debug variant: same parcel-stream cleartext scope as main, plus
-     loopback/emulator hosts for local OpenSim development. -->
+<!-- Debug variant: same parcel-stream and Agni/Aditi asset-CDN cleartext
+     scope as main, plus loopback/emulator hosts for local OpenSim development. -->
 <network-security-config xmlns:tools="http://schemas.android.com/tools">
     <base-config cleartextTrafficPermitted="true" tools:ignore="InsecureBaseConfiguration" />
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="true">asset-cdn.glb.agni.lindenlab.com</domain>
+        <domain includeSubdomains="true">asset-cdn.glb.aditi.lindenlab.com</domain>
+    </domain-config>
     <domain-config cleartextTrafficPermitted="false">
         <domain includeSubdomains="true">lindenlab.com</domain>
         <domain includeSubdomains="true">secondlife.com</domain>
         <domain includeSubdomains="true">secondlife.io</domain>
         <domain includeSubdomains="true">secondlifegrid.net</domain>
-        <domain includeSubdomains="true">osgrid.org</domain>
-        <domain includeSubdomains="true">kitely.com</domain>
         <domain includeSubdomains="true">github.com</domain>
         <domain includeSubdomains="true">api.github.com</domain>
         <domain includeSubdomains="true">githubusercontent.com</domain>

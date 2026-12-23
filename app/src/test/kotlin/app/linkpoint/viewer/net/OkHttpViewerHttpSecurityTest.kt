@@ -256,18 +256,24 @@ class OkHttpViewerHttpSecurityTest {
 
         // Parcel streams live on arbitrary third-party hosts and are commonly
         // plain HTTP, so the platform base permits cleartext while Linden Lab
-        // grid hosts stay cleartext-denied by the more specific domain-config;
-        // login/caps/splash/updater/MCP additionally enforce HTTPS in code.
+        // and GitHub hosts stay cleartext-denied by the more specific
+        // domain-config. Third-party OpenSim grids (osgrid.org, kitely.com)
+        // are governed per-grid in code (Grid.allowCleartextCaps), never
+        // globally blocked at the OS level. Both Agni and Aditi ViewerAsset
+        // CDNs are explicitly exempted in main and debug.
         val expectedDeniedDomains = setOf(
             "lindenlab.com",
             "secondlife.com",
             "secondlife.io",
             "secondlifegrid.net",
-            "osgrid.org",
-            "kitely.com",
             "github.com",
             "api.github.com",
             "githubusercontent.com",
+        )
+        val perGridOpenSimDomains = setOf("osgrid.org", "kitely.com")
+        val expectedCdnPermittedDomains = setOf(
+            "asset-cdn.glb.agni.lindenlab.com",
+            "asset-cdn.glb.aditi.lindenlab.com",
         )
 
         val mainNsc = parseNetworkSecurityConfig("app/src/main/res/xml/network_security_config.xml")
@@ -276,6 +282,13 @@ class OkHttpViewerHttpSecurityTest {
         for (domain in expectedDeniedDomains) {
             assertTrue("Expected $domain in main network_security_config.xml deny list", domain in mainDeniedDomains)
         }
+        for (domain in perGridOpenSimDomains) {
+            assertFalse("Expected $domain NOT in main network_security_config.xml deny list", domain in mainDeniedDomains)
+        }
+        val mainPermittedDomains = mainNsc.domainsByCleartext[true].orEmpty()
+        for (domain in expectedCdnPermittedDomains) {
+            assertTrue("Expected $domain in main network_security_config.xml allow list", domain in mainPermittedDomains)
+        }
 
         val debugNsc = parseNetworkSecurityConfig("app/src/debug/res/xml/network_security_config.xml")
         assertEquals(true, debugNsc.baseCleartextPermitted)
@@ -283,7 +296,13 @@ class OkHttpViewerHttpSecurityTest {
         for (domain in expectedDeniedDomains) {
             assertTrue("Expected $domain in debug network_security_config.xml deny list", domain in debugDeniedDomains)
         }
+        for (domain in perGridOpenSimDomains) {
+            assertFalse("Expected $domain NOT in debug network_security_config.xml deny list", domain in debugDeniedDomains)
+        }
         val debugPermittedDomains = debugNsc.domainsByCleartext[true].orEmpty()
+        for (domain in expectedCdnPermittedDomains) {
+            assertTrue("Expected $domain in debug network_security_config.xml allow list", domain in debugPermittedDomains)
+        }
         assertTrue("127.0.0.1" in debugPermittedDomains)
         assertTrue("localhost" in debugPermittedDomains)
         assertTrue("10.0.2.2" in debugPermittedDomains)
