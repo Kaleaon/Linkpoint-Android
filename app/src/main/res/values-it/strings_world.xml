@@ -1353,12 +1353,17 @@
     <string name="world_build_redo_kind_cd">Ripristina %1$s</string>
     <string name="world_build_refresh_contents_cd">Aggiorna contenuti</string>
     <string name="world_build_remove_item_cd">Rimuovi elemento</string>
+    <string name="world_build_rez_studio_plan_advisory_li_label">Land Impact stimato (indicativo): ~%1$d LI</string>
+    <string name="world_build_rez_studio_plan_advisory_li_note">Solo stima indicativa; GetObjectCost del simulatore è autorevole quando connesso.</string>
+    <string name="world_build_rez_studio_plan_advisory_weights_label">Pesi indicativi — Download: %1$s · Fisica: %2$s · Server: %3$s</string>
     <string name="world_build_rez_studio_plan_blocker_capacity">Capacità prim insufficiente: il piano richiede %1$d, la parcella ne ha %2$d disponibili.</string>
     <string name="world_build_rez_studio_plan_blocker_create_denied">Questa parcella non consente di creare oggetti qui.</string>
     <string name="world_build_rez_studio_plan_blocker_disconnected">Riconnettiti a una regione prima di rezzare un piano studio.</string>
     <string name="world_build_rez_studio_plan_blocker_empty">Questo piano studio non contiene prim da rezzare.</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">In attesa dei dettagli della parcella attiva dal simulatore.</string>
     <string name="world_build_rez_studio_plan_blocker_rlva">La creazione di oggetti è attualmente limitata da RLVa.</string>
+    <string name="world_build_rez_studio_plan_budget_label">Budget target: %1$d LI (%2$d rimanenti)</string>
+    <string name="world_build_rez_studio_plan_budget_over_warning">La stima indicativa (~%1$d LI) supera il budget target (%2$d LI) di %3$d LI.</string>
     <string name="world_build_rez_studio_plan_cancel_button">Annulla</string>
     <plurals name="world_build_rez_studio_plan_cancelled_summary">
         <item quantity="one">Rezzing annullato. %1$d prim è già stato rezzato nel mondo. Elimina i prim parziali prima di riprovare.</item>
@@ -1384,6 +1389,7 @@
         <item quantity="many">%1$d prim rezzati.</item>
         <item quantity="other">%1$d prim rezzati.</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_connected_li_warning">La stima indicativa (~%1$d LI) supera la capacità residua della parcella (%2$d). Verifica GetObjectCost dopo il rez.</string>
     <string name="world_build_rez_studio_plan_empty_hint">Seleziona un file PrimForge Studio (.pfs) salvato per verificare la parcella e i costi di caricamento.</string>
     <string name="world_build_rez_studio_plan_error_open_file">Impossibile aprire il file selezionato.</string>
     <string name="world_build_rez_studio_plan_error_too_large">Il file del piano Studio supera il limite di %1$d MB.</string>

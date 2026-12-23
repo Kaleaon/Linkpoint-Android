@@ -470,6 +470,7 @@ class ThemeAndLayoutTest {
     @Test
     fun featuredDesignCombosResolveToValidLayoutsAndPalettes() {
         assertTrue("Expected curated featured design combos", LayoutPacks.FEATURED_COMBOS.size >= 12)
+        assertEquals("m3_expressive_dark", LayoutPacks.FEATURED_COMBOS.first().id)
         val layoutKeys = LayoutPacks.ALL.map { it.key }.toSet()
         val paletteKeys = Palettes.ALL.map { it.key }.toSet() + Palettes.MATERIAL_YOU_KEY
         val comboIds = LayoutPacks.FEATURED_COMBOS.map { it.id }
@@ -1949,18 +1950,36 @@ class ThemeAndLayoutTest {
         assertTrue(def.sweep.showElbowBar)
 
         for (pack in LayoutPacks.ALL) {
-            if (pack.key == LayoutPacks.LCARS.key) {
-                assertEquals(
-                    "LCARS layout must set windowChrome.headerStyle to LCARS_ELBOW",
-                    DesktopHeaderStyle.LCARS_ELBOW,
-                    pack.desktopAdaptation.windowChrome.headerStyle,
-                )
-                assertEquals(28.dp, pack.desktopAdaptation.windowChrome.titleBarHeight)
-                assertEquals(DesktopCornerStyle.PILL, pack.desktopAdaptation.windowChrome.cornerStyle)
-                assertEquals(22.dp, pack.desktopAdaptation.windowChrome.panelRadius)
-                assertEquals(999.dp, pack.desktopAdaptation.windowChrome.controlRadius)
-            } else {
-                assertEquals("${pack.key} default desktopAdaptation", def, pack.desktopAdaptation)
+            when (pack.key) {
+                LayoutPacks.LCARS.key -> {
+                    assertEquals(
+                        "LCARS layout must set windowChrome.headerStyle to LCARS_ELBOW",
+                        DesktopHeaderStyle.LCARS_ELBOW,
+                        pack.desktopAdaptation.windowChrome.headerStyle,
+                    )
+                    assertEquals(28.dp, pack.desktopAdaptation.windowChrome.titleBarHeight)
+                    assertEquals(DesktopCornerStyle.PILL, pack.desktopAdaptation.windowChrome.cornerStyle)
+                    assertEquals(22.dp, pack.desktopAdaptation.windowChrome.panelRadius)
+                    assertEquals(999.dp, pack.desktopAdaptation.windowChrome.controlRadius)
+                }
+
+                LayoutPacks.FRUTIGER_AERO.key -> {
+                    assertEquals(
+                        "FRUTIGER_AERO layout must set windowChrome.headerStyle to GLASS",
+                        DesktopHeaderStyle.GLASS,
+                        pack.desktopAdaptation.windowChrome.headerStyle,
+                    )
+                    assertEquals(26.dp, pack.desktopAdaptation.windowChrome.titleBarHeight)
+                    assertEquals(DesktopCornerStyle.ROUNDED, pack.desktopAdaptation.windowChrome.cornerStyle)
+                    assertEquals(18.dp, pack.desktopAdaptation.windowChrome.panelRadius)
+                    assertEquals(12.dp, pack.desktopAdaptation.windowChrome.controlRadius)
+                    assertEquals(12.dp, pack.desktopAdaptation.taskbar.buttonRadius)
+                    assertEquals(12.dp, pack.desktopAdaptation.taskbar.quickChatBorderRadius)
+                }
+
+                else -> {
+                    assertEquals("${pack.key} default desktopAdaptation", def, pack.desktopAdaptation)
+                }
             }
         }
 

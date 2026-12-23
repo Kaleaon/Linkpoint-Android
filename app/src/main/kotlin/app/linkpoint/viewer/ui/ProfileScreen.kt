@@ -49,7 +49,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -213,12 +212,12 @@ internal fun ProfileScreen(
     val snackbarHostState = LocalSnackbarHostState.current
     val scope = rememberCoroutineScope()
 
-    val subViews by host.subViews.activeSubViews.collectAsState()
+    val subViews by host.subViews.activeSubViews.collectAsStateWithLifecycle()
     val activeSubView = subViews[ScreenSubViewRegistry.SCREEN_PROFILE] ?: "2nd_life"
-    val connectionState by host.session.state.collectAsState()
-    val activeRegion by host.session.region.collectAsState()
-    val sessionGroups by host.session.groups.collectAsState()
-    val knownNames by host.session.knownNames.collectAsState()
+    val connectionState by host.session.state.collectAsStateWithLifecycle()
+    val activeRegion by host.session.region.collectAsStateWithLifecycle()
+    val sessionGroups by host.session.groups.collectAsStateWithLifecycle()
+    val knownNames by host.session.knownNames.collectAsStateWithLifecycle()
     val avatarNames by host.session.avatarNames.collectAsStateWithLifecycle()
     val avatarGroupsMap by host.session.avatarGroups.collectAsStateWithLifecycle()
     val friends by host.session.friends.collectAsStateWithLifecycle()

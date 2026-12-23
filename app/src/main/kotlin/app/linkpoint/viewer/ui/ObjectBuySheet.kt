@@ -32,7 +32,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -49,6 +48,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.BuyObjectResult
 import app.linkpoint.core.model.ObjectInspectInfo
@@ -219,11 +219,11 @@ fun ObjectBuySheet(
     val resources = context.resources
     val cs = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
-    val balance by session.balance.collectAsState()
-    val taskInventories by session.taskInventories.collectAsState()
-    val customGrids by host.customGrids.collectAsState()
-    val ledgerNotices by host.lindenLedger.ledgerEntries.collectAsState()
-    val spendGuardrails by host.lindenLedger.spendGuardrails.collectAsState()
+    val balance by session.balance.collectAsStateWithLifecycle()
+    val taskInventories by session.taskInventories.collectAsStateWithLifecycle()
+    val customGrids by host.customGrids.collectAsStateWithLifecycle()
+    val ledgerNotices by host.lindenLedger.ledgerEntries.collectAsStateWithLifecycle()
+    val spendGuardrails by host.lindenLedger.spendGuardrails.collectAsStateWithLifecycle()
     val activeGrid = remember(host.prefs.gridKey, customGrids) {
         Grid.byKey(host.prefs.gridKey, customGrids)
     }
