@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
@@ -35,6 +36,9 @@ internal data class WorldChatBarSurfaceConfig(
     val shape: Shape,
     val containerColor: Color,
     val border: BorderStroke?,
+    val applySurfaceTreatment: Boolean,
+    val contentColor: Color?,
+    val liquidGlassBorderColor: Color?,
 )
 
 internal fun resolveWorldChatBarSurfaceConfig(
@@ -55,6 +59,7 @@ internal fun resolveWorldChatBarSurfaceConfig(
     val isFrostedGlassBarActive = (navChrome == NavChrome.LIQUID_GLASS || navChrome == NavChrome.ORBITAL_HUD) && glassEnabled
     val shape = when {
         worldChatBarUsesTopPivotChrome(navChrome) -> RectangleShape
+        isFrostedGlassBarActive -> CircleShape
         navChrome == NavChrome.FRUTIGER_AERO -> look.panelShape
         else -> look.inputShape
     }
@@ -77,19 +82,41 @@ internal fun resolveWorldChatBarSurfaceConfig(
 
         else -> defaultBorder
     }
+    val applySurfaceTreatment = !isFrostedGlassBarActive &&
+        navChrome != NavChrome.SKEUOMORPH &&
+        navChrome != NavChrome.MAC_AQUA
+    val contentColor = if (isFrostedGlassBarActive) look.liquidGlassForeground else null
+    val liquidGlassBorderColor = if (isFrostedGlassBarActive && inputFocused) {
+        look.inputFocusedBorder
+    } else {
+        null
+    }
     return WorldChatBarSurfaceConfig(
         shape = shape,
         containerColor = containerColor,
         border = border,
+        applySurfaceTreatment = applySurfaceTreatment,
+        contentColor = contentColor,
+        liquidGlassBorderColor = liquidGlassBorderColor,
     )
 }
 
-/** Omits duplicate frosted Surface borders for [NavChrome.LIQUID_GLASS] and active [NavChrome.BOTTOM_DOCK]. */
+/** Omits duplicate frosted Surface borders for active [NavChrome.LIQUID_GLASS], [NavChrome.ORBITAL_HUD], and [NavChrome.BOTTOM_DOCK]. */
 internal fun worldChatBarSurfaceBorder(
     navChrome: NavChrome,
     glassEnabled: Boolean,
     border: BorderStroke,
-): BorderStroke? = if (navChrome == NavChrome.LIQUID_GLASS || (navChrome == NavChrome.BOTTOM_DOCK && glassEnabled)) null else border
+): BorderStroke? = if (
+    glassEnabled && (
+        navChrome == NavChrome.LIQUID_GLASS ||
+            navChrome == NavChrome.ORBITAL_HUD ||
+            navChrome == NavChrome.BOTTOM_DOCK
+        )
+) {
+    null
+} else {
+    border
+}
 
 internal fun resolveWorldChatBarBorder(
     pack: LayoutPack,
