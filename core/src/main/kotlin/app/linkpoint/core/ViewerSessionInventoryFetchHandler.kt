@@ -52,6 +52,7 @@ import kotlinx.serialization.json.longOrNull
 import java.time.Instant
 import java.util.PriorityQueue
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Internal domain delegate for LLSD/AIS inventory parsing, item & folder fetching,
@@ -1069,6 +1070,36 @@ internal class ViewerSessionInventoryFetchHandler(
         }
     }
 
+    /**
+     * Iteratively fetch every unloaded folder in the subtrees rooted at [folderIds] while keeping
+     * all discovered subtree folders pinned against LRU eviction until the returned
+     * [AutoCloseable] handle is closed.
+     *
+     * If fetching fails or is cancelled, any temporary pins acquired during the traversal are
+     * released immediately before rethrowing. Closing the returned handle is idempotent and
+     * restores LRU cache bounds once.
+     */
+    suspend fun fetchAndPinInventorySubtreesAsync(folderIds: Collection<UUID>): AutoCloseable {
+        with(session) {
+            val roots = folderIds.distinct()
+            if (roots.isEmpty()) return AutoCloseable {}
+            requireConnected()
+            val scopePins = LinkedHashSet<UUID>()
+            try {
+                fetchInventorySubtreesInternal(roots, scopePins)
+            } catch (t: Throwable) {
+                releaseSubtreePrefetchPinsAndEvict(scopePins)
+                throw t
+            }
+            val closed = AtomicBoolean(false)
+            return AutoCloseable {
+                if (closed.compareAndSet(false, true)) {
+                    releaseSubtreePrefetchPinsAndEvict(scopePins)
+                }
+            }
+        }
+    }
+
     suspend fun fetchInventorySubtreesInternal(
         roots: List<UUID>,
         scopePins: MutableSet<UUID>,
@@ -1926,6 +1957,9 @@ internal class ViewerSessionInventoryFetchHandler(
                     loaded = nextLoaded,
                     removedFolderIds = removedFolders,
                     updatedFolders = combinedNewItems,
+                    removedTreeFolderIds = removedFolders,
+                    updatedTreeFolderIds = mergedFolders.keys,
+                    addedLoadedIds = allRefreshedParents,
                 )
                 // Clear pending no-copy rez guards before publishing the refreshed folder state
                 // so observers reacting to the reloaded folder can retry immediately without racing.

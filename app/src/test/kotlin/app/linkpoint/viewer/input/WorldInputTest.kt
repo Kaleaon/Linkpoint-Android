@@ -845,7 +845,7 @@ class WorldInputTest {
         assertTrue(reparsed.keyBindings[WorldAction.PRIMARY_FIRE]?.contains(KeyChord(KeyEvent.KEYCODE_J)) == true)
         assertTrue(reparsed.keyBindings[WorldAction.RELEASE_CONTROLS]?.contains(KeyChord(KeyEvent.KEYCODE_K, ctrl = true)) == true)
         assertEquals(KeyEvent.KEYCODE_BUTTON_R2, reparsed.gamepadBindings[WorldAction.PRIMARY_FIRE])
-        assertTrue(customized.serialize().lineSequence().first() == "v=3")
+        assertTrue(customized.serialize().lineSequence().first() == "v=${InputConfig.CURRENT_CONFIG_VERSION}")
     }
 
     @Test
@@ -873,7 +873,7 @@ class WorldInputTest {
         assertEquals(emptyList<KeyChord>(), migrated.keyBindings[WorldAction.OPEN_QUICK_MENU])
         assertEquals(KeyEvent.KEYCODE_BUTTON_L1, migrated.gamepadBindings[WorldAction.SIT_OR_STAND])
         assertEquals(KeyEvent.KEYCODE_BUTTON_START, migrated.gamepadBindings[WorldAction.OPEN_QUICK_MENU])
-        assertTrue(migrated.serialize().startsWith("v=3"))
+        assertTrue(migrated.serialize().startsWith("v=${InputConfig.CURRENT_CONFIG_VERSION}"))
 
         // Custom v=2 bindings for the same actions must remain untouched.
         val customSit = KeyChord(KeyEvent.KEYCODE_S, ctrl = true, alt = true)
@@ -2593,5 +2593,79 @@ class WorldInputTest {
             escapeJob.cancel()
             actionJob.cancel()
         }
+    }
+
+    @Test
+    fun dpadCenterTriggersInteractReticleInMoveModeAndPassesThroughInHudOrOverlay() {
+        val defaultBindings = InputConfig.DEFAULT.keyBindings[WorldAction.INTERACT_RETICLE].orEmpty()
+        assertEquals(
+            listOf(KeyChord(KeyEvent.KEYCODE_T), KeyChord(KeyEvent.KEYCODE_DPAD_CENTER)),
+            defaultBindings,
+        )
+        assertEquals("Center", KeyChord.keyCodeLabel(KeyEvent.KEYCODE_DPAD_CENTER))
+
+        val controller = WorldInputController(InputConfig.DEFAULT)
+        controller.worldActive = true
+        controller.viewportFocused = true
+
+        val emittedActions = ArrayList<WorldAction>()
+        val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined)
+        val actionJob = scope.launch { controller.actions.collect { emittedActions += it } }
+        try {
+            // In Move mode, D-pad Center triggers INTERACT_RETICLE.
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_CENTER, down = true))
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_CENTER, down = false))
+            assertEquals(listOf(WorldAction.INTERACT_RETICLE), emittedActions)
+
+            // In HUD mode (viewportFocused = false), D-pad Center is NOT consumed so Compose activates focused buttons.
+            controller.viewportFocused = false
+            assertFalse(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_CENTER, down = true))
+            assertFalse(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_CENTER, down = false))
+            assertEquals(1, emittedActions.size)
+
+            // With an overlay open, D-pad Center is NOT consumed by WorldInput.
+            controller.viewportFocused = true
+            controller.overlayOpen = true
+            assertFalse(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_CENTER, down = true))
+            assertFalse(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_CENTER, down = false))
+            assertEquals(1, emittedActions.size)
+        } finally {
+            actionJob.cancel()
+        }
+    }
+
+    @Test
+    fun inputConfigParseMigratesV3InteractReticleDefaultToIncludeDpadCenter() {
+        val legacyV3Raw = buildString {
+            appendLine("v=3")
+            appendLine("k.INTERACT_RETICLE=${KeyChord(KeyEvent.KEYCODE_T).serialize()}")
+        }
+        val migrated = InputConfig.parse(legacyV3Raw)
+        assertEquals(
+            listOf(KeyChord(KeyEvent.KEYCODE_T), KeyChord(KeyEvent.KEYCODE_DPAD_CENTER)),
+            migrated.keyBindings[WorldAction.INTERACT_RETICLE],
+        )
+
+        // Custom v3 binding must be preserved across migration.
+        val customV3Raw = buildString {
+            appendLine("v=3")
+            appendLine("k.INTERACT_RETICLE=${KeyChord(KeyEvent.KEYCODE_X).serialize()}")
+        }
+        val customMigrated = InputConfig.parse(customV3Raw)
+        assertEquals(
+            listOf(KeyChord(KeyEvent.KEYCODE_X)),
+            customMigrated.keyBindings[WorldAction.INTERACT_RETICLE],
+        )
+
+        // Explicit v4 config with only T must not be overwritten.
+        val explicitV4Raw = buildString {
+            appendLine("v=${InputConfig.CURRENT_CONFIG_VERSION}")
+            appendLine("k.INTERACT_RETICLE=${KeyChord(KeyEvent.KEYCODE_T).serialize()}")
+        }
+        val explicitV4 = InputConfig.parse(explicitV4Raw)
+        assertEquals(
+            listOf(KeyChord(KeyEvent.KEYCODE_T)),
+            explicitV4.keyBindings[WorldAction.INTERACT_RETICLE],
+        )
     }
 }

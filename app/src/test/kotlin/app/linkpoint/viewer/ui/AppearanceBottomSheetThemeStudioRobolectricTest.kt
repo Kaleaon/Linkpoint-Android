@@ -763,4 +763,85 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("palette_ink").assertIsDisplayed()
     }
+
+    @Test
+    fun materialYouLightModeSingleTokenEditKeepsLightModeAndResolvedBaseTokens() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        app.host.setPalette("ink")
+        app.host.setLayout(LayoutPacks.M3_EXPRESSIVE.key)
+        app.host.resetCustomTheme()
+
+        var observedScheme: ColorScheme? = null
+        var observedExtra: LinkpointColors? = null
+
+        composeRule.setContent {
+            val paletteKey by app.host.palette.collectAsState()
+            val layoutKey by app.host.layout.collectAsState()
+            val customTheme by app.host.customTheme.collectAsState()
+            LinkpointTheme(
+                palette = Palettes.byKey(paletteKey),
+                layout = LayoutPacks.byKey(layoutKey),
+                customTheme = customTheme,
+            ) {
+                observedScheme = MaterialTheme.colorScheme
+                observedExtra = LocalLinkpoint.current
+                AppearanceBottomSheet(host = app.host, onDismiss = {})
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Switch to Palettes tab and select Material You in system light mode
+        val _ = composeRule.onNodeWithTag("appearance_tab_palettes")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("palette_material_you")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        assertEquals(Palettes.MATERIAL_YOU_KEY, app.host.palette.value)
+        assertNull(app.host.customTheme.value)
+        val baselineScheme = requireNotNull(observedScheme)
+        val baselineExtra = requireNotNull(observedExtra)
+        assertTrue("Material You in OS light mode must start light", baselineExtra.isLight)
+
+        val expectedBgHex = CustomThemeCodec.colorToHex(baselineScheme.background)
+        val expectedSurfHex = CustomThemeCodec.colorToHex(baselineScheme.surface)
+        val expectedSurf2Hex = CustomThemeCodec.colorToHex(baselineScheme.surfaceContainerHigh)
+        val expectedInkHex = CustomThemeCodec.colorToHex(baselineScheme.onSurface)
+        val expectedInk2Hex = CustomThemeCodec.colorToHex(baselineScheme.onSurfaceVariant)
+        val expectedSecHex = CustomThemeCodec.colorToHex(baselineScheme.secondary)
+        val expectedSec2Hex = CustomThemeCodec.colorToHex(baselineScheme.tertiary)
+
+        // Switch back to Customize tab and edit a single token (pri)
+        val _ = composeRule.onNodeWithTag("appearance_tab_customize")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("theme_token_pri")
+            .performScrollTo()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("color_picker_hex_input").performTextClearance()
+        composeRule.onNodeWithTag("color_picker_hex_input").performTextInput("#1E40AF")
+        val _ = composeRule.onNodeWithTag("color_picker_done")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        val editedTheme = requireNotNull(app.host.customTheme.value)
+        assertTrue("Single-token edit should activate custom theme preview", editedTheme.active)
+        assertEquals("#1E40AF", editedTheme.colors["pri"])
+        assertEquals(expectedBgHex, editedTheme.colors["bg"])
+        assertEquals(expectedSurfHex, editedTheme.colors["surf"])
+        assertEquals(expectedSurf2Hex, editedTheme.colors["surf2"])
+        assertEquals(expectedInkHex, editedTheme.colors["ink"])
+        assertEquals(expectedInk2Hex, editedTheme.colors["ink2"])
+        assertEquals(expectedSecHex, editedTheme.colors["sec"])
+        assertEquals(expectedSec2Hex, editedTheme.colors["sec2"])
+        assertTrue(
+            "Editing one token on Material You in OS light mode must remain light",
+            requireNotNull(observedExtra).isLight,
+        )
+    }
 }
