@@ -360,6 +360,40 @@
     <string name="notif_channel_event_reminders_name">Напоминания о событиях</string>
     <string name="notif_channel_mcp_approvals_desc">Приоритетные уведомления для одобрения, отклонения или продления запросов инструментов MCP-агента в фоновом режиме или режиме «картинка в картинке»</string>
     <string name="notif_channel_mcp_approvals_name">Одобрения MCP</string>
+    <string name="offline_build_collada_confirm_export">Экспортировать</string>
+    <string name="offline_build_collada_dialog_subtitle">Сохранить локальные примы как файл .dae или пакет .zip из 4 LOD и физики</string>
+    <string name="offline_build_collada_dialog_title">Экспорт COLLADA</string>
+    <string name="offline_build_collada_export_button">Экспорт DAE</string>
+    <string name="offline_build_collada_export_failed">Ошибка экспорта COLLADA: %1$s</string>
+    <plurals name="offline_build_collada_exported_dae">
+        <item quantity="one">Экспортирован %1$d прим в COLLADA (.dae) · треугольники: %2$d</item>
+        <item quantity="few">Экспортировано %1$d прима в COLLADA (.dae) · треугольники: %2$d</item>
+        <item quantity="many">Экспортировано %1$d примов в COLLADA (.dae) · треугольники: %2$d</item>
+        <item quantity="other">Экспортировано %1$d прима в COLLADA (.dae) · треугольники: %2$d</item>
+    </plurals>
+    <plurals name="offline_build_collada_exported_lod_zip">
+        <item quantity="one">Экспортирован %1$d прим в .zip LOD + физика · файлы: %2$d</item>
+        <item quantity="few">Экспортировано %1$d прима в .zip LOD + физика · файлы: %2$d</item>
+        <item quantity="many">Экспортировано %1$d примов в .zip LOD + физика · файлы: %2$d</item>
+        <item quantity="other">Экспортировано %1$d прима в .zip LOD + физика · файлы: %2$d</item>
+    </plurals>
+    <string name="offline_build_collada_face_limit_error">%1$s превышает лимит в %3$d граней (число граней: %2$d). Выберите разделение мешей или переназначение избыточных граней для экспорта.</string>
+    <string name="offline_build_collada_face_policy_title">Политика лимита 8 граней</string>
+    <string name="offline_build_collada_format_lod_zip">4-LOD + физика .zip</string>
+    <string name="offline_build_collada_format_single_dae">Один файл .dae</string>
+    <string name="offline_build_collada_format_title">Формат</string>
+    <string name="offline_build_collada_policy_fail">Ошибка (&gt;8 граней)</string>
+    <string name="offline_build_collada_policy_remap">Переназначить избыток</string>
+    <string name="offline_build_collada_policy_split">Разделить меши</string>
+    <string name="offline_build_collada_scope_all">Вся сцена (%1$d)</string>
+    <string name="offline_build_collada_scope_selected">Выбранные (%1$d)</string>
+    <string name="offline_build_collada_scope_title">Область экспорта</string>
+    <plurals name="offline_build_collada_warnings_suffix">
+        <item quantity="one"> · %1$d предупреждение</item>
+        <item quantity="few"> · %1$d предупреждения</item>
+        <item quantity="many"> · %1$d предупреждений</item>
+        <item quantity="other"> · %1$d предупреждения</item>
+    </plurals>
     <plurals name="offline_build_delete_snackbar_message">
         <item quantity="one">Удалён %1$d прим</item>
         <item quantity="few">Удалено %1$d прима</item>

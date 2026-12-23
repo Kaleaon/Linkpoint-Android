@@ -352,6 +352,37 @@
     <string name="notif_channel_event_reminders_name">Recordatorios de eventos</string>
     <string name="notif_channel_mcp_approvals_desc">Avisos prioritarios para aprobar, rechazar o ampliar solicitudes pendientes de herramientas de agentes MCP en segundo plano o en modo imagen sobre imagen</string>
     <string name="notif_channel_mcp_approvals_name">Aprobaciones de MCP</string>
+    <string name="offline_build_collada_confirm_export">Exportar</string>
+    <string name="offline_build_collada_dialog_subtitle">Guarda prims locales como archivo .dae o paquete .zip de 4 LOD + física</string>
+    <string name="offline_build_collada_dialog_title">Exportar COLLADA</string>
+    <string name="offline_build_collada_export_button">Exportar DAE</string>
+    <string name="offline_build_collada_export_failed">Error al exportar COLLADA: %1$s</string>
+    <plurals name="offline_build_collada_exported_dae">
+        <item quantity="one">%1$d prim exportado a COLLADA (.dae) · triángulos: %2$d</item>
+        <item quantity="many">%1$d prims exportados a COLLADA (.dae) · triángulos: %2$d</item>
+        <item quantity="other">%1$d prims exportados a COLLADA (.dae) · triángulos: %2$d</item>
+    </plurals>
+    <plurals name="offline_build_collada_exported_lod_zip">
+        <item quantity="one">%1$d prim exportado a .zip de LOD + física · archivos: %2$d</item>
+        <item quantity="many">%1$d prims exportados a .zip de LOD + física · archivos: %2$d</item>
+        <item quantity="other">%1$d prims exportados a .zip de LOD + física · archivos: %2$d</item>
+    </plurals>
+    <string name="offline_build_collada_face_limit_error">%1$s supera el límite de %3$d caras (cantidad de caras: %2$d). Elige Dividir mallas o Reasignar excedente para exportar.</string>
+    <string name="offline_build_collada_face_policy_title">Política de límite de 8 caras</string>
+    <string name="offline_build_collada_format_lod_zip">4-LOD + Física .zip</string>
+    <string name="offline_build_collada_format_single_dae">Archivo .dae único</string>
+    <string name="offline_build_collada_format_title">Formato</string>
+    <string name="offline_build_collada_policy_fail">Fallar (&gt;8 caras)</string>
+    <string name="offline_build_collada_policy_remap">Reasignar excedente</string>
+    <string name="offline_build_collada_policy_split">Dividir mallas</string>
+    <string name="offline_build_collada_scope_all">Escena completa (%1$d)</string>
+    <string name="offline_build_collada_scope_selected">Seleccionados (%1$d)</string>
+    <string name="offline_build_collada_scope_title">Alcance de exportación</string>
+    <plurals name="offline_build_collada_warnings_suffix">
+        <item quantity="one"> · %1$d advertencia</item>
+        <item quantity="many"> · %1$d advertencias</item>
+        <item quantity="other"> · %1$d advertencias</item>
+    </plurals>
     <plurals name="offline_build_delete_snackbar_message">
         <item quantity="one">Se eliminó %1$d prim</item>
         <item quantity="many">Se eliminaron %1$d prims</item>

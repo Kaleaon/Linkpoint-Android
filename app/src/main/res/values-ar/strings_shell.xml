@@ -376,6 +376,46 @@
     <string name="notif_channel_event_reminders_name">تذكيرات الفعاليات</string>
     <string name="notif_channel_mcp_approvals_desc">تنبيهات عالية الأولوية للموافقة على طلبات أدوات وكيل MCP أو رفضها أو تمديدها أثناء عمل Linkpoint في الخلفية أو في وضع صورة داخل صورة</string>
     <string name="notif_channel_mcp_approvals_name">موافقات MCP</string>
+    <string name="offline_build_collada_confirm_export">تصدير</string>
+    <string name="offline_build_collada_dialog_subtitle">احفظ المجسمات المحلية كملف ‎.dae أو حزمة ‎.zip بأربعة مستويات تفصيل وفيزياء</string>
+    <string name="offline_build_collada_dialog_title">تصدير COLLADA</string>
+    <string name="offline_build_collada_export_button">تصدير DAE</string>
+    <string name="offline_build_collada_export_failed">فشل تصدير COLLADA: %1$s</string>
+    <plurals name="offline_build_collada_exported_dae">
+        <item quantity="zero">تم تصدير %1$d مجسم إلى COLLADA (.dae) · مثلثات: %2$d</item>
+        <item quantity="one">تم تصدير مجسم واحد (%1$d) إلى COLLADA (.dae) · مثلثات: %2$d</item>
+        <item quantity="two">تم تصدير مجسمين (%1$d) إلى COLLADA (.dae) · مثلثات: %2$d</item>
+        <item quantity="few">تم تصدير %1$d مجسمات إلى COLLADA (.dae) · مثلثات: %2$d</item>
+        <item quantity="many">تم تصدير %1$d مجسمًا إلى COLLADA (.dae) · مثلثات: %2$d</item>
+        <item quantity="other">تم تصدير %1$d مجسم إلى COLLADA (.dae) · مثلثات: %2$d</item>
+    </plurals>
+    <plurals name="offline_build_collada_exported_lod_zip">
+        <item quantity="zero">تم تصدير %1$d مجسم إلى حزمة LOD + فيزياء ‎.zip · ملفات: %2$d</item>
+        <item quantity="one">تم تصدير مجسم واحد (%1$d) إلى حزمة LOD + فيزياء ‎.zip · ملفات: %2$d</item>
+        <item quantity="two">تم تصدير مجسمين (%1$d) إلى حزمة LOD + فيزياء ‎.zip · ملفات: %2$d</item>
+        <item quantity="few">تم تصدير %1$d مجسمات إلى حزمة LOD + فيزياء ‎.zip · ملفات: %2$d</item>
+        <item quantity="many">تم تصدير %1$d مجسمًا إلى حزمة LOD + فيزياء ‎.zip · ملفات: %2$d</item>
+        <item quantity="other">تم تصدير %1$d مجسم إلى حزمة LOD + فيزياء ‎.zip · ملفات: %2$d</item>
+    </plurals>
+    <string name="offline_build_collada_face_limit_error">%1$s يتجاوز حد %3$d وجوه (عدد الوجوه: %2$d). اختر تقسيم الشبكات أو إعادة تعيين الفائض للتصدير.</string>
+    <string name="offline_build_collada_face_policy_title">سياسة حد 8 وجوه</string>
+    <string name="offline_build_collada_format_lod_zip">حزمة 4-LOD + فيزياء ‎.zip</string>
+    <string name="offline_build_collada_format_single_dae">ملف ‎.dae واحد</string>
+    <string name="offline_build_collada_format_title">التنسيق</string>
+    <string name="offline_build_collada_policy_fail">فشل (&gt;8 وجوه)</string>
+    <string name="offline_build_collada_policy_remap">إعادة تعيين الفائض</string>
+    <string name="offline_build_collada_policy_split">تقسيم الشبكات</string>
+    <string name="offline_build_collada_scope_all">المشهد بأكمله (%1$d)</string>
+    <string name="offline_build_collada_scope_selected">المحدد (%1$d)</string>
+    <string name="offline_build_collada_scope_title">نطاق التصدير</string>
+    <plurals name="offline_build_collada_warnings_suffix">
+        <item quantity="zero"> · %1$d تحذير</item>
+        <item quantity="one"> · تحذير واحد (%1$d)</item>
+        <item quantity="two"> · تحذيران (%1$d)</item>
+        <item quantity="few"> · %1$d تحذيرات</item>
+        <item quantity="many"> · %1$d تحذيرًا</item>
+        <item quantity="other"> · %1$d تحذير</item>
+    </plurals>
     <plurals name="offline_build_delete_snackbar_message">
         <item quantity="zero">تم حذف %1$d بريم</item>
         <item quantity="one">تم حذف بريم واحد (%1$d)</item>
