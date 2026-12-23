@@ -45,6 +45,8 @@ internal val HUD_MINIMAP_CHROME_HEIGHT: Dp = 124.dp
 internal val HUD_MINIMAP_PANNED_RECENTER_HEIGHT: Dp = 54.dp
 internal val HUD_MINIMAP_COLLAPSED_PILL_HEIGHT: Dp = 48.dp
 internal val HUD_STAND_BUTTON_WIDTH: Dp = 128.dp
+internal val HUD_MACRO_STRIP_MAX_WIDTH: Dp = 380.dp
+internal val HUD_MACRO_STRIP_FALLBACK_HEIGHT: Dp = 56.dp
 internal val HUD_BOTTOM_CLUSTER_EDGE_PADDING: Dp = 12.dp
 internal val HUD_SHORT_JOYSTICK_DIAMETER: Dp = 88.dp
 internal val HUD_COMPACT_JOYSTICK_DIAMETER: Dp = 96.dp
@@ -1377,6 +1379,7 @@ internal fun resolveDockedBottomCenterBandBottomPadding(
     measuredActionClusterHeight: Dp,
     extraHudPadH: Dp,
     trailingDrawerClearance: Dp,
+    centerBandWidth: Dp = HUD_STAND_BUTTON_WIDTH,
     isOneHandedActive: Boolean = false,
     measuredUtilityRailHeight: Dp = 0.dp,
 ): Dp {
@@ -1465,11 +1468,84 @@ internal fun resolveDockedBottomCenterBandBottomPadding(
             fallbackActionClusterWidth
         },
         clusterEdgePadding = HUD_BOTTOM_CLUSTER_EDGE_PADDING + extraHudPadH,
+        centerBandWidth = centerBandWidth,
         trailingOcclusionWidthDp = trailingDrawerClearance,
         movementPadVisible = movementPadAtBottom,
         actionClusterVisible = actionClusterAtBottom,
         isOneHandedActive = isOneHandedActive,
         measuredUtilityRailHeight = effectiveUtilityRailHeight,
+    )
+}
+
+/**
+ * Pure visibility predicate for [HudMacroStripOverlay], aligning its suppression guards with
+ * bottom HUD controls (`!imeVisible`, `!hud2dEditLayoutMode`, `!effectiveOneHandedMode.isActive`)
+ * and preventing overlap with AR passthrough, active picks, or docked bottom sheets.
+ */
+internal fun shouldShowHudMacroStrip(
+    zenMode: Boolean,
+    anyOverlayOpen: Boolean,
+    hudLoupeActive: Boolean,
+    hudMacroStripVisible: Boolean,
+    hasMacros: Boolean,
+    recordModeEnabled: Boolean,
+    imeVisible: Boolean,
+    hud2dEditLayoutMode: Boolean,
+    effectiveOneHandedMode: OneHandedHudMode,
+    showArPassthroughHud: Boolean = false,
+    hasSelectedPick: Boolean = false,
+    dockedBottomSheetActive: Boolean = false,
+): Boolean = !zenMode &&
+    !showArPassthroughHud &&
+    !anyOverlayOpen &&
+    !hudLoupeActive &&
+    !imeVisible &&
+    !hud2dEditLayoutMode &&
+    !effectiveOneHandedMode.isActive &&
+    !hasSelectedPick &&
+    !dockedBottomSheetActive &&
+    hudMacroStripVisible &&
+    (hasMacros || recordModeEnabled)
+
+/**
+ * Computes the viewport-space dp bounding box of [HudMacroStripOverlay] when docked at the bottom
+ * of [WorldDockedOverlayBand], using measured dimensions when available and falling back to
+ * [HUD_MACRO_STRIP_MAX_WIDTH] x [HUD_MACRO_STRIP_FALLBACK_HEIGHT].
+ */
+internal fun computeHudMacroStripBounds(
+    viewportWidthDp: Dp,
+    viewportHeightDp: Dp,
+    bottomPaddingDp: Dp,
+    extraHudPadH: Dp = 0.dp,
+    trailingDrawerClearance: Dp = 0.dp,
+    measuredWidthDp: Dp = Dp.Unspecified,
+    measuredHeightDp: Dp = Dp.Unspecified,
+): HudRect {
+    val safeW = viewportWidthDp.coerceAtLeast(0.dp)
+    val safeH = viewportHeightDp.coerceAtLeast(0.dp)
+    val startPadding = HUD_BOTTOM_CLUSTER_EDGE_PADDING + extraHudPadH.coerceAtLeast(0.dp)
+    val endPadding = maxOf(startPadding, trailingDrawerClearance.coerceAtLeast(0.dp))
+    val availableWidth = (safeW - startPadding - endPadding).coerceAtLeast(0.dp)
+    val rawWidth = if (measuredWidthDp != Dp.Unspecified && measuredWidthDp > 0.dp) {
+        measuredWidthDp
+    } else {
+        HUD_MACRO_STRIP_MAX_WIDTH
+    }
+    val effectiveWidth = minOf(rawWidth, availableWidth)
+    val effectiveHeight = if (measuredHeightDp != Dp.Unspecified && measuredHeightDp > 0.dp) {
+        measuredHeightDp
+    } else {
+        HUD_MACRO_STRIP_FALLBACK_HEIGHT
+    }
+    val left = startPadding + (availableWidth - effectiveWidth) * 0.5f
+    val right = left + effectiveWidth
+    val bottom = (safeH - bottomPaddingDp.coerceAtLeast(0.dp)).coerceIn(0.dp, safeH)
+    val top = (bottom - effectiveHeight).coerceAtLeast(0.dp)
+    return HudRect(
+        left = left.value,
+        top = top.value,
+        right = right.value,
+        bottom = bottom.value,
     )
 }
 
@@ -2658,6 +2734,165 @@ object WorldHudSlotLayout {
 
             Hud2dClusterId.CHAT_BAR -> Hud2dClusterPosition(0.5f, 1f)
         }
+    }
+
+    /**
+     * Computes the exact live default-mode viewport bounds for an uncustomized 2D HUD cluster,
+     * matching the Compose alignments and clearance padding applied in `WorldHudTopOverlay` and
+     * `WorldOverlaySheetHost`.
+     */
+    fun computeDefaultClusterBounds(
+        clusterId: Hud2dClusterId,
+        viewportWidthDp: Float,
+        viewportHeightDp: Float,
+        clusterWidthDp: Float,
+        clusterHeightDp: Float,
+        thumbstickPlacement: ThumbstickPlacement = ThumbstickPlacement.LEFT,
+        topStartEndPaddingDp: Float = 0f,
+        perfLagTopOffsetDp: Float = 8f,
+        perfLagEndPaddingDp: Float = topStartEndPaddingDp,
+        minimapTopClearanceDp: Float = HUD_MIN_TOP_BAR_HEIGHT.value,
+        hudBottomClearanceDp: Float = HUD_MIN_BOTTOM_BAR_HEIGHT.value,
+        extraHudPadHDp: Float = 0f,
+        extraHudPadTopDp: Float = 0f,
+        extraHudPadBottomDp: Float = 0f,
+        trailingDrawerClearanceDp: Float = 0f,
+    ): HudRect {
+        val safeW = viewportWidthDp.coerceAtLeast(1f)
+        val safeH = viewportHeightDp.coerceAtLeast(1f)
+        val padH = extraHudPadHDp.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f
+        val padTop = extraHudPadTopDp.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f
+        val padBottom = extraHudPadBottomDp.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f
+        val trailingClearance = trailingDrawerClearanceDp.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f
+        val safeTopStartEndPad = topStartEndPaddingDp.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f
+        val safePerfLagTop = perfLagTopOffsetDp.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f
+        val safePerfLagEnd = perfLagEndPaddingDp.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f
+        val safeMinimapTop = minimapTopClearanceDp.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f
+        val safeBottomClearance = hudBottomClearanceDp.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f
+        val slots = resolve(thumbstickPlacement)
+
+        fun alignedRect(
+            startPad: Float,
+            topPad: Float,
+            endPad: Float,
+            bottomPad: Float,
+            horizontalMode: Int, // 0 = Start, 1 = Center, 2 = End
+            alignBottom: Boolean,
+        ): HudRect {
+            val availW = (safeW - startPad - endPad).coerceAtLeast(0f)
+            val availH = (safeH - topPad - bottomPad).coerceAtLeast(0f)
+            val effectiveW = clusterWidthDp.takeIf { it.isFinite() }?.coerceIn(0f, availW) ?: 0f
+            val effectiveH = clusterHeightDp.takeIf { it.isFinite() }?.coerceIn(0f, availH) ?: 0f
+            val left = when (horizontalMode) {
+                2 -> ((safeW - endPad).coerceAtLeast(startPad) - effectiveW).coerceAtLeast(startPad)
+                1 -> startPad + ((availW - effectiveW) * 0.5f)
+                else -> startPad.coerceAtMost(safeW)
+            }
+            val top = if (alignBottom) {
+                ((safeH - bottomPad).coerceAtLeast(topPad) - effectiveH).coerceAtLeast(topPad)
+            } else {
+                topPad.coerceAtMost(safeH)
+            }
+            return HudRect(
+                left = left,
+                top = top,
+                right = (left + effectiveW).coerceAtMost(safeW),
+                bottom = (top + effectiveH).coerceAtMost(safeH),
+            )
+        }
+
+        return when (clusterId) {
+            Hud2dClusterId.TOP_ESSENTIALS -> alignedRect(
+                startPad = 8f + padH,
+                topPad = 8f + padTop,
+                endPad = safeTopStartEndPad,
+                bottomPad = 0f,
+                horizontalMode = 0,
+                alignBottom = false,
+            )
+
+            Hud2dClusterId.PERF_LAG -> alignedRect(
+                startPad = 8f + padH,
+                topPad = safePerfLagTop,
+                endPad = safePerfLagEnd,
+                bottomPad = 0f,
+                horizontalMode = 0,
+                alignBottom = false,
+            )
+
+            Hud2dClusterId.MINIMAP -> alignedRect(
+                startPad = 0f,
+                topPad = safeMinimapTop,
+                endPad = 10f + padH,
+                bottomPad = 0f,
+                horizontalMode = 2,
+                alignBottom = false,
+            )
+
+            Hud2dClusterId.MOVEMENT_PAD -> {
+                val isEnd = slots.movementPadHorizontalAlignment == Alignment.End
+                alignedRect(
+                    startPad = 12f + padH,
+                    topPad = 12f,
+                    endPad = if (isEnd) maxOf(12f + padH, trailingClearance) else 12f + padH,
+                    bottomPad = safeBottomClearance,
+                    horizontalMode = if (isEnd) 2 else 0,
+                    alignBottom = true,
+                )
+            }
+
+            Hud2dClusterId.ACTION_CLUSTER -> {
+                val isEnd = slots.camFlyHorizontalAlignment == Alignment.End
+                alignedRect(
+                    startPad = 12f + padH,
+                    topPad = 12f,
+                    endPad = if (isEnd) maxOf(12f + padH, trailingClearance) else 12f + padH,
+                    bottomPad = safeBottomClearance,
+                    horizontalMode = if (isEnd) 2 else 0,
+                    alignBottom = true,
+                )
+            }
+
+            Hud2dClusterId.CHAT_BAR -> alignedRect(
+                startPad = 8f + padH,
+                topPad = 6f,
+                endPad = 8f + padH,
+                bottomPad = 6f + padBottom,
+                horizontalMode = 1,
+                alignBottom = true,
+            )
+        }
+    }
+
+    /**
+     * Computes the viewport bounds of an active Top-Center banner slot (`WorldTopCenterBannerSlot`),
+     * using [HUD_MIN_TOP_BANNER_HEIGHT] as a minimum height floor before the first measurement.
+     */
+    internal fun computeTopBannerBounds(
+        viewportWidthDp: Float,
+        viewportHeightDp: Float,
+        hudTopClearanceDp: Float,
+        topBannerLayout: TopBannerSlotLayout,
+        measuredBannerHeightDp: Float = 0f,
+        edgeMarginDp: Float = 12f,
+    ): HudRect {
+        val safeW = viewportWidthDp.coerceAtLeast(1f)
+        val safeH = viewportHeightDp.coerceAtLeast(1f)
+        val clearSpanEnd = (safeW - topBannerLayout.endPaddingDp.value).coerceAtLeast(edgeMarginDp)
+        val clearSpanWidth = (clearSpanEnd - edgeMarginDp).coerceAtLeast(0f)
+        val bannerWidth = topBannerLayout.maxWidthDp.value.coerceIn(0f, clearSpanWidth)
+        val bannerLeft = edgeMarginDp + ((clearSpanWidth - bannerWidth).coerceAtLeast(0f) * 0.5f)
+        val bannerTop = hudTopClearanceDp.takeIf { it.isFinite() }?.coerceIn(0f, safeH) ?: 0f
+        val bannerHeight = measuredBannerHeightDp
+            .takeIf { it.isFinite() }
+            ?.coerceAtLeast(HUD_MIN_TOP_BANNER_HEIGHT.value)
+            ?: HUD_MIN_TOP_BANNER_HEIGHT.value
+        return HudRect(
+            left = bannerLeft,
+            top = bannerTop,
+            right = (bannerLeft + bannerWidth).coerceAtMost(safeW),
+            bottom = (bannerTop + bannerHeight).coerceAtMost(safeH),
+        )
     }
 
     /**

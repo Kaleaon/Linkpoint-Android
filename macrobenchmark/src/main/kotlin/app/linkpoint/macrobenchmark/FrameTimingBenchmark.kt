@@ -17,7 +17,7 @@ import org.junit.runner.RunWith
 /**
  * Measures Compose login UI and 3D viewport camera-pan frame pacing
  * (P50, P90, P95, P99 frame durations and overruns) using [ResilientFrameTimingMetric]
- * across both `RenderEngineBackend.FILAMENT` and `RenderEngineBackend.OPENGL_ES`
+ * across `RenderEngineBackend.FILAMENT` (OpenGL ES & Vulkan) and `RenderEngineBackend.OPENGL_ES`
  * and across multi-tier deterministic workloads (`local`, `sparse-baseline`,
  * `dense-pbr`, `crowded-avatars`, `teleport-churn`).
  *
@@ -26,9 +26,11 @@ import org.junit.runner.RunWith
  *
  * Filter execution with instrumentation arguments:
  *   -Pandroid.testInstrumentationRunnerArguments.linkpoint.benchmark.backend=opengl_es
+ *   -Pandroid.testInstrumentationRunnerArguments.linkpoint.benchmark.backend=filament_vulkan
  *   -Pandroid.testInstrumentationRunnerArguments.linkpoint.benchmark.filamentApi=vulkan
  *   -Pandroid.testInstrumentationRunnerArguments.linkpoint.benchmark.workload=dense-pbr
  *   -Pandroid.testInstrumentationRunnerArguments.linkpoint.benchmark.suiteTier=pr
+ *   -Pandroid.testInstrumentationRunnerArguments.linkpoint.requireHardwareVulkan=true
  */
 @RunWith(AndroidJUnit4::class)
 class FrameTimingBenchmark {
@@ -307,20 +309,31 @@ class FrameTimingBenchmark {
                 filamentApi = filamentApi,
             ),
         )
-        if (backend == BenchmarkBackend.FILAMENT && filamentApi == BenchmarkFilamentApi.VULKAN) {
+        val isFilamentVulkan = backend == BenchmarkBackend.FILAMENT_VULKAN ||
+            (backend == BenchmarkBackend.FILAMENT && filamentApi == BenchmarkFilamentApi.VULKAN)
+        if (isFilamentVulkan) {
             val probe = BenchmarkConfig.probeHardwareVulkan11Support(
                 InstrumentationRegistry.getInstrumentation().targetContext,
             )
-            assumeTrue(
-                "Skipping Filament Vulkan benchmark on software emulator / swiftshader_indirect",
-                !probe.isSoftwareEmulator,
-            )
-            assumeTrue(
-                "Skipping Filament Vulkan benchmark: hardware Vulkan 1.1+ unavailable or denylisted " +
-                    "(vulkan11=${probe.isVulkan11OrHigher}, hwLevel=${probe.hardwareLevel}, " +
-                    "denylisted=${probe.isDenylisted}, model=${probe.deviceModel}, board=${probe.board})",
-                probe.isHardwareVulkan11Supported,
-            )
+            val emulatorMessage = "Filament Vulkan benchmark ($backendLabel/${workload.argValue}) " +
+                "is running on a software emulator / swiftshader_indirect"
+            val hardwareVulkanMessage = "Filament Vulkan benchmark ($backendLabel/${workload.argValue}) " +
+                "hardware Vulkan 1.1+ unavailable or denylisted " +
+                "(vulkan11=${probe.isVulkan11OrHigher}, hwLevel=${probe.hardwareLevel}, " +
+                "denylisted=${probe.isDenylisted}, model=${probe.deviceModel}, board=${probe.board})"
+            if (BenchmarkConfig.resolveRequireHardwareVulkan()) {
+                assertTrue(
+                    "Hardware Vulkan required (linkpoint.requireHardwareVulkan=true), but $emulatorMessage",
+                    !probe.isSoftwareEmulator,
+                )
+                assertTrue(
+                    "Hardware Vulkan required (linkpoint.requireHardwareVulkan=true), but $hardwareVulkanMessage",
+                    probe.isHardwareVulkan11Supported,
+                )
+            } else {
+                assumeTrue("Skipping $emulatorMessage", !probe.isSoftwareEmulator)
+                assumeTrue("Skipping $hardwareVulkanMessage", probe.isHardwareVulkan11Supported)
+            }
         }
         // GLSurfaceView renders on GLThread, so Choreographer+RenderThread may emit as few as
         // one paired frame per iteration on headless aosp-atd. Enforce at least 5 iterations for

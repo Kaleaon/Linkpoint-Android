@@ -737,6 +737,7 @@ fun ThemedBottomSheet(
     focusKey: Any? = Unit,
     archetype: AdaptiveSheetArchetype = AdaptiveSheetArchetype.DEFAULT,
     scrimTestTag: String? = null,
+    footer: (@Composable ColumnScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     ThemedBottomSheetImpl(
@@ -763,6 +764,7 @@ fun ThemedBottomSheet(
         focusKey = focusKey,
         archetype = archetype,
         scrimTestTag = scrimTestTag,
+        footer = footer,
         content = content,
     )
 }
@@ -819,6 +821,7 @@ fun ThemedBottomSheet(
         focusKey = focusKey,
         archetype = archetype,
         scrimTestTag = scrimTestTag,
+        footer = null,
         content = content,
     )
 }
@@ -849,6 +852,7 @@ private fun ThemedBottomSheetImpl(
     focusKey: Any?,
     archetype: AdaptiveSheetArchetype,
     scrimTestTag: String?,
+    footer: (@Composable ColumnScope.() -> Unit)?,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val pack = LocalLinkpointLayout.current
@@ -986,6 +990,7 @@ private fun ThemedBottomSheetImpl(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .weight(1f, fill = false),
+                                footer = footer,
                                 content = content,
                             )
                         } else {
@@ -1116,6 +1121,7 @@ private fun ThemedBottomSheetImpl(
                     playTransitionSound = false,
                     canDismiss = canDismiss,
                     onDismissBlocked = onDismissBlocked,
+                    hingeSafe = false,
                     registerSoftKeys = false,
                     showSoftKeyBar = false,
                 ) { _ ->
@@ -1167,6 +1173,7 @@ private fun ThemedBottomSheetImpl(
                 playTransitionSound = false,
                 canDismiss = canDismiss,
                 onDismissBlocked = onDismissBlocked,
+                hingeSafe = false,
                 dimBehind = trailingScrimColor != Color.Transparent,
                 registerSoftKeys = false,
                 showSoftKeyBar = false,
@@ -1223,6 +1230,7 @@ private fun ThemedBottomSheetImpl(
                 playTransitionSound = false,
                 canDismiss = canDismiss,
                 onDismissBlocked = onDismissBlocked,
+                hingeSafe = false,
                 dimBehind = centeredScrimColor != Color.Transparent,
                 registerSoftKeys = false,
                 showSoftKeyBar = false,

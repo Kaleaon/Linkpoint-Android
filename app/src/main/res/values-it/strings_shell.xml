@@ -298,6 +298,7 @@
     <string name="mcp_bridge_relay_status_disconnected">Disconnesso</string>
     <string name="mcp_bridge_relay_status_off">Spento</string>
     <string name="mcp_bridge_relay_status_reconnecting_retry">Riconnessione (%1$s)… · nuovo tentativo tra %2$ds</string>
+    <string name="mcp_bridge_relay_status_waiting_for_network">Offline · in attesa della rete</string>
     <string name="mcp_bridge_relay_token_matches_bearer">Il token di registrazione del relay deve essere separato dal token Bearer MCP locale.</string>
     <string name="mcp_bridge_relay_token_too_short">Il token di registrazione del relay deve contenere almeno 16 caratteri.</string>
     <string name="mcp_bridge_relay_validation_blocked_metadata_host">Host link-local o di metadati cloud bloccato.</string>
@@ -1412,6 +1413,10 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="many">Importati %1$d prim (%2$d voci archivio) da %3$s.</item>
         <item quantity="other">Importati %1$d prim (%2$d voci archivio) da %3$s.</item>
     </plurals>
+    <string name="shell_dest_oar_limit_entries">L\'archivio supera il limite di %1$s voci di questo dispositivo.</string>
+    <string name="shell_dest_oar_limit_entry_size">Una voce dell\'archivio supera il limite di dimensione file di %1$s di questo dispositivo.</string>
+    <string name="shell_dest_oar_limit_prims">L\'archivio supera il limite di %1$s prim di questo dispositivo.</string>
+    <string name="shell_dest_oar_limit_total_size">L\'archivio supera il limite di dimensione decompressa di %1$s di questo dispositivo.</string>
     <string name="shell_dest_oar_open_failed">Impossibile aprire il file OAR di destinazione</string>
     <string name="shell_dest_password_reset_failed">Reimpostazione password non riuscita: %1$s</string>
     <string name="shell_dest_password_updated">Password aggiornata per %1$s.</string>
@@ -1797,6 +1802,8 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_pipboy_telemetry_link_cd">%1$s: %2$s, potenza del segnale %3$d su %4$d</string>
     <string name="shell_pipboy_telemetry_show">Mostra telemetria</string>
     <string name="shell_pipboy_telemetry_unavailable">Non disponibile</string>
+    <string name="shell_rail_scroll_down">Scorri la barra di navigazione verso il basso</string>
+    <string name="shell_rail_scroll_up">Scorri la barra di navigazione verso l\'alto</string>
     <string name="shell_reconnecting_action_unavailable">Riconnessione al simulatore. Attendi il completamento della connessione.</string>
     <string name="shell_reconnecting_simulator_notice">Riconnessione al simulatore. Le azioni del simulatore sono in pausa fino alla connessione.</string>
     <string name="shell_redo_action">Ripeti</string>

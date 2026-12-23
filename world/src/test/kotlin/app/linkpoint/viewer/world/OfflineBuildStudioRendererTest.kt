@@ -7,6 +7,7 @@ import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FilamentEngineArenaBudget
 import app.linkpoint.core.scene.FilamentEngineWorkload
+import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
@@ -893,6 +894,31 @@ class OfflineBuildStudioRendererTest {
     }
 
     @Test
+    fun resolveStudioCameraExposureReturnsUnitExposurePlanAndNullCameraIsSafeNoOp() {
+        val plan = resolveStudioCameraExposure()
+        assertEquals(FilamentRenderPolicy.DEFAULT_CAMERA_APERTURE_FSTOP, plan.aperture, 0f)
+        assertEquals(FilamentRenderPolicy.BASELINE_CAMERA_SHUTTER_SPEED_SECONDS, plan.shutterSpeed, 0f)
+        assertEquals(FilamentRenderPolicy.BASELINE_CAMERA_SENSITIVITY_ISO, plan.sensitivity, 0f)
+        assertEquals(1.0f, plan.exposureMultiplier, 0f)
+        assertEquals(0.0f, plan.adaptiveExposureEv, 0f)
+        assertEquals(
+            FilamentRenderPolicy.resolveCameraExposure(
+                adaptiveExposureEnabled = false,
+                adaptiveExposureEv = 0f,
+            ),
+            plan,
+        )
+        assertEquals(PlanetRendererConfig.resolveCameraExposure(), plan)
+
+        // Verify Filament photometric exposure formula evaluates to unit exposure (1.0).
+        val photometricExposure = (plan.shutterSpeed * plan.sensitivity) / (120.0f * plan.aperture * plan.aperture)
+        assertEquals(1.0f, photometricExposure, 1e-6f)
+
+        // Null camera must remain a safe no-op.
+        applyStudioCameraExposure(camera = null)
+    }
+
+    @Test
     fun textureBudgetControllerEnforcesCumulativeCountByteCeilingAndEvictsUnreferenced() {
         val cache = DressingRoomTextureCache<String>(supportsSrgbTextureUpload = true)
         val controller = BuildStudioTextureBudgetController(cache)
@@ -962,7 +988,10 @@ class OfflineBuildStudioRendererTest {
         val events = ArrayList<String>()
         val evicted = controller.evictUnreferenced(
             activeTextureIds = collectActiveBuildStudioTextureIds(scene.snapshot()),
-            flushAndWait = { val _ = events.add("flush") },
+            flushAndWait = {
+                val _ = events.add("flush")
+                true
+            },
             onBeforeDestroyTexture = { tex -> val _ = events.add("unbind:$tex") },
             destroyTexture = { tex -> val _ = events.add("destroy:$tex") },
         )
@@ -1297,7 +1326,10 @@ class OfflineBuildStudioRendererTest {
         val events = ArrayList<String>()
         val evicted = controller.enforceTierCap(
             deviceTier = DeviceTier.CONSTRAINED,
-            flushAndWait = { val _ = events.add("flush") },
+            flushAndWait = {
+                val _ = events.add("flush")
+                true
+            },
             onBeforeDestroyTexture = { tex -> val _ = events.add("unbind:$tex") },
             destroyTexture = { tex -> val _ = events.add("destroy:$tex") },
         )
@@ -1316,6 +1348,155 @@ class OfflineBuildStudioRendererTest {
         controller.clearUnresidentAttempts()
         assertFalse(missedId in controller.attemptedTextureIds)
         assertEquals(16, controller.attemptedTextureIds.size)
+    }
+
+    @Test
+    fun evictUnreferencedDefersDestructionOnFlushTimeoutAndSucceedsOnRetry() {
+        val cache = DressingRoomTextureCache<String>(supportsSrgbTextureUpload = true)
+        val controller = BuildStudioTextureBudgetController(cache)
+        val texData = TextureData(
+            width = 16,
+            height = 16,
+            hasAlpha = false,
+            levels = listOf(ByteArray(16 * 16 * 4)),
+            isFullyTransparent = false,
+            isTopDown = true,
+        )
+        val keepId = UUID.randomUUID()
+        val removeId1 = UUID.randomUUID()
+        val removeId2 = UUID.randomUUID()
+        val allIds = listOf(keepId, removeId1, removeId2)
+        assertEquals(
+            3,
+            controller.commitDecodedTextures(
+                decoded = allIds.associateWith { texData },
+                deviceTier = DeviceTier.CONSTRAINED,
+            ) { id, _ -> "tex-$id" },
+        )
+        assertEquals(3, controller.residentCount)
+        assertEquals(3L * 1024L, controller.residentBytes)
+
+        // When flushAndWait times out, return 0 and preserve all resident textures and accounting.
+        val events = ArrayList<String>()
+        val timedOutEvicted = controller.evictUnreferenced(
+            activeTextureIds = setOf(keepId),
+            flushAndWait = {
+                val _ = events.add("flush:false")
+                false
+            },
+            onBeforeDestroyTexture = { tex -> val _ = events.add("unbind:$tex") },
+            destroyTexture = { tex -> val _ = events.add("destroy:$tex") },
+        )
+        assertEquals(0, timedOutEvicted)
+        assertEquals(listOf("flush:false"), events)
+        assertEquals(3, controller.residentCount)
+        assertEquals(3L * 1024L, controller.residentBytes)
+        for (id in allIds) {
+            assertNotNull(controller.colorTexture(id))
+            assertNotNull(controller.metadataFor(id))
+            assertTrue(id in controller.attemptedTextureIds)
+        }
+
+        // Retrying once flush succeeds evicts the unreferenced textures in unbind-before-destroy order.
+        events.clear()
+        val retriedEvicted = controller.evictUnreferenced(
+            activeTextureIds = setOf(keepId),
+            flushAndWait = {
+                val _ = events.add("flush:true")
+                true
+            },
+            onBeforeDestroyTexture = { tex -> val _ = events.add("unbind:$tex") },
+            destroyTexture = { tex -> val _ = events.add("destroy:$tex") },
+        )
+        assertEquals(2, retriedEvicted)
+        assertEquals(1, controller.residentCount)
+        assertEquals(1024L, controller.residentBytes)
+        assertEquals("flush:true", events.first())
+        assertEquals(5, events.size)
+        for (i in 1 until events.size step 2) {
+            assertTrue(events[i].startsWith("unbind:"))
+            assertTrue(events[i + 1].startsWith("destroy:"))
+        }
+        assertNotNull(controller.colorTexture(keepId))
+        for (removedId in listOf(removeId1, removeId2)) {
+            assertNull(controller.colorTexture(removedId))
+            assertNull(controller.metadataFor(removedId))
+            assertFalse(removedId in controller.attemptedTextureIds)
+        }
+    }
+
+    @Test
+    fun enforceTierCapDefersDestructionOnFlushTimeoutAndSucceedsOnRetry() {
+        val cache = DressingRoomTextureCache<String>(supportsSrgbTextureUpload = true)
+        val controller = BuildStudioTextureBudgetController(cache)
+        val texData = TextureData(
+            width = 16,
+            height = 16,
+            hasAlpha = false,
+            levels = listOf(ByteArray(16 * 16 * 4)),
+            isFullyTransparent = false,
+            isTopDown = true,
+        )
+        val ids = List(20) { UUID.randomUUID() }
+        assertEquals(
+            20,
+            controller.commitDecodedTextures(
+                decoded = ids.associateWith { texData },
+                deviceTier = DeviceTier.STANDARD,
+            ) { id, _ -> "std-$id" },
+        )
+        assertEquals(20, controller.residentCount)
+        assertEquals(20L * 1024L, controller.residentBytes)
+
+        // When flushAndWait times out during downgrade to CONSTRAINED (16 max), defer teardown.
+        val events = ArrayList<String>()
+        val timedOutEvicted = controller.enforceTierCap(
+            deviceTier = DeviceTier.CONSTRAINED,
+            flushAndWait = {
+                val _ = events.add("flush:false")
+                false
+            },
+            onBeforeDestroyTexture = { tex -> val _ = events.add("unbind:$tex") },
+            destroyTexture = { tex -> val _ = events.add("destroy:$tex") },
+        )
+        assertEquals(0, timedOutEvicted)
+        assertEquals(listOf("flush:false"), events)
+        assertEquals(20, controller.residentCount)
+        assertEquals(20L * 1024L, controller.residentBytes)
+        for (id in ids) {
+            assertNotNull(controller.colorTexture(id))
+            assertNotNull(controller.metadataFor(id))
+            assertTrue(id in controller.attemptedTextureIds)
+        }
+
+        // Retrying once flush succeeds evicts the 4 oldest textures to satisfy the CONSTRAINED cap.
+        events.clear()
+        val retriedEvicted = controller.enforceTierCap(
+            deviceTier = DeviceTier.CONSTRAINED,
+            flushAndWait = {
+                val _ = events.add("flush:true")
+                true
+            },
+            onBeforeDestroyTexture = { tex -> val _ = events.add("unbind:$tex") },
+            destroyTexture = { tex -> val _ = events.add("destroy:$tex") },
+        )
+        assertEquals(4, retriedEvicted)
+        assertEquals(16, controller.residentCount)
+        assertEquals(16L * 1024L, controller.residentBytes)
+        assertEquals("flush:true", events.first())
+        assertEquals(9, events.size)
+        for (i in 1 until events.size step 2) {
+            assertTrue(events[i].startsWith("unbind:"))
+            assertTrue(events[i + 1].startsWith("destroy:"))
+        }
+        for (evictedId in ids.take(4)) {
+            assertNull(controller.colorTexture(evictedId))
+            assertNull(controller.metadataFor(evictedId))
+            assertFalse(evictedId in controller.attemptedTextureIds)
+        }
+        for (retainedId in ids.drop(4)) {
+            assertNotNull(controller.colorTexture(retainedId))
+        }
     }
 
     @Test

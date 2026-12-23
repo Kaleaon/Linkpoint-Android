@@ -4,6 +4,7 @@ import app.linkpoint.core.group.GroupLandAccountingController
 import app.linkpoint.core.land.LandHoldingsController
 import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.GroupParcelInfo
+import app.linkpoint.core.model.LandRequestError
 import app.linkpoint.core.model.resolveLandTypeFromProductSku
 import app.linkpoint.core.net.Incoming
 import app.linkpoint.core.net.Messages
@@ -354,6 +355,9 @@ class LandHoldingsTest {
         advanceTimeBy(100L)
         runCurrent()
         assertFalse(controller.state.value.loading)
-        assertEquals(LandHoldingsController.TIMEOUT_ERROR_MESSAGE, controller.state.value.error)
+        assertEquals(LandRequestError.TimedOut, controller.state.value.error)
+
+        controller.recordError("Not connected")
+        assertEquals(LandRequestError.Custom("Not connected"), controller.state.value.error)
     }
 }

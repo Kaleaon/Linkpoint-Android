@@ -9,8 +9,11 @@ import java.nio.file.Files
 /**
  * Structural guardrail enforcing that Android app and library modules apply the shared
  * `build-logic` plugins (`linkpoint.build-logic`, `linkpoint.lint-limiter`, and
- * `linkpoint.kotlin-compile-limiter`) and that no module build script declares an inline
- * `BuildService` subclass (which can trigger configuration-order classloader mismatches).
+ * `linkpoint.kotlin-compile-limiter` on heavy modules `:app` and `:world`), that lightweight
+ * modules (`:viewer-contracts`, `:viewer-data`, `:media-audio`) omit
+ * `linkpoint.kotlin-compile-limiter` so they compile concurrently, and that no module build
+ * script declares an inline `BuildService` subclass (which can trigger configuration-order
+ * classloader mismatches).
  */
 class BuildLogicPluginAdoptionGuardrailTest {
     private fun repoRoot(): File {
@@ -55,16 +58,32 @@ class BuildLogicPluginAdoptionGuardrailTest {
                 "use the shared BuildService types from build-logic instead."
         }
 
-        val isAndroidLibrary = ANDROID_LIBRARY_PLUGIN_REGEX.containsMatchIn(code)
+        val usesAndroidLibraryConvention = ANDROID_LIBRARY_CONVENTION_PLUGIN_REGEX.containsMatchIn(code)
+        val isAndroidLibrary = ANDROID_LIBRARY_PLUGIN_REGEX.containsMatchIn(code) || usesAndroidLibraryConvention
         val isCoreAndroidApp = moduleName == "app" && ANDROID_APPLICATION_PLUGIN_REGEX.containsMatchIn(code)
         if (isAndroidLibrary || isCoreAndroidApp) {
-            for (pluginId in REQUIRED_ANDROID_PLUGINS) {
-                val pattern = Regex("""\bid\s*\(\s*"${Regex.escape(pluginId)}"\s*\)""")
-                if (!pattern.containsMatchIn(code)) {
-                    violations +=
-                        "$moduleName/build.gradle.kts must apply id(\"$pluginId\") " +
-                        "to share build-logic BuildServices and helpers."
+            if (!usesAndroidLibraryConvention) {
+                for (pluginId in REQUIRED_ANDROID_PLUGINS) {
+                    val pattern = Regex("""\bid\s*\(\s*"${Regex.escape(pluginId)}"\s*\)""")
+                    if (!pattern.containsMatchIn(code)) {
+                        violations +=
+                            "$moduleName/build.gradle.kts must apply id(\"$pluginId\") " +
+                            "to share build-logic BuildServices and helpers."
+                    }
                 }
+            }
+            val compileLimiterPattern =
+                Regex("""\bid\s*\(\s*"${Regex.escape(KOTLIN_COMPILE_LIMITER_PLUGIN_ID)}"\s*\)""")
+            val hasCompileLimiter = compileLimiterPattern.containsMatchIn(code)
+            if (moduleName in HEAVY_KOTLIN_COMPILE_LIMITED_MODULES && !hasCompileLimiter) {
+                violations +=
+                    "$moduleName/build.gradle.kts must apply id(\"$KOTLIN_COMPILE_LIMITER_PLUGIN_ID\") " +
+                    "to serialize heavy Kotlin/Filament/Compose compilations."
+            }
+            if (moduleName in LIGHTWEIGHT_ANDROID_MODULES && hasCompileLimiter) {
+                violations +=
+                    "$moduleName/build.gradle.kts must not apply id(\"$KOTLIN_COMPILE_LIMITER_PLUGIN_ID\") " +
+                    "so lightweight modules compile in parallel without waiting on :world or :app."
             }
         }
 
@@ -91,6 +110,7 @@ class BuildLogicPluginAdoptionGuardrailTest {
         val root = repoRoot()
         val modules = parseIncludedModules(readUtf8(File(root, "settings.gradle.kts")))
         assertTrue("Expected :app in settings.gradle.kts", "app" in modules)
+        assertTrue("Expected :viewer-contracts in settings.gradle.kts", "viewer-contracts" in modules)
         assertTrue("Expected :world in settings.gradle.kts", "world" in modules)
         assertTrue("Expected :viewer-data in settings.gradle.kts", "viewer-data" in modules)
         assertTrue("Expected :media-audio in settings.gradle.kts", "media-audio" in modules)
@@ -113,9 +133,28 @@ class BuildLogicPluginAdoptionGuardrailTest {
             }
             """.trimIndent()
 
-        val violations = validateModuleBuildScript("new-android-lib", missingPluginScript)
+        val violations = validateModuleBuildScript("world", missingPluginScript)
         assertTrue(
             "Expected missing linkpoint.kotlin-compile-limiter violation, got: $violations",
+            violations.any { it.contains("linkpoint.kotlin-compile-limiter") },
+        )
+    }
+
+    @Test
+    fun lightweightModuleApplyingKotlinCompileLimiterFailsValidation() {
+        val limitedLightweightScript =
+            """
+            plugins {
+                id("linkpoint.build-logic")
+                id("linkpoint.lint-limiter")
+                id("linkpoint.kotlin-compile-limiter")
+                alias(libs.plugins.android.library)
+            }
+            """.trimIndent()
+
+        val violations = validateModuleBuildScript("viewer-data", limitedLightweightScript)
+        assertTrue(
+            "Expected lightweight module compile-limiter violation, got: $violations",
             violations.any { it.contains("linkpoint.kotlin-compile-limiter") },
         )
     }
@@ -163,13 +202,38 @@ class BuildLogicPluginAdoptionGuardrailTest {
         )
     }
 
+    @Test
+    fun androidLibraryConventionPluginSatisfiesRequiredBuildLogicPlugins() {
+        val conventionScript =
+            """
+            plugins {
+                id("linkpoint.android-library")
+                alias(libs.plugins.android.library)
+            }
+            """.trimIndent()
+
+        val violations = validateModuleBuildScript("viewer-data", conventionScript)
+        assertTrue(
+            "Expected linkpoint.android-library convention plugin to satisfy guardrail, got: $violations",
+            violations.isEmpty(),
+        )
+    }
+
     private companion object {
+        const val KOTLIN_COMPILE_LIMITER_PLUGIN_ID = "linkpoint.kotlin-compile-limiter"
+
+        val ANDROID_LIBRARY_CONVENTION_PLUGIN_REGEX =
+            Regex("""\bid\s*\(\s*"linkpoint\.android-library"\s*\)""")
+
         val REQUIRED_ANDROID_PLUGINS =
             listOf(
                 "linkpoint.build-logic",
                 "linkpoint.lint-limiter",
-                "linkpoint.kotlin-compile-limiter",
             )
+
+        val HEAVY_KOTLIN_COMPILE_LIMITED_MODULES = setOf("app", "world")
+
+        val LIGHTWEIGHT_ANDROID_MODULES = setOf("viewer-contracts", "viewer-data", "media-audio")
 
         val COMMENT_OR_STRING_REGEX =
             Regex("""\"\"\"[\s\S]*?\"\"\"|"(?:\\.|[^"\\])*"|//[^\n]*|/\*[\s\S]*?\*/""")
