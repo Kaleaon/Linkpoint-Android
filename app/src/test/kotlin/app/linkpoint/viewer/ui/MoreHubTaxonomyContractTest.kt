@@ -67,6 +67,9 @@ class MoreHubTaxonomyContractTest {
             "DESTINATIONS" to MoreScreen.DESTINATIONS,
             "SOUND" to MoreScreen.SOUND,
             "ASSET_BLACKLIST" to MoreScreen.ASSET_BLACKLIST,
+            "AVATAR_RENDER_SETTINGS" to MoreScreen.AVATAR_RENDER_SETTINGS,
+            "MY_LAND" to MoreScreen.MY_LAND,
+            "EXPERIENCES" to MoreScreen.EXPERIENCES,
             "CALENDAR" to MoreScreen.CALENDAR,
             "MCP_AGENT" to MoreScreen.MCP_AGENT,
             "HELP_GRID_STATUS" to MoreScreen.HELP_GRID_STATUS,
@@ -74,20 +77,9 @@ class MoreHubTaxonomyContractTest {
             "DEVELOPER_SETTINGS" to MoreScreen.DEVELOPER_SETTINGS,
         )
 
-        /** Deduplicated from sectioned rows because they have dedicated surfaces (primary tab / My Profile hero card). */
+        /** Deduplicated from More hub sections because Inventory is pinned in compact bottom tabs. */
         private val DEDUPLICATED_MORE_SCREENS: Set<MoreScreen> = setOf(
             MoreScreen.INVENTORY,
-            MoreScreen.PROFILE,
-        )
-
-        /** Android-specific quick tile supplementing the taxonomy destinations. */
-        private val ANDROID_EXTRA_QUICK_TILES: Set<MoreScreen> = setOf(
-            MoreScreen.PLACES,
-        )
-
-        /** Android-specific sectioned screens supplementing v1 taxonomy destinations. */
-        private val ANDROID_EXTRA_SECTIONED_SCREENS: Map<MoreScreen, MoreSection> = mapOf(
-            MoreScreen.EXPERIENCES to MoreSection.SOCIAL_AND_GRID,
         )
     }
 
@@ -168,14 +160,8 @@ class MoreHubTaxonomyContractTest {
             seenAndroidScreens += screen
             when {
                 screen in DEDUPLICATED_MORE_SCREENS -> {
-                    if (screen.section != null || screen.isQuickTile) {
-                        violations += "Deduplicated screen ${screen.name} ('$id') must have section=null and isQuickTile=false"
-                    }
-                }
-
-                screen.isQuickTile -> {
                     if (screen.section != null) {
-                        violations += "Quick tile ${screen.name} ('$id') must not also appear as a sectioned row (section=${screen.section})"
+                        violations += "Deduplicated screen ${screen.name} ('$id') must have section=null"
                     }
                 }
 
@@ -187,14 +173,7 @@ class MoreHubTaxonomyContractTest {
             }
         }
 
-        for ((screen, expectedSection) in ANDROID_EXTRA_SECTIONED_SCREENS) {
-            if (screen.isQuickTile || screen.section != expectedSection) {
-                violations += "Android extra screen ${screen.name} assigned to section=${screen.section} (isQuickTile=${screen.isQuickTile}), expected $expectedSection"
-            }
-        }
-
-        val accountedScreens = seenAndroidScreens + ANDROID_EXTRA_QUICK_TILES + ANDROID_EXTRA_SECTIONED_SCREENS.keys
-        val unaccountedScreens = MoreScreen.entries.toSet() - accountedScreens
+        val unaccountedScreens = MoreScreen.entries.toSet() - seenAndroidScreens
         if (unaccountedScreens.isNotEmpty()) {
             violations += "MoreScreen entries not accounted for in taxonomy contract: $unaccountedScreens"
         }

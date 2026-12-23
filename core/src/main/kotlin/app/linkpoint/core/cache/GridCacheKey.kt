@@ -134,14 +134,5 @@ object GridCacheKey {
     private fun canonicalUriOrRaw(rawUrl: String): String = runCatching { LoginClient.normalizeLoginUri(rawUrl) }.getOrNull()
         ?: rawUrl.trim().lowercase(Locale.US)
 
-    private fun sha256Hex(input: String): String {
-        val digest = MessageDigest.getInstance("SHA-256").digest(input.toByteArray(Charsets.UTF_8))
-        val sb = StringBuilder(digest.size * 2)
-        for (b in digest) {
-            val i = b.toInt() and 0xFF
-            if (i < 16) sb.append('0')
-            sb.append(i.toString(16))
-        }
-        return sb.toString()
-    }
+    private fun sha256Hex(input: String): String = MessageDigest.getInstance("SHA-256").digest(input.toByteArray(Charsets.UTF_8)).toHexString()
 }

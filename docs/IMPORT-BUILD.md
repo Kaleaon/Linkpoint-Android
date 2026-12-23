@@ -1,6 +1,6 @@
 # Slim Import Build (`import-build`) & Separated Test Suite (`tests-only`)
 
-`Kaleaon/Linkpoint-Android` on `main` contains ~1,800 tracked files (production sources plus unit, Robolectric, instrumentation, live OpenSim, and benchmark test suites, CI/tooling scripts, and docs). External workspace importers that cap repositories at **1,000 files** truncate alphabetically mid-way through `app/src/test/`, dropping `core/` and root Gradle files (`settings.gradle.kts`, `build.gradle.kts`, `gradle.properties`, `gradle/libs.versions.toml`).
+`Kaleaon/Linkpoint-Android` on `main` contains over 3,300 tracked files (3,308 at the current baseline, with 1,176 in `import-build` and 1,946 in `tests-only`, covering production sources plus unit, Robolectric, instrumentation, live OpenSim, and benchmark test suites, CI/tooling scripts, and docs). External workspace importers that cap repositories at **1,000 files** truncate alphabetically mid-way through `app/src/test/`, dropping `core/`, `world/`, and root Gradle files (`settings.gradle.kts`, `build.gradle.kts`, `gradle.properties`, `gradle/libs.versions.toml`).
 
 To keep external importers working cleanly and keep app build work minimal without disrupting normal development or CI on `main`, this repository automatically maintains two companion branches mirrored from `main`:
 
@@ -16,12 +16,12 @@ Point a workspace importer at the **`import-build`** branch of `Kaleaon/Linkpoin
 ### What is included vs. excluded
 Selection is defined in one canonical allowlist (`tools/ci/import_build_manifest.py`):
 
-- **Included:** `app/src/main/` (excluding `app/src/main/design-tokens/`), `app/src/debug/`, `core/src/main/`, `gradle/`, `materials/` (Filament `.mat` shader sources and `materials/include/*.glsl` headers, excluding `materials/README.md`), Filament material compilation helpers (`tools/compile_materials.sh`, `tools/ci/filament_matc.sha256`, `tools/ci/setup_filament_matc.sh`), and root/module build files (`settings.gradle.kts`, `build.gradle.kts`, `gradle.properties`, `gradlew`, `gradlew.bat`, `app/build.gradle.kts`, `core/build.gradle.kts`, `LICENSE`, `.gitignore`, `.gitattributes`).
+- **Included:** `app/src/main/` (excluding `app/src/main/design-tokens/`), `app/src/debug/`, `core/src/main/`, `world/src/main/`, `gradle/`, `materials/` (Filament `.mat` shader sources and `materials/include/*.glsl` headers, excluding `materials/README.md`), Filament material compilation helpers (`tools/compile_materials.sh`, `tools/ci/filament_matc.sha256`, `tools/ci/setup_filament_matc.sh`), and root/module build files (`settings.gradle.kts`, `build.gradle.kts`, `compose_stability.conf`, `gradle.properties`, `gradlew`, `gradlew.bat`, `app/build.gradle.kts`, `core/build.gradle.kts`, `world/build.gradle.kts`, `LICENSE`, `.gitignore`, `.gitattributes`).
 - **Explicit manifest exclusions (`IMPORT_BUILD_EXCLUDED_PREFIXES` / `IMPORT_BUILD_EXCLUDED_EXACT_FILES`):** `app/src/main/design-tokens/` (design-token generator/parity tasks are disabled in `import-build`) and `materials/README.md` (documentation not used by `matc`).
-- **Excluded (kept separate from the app build):** `app/src/test/`, `app/src/androidTest/`, `app/src/benchmarkTest/`, `core/src/test/`, `core/src/testFixtures/`, `core/src/liveTest/`, `core/src/benchmarkTest/`, `core/src/settingsTest/`, `mockgrid/`, `test-vectors/`, `public/`, `.github/`, `.githooks/`, `tools/` (other than the three Filament material compilation files listed above), `docs/`, `.stitch/`, `.revyl/`, `.coderabbit.yaml`, `.editorconfig`.
+- **Excluded (kept separate from the app build):** `app/src/test/`, `app/src/androidTest/`, `app/src/benchmarkTest/`, `core/src/test/`, `core/src/testFixtures/`, `core/src/liveTest/`, `core/src/benchmarkTest/`, `core/src/settingsTest/`, `world/src/test/`, `world/src/testFixtures/`, `mockgrid/`, `test-vectors/`, `public/`, `.github/`, `.githooks/`, `tools/` (other than the three Filament material compilation files listed above), `docs/`, `.stitch/`, `.revyl/`, `.coderabbit.yaml`, `.editorconfig`.
 
 ### Lean builds (toolsets & checks separated from app build)
-Gradle automatically detects when the workspace is a slim `import-build` checkout (absent `app/src/test/`, `core/src/test/`, and `mockgrid/` directories, or explicit `-Plinkpoint.importBuild=true`) and separates non-build toolsets and checks from building the app:
+Gradle automatically detects when the workspace is a slim `import-build` checkout (absent `app/src/test/`, `world/src/test/`, `core/src/test/`, and `mockgrid/` directories, or explicit `-Plinkpoint.importBuild=true`) and separates non-build toolsets and checks from building the app:
 
 - Skips `:mockgrid`, Spotless/ktlint plugin configuration, and `installGitHooks` task wiring.
 - Skips test-only, Robolectric SDK, `compose-ui-test-manifest`, and instrumentation dependencies, plus Gradle Managed Device (`pixel6Api34Atd`) setup.
@@ -29,13 +29,13 @@ Gradle automatically detects when the workspace is a slim `import-build` checkou
 - Restricts debug native CMake builds (OpenJPEG, texcomp, voice APM) to `arm64-v8a` and `x86_64` by default (override with `-Plinkpoint.debugAbis=x86_64` or `-Plinkpoint.debugAbis=arm64-v8a` for single-ABI builds).
 - Tunes `org.gradle.jvmargs` down to `-Xmx2560m` in the exported `import-build` `gradle.properties` (while `main` keeps `-Xmx5120m` for Android Lint and both keep `kotlin.daemon.jvmargs=-Xmx4g`) so parallel native CMake/clang and AAPT2 builds fit comfortably in 12 GB AI Studio containers.
 
-Normal build tasks compile Filament `.mat` shaders at build time via `:app:compileFilamentMaterials` and package all 21 `assets/materials/*.filamat` bundles into the APK. Because compiled `.filamat` binaries are never committed to Git, assembling APKs requires the pinned Filament `matc` binary (matching `filament` in `gradle/libs.versions.toml`) to be available via `MATC`, `PATH`, or the cached toolchain installed by `./tools/ci/setup_filament_matc.sh` on Linux:
+Normal build tasks compile Filament `.mat` shaders at build time via `:app:compileFilamentMaterials` and package all 27 `assets/materials/*.filamat` bundles into the APK. Because compiled `.filamat` binaries are never committed to Git, assembling APKs requires the pinned Filament `matc` binary (matching `filament` in `gradle/libs.versions.toml`) to be available via `MATC`, `PATH`, or the cached toolchain installed by `./tools/ci/setup_filament_matc.sh` on Linux:
 
 ```sh
 # Linux: install the verified pinned matc binary once
 ./tools/ci/setup_filament_matc.sh
 
-./gradlew :core:compileKotlin :app:compileDebugKotlin --dependency-verification=strict
+./gradlew :core:compileKotlin :world:compileDebugKotlin :app:compileDebugKotlin --dependency-verification=strict
 ./gradlew :app:assembleDebug --dependency-verification=strict
 ./gradlew :app:assembleRelease --dependency-verification=strict
 ```
@@ -107,7 +107,7 @@ python3 tools/avatar/pack_bundled_anims.py \
   - A periodic catch-up schedule (`*/30 * * * *`, every 30 minutes) that is a fast no-op whenever the mirrored trees already match `main`.
   - Manual `workflow_dispatch` with `dry_run` (default `false`) and `verify_build` (default `false`).
 - **Fast, decoupled mirroring:** The `sync-branches` mirror job runs only `tools/ci/export_sync_branches.py` (allowlist export, required-file verification, linear parent commits, and `git push --atomic`), completing in seconds without duplicating the heavy Android SDK / Gradle / check pipeline that `.github/workflows/ci.yml` (`verify / Verify Gate`) already enforces on `main`.
-- **Automated CI compile check (`reusable-verify.yml`):** The `import-build-compile` job in `.github/workflows/reusable-verify.yml` (gated by `preflight.outputs.import_build` and enforced by `verify / Verify Gate`) provisions Filament `matc` via `./.github/actions/setup-filament-matc`, exports the slim `import-build` tree via `tools/ci/export_sync_branches.py`, runs `./gradlew :core:compileKotlin :app:compileDebugKotlin :app:compileFilamentMaterials --dependency-verification=strict --build-cache --no-daemon --stacktrace` inside the exported directory, and verifies every `.mat` file in `materials/` produces a compiled `.filamat` bundle in `app/build/generated/assets/materials/`. It runs automatically on `main` pushes, manual `workflow_dispatch` runs, and pull requests modifying Gradle build files, `materials/`, `tools/compile_materials.sh`, `tools/ci/setup_filament_matc.sh`, `tools/ci/filament_matc.sha256`, `tools/ci/import_build_manifest.py`, `tools/ci/export_sync_branches.py`, `.github/workflows/sync-branches.yml`, `.github/actions/setup-android-sdk/`, `.github/actions/setup-filament-matc/`, or shared CI workflows, catching broken `isImportBuild` Gradle guards, shader compilation regressions, or missing allowlist entries before merge.
+- **Automated CI compile check (`reusable-verify.yml`):** The `import-build-compile` job in `.github/workflows/reusable-verify.yml` (gated by `preflight.outputs.import_build` and enforced by `verify / Verify Gate`) provisions Filament `matc` via `./.github/actions/setup-filament-matc`, exports the slim `import-build` tree via `tools/ci/export_sync_branches.py`, runs `./gradlew :app:assembleDebug -Plinkpoint.debugAbis=x86_64 "-Plinkpoint.ccachePath=$(command -v ccache)" --dependency-verification=strict --build-cache --no-daemon --stacktrace` inside the exported directory, and verifies every `.mat` file in `materials/` is packaged as a non-empty `assets/materials/*.filamat` entry inside `app/build/outputs/apk/debug/app-debug.apk`. It runs automatically on `main` pushes, manual `workflow_dispatch` runs, and pull requests modifying Gradle build files, `materials/`, `tools/compile_materials.sh`, `tools/ci/setup_filament_matc.sh`, `tools/ci/filament_matc.sha256`, `tools/ci/import_build_manifest.py`, `tools/ci/export_sync_branches.py`, `.github/workflows/sync-branches.yml`, `.github/actions/setup-android-sdk/`, `.github/actions/setup-filament-matc/`, or shared CI workflows, catching broken `isImportBuild` Gradle guards, shader compilation regressions, or missing allowlist entries before merge.
 - **Separate on-demand APK compile check:** Pass `verify_build=true` on `workflow_dispatch` in `sync-branches.yml` to run the separate `verify-import-build` job (provisions `matc` via `./.github/actions/setup-filament-matc`, runs `:app:assembleDebug` and `:app:assembleRelease` with `--dependency-verification=strict`, and verifies both APKs contain all compiled `assets/materials/*.filamat` bundles) against the exported tree without blocking routine mirroring.
 
 ## Using `tests-only` & Optional External Test Repo
@@ -120,7 +120,7 @@ If you work from an `import-build` checkout and want to run the separated test s
 rsync -a --exclude='.git' --exclude='SYNC_MANIFEST.json' /path/to/tests-only/ /path/to/import-build/
 cd /path/to/import-build
 ./gradlew :core:test :mockgrid:test -Plinkpoint.jvmOnly=true --dependency-verification=strict
-./gradlew :app:testNativeTexcomp :app:testNativeJ2k :app:testDebugUnitTest --dependency-verification=strict
+./gradlew :app:testNativeTexcomp :app:testNativeJ2k :world:testDebugUnitTest :app:testDebugUnitTest --dependency-verification=strict
 ```
 
 ### Optional external test repository sync

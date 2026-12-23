@@ -44,6 +44,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -79,6 +80,8 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.ui.PlayerView
+import app.linkpoint.core.audio.MediaDomainEvaluation
+import app.linkpoint.core.audio.MediaFilterSource
 import app.linkpoint.core.audio.SoundExplorerFilter
 import app.linkpoint.core.audio.SoundHistoryEntry
 import app.linkpoint.core.audio.SoundSourceCategory
@@ -220,6 +223,7 @@ fun SoundScreen(host: ViewerHost) {
     val logPaused by host.soundController.logPaused.collectAsStateWithLifecycle()
     val previewingSoundId by host.inventorySoundPreview.playingSoundId.collectAsStateWithLifecycle()
     val blacklistSnapshot by host.assetBlacklist.collectAsStateWithLifecycle()
+    val mediaFilterSnapshot by host.mediaDomainFilter.collectAsStateWithLifecycle()
     val spatialStatus by host.soundController.spatializerStatus.collectAsStateWithLifecycle()
     val audio by host.parcelAudio.state.collectAsStateWithLifecycle()
     val bookmarks by host.parcelAudio.bookmarks.collectAsStateWithLifecycle()
@@ -238,6 +242,7 @@ fun SoundScreen(host: ViewerHost) {
     var pendingBookmarkAdd by remember { mutableStateOf<Pair<String, String>?>(null) }
     var pendingBookmarkRename by remember { mutableStateOf<StreamBookmark?>(null) }
     var pendingClearTracks by remember { mutableStateOf(false) }
+    var showManageMediaSites by remember { mutableStateOf(false) }
 
     val soundListState = rememberLazyListState()
     val pendingSoundTargetKey by host.openSoundTargetKey.collectAsStateWithLifecycle()
@@ -695,6 +700,43 @@ fun SoundScreen(host: ViewerHost) {
                         unit = SliderValueUnit.PERCENT,
                         sliderModifier = Modifier.testTag("sound_media_slider"),
                     )
+                    ThemedHorizontalDivider()
+                    ThemedSwitchRow(
+                        title = stringResource(R.string.world_media_filter_enable_title),
+                        summary = stringResource(R.string.world_media_filter_enable_summary),
+                        checked = cfg.mediaFilterEnabled,
+                        onCheckedChange = { on -> host.setAudio { it.copy(mediaFilterEnabled = on) } },
+                        modifier = Modifier.testTag("sound_media_filter_switch"),
+                    )
+                    ThemedButton(
+                        onClick = { showManageMediaSites = true },
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("sound_manage_media_sites_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Shield,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.world_media_filter_manage_button))
+                    }
+                    Text(
+                        text = stringResource(
+                            R.string.world_media_filter_counts_summary,
+                            mediaFilterSnapshot.allowedDomains.size,
+                            mediaFilterSnapshot.blockedDomains.size,
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .testTag("sound_media_filter_counts"),
+                    )
+                    ThemedHorizontalDivider()
                     if (media == null) {
                         Text(
                             stringResource(R.string.world_sound_this_parcel_has_no_media),
@@ -778,7 +820,16 @@ fun SoundScreen(host: ViewerHost) {
                                 ThemedFlowActionRow {
                                     if (isVideo) {
                                         ThemedButton(
-                                            onClick = { videoPlayerUrl = media.url },
+                                            onClick = {
+                                                val evaluation =
+                                                    host.evaluateMediaDomain(
+                                                        url = media.url,
+                                                        source = MediaFilterSource.PARCEL_MEDIA,
+                                                    )
+                                                if (evaluation == MediaDomainEvaluation.ALLOWED) {
+                                                    videoPlayerUrl = media.url
+                                                }
+                                            },
                                             modifier =
                                             Modifier
                                                 .defaultMinSize(
@@ -795,15 +846,22 @@ fun SoundScreen(host: ViewerHost) {
                                             onClick = {
                                                 val safeUrl = validatedExternalParcelMediaUrl(media.url)
                                                 if (safeUrl != null) {
-                                                    val _ =
-                                                        runCatching {
-                                                            ctx.startActivity(
-                                                                Intent(
-                                                                    Intent.ACTION_VIEW,
-                                                                    safeUrl.toUri(),
-                                                                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                                                            )
-                                                        }
+                                                    val evaluation =
+                                                        host.evaluateMediaDomain(
+                                                            url = safeUrl,
+                                                            source = MediaFilterSource.PARCEL_MEDIA,
+                                                        )
+                                                    if (evaluation == MediaDomainEvaluation.ALLOWED) {
+                                                        val _ =
+                                                            runCatching {
+                                                                ctx.startActivity(
+                                                                    Intent(
+                                                                        Intent.ACTION_VIEW,
+                                                                        safeUrl.toUri(),
+                                                                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                                                                )
+                                                            }
+                                                    }
                                                 }
                                             },
                                             modifier =
@@ -850,6 +908,18 @@ fun SoundScreen(host: ViewerHost) {
             videoPlayerUrl =
                 null
         })
+    }
+
+    if (showManageMediaSites) {
+        ManageMediaSitesDialog(
+            snapshot = mediaFilterSnapshot,
+            onAddAllowed = host::addAllowedMediaDomain,
+            onAddBlocked = host::addBlockedMediaDomain,
+            onRemoveAllowed = host::removeAllowedMediaDomain,
+            onRemoveBlocked = host::removeBlockedMediaDomain,
+            onClearSessionDecisions = host::clearMediaFilterSessionDecisions,
+            onDismiss = { showManageMediaSites = false },
+        )
     }
 
     SoundStreamLibraryDialogs(
@@ -1670,7 +1740,7 @@ private fun statusText(
     s == StreamStatus.PREPARING -> message ?: stringResource(R.string.world_sound_stream_status_connecting)
     s == StreamStatus.PLAYING -> stringResource(R.string.world_sound_stream_status_playing)
     s == StreamStatus.PAUSED -> stringResource(R.string.world_sound_stream_status_paused)
-    else -> stringResource(R.string.world_sound_stream_status_idle)
+    else -> message?.takeIf { it.isNotBlank() } ?: stringResource(R.string.world_sound_stream_status_idle)
 }
 
 internal fun formatSoundExplorerTime(

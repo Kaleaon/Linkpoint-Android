@@ -2886,8 +2886,7 @@ class UiLocalizationCoverageTest {
         assertTrue(findHardcodedElvisFallbackViolations("GoodElvis.kt", goodElvisSource).isEmpty())
     }
 
-    private val arabicScriptCharRegex = Regex("""[\u0600-\u06FF]""")
-    private val arabicCurrencyTokenRegex = Regex("""[+-]?L\$\s*(?:%\d+\$[sdfoxegac]|\d+)""")
+    private val arabicCurrencyTokenRegex = Regex("""[+-]?L\$(?:\s*(?:%\d+\$[sdfoxegac]|\d+))?""")
     private val arabicSignedPlaceholderRegex = Regex("""(?<![A-Za-z0-9_$])[+-]%\d+\$[sdfoxegac]""")
     private val arabicSignedDigitTokenRegex = Regex("""(?<![A-Za-z0-9_$\d])[+-]\d+(?:\.\d+)?""")
 
@@ -2930,11 +2929,9 @@ class UiLocalizationCoverageTest {
                     violations += "values-ar/$fileName:$resourceLabel [unisolated_rtl_signed_number:${match.value}] (\"$text\")"
                 }
             }
-            if (arabicScriptCharRegex.find(text) != null) {
-                for (match in generateSequence(arabicSignedDigitTokenRegex.find(text)) { it.next() }) {
-                    if (!isRangeEnclosedInLriPdi(text, match.range)) {
-                        violations += "values-ar/$fileName:$resourceLabel [unisolated_rtl_signed_number:${match.value}] (\"$text\")"
-                    }
+            for (match in generateSequence(arabicSignedDigitTokenRegex.find(text)) { it.next() }) {
+                if (!isRangeEnclosedInLriPdi(text, match.range)) {
+                    violations += "values-ar/$fileName:$resourceLabel [unisolated_rtl_signed_number:${match.value}] (\"$text\")"
                 }
             }
         }
@@ -3000,9 +2997,11 @@ class UiLocalizationCoverageTest {
                 "ascii_arrow" to "ترجمة تلقائية: %1\$s -> %2\$s",
                 "unicode_arrow" to "ترجمة تلقائية → %1\$s",
                 "unisolated_linden" to "الرسوم: L\$%1\$d",
+                "unisolated_bare_linden" to "دفع L\$",
                 "unisolated_signed_linden" to "تم بلوغ الحد اليومي (+L\$ %1\$d إضافي)",
                 "unisolated_signed_placeholder" to "أعلى (+%1\$dم)",
                 "unisolated_signed_digit" to "تمديد +45 ثانية",
+                "unisolated_latin_signed_digit" to "+2.00 m",
             ),
             localizedPlurals = mapOf(
                 "unisolated_plural" to mapOf("other" to "المطلوب L\$%1\$d"),
@@ -3011,9 +3010,11 @@ class UiLocalizationCoverageTest {
         assertTrue(syntheticBad.any { "[unflipped_rtl_arrow]" in it && "ascii_arrow" in it })
         assertTrue(syntheticBad.any { "[unflipped_rtl_arrow]" in it && "unicode_arrow" in it })
         assertTrue(syntheticBad.any { "[unisolated_rtl_currency:L\$%1\$d]" in it && "unisolated_linden" in it })
+        assertTrue(syntheticBad.any { "[unisolated_rtl_currency:L\$]" in it && "unisolated_bare_linden" in it })
         assertTrue(syntheticBad.any { "[unisolated_rtl_currency:+L\$ %1\$d]" in it && "unisolated_signed_linden" in it })
         assertTrue(syntheticBad.any { "[unisolated_rtl_signed_number:+%1\$d]" in it && "unisolated_signed_placeholder" in it })
         assertTrue(syntheticBad.any { "[unisolated_rtl_signed_number:+45]" in it && "unisolated_signed_digit" in it })
+        assertTrue(syntheticBad.any { "[unisolated_rtl_signed_number:+2.00]" in it && "unisolated_latin_signed_digit" in it })
         assertTrue(syntheticBad.any { "[unisolated_rtl_currency:L\$%1\$d]" in it && "unisolated_plural[other]" in it })
 
         val syntheticGood = findArabicRtlBidiViolations(
@@ -3021,9 +3022,11 @@ class UiLocalizationCoverageTest {
             localizedStrings = mapOf(
                 "flipped_arrow" to "ترجمة تلقائية: %1\$s ← %2\$s",
                 "isolated_linden" to "الرسوم: \u2066L\$%1\$d\u2069",
+                "isolated_bare_linden" to "دفع \u2066L\$\u2069",
                 "isolated_signed_linden" to "تم بلوغ الحد اليومي (\u2066+L\$ %1\$d\u2069 إضافي)",
                 "isolated_signed_placeholder" to "أعلى (\u2066+%1\$d\u2069م)",
                 "isolated_signed_digit" to "تمديد \u2066+45\u2069 ثانية",
+                "isolated_latin_signed_digit" to "\u2066+2.00 m\u2069",
             ),
             localizedPlurals = mapOf(
                 "isolated_plural" to mapOf("other" to "المطلوب \u2066L\$%1\$d\u2069"),
@@ -3360,8 +3363,6 @@ class UiLocalizationCoverageTest {
                 "settings_estate_admin_terrain_xfer_download_init_timeout",
                 "settings_estate_admin_terrain_xfer_download_packet_timeout",
                 "settings_estate_admin_terrain_xfer_download_size_exceeded",
-                "settings_estate_admin_terrain_xfer_download_size_exceeded_bytes",
-                "settings_estate_admin_terrain_xfer_invalid_file_size",
                 "settings_estate_admin_terrain_xfer_session_disconnected",
                 "settings_estate_admin_terrain_xfer_simulator_aborted_download",
                 "settings_estate_admin_terrain_xfer_simulator_aborted_upload",
@@ -3369,17 +3370,28 @@ class UiLocalizationCoverageTest {
                 "settings_estate_admin_terrain_xfer_upload_packet_stalled",
                 "settings_estate_admin_terrain_xfer_upload_timeout",
             )
+            val requiredSettingsPlurals = setOf(
+                "settings_estate_admin_terrain_xfer_download_size_exceeded_bytes",
+                "settings_estate_admin_terrain_xfer_invalid_file_size",
+            )
             val settingsFile = File(File(resDir, dirName), "strings_settings.xml")
             assertTrue("Missing catalog ${settingsFile.path}", settingsFile.isFile)
             val settingsDoc = factory.newDocumentBuilder().parse(settingsFile)
             val settingsStringKeys = mutableSetOf<String>()
+            val settingsPluralKeys = mutableSetOf<String>()
             val settingsChildren = settingsDoc.documentElement.childNodes
             for (i in 0 until settingsChildren.length) {
                 val node = settingsChildren.item(i) as? Element ?: continue
-                if (node.tagName == "string") settingsStringKeys += node.getAttribute("name")
+                when (node.tagName) {
+                    "string" -> settingsStringKeys += node.getAttribute("name")
+                    "plurals" -> settingsPluralKeys += node.getAttribute("name")
+                }
             }
             for (key in requiredSettingsStrings - settingsStringKeys) {
                 missing += "$dirName/strings_settings.xml missing <string name=\"$key\">"
+            }
+            for (key in requiredSettingsPlurals - settingsPluralKeys) {
+                missing += "$dirName/strings_settings.xml missing <plurals name=\"$key\">"
             }
 
             val requiredWorldStrings = setOf(
@@ -3614,6 +3626,7 @@ class UiLocalizationCoverageTest {
         val buildStudioSrc =
             listOf(
                 "BuildStudioSheet.kt",
+                "BuildStudioSections.kt",
                 "BuildStudioPermissionsTab.kt",
             ).joinToString("\n") { readUtf8(File(uiDir, it)) }
         assertTrue(
@@ -3731,6 +3744,16 @@ class UiLocalizationCoverageTest {
             R.string.settings_theme_combo_frutiger_aero_glass_label,
             aeroCombo!!.localizedLabelResOrNull(),
         )
+        val artDecoCombo = LayoutPacks.FEATURED_COMBOS.firstOrNull { it.id == "art_deco_gold" }
+        assertNotNull("Expected art_deco_gold in LayoutPacks.FEATURED_COMBOS", artDecoCombo)
+        assertEquals(
+            R.string.settings_theme_combo_art_deco_gold_label,
+            artDecoCombo!!.localizedLabelResOrNull(),
+        )
+        assertEquals(
+            R.string.settings_theme_combo_art_deco_gold_label,
+            artDecoCombo.copy(labelRes = null).localizedLabelResOrNull(),
+        )
         val pipBoyCombo = LayoutPacks.FEATURED_COMBOS.first { it.id == "pipboy_3000" }
         assertNull(pipBoyCombo.localizedLabelResOrNull())
 
@@ -3764,6 +3787,7 @@ class UiLocalizationCoverageTest {
             "values-zh-rCN",
         )
         val requiredAeroKeys = setOf(
+            "settings_theme_combo_art_deco_gold_label",
             "settings_theme_combo_frutiger_aero_glass_label",
             "settings_theme_pack_frutiger_aero_name",
             "settings_theme_pack_frutiger_aero_subtitle",
@@ -4033,6 +4057,77 @@ class UiLocalizationCoverageTest {
         assertTrue(
             "ParcelAdminScreen.kt should use R.string.settings_parcel_admin_parcel_fallback_with_id",
             "R.string.settings_parcel_admin_parcel_fallback_with_id" in parcelAdminSrc,
+        )
+    }
+
+    @Test
+    fun koreanWinampLoginDeckAvoidsDemoMistranslation() {
+        val koShellFile = File(resolveAppFile("src/main/res"), "values-ko/strings_shell.xml")
+        assertTrue("Missing XML catalog ${koShellFile.path}", koShellFile.isFile)
+        val doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(koShellFile)
+        val strings = linkedMapOf<String, String>()
+        val children = doc.documentElement.childNodes
+        for (i in 0 until children.length) {
+            val node = children.item(i) as? Element ?: continue
+            if (node.tagName == "string") {
+                strings[node.getAttribute("name")] = node.textContent ?: ""
+            }
+        }
+
+        val koWinampDeck = strings["shell_login_winamp_linkpoint_deck"]
+        assertNotNull("Missing shell_login_winamp_linkpoint_deck in values-ko/strings_shell.xml", koWinampDeck)
+        assertFalse(
+            "Korean shell_login_winamp_linkpoint_deck must not mistranslate DECK as 데모 (demo): $koWinampDeck",
+            "데모" in koWinampDeck!!,
+        )
+        assertEquals("WINAMP // LINKPOINT 데크", koWinampDeck)
+    }
+
+    @Test
+    fun baseStringCatalogsAvoidPluralSuffixAndCountablePluralsCandidateSuppressions() {
+        val valuesDir = resolveAppFile("src/main/res/values")
+        val allXmlFiles = discoverBaseStringCatalogs(valuesDir)
+        val factory = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }
+
+        // Matches plural suffix "(s)" attached directly to a word (e.g. "asset(s)", "face(s)"),
+        // while keeping standalone unit symbols like "Ease-In (s)" exempt.
+        val pluralSuffixRegex = Regex("""\b[A-Za-z]+\(s\)""")
+        val countableNounRegex = Regex(
+            """%\d+\$[ds]\s+(?:[A-Za-z]+\s+){0,2}(?:assets?|bytes?|faces?|layers?|prims?|seconds?|sliders?|slots?|wearables?)\b""",
+            RegexOption.IGNORE_CASE,
+        )
+        val knownMultiCountExemptions = setOf(
+            "settings_outfits_appearance_xml_import_counts",
+        )
+
+        val violations = mutableListOf<String>()
+        for (fileName in allXmlFiles) {
+            val xmlFile = File(valuesDir, fileName)
+            val doc = factory.newDocumentBuilder().parse(xmlFile)
+            val children = doc.documentElement.childNodes
+            for (i in 0 until children.length) {
+                val node = children.item(i) as? Element ?: continue
+                if (node.tagName != "string") continue
+                val name = node.getAttribute("name")
+                val text = node.textContent ?: ""
+                if (pluralSuffixRegex.find(text) != null) {
+                    violations += "$fileName/$name embeds literal plural suffix '(s)': \"$text\""
+                }
+                val ignoredChecks = node.getAttributeNS("http://schemas.android.com/tools", "ignore")
+                    .split(',')
+                    .map { it.trim() }
+                if (ignoredChecks.any { it == "PluralsCandidate" } &&
+                    name !in knownMultiCountExemptions &&
+                    countableNounRegex.find(text) != null
+                ) {
+                    violations += "$fileName/$name suppresses PluralsCandidate on countable noun: \"$text\""
+                }
+            }
+        }
+        assertTrue(
+            "Found variable-count <string> resources that should use <plurals>:\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
         )
     }
 }
