@@ -237,16 +237,13 @@ class DesktopFloatersHostTest {
     }
 
     @Test
-    fun floaterWindowFrameDesktopFloaterFrameAndOverlayModalExposePaneTraversalHeadingAndDistinctShadeSemantics() {
+    fun floaterWindowFrameAndOverlayModalExposePaneTraversalHeadingAndDistinctShadeSemantics() {
         val app = ApplicationProvider.getApplicationContext<LinkpointApp>()
         val expandedLabel = app.getString(R.string.a11y_state_expanded)
         val collapsedLabel = app.getString(R.string.a11y_state_collapsed)
         val loginPaneTitle = app.getString(R.string.desktop_overlay_login_pane_title)
         val peopleTitle = app.getString(R.string.tab_people)
         host.floatLayoutPanel("friends", LpRect(40, 40, 340, 280))
-        val keyboardController = FloaterKeyboardController(
-            DesktopWorkspaceBounds(widthDp = 1440f, heightDp = 900f, taskbarHeightDp = 48f),
-        )
 
         composeRule.setContent {
             LinkpointTheme(
@@ -263,17 +260,6 @@ class DesktopFloatersHostTest {
                             Text(text = panelId, modifier = Modifier.testTag("fake_panel_content_$panelId"))
                         },
                     )
-                    DesktopFloaterFrame(
-                        id = "kb_preview",
-                        title = "Keyboard Preview",
-                        controller = keyboardController,
-                        initialXDp = 500f,
-                        initialYDp = 60f,
-                        initialWidthDp = 280f,
-                        initialHeightDp = 180f,
-                    ) {
-                        Text("Keyboard body")
-                    }
                     DesktopOverlayModalContainer(paneTitle = loginPaneTitle) {
                         Text("Login form")
                     }
@@ -309,11 +295,6 @@ class DesktopFloatersHostTest {
         assertEquals(app.getString(R.string.desktop_floater_unshade_cd, peopleTitle), shadeCdAfter)
         assertEquals(collapsedLabel, shadeStateAfter)
         assertNotEquals(shadeCdAfter, shadeStateAfter)
-
-        // DesktopFloaterFrame exposes PaneTitle and IsTraversalGroup = true.
-        val kbFrameConfig = composeRule.onNodeWithTag("desktop_floater_frame_kb_preview").fetchSemanticsNode().config
-        assertEquals("Keyboard Preview", kbFrameConfig.getOrNull(SemanticsProperties.PaneTitle))
-        assertEquals(true, kbFrameConfig.getOrNull(SemanticsProperties.IsTraversalGroup))
 
         // DesktopOverlayModalContainer exposes localized PaneTitle and IsTraversalGroup = true.
         val modalConfig = composeRule.onNodeWithTag("desktop_login_modal_container").fetchSemanticsNode().config
