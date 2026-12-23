@@ -53,6 +53,8 @@ internal fun SharedRenderPoolStats.toTextureStreamerTelemetry(): TextureStreamer
     asyncStreamsCompleted = asyncStreamsCompleted,
     asyncPrefetchesCompleted = asyncPrefetchesCompleted,
     failedStreams = failedStreams,
+    workerPoolCoreSize = workerPoolCoreSize,
+    workerPoolMaxSize = workerPoolMaxSize,
 )
 data class DiagnosticTextureInfo(
     val isPreviewMip: Boolean,
