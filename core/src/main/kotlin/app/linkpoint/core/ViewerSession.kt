@@ -6145,16 +6145,10 @@ class ViewerSession(
         var releasedRlvaOnRegionChange = false
         val (survivingFollowCamIds, survivingPromptObjectIds) = synchronized(sitStateLock) {
             val survivingObjectIds = collectSurvivingRegionObjectIds(includeSeatedLinkset = isRegionCrossing)
-            // Release RLVa restrictions from scene objects that do not travel with the local avatar
-            // before wiping the old region, preserving worn attachments and (on region crossings)
-            // the seated linkset.
-            scene.forEachObject { obj ->
-                val fullId = obj.fullId
-                if (fullId != null && fullId !in survivingObjectIds) {
-                    rlva.releaseObject(fullId)
-                    releasedRlvaOnRegionChange = true
-                }
-            }
+            // Release RLVa restrictions from objects that do not travel with the local avatar
+            // (including unstreamed or culled world objects) before wiping the old region,
+            // preserving worn attachments and (on region crossings) the seated linkset.
+            releasedRlvaOnRegionChange = rlva.retainObjects(survivingObjectIds)
             val keepPromptIds = if (previous != null) survivingObjectIds else emptySet()
             val keepFollowCamIds = if (isRegionCrossing) survivingObjectIds else emptySet()
             scene.clear()
